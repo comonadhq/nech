@@ -15,6 +15,15 @@ import {
   cancelApprovalContract,
   decideApprovalContract,
   setPolicyContract,
+  listAdaptersContract,
+  setAdapterContract,
+  setAdapterCredentialContract,
+  listAdapterBindingsContract,
+  revokeAdapterBindingContract,
+  listMyAdapterBindingsContract,
+  bindMyEmailAdapterContract,
+  createMyAdapterLinkCodeContract,
+  revokeMyAdapterBindingContract,
   listPoliciesContract,
   getEffectivePolicyContract,
   listHeldWakesContract,
@@ -195,6 +204,7 @@ export interface WorkspaceAdminProcedureMeta {
 }
 
 export interface HumanProcedureMeta {
+  readonly secretResponse?: true;
   readonly access: "human";
   readonly rest: ProcedureRestMeta;
   readonly description: string;
@@ -296,6 +306,17 @@ function assertAuthorized(
     throw toTrpcError(ctx.auth.error);
   }
   if (meta !== undefined) {
+    if (
+      (meta.access === "human" || meta.access === "workspace-admin") &&
+      ctx.auth.principal.kind === "human" &&
+      ctx.auth.principal.authMode === "adapter"
+    )
+      throw toTrpcError({
+        code: "FORBIDDEN",
+        message: "adapter access denied",
+        httpStatus: 403,
+        trpcCode: "FORBIDDEN",
+      });
     switch (meta.access) {
       case "participant": {
         const missing = missingDoorScope(ctx.auth.principal, meta);
@@ -1817,6 +1838,204 @@ export function createAppRouter() {
         .mutation(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runDecideApproval(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
+    adapters: t.router({
+      list: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "GET", path: "/v1/adapters", status: 200 },
+          description: "ListAdapters",
+          contract: {
+            inputJsonSchema: listAdaptersContract.inputJsonSchema,
+            outputJsonSchema: listAdaptersContract.outputJsonSchema,
+          },
+        })
+        .input(listAdaptersContract.inputStandardSchema)
+        .output(listAdaptersContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListAdapters(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      set: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "POST", path: "/v1/adapters", status: 200 },
+          description: "SetAdapter",
+          contract: {
+            inputJsonSchema: setAdapterContract.inputJsonSchema,
+            outputJsonSchema: setAdapterContract.outputJsonSchema,
+          },
+        })
+        .input(setAdapterContract.inputStandardSchema)
+        .output(setAdapterContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runSetAdapter(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      setCredential: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "POST",
+            path: "/v1/adapters/{adapterId}/credentials",
+            status: 200,
+          },
+          description: "SetAdapterCredential",
+          contract: {
+            inputJsonSchema: setAdapterCredentialContract.inputJsonSchema,
+            outputJsonSchema: setAdapterCredentialContract.outputJsonSchema,
+          },
+        })
+        .input(setAdapterCredentialContract.inputStandardSchema)
+        .output(setAdapterCredentialContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runSetAdapterCredential(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      listBindings: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "GET",
+            path: "/v1/adapters/{adapterId}/bindings",
+            status: 200,
+          },
+          description: "ListAdapterBindings",
+          contract: {
+            inputJsonSchema: listAdapterBindingsContract.inputJsonSchema,
+            outputJsonSchema: listAdapterBindingsContract.outputJsonSchema,
+          },
+        })
+        .input(listAdapterBindingsContract.inputStandardSchema)
+        .output(listAdapterBindingsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListAdapterBindings(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      revokeBinding: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "POST",
+            path: "/v1/adapter-bindings/{bindingId}/revoke",
+            status: 200,
+          },
+          description: "RevokeAdapterBinding",
+          contract: {
+            inputJsonSchema: revokeAdapterBindingContract.inputJsonSchema,
+            outputJsonSchema: revokeAdapterBindingContract.outputJsonSchema,
+          },
+        })
+        .input(revokeAdapterBindingContract.inputStandardSchema)
+        .output(revokeAdapterBindingContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRevokeAdapterBinding(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      listMine: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: { method: "GET", path: "/v1/me/adapter-bindings", status: 200 },
+          description: "ListMyAdapterBindings",
+          contract: {
+            inputJsonSchema: listMyAdapterBindingsContract.inputJsonSchema,
+            outputJsonSchema: listMyAdapterBindingsContract.outputJsonSchema,
+          },
+        })
+        .input(listMyAdapterBindingsContract.inputStandardSchema)
+        .output(listMyAdapterBindingsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListMyAdapterBindings(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      bindEmail: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "POST",
+            path: "/v1/me/adapters/{adapterId}/email-binding",
+            status: 200,
+          },
+          description: "BindMyEmailAdapter",
+          contract: {
+            inputJsonSchema: bindMyEmailAdapterContract.inputJsonSchema,
+            outputJsonSchema: bindMyEmailAdapterContract.outputJsonSchema,
+          },
+        })
+        .input(bindMyEmailAdapterContract.inputStandardSchema)
+        .output(bindMyEmailAdapterContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runBindMyEmailAdapter(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      createLinkCode: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "POST",
+            path: "/v1/me/adapters/{adapterId}/link-code",
+            status: 200,
+          },
+          secretResponse: true,
+          description: "CreateMyAdapterLinkCode",
+          contract: {
+            inputJsonSchema: createMyAdapterLinkCodeContract.inputJsonSchema,
+            outputJsonSchema: createMyAdapterLinkCodeContract.outputJsonSchema,
+          },
+        })
+        .input(createMyAdapterLinkCodeContract.inputStandardSchema)
+        .output(createMyAdapterLinkCodeContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCreateMyAdapterLinkCode(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      revokeMine: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "POST",
+            path: "/v1/me/adapter-bindings/{bindingId}/revoke",
+            status: 200,
+          },
+          description: "RevokeMyAdapterBinding",
+          contract: {
+            inputJsonSchema: revokeMyAdapterBindingContract.inputJsonSchema,
+            outputJsonSchema: revokeMyAdapterBindingContract.outputJsonSchema,
+          },
+        })
+        .input(revokeMyAdapterBindingContract.inputStandardSchema)
+        .output(revokeMyAdapterBindingContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRevokeMyAdapterBinding(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),

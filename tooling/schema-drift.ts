@@ -42,6 +42,7 @@ const RESTRICTED_ROLES = [
   "nech_memory_writer",
   "nech_connect_writer",
   "nech_governance_writer",
+  "nech_adapter_writer",
 ] as const;
 
 const LOGIN_RESTRICTED_ROLES = new Set<string>([
@@ -68,6 +69,7 @@ const POLICY_CHECKED_ROLES = new Set<string>([
   "nech_memory_writer",
   "nech_connect_writer",
   "nech_governance_writer",
+  "nech_adapter_writer",
 ]);
 
 const AUDITED_ROLES = [
@@ -94,6 +96,7 @@ const AUDITED_ROLES = [
   "nech_memory_writer",
   "nech_connect_writer",
   "nech_governance_writer",
+  "nech_adapter_writer",
 ] as const;
 
 const AUDITED_ROLE_SET = new Set<string>(AUDITED_ROLES);
@@ -2052,12 +2055,32 @@ async function checkLiveDatabase(
         and acl.privilege_type in ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
         and lower(case when acl.grantee = 0 then 'public' else pg_get_userbyid(acl.grantee) end) = any(${auditedRoleList}::text[])`;
 
+    const [accountView] = await client<
+      { required: boolean; secure: boolean; definition: string | null }[]
+    >`
+      select to_regclass('auth.users') is not null as required,
+        c.relkind='v' and c.reloptions @> array['security_barrier=true'] and c.relowner='postgres'::regrole as secure,
+        pg_get_viewdef(c.oid,true) as definition
+      from (select to_regclass('private.confirmed_account_email') as id) v
+      left join pg_class c on c.oid=v.id`;
+    const accountGrant =
+      "private.confirmed_account_email|nech_adapter_writer|select";
+    const accountDefinition =
+      "SELECT id AS user_id, lower(btrim(email::text)) AS email, email_confirmed_at IS NOT NULL AND (is_sso_user OR confirmation_sent_at IS NOT NULL AND email_confirmed_at >= confirmation_sent_at OR invited_at IS NOT NULL AND email_confirmed_at >= invited_at OR email_change_sent_at IS NOT NULL AND email_confirmed_at >= email_change_sent_at) AS email_confirmed FROM auth.users u WHERE deleted_at IS NULL AND (banned_until IS NULL OR banned_until <= clock_timestamp());";
+    const verifiedView =
+      accountView?.required === true &&
+      accountView.secure &&
+      accountView.definition?.trim().replace(/\s+/g, " ") === accountDefinition;
+    if (accountView?.required && !verifiedView)
+      errors.push("Confirmed account email view is missing or has changed");
     const liveTableGrantSet = new Set(
       liveTableGrants.map(
         (grant) =>
           `${grant.table_schema}.${grant.table_name}|${grant.grantee}|${grant.privilege_type.toLowerCase()}`,
       ),
     );
+    if (verifiedView && !liveTableGrantSet.has(accountGrant))
+      errors.push("Missing confirmed account email view grant");
     for (const expectedGrant of expectedGrants.tableGrants) {
       if (!liveTableGrantSet.has(expectedGrant)) {
         const [qualified, role, action] = expectedGrant.split("|");
@@ -2067,7 +2090,10 @@ async function checkLiveDatabase(
       }
     }
     for (const liveGrant of liveTableGrantSet) {
-      if (!expectedGrants.tableGrants.has(liveGrant)) {
+      if (
+        !expectedGrants.tableGrants.has(liveGrant) &&
+        !(verifiedView && liveGrant === accountGrant)
+      ) {
         const [qualified, role, action] = liveGrant.split("|");
         errors.push(
           `unexpected live table grant on ${qualified} for role ${role} action ${action}`,
@@ -2228,6 +2254,7 @@ async function checkLiveDatabase(
     }
 
     for (const actionKey of livePolicyRequiredActions) {
+      if (verifiedView && actionKey === accountGrant) continue;
       if (!livePolicyActions.has(actionKey)) {
         const [qualified, role, action] = actionKey.split("|");
         errors.push(
@@ -2337,7 +2364,8 @@ async function checkLiveDatabase(
         live.owner !== "nech_knowledge_writer" &&
         live.owner !== "nech_memory_writer" &&
         live.owner !== "nech_connect_writer" &&
-        live.owner !== "nech_governance_writer"
+        live.owner !== "nech_governance_writer" &&
+        live.owner !== "nech_adapter_writer"
       ) {
         errors.push(
           `live SECURITY DEFINER function ${sig} has forbidden owner ${live.owner}`,
@@ -2475,6 +2503,7 @@ async function checkLiveDatabase(
           ('nech_runtime', 'nech_memory_writer'),
           ('nech_runtime', 'nech_connect_writer'),
           ('nech_runtime', 'nech_governance_writer'),
+          ('nech_runtime', 'nech_adapter_writer'),
           ('nech_worker_runtime', 'nech_tenant'),
           ('nech_worker_runtime', 'nech_audit_reader'),
           ('nech_worker_runtime', 'nech_auth_helper'),
@@ -2491,7 +2520,8 @@ async function checkLiveDatabase(
           ('nech_worker_runtime', 'nech_knowledge_writer'),
           ('nech_worker_runtime', 'nech_memory_writer'),
           ('nech_worker_runtime', 'nech_connect_writer'),
-          ('nech_worker_runtime', 'nech_governance_writer')
+          ('nech_worker_runtime', 'nech_governance_writer'),
+          ('nech_worker_runtime', 'nech_adapter_writer')
       ) as checks(login_role, target_role)`;
     for (const membership of forbiddenMemberships) {
       if (membership.is_member) {

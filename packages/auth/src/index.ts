@@ -1,5 +1,20 @@
 export type { Result } from "./result";
 export {
+  authenticateAdapterSender,
+  authorizeWorkerAdapterDelivery,
+  parseAdapterId,
+  parseAdapterBindingId,
+  parseAdapterDeliveryId,
+  type AdapterId,
+  type AdapterBindingId,
+  type AdapterDeliveryId,
+  type AdapterLookupStore,
+  type AdapterSender,
+  type AdapterSenderRow,
+  type WorkerAdapterDeliveryRow,
+  type AdapterDeliveryWorkerPrincipal,
+  type JwtHumanPrincipal,
+  type AdapterHumanPrincipal,
   authenticateBearerToken,
   authenticateHumanJwt,
   authenticateMcpOAuthToken,
@@ -140,6 +155,7 @@ export {
   type StreamPrincipal,
   type StreamTicketConsumeRow,
   type UserId,
+  verifiedEmailClaims,
   type VerifiedHumanJwtClaims,
   type WebhookBindingCandidateRow,
   type WebhookBindingLookupStore,
@@ -188,3 +204,7 @@ export {
   type GeneratedOAuthToken,
   type OAuthTokenPrefix,
 } from "./oauth";
+export type {
+  AdapterSecretPurpose,
+  AdapterSecretAadContext,
+} from "./secret-cipher";

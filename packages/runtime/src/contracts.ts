@@ -1061,6 +1061,132 @@ export const setPolicyContract = createContractBridge(
   SetPolicyResponseSchema,
   { input: "SetPolicyInput", output: "SetPolicyResponse" },
 );
+const adapterSummary = Schema.Struct({
+  adapterId: UuidStringSchema,
+  kind: Schema.String,
+  status: Schema.String,
+  displayName: Schema.String,
+  version: Schema.Int,
+  emailFrom: Schema.NullOr(Schema.String),
+  emailReplyDomain: Schema.NullOr(Schema.String),
+  telegramBotUsername: Schema.NullOr(Schema.String),
+});
+const bindingSummary = Schema.Struct({
+  bindingId: UuidStringSchema,
+  adapterId: UuidStringSchema,
+  participantId: UuidStringSchema,
+  kind: Schema.String,
+  status: Schema.String,
+});
+export const listAdaptersContract = createContractBridge(
+  "adapters.list",
+  Schema.Struct({}),
+  Schema.Struct({ adapters: Schema.Array(adapterSummary) }),
+  { input: "ListAdaptersInput", output: "ListAdaptersResponse" },
+);
+const adapterText = Schema.String.check(
+  Schema.makeFilter(
+    (value: string) =>
+      value.includes("\0") === false &&
+      /[\uD800-\uDFFF]/u.test(value) === false,
+  ),
+);
+const adapterEmail = adapterText.check(
+  Schema.isMaxLength(254),
+  Schema.isPattern(/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/u),
+);
+export const setAdapterContract = createContractBridge(
+  "adapters.set",
+  Schema.Struct({
+    adapterId: Schema.NullOr(UuidStringSchema),
+    kind: Schema.Literals(["email", "telegram"]),
+    expectedVersion: Schema.Int.check(
+      Schema.isGreaterThanOrEqualTo(0),
+      Schema.isLessThanOrEqualTo(2147483647),
+    ),
+    settings: Schema.Struct({
+      displayName: adapterText,
+      status: Schema.optionalKey(Schema.Literals(["active", "disabled"])),
+      emailFrom: Schema.optionalKey(adapterEmail),
+      emailReplyDomain: Schema.optionalKey(adapterText),
+      telegramBotUsername: Schema.optionalKey(adapterText),
+    }),
+  }),
+  Schema.Struct({ adapterId: UuidStringSchema, version: Schema.Int }),
+  { input: "SetAdapterInput", output: "SetAdapterResponse" },
+);
+export const setAdapterCredentialContract = createContractBridge(
+  "adapters.setCredential",
+  Schema.Struct({
+    adapterId: UuidStringSchema,
+    purpose: Schema.Literals([
+      "resend_api_key",
+      "resend_webhook_secret",
+      "telegram_bot_token",
+      "telegram_secret_token",
+      "reply_token_key",
+    ]),
+    secret: adapterText.check(
+      Schema.makeFilter((value: string) => {
+        const bytes = Buffer.byteLength(value, "utf8");
+        return bytes >= 16 && bytes <= 512;
+      }),
+    ),
+  }),
+  Schema.Struct({ outcome: Schema.String }),
+  {
+    input: "SetAdapterCredentialInput",
+    output: "SetAdapterCredentialResponse",
+  },
+);
+export const listAdapterBindingsContract = createContractBridge(
+  "adapters.listBindings",
+  Schema.Struct({ adapterId: UuidStringSchema }),
+  Schema.Struct({ bindings: Schema.Array(bindingSummary) }),
+  { input: "ListAdapterBindingsInput", output: "ListAdapterBindingsResponse" },
+);
+export const revokeAdapterBindingContract = createContractBridge(
+  "adapters.revokeBinding",
+  Schema.Struct({ bindingId: UuidStringSchema }),
+  Schema.Struct({ outcome: Schema.String }),
+  {
+    input: "RevokeAdapterBindingInput",
+    output: "RevokeAdapterBindingResponse",
+  },
+);
+export const listMyAdapterBindingsContract = createContractBridge(
+  "adapters.listMine",
+  Schema.Struct({}),
+  Schema.Struct({ bindings: Schema.Array(bindingSummary) }),
+  {
+    input: "ListMyAdapterBindingsInput",
+    output: "ListMyAdapterBindingsResponse",
+  },
+);
+export const bindMyEmailAdapterContract = createContractBridge(
+  "adapters.bindEmail",
+  Schema.Struct({ adapterId: UuidStringSchema, email: adapterEmail }),
+  Schema.Struct({ bindingId: UuidStringSchema }),
+  { input: "BindMyEmailAdapterInput", output: "BindMyEmailAdapterResponse" },
+);
+export const createMyAdapterLinkCodeContract = createContractBridge(
+  "adapters.createLinkCode",
+  Schema.Struct({ adapterId: UuidStringSchema }),
+  Schema.Struct({ code: Schema.String, expiresAt: Schema.String }),
+  {
+    input: "CreateMyAdapterLinkCodeInput",
+    output: "CreateMyAdapterLinkCodeResponse",
+  },
+);
+export const revokeMyAdapterBindingContract = createContractBridge(
+  "adapters.revokeMine",
+  Schema.Struct({ bindingId: UuidStringSchema }),
+  Schema.Struct({ outcome: Schema.String }),
+  {
+    input: "RevokeMyAdapterBindingInput",
+    output: "RevokeMyAdapterBindingResponse",
+  },
+);
 export const listPoliciesContract = createContractBridge(
   "policies.list",
   ListPoliciesInputSchema,
@@ -1093,6 +1219,15 @@ const namedContracts = [
   ["CancelApproval", cancelApprovalContract],
   ["DecideApproval", decideApprovalContract],
   ["SetPolicy", setPolicyContract],
+  ["ListAdapters", listAdaptersContract],
+  ["SetAdapter", setAdapterContract],
+  ["SetAdapterCredential", setAdapterCredentialContract],
+  ["ListAdapterBindings", listAdapterBindingsContract],
+  ["RevokeAdapterBinding", revokeAdapterBindingContract],
+  ["ListMyAdapterBindings", listMyAdapterBindingsContract],
+  ["BindMyEmailAdapter", bindMyEmailAdapterContract],
+  ["CreateMyAdapterLinkCode", createMyAdapterLinkCodeContract],
+  ["RevokeMyAdapterBinding", revokeMyAdapterBindingContract],
   ["ListPolicies", listPoliciesContract],
   ["GetEffectivePolicy", getEffectivePolicyContract],
   ["ListHeldWakes", listHeldWakesContract],
@@ -5847,6 +5982,7 @@ export function renderContractsGeneratedSource(): string {
     '  "PAYLOAD_TOO_LARGE",',
     '  "POLICY_BUDGET_EXCEEDED",',
     '  "APPROVAL_STALE",',
+    '  "ADAPTER_UNAVAILABLE",',
     '  "APPROVAL_UNAVAILABLE",',
     '  "CONFLICT",',
     '  "INVALID_TRANSITION",',

@@ -1,3 +1,4 @@
+import { redactSecrets, redactUnknown } from "@nech/runtime";
 import { expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { formatWithOptions } from "node:util";
@@ -24,7 +25,7 @@ function captureLogs() {
 
 const rawToken = /nech_(?:inv|ext)_[A-Za-z0-9_-]{43}/;
 
-test("[control:b17-secret-redaction] twelve probes keep invitation and bearer tokens out of logs, responses and stored rows", async () => {
+test("[control:b17-secret-redaction] fifteen probes keep invitation and bearer tokens out of logs, responses and stored rows", async () => {
   const logs = captureLogs();
   const logged = Promise.withResolvers<string>();
   let failure = "";
@@ -210,7 +211,16 @@ test("[control:b17-secret-redaction] twelve probes keep invitation and bearer to
         expect(logs.lines).toContain(
           "enqueue " + REDACTED + " for " + REDACTED,
         );
+        const botToken = "123456:ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        const resendKey = "re_0123456789abcdef";
+        const signature = "adapter-signature-probe";
         const probes = {
+          telegram: redactSecrets(botToken),
+          resend: redactSecrets(resendKey),
+          webhook: redactUnknown({
+            "svix-signature": signature,
+            secret_token: signature,
+          }),
           logs: logs.lines,
           errors,
           summaries: [
@@ -233,8 +243,16 @@ test("[control:b17-secret-redaction] twelve probes keep invitation and bearer to
           outbox_events: outbox,
           deliveries,
         };
-        expect(Object.keys(probes)).toHaveLength(12);
-        const sentinels = [invitation, token, challenge, signingSecret];
+        expect(Object.keys(probes)).toHaveLength(15);
+        const sentinels = [
+          botToken,
+          resendKey,
+          signature,
+          invitation,
+          token,
+          challenge,
+          signingSecret,
+        ];
         for (const [name, value] of Object.entries(probes)) {
           const serialized = JSON.stringify(value);
           expect(

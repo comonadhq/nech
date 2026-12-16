@@ -8,9 +8,11 @@ import {
   assembleConversationMessages,
   type PointerDeliveryPayloadRecord,
   type DeliveryPayloadRecord,
+  type ConnectionTransport,
   type OutboundSignEnvelopeRecord,
 } from "@nech/db";
 import {
+  buildOutboundA2aEnvelope,
   MessageAppendedWebhookSchema,
   encodePointerBody,
   toPointerDeliveryRecord,
@@ -22,6 +24,7 @@ import {
 import { Effect, Schema } from "effect";
 import {
   DEFAULT_DNS_TIMEOUT_MS,
+  DEFAULT_MAX_EGRESS_RESPONSE_BYTES,
   DEFAULT_EGRESS_SOCKET_TIMEOUT_MS,
   DEFAULT_EGRESS_TOTAL_TIMEOUT_MS,
   deliverToStoredDestination,
@@ -68,6 +71,7 @@ export interface SignedWebhookSendRequest {
   readonly deliveryId: DeliveryId;
   readonly destinationUrl: string;
   readonly envelopes: readonly OutboundSignEnvelopeRecord[];
+  readonly transport?: ConnectionTransport | undefined;
   readonly rawBody: string;
   readonly timeoutMs?: number | undefined;
   readonly deadlineMs?: number | undefined;
@@ -169,6 +173,26 @@ function mapEgressFailureToOutcome(
   }
 }
 
+function a2aStatus({ status, body }: PinnedHttpResponse) {
+  if (status < 200 || status >= 300) return status;
+  let value: unknown;
+  try {
+    value = JSON.parse(body.toString());
+  } catch {
+    return 422;
+  }
+  if (typeof value !== "object" || value === null) return 422;
+  if ("error" in value && value.error !== null && value.error !== undefined) {
+    const error = value.error;
+    return typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === -32603
+      ? 503
+      : 422;
+  }
+  return "result" in value ? status : 422;
+}
 export function sendSignedWebhook(
   deps: OutboundWebhookSenderDeps,
   request: SignedWebhookSendRequest,
@@ -311,13 +335,33 @@ export function sendSignedWebhook(
     return transport(
       request.destinationUrl,
       httpRequest,
-      effectiveEgressOptions,
+      request.transport === "a2a"
+        ? {
+            ...effectiveEgressOptions,
+            maxResponseBytes: Math.max(
+              effectiveEgressOptions?.maxResponseBytes ??
+                DEFAULT_MAX_EGRESS_RESPONSE_BYTES,
+              1048576,
+            ),
+          }
+        : effectiveEgressOptions,
     ).pipe(
       Effect.map((response): DeliveryAttemptOutcome => ({
         _tag: "HttpResponse",
-        status: response.status,
+        status:
+          request.transport === "a2a" ? a2aStatus(response) : response.status,
       })),
-      Effect.catch((error) => Effect.succeed(mapEgressFailureToOutcome(error))),
+      Effect.catch((error) =>
+        Effect.succeed<DeliveryAttemptOutcome>(
+          request.transport === "a2a" &&
+            error._tag === "ResponseBodyTooLarge" &&
+            error.status !== undefined &&
+            error.status >= 200 &&
+            error.status < 300
+            ? { _tag: "HttpResponse", status: error.status }
+            : mapEgressFailureToOutcome(error),
+        ),
+      ),
     );
   });
 }
@@ -328,4 +372,18 @@ export function makeOutboundWebhookSender(
   return {
     send: (request) => sendSignedWebhook(deps, request),
   };
+}
+
+export function encodeDeliveryBody(
+  transport: ConnectionTransport,
+  record: Pick<DeliveryPayloadRecord, "deliveryId" | "conversationId">,
+  frozenBody: string,
+): string {
+  return transport === "a2a"
+    ? buildOutboundA2aEnvelope(
+        record.deliveryId,
+        record.conversationId,
+        frozenBody,
+      )
+    : frozenBody;
 }

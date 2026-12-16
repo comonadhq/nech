@@ -1,3 +1,4 @@
+import { createSecretCipher } from "@nech/auth";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -96,6 +97,12 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 6 });
     processRuntime = createProcessRuntime(
       createRlsProcessLayer(runtimeDb, {
+        secretCipher: createSecretCipher({
+          activeKeyId: "parity",
+          keys: new Map([
+            ["parity", Buffer.from(crypto.getRandomValues(new Uint8Array(32)))],
+          ]),
+        }),
         artefactObjectStore: createMemoryArtefactObjectStore(),
       }),
     );
@@ -332,7 +339,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.mcpScopeFiltered).toBe(true);
     expect(report.cases.every((item) => item.matched)).toBe(true);
     expect(report.openApiHasB17Paths).toBe(true);
-    expect(report.cases.length).toBe(134);
+    expect(report.cases.length).toBe(143);
 
     expect(parseApiPort(undefined)).toBe(DEFAULT_API_PORT);
     expect(DEFAULT_API_PORT).toBe(3701);

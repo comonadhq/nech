@@ -1,3 +1,4 @@
+import { finishAdapterEvent, type AdapterEvent } from "./adapters";
 import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
 import { createHash } from "node:crypto";
 import {
@@ -291,6 +292,7 @@ export interface MessageToAppend {
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
   readonly artefactVersionIds?: readonly ArtefactVersionId[] | undefined;
+  readonly adapterEvent?: AdapterEvent;
   readonly webhookEvent?: WebhookEventToClaim | undefined;
 }
 
@@ -314,7 +316,11 @@ export type AppendFailure =
   | { readonly _tag: "ConversationUnavailable"; readonly reason: string }
   | { readonly _tag: "MessageUnavailable"; readonly reason: string }
   | { readonly _tag: "ArtefactUnavailable"; readonly reason: string }
-  | { readonly _tag: "IdempotencyConflict"; readonly reason: string };
+  | {
+      readonly _tag: "IdempotencyConflict";
+      readonly replayed?: true;
+      readonly reason: string;
+    };
 
 export interface EditMessageInput {
   readonly conversationId: ConversationId;
@@ -1483,6 +1489,47 @@ export async function listChannelFeedInTx(
   };
 }
 
+export async function listCorrelatedMessagesInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  query: ListConversationMessagesQuery,
+  correlationId: string,
+) {
+  const readable = await assertConversationReadableInTx(
+    tx,
+    principal,
+    query.conversationId,
+  );
+  if (readable.ok === false) return readable;
+  const rows = await tx
+    .select(hydratedMessageColumns)
+    .from(messages)
+    .leftJoin(participants, senderJoin)
+    .where(
+      and(
+        eq(messages.workspaceId, principal.workspaceId),
+        eq(messages.conversationId, query.conversationId),
+        eq(messages.correlationId, correlationId),
+        isNull(messages.deletedAt),
+      ),
+    )
+    .orderBy(desc(messages.sequence))
+    .limit(query.limit);
+  const hydrated = await hydrateConversationMessagesInTx(
+    tx,
+    principal.workspaceId,
+    rows.reverse(),
+  );
+  if (hydrated.ok === false) return hydrated;
+  return {
+    ok: true,
+    value: {
+      messages: hydrated.value,
+      hasMore: false,
+      nextBeforeSequence: null,
+    },
+  } as const;
+}
 export async function listConversationMessagesInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
@@ -1861,6 +1908,10 @@ export async function appendMessageInTx(
     };
   }
 
+  if (input.adapterEvent) {
+    const denied = await finishAdapterEvent(tx, input.adapterEvent);
+    if (denied) return denied;
+  }
   return {
     ok: true,
     value: {

@@ -10,6 +10,15 @@ export {
   cancelApprovalContract,
   decideApprovalContract,
   setPolicyContract,
+  listAdaptersContract,
+  setAdapterContract,
+  setAdapterCredentialContract,
+  listAdapterBindingsContract,
+  revokeAdapterBindingContract,
+  listMyAdapterBindingsContract,
+  bindMyEmailAdapterContract,
+  createMyAdapterLinkCodeContract,
+  revokeMyAdapterBindingContract,
   listPoliciesContract,
   getEffectivePolicyContract,
   listHeldWakesContract,
@@ -339,6 +348,7 @@ export {
   EgressTransportError,
   makeDestinationResolverLayer,
   MAX_DNS_ADDRESSES,
+  MAX_PROVIDER_RESPONSE_BYTES,
   parseConfiguredStorageOrigin,
   RedirectRefused,
   resolveDestination,
@@ -487,3 +497,7 @@ export {
   type HeldWakeReleaseProcessRuntime,
   type CreateHeldWakeReleaseRuntimeOptions,
 } from "./worker";
+
+export { registerAdapterQueue } from "./worker";
+
+export * from "./adapter-worker";

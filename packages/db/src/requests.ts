@@ -1961,6 +1961,39 @@ export async function getRequestStatus(
   );
 }
 
+export async function getRequestOriginMessageIdInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  requestId: RequestId,
+): Promise<Result<MessageId | null, RequestQueryFailure | StorageFailure>> {
+  if (!principal.scopes.includes("requests:read")) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "missing requests:read scope" },
+    };
+  }
+  try {
+    const rows = await tx
+      .select({ messageId: requestTransitions.messageId })
+      .from(requestTransitions)
+      .where(
+        and(
+          eq(requestTransitions.workspaceId, principal.workspaceId),
+          eq(requestTransitions.requestId, requestId),
+          eq(requestTransitions.seq, 0),
+        ),
+      )
+      .limit(1);
+    const raw = rows[0]?.messageId ?? null;
+    if (raw === null) return { ok: true, value: null };
+    const parsed = parseMessageId(raw);
+    if (!parsed.ok) return storageFailure("corrupt request origin messageId");
+    return { ok: true, value: parsed.value };
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+}
+
 async function listDueRequestTargets(
   rlsDb: RlsDb,
   options: ListDueRequestsOptions,

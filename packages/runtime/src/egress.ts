@@ -94,6 +94,7 @@ export class ResponseBodyTooLarge extends Data.TaggedError(
   "ResponseBodyTooLarge",
 )<{
   readonly maxBytes: number;
+  readonly status?: number | undefined;
 }> {}
 
 export class EgressTimeout extends Data.TaggedError("EgressTimeout")<{
@@ -409,7 +410,10 @@ export function sendPinned(
               req?.destroy();
               finish(
                 Effect.fail(
-                  new ResponseBodyTooLarge({ maxBytes: maxResponseBytes }),
+                  new ResponseBodyTooLarge({
+                    maxBytes: maxResponseBytes,
+                    status,
+                  }),
                 ),
               );
               return;
@@ -428,7 +432,10 @@ export function sendPinned(
               req?.destroy();
               finish(
                 Effect.fail(
-                  new ResponseBodyTooLarge({ maxBytes: maxResponseBytes }),
+                  new ResponseBodyTooLarge({
+                    maxBytes: maxResponseBytes,
+                    status,
+                  }),
                 ),
               );
               return;
@@ -959,7 +966,10 @@ export function sendConfiguredStorageRequest(
             req?.destroy();
             finish(
               Effect.fail(
-                new ResponseBodyTooLarge({ maxBytes: maxResponseBytes }),
+                new ResponseBodyTooLarge({
+                  maxBytes: maxResponseBytes,
+                  status,
+                }),
               ),
             );
             return;
@@ -978,7 +988,10 @@ export function sendConfiguredStorageRequest(
             req?.destroy();
             finish(
               Effect.fail(
-                new ResponseBodyTooLarge({ maxBytes: maxResponseBytes }),
+                new ResponseBodyTooLarge({
+                  maxBytes: maxResponseBytes,
+                  status,
+                }),
               ),
             );
             return;
@@ -1138,4 +1151,69 @@ export async function runConfiguredStorageRequest(
       reason: "configured storage request interrupted",
     }),
   };
+}
+export const MAX_PROVIDER_RESPONSE_BYTES = 524_288;
+export type ProviderOrigin =
+  "https://api.resend.com" | "https://api.telegram.org";
+export interface ProviderHttpRequest extends PinnedHttpRequest {
+  readonly path: string;
+  readonly method: "GET" | "POST";
+}
+export interface ProviderSendOptions
+  extends ResolveDestinationOptions, SendPinnedOptions {
+  readonly originOverride?: string;
+}
+export function sendProviderRequest(
+  origin: ProviderOrigin,
+  request: ProviderHttpRequest,
+  options?: ProviderSendOptions,
+): Effect.Effect<PinnedHttpResponse, EgressFailure> {
+  return Effect.suspend(() => {
+    const override = options?.originOverride;
+    const base = override ?? origin;
+    const maxResponseBytes =
+      options?.maxResponseBytes ?? DEFAULT_MAX_EGRESS_RESPONSE_BYTES;
+    if (
+      !Number.isSafeInteger(maxResponseBytes) ||
+      maxResponseBytes < 1 ||
+      maxResponseBytes > MAX_PROVIDER_RESPONSE_BYTES
+    )
+      return Effect.fail(
+        new EgressTransportError({ reason: "Invalid provider response limit" }),
+      );
+    if (
+      (origin !== "https://api.resend.com" &&
+        origin !== "https://api.telegram.org") ||
+      !request.path.startsWith("/") ||
+      request.path.startsWith("//") ||
+      /[\s\\]/.test(request.path) ||
+      (override !== undefined &&
+        (process.env.NODE_ENV !== "test" ||
+          options?.allowLoopback !== true ||
+          !/^https:\/\/localhost(?::\d+)?$/.test(override)))
+    )
+      return Effect.fail(
+        new EgressTransportError({ reason: "Invalid provider destination" }),
+      );
+    let targetUrl: URL;
+    try {
+      targetUrl = new URL(base + request.path);
+    } catch {
+      return Effect.fail(
+        new EgressTransportError({ reason: "Invalid provider destination" }),
+      );
+    }
+    if (targetUrl.origin !== base)
+      return Effect.fail(
+        new EgressTransportError({ reason: "Invalid provider destination" }),
+      );
+    return deliverToStoredDestination(targetUrl.href, request, {
+      ...options,
+      allowLoopback: override !== undefined,
+      maxResponseBytes,
+      ...(override === undefined
+        ? {}
+        : { lookup: async () => [{ address: "127.0.0.1", family: 4 }] }),
+    });
+  });
 }

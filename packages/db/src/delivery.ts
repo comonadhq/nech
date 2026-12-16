@@ -1,3 +1,4 @@
+import type { ConnectionTransport } from "./connections";
 import type { PointerWakeRow } from "@nech/domain";
 import {
   parseConnectionId,
@@ -166,6 +167,10 @@ export interface RawDeliveryMention {
   readonly source: "explicit" | "inline";
 }
 
+interface DeliveryRoute {
+  readonly transport: ConnectionTransport;
+  readonly provider: string;
+}
 export interface DeliveryPayloadRecord {
   readonly deliveryId: DeliveryId;
   readonly connectionId: ConnectionId;
@@ -210,9 +215,14 @@ export interface PointerDeliveryPayloadRecord extends InactiveDeliveryTarget {
   readonly envelopes: readonly OutboundSignEnvelopeRecord[];
   readonly pointer: PointerWakeRow;
 }
-export type LoadedDeliveryPayload =
-  | { readonly mode: "full"; readonly record: DeliveryPayloadRecord }
-  | { readonly mode: "pointer"; readonly record: PointerDeliveryPayloadRecord }
+export type LoadedDeliveryPayload<
+  Route extends Partial<DeliveryRoute> = Partial<DeliveryRoute>,
+> =
+  | { readonly mode: "full"; readonly record: DeliveryPayloadRecord & Route }
+  | {
+      readonly mode: "pointer";
+      readonly record: PointerDeliveryPayloadRecord & Route;
+    }
   | { readonly mode: "inactive"; readonly record: InactiveDeliveryTarget };
 
 export interface CompleteDeliveryInput {
@@ -646,7 +656,9 @@ export async function loadDeliveryPayloadInTx(
   tx: RlsTx,
   deliveryId: DeliveryId,
   leaseToken: bigint,
-): Promise<Result<LoadedDeliveryPayload | null, StorageFailure>> {
+): Promise<
+  Result<LoadedDeliveryPayload<DeliveryRoute> | null, StorageFailure>
+> {
   const rows = await tx.execute(
     sql`select
           delivery_id,
@@ -662,7 +674,7 @@ export async function loadDeliveryPayloadInTx(
           reply_count,
           latest_reply_at,
           mentions_json,
-          envelopes_json,payload_mode,pointer_json
+          envelopes_json,payload_mode,pointer_json,transport,provider
         from private.load_delivery_payload_in_tx(
           ${deliveryId}::uuid,
           ${leaseToken.toString()}::bigint
@@ -682,6 +694,11 @@ export async function loadDeliveryPayloadInTx(
     typeof first.recipient_participant_id !== "string" ||
     typeof first.conversation_id !== "string" ||
     typeof first.target_active !== "boolean" ||
+    (first.transport !== "mcp" &&
+      first.transport !== "rest" &&
+      first.transport !== "webhook" &&
+      first.transport !== "a2a") ||
+    typeof first.provider !== "string" ||
     (first.payload_mode !== "pointer" && first.payload_mode !== "full") ||
     (first.destination_url !== null &&
       typeof first.destination_url !== "string") ||
@@ -703,7 +720,7 @@ export async function loadDeliveryPayloadInTx(
     parsedDelivery.value !== deliveryId
   )
     return storageError("corrupt load_delivery_payload_in_tx identifiers");
-  const ids = {
+  const ids: InactiveDeliveryTarget = {
     deliveryId: parsedDelivery.value,
     connectionId: parsedConnection.value,
     recipientParticipantId: parsedRecipient.value,
@@ -748,7 +765,12 @@ export async function loadDeliveryPayloadInTx(
     });
   }
 
+  const route: DeliveryRoute = {
+    transport: first.transport,
+    provider: first.provider,
+  };
   const shared = {
+    ...route,
     ...ids,
     destinationUrl: first.destination_url,
     envelopes: Object.freeze(envelopes),
@@ -933,7 +955,9 @@ export async function loadDeliveryPayload(
   principal: DeliveryWorkerPrincipal,
   deliveryId: DeliveryId,
   leaseToken: bigint,
-): Promise<Result<LoadedDeliveryPayload | null, StorageFailure>> {
+): Promise<
+  Result<LoadedDeliveryPayload<DeliveryRoute> | null, StorageFailure>
+> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     loadDeliveryPayloadInTx(tx, deliveryId, leaseToken),
   );

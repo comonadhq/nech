@@ -42,6 +42,7 @@ export {
   listChannelFeedInTx,
   listConversationMessages,
   listConversationMessagesInTx,
+  listCorrelatedMessagesInTx,
   listMessageRevisions,
   listMessageRevisionsInTx,
   listThreadMessages,
@@ -352,6 +353,7 @@ export {
   DEFAULT_REQUEST_LIST_LIMIT,
   expireRequest,
   expireRequestInTx,
+  getRequestOriginMessageIdInTx,
   getRequestStatus,
   getRequestStatusInTx,
   listDueRequestLeasesForWorker,
@@ -703,3 +705,7 @@ export {
   createPgApprovalLookupStore,
   listDueApprovals,
 } from "./approvals";
+
+export * from "./adapters";
+
+export { createPgAdapterLookupStore } from "./rls";

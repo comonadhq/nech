@@ -52,12 +52,12 @@ test("[control:b17-schema-counts] the additive migration and the live role and t
 (select count(distinct proowner)::int from pg_proc where pronamespace='private'::regnamespace and prosecdef) as owners,
 (select count(*)::int from supabase_migrations.schema_migrations) as migrations`;
     expect(counts).toEqual({
-      tables: 51,
-      roles: 20,
-      owners: 15,
-      migrations: 16,
+      tables: 58,
+      roles: 21,
+      owners: 16,
+      migrations: 17,
     });
-    expect(Object.keys(publicSchema)).toHaveLength(35);
+    expect(Object.keys(publicSchema)).toHaveLength(38);
     const actions = Object.fromEntries(
       getTableConfig(publicSchema.invitations).foreignKeys.map((key) => [
         key.getName(),
@@ -82,7 +82,7 @@ test("[control:b17-schema-counts] the additive migration and the live role and t
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(16);
+    ).toHaveLength(17);
     expect(
       readFileSync(join(root, "schemas/95_external_agent_connect.sql")),
     ).toEqual(
@@ -117,7 +117,7 @@ export function hook() {
     authTag: Buffer.alloc(16),
   };
 }
-async function createFixture() {
+async function createFixture(email?: string) {
   const admin = postgres(ADMIN_URL, {
     max: 12,
     prepare: false,
@@ -146,7 +146,7 @@ async function createFixture() {
     await authenticateHumanJwt(
       createTestHumanJwtVerifier(),
       lookup,
-      signHumanTestJwt(user),
+      signHumanTestJwt(user, 3600, email),
       ws,
     ),
   );
@@ -296,11 +296,19 @@ async function createFixture() {
   };
 }
 export type Fixture = Awaited<ReturnType<typeof createFixture>>;
-export async function fixture(fn: (f: Fixture) => Promise<void>) {
-  const f = await createFixture();
+export async function emailFixture(fn: (f: Fixture) => Promise<void>) {
+  return fixture(fn, "ada@example.org");
+}
+export async function fixture(
+  fn: (f: Fixture) => Promise<void>,
+  email?: string,
+) {
+  const f = await createFixture(email);
   try {
+    await f.admin`insert into auth.users(id,email,email_confirmed_at,confirmation_sent_at) values(${f.user},${email ?? "fixture-" + f.user + "@nech.test"},now(),now())`;
     await fn(f);
   } finally {
+    await f.admin`delete from auth.users where id=${f.user}`;
     await Promise.all([
       f.admin.end(),
       f.runtime.end(),

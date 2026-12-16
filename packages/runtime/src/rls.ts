@@ -161,6 +161,7 @@ import {
   getMemoryInTx,
   getParticipantInTx,
   getSelfProfileInTx,
+  getRequestOriginMessageIdInTx,
   getRequestStatusInTx,
   issueCredentialInTx,
   issueOAuthAuthorizationCodeInTx,
@@ -173,6 +174,7 @@ import {
   listChannelInstructionsInTx,
   listConnectionCredentialsInTx,
   listConversationMessagesInTx,
+  listCorrelatedMessagesInTx,
   listConnectionSigningSecretsInTx,
   listDeliveriesInTx,
   listHandoffsInTx,
@@ -592,13 +594,20 @@ function createMessageReadScope(
     > =>
       runDbCall(
         () =>
-          listConversationMessagesInTx(rlsTx, principal, {
-            conversationId: query.conversationId,
-            limit: query.limit,
-            ...(query.beforeSequence !== undefined
-              ? { beforeSequence: query.beforeSequence }
-              : {}),
-          }),
+          query.correlationId !== undefined
+            ? listCorrelatedMessagesInTx(
+                rlsTx,
+                principal,
+                query,
+                query.correlationId,
+              )
+            : listConversationMessagesInTx(rlsTx, principal, {
+                conversationId: query.conversationId,
+                limit: query.limit,
+                ...(query.beforeSequence !== undefined
+                  ? { beforeSequence: query.beforeSequence }
+                  : {}),
+              }),
         mapMessageQueryFailure,
       ),
 
@@ -1627,6 +1636,12 @@ function createRequestRepositoryScope(
     getRequestStatus: (query) =>
       runDbCall(
         () => getRequestStatusInTx(rlsTx, principal, query.requestId),
+        mapRequestQueryFailure,
+      ),
+
+    getRequestOriginMessageId: (query) =>
+      runDbCall(
+        () => getRequestOriginMessageIdInTx(rlsTx, principal, query.requestId),
         mapRequestQueryFailure,
       ),
 
@@ -3584,7 +3599,9 @@ function mapApprovalFailure(error: ApprovalDbFailure): ApprovalFailure {
     case "InvalidInput":
       return new InvalidInput({ reason, issues: [reason] });
     case "IdempotencyConflict":
-      return new IdempotencyConflict({ reason });
+      return new IdempotencyConflict(
+        "replayed" in error ? { reason, replayed: error.replayed } : { reason },
+      );
     case "InvalidTransition":
       return new InvalidTransition({ reason });
     default: {

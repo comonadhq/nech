@@ -1688,3 +1688,4 @@ export {
   type DecideApprovalInput,
   type DecideApprovalResponse,
 } from "./approvals";
+export * from "./adapters";

@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type {
+  AdapterId,
   ConnectionId,
   ConnectionSecretId,
   WorkspaceId,
@@ -67,8 +68,40 @@ export type SecretOpenError = {
 
 export type SecretCipherError = SecretSealError | SecretOpenError;
 
+export type AdapterSecretPurpose =
+  | "resend_api_key"
+  | "resend_webhook_secret"
+  | "telegram_bot_token"
+  | "telegram_secret_token"
+  | "reply_token_key";
+export interface AdapterSecretAadContext {
+  readonly workspaceId: WorkspaceId;
+  readonly adapterId: AdapterId;
+  readonly purpose: AdapterSecretPurpose;
+  readonly secretId: string;
+  readonly keyId: string;
+}
+function adapterAad(context: AdapterSecretAadContext): Buffer {
+  return Buffer.from(
+    `nech/adapter-secret/v1|${context.workspaceId}|${context.adapterId}|${context.purpose}|${context.secretId}|${context.keyId}`,
+  );
+}
 export interface SecretCipher {
   readonly activeKeyId: string;
+  sealAdapter(
+    plaintext: Buffer | Uint8Array,
+    context: Omit<AdapterSecretAadContext, "keyId"> & {
+      readonly keyId?: string;
+    },
+  ): Result<SecretEnvelope, SecretSealError>;
+  resealAdapter(
+    envelope: SecretEnvelope,
+    context: Omit<AdapterSecretAadContext, "keyId">,
+  ): Result<SecretEnvelope, SecretOpenError | SecretSealError>;
+  openAdapter(
+    envelope: SecretEnvelope,
+    context: Omit<AdapterSecretAadContext, "keyId">,
+  ): Result<Buffer, SecretOpenError>;
   seal(
     plaintext: Buffer | Uint8Array,
     context: Omit<SecretAadContext, "keyId"> & { readonly keyId?: string },
@@ -215,151 +248,171 @@ export function parseSecretKeyRing(
 }
 
 export function createSecretCipher(ring: SecretKeyRing): SecretCipher {
+  function seal(
+    plaintext: Uint8Array,
+    targetKeyId: string,
+    aad: Buffer,
+  ): Result<SecretEnvelope, SecretSealError> {
+    const key = ring.keys.get(targetKeyId);
+    if (key === undefined) {
+      return {
+        ok: false,
+        error: {
+          _tag: "SecretSealFailed",
+          reason: `unknown encryption key id "${targetKeyId}"`,
+        },
+      };
+    }
+    const bytes = Buffer.from(plaintext);
+    if (
+      bytes.length < MIN_SIGNING_SECRET_BYTES ||
+      bytes.length > MAX_SIGNING_SECRET_BYTES
+    ) {
+      return {
+        ok: false,
+        error: {
+          _tag: "SecretSealFailed",
+          reason: `secret plaintext must be between ${MIN_SIGNING_SECRET_BYTES} and ${MAX_SIGNING_SECRET_BYTES} bytes`,
+        },
+      };
+    }
+    const iv = randomBytes(SECRET_IV_BYTES);
+    const cipher = createCipheriv("aes-256-gcm", key, iv, {
+      authTagLength: SECRET_AUTH_TAG_BYTES,
+    });
+    cipher.setAAD(aad);
+    const ciphertext = Buffer.concat([cipher.update(bytes), cipher.final()]);
+    const authTag = cipher.getAuthTag();
+    if (authTag.length !== SECRET_AUTH_TAG_BYTES) {
+      return {
+        ok: false,
+        error: {
+          _tag: "SecretSealFailed",
+          reason: "unexpected AES-GCM auth tag length",
+        },
+      };
+    }
+    return {
+      ok: true,
+      value: {
+        keyId: targetKeyId,
+        iv,
+        ciphertext,
+        authTag,
+      },
+    };
+  }
+  function open(
+    envelope: SecretEnvelope,
+    aad: Buffer,
+  ): Result<Buffer, SecretOpenError> {
+    if (!SECRET_KEY_ID_PATTERN.test(envelope.keyId)) {
+      return {
+        ok: false,
+        error: {
+          _tag: "SecretOpenFailed",
+          keyId: "invalid",
+          reason: "invalid envelope key id",
+        },
+      };
+    }
+    if (envelope.iv.length !== SECRET_IV_BYTES) {
+      return {
+        ok: false,
+        error: {
+          _tag: "SecretOpenFailed",
+          keyId: envelope.keyId,
+          reason: "invalid envelope IV length",
+        },
+      };
+    }
+    if (envelope.authTag.length !== SECRET_AUTH_TAG_BYTES) {
+      return {
+        ok: false,
+        error: {
+          _tag: "SecretOpenFailed",
+          keyId: envelope.keyId,
+          reason: "invalid envelope auth tag length",
+        },
+      };
+    }
+    if (
+      envelope.ciphertext.length < MIN_SIGNING_SECRET_BYTES ||
+      envelope.ciphertext.length > MAX_SIGNING_SECRET_BYTES
+    ) {
+      return {
+        ok: false,
+        error: {
+          _tag: "SecretOpenFailed",
+          keyId: envelope.keyId,
+          reason: "invalid envelope ciphertext length",
+        },
+      };
+    }
+    const key = ring.keys.get(envelope.keyId);
+    if (key === undefined) {
+      return {
+        ok: false,
+        error: {
+          _tag: "SecretOpenFailed",
+          keyId: envelope.keyId,
+          reason: "unknown decryption key id",
+        },
+      };
+    }
+    try {
+      const decipher = createDecipheriv("aes-256-gcm", key, envelope.iv, {
+        authTagLength: SECRET_AUTH_TAG_BYTES,
+      });
+      decipher.setAAD(aad);
+      decipher.setAuthTag(envelope.authTag);
+      const plaintext = Buffer.concat([
+        decipher.update(envelope.ciphertext),
+        decipher.final(),
+      ]);
+      return { ok: true, value: plaintext };
+    } catch {
+      return {
+        ok: false,
+        error: {
+          _tag: "SecretOpenFailed",
+          keyId: envelope.keyId,
+          reason: "envelope authentication failed",
+        },
+      };
+    }
+  }
   return {
     activeKeyId: ring.activeKeyId,
     seal(plaintext, context) {
-      const targetKeyId = context.keyId ?? ring.activeKeyId;
-      const key = ring.keys.get(targetKeyId);
-      if (key === undefined) {
-        return {
-          ok: false,
-          error: {
-            _tag: "SecretSealFailed",
-            reason: `unknown encryption key id "${targetKeyId}"`,
-          },
-        };
-      }
-      const bytes = Buffer.from(plaintext);
-      if (
-        bytes.length < MIN_SIGNING_SECRET_BYTES ||
-        bytes.length > MAX_SIGNING_SECRET_BYTES
-      ) {
-        return {
-          ok: false,
-          error: {
-            _tag: "SecretSealFailed",
-            reason: `secret plaintext must be between ${MIN_SIGNING_SECRET_BYTES} and ${MAX_SIGNING_SECRET_BYTES} bytes`,
-          },
-        };
-      }
-      const iv = randomBytes(SECRET_IV_BYTES);
-      const cipher = createCipheriv("aes-256-gcm", key, iv, {
-        authTagLength: SECRET_AUTH_TAG_BYTES,
-      });
-      cipher.setAAD(
-        secretAad({
-          workspaceId: context.workspaceId,
-          connectionId: context.connectionId,
-          purpose: context.purpose,
-          secretId: context.secretId,
-          keyId: targetKeyId,
-        }),
-      );
-      const ciphertext = Buffer.concat([cipher.update(bytes), cipher.final()]);
-      const authTag = cipher.getAuthTag();
-      if (authTag.length !== SECRET_AUTH_TAG_BYTES) {
-        return {
-          ok: false,
-          error: {
-            _tag: "SecretSealFailed",
-            reason: "unexpected AES-GCM auth tag length",
-          },
-        };
-      }
-      return {
-        ok: true,
-        value: {
-          keyId: targetKeyId,
-          iv,
-          ciphertext,
-          authTag,
-        },
-      };
+      const keyId = context.keyId ?? ring.activeKeyId;
+      return seal(plaintext, keyId, secretAad({ ...context, keyId }));
     },
     open(envelope, context) {
-      if (!SECRET_KEY_ID_PATTERN.test(envelope.keyId)) {
-        return {
-          ok: false,
-          error: {
-            _tag: "SecretOpenFailed",
-            keyId: "invalid",
-            reason: "invalid envelope key id",
-          },
-        };
-      }
-      if (envelope.iv.length !== SECRET_IV_BYTES) {
-        return {
-          ok: false,
-          error: {
-            _tag: "SecretOpenFailed",
-            keyId: envelope.keyId,
-            reason: "invalid envelope IV length",
-          },
-        };
-      }
-      if (envelope.authTag.length !== SECRET_AUTH_TAG_BYTES) {
-        return {
-          ok: false,
-          error: {
-            _tag: "SecretOpenFailed",
-            keyId: envelope.keyId,
-            reason: "invalid envelope auth tag length",
-          },
-        };
-      }
-      if (
-        envelope.ciphertext.length < MIN_SIGNING_SECRET_BYTES ||
-        envelope.ciphertext.length > MAX_SIGNING_SECRET_BYTES
-      ) {
-        return {
-          ok: false,
-          error: {
-            _tag: "SecretOpenFailed",
-            keyId: envelope.keyId,
-            reason: "invalid envelope ciphertext length",
-          },
-        };
-      }
-      const key = ring.keys.get(envelope.keyId);
-      if (key === undefined) {
-        return {
-          ok: false,
-          error: {
-            _tag: "SecretOpenFailed",
-            keyId: envelope.keyId,
-            reason: "unknown decryption key id",
-          },
-        };
-      }
+      return open(envelope, secretAad({ ...context, keyId: envelope.keyId }));
+    },
+    sealAdapter(plaintext, context) {
+      const keyId = context.keyId ?? ring.activeKeyId;
+      return seal(plaintext, keyId, adapterAad({ ...context, keyId }));
+    },
+    resealAdapter(envelope, context) {
+      const plain = open(
+        envelope,
+        adapterAad({ ...context, keyId: envelope.keyId }),
+      );
+      if (plain.ok === false) return plain;
       try {
-        const decipher = createDecipheriv("aes-256-gcm", key, envelope.iv, {
-          authTagLength: SECRET_AUTH_TAG_BYTES,
-        });
-        decipher.setAAD(
-          secretAad({
-            workspaceId: context.workspaceId,
-            connectionId: context.connectionId,
-            purpose: context.purpose,
-            secretId: context.secretId,
-            keyId: envelope.keyId,
-          }),
+        return seal(
+          plain.value,
+          ring.activeKeyId,
+          adapterAad({ ...context, keyId: ring.activeKeyId }),
         );
-        decipher.setAuthTag(envelope.authTag);
-        const plaintext = Buffer.concat([
-          decipher.update(envelope.ciphertext),
-          decipher.final(),
-        ]);
-        return { ok: true, value: plaintext };
-      } catch {
-        return {
-          ok: false,
-          error: {
-            _tag: "SecretOpenFailed",
-            keyId: envelope.keyId,
-            reason: "envelope authentication failed",
-          },
-        };
+      } finally {
+        plain.value.fill(0);
       }
+    },
+    openAdapter(envelope, context) {
+      return open(envelope, adapterAad({ ...context, keyId: envelope.keyId }));
     },
   };
 }

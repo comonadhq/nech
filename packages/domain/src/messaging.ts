@@ -743,6 +743,7 @@ export class IdempotencyConflict extends Data.TaggedError(
   "IdempotencyConflict",
 )<{
   readonly reason: string;
+  readonly replayed?: true;
 }> {}
 
 export class Conflict extends Data.TaggedError("Conflict")<{
@@ -893,6 +894,7 @@ export type ConversationMessageSnapshot =
   LiveConversationMessageSnapshot | DeletedConversationMessageSnapshot;
 
 export interface ListMessagesQuery {
+  readonly correlationId?: string | undefined;
   readonly _tag: "ListMessagesQuery";
   readonly conversationId: ConversationId;
   readonly beforeSequence?: bigint | undefined;
@@ -916,6 +918,7 @@ export interface SendMessage {
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
   readonly artefactVersionIds?: readonly ArtefactVersionId[] | undefined;
+  readonly adapterEvent?: import("./adapters").AdapterEventClaim;
   readonly webhookEvent?: WebhookEventClaim | undefined;
 }
 

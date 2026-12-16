@@ -333,5 +333,7 @@ export type ConsumeApprovalInput = typeof ConsumeApprovalInputSchema.Type;
 export type ConsumeApprovalResponse = typeof ConsumeApprovalResponseSchema.Type;
 export type CancelApprovalInput = typeof CancelApprovalInputSchema.Type;
 export type CancelApprovalResponse = typeof CancelApprovalResponseSchema.Type;
-export type DecideApprovalInput = typeof DecideApprovalInputSchema.Type;
+export type DecideApprovalInput = typeof DecideApprovalInputSchema.Type & {
+  readonly adapterEvent?: import("./adapters").AdapterEventClaim;
+};
 export type DecideApprovalResponse = typeof DecideApprovalResponseSchema.Type;

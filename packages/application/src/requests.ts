@@ -1,6 +1,7 @@
 import type { PolicyBudgetExceeded } from "@nech/domain";
 import { chargeContactMessage, type RateLimited } from "./agent-connect";
 import type {
+  MessageId,
   ParticipantPrincipal,
   RequestId,
   RequestSweepWorkerPrincipal,
@@ -119,6 +120,9 @@ export interface RequestRepository {
   readonly getRequestStatus: (
     query: GetRequestStatusQuery,
   ) => Effect.Effect<RequestStatusSnapshot, RequestQueryTxFailure>;
+  readonly getRequestOriginMessageId: (
+    query: GetRequestStatusQuery,
+  ) => Effect.Effect<MessageId | null, RequestQueryTxFailure>;
   readonly transitionRequest: (
     command: TransitionRequestInput,
   ) => Effect.Effect<RequestTransitionOutcome, RequestMutationTxFailure>;
@@ -242,6 +246,13 @@ export interface RequestServiceShape {
     Unauthenticated | RequestQueryTxFailure,
     ParticipantInvocation
   >;
+  readonly originMessageId: (
+    query: GetRequestStatusQuery,
+  ) => Effect.Effect<
+    MessageId | null,
+    Unauthenticated | RequestQueryTxFailure,
+    ParticipantInvocation
+  >;
   readonly transition: (
     command: TransitionRequestInput,
   ) => Effect.Effect<
@@ -322,6 +333,14 @@ export const RequestServiceLive: Layer.Layer<
           const principal = yield* invocation.currentPrincipal;
           return yield* uow.transaction(principal, (repo) =>
             repo.getRequestStatus(query),
+          );
+        }),
+      originMessageId: (query) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* uow.transaction(principal, (repo) =>
+            repo.getRequestOriginMessageId(query),
           );
         }),
       transition: (command) =>

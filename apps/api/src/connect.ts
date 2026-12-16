@@ -13,14 +13,12 @@ import {
   RedeemInvitationResponseSchema,
   wellKnownUrl,
 } from "@nech/domain";
-import {
-  createContractBridge,
-  isRecord,
-  type NechProcessRuntime,
-} from "@nech/runtime";
+import { createContractBridge, type NechProcessRuntime } from "@nech/runtime";
 import type { Context, Hono } from "hono";
 import { readBoundedRequestBody } from "./artefacts";
 import { extractApiErrorSpec } from "./errors";
+import { createBoundedSlidingWindowLimiter, resolveClientIp } from "./ip-limit";
+export type { ConnectRateLimit } from "./ip-limit";
 import type { ApiAppDeps } from "./main";
 import { jsonApiError } from "./router";
 
@@ -42,55 +40,6 @@ export const replayContract = createContractBridge(
   RedeemInvitationResponseSchema.members[1],
   { input: "RedeemInvitationInput", output: "AlreadyRedeemedResponse" },
 );
-
-export interface ConnectRateLimit {
-  readonly maxRequests: number;
-  readonly windowMs: number;
-  readonly maxEntries?: number;
-}
-
-function createBoundedSlidingWindowLimiter({
-  maxRequests,
-  windowMs,
-  maxEntries = 4096,
-}: ConnectRateLimit) {
-  const hits = new Map<string, number[]>();
-  return (ip: string, now: number) => {
-    const recent = (hits.get(ip) ?? []).filter((time) => time > now - windowMs);
-    if (recent.length >= maxRequests) {
-      return Math.max(
-        1,
-        Math.ceil(((recent[0] ?? now) + windowMs - now) / 1000),
-      );
-    }
-    hits.delete(ip);
-    if (hits.size >= maxEntries) {
-      const oldest = hits.keys().next().value;
-      if (oldest !== undefined) hits.delete(oldest);
-    }
-    recent.push(now);
-    hits.set(ip, recent);
-    return 0;
-  };
-}
-
-function resolveClientIp(c: Context, trustProxy: boolean) {
-  if (trustProxy) {
-    const fly = c.req.header("fly-client-ip")?.trim();
-    const forwarded = c.req
-      .header("x-forwarded-for")
-      ?.split(",")
-      .map((hop) => hop.trim())
-      .filter(Boolean)
-      .at(-1);
-    if (fly) return fly;
-    if (forwarded) return forwarded;
-  }
-  const env: unknown = c.env;
-  return isRecord(env) && typeof env.remoteAddress === "string"
-    ? env.remoteAddress.trim() || "unknown"
-    : "unknown";
-}
 
 function unavailable(c: Context) {
   return c.json(
