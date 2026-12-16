@@ -63,6 +63,29 @@ export function appendHeldWakesPage(
     nextCursor: page.nextCursor,
   };
 }
+export type HeldWakesNotice =
+  | { readonly kind: "none" }
+  | { readonly kind: "load-error"; readonly text: string }
+  | { readonly kind: "release"; readonly text: string };
+export type HeldWakesNoticeEvent =
+  | { readonly kind: "load-ok" }
+  | { readonly kind: "load-error"; readonly text: string }
+  | { readonly kind: "release"; readonly text: string };
+export function nextHeldWakesNotice(
+  current: HeldWakesNotice,
+  event: HeldWakesNoticeEvent,
+): HeldWakesNotice {
+  switch (event.kind) {
+    case "load-ok":
+      return current.kind === "load-error" ? { kind: "none" } : current;
+    case "load-error":
+      return { kind: "load-error", text: event.text };
+    case "release":
+      return { kind: "release", text: event.text };
+  }
+  const unreachable: never = event;
+  return unreachable;
+}
 export function releaseHeldWake(
   view: HeldWakesView,
   key: string,

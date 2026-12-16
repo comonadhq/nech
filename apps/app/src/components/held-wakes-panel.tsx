@@ -7,7 +7,9 @@ import {
   applyHeldWakesPage,
   appendHeldWakesPage,
   canLoadMoreHeldWakes,
+  nextHeldWakesNotice,
   releaseHeldWake,
+  type HeldWakesNotice,
   type HeldWakesView,
 } from "../lib/held-wakes-model";
 import { workspaceRequest, governanceResponses } from "../lib/governance-model";
@@ -23,8 +25,7 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
     released: new Set(),
     nextCursor: null,
   });
-  const [notice, setNotice] = useState("");
-  const [loadError, setLoadError] = useState("");
+  const [notice, setNotice] = useState<HeldWakesNotice>({ kind: "none" });
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const load = useCallback(async () => {
@@ -42,9 +43,15 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
     if (!ticket.isLatest()) return;
     setLoading(false);
     if (status === 200 && governanceResponses.listHeldWakes(data)) {
-      setLoadError("");
+      setNotice((n) => nextHeldWakesNotice(n, { kind: "load-ok" }));
       setView((v) => applyHeldWakesPage(v, data, gen, generation.current));
-    } else setLoadError("Could not load held wakes.");
+    } else
+      setNotice((n) =>
+        nextHeldWakesNotice(n, {
+          kind: "load-error",
+          text: "Could not load held wakes.",
+        }),
+      );
   }, [guard, moreGuard, workspaceSlug]);
   async function loadMore() {
     const cursor = view.nextCursor;
@@ -67,9 +74,15 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
     if (!ticket.isLatest()) return;
     setLoadingMore(false);
     if (status === 200 && governanceResponses.listHeldWakes(data)) {
-      setLoadError("");
+      setNotice((n) => nextHeldWakesNotice(n, { kind: "load-ok" }));
       setView((v) => appendHeldWakesPage(v, data, baseGen, generation.current));
-    } else setLoadError("Could not load more held wakes.");
+    } else
+      setNotice((n) =>
+        nextHeldWakesNotice(n, {
+          kind: "load-error",
+          text: "Could not load more held wakes.",
+        }),
+      );
   }
   useEffect(() => {
     void load();
@@ -86,21 +99,28 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
       { connectionId, conversationId },
     );
     if (status !== 200 || !governanceResponses.releaseHeldWake(data)) {
-      setNotice("Release failed.");
+      setNotice((n) =>
+        nextHeldWakesNotice(n, { kind: "release", text: "Release failed." }),
+      );
       return;
     }
     moreGuard.cancel();
     setView((v) =>
       releaseHeldWake(v, heldWakeKey({ connectionId, conversationId }), data),
     );
-    setNotice("Release result: " + data.outcome);
+    setNotice((n) =>
+      nextHeldWakesNotice(n, {
+        kind: "release",
+        text: "Release result: " + data.outcome,
+      }),
+    );
     await load();
   }
   return (
     <section className="space-y-4 py-6">
       <h2 className="text-lg font-semibold">Held wakes</h2>
       <Button onClick={() => void load()}>Refresh held wakes</Button>
-      <p aria-live="polite">{loadError || notice}</p>
+      <p aria-live="polite">{notice.kind === "none" ? "" : notice.text}</p>
       {view.loadedGen > 0 && !view.items.length ? <p>No held wakes.</p> : null}
       {view.items.map((w) => (
         <Card key={heldWakeKey(w)} className="space-y-2 p-4">

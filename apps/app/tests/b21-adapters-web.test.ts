@@ -8,6 +8,7 @@ import {
   applyHeldWakesPage,
   canLoadMoreHeldWakes,
   heldWakeKey,
+  nextHeldWakesNotice,
   releaseHeldWake,
 } from "../src/lib/held-wakes-model";
 import { createLatestRequestGuard } from "../src/lib/list-sync";
@@ -129,4 +130,31 @@ test("[control:b21-web-adapters-model] credential states exclude secrets and old
   );
   expect(refreshed.items).toEqual([]);
   expect(refreshed.loadedGen).toBe(2);
+
+  const afterLoadErr = nextHeldWakesNotice(
+    { kind: "none" },
+    { kind: "load-error", text: "Could not load held wakes." },
+  );
+  expect(afterLoadErr).toEqual({
+    kind: "load-error",
+    text: "Could not load held wakes.",
+  });
+  const afterReleaseErr = nextHeldWakesNotice(afterLoadErr, {
+    kind: "release",
+    text: "Release failed.",
+  });
+  expect(afterReleaseErr).toEqual({
+    kind: "release",
+    text: "Release failed.",
+  });
+  expect(nextHeldWakesNotice(afterLoadErr, { kind: "load-ok" })).toEqual({
+    kind: "none",
+  });
+  const afterReleaseOk = nextHeldWakesNotice(afterLoadErr, {
+    kind: "release",
+    text: "Release result: released",
+  });
+  expect(nextHeldWakesNotice(afterReleaseOk, { kind: "load-ok" })).toEqual(
+    afterReleaseOk,
+  );
 });
