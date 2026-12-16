@@ -12,9 +12,9 @@ export function createBoundedSlidingWindowLimiter({
   maxEntries = 4096,
 }: ConnectRateLimit) {
   const hits = new Map<string, number[]>();
-  return (ip: string, now: number, record = true) => {
+  return (ip: string, now: number, record = true, reserved = 0) => {
     const recent = (hits.get(ip) ?? []).filter((time) => time > now - windowMs);
-    if (recent.length >= maxRequests) {
+    if (recent.length + reserved >= maxRequests) {
       return Math.max(
         1,
         Math.ceil(((recent[0] ?? now) + windowMs - now) / 1000),

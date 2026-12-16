@@ -770,6 +770,44 @@ test("One IP limits unauthenticated probes to 240 per minute without starving va
             expect(denied.headers.get("retry-after")).toBeTruthy();
           }
           expect(decrypts).toBe(120 * secretsPerLookup);
+          decrypts = 0;
+          const parallelAdapterIp = { remoteAddress: "203.0.113.92" };
+          const parallelStatuses = await Promise.all(
+            Array.from(
+              { length: 200 },
+              async () =>
+                (
+                  await countedApp.request(
+                    "/adapters/telegram/" + adapterA.adapterId,
+                    {
+                      method: "POST",
+                      headers: { "x-telegram-bot-api-secret-token": "wrong" },
+                      body: "{}",
+                    },
+                    parallelAdapterIp,
+                  )
+                ).status,
+            ),
+          );
+          expect(parallelStatuses.filter((s) => s === 404)).toHaveLength(120);
+          expect(parallelStatuses.filter((s) => s === 429)).toHaveLength(80);
+          expect(decrypts).toBe(120 * secretsPerLookup);
+          const parallelIp = { remoteAddress: "203.0.113.93" };
+          const parallelIpStatuses = await Promise.all(
+            Array.from(
+              { length: 300 },
+              async (_, i) =>
+                (
+                  await app.request(
+                    "/adapters/telegram/not-a-uuid-parallel-" + i,
+                    { method: "POST", body: "{}" },
+                    parallelIp,
+                  )
+                ).status,
+            ),
+          );
+          expect(parallelIpStatuses.filter((s) => s === 404)).toHaveLength(240);
+          expect(parallelIpStatuses.filter((s) => s === 429)).toHaveLength(60);
         } finally {
           await Promise.all([
             runtime.dispose(),
