@@ -13,6 +13,7 @@
   "dependencies": {
     "@nech/auth": "workspace:*",
     "@nech/contracts": "workspace:*",
+    "@nech/domain": "workspace:*",
     "@nech/runtime": "workspace:*"
   },
   "scripts": {

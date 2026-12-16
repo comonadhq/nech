@@ -24,3 +24,6 @@ export {
   type WebhookProvider,
   type WebhookVerificationError,
 } from "./webhook";
+export * from "./a2a";
+export * from "./email";
+export * from "./telegram";

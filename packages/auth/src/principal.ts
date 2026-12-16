@@ -313,7 +313,7 @@ interface ParticipantAuthority extends VerifiedWorkspace {
   readonly scopes: readonly ParticipantScope[];
 }
 
-export interface HumanPrincipal extends ParticipantAuthority {
+interface HumanPrincipalBase extends ParticipantAuthority {
   readonly kind: "human";
   readonly userId: UserId;
   readonly jwtExpiresAt?: Date;
@@ -375,6 +375,7 @@ export interface KnowledgeExpiryWorkerPrincipal extends VerifiedWorkspace {
 }
 
 export type WorkerPrincipal =
+  | AdapterDeliveryWorkerPrincipal
   | DeliveryWorkerPrincipal
   | ApprovalExpiryWorkerPrincipal
   | HeldWakeWorkerPrincipal
@@ -888,6 +889,7 @@ export async function authenticateHumanJwt(
     value: sealPrincipal({
       [verifiedAuthority]: true as const,
       kind: "human" as const,
+      authMode: "jwt" as const,
       workspaceId: parsedWorkspace.value,
       participantId: parsedParticipant.value,
       userId: parsedUser.value,
@@ -1289,6 +1291,7 @@ export async function authenticateStreamTicket(
   const principal = sealPrincipal({
     [verifiedAuthority]: true as const,
     kind: "human" as const,
+    authMode: "jwt" as const,
     workspaceId: parsedWorkspace.value,
     participantId: parsedParticipant.value,
     userId: parsedUser.value,
@@ -1739,6 +1742,7 @@ export interface RlsBinding {
   readonly heldWakeId: string;
   readonly approvalId: string;
   readonly knowledgeRequestId: string;
+  readonly adapterDeliveryId: string;
   readonly authMode: string;
 }
 
@@ -1761,7 +1765,8 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         heldWakeId: "",
         approvalId: "",
         knowledgeRequestId: "",
-        authMode: "supabase-jwt",
+        adapterDeliveryId: "",
+        authMode: principal.authMode === "jwt" ? "supabase-jwt" : "adapter",
       };
     case "machine":
       return {
@@ -1780,6 +1785,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         heldWakeId: "",
         approvalId: "",
         knowledgeRequestId: "",
+        adapterDeliveryId: "",
         authMode: "participant-token",
       };
     case "external-contact":
@@ -1799,10 +1805,31 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         heldWakeId: "",
         approvalId: "",
         knowledgeRequestId: "",
+        adapterDeliveryId: "",
         authMode: "external-contact-token",
       };
     case "worker": {
       switch (principal.task) {
+        case "deliver-adapter":
+          return {
+            role: "nech_worker",
+            workspaceId: principal.workspaceId,
+            principalKind: "worker",
+            participantId: "",
+            userId: "",
+            credentialId: "",
+            connectionId: "",
+            contactId: "",
+            outboxId: "",
+            requestId: "",
+            artefactVersionId: "",
+            handoffExportId: "",
+            heldWakeId: "",
+            approvalId: "",
+            knowledgeRequestId: "",
+            adapterDeliveryId: principal.adapterDeliveryId,
+            authMode: "worker-task",
+          };
         case "deliver-message":
           return {
             role: "nech_worker",
@@ -1820,6 +1847,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             heldWakeId: "",
             approvalId: "",
             knowledgeRequestId: "",
+            adapterDeliveryId: "",
             authMode: "worker-task",
           };
         case "release-held-wakes":
@@ -1839,6 +1867,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             heldWakeId: principal.heldWakeId,
             approvalId: "",
             knowledgeRequestId: "",
+            adapterDeliveryId: "",
             authMode: "worker-task",
           };
         case "sweep-expired-approvals":
@@ -1858,6 +1887,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             heldWakeId: "",
             approvalId: principal.approvalId,
             knowledgeRequestId: "",
+            adapterDeliveryId: "",
             authMode: "worker-task",
           };
         case "sweep-expired-requests":
@@ -1877,6 +1907,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             heldWakeId: "",
             approvalId: "",
             knowledgeRequestId: "",
+            adapterDeliveryId: "",
             authMode: "worker-task",
           };
         case "scan-artefact-version":
@@ -1896,6 +1927,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             heldWakeId: "",
             approvalId: "",
             knowledgeRequestId: "",
+            adapterDeliveryId: "",
             authMode: "worker-task",
           };
         case "export-handoff-zip":
@@ -1915,6 +1947,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             heldWakeId: "",
             approvalId: "",
             knowledgeRequestId: "",
+            adapterDeliveryId: "",
             authMode: "worker-task",
           };
         case "sweep-expired-knowledge-requests":
@@ -1934,6 +1967,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             heldWakeId: "",
             approvalId: "",
             knowledgeRequestId: principal.knowledgeRequestId,
+            adapterDeliveryId: "",
             authMode: "worker-task",
           };
         default: {
@@ -1947,4 +1981,154 @@ export function toRlsBinding(principal: Principal): RlsBinding {
       return unhandled;
     }
   }
+}
+
+export type AdapterId = Id<"Adapter">;
+export function parseAdapterId(raw: string): Result<AdapterId, string> {
+  return parseUuid(raw, "Adapter");
+}
+
+export type AdapterBindingId = Id<"AdapterBinding">;
+export function parseAdapterBindingId(
+  raw: string,
+): Result<AdapterBindingId, string> {
+  return parseUuid(raw, "AdapterBinding");
+}
+
+export type AdapterDeliveryId = Id<"AdapterDelivery">;
+export function parseAdapterDeliveryId(
+  raw: string,
+): Result<AdapterDeliveryId, string> {
+  return parseUuid(raw, "AdapterDelivery");
+}
+export async function authorizeWorkerAdapterDelivery(
+  store: AdapterLookupStore,
+  workspaceId: WorkspaceId,
+  adapterDeliveryId: AdapterDeliveryId,
+): Promise<Result<AdapterDeliveryWorkerPrincipal, AuthFailure>> {
+  const lookup = await store.lookupAdapterDeliveryForWorker(
+    workspaceId,
+    adapterDeliveryId,
+  );
+  if (!lookup.ok) return lookup;
+  const row = lookup.value;
+  if (row === undefined) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "adapter delivery row not found" },
+    };
+  }
+  const parsedWorkspace = parseWorkspaceId(row.workspaceId);
+  const parsedRequest = parseAdapterDeliveryId(row.adapterDeliveryId);
+  if (!parsedWorkspace.ok || !parsedRequest.ok) {
+    return {
+      ok: false,
+      error: {
+        _tag: "AuthUnavailable",
+        reason: "invalid adapter delivery lookup row",
+      },
+    };
+  }
+  if (
+    parsedWorkspace.value !== workspaceId ||
+    parsedRequest.value !== adapterDeliveryId
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "adapter delivery workspace mismatch",
+      },
+    };
+  }
+  return {
+    ok: true,
+    value: sealPrincipal({
+      [verifiedAuthority]: true as const,
+      kind: "worker" as const,
+      workspaceId: parsedWorkspace.value,
+      task: "deliver-adapter" as const,
+      adapterDeliveryId: parsedRequest.value,
+    }),
+  };
+}
+
+export interface JwtHumanPrincipal extends HumanPrincipalBase {
+  readonly authMode: "jwt";
+}
+export interface AdapterHumanPrincipal extends HumanPrincipalBase {
+  readonly authMode: "adapter";
+  readonly adapterId: AdapterId;
+  readonly bindingId: AdapterBindingId;
+}
+export type HumanPrincipal = JwtHumanPrincipal | AdapterHumanPrincipal;
+export interface AdapterDeliveryWorkerPrincipal extends VerifiedWorkspace {
+  readonly kind: "worker";
+  readonly task: "deliver-adapter";
+  readonly adapterDeliveryId: AdapterDeliveryId;
+}
+export type AdapterSender =
+  | { readonly kind: "email"; readonly email: string }
+  | { readonly kind: "telegram"; readonly telegramUserId: number };
+export interface AdapterSenderRow {
+  readonly workspaceId: string;
+  readonly participantId: string;
+  readonly userId: string;
+  readonly bindingId: string;
+}
+export interface WorkerAdapterDeliveryRow {
+  readonly workspaceId: string;
+  readonly adapterDeliveryId: string;
+}
+export interface AdapterLookupStore {
+  resolveAdapterSender(
+    adapterId: AdapterId,
+    sender: AdapterSender,
+  ): Promise<Result<AdapterSenderRow | undefined, AuthFailure>>;
+  lookupAdapterDeliveryForWorker(
+    workspaceId: WorkspaceId,
+    id: AdapterDeliveryId,
+  ): Promise<Result<WorkerAdapterDeliveryRow | undefined, AuthFailure>>;
+}
+export async function authenticateAdapterSender(
+  store: AdapterLookupStore,
+  adapterId: AdapterId,
+  sender: AdapterSender,
+): Promise<Result<AdapterHumanPrincipal, AuthFailure>> {
+  const lookup = await store.resolveAdapterSender(adapterId, sender);
+  if (!lookup.ok) return lookup;
+  const row = lookup.value;
+  if (row === undefined)
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "adapter sender not bound" },
+    };
+  const workspace = parseWorkspaceId(row.workspaceId),
+    participant = parseParticipantId(row.participantId),
+    user = parseUserId(row.userId),
+    binding = parseAdapterBindingId(row.bindingId);
+  if (!workspace.ok || !participant.ok || !user.ok || !binding.ok)
+    return {
+      ok: false,
+      error: { _tag: "AuthUnavailable", reason: "invalid adapter sender row" },
+    };
+  return {
+    ok: true,
+    value: sealPrincipal<AdapterHumanPrincipal>({
+      [verifiedAuthority]: true,
+      kind: "human",
+      authMode: "adapter",
+      adapterId,
+      bindingId: binding.value,
+      userId: user.value,
+      workspaceId: workspace.value,
+      participantId: participant.value,
+      scopes: Object.freeze([
+        "messages:read",
+        "messages:send",
+        "approvals:read",
+        "approvals:write",
+      ] as const),
+    }),
+  };
 }

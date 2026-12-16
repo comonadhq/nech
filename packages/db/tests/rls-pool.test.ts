@@ -233,6 +233,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       artefactVersionId: null,
       handoffExportId: null,
       knowledgeRequestId: null,
+      adapterDeliveryId: null,
       heldWakeId: null,
       approvalId: null,
       authMode: null,

@@ -228,6 +228,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         heldWakeId: "",
         approvalId: "",
         knowledgeRequestId: "",
+        adapterDeliveryId: "",
         authMode: "participant-token",
       });
     }
@@ -256,6 +257,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         heldWakeId: "",
         approvalId: "",
         knowledgeRequestId: "",
+        adapterDeliveryId: "",
         authMode: "external-contact-token",
       });
     }
@@ -378,6 +380,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
     );
     expect(human.ok).toBe(true);
     if (human.ok) {
+      expect(human.value.authMode).toBe("jwt");
       expect(isVerifiedPrincipal(human.value)).toBe(true);
       const spreadForged = { ...human.value, workspaceId: wsB.value };
       expect(isVerifiedPrincipal(spreadForged)).toBe(false);
@@ -397,6 +400,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         heldWakeId: "",
         approvalId: "",
         knowledgeRequestId: "",
+        adapterDeliveryId: "",
         authMode: "supabase-jwt",
       });
       expect(human.value.scopes).toEqual([...PARTICIPANT_SCOPES]);
@@ -425,6 +429,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         heldWakeId: "",
         approvalId: "",
         knowledgeRequestId: "",
+        adapterDeliveryId: "",
         authMode: "worker-task",
       });
     }
@@ -477,6 +482,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         heldWakeId: "",
         approvalId: "",
         knowledgeRequestId: "",
+        adapterDeliveryId: "",
         authMode: "worker-task",
       });
     }
@@ -642,6 +648,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
     expect(firstUse.ok).toBe(true);
     if (firstUse.ok) {
       expect(isVerifiedPrincipal(firstUse.value.principal)).toBe(true);
+      expect(firstUse.value.principal.authMode).toBe("jwt");
       expect(firstUse.value.principal.scopes).toEqual([...PARTICIPANT_SCOPES]);
       expect(firstUse.value.conversationId).toBe(convA.value);
     }
@@ -1037,6 +1044,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         heldWakeId: "",
         approvalId: "",
         knowledgeRequestId: "",
+        adapterDeliveryId: "",
         authMode: "worker-task",
       });
     }
@@ -1138,6 +1146,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         heldWakeId: "",
         approvalId: "",
         knowledgeRequestId: "",
+        adapterDeliveryId: "",
         authMode: "worker-task",
       });
     }
@@ -1230,6 +1239,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         heldWakeId: "",
         approvalId: "",
         knowledgeRequestId: krId.value,
+        adapterDeliveryId: "",
         authMode: "worker-task",
       });
     }
@@ -1324,6 +1334,7 @@ test("held wake authority binds the looked up workspace and wake alone", async (
     artefactVersionId: "",
     handoffExportId: "",
     knowledgeRequestId: "",
+    adapterDeliveryId: "",
   });
   for (const bad of [
     undefined,
@@ -1376,6 +1387,7 @@ test("approval expiry binds only the verified workspace and approval", async () 
     artefactVersionId: "",
     handoffExportId: "",
     knowledgeRequestId: "",
+    adapterDeliveryId: "",
   });
   for (const bad of [
     undefined,

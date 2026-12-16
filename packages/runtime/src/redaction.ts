@@ -13,6 +13,8 @@ const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
 const BASIC_PATTERN = /\bBasic\s+[A-Za-z0-9+/=]{4,}/gi;
 
 const SECRET_VALUE_PATTERNS: readonly RegExp[] = [
+  /\b\d{6,12}:[A-Za-z0-9_-]{30,}(?![A-Za-z0-9_-])/g,
+  /\bre_[A-Za-z0-9_]{16,}\b/g,
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,
   /((?:[?&]|^)(?:token|secret|key|api[_-]?key|sig|signature|cap|auth|access_token|refresh_token|code|code_verifier|client_secret)=)([^&\s"'#]+)/gi,
   /\bwhsec_[A-Za-z0-9+/]{6,}={0,2}/gi,
@@ -27,7 +29,7 @@ const SENSITIVE_KEY_PATTERN =
   /(?:authorization|token|secret|password|passwd|api[-_]?key|service[-_]?role[-_]?key|storage[-_]?service[-_]?key|signature|cookie|credential|code[-_]?verifier|pkce[-_]?verifier|auth[-_]?code|oauth[-_]?code)/i;
 
 const SENSITIVE_ASSIGNMENT_KEY_PATTERN =
-  /(?:secret|token|password|passwd|api[_-]?key|service[_-]?role[_-]?key|storage[_-]?service[_-]?key|authorization|code[_-]?verifier|pkce[_-]?verifier|auth[_-]?code|oauth[_-]?code)/i;
+  /(?:svix-signature|secret_token|secret|token|password|passwd|api[_-]?key|service[_-]?role[_-]?key|storage[_-]?service[_-]?key|authorization|code[_-]?verifier|pkce[_-]?verifier|auth[_-]?code|oauth[_-]?code)/i;
 
 function escapeRegExp(literal: string): string {
   return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

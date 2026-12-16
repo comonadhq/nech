@@ -1,6 +1,7 @@
 import {
   isVerifiedPrincipal,
   toRlsBinding,
+  type AdapterLookupStore,
   type ArtefactScanLookupStore,
   type ArtefactVersionId,
   type AuthFailure,
@@ -92,6 +93,7 @@ export interface IdleConnectionProbe {
     readonly heldWakeId: string | null;
     readonly approvalId: string | null;
     readonly knowledgeRequestId: string | null;
+    readonly adapterDeliveryId: string | null;
     readonly authMode: string | null;
   }>;
   readonly unboundWorkspaceReadErrorCode: string | null;
@@ -267,6 +269,7 @@ export async function withRlsTransaction<T, E>(
           set_config('nech.held_wake_id', ${binding.heldWakeId}, true),
           set_config('nech.approval_id', ${binding.approvalId}, true),
         set_config('nech.knowledge_request_id', ${binding.knowledgeRequestId}, true),
+        set_config('nech.adapter_delivery_id', ${binding.adapterDeliveryId}, true),
           set_config('nech.auth_mode', ${binding.authMode}, true)`,
       );
 
@@ -339,6 +342,7 @@ export async function inspectIdleConnection(
         nullif(current_setting('nech.held_wake_id', true), '') as held_wake_id,
         nullif(current_setting('nech.approval_id', true), '') as approval_id,
         nullif(current_setting('nech.knowledge_request_id', true), '') as knowledge_request_id,
+        nullif(current_setting('nech.adapter_delivery_id', true), '') as adapter_delivery_id,
         nullif(current_setting('nech.auth_mode', true), '') as auth_mode`;
     const first = rows[0];
     if (!isRecord(first)) {
@@ -395,6 +399,7 @@ export async function inspectIdleConnection(
           heldWakeId: readNullableString(first.held_wake_id),
           approvalId: readNullableString(first.approval_id),
           knowledgeRequestId: readNullableString(first.knowledge_request_id),
+          adapterDeliveryId: readNullableString(first.adapter_delivery_id),
           authMode: readNullableString(first.auth_mode),
         },
         unboundWorkspaceReadErrorCode,
@@ -485,6 +490,7 @@ export async function bindWorkspace(
                   row.workspaceId === principal.workspaceId,
               );
               break;
+            case "deliver-adapter":
             case "sweep-expired-approvals":
             case "release-held-wakes":
             case "sweep-expired-requests":
@@ -1446,6 +1452,64 @@ export function createPgKnowledgeExpiryLookupStore(
           ok: false,
           error: { _tag: "AuthUnavailable", reason: errorMessage(error) },
         };
+      }
+    },
+  };
+}
+export function createPgAdapterLookupStore(rlsDb: RlsDb): AdapterLookupStore {
+  const internal = rlsHandles.get(rlsDb);
+  function unavailable(reason: string): { ok: false; error: AuthFailure } {
+    return { ok: false, error: { _tag: "AuthUnavailable", reason } };
+  }
+  return {
+    async resolveAdapterSender(adapterId, sender) {
+      if (!internal) return unavailable("unrecognized database handle");
+      try {
+        const [row] =
+          await internal.client`select * from private.resolve_adapter_sender(${adapterId}::uuid,${sender.kind === "email" ? sender.email : null}::text,${sender.kind === "telegram" ? sender.telegramUserId : null}::bigint)`;
+        if (row === undefined) return { ok: true, value: undefined };
+        if (
+          !isRecord(row) ||
+          typeof row.workspace_id !== "string" ||
+          typeof row.binding_id !== "string" ||
+          typeof row.participant_id !== "string" ||
+          typeof row.user_id !== "string"
+        )
+          return unavailable("invalid adapter sender lookup");
+        return {
+          ok: true,
+          value: {
+            workspaceId: row.workspace_id,
+            bindingId: row.binding_id,
+            participantId: row.participant_id,
+            userId: row.user_id,
+          },
+        };
+      } catch (error) {
+        return unavailable(errorMessage(error));
+      }
+    },
+    async lookupAdapterDeliveryForWorker(workspaceId, id) {
+      if (!internal) return unavailable("unrecognized database handle");
+      try {
+        const [row] =
+          await internal.client`select * from private.lookup_adapter_delivery_for_worker(${workspaceId}::uuid,${id}::uuid)`;
+        if (row === undefined) return { ok: true, value: undefined };
+        if (
+          !isRecord(row) ||
+          typeof row.workspace_id !== "string" ||
+          typeof row.adapter_delivery_id !== "string"
+        )
+          return unavailable("invalid adapter delivery lookup");
+        return {
+          ok: true,
+          value: {
+            workspaceId: row.workspace_id,
+            adapterDeliveryId: row.adapter_delivery_id,
+          },
+        };
+      } catch (error) {
+        return unavailable(errorMessage(error));
       }
     },
   };

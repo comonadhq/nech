@@ -16,7 +16,7 @@ import {
 const parameterHash =
   "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a";
 
-test("[control:b19-approval-sweep] secret-free sweep paginates due approvals, skips busy rows, expires live states, and clears all 15 claims", () =>
+test("[control:b19-approval-sweep] secret-free sweep paginates due approvals, skips busy rows, expires live states, and clears all 16 claims", () =>
   fixture(async (f) => {
     expect(sweepExpiredApprovalsTask.id).toBe("sweep-expired-approvals");
     expect(APPROVAL_SWEEP_TASK_MAX_DURATION_SECONDS).toBe(60);
@@ -121,8 +121,8 @@ test("[control:b19-approval-sweep] secret-free sweep paginates due approvals, sk
       expect(finalMap.get(ids.dueDeclined)?.status).toBe("declined");
 
       const idle = must(await inspectIdleConnection(workerDb));
-      expect(Object.keys(idle.claims)).toHaveLength(15);
-      expect(Object.values(idle.claims)).toEqual(Array(15).fill(null));
+      expect(Object.keys(idle.claims)).toHaveLength(16);
+      expect(Object.values(idle.claims)).toEqual(Array(16).fill(null));
       expect(idle.claims.approvalId).toBeNull();
     } finally {
       await runtime.dispose();
