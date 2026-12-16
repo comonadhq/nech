@@ -120,7 +120,12 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
     app.post("/adapters/" + kind + "/:adapterId", async (c) => {
       c.header("Cache-Control", "no-store");
       const now = (deps.now?.() ?? new Date()).getTime();
-      const retry = limit(resolveClientIp(c, deps.trustProxy ?? false), now);
+      const retry = limit(
+        c.req.param("adapterId")?.toLowerCase() +
+          ":" +
+          resolveClientIp(c, deps.trustProxy ?? false),
+        now,
+      );
       if (retry) {
         c.header("Retry-After", String(retry));
         return c.body(null, 429);

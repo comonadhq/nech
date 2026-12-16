@@ -358,8 +358,9 @@ export async function limits(f: Fixture, kind: "email" | "telegram") {
     const unknown = await missing.text();
     expect(unknown).toContain("ADAPTER_UNAVAILABLE");
     for (let i = 2; i < 120; i++)
-      expect(await (await send(randomUUID(), "{}")).text()).toBe(unknown);
+      expect(await (await send(id, "{}")).text()).toBe(unknown);
     expect((await send(id, "{}")).status).toBe(429);
+    expect((await send(randomUUID(), "{}")).status).toBe(404);
   } finally {
     await runtime.dispose();
   }
