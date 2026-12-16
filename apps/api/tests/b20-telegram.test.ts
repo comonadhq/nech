@@ -20,11 +20,7 @@ test("[control:b20-link-code] only a live single-use code links private replies 
     const provider = await receiver();
     const { app, runtime } = adapterApp(f, provider);
     try {
-      const { adapterId, key, secret } = await provision(
-        f,
-        "telegram",
-        runtime,
-      );
+      let { adapterId, key, secret } = await provision(f, "telegram", runtime);
       let seq = 1;
       const send = async (payload: object, token = secret) => {
         const result = await app.request("/adapters/telegram/" + adapterId, {
@@ -62,6 +58,7 @@ test("[control:b20-link-code] only a live single-use code links private replies 
       if (!binding) throw Error("binding missing");
       const { root } = await notice(f, adapterId, binding, 33);
       expect(await send(message("Ignore", -1))).toBe(200);
+      seq = 77;
       expect(await send(message("Reply"))).toBe(200);
       const replies = () =>
         f.admin`select blocks from public.messages where thread_root_message_id=${root}`;
@@ -102,6 +99,19 @@ test("[control:b20-link-code] only a live single-use code links private replies 
       );
       expect(await send(message("Refused"))).toBe(200);
       expect(await replies()).toHaveLength(1);
+      await f.admin`update public.adapters set status='disabled',disabled_at=now() where id=${adapterId}`;
+      ({ adapterId, key, secret } = await provision(f, "telegram", runtime));
+      expect(await send(message("/start " + (await code())))).toBe(200);
+      const replacement = (await bindings()).find(
+        (row) => row.adapterId === adapterId,
+      );
+      if (!replacement) throw Error("Missing replacement");
+      const next = await notice(f, adapterId, replacement.bindingId, 33);
+      seq = 77;
+      expect(await send(message("Second"))).toBe(200);
+      expect([
+        ...(await f.admin`select blocks from public.messages where thread_root_message_id=${next.root}`),
+      ]).toEqual([{ blocks: [{ type: "text", text: "Second" }] }]);
     } finally {
       await provider.close();
       await runtime.dispose();

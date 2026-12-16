@@ -82,7 +82,7 @@ async function applyCommand(
   )
     return false;
   const options = { adapterEvent: { adapterId: id, eventId } };
-  const idempotencyKey = "adapter:" + sender.kind + ":" + eventId;
+  const idempotencyKey = "adapter:" + sender.kind + ":" + id + ":" + eventId;
   if (command.kind === "decide") {
     if (target.approvalId === null || target.purpose !== "approval_request")
       return false;
