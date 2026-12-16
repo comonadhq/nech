@@ -158,6 +158,86 @@ export function discardPolicyDraft(state: PolicyDraftState): PolicyDraftState {
       state.kind === "editing" ? state.baseVersion : state.serverVersion,
   };
 }
+export function policyTargetKey(target: PolicyTargetDto): string {
+  switch (target.scope) {
+    case "workspace":
+      return target.scope;
+    case "participant":
+      return target.participantId;
+    case "request":
+      return target.requestId;
+    case "channel":
+      return target.conversationId;
+  }
+  const unreachable: never = target;
+  return unreachable;
+}
+export function policyMatchesTarget(
+  row: Contract.ListPoliciesResponseDto["items"][number],
+  target: PolicyTargetDto,
+): boolean {
+  return (
+    row.target.scope === target.scope &&
+    policyTargetKey(row.target) === policyTargetKey(target)
+  );
+}
+export function resolvePolicyTarget(
+  scope: string,
+  ids: {
+    readonly conversationId: string | null;
+    readonly participantId: string | null;
+    readonly requestId: string | null;
+  },
+): PolicyTargetDto | null {
+  if (scope === "workspace") return { scope };
+  if (scope === "participant" && ids.participantId)
+    return { scope, participantId: ids.participantId };
+  if (scope === "channel" && ids.conversationId)
+    return { scope, conversationId: ids.conversationId };
+  if (scope === "request" && ids.requestId)
+    return { scope, requestId: ids.requestId };
+  return null;
+}
+export async function findPolicyAcrossPages<E>(
+  target: PolicyTargetDto,
+  fetchPage: (
+    cursor: string | undefined,
+  ) => Promise<
+    | { readonly ok: true; readonly data: Contract.ListPoliciesResponseDto }
+    | { readonly ok: false; readonly error: E }
+  >,
+  maxPages = 50,
+): Promise<
+  | {
+      readonly ok: true;
+      readonly policy: Contract.ListPoliciesResponseDto["items"][number] | null;
+      readonly items: readonly Contract.ListPoliciesResponseDto["items"][number][];
+    }
+  | { readonly ok: false; readonly error: E }
+> {
+  const items: Contract.ListPoliciesResponseDto["items"][number][] = [];
+  const seenIds = new Set<string>();
+  const seenCursors = new Set<string>();
+  let cursor: string | undefined;
+  for (let page = 0; page < maxPages; page++) {
+    const result = await fetchPage(cursor);
+    if (!result.ok) return result;
+    let found: Contract.ListPoliciesResponseDto["items"][number] | null = null;
+    for (const row of result.data.items) {
+      if (!seenIds.has(row.policyId)) {
+        seenIds.add(row.policyId);
+        items.push(row);
+      }
+      if (found === null && policyMatchesTarget(row, target)) found = row;
+    }
+    if (found !== null) return { ok: true, policy: found, items };
+    const next = result.data.nextCursor;
+    if (next === null || seenCursors.has(next)) break;
+    seenCursors.add(next);
+    cursor = next;
+  }
+  return { ok: true, policy: null, items };
+}
 type Check = (value: unknown) => boolean;
 const string: Check = (v) => typeof v === "string";
 const id: Check = (v) => typeof v === "string" && UUID_PATTERN.test(v);

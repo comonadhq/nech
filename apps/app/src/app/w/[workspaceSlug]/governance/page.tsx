@@ -8,6 +8,10 @@ import {
   listPolicies,
   getEffectivePolicy,
 } from "../../../../lib/api-client";
+import {
+  findPolicyAcrossPages,
+  resolvePolicyTarget,
+} from "../../../../lib/governance-model";
 
 export const dynamic = "force-dynamic";
 export default async function Page({
@@ -43,7 +47,36 @@ export default async function Page({
     query.get("conversationId") ??
     view.channels[0]?.conversationId ??
     view.directMessages[0]?.conversationId;
-  const policies = await listPolicies({ ctx, signal, input: { limit: 200 } });
+  const scope = query.get("scope") ?? "workspace";
+  const participantId =
+    query.get("participantId") ?? view.participants[0]?.participantId ?? null;
+  const target = resolvePolicyTarget(scope, {
+    conversationId: conversationId ?? null,
+    participantId,
+    requestId,
+  });
+  const policies = target
+    ? await findPolicyAcrossPages(target, async (cursor) => {
+        const page = await listPolicies({
+          ctx,
+          signal,
+          input: {
+            scope: target.scope,
+            ...(target.scope === "channel"
+              ? { conversationId: target.conversationId }
+              : {}),
+            limit: 200,
+            ...(cursor ? { cursor } : {}),
+          },
+        });
+        return page.ok
+          ? { ok: true, data: page.data }
+          : {
+              ok: false,
+              error: { status: page.status, message: page.message },
+            };
+      })
+    : { ok: true as const, policy: null, items: [] };
   const effective = conversationId
     ? await getEffectivePolicy({
         ctx,
@@ -51,9 +84,16 @@ export default async function Page({
         input: { conversationId, ...(requestId ? { requestId } : {}) },
       })
     : null;
-  if (!policies.ok) return <WorkspaceUnavailable message={policies.message} />;
-  if (effective && !effective.ok)
+  if (!policies.ok) {
+    if (policies.error.status === 401)
+      redirect("/login?next=" + encodeURIComponent(path));
+    return <WorkspaceUnavailable message={policies.error.message} />;
+  }
+  if (effective && !effective.ok) {
+    if (effective.status === 401)
+      redirect("/login?next=" + encodeURIComponent(path));
     return <WorkspaceUnavailable message={effective.message} />;
+  }
   return (
     <GovernanceClient
       key={path}
@@ -63,7 +103,7 @@ export default async function Page({
       channels={view.channels}
       direct={view.directMessages}
       participants={view.participants}
-      policies={policies.data.items}
+      policies={policies.items}
       conversationId={conversationId ?? null}
       effective={effective?.data.rules ?? null}
     />

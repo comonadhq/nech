@@ -2,7 +2,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type {
-  PolicyTargetDto,
   PolicyRulesDto,
   ListPoliciesResponseDto,
   PolicyLayerRulesDto,
@@ -24,12 +23,15 @@ import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import {
   canEditPolicy,
   discardPolicyDraft,
+  findPolicyAcrossPages,
   governanceResponses,
   minutesToClock,
   onPolicyRefresh,
   onPolicySaveResult,
   openPolicyDraft,
+  policyMatchesTarget,
   rebasePolicyDraft,
+  resolvePolicyTarget,
   toSetPolicyInput,
   workspaceRequest,
   type PolicyDraftState,
@@ -47,20 +49,6 @@ type Props = {
   conversationId: string | null;
   effective: PolicyRulesDto | null;
 };
-function targetKey(t: PolicyTargetDto) {
-  switch (t.scope) {
-    case "workspace":
-      return t.scope;
-    case "participant":
-      return t.participantId;
-    case "request":
-      return t.requestId;
-    case "channel":
-      return t.conversationId;
-  }
-  const unreachable: never = t;
-  return unreachable;
-}
 export function GovernanceClient({
   workspaceSlug,
   query,
@@ -88,21 +76,14 @@ export function GovernanceClient({
     ),
     directConversationIds: new Set(direct.map((d) => d.conversationId)),
   };
-  const target: PolicyTargetDto | null =
-    scope === "workspace"
-      ? { scope }
-      : scope === "participant" && participantId
-        ? { scope, participantId }
-        : scope === "channel" && conversationId
-          ? { scope, conversationId }
-          : scope === "request" && requestId
-            ? { scope, requestId }
-            : null;
-  const matches = (row: ListPoliciesResponseDto["items"][number]) =>
-    target !== null &&
-    row.target.scope === target.scope &&
-    targetKey(row.target) === targetKey(target);
-  const row = policies.find(matches);
+  const target = resolvePolicyTarget(scope, {
+    conversationId,
+    participantId: participantId ?? null,
+    requestId,
+  });
+  const row = target
+    ? policies.find((item) => policyMatchesTarget(item, target))
+    : undefined;
   const [draft, setDraft] = useState<PolicyDraftState>({
     kind: "viewing",
     serverVersion: row?.version ?? 0,
@@ -156,22 +137,25 @@ export function GovernanceClient({
       input.value,
     );
     if (status === 409) {
-      const latest = await workspaceRequest(
-        workspaceSlug,
-        "policies?" +
-          new URLSearchParams({
-            scope: target.scope,
-            ...(target.scope === "channel"
-              ? { conversationId: target.conversationId }
-              : {}),
-            limit: "200",
-          }),
-      );
-      const current = governanceResponses.listPolicies(latest.data)
-        ? latest.data.items.find(matches)
-        : null;
-      if (current) {
-        setDraft(onPolicySaveResult(state, 409, current.version));
+      const latest = await findPolicyAcrossPages(target, async (cursor) => {
+        const res = await workspaceRequest(
+          workspaceSlug,
+          "policies?" +
+            new URLSearchParams({
+              scope: target.scope,
+              ...(target.scope === "channel"
+                ? { conversationId: target.conversationId }
+                : {}),
+              limit: "200",
+              ...(cursor ? { cursor } : {}),
+            }),
+        );
+        return res.status === 200 && governanceResponses.listPolicies(res.data)
+          ? { ok: true, data: res.data }
+          : { ok: false, error: res.status };
+      });
+      if (latest.ok && latest.policy) {
+        setDraft(onPolicySaveResult(state, 409, latest.policy.version));
         setNotice("");
       } else setNotice("Unable to read the current version. Try again.");
     } else if (status === 200 && governanceResponses.setPolicy(data)) {

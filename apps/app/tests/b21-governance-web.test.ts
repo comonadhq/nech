@@ -136,3 +136,54 @@ test("[control:b21-web-quiet-window] UTC minutes and overnight wake boundaries",
     ),
   ).toEqual(["wake", "hold", "hold", "hold", "wake"]);
 });
+
+test("findPolicyAcrossPages follows nextCursor until the selected target policy is found and stops early", async () => {
+  const selectedParticipantId = crypto.randomUUID();
+  const selectedTarget = {
+    scope: "participant" as const,
+    participantId: selectedParticipantId,
+  };
+  const pageOne = Array.from({ length: 200 }, () => ({
+    policyId: crypto.randomUUID(),
+    target: {
+      scope: "participant" as const,
+      participantId: crypto.randomUUID(),
+    },
+    rules: {},
+    version: 1,
+  }));
+  const targetRow = {
+    policyId: crypto.randomUUID(),
+    target: selectedTarget,
+    rules: { paused: true },
+    version: 4,
+  };
+  const seenCursors: (string | undefined)[] = [];
+  const found = await m.findPolicyAcrossPages(
+    selectedTarget,
+    async (cursor) => {
+      seenCursors.push(cursor);
+      if (cursor === undefined)
+        return { ok: true, data: { items: pageOne, nextCursor: "page-2" } };
+      if (cursor === "page-2")
+        return { ok: true, data: { items: [targetRow], nextCursor: "page-3" } };
+      throw Error("Should stop once target policy is found");
+    },
+  );
+  expect(seenCursors).toEqual([undefined, "page-2"]);
+  if (!found.ok) throw Error("Expected policy lookup to succeed");
+  expect(found.policy).toEqual(targetRow);
+
+  const missing = await m.findPolicyAcrossPages(
+    selectedTarget,
+    async (cursor) => ({
+      ok: true,
+      data: {
+        items: pageOne.slice(0, 1),
+        nextCursor: cursor === undefined ? "loop" : "loop",
+      },
+    }),
+  );
+  if (!missing.ok) throw Error("Expected missing lookup to finish cleanly");
+  expect(missing.policy).toBeNull();
+});
