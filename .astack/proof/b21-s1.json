@@ -1,0 +1,1545 @@
+{
+  "version": 1,
+  "change": "b21-s1",
+  "base": "f67f5a94c3b8e1c2627aaffe4888260183f9bb61",
+  "scope": [
+    {
+      "path": ".astack/**",
+      "obligation": "B21-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "docs/**",
+      "obligation": "B21-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "B21-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "formal/**",
+      "obligation": "B21-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "tests/**",
+      "obligation": "B21-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "packages/db/**",
+      "obligation": "B21-ADAPTER-READS-01"
+    },
+    {
+      "path": "packages/runtime/**",
+      "obligation": "B21-ADAPTER-READS-01"
+    },
+    {
+      "path": "packages/contracts/**",
+      "obligation": "B21-ADAPTER-READS-01"
+    },
+    {
+      "path": "apps/api/**",
+      "obligation": "B21-DOOR-COUNTS-01"
+    },
+    {
+      "path": "tooling/**",
+      "obligation": "B21-E2E-SWEEPS-01"
+    },
+    {
+      "path": "packages/sdk/**",
+      "obligation": "B21-CLI-COMMANDS-01"
+    },
+    {
+      "path": "apps/app/src/**",
+      "obligation": "B21-WEB-APPROVALS-01"
+    },
+    {
+      "path": "apps/app/tests/**",
+      "obligation": "B21-WEB-NAV-01"
+    },
+    {
+      "path": "apps/app/e2e/**",
+      "obligation": "B21-E2E-APPROVALS-01"
+    }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/approvals-model.ts",
+      "symbol": "ApprovalCardState"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Delivery",
+      "Request",
+      "Approval",
+      "Policy",
+      "Wake Mode",
+      "Held Wake",
+      "Adapter",
+      "Adapter Binding",
+      "Link Code",
+      "Approval Card",
+      "Effective Policy",
+      "Stream Ticket"
+    ],
+    "invariants": [
+      {
+        "name": "Only the required approver records a decision, also through the CLI",
+        "modelRef": "DecideOnlyApprover"
+      },
+      {
+        "name": "A decision starts only from `pending` or `clarification_requested`",
+        "modelRef": "DecideOnlyDecidable"
+      },
+      {
+        "name": "One idempotency key gives at most one decision",
+        "modelRef": "OneEffectPerKey"
+      },
+      {
+        "name": "Same payload means same key, and a new payload means a new key",
+        "modelRef": "KeyPerPayload"
+      },
+      {
+        "name": "`ok` means the server holds the decision of the key",
+        "modelRef": "OkMeansApplied"
+      },
+      {
+        "name": "A retry of an applied key replays and never shows stale",
+        "modelRef": "RetryNeverStale"
+      },
+      {
+        "name": "The card sends only while its seen status is open",
+        "modelRef": "SendsFromShownControls"
+      },
+      {
+        "name": "A stale reply always shows the banner",
+        "modelRef": "StaleShowsBanner"
+      },
+      {
+        "name": "The card never shows a version that the server lacks",
+        "modelRef": "SeenNeverAhead"
+      },
+      {
+        "name": "An older response never replaces a newer one",
+        "modelRef": "SeenMonotone"
+      },
+      {
+        "name": "`declined`, `cancelled`, and `expired` stay final",
+        "modelRef": "ApprovalTerminalFinal"
+      },
+      {
+        "name": "Only the requester cancels",
+        "modelRef": "CancelOnlyRequester"
+      },
+      {
+        "name": "A refused cancel never shows as cancelled",
+        "modelRef": "CancelOnlyOpen"
+      },
+      {
+        "name": "A cancel is sent once",
+        "modelRef": "CancelNoRetry"
+      },
+      {
+        "name": "Only an editor of ADR 0019 D2 saves, also through the CLI",
+        "modelRef": "SaveOnlyByEditor"
+      },
+      {
+        "name": "Only an editor opens a draft",
+        "modelRef": "DraftOnlyForEditor"
+      },
+      {
+        "name": "A save applies only on the current version",
+        "modelRef": "SaveOnServerVersion"
+      },
+      {
+        "name": "No saved quiet window has equal endpoints",
+        "modelRef": "NoEmptyQuietWindow"
+      },
+      {
+        "name": "A conflict keeps the draft",
+        "modelRef": "ConflictKeepsDraft"
+      },
+      {
+        "name": "A live refresh keeps the draft",
+        "modelRef": "DirtyKeepsDraft"
+      },
+      {
+        "name": "The editor never shows a version that the server lacks",
+        "modelRef": "PolicySeenNotAhead"
+      },
+      {
+        "name": "The banner names the newer server version",
+        "modelRef": "BannerShowsNewer"
+      },
+      {
+        "name": "A JWT stream presents a ticket",
+        "modelRef": "JwtStreamUsesTicket"
+      },
+      {
+        "name": "Each connection presents a new ticket",
+        "modelRef": "ReconnectMintsFresh"
+      },
+      {
+        "name": "Each ticket opens at most one stream",
+        "modelRef": "TicketSingleUse"
+      },
+      {
+        "name": "A PAT stream presents no ticket",
+        "modelRef": "PatNeedsNoTicket"
+      },
+      {
+        "name": "No secret from argv reaches a request",
+        "modelRef": "NoArgvSecret"
+      },
+      {
+        "name": "No file holds a secret or a Link Code",
+        "modelRef": "NoSecretAtRest"
+      },
+      {
+        "name": "Each diagnostic is redacted",
+        "modelRef": "DiagRedacted"
+      },
+      {
+        "name": "A Link Code shows once",
+        "modelRef": "CodePrintedOnce"
+      },
+      {
+        "name": "Each sent path segment is encoded and has no traversal",
+        "modelRef": "SentPathsSafe"
+      },
+      {
+        "name": "A list shows only its latest response",
+        "modelRef": "ShownFromLatest"
+      },
+      {
+        "name": "A list shows only the current filter",
+        "modelRef": "ShownMatchesFilter"
+      },
+      {
+        "name": "A released Held Wake never shows again",
+        "modelRef": "ReleasedStayHidden"
+      },
+      {
+        "name": "A dirty draft keeps its base version, rules, and quiet window through each refresh until a save applies or a discard",
+        "modelRef": "DraftIntact"
+      },
+      {
+        "name": "Each save of a stale draft shows the conflict banner with the newer server version, also after a refresh",
+        "modelRef": "StaleSaveConflicts"
+      },
+      {
+        "name": "Each Link Code receipt prints exactly one output in the selected format, also in the first command of a process",
+        "modelRef": "CodeOutputPerReceipt"
+      },
+      {
+        "name": "After a newer 403 or 404 read, the card shows unavailable, and a late older 200 never restores it",
+        "modelRef": "LossHidesCard"
+      },
+      {
+        "name": "The card sends no decision after a read failure removed its controls",
+        "modelRef": "NoDecisionWhenGone"
+      },
+      {
+        "name": "A reload rebases the draft on the version of the conflict banner, never on a newer version that the banner did not show",
+        "modelRef": "ReloadOnBanner"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
+        "decision": "D7"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b21-s1-links.json",
+      "criteria": [
+        "B21-ADAPTER-READS-01",
+        "B21-DOOR-COUNTS-01",
+        "B21-OPENAPI-01",
+        "B21-CLI-AUTH-01",
+        "B21-CLI-PATHS-01",
+        "B21-CLI-SECRETS-01",
+        "B21-CLI-COMMANDS-01",
+        "B21-CLI-MIT-01",
+        "B21-CLI-ACCEPTANCE-01",
+        "B21-WEB-APPROVALS-01",
+        "B21-WEB-GOVERNANCE-01",
+        "B21-WEB-ADAPTERS-01",
+        "B21-WEB-BFF-01",
+        "B21-WEB-REALTIME-01",
+        "B21-WEB-NAV-01",
+        "B21-E2E-SWEEPS-01",
+        "B21-E2E-APPROVALS-01",
+        "B21-E2E-GOVERNANCE-01",
+        "B21-E2E-CONNECTIONS-01",
+        "B21-E2E-ADAPTERS-01",
+        "B21-M7-EXIT-01",
+        "B21-PROOF-EXECUTION-01"
+      ]
+    }
+  },
+  "category": {
+    "carrier": {
+      "kind": "pure"
+    },
+    "objects": [
+      {
+        "name": "QuietMinute",
+        "link": {
+          "path": "tests/b21-category.test-d.ts",
+          "symbol": "QuietMinute"
+        }
+      },
+      {
+        "name": "UtcClock",
+        "link": {
+          "path": "apps/app/src/lib/governance-model.ts",
+          "symbol": "UtcClock"
+        }
+      },
+      {
+        "name": "GetApprovalResponseDto",
+        "link": {
+          "path": "packages/contracts/src/contracts.generated.ts",
+          "symbol": "GetApprovalResponseDto"
+        }
+      },
+      {
+        "name": "ApprovalCardState",
+        "link": {
+          "path": "apps/app/src/lib/approvals-model.ts",
+          "symbol": "ApprovalCardState"
+        }
+      },
+      {
+        "name": "ApprovalControls",
+        "link": {
+          "path": "apps/app/src/lib/approvals-model.ts",
+          "symbol": "ApprovalControls"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "minutesToClock",
+        "link": {
+          "path": "apps/app/src/lib/governance-model.ts",
+          "symbol": "minutesToClock"
+        },
+        "effects": [],
+        "from": "QuietMinute",
+        "to": "UtcClock"
+      },
+      {
+        "name": "clockToMinutes",
+        "link": {
+          "path": "apps/app/src/lib/governance-model.ts",
+          "symbol": "clockToMinutes"
+        },
+        "effects": [],
+        "from": "UtcClock",
+        "to": "QuietMinute"
+      },
+      {
+        "name": "toApprovalCard",
+        "link": {
+          "path": "apps/app/src/lib/approvals-model.ts",
+          "symbol": "toApprovalCard"
+        },
+        "effects": [],
+        "from": "GetApprovalResponseDto",
+        "to": "ApprovalCardState"
+      },
+      {
+        "name": "approvalControls",
+        "link": {
+          "path": "apps/app/src/lib/approvals-model.ts",
+          "symbol": "approvalControls"
+        },
+        "effects": [],
+        "from": "ApprovalCardState",
+        "to": "ApprovalControls"
+      }
+    ],
+    "composites": [
+      {
+        "arrows": ["clockToMinutes", "minutesToClock"],
+        "op": "o"
+      },
+      {
+        "arrows": ["approvalControls", "toApprovalCard"],
+        "op": "o"
+      }
+    ],
+    "equality": "Two runs of a pure arrow or composite are equal when deeply equal inputs give deeply equal outputs under `toEqual`.",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:b21-category-id-left"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:b21-category-id-right"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:b21-category-assoc"
+      }
+    ],
+    "typedWitness": "tests/b21-category.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "The key ledger, the conflict draft states, the ticket exchange, path interpolation, and redaction live in the model modules and in the CLI transport, not in pages or commands.",
+    "callersKnow": [
+      "Only the required approver gets open controls, and a payload keeps its key.",
+      "A conflict or a refresh never drops a Policy draft.",
+      "A JWT stream presents a new ticket for each connection.",
+      "No secret or Link Code reaches argv, a file, or a diagnostic."
+    ],
+    "deletionTest": "Deleting resolveDecisionKey, onPolicyRefresh, or interpolatePath spreads key, draft, or path rules into each card, page, and command.",
+    "alternatives": [
+      {
+        "name": "shared write key",
+        "rejectedBecause": "switching between approve and decline after an ambiguous send rotates the key and triggers false APPROVAL_STALE"
+      },
+      {
+        "name": "JWT or ?ticket= on the stream",
+        "rejectedBecause": "apps/api/src/realtime.ts rejects human JWTs and every query key except conversationId"
+      },
+      {
+        "name": "credential metadata view",
+        "rejectedBecause": "B21 adds zero SQL migrations and private.adapter_credentials stays revoked from nech_tenant"
+      },
+      {
+        "name": "local time quiet windows",
+        "rejectedBecause": "daylight saving shifts break UTC minute boundaries across members"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/approval-card.tsx",
+          "symbol": "ApprovalCard"
+        },
+        "modelAction": "Pick"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/approvals-model.ts",
+          "symbol": "approvalControls"
+        },
+        "modelAction": "Pick"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/approvals-model.ts",
+          "symbol": "resolveDecisionKey"
+        },
+        "modelAction": "Submit"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/api-client.ts",
+          "symbol": "decideApproval"
+        },
+        "modelAction": "Submit"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/approvals-model.ts",
+          "symbol": "approvalViewControls"
+        },
+        "modelAction": "Submit"
+      },
+      {
+        "concrete": {
+          "path": "packages/sdk/cli/src/cli.ts",
+          "symbol": "runCli"
+        },
+        "modelAction": "CliDecide"
+      },
+      {
+        "concrete": {
+          "path": "packages/sdk/cli/src/cli.ts",
+          "symbol": "runCli"
+        },
+        "modelAction": "CliSet"
+      },
+      {
+        "concrete": {
+          "path": "apps/worker/src/approvals.ts",
+          "symbol": "sweepExpiredApprovalsTask"
+        },
+        "modelAction": "Sweep"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/api-client.ts",
+          "symbol": "cancelApproval"
+        },
+        "modelAction": "Cancel"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/approvals-model.ts",
+          "symbol": "applyApprovalSnapshot"
+        },
+        "modelAction": "Refetch"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/approvals-model.ts",
+          "symbol": "applyApprovalSnapshot"
+        },
+        "modelAction": "Arrive"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/approvals-model.ts",
+          "symbol": "applyApprovalReadFailure"
+        },
+        "modelAction": "FailArrive"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/governance-model.ts",
+          "symbol": "openPolicyDraft"
+        },
+        "modelAction": "Author"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/governance-model.ts",
+          "symbol": "toSetPolicyInput"
+        },
+        "modelAction": "Edit"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/governance-model.ts",
+          "symbol": "toSetPolicyInput"
+        },
+        "modelAction": "EditRules"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/governance-model.ts",
+          "symbol": "toSetPolicyInput"
+        },
+        "modelAction": "Save"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/governance-model.ts",
+          "symbol": "onPolicySaveResult"
+        },
+        "modelAction": "Save"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/governance-model.ts",
+          "symbol": "onPolicyRefresh"
+        },
+        "modelAction": "Refresh"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/governance-model.ts",
+          "symbol": "onPolicyRefresh"
+        },
+        "modelAction": "OtherWrite"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/governance-model.ts",
+          "symbol": "rebasePolicyDraft"
+        },
+        "modelAction": "Reload"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/governance-model.ts",
+          "symbol": "discardPolicyDraft"
+        },
+        "modelAction": "Discard"
+      },
+      {
+        "concrete": {
+          "path": "packages/sdk/cli/src/sse.ts",
+          "symbol": "watchEvents"
+        },
+        "modelAction": "Mint"
+      },
+      {
+        "concrete": {
+          "path": "packages/sdk/cli/src/sse.ts",
+          "symbol": "watchEvents"
+        },
+        "modelAction": "Open"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/main.ts",
+          "symbol": "createApiApp"
+        },
+        "modelAction": "Leak"
+      },
+      {
+        "concrete": {
+          "path": "packages/sdk/cli/src/cli.ts",
+          "symbol": "readAdapterSecret"
+        },
+        "modelAction": "SetCredential"
+      },
+      {
+        "concrete": {
+          "path": "packages/sdk/cli/src/cli.ts",
+          "symbol": "printLinkCode"
+        },
+        "modelAction": "LinkCode"
+      },
+      {
+        "concrete": {
+          "path": "packages/sdk/cli/src/http.ts",
+          "symbol": "diagnostic"
+        },
+        "modelAction": "Fail"
+      },
+      {
+        "concrete": {
+          "path": "packages/sdk/cli/src/http.ts",
+          "symbol": "writeReplayFile"
+        },
+        "modelAction": "Persist"
+      },
+      {
+        "concrete": {
+          "path": "packages/sdk/cli/src/http.ts",
+          "symbol": "interpolatePath"
+        },
+        "modelAction": "Path"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/held-wakes-model.ts",
+          "symbol": "applyHeldWakesPage"
+        },
+        "modelAction": "ListArrive"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/held-wakes-model.ts",
+          "symbol": "releaseHeldWake"
+        },
+        "modelAction": "Release"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/list-sync.ts",
+          "symbol": "createLatestRequestGuard"
+        },
+        "modelAction": "ListRefetch"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/list-sync.ts",
+          "symbol": "createLatestRequestGuard"
+        },
+        "modelAction": "ChangeFilter"
+      },
+      {
+        "concrete": {
+          "path": "apps/worker/src/governance.ts",
+          "symbol": "releaseHeldWakesTask"
+        },
+        "modelAction": "OtherRelease"
+      }
+    ],
+    "omitted": [
+      "NewHeld represents a new server-side Held Wake arriving before the list reloads",
+      "Drop represents a watch SSE disconnect or network error that triggers reconnect",
+      "Lose represents server-side visibility loss such as a deleted message or a removed member",
+      "Arm enables one reachability witness probe per negative run",
+      "Idle prevents finite-bound deadlock once bounds are saturated",
+      "Trace records model witness hits only",
+      "Event dispatches one mode step without altering concrete behavior"
+    ]
+  },
+  "model": {
+    "module": "formal/B21GovernanceSurface.tla",
+    "config": "formal/B21GovernanceSurface.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Init selects approval (2 viewers, 3 keys, MaxVer = 3), policy (3 roles, 4 scopes, 2 targets, 4 quiet windows, MaxVer = 3), watch (2 token kinds, MaxGen = 3 tickets), secrets (3 sources, 4 leak kinds, 2 formats, 4 path inputs), or list (2 filters, 2 items, MaxGen = 3 generations)."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "DecideOnlyApprover",
+      "DecideOnlyDecidable",
+      "OneEffectPerKey",
+      "KeyPerPayload",
+      "OkMeansApplied",
+      "RetryNeverStale",
+      "SendsFromShownControls",
+      "StaleShowsBanner",
+      "SeenNeverAhead",
+      "SeenMonotone",
+      "ApprovalTerminalFinal",
+      "CancelOnlyRequester",
+      "CancelOnlyOpen",
+      "CancelNoRetry",
+      "SaveOnlyByEditor",
+      "DraftOnlyForEditor",
+      "SaveOnServerVersion",
+      "NoEmptyQuietWindow",
+      "ConflictKeepsDraft",
+      "DirtyKeepsDraft",
+      "PolicySeenNotAhead",
+      "BannerShowsNewer",
+      "JwtStreamUsesTicket",
+      "ReconnectMintsFresh",
+      "TicketSingleUse",
+      "PatNeedsNoTicket",
+      "NoArgvSecret",
+      "NoSecretAtRest",
+      "DiagRedacted",
+      "CodePrintedOnce",
+      "SentPathsSafe",
+      "ShownFromLatest",
+      "ShownMatchesFilter",
+      "ReleasedStayHidden",
+      "DraftIntact",
+      "StaleSaveConflicts",
+      "CodeOutputPerReceipt",
+      "LossHidesCard",
+      "NoDecisionWhenGone",
+      "ReloadOnBanner",
+      "WitnessDecided",
+      "WitnessReplayed",
+      "WitnessRotated",
+      "WitnessStaleShown",
+      "WitnessCancelled",
+      "WitnessOlderDropped",
+      "WitnessSaved",
+      "WitnessConflictKept",
+      "WitnessReloaded",
+      "WitnessQuietRefused",
+      "WitnessTicketMinted",
+      "WitnessReconnectFresh",
+      "WitnessArgvRefused",
+      "WitnessCodePrinted",
+      "WitnessPathRefused",
+      "WitnessStaleDropped",
+      "WitnessReleased",
+      "WitnessLiveRemoved",
+      "WitnessRefreshKept",
+      "WitnessConflictAfterRefresh",
+      "WitnessLateDropped"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "CliDecide",
+      "original": "LET ok == viewer = Approver /\\ ",
+      "replacement": "LET ok == ",
+      "defect": "N01: a CLI decide by a viewer who is not the required approver records a decision",
+      "expect": {
+        "kind": "invariant",
+        "name": "DecideOnlyApprover"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Submit",
+      "original": "\\/ /\\ key \\notin applied /\\ ast \\in Decidable /\\ viewer = Approver /\\ aver < MaxVer",
+      "replacement": "\\/ /\\ key \\notin applied /\\ viewer = Approver /\\ aver < MaxVer",
+      "defect": "N02: a card decision applies to an Approval that is already terminal",
+      "expect": {
+        "kind": "invariant",
+        "name": "DecideOnlyDecidable"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "CliDecide",
+      "original": "/\\ mode = \"approval\" /\\ cliOut = \"idle\" /\\ aver < MaxVer",
+      "replacement": "/\\ mode = \"approval\" /\\ aver < MaxVer",
+      "defect": "N03: the CLI sends a second decision with the replay key of the first",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneEffectPerKey"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Pick",
+      "original": "/\\ key' = KeyFor(c)",
+      "replacement": "/\\ key' = IF key = None THEN KeyFor(c) ELSE key",
+      "defect": "N04: a changed decision payload keeps the idempotency key of the first payload",
+      "expect": {
+        "kind": "invariant",
+        "name": "KeyPerPayload"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Pick",
+      "original": "/\\ keyOf' = [keyOf EXCEPT ![KeyFor(c)] = c]",
+      "replacement": "/\\ keyOf' = keyOf",
+      "defect": "N05: a new idempotency key is not bound to its payload, so every payload reuses the first key",
+      "expect": {
+        "kind": "invariant",
+        "name": "KeyPerPayload"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Submit",
+      "original": "\\/ /\\ out' = \"ambiguous\"",
+      "replacement": "\\/ /\\ out' \\in {\"ok\", \"ambiguous\"}",
+      "defect": "N06: a lost decision request shows success although the server holds no decision",
+      "expect": {
+        "kind": "invariant",
+        "name": "OkMeansApplied"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Submit",
+      "original": "\\/ /\\ key \\notin applied /\\ ~Legal(choice, ast)",
+      "replacement": "\\/ /\\ ~Legal(choice, ast)",
+      "defect": "N07: a retry of an applied decision shows 409 APPROVAL_STALE instead of the replay",
+      "expect": {
+        "kind": "invariant",
+        "name": "RetryNeverStale"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Submit",
+      "original": "/\\ hist[seenVer] \\in Decidable\n",
+      "replacement": "/\\ TRUE\n",
+      "defect": "N08: a retry sends a decision after the live update hid the card controls",
+      "expect": {
+        "kind": "invariant",
+        "name": "SendsFromShownControls"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Submit",
+      "original": "/\\ out' = \"stale\" /\\ banner' = TRUE",
+      "replacement": "/\\ out' = \"stale\" /\\ banner' = banner",
+      "defect": "N09: a 409 APPROVAL_STALE reply shows no stale feedback",
+      "expect": {
+        "kind": "invariant",
+        "name": "StaleShowsBanner"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Refetch",
+      "original": "/\\ snaps' = snaps \\cup {aver}",
+      "replacement": "/\\ snaps' = snaps \\cup {aver + 1}",
+      "defect": "N10: a refetch shows an Approval version that the server does not hold",
+      "expect": {
+        "kind": "invariant",
+        "name": "SeenNeverAhead"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arrive",
+      "original": "/\\ seenVer' = IF v > seenVer THEN v ELSE seenVer",
+      "replacement": "/\\ seenVer' = v",
+      "defect": "N11: an older Approval response overwrites a newer one",
+      "expect": {
+        "kind": "invariant",
+        "name": "SeenMonotone"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Sweep",
+      "original": "/\\ mode = \"approval\" /\\ ast \\in Decidable \\cup {\"approved\"} /\\ aver < MaxVer",
+      "replacement": "/\\ mode = \"approval\" /\\ aver < MaxVer",
+      "defect": "N12: the expiry sweep changes an Approval that is already terminal",
+      "expect": {
+        "kind": "invariant",
+        "name": "ApprovalTerminalFinal"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Cancel",
+      "original": "/\\ mode = \"approval\" /\\ viewer = Requester /\\ hist[seenVer] \\in Decidable",
+      "replacement": "/\\ mode = \"approval\" /\\ hist[seenVer] \\in Decidable",
+      "defect": "N13: the approver gets a Cancel control and cancels the Approval",
+      "expect": {
+        "kind": "invariant",
+        "name": "CancelOnlyRequester"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Cancel",
+      "original": "/\\ cans' = cans \\cup {<<viewer, ast, FALSE>>}",
+      "replacement": "/\\ cans' = cans \\cup {<<viewer, ast, TRUE>>}",
+      "defect": "N14: a refused cancel of a terminal Approval shows as cancelled",
+      "expect": {
+        "kind": "invariant",
+        "name": "CancelOnlyOpen"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Cancel",
+      "original": "/\\ canTries = 0\n",
+      "replacement": "/\\ canTries < 2\n",
+      "defect": "N15: an ambiguous cancel is sent again although cancel is not idempotent",
+      "expect": {
+        "kind": "invariant",
+        "name": "CancelNoRetry"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "CliSet",
+      "original": "IF CanEdit(role, scope, tgt) /\\ pseen = pver",
+      "replacement": "IF pseen = pver",
+      "defect": "N16: a CLI policies set by a viewer without edit authority saves a Policy",
+      "expect": {
+        "kind": "invariant",
+        "name": "SaveOnlyByEditor"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Author",
+      "original": "/\\ mode = \"policy\" /\\ CanEdit(role, scope, tgt) /\\ draft = NoVer",
+      "replacement": "/\\ mode = \"policy\" /\\ draft = NoVer",
+      "defect": "N17: the policy editor opens a draft for a viewer who can only preview",
+      "expect": {
+        "kind": "invariant",
+        "name": "DraftOnlyForEditor"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Save",
+      "original": "ELSE IF draft = pver",
+      "replacement": "ELSE IF draft <= pver",
+      "defect": "N18: a draft built on an old Policy version saves without a conflict",
+      "expect": {
+        "kind": "invariant",
+        "name": "SaveOnServerVersion"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Save",
+      "original": "/\\ IF qw = \"empty\"",
+      "replacement": "/\\ IF FALSE",
+      "defect": "N19: a quiet window with equal start and end minutes saves",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoEmptyQuietWindow"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Save",
+      "original": "/\\ UNCHANGED <<pver, pseen, draft, dirty, saves, qwErr>>",
+      "replacement": "/\\ draft' = NoVer /\\ dirty' = FALSE /\\ UNCHANGED <<pver, pseen, saves, qwErr>>",
+      "defect": "N20: a 409 CONFLICT on save discards the draft",
+      "expect": {
+        "kind": "invariant",
+        "name": "ConflictKeepsDraft"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Refresh",
+      "original": "/\\ UNCHANGED <<role, scope, tgt, pver, draft, qw, dirty, pbanner, saves, qwErr, cliTried>>",
+      "replacement": "/\\ draft' = NoVer /\\ UNCHANGED <<role, scope, tgt, pver, qw, dirty, pbanner, saves, qwErr, cliTried>>",
+      "defect": "N21: a live policy.updated refresh drops the unsaved draft",
+      "expect": {
+        "kind": "invariant",
+        "name": "DirtyKeepsDraft"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Refresh",
+      "original": "/\\ pseen' = pver",
+      "replacement": "/\\ pseen' = pver + 1",
+      "defect": "N22: a refresh shows a Policy version that the server does not hold",
+      "expect": {
+        "kind": "invariant",
+        "name": "PolicySeenNotAhead"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Save",
+      "original": "ELSE /\\ pbanner' = pver",
+      "replacement": "ELSE /\\ pbanner' = draft",
+      "defect": "N23: the conflict banner names the stale draft version, not the current server version",
+      "expect": {
+        "kind": "invariant",
+        "name": "BannerShowsNewer"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Open",
+      "original": "/\\ mode = \"watch\" /\\ conn = \"closed\" /\\ (tk = \"pat\" \\/ cur # 0)",
+      "replacement": "/\\ mode = \"watch\" /\\ conn = \"closed\"",
+      "defect": "N24: nech watch opens the stream with a JWT and no ticket",
+      "expect": {
+        "kind": "invariant",
+        "name": "JwtStreamUsesTicket"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Open",
+      "original": "/\\ cur' = 0",
+      "replacement": "/\\ cur' = cur",
+      "defect": "N25: nech watch reconnects with the ticket of the last connection",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReconnectMintsFresh"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Open",
+      "original": "IF tk = \"jwt\" /\\ (cur = 0 \\/ cur \\in used)",
+      "replacement": "IF tk = \"jwt\" /\\ cur = 0",
+      "defect": "N26: the stream accepts a copied ticket that another connection already used",
+      "expect": {
+        "kind": "invariant",
+        "name": "TicketSingleUse"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Mint",
+      "original": "/\\ mode = \"watch\" /\\ tk = \"jwt\" /\\ conn = \"closed\"",
+      "replacement": "/\\ mode = \"watch\" /\\ conn = \"closed\"",
+      "defect": "N27: nech watch mints a ticket for a PAT session",
+      "expect": {
+        "kind": "invariant",
+        "name": "PatNeedsNoTicket"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "SetCredential",
+      "original": "/\\ IF src = \"argv\"",
+      "replacement": "/\\ IF FALSE",
+      "defect": "N28: adapters set-credential sends a secret that came from argv",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoArgvSecret"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Persist",
+      "original": "IF c \\in {\"request\", \"consume\", \"decide\"}",
+      "replacement": "IF c \\in {\"request\", \"consume\", \"decide\", \"linkCode\"}",
+      "defect": "N29: the link-code command writes the code to a replay file",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoSecretAtRest"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Fail",
+      "original": "/\\ diag' = diag \\cup {\"redacted\"}",
+      "replacement": "/\\ diag' = diag \\cup {x}",
+      "defect": "N30: a CLI diagnostic prints a JWT, Resend key, bot token, or link code",
+      "expect": {
+        "kind": "invariant",
+        "name": "DiagRedacted"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "LinkCode",
+      "original": "/\\ mode = \"secrets\" /\\ received = 0",
+      "replacement": "/\\ mode = \"secrets\" /\\ received < 2",
+      "defect": "N31: a second link-code receipt shows a second code after the copy-once display",
+      "expect": {
+        "kind": "invariant",
+        "name": "CodePrintedOnce"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Path",
+      "original": "IF p \\in {\"empty\", \"dotdot\"}",
+      "replacement": "IF p \\in {\"empty\"}",
+      "defect": "N32: a path parameter with a traversal segment reaches the request URL",
+      "expect": {
+        "kind": "invariant",
+        "name": "SentPathsSafe"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Path",
+      "original": "/\\ paths' = paths \\cup {Enc(p)}",
+      "replacement": "/\\ paths' = paths \\cup {p}",
+      "defect": "N33: a path parameter with a slash reaches the request URL without encoding",
+      "expect": {
+        "kind": "invariant",
+        "name": "SentPathsSafe"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "ListArrive",
+      "original": "/\\ IF r.g = latest",
+      "replacement": "/\\ IF r.g = latest \\/ r.f = filter",
+      "defect": "N34: an older response for the same filter replaces the latest list",
+      "expect": {
+        "kind": "invariant",
+        "name": "ShownFromLatest"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "ChangeFilter",
+      "original": "[g |-> latest + 1, f |-> f, s |-> srv]",
+      "replacement": "[g |-> latest + 1, f |-> filter, s |-> srv]",
+      "defect": "N35: a filter change fetches the list of the old filter",
+      "expect": {
+        "kind": "invariant",
+        "name": "ShownMatchesFilter"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Release",
+      "original": "/\\ latest' = latest + 1",
+      "replacement": "/\\ latest' = latest",
+      "defect": "N36: a held wake that the viewer released shows again from an older response",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReleasedStayHidden"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Refresh",
+      "original": "/\\ UNCHANGED <<role, scope, tgt, pver, draft, qw, dirty, pbanner, saves, qwErr, cliTried>>",
+      "replacement": "/\\ qw' = \"none\" /\\ UNCHANGED <<role, scope, tgt, pver, draft, dirty, pbanner, saves, qwErr, cliTried>>",
+      "defect": "N37: a live policy.updated refresh clears the quiet window of a dirty draft and keeps the dirty flag",
+      "expect": {
+        "kind": "invariant",
+        "name": "DraftIntact"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Refresh",
+      "original": "/\\ UNCHANGED <<role, scope, tgt, pver, draft, qw, dirty, pbanner, saves, qwErr, cliTried>>",
+      "replacement": "/\\ UNCHANGED <<role, scope, tgt, pver, qw, dirty, pbanner, saves, qwErr, cliTried>> /\\ draft' = IF draft = NoVer THEN draft ELSE pver",
+      "defect": "N38: a live policy.updated refresh moves the base version of a dirty draft without a conflict",
+      "expect": {
+        "kind": "invariant",
+        "name": "DraftIntact"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Refresh",
+      "original": "/\\ UNCHANGED <<rules, authored, lastSave>>",
+      "replacement": "/\\ rules' = \"r0\" /\\ UNCHANGED <<authored, lastSave>>",
+      "defect": "N39: a live policy.updated refresh resets the edited rules of a dirty draft",
+      "expect": {
+        "kind": "invariant",
+        "name": "DraftIntact"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Save",
+      "original": "ELSE /\\ pbanner' = pver",
+      "replacement": "ELSE /\\ pbanner' = NoVer",
+      "defect": "N40: a save of a stale draft shows no conflict banner and sends nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "StaleSaveConflicts"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Save",
+      "original": "ELSE /\\ pbanner' = pver",
+      "replacement": "ELSE /\\ pbanner' = IF pseen = pver THEN NoVer ELSE pver",
+      "defect": "N41: a save of a stale draft shows no conflict after a refresh moved the shown version",
+      "expect": {
+        "kind": "invariant",
+        "name": "StaleSaveConflicts"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "LinkCode",
+      "original": "/\\ printed' = printed + 1",
+      "replacement": "/\\ printed' = printed",
+      "defect": "N42: the link-code command receives a code and prints nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "CodeOutputPerReceipt"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "LinkCode",
+      "original": "/\\ printed' = printed + 1",
+      "replacement": "/\\ printed' = IF tried = {} THEN printed ELSE printed + 1",
+      "defect": "N43: the first command of a new CLI process receives a link code and prints nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "CodeOutputPerReceipt"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "LinkCode",
+      "original": "/\\ pfmt' = fmt",
+      "replacement": "/\\ pfmt' = \"text\"",
+      "defect": "N44: the link-code command prints text output when the caller selected JSON",
+      "expect": {
+        "kind": "invariant",
+        "name": "CodeOutputPerReceipt"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "FailArrive",
+      "original": "/\\ view' = \"gone\"",
+      "replacement": "/\\ view' = view",
+      "defect": "N45: a newer 403 or 404 read leaves the old Approval Card and its controls on screen",
+      "expect": {
+        "kind": "invariant",
+        "name": "LossHidesCard"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arrive",
+      "original": "/\\ view' = view",
+      "replacement": "/\\ view' = IF v > seenVer THEN \"card\" ELSE view",
+      "defect": "N46: a late 200 from an older read restores the Approval Card after a newer 403 or 404",
+      "expect": {
+        "kind": "invariant",
+        "name": "LossHidesCard"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Submit",
+      "original": "/\\ view = \"card\"\n",
+      "replacement": "/\\ TRUE\n",
+      "defect": "N47: the card sends a decision after a newer 403 or 404 read removed its controls",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoDecisionWhenGone"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Reload",
+      "original": "LET base == pbanner",
+      "replacement": "LET base == pver",
+      "defect": "N48: a reload after a conflict rebases the draft on a newer version that the banner never showed",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReloadOnBanner"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"decided\"}",
+      "defect": "W01: a card decision by the required approver records one decision",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDecided"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"replayed\"}",
+      "defect": "W02: an ambiguous decision retried with the same key replays without a second effect",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReplayed"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"rotated\"}",
+      "defect": "W03: a changed payload after an ambiguous send rotates the idempotency key",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRotated"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"staleShown\"}",
+      "defect": "W04: a decision on a terminal Approval shows the stale feedback",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessStaleShown"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"cancelled\"}",
+      "defect": "W05: the requester cancels a pending Approval from the queue",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessCancelled"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"olderDropped\"}",
+      "defect": "W06: an older Approval response arrives after a newer one and is dropped",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessOlderDropped"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"saved\"}",
+      "defect": "W07: an editor saves a draft on the current Policy version",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessSaved"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"conflictKept\"}",
+      "defect": "W08: a save on an old version shows the conflict banner and keeps the draft",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessConflictKept"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"reloaded\"}",
+      "defect": "W09: a reload rebases the draft on the banner version, and the next save after a newer write shows a second conflict",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReloaded"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"quietRefused\"}",
+      "defect": "W10: a quiet window with equal start and end shows a field error and sends nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessQuietRefused"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"ticketMinted\"}",
+      "defect": "W11: nech watch with a JWT mints a stream ticket",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessTicketMinted"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"reconnectFresh\"}",
+      "defect": "W12: nech watch reconnects with a second fresh ticket",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReconnectFresh"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"argvRefused\"}",
+      "defect": "W13: adapters set-credential refuses a secret in argv",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessArgvRefused"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"codePrinted\"}",
+      "defect": "W14: the link-code command prints the code once",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessCodePrinted"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"pathRefused\"}",
+      "defect": "W15: a path parameter with a traversal segment is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessPathRefused"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"staleDropped\"}",
+      "defect": "W16: an older list response arrives and is dropped",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessStaleDropped"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"released\"}",
+      "defect": "W17: an admin releases a held wake from the Held wakes tab",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReleased"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"liveRemoved\"}",
+      "defect": "W18: a live refresh removes a held wake that another actor released",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessLiveRemoved"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"refreshKept\"}",
+      "defect": "W19: a live refresh during a dirty draft with edited rules and an overnight window keeps the draft",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRefreshKept"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"conflictAfterRefresh\"}",
+      "defect": "W20: a save of a stale draft after a live refresh shows the conflict banner",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessConflictAfterRefresh"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"lateDropped\"}",
+      "defect": "W21: a late 200 from an older read arrives after a 403 or 404 and is dropped",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessLateDropped"
+      }
+    }
+  ],
+  "limits": [
+    "Ghost variables (authored, lastSave, rebase, pfmt, lossSeen, and goneSends) record observations only. No action reads them in a guard.",
+    "After Lose, visibility never comes back, and the reads, sweeps, and cancels that need it stop. A 403 or 404 on a decide before the card learns the loss is the ambiguous branch of Submit.",
+    "The five modes run apart, so the model does not mix card, editor, CLI, and list steps in one behavior.",
+    "One Approval, one Policy target, and one list carry each mode. Many cards, scopes, and pages repeat the same rules.",
+    "The server tests the approver, the version, and the ticket in one step, as one transaction does.",
+    "Leak models one replay of a copied ticket. Ticket expiry stays in API tests.",
+    "The secrets mode models the rules as sets of sources, files, and diagnostic kinds. Regular expressions stay in CLI tests.",
+    "regress, sends, cans, and attempts record history only.",
+    "The model has no PROPERTIES, so it claims no liveness, and Idle prevents finite-bound deadlock at the bounds."
+  ]
+}

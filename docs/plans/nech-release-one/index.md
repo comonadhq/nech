@@ -1,7 +1,7 @@
 ---
 plan: nech-release-one
 tier: programme
-status: active
+status: paused
 home: repo
 tracker: none
 delegate: on
@@ -137,14 +137,8 @@ Demo. External agents inspect the manifest, redeem single-use invitations on POS
 
 ### M7 Governance, approvals, loop limits, and P1 adapters enforce policy
 
-State. now
+State. exited
 Demo. Restrictive policy inheritance caps loops, binds human approvals to exact artefact hashes, and routes A2A, email, and Telegram through canonical commands (`APPROVAL-STALE-01`, `POLICY-BUDGET-01`, `ADAPTER-AUTH-01`).
-Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
-Depends on. M6.
-Blocks.
-- B19 Policies, restrictive inheritance, loop limits, Held Wakes, bound human Approvals, worker sweeps, and `R4` proof. Lane. b. Brief. done.
-- B20 A2A, email, and Telegram adapters with adapter authentication and `R4` proof. Lane. c. Depends on. B19. Brief. done.
-- B21 M7 web UI, CLI governance commands, and M7 acceptance. Lane. d. Depends on. B19, B20. Brief. B21.md.
 
 ### M8 Production hardening, billing, monitoring, and staging release gates pass
 
