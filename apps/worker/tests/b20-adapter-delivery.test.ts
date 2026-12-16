@@ -396,3 +396,14 @@ test("An email change stops expansion and cancels a queued notice", () =>
       await db.close();
     }
   }));
+
+test("Twelve adjacent quiet windows end at the first open minute", () =>
+  fixture(async (f) => {
+    const windows = Array.from({ length: 12 }, (_, i) => ({
+      startMinute: i * 10,
+      endMinute: (i + 1) * 10,
+    }));
+    const [row] =
+      await f.admin`select private.adapter_next_open(${f.admin.json(windows)}::jsonb,'2026-01-01 00:00:00+00') as due`;
+    expect(row?.due).toEqual(new Date("2026-01-01T02:00:00Z"));
+  }));

@@ -1055,15 +1055,15 @@ declare
   v_next timestamptz := p_at;
   v_end timestamptz;
 begin
-  for step in 0..8 loop
+  for step in 0..32 loop
     select max((date_trunc('day', v_next at time zone 'UTC') + make_interval(mins => q."endMinute")
       + case when q."endMinute" <= extract(hour from v_next at time zone 'UTC') * 60 + extract(minute from v_next at time zone 'UTC')
           then interval '1 day' else interval '0' end) at time zone 'UTC')
       into v_end from jsonb_to_recordset(p_windows) as q("startMinute" integer, "endMinute" integer)
       where private.in_quiet_window(q."startMinute", q."endMinute", v_next);
     if v_end is null then return v_next; end if;
-    if step = 8 then return null; end if;
     v_next := v_end;
+    if v_next >= p_at + interval '24 hours' then return null; end if;
   end loop;
   return null;
 end $$;
