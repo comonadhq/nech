@@ -18,7 +18,11 @@ import {
   buildReplyAddress,
   buildCallbackData,
 } from "@nech/protocols";
-import { createWorkerDb, createAdapterDeliveryRuntime } from "@nech/runtime";
+import {
+  adapterProviderResult,
+  createWorkerDb,
+  createAdapterDeliveryRuntime,
+} from "@nech/runtime";
 import {
   emailFixture as fixture,
   must,
@@ -193,6 +197,11 @@ test("[control:b20-adapter-lease] retries, expired leases, stale completion and 
               await f.admin`select next_attempt_at-updated_at=interval '15 seconds' delayed from public.adapter_deliveries where id=${id}`
             )[0]?.delayed,
           ).toBe(true);
+          expect(
+            (
+              await f.admin`select last_failure_code from public.adapter_deliveries where id=${id}`
+            )[0]?.last_failure_code,
+          ).toBe("HTTP_409");
           await f.admin`update public.adapter_deliveries set next_attempt_at=now() where id=${id}`;
           await worker.sweepAdapterDeliveries();
           expect(queue).toContain(id);
@@ -407,3 +416,25 @@ test("Twelve adjacent quiet windows end at the first open minute", () =>
       await f.admin`select private.adapter_next_open(${f.admin.json(windows)}::jsonb,'2026-01-01 00:00:00+00') as due`;
     expect(row?.due).toEqual(new Date("2026-01-01T02:00:00Z"));
   }));
+
+test("Resend concurrent requests preserve HTTP 409 on retry", () => {
+  expect(
+    adapterProviderResult(
+      {
+        status: 409,
+        headers: {},
+        body: Buffer.from(
+          JSON.stringify({ name: "concurrent_idempotent_requests" }),
+        ),
+      },
+      1,
+      null,
+      () => 0,
+    ),
+  ).toEqual({
+    verdict: "transient",
+    failure: "HTTP_409",
+    status: 409,
+    delay: 15000,
+  });
+});

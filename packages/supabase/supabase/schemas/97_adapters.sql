@@ -208,10 +208,6 @@ create table if not exists public.adapter_deliveries (
     (provider_message_id is null or (status = 'sent' and char_length(provider_message_id) between 1 and 200))
     and (provider_chat_id is null or provider_message_id is not null)
   ),
-  constraint adapter_deliveries_failure_code_check check (last_failure_code is null or last_failure_code in (
-    'HTTP_408','HTTP_429','HTTP_5XX','DNS_FAILURE','TIMEOUT','TRANSPORT_ERROR','HTTP_4XX','HTTP_UNEXPECTED_STATUS',
-    'RESPONSE_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE','TARGET_REVOKED','MESSAGE_DELETED','MAX_ATTEMPTS','TTL_EXPIRED',
-    'LEASE_EXPIRED')),
   constraint adapter_deliveries_dead_reason_code_check check (dead_letter_reason is null or dead_letter_reason in (
     'HTTP_4XX','HTTP_UNEXPECTED_STATUS','RESPONSE_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE','TARGET_REVOKED',
     'MESSAGE_DELETED','MAX_ATTEMPTS','TTL_EXPIRED'))
@@ -237,12 +233,20 @@ create table if not exists private.adapter_delivery_attempts (
     references public.adapter_deliveries (workspace_id, id) on delete cascade,
   constraint adapter_delivery_attempts_lease_token_check check (lease_token >= 1),
   constraint adapter_delivery_attempts_outcome_check check (outcome in ('sent','retry','dead_letter')),
-  constraint adapter_delivery_attempts_http_status_check check (http_status is null or http_status between 100 and 599),
-  constraint adapter_delivery_attempts_code_check check (failure_code is null or failure_code in (
-    'HTTP_408','HTTP_429','HTTP_5XX','DNS_FAILURE','TIMEOUT','TRANSPORT_ERROR','HTTP_4XX','HTTP_UNEXPECTED_STATUS',
-    'RESPONSE_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE','TARGET_REVOKED','MESSAGE_DELETED','MAX_ATTEMPTS','TTL_EXPIRED',
-    'LEASE_EXPIRED'))
+  constraint adapter_delivery_attempts_http_status_check check (http_status is null or http_status between 100 and 599)
 );
+
+alter table public.adapter_deliveries drop constraint if exists adapter_deliveries_failure_code_check;
+alter table public.adapter_deliveries add constraint adapter_deliveries_failure_code_check check (last_failure_code is null or last_failure_code in (
+    'HTTP_408','HTTP_409','HTTP_429','HTTP_5XX','DNS_FAILURE','TIMEOUT','TRANSPORT_ERROR','HTTP_4XX','HTTP_UNEXPECTED_STATUS',
+    'RESPONSE_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE','TARGET_REVOKED','MESSAGE_DELETED','MAX_ATTEMPTS','TTL_EXPIRED',
+    'LEASE_EXPIRED'));
+
+alter table private.adapter_delivery_attempts drop constraint if exists adapter_delivery_attempts_code_check;
+alter table private.adapter_delivery_attempts add constraint adapter_delivery_attempts_code_check check (failure_code is null or failure_code in (
+    'HTTP_408','HTTP_409','HTTP_429','HTTP_5XX','DNS_FAILURE','TIMEOUT','TRANSPORT_ERROR','HTTP_4XX','HTTP_UNEXPECTED_STATUS',
+    'RESPONSE_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE','TARGET_REVOKED','MESSAGE_DELETED','MAX_ATTEMPTS','TTL_EXPIRED',
+    'LEASE_EXPIRED'));
 
 alter table public.adapters enable row level security;
 alter table public.adapters force row level security;
@@ -1323,7 +1327,7 @@ begin
        or char_length(p_provider_message_id) not between 1 and 200))
      or (p_verdict <> 'sent' and (p_provider_message_id is not null or p_provider_chat_id is not null))
      or (p_verdict = 'transient' and (p_failure_code is null
-       or p_failure_code not in ('HTTP_408','HTTP_429','HTTP_5XX','DNS_FAILURE','TIMEOUT','TRANSPORT_ERROR')
+       or p_failure_code not in ('HTTP_408','HTTP_409','HTTP_429','HTTP_5XX','DNS_FAILURE','TIMEOUT','TRANSPORT_ERROR')
        or p_retry_delay_ms is null or p_retry_delay_ms not between 15000 and 900000))
      or (p_verdict = 'terminal' and (p_failure_code is null
        or p_failure_code not in ('HTTP_4XX','HTTP_UNEXPECTED_STATUS','RESPONSE_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE','TARGET_REVOKED')

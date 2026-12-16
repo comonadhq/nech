@@ -160,8 +160,7 @@ export function adapterProviderResult(
   )
     return {
       verdict: "transient",
-      failure:
-        status === 408 ? "HTTP_408" : status >= 500 ? "HTTP_5XX" : "HTTP_429",
+      failure: status >= 500 ? "HTTP_5XX" : `HTTP_${status}`,
       status,
       delay: adapterRetryDelay(attempt, jitter),
     };
