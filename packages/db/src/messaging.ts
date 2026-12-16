@@ -1510,6 +1510,7 @@ export async function listCorrelatedMessagesInTx(
         eq(messages.workspaceId, principal.workspaceId),
         eq(messages.conversationId, query.conversationId),
         eq(messages.correlationId, correlationId),
+        isNull(messages.deletedAt),
       ),
     )
     .orderBy(desc(messages.sequence))

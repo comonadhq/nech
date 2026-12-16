@@ -248,6 +248,17 @@ test("[control:b20-a2a-rpc] task state, history, cancellation and isolation foll
           { taskId: id, parts: [{ kind: "text", text: "More context" }] },
         ],
       });
+      const reply = expected.at(-1)?.id;
+      if (typeof reply !== "string") throw Error("Missing reply");
+      await f.admin`update public.messages set blocks='[]',deleted_at=now(),deleted_by_participant_id=${f.owner} where id=${reply}`;
+      const remaining = await rpc("tasks/get", { id, historyLength: 100 });
+      if (!isRecord(remaining) || !Array.isArray(remaining.history))
+        throw Error("Missing history");
+      expect(
+        remaining.history.map((m: unknown) =>
+          isRecord(m) ? m.messageId : null,
+        ),
+      ).toEqual(expected.slice(0, -1).map((row) => row.id));
       expect(await rpc("tasks/cancel", { id })).toMatchObject({
         id,
         status: { state: "canceled" },
