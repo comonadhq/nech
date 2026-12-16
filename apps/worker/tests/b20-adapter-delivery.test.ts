@@ -254,6 +254,12 @@ test("[control:b20-adapter-lease] retries, expired leases, stale completion and 
         if (!details) throw Error("Missing approval");
         const body = provider.bodies.at(-1);
 
+        const expired = await approvalJob();
+        await f.admin`update public.approvals set status='expired',terminal_at=now(),updated_at=now() where id=${expired.a.approval_id}`;
+        expect(await claimDelivery(f, expired.job.adapterDeliveryId)).toEqual({
+          outcome: "dead_lettered",
+          dead_letter_reason: "TTL_EXPIRED",
+        });
         const staleJob = await approvalJob();
         expect(
           (await f.tenant((tx) => decide(tx, staleJob.a.approval_id))).outcome,

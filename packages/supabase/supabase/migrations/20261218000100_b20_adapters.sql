@@ -1221,13 +1221,13 @@ begin
   elsif exists (select 1 from public.messages m where m.workspace_id = w and m.conversation_id = d.conversation_id
       and m.id = d.message_id and m.deleted_at is not null) then
     v_terminal := 'MESSAGE_DELETED';
+  elsif d.expires_at <= v_now or exists (
+    select 1 from public.approvals ap where ap.workspace_id = w and ap.id = d.approval_id and (ap.status = 'expired' or ap.expires_at <= v_now)) then
+    v_terminal := 'TTL_EXPIRED';
   elsif d.approval_id is not null and not exists (
     select 1 from public.approvals ap where ap.workspace_id = w and ap.id = d.approval_id
       and ap.status in ('pending', 'clarification_requested')) then
     v_terminal := 'TARGET_REVOKED';
-  elsif d.expires_at <= v_now or exists (
-    select 1 from public.approvals ap where ap.workspace_id = w and ap.id = d.approval_id and ap.expires_at <= v_now) then
-    v_terminal := 'TTL_EXPIRED';
   elsif d.attempt >= 8 then
     v_terminal := 'MAX_ATTEMPTS';
   end if;
