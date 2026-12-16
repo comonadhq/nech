@@ -975,6 +975,27 @@ begin
   return case when v_claimed = 1 then 'claimed' else 'duplicate' end;
 end $$;
 
+create or replace function private.adapter_next_open(p_windows jsonb, p_at timestamptz)
+returns timestamptz language plpgsql stable security invoker set search_path = '' as $$
+declare
+  v_next timestamptz := p_at;
+  v_end timestamptz;
+begin
+  for step in 0..8 loop
+    select max((date_trunc('day', v_next at time zone 'UTC') + make_interval(mins => q."endMinute")
+      + case when q."endMinute" <= extract(hour from v_next at time zone 'UTC') * 60 + extract(minute from v_next at time zone 'UTC')
+          then interval '1 day' else interval '0' end) at time zone 'UTC')
+      into v_end from jsonb_to_recordset(p_windows) as q("startMinute" integer, "endMinute" integer)
+      where private.in_quiet_window(q."startMinute", q."endMinute", v_next);
+    if v_end is null then return v_next; end if;
+    if step = 8 then return null; end if;
+    v_next := v_end;
+  end loop;
+  return null;
+end $$;
+revoke all on function private.adapter_next_open(jsonb, timestamptz) from public, anon, authenticated, service_role;
+grant execute on function private.adapter_next_open(jsonb, timestamptz) to nech_adapter_writer;
+
 drop function if exists private.expand_adapter_outbox_in_tx(uuid);
 
 create or replace function private.expand_adapter_outbox_in_tx(p_outbox_id uuid)
@@ -1028,11 +1049,8 @@ begin
       continue;
     end if;
     v_now := clock_timestamp();
-    select max((date_trunc('day', v_now at time zone 'UTC') + make_interval(mins => q."endMinute")
-      + case when q."endMinute" <= extract(hour from v_now at time zone 'UTC') * 60 + extract(minute from v_now at time zone 'UTC')
-          then interval '1 day' else interval '0' end) at time zone 'UTC')
-      into v_due from jsonb_to_recordset(rules.quiet_windows) as q("startMinute" integer, "endMinute" integer)
-      where private.in_quiet_window(q."startMinute", q."endMinute", v_now);
+    v_due := private.adapter_next_open(rules.quiet_windows, v_now);
+    if v_due is null or v_due >= ob.created_at + interval '24 hours' then continue; end if;
     v_purpose := 'message';
     v_approval := null;
     if msg.kind = 'approval_request' and exists (select 1 from public.approvals ap where ap.workspace_id = w
@@ -1043,7 +1061,7 @@ begin
     insert into public.adapter_deliveries (workspace_id, adapter_id, binding_id, participant_id, conversation_id, message_id,
       outbox_id, approval_id, purpose, next_attempt_at, expires_at, created_at, updated_at)
     values (w, target.adapter_id, target.binding_id, target.participant_id, ob.conversation_id, ob.message_id, ob.id,
-      v_approval, v_purpose, coalesce(v_due, v_now), ob.created_at + interval '24 hours', v_now, v_now)
+      v_approval, v_purpose, v_due, ob.created_at + interval '24 hours', v_now, v_now)
     on conflict (workspace_id, binding_id, message_id) do nothing
     returning id into v_id;
     if found then
@@ -1092,6 +1110,9 @@ declare
   v_envelopes_json jsonb := '[]'::jsonb;
   v_now timestamptz;
   v_terminal text;
+  rules record;
+  v_requests uuid[];
+  v_next timestamptz;
   v_token bigint;
 begin
   if private.current_principal_kind() is distinct from 'worker' or w is null or p_id is null
@@ -1135,6 +1156,22 @@ begin
     v_terminal := 'TTL_EXPIRED';
   elsif d.attempt >= 8 then
     v_terminal := 'MAX_ATTEMPTS';
+  end if;
+  if v_terminal is null then
+    select private.collect_chain_request_ids(w, d.conversation_id, m.causation_id, m.request_id, m.policy_request_id)
+      into v_requests from public.messages m
+      where m.workspace_id = w and m.conversation_id = d.conversation_id and m.id = d.message_id;
+    select * into strict rules from private.resolve_effective_policy(w, d.conversation_id, d.participant_id, v_requests);
+    v_next := private.adapter_next_open(rules.quiet_windows, v_now);
+    if rules.paused then
+      v_terminal := 'TARGET_REVOKED';
+    elsif v_next is null or v_next >= d.expires_at then
+      v_terminal := 'TTL_EXPIRED';
+    elsif v_next > v_now then
+      update public.adapter_deliveries ad set status = 'pending', next_attempt_at = v_next,
+        updated_at = v_now, lease_expires_at = null where ad.workspace_id = w and ad.id = d.id;
+      outcome := 'none'; return next; return;
+    end if;
   end if;
   v_token := d.lease_token + 1;
   if v_terminal is not null then

@@ -301,3 +301,39 @@ test("[control:b20-adapter-lease] retries, expired leases, stale completion and 
       }
     });
 });
+test("Expansion and claim follow adjacent quiet windows and respect a new pause", () =>
+  fixture(async (f) => {
+    const { db, post } = await setup(f, "email");
+    try {
+      const [early] = await (await post()).expand();
+      const [paused] = await (await post()).expand();
+      if (!early || !paused) throw Error("Missing delivery");
+      const minute = Math.floor(Date.now() / 60000);
+      const start = (minute - 10) % 1440,
+        mid = (minute + 20) % 1440,
+        end = (minute + 50) % 1440;
+      await f.admin`insert into public.policies(workspace_id,scope,participant_id,updated_by_participant_id,quiet_start_minute,quiet_end_minute) values(${f.ws},'workspace',null,${f.owner},${start},${mid}),(${f.ws},'participant',${f.owner},${f.owner},${mid},${end})`;
+      const [late] = await (await post()).expand();
+      if (!late) throw Error("Missing deferred delivery");
+      const claim = (id: string) =>
+        f.workerDb.begin(async (tx) => {
+          await tx`select set_config('nech.workspace_id',${f.ws},true),set_config('nech.principal_kind','worker',true),set_config('nech.adapter_delivery_id',${id},true)`;
+          await tx`set local role nech_worker`;
+          return (
+            await tx`select outcome,dead_letter_reason from private.claim_adapter_delivery_in_tx(${id})`
+          )[0];
+        });
+      const first = await claim(early);
+      await f.admin`update public.policies set paused=true where workspace_id=${f.ws} and scope='workspace'`;
+      const second = await claim(paused);
+      const rows =
+        await f.admin`select status,attempt,floor(extract(epoch from next_attempt_at)/60)::int as due from public.adapter_deliveries where id in (${early},${late}) order by next_attempt_at`;
+      expect([first, second, [...rows]]).toEqual([
+        { outcome: "none", dead_letter_reason: null },
+        { outcome: "dead_lettered", dead_letter_reason: "TARGET_REVOKED" },
+        [1, 2].map(() => ({ status: "pending", attempt: 0, due: minute + 50 })),
+      ]);
+    } finally {
+      await db.close();
+    }
+  }));
