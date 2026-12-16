@@ -197,7 +197,24 @@ test("[control:b20-a2a-rpc] task state, history, cancellation and isolation foll
         history: [],
         status: { state: "input-required" },
       });
-      expect(await send({ taskId: id })).toMatchObject({
+      const input = {
+        taskId: id,
+        messageId: randomUUID(),
+        metadata: { "nech.ai/idempotencyKey": randomUUID() },
+      };
+      const resumed = await send(input);
+      const count = async () =>
+        (
+          await f.admin`select count(*)::int n from public.messages where conversation_id=${f.conv} and correlation_id=(select correlation_id from public.requests where id=${id})`
+        )[0]?.n;
+      const before = await count();
+      expect(await send(input)).toEqual(resumed);
+      expect(await count()).toBe(before);
+      expect(
+        await send({ ...input, parts: [{ kind: "text", text: "Different" }] }),
+      ).toMatchObject({ code: -32602 });
+      expect(await count()).toBe(before);
+      expect(resumed).toMatchObject({
         id,
         status: { state: "working" },
       });
@@ -208,9 +225,11 @@ test("[control:b20-a2a-rpc] task state, history, cancellation and isolation foll
       expect(
         await send({
           taskId: id,
+          metadata: { "nech.ai/idempotencyKey": randomUUID() },
           parts: [{ kind: "text", text: "More context" }],
         }),
       ).toMatchObject({ id });
+      expect(await count()).toBe(before + 1);
       for (let i = 0; i < 106; i++) await f.post();
       const history = await rpc("tasks/get", { id, historyLength: 100 });
       const expected =

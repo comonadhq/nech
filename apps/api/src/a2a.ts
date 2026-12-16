@@ -203,18 +203,29 @@ export function mountA2aRoutes(
             message.contextId !== request.conversationId
           )
             return fail("invalidParams");
+          const hadProvideInput =
+            found.value.transitions.some((t) => t.action === "provide_input") ||
+            request.transitionCount > found.value.transitions.length;
           if (
-            request.status === "needs_input" &&
-            request.requesterParticipantId === principal.participantId
+            request.requesterParticipantId === principal.participantId &&
+            (request.status === "needs_input" ||
+              (hadProvideInput && principal.scopes.includes("requests:write")))
           ) {
             const resumed = await runtime.runProvideRequestInput(principal, {
               requestId: request.id,
               idempotencyKey,
               answer: text,
             });
-            return resumed.ok
-              ? success(task(resumed.value.request))
-              : failure(resumed.error);
+            if (resumed.ok) return success(task(resumed.value.request));
+            if (
+              request.status === "needs_input" ||
+              [
+                "IdempotencyConflict",
+                "StorageUnavailable",
+                "AuthUnavailable",
+              ].includes(resumed.error._tag)
+            )
+              return failure(resumed.error);
           }
         }
         const conversationId = request?.conversationId ?? message.contextId;
