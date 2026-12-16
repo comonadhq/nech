@@ -984,10 +984,9 @@ begin
   if not found then return query select 'not_found'::text, 0, '{}'::uuid[]; return; end if;
   if ob.status <> 'pending' then return query select 'already_expanded'::text, 0, '{}'::uuid[]; return; end if;
   if ob.payload_mode_override is not null then return query select 'skipped'::text, 0, '{}'::uuid[]; return; end if;
-  select m.sender_participant_id, m.kind, m.approval_id, m.causation_id, m.request_id, m.policy_request_id into msg
-    from public.messages m where m.workspace_id = w and m.conversation_id = ob.conversation_id and m.id = ob.message_id
-      and m.deleted_at is null;
-  if not found then return query select 'not_found'::text, 0, '{}'::uuid[]; return; end if;
+  select m.sender_participant_id, m.deleted_at, m.kind, m.approval_id, m.causation_id, m.request_id, m.policy_request_id into msg
+    from public.messages m where m.workspace_id = w and m.conversation_id = ob.conversation_id and m.id = ob.message_id;
+  if not found or msg.deleted_at is not null then return query select 'skipped'::text, 0, '{}'::uuid[]; return; end if;
   request_ids := private.collect_chain_request_ids(w, ob.conversation_id, msg.causation_id, msg.request_id, msg.policy_request_id);
   for target in
     select b.id as binding_id, b.adapter_id, b.participant_id

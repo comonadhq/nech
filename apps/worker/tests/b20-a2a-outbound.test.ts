@@ -203,3 +203,40 @@ test("[control:b20-frozen-bodies] webhook bytes match the frozen full and pointe
 
 for (const code of [-32603, -32602])
   test("A2A response " + code, () => fixture((f) => verify(f, "a2a", code)));
+
+test("A deleted message permits regular outbox expansion", () =>
+  fixture(async (f) => {
+    const posted = await f.post();
+    await f.admin`update public.messages set blocks='[]',deleted_at=now(),deleted_by_participant_id=${f.owner} where id=${posted.id}`;
+    await f.worker(posted.outbox, async (tx) => {
+      expect([
+        ...(await tx`select outcome, to_json(adapter_delivery_ids) ids from private.expand_adapter_outbox_in_tx(${posted.outbox})`),
+      ]).toEqual([{ outcome: "skipped", ids: [] }]);
+    });
+    const worker = createRlsDb({ connectionString: WORKER_RUNTIME_URL });
+    const delivery = createWorkerRuntime(worker, {
+      cipher: createSecretCipher({
+        activeKeyId: "worker",
+        keys: new Map([["worker", randomBytes(32)]]),
+      }),
+      sign: signOutboundWebhook,
+    });
+    try {
+      expect(
+        must(
+          await delivery.runDeliveryJob({
+            workspaceId: f.ws,
+            outboxId: posted.outbox,
+          }),
+        ),
+      ).toMatchObject({ attempted: 0 });
+      expect(
+        (
+          await f.admin`select status from public.outbox_events where id=${posted.outbox}`
+        )[0]?.status,
+      ).toBe("delivered");
+    } finally {
+      await delivery.dispose();
+      await worker.close();
+    }
+  }));

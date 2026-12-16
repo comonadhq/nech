@@ -302,6 +302,7 @@ export async function expandAdapterOutboxInTx(tx: RlsTx, id: string) {
   const [row] = await tx.execute(
     sql`select outcome,to_json(adapter_delivery_ids) ids from private.expand_adapter_outbox_in_tx(${id})`,
   );
+  if (row?.outcome === "skipped") return [];
   if (
     Array.isArray(row?.ids) === false ||
     row?.outcome === "forbidden" ||
