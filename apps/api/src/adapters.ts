@@ -137,8 +137,13 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
     maxRequests: 240,
     windowMs: 60000,
   });
+  const knownVerified = new Map<string, number>();
   for (const kind of ["email", "telegram"] as const) {
-    const limit = createBoundedSlidingWindowLimiter({
+    const verifiedLimit = createBoundedSlidingWindowLimiter({
+      maxRequests: 120,
+      windowMs: 60000,
+    });
+    const probeLimit = createBoundedSlidingWindowLimiter({
       maxRequests: 120,
       windowMs: 60000,
     });
@@ -146,33 +151,57 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
       c.header("Cache-Control", "no-store");
       const now = (deps.now?.() ?? new Date()).getTime();
       const ip = resolveClientIp(c, deps.trustProxy ?? false);
-      const retry = limit(
-        c.req.param("adapterId")?.toLowerCase() + ":" + ip,
-        now,
-      );
-      if (retry) {
-        c.header("Retry-After", String(retry));
+      const adapterKey =
+        (c.req.param("adapterId") ?? "").toLowerCase() + ":" + ip;
+      const verifiedKey = kind + ":" + adapterKey;
+      const verifiedRetry = verifiedLimit(adapterKey, now, false);
+      if (verifiedRetry) {
+        c.header("Retry-After", String(verifiedRetry));
         return c.body(null, 429);
       }
-      const rejectIp = () => {
+      const isKnownVerified =
+        (knownVerified.get(verifiedKey) ?? 0) > now - 600000;
+      if (!isKnownVerified) {
+        const preRetry =
+          limitIp(ip, now, false) || probeLimit(adapterKey, now, false);
+        if (preRetry) {
+          c.header("Retry-After", String(preRetry));
+          return c.body(null, 429);
+        }
+      }
+      const reject = () => {
         const ipRetry = limitIp(ip, now);
-        if (!ipRetry) return;
-        c.header("Retry-After", String(ipRetry));
+        const adapterRetry = probeLimit(adapterKey, now);
+        const retry = ipRetry || adapterRetry;
+        if (!retry) return;
+        c.header("Retry-After", String(retry));
         return c.body(null, 429);
+      };
+      const acceptVerified = () => {
+        const retry = verifiedLimit(adapterKey, now);
+        if (retry) {
+          c.header("Retry-After", String(retry));
+          return c.body(null, 429);
+        }
+        knownVerified.delete(verifiedKey);
+        if (knownVerified.size >= 4096) {
+          const oldest = knownVerified.keys().next().value;
+          if (oldest !== undefined) knownVerified.delete(oldest);
+        }
+        knownVerified.set(verifiedKey, now);
+        return;
       };
       const body = await readBoundedRequestBody(c.req.raw, 65536);
       if (body.ok === false)
-        return (
-          rejectIp() ?? c.body(null, body.kind === "too_large" ? 413 : 400)
-        );
+        return reject() ?? c.body(null, body.kind === "too_large" ? 413 : 400);
       let raw: string;
       try {
         raw = new TextDecoder("utf-8", { fatal: true }).decode(body.bytes);
       } catch {
-        return rejectIp() ?? c.body(null, 400);
+        return reject() ?? c.body(null, 400);
       }
       const unavailable = () =>
-        rejectIp() ??
+        reject() ??
         c.json(
           {
             error: {
@@ -228,6 +257,8 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
             now,
           );
           if (verified.ok === false) return unavailable();
+          const verifiedDenied = acceptVerified();
+          if (verifiedDenied) return verifiedDenied;
           const event = json(raw);
           if (
             !isRecord(event) ||
@@ -288,6 +319,8 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
           )
         )
           return unavailable();
+        const verifiedDenied = acceptVerified();
+        if (verifiedDenied) return verifiedDenied;
         const update = parseTelegramUpdate(json(raw));
         if (update.ok === false || update.value.kind === "ignore")
           return done();

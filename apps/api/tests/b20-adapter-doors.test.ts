@@ -9,6 +9,7 @@ import {
 import {
   createPgAdapterLookupStore,
   createPgCredentialLookupStore,
+  createRlsDb,
 } from "@nech/db";
 import {
   createProcessRuntime,
@@ -526,6 +527,22 @@ test("One IP limits unauthenticated probes to 240 per minute without starving va
             expect((await sendSigned(adapterC)).status).toBe(200);
           expect((await sendSigned(adapterB)).status).toBe(200);
           const sharedPoisonedIp = { remoteAddress: "149.154.167.221" };
+          expect(
+            (
+              await app.request(
+                "/adapters/telegram/" + adapterB.adapterId,
+                {
+                  method: "POST",
+                  headers: {
+                    "x-telegram-bot-api-secret-token": adapterB.secret,
+                    "content-type": "application/json",
+                  },
+                  body: JSON.stringify({ update_id: updateId++ }),
+                },
+                sharedPoisonedIp,
+              )
+            ).status,
+          ).toBe(200);
           const unknownA = randomUUID(),
             unknownB = randomUUID();
           for (let i = 0; i < 120; i++)
@@ -586,6 +603,98 @@ test("One IP limits unauthenticated probes to 240 per minute without starving va
               )
             ).status,
           ).toBe(200);
+          const evictIp = { remoteAddress: "203.0.113.88" };
+          for (let i = 0; i < 120; i++)
+            expect(
+              (
+                await app.request(
+                  "/adapters/telegram/" + adapterB.adapterId,
+                  {
+                    method: "POST",
+                    headers: {
+                      "x-telegram-bot-api-secret-token": adapterB.secret,
+                      "content-type": "application/json",
+                    },
+                    body: JSON.stringify({ update_id: updateId++ }),
+                  },
+                  evictIp,
+                )
+              ).status,
+            ).toBe(200);
+          expect(
+            (
+              await app.request(
+                "/adapters/telegram/" + adapterB.adapterId,
+                {
+                  method: "POST",
+                  headers: {
+                    "x-telegram-bot-api-secret-token": adapterB.secret,
+                    "content-type": "application/json",
+                  },
+                  body: JSON.stringify({ update_id: updateId++ }),
+                },
+                evictIp,
+              )
+            ).status,
+          ).toBe(429);
+          for (let i = 0; i < 4100; i++)
+            await app.request(
+              "/adapters/telegram/" + randomUUID(),
+              { method: "POST", body: "{}" },
+              evictIp,
+            );
+          expect(
+            (
+              await app.request(
+                "/adapters/telegram/" + adapterB.adapterId,
+                {
+                  method: "POST",
+                  headers: {
+                    "x-telegram-bot-api-secret-token": adapterB.secret,
+                    "content-type": "application/json",
+                  },
+                  body: JSON.stringify({ update_id: updateId++ }),
+                },
+                evictIp,
+              )
+            ).status,
+          ).toBe(429);
+          const offlineDb = createRlsDb({
+            connectionString: "postgresql://127.0.0.1:1/invalid",
+            max: 1,
+          });
+          const offlineApp = createApiApp({
+            runtime,
+            adapterDb: offlineDb,
+            secretCipher,
+            lookupStore: createPgCredentialLookupStore(a.db),
+            jwtVerifier: createTestHumanJwtVerifier(),
+          });
+          try {
+            const sprayIp = { remoteAddress: "203.0.113.77" };
+            for (let i = 0; i < 240; i++)
+              expect(
+                (
+                  await offlineApp.request(
+                    "/adapters/telegram/not-a-uuid-" + i,
+                    { method: "POST", body: "{}" },
+                    sprayIp,
+                  )
+                ).status,
+              ).toBe(404);
+            for (let i = 0; i < 50; i++)
+              expect(
+                (
+                  await offlineApp.request(
+                    "/adapters/telegram/" + randomUUID(),
+                    { method: "POST", body: "{}" },
+                    sprayIp,
+                  )
+                ).status,
+              ).toBe(429);
+          } finally {
+            await offlineDb.close();
+          }
           const probeIp = { remoteAddress: "198.51.100.7" };
           const post = (kind: string) =>
             app.request(
