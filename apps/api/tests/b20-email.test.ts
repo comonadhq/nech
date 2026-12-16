@@ -22,7 +22,7 @@ test("[control:b20-email-inbound] email enforces the byte cap and the request li
 test("[control:b20-replay-once] signed email needs DMARC, a valid token and a live binding for one reply", () =>
   fixture(async (f) => {
     const provider = await receiver();
-    const { app, runtime } = adapterApp(f, provider);
+    const { app, runtime, fault } = adapterApp(f, provider);
     try {
       const { adapterId, key, secret } = await provision(f, "email", runtime);
       const { bindingId } = must(
@@ -97,6 +97,11 @@ test("[control:b20-replay-once] signed email needs DMARC, a valid token and a li
       expect(await send()).toBe(200);
       expect(await replies()).toHaveLength(0);
       inbox("pass");
+      for (const mode of ["auth", "db", "storage"] as const) {
+        fault.mode = mode;
+        expect(await send()).toBe(503);
+      }
+      fault.mode = "none";
       const event = randomUUID();
       expect(await send(event)).toBe(200);
       expect(await send(event)).toBe(200);

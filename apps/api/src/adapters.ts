@@ -58,6 +58,12 @@ function json(raw: string): unknown {
 type Target = NonNullable<
   Awaited<ReturnType<typeof lookupAdapterDeliveryForIntake>>
 >;
+type IntakeResult = "applied" | "rejected" | "retryable";
+function commandFailure(error: { readonly _tag: string }): IntakeResult {
+  return error._tag === "AuthUnavailable" || error._tag === "StorageUnavailable"
+    ? "retryable"
+    : "rejected";
+}
 async function applyCommand(
   deps: ApiAppDeps,
   db: RlsDb,
@@ -66,13 +72,13 @@ async function applyCommand(
   sender: AdapterSender,
   target: Target,
   command: EmailCommand,
-) {
+): Promise<IntakeResult> {
   const auth = await authenticateAdapterSender(
     deps.adapterLookupStore ?? createPgAdapterLookupStore(db),
     id,
     sender,
   );
-  if (auth.ok === false) return false;
+  if (auth.ok === false) return commandFailure(auth.error);
   const actor = auth.value;
   if (
     actor.bindingId !== target.bindingId ||
@@ -80,12 +86,12 @@ async function applyCommand(
     actor.participantId !== target.participantId ||
     !(target.expiresAt.getTime() > (deps.now?.() ?? new Date()).getTime())
   )
-    return false;
+    return "rejected";
   const options = { adapterEvent: { adapterId: id, eventId } };
   const idempotencyKey = "adapter:" + sender.kind + ":" + id + ":" + eventId;
   if (command.kind === "decide") {
     if (target.approvalId === null || target.purpose !== "approval_request")
-      return false;
+      return "rejected";
     const result = await deps.runtime.runDecideApproval(
       actor,
       {
@@ -96,9 +102,9 @@ async function applyCommand(
       },
       options,
     );
-    return result.ok;
+    return result.ok ? "applied" : commandFailure(result.error);
   }
-  if (!command.text) return false;
+  if (!command.text) return "rejected";
   const result = await deps.runtime.runPostMessage(
     actor,
     {
@@ -109,7 +115,7 @@ async function applyCommand(
     },
     options,
   );
-  return result.ok;
+  return result.ok ? "applied" : commandFailure(result.error);
 }
 export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
   for (const kind of ["email", "telegram"] as const) {
@@ -154,182 +160,214 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
       const { adapterDb: db, secretCipher: cipher } = deps;
       if (parsed.ok === false || !db || !cipher) return unavailable();
       const id = parsed.value;
-      const { secrets, emailReplyDomain } = await openAdapterSecrets(
-        db,
-        cipher,
-        id,
-        kind,
-      );
-      const key = secrets.get("reply_token_key");
-      const token = secrets
-        .get(kind === "email" ? "resend_api_key" : "telegram_bot_token")
-        ?.toString();
-      const secret = secrets
-        .get(
-          kind === "email" ? "resend_webhook_secret" : "telegram_secret_token",
-        )
-        ?.toString();
-      if (!key || !token || !secret || (kind === "email" && !emailReplyDomain))
-        return unavailable();
-      const send = deps.providerSend ?? sendAdapterRequest;
-      const override =
-        kind === "email"
-          ? deps.resendOriginOverride
-          : deps.telegramOriginOverride;
-      const config = {
-        ca: deps.providerCa,
-        ...(override ? { originOverride: override, allowLoopback: true } : {}),
-      };
-      if (kind === "email") {
-        const verified = verifyResendWebhook(
-          c.req.raw.headers,
-          raw,
-          secret,
-          now,
+      try {
+        const { secrets, emailReplyDomain } = await openAdapterSecrets(
+          db,
+          cipher,
+          id,
+          kind,
         );
-        if (verified.ok === false) return unavailable();
-        const event = json(raw);
-        if (
-          !isRecord(event) ||
-          event.type !== "email.received" ||
-          !isRecord(event.data) ||
-          typeof event.data.email_id !== "string" ||
-          !/^[\w-]{1,200}$/.test(event.data.email_id)
-        )
-          return done();
-        const response = await send(
-          "https://api.resend.com",
-          {
-            method: "GET",
-            path:
-              "/emails/receiving/" + encodeURIComponent(event.data.email_id),
-            headers: { Authorization: "Bearer " + token },
-          },
-          config,
-        ).catch(() => undefined);
-        if (!response || response.status !== 200) return c.body(null, 503);
-        const mail = parseReceivedEmail(json(response.body.toString()));
-        if (mail.ok === false) return done();
-        for (const address of mail.value.to) {
-          if (!emailReplyDomain) break;
-          const reply = parseReplyAddress(address, emailReplyDomain);
-          if (
-            reply.ok === false ||
-            !replyTokenMatches(key, reply.value.deliveryId, reply.value.mac10)
+        const key = secrets.get("reply_token_key");
+        const token = secrets
+          .get(kind === "email" ? "resend_api_key" : "telegram_bot_token")
+          ?.toString();
+        const secret = secrets
+          .get(
+            kind === "email"
+              ? "resend_webhook_secret"
+              : "telegram_secret_token",
           )
-            continue;
-          const target = await lookupAdapterDeliveryForIntake(
-            db,
-            id,
-            reply.value.deliveryId,
-          );
-          if (!target) continue;
-          await applyCommand(
-            deps,
-            db,
-            id,
-            verified.value.webhookId,
-            { kind: "email", email: mail.value.from },
-            target,
-            parseEmailCommand(
-              stripQuotedReply(mail.value.text),
-              target.approvalId ? "approval" : "thread",
-            ),
-          );
-          break;
-        }
-        return done();
-      }
-      if (
-        !secretTokenMatches(
-          c.req.raw.headers.get("X-Telegram-Bot-Api-Secret-Token"),
-          secret,
+          ?.toString();
+        if (
+          !key ||
+          !token ||
+          !secret ||
+          (kind === "email" && !emailReplyDomain)
         )
-      )
-        return unavailable();
-      const update = parseTelegramUpdate(json(raw));
-      if (update.ok === false || update.value.kind === "ignore") return done();
-      const source = update.value;
-      const command = parseTelegramCommand(source);
-      const eventId = String(source.updateId);
-      const sender = {
-        kind: "telegram",
-        telegramUserId: source.userId,
-      } as const;
-      switch (command.kind) {
-        case "ignore":
-          break;
-        case "start":
-          await consumeAdapterLinkCode(
-            db,
-            id,
-            createHash("sha256").update(command.code).digest("hex"),
-            source.userId,
-            source.chatId,
-            eventId,
+          return unavailable();
+        const send = deps.providerSend ?? sendAdapterRequest;
+        const override =
+          kind === "email"
+            ? deps.resendOriginOverride
+            : deps.telegramOriginOverride;
+        const config = {
+          ca: deps.providerCa,
+          ...(override
+            ? { originOverride: override, allowLoopback: true }
+            : {}),
+        };
+        if (kind === "email") {
+          const verified = verifyResendWebhook(
+            c.req.raw.headers,
+            raw,
+            secret,
+            now,
           );
-          break;
-        case "callback": {
-          const decide = async () => {
-            const callback = parseCallbackData(command.data);
-            if (callback.ok === false || !callbackMatches(key, callback.value))
-              return false;
+          if (verified.ok === false) return unavailable();
+          const event = json(raw);
+          if (
+            !isRecord(event) ||
+            event.type !== "email.received" ||
+            !isRecord(event.data) ||
+            typeof event.data.email_id !== "string" ||
+            !/^[\w-]{1,200}$/.test(event.data.email_id)
+          )
+            return done();
+          const response = await send(
+            "https://api.resend.com",
+            {
+              method: "GET",
+              path:
+                "/emails/receiving/" + encodeURIComponent(event.data.email_id),
+              headers: { Authorization: "Bearer " + token },
+            },
+            config,
+          ).catch(() => undefined);
+          if (!response || response.status !== 200) return c.body(null, 503);
+          const mail = parseReceivedEmail(json(response.body.toString()));
+          if (mail.ok === false) return done();
+          for (const address of mail.value.to) {
+            if (!emailReplyDomain) break;
+            const reply = parseReplyAddress(address, emailReplyDomain);
+            if (
+              reply.ok === false ||
+              !replyTokenMatches(key, reply.value.deliveryId, reply.value.mac10)
+            )
+              continue;
+            const target = await lookupAdapterDeliveryForIntake(
+              db,
+              id,
+              reply.value.deliveryId,
+            );
+            if (!target) continue;
+            const result = await applyCommand(
+              deps,
+              db,
+              id,
+              verified.value.webhookId,
+              { kind: "email", email: mail.value.from },
+              target,
+              parseEmailCommand(
+                stripQuotedReply(mail.value.text),
+                target.approvalId ? "approval" : "thread",
+              ),
+            );
+            if (result === "retryable") return c.body(null, 503);
+            break;
+          }
+          return done();
+        }
+        if (
+          !secretTokenMatches(
+            c.req.raw.headers.get("X-Telegram-Bot-Api-Secret-Token"),
+            secret,
+          )
+        )
+          return unavailable();
+        const update = parseTelegramUpdate(json(raw));
+        if (update.ok === false || update.value.kind === "ignore")
+          return done();
+        const source = update.value;
+        const command = parseTelegramCommand(source);
+        const eventId = String(source.updateId);
+        const sender = {
+          kind: "telegram",
+          telegramUserId: source.userId,
+        } as const;
+        switch (command.kind) {
+          case "ignore":
+            break;
+          case "start":
+            await consumeAdapterLinkCode(
+              db,
+              id,
+              createHash("sha256").update(command.code).digest("hex"),
+              source.userId,
+              source.chatId,
+              eventId,
+            );
+            break;
+          case "callback": {
+            const decide = async () => {
+              const callback = parseCallbackData(command.data);
+              if (
+                callback.ok === false ||
+                !callbackMatches(key, callback.value)
+              )
+                return false;
+              const target = await lookupAdapterDeliveryByTelegramMessage(
+                db,
+                id,
+                source.chatId,
+                String(source.messageId),
+              );
+              if (!target || target.deliveryId !== callback.value.deliveryId)
+                return false;
+              const decision = (
+                {
+                  a: "approve",
+                  d: "decline",
+                  c: "request_clarification",
+                } as const
+              )[callback.value.decision];
+              return await applyCommand(deps, db, id, eventId, sender, target, {
+                kind: "decide",
+                decision,
+                note: "",
+              });
+            };
+            const ok = await decide();
+            if (ok === "retryable") return c.body(null, 503);
+            const answer = await send(
+              "https://api.telegram.org",
+              {
+                method: "POST",
+                path: "/bot" + token + "/answerCallbackQuery",
+                headers: { "Content-Type": "application/json" },
+                body: buildAnswerCallbackBody(
+                  command.callbackQueryId,
+                  ok === "applied"
+                    ? "Decision recorded"
+                    : "Decision unavailable",
+                ),
+              },
+              config,
+            ).catch(() => undefined);
+            if (!answer || answer.status !== 200) return done();
+            break;
+          }
+          case "reply":
+          case "decide": {
             const target = await lookupAdapterDeliveryByTelegramMessage(
               db,
               id,
               source.chatId,
-              String(source.messageId),
+              String(command.replyTo),
             );
-            if (!target || target.deliveryId !== callback.value.deliveryId)
-              return false;
-            const decision = (
-              {
-                a: "approve",
-                d: "decline",
-                c: "request_clarification",
-              } as const
-            )[callback.value.decision];
-            return await applyCommand(deps, db, id, eventId, sender, target, {
-              kind: "decide",
-              decision,
-              note: "",
-            });
-          };
-          const ok = await decide();
-          const answer = await send(
-            "https://api.telegram.org",
-            {
-              method: "POST",
-              path: "/bot" + token + "/answerCallbackQuery",
-              headers: { "Content-Type": "application/json" },
-              body: buildAnswerCallbackBody(
-                command.callbackQueryId,
-                ok ? "Decision recorded" : "Decision unavailable",
-              ),
-            },
-            config,
-          ).catch(() => undefined);
-          if (!answer || answer.status !== 200) return done();
-          break;
+            if (
+              target &&
+              (await applyCommand(
+                deps,
+                db,
+                id,
+                eventId,
+                sender,
+                target,
+                command,
+              )) === "retryable"
+            )
+              return c.body(null, 503);
+            break;
+          }
+          default: {
+            const unreachable: never = command;
+            return unreachable;
+          }
         }
-        case "reply":
-        case "decide": {
-          const target = await lookupAdapterDeliveryByTelegramMessage(
-            db,
-            id,
-            source.chatId,
-            String(command.replyTo),
-          );
-          if (target)
-            await applyCommand(deps, db, id, eventId, sender, target, command);
-          break;
-        }
-        default: {
-          const unreachable: never = command;
-          return unreachable;
-        }
+        return done();
+      } catch {
+        return c.body(null, 503);
       }
-      return done();
     });
   }
 }

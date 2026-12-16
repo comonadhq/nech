@@ -1,3 +1,4 @@
+import { StorageUnavailable } from "@nech/domain";
 import { expect, test } from "bun:test";
 import { randomBytes, randomUUID } from "node:crypto";
 import {
@@ -37,8 +38,32 @@ export function adapterApp(
   const runtime = createProcessRuntime(
     createRlsProcessLayer(f.db, { secretCipher }),
   );
+  const fault: { mode: "auth" | "db" | "storage" | "none" } = { mode: "none" };
+  const store = createPgAdapterLookupStore(f.db);
   const app = createApiApp({
-    runtime,
+    adapterLookupStore: {
+      ...store,
+      async resolveAdapterSender(id, sender) {
+        if (fault.mode === "auth")
+          return {
+            ok: false,
+            error: { _tag: "AuthUnavailable", reason: "offline" },
+          };
+        if (fault.mode === "db") throw Error("offline");
+        return store.resolveAdapterSender(id, sender);
+      },
+    },
+    runtime: {
+      ...runtime,
+      async runPostMessage(...args) {
+        if (fault.mode === "storage")
+          return {
+            ok: false,
+            error: new StorageUnavailable({ reason: "offline" }),
+          };
+        return runtime.runPostMessage(...args);
+      },
+    },
     adapterDb: f.db,
     secretCipher,
     lookupStore: createPgCredentialLookupStore(f.db),
@@ -51,7 +76,7 @@ export function adapterApp(
         }
       : {}),
   });
-  return { app, runtime, secretCipher };
+  return { app, runtime, secretCipher, fault };
 }
 export async function provision(
   f: Fixture,

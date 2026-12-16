@@ -18,7 +18,7 @@ test("[control:b20-telegram-inbound] Telegram enforces byte and request limits",
 test("[control:b20-link-code] only a live single-use code links private replies and authenticated callbacks", () =>
   fixture(async (f) => {
     const provider = await receiver();
-    const { app, runtime } = adapterApp(f, provider);
+    const { app, runtime, fault } = adapterApp(f, provider);
     try {
       let { adapterId, key, secret } = await provision(f, "telegram", runtime);
       let seq = 1;
@@ -58,6 +58,11 @@ test("[control:b20-link-code] only a live single-use code links private replies 
       if (!binding) throw Error("binding missing");
       const { root } = await notice(f, adapterId, binding, 33);
       expect(await send(message("Ignore", -1))).toBe(200);
+      for (const mode of ["auth", "db", "storage"] as const) {
+        fault.mode = mode;
+        expect(await send(message("Retry"))).toBe(503);
+      }
+      fault.mode = "none";
       seq = 77;
       expect(await send(message("Reply"))).toBe(200);
       const replies = () =>
