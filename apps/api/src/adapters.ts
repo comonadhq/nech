@@ -58,6 +58,11 @@ function json(raw: string): unknown {
 type Target = NonNullable<
   Awaited<ReturnType<typeof lookupAdapterDeliveryForIntake>>
 >;
+function boundedEventId(eventId: string) {
+  return eventId.length > 180
+    ? "sha256:" + createHash("sha256").update(eventId).digest("hex")
+    : eventId;
+}
 type IntakeResult = "applied" | "rejected" | "retryable";
 function commandFailure(error: { readonly _tag: string }): IntakeResult {
   return error._tag === "AuthUnavailable" || error._tag === "StorageUnavailable"
@@ -68,7 +73,7 @@ async function applyCommand(
   deps: ApiAppDeps,
   db: RlsDb,
   id: AdapterId,
-  eventId: string,
+  rawEventId: string,
   sender: AdapterSender,
   target: Target,
   command: EmailCommand,
@@ -87,6 +92,7 @@ async function applyCommand(
     !(target.expiresAt.getTime() > (deps.now?.() ?? new Date()).getTime())
   )
     return "rejected";
+  const eventId = boundedEventId(rawEventId);
   const options = { adapterEvent: { adapterId: id, eventId } };
   const idempotencyKey = "adapter:" + sender.kind + ":" + id + ":" + eventId;
   if (command.kind === "decide") {
@@ -286,7 +292,7 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
               createHash("sha256").update(command.code).digest("hex"),
               source.userId,
               source.chatId,
-              eventId,
+              boundedEventId(eventId),
             );
             break;
           case "callback": {

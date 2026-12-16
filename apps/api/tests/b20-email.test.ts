@@ -113,6 +113,14 @@ test("[control:b20-replay-once] signed email needs DMARC, a valid token and a li
       expect([...(await replies())]).toEqual([
         { blocks: [{ type: "text", text: "Reply" }] },
       ]);
+      const longEvent = "a".repeat(240);
+      inbox("pass", address(delivery), "Long event");
+      expect(await send(longEvent)).toBe(200);
+      expect(await send(longEvent)).toBe(200);
+      expect([...(await replies())]).toContainEqual({
+        blocks: [{ type: "text", text: "Long event" }],
+      });
+      expect(await replies()).toHaveLength(2);
       expect(provider.requests[0]?.path).toBe("/emails/receiving/inbound");
       const { principal } = await f.joinContact();
       for (const [verb, status] of Object.entries({
@@ -136,7 +144,7 @@ test("[control:b20-replay-once] signed email needs DMARC, a valid token and a li
       must(await runtime.runRevokeMyAdapterBinding(f.human, { bindingId }));
       inbox("pass");
       expect(await send()).toBe(200);
-      expect(await replies()).toHaveLength(1);
+      expect(await replies()).toHaveLength(2);
     } finally {
       await provider.close();
       await runtime.dispose();
