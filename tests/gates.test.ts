@@ -223,7 +223,7 @@ describe("PR CI workflow security and pin invariants", () => {
     }
 
     const indexText = read(`${programme}/index.md`);
-    expect(indexText).toMatch(/^status: paused$/m);
+    expect(indexText).toMatch(/^status: active$/m);
     const milestones = indexText.split(/^### /m);
     const m5 = milestones.find((text) => text.startsWith("M5 ")) ?? "";
     const m6 = milestones.find((text) => text.startsWith("M6 ")) ?? "";

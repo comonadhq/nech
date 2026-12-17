@@ -264,3 +264,48 @@ _Code_: `resolveMemoryAuthority`
 A private append-only telemetry and extraction receipt row recording prompt identity, token counts, latency, and fail-open outcome without storing message or prompt text.
 _Avoid_: LLM log, inference audit
 _Code_: `private.ai_usage_events`
+
+**Billing Mode**:
+The deployment setting that starts new workspaces on the free beta plan or on a paid trial.
+_Avoid_: Pricing switch, billing flag
+_Code_: `NECH_BILLING_MODE`
+
+**Plan**:
+One declared offer with a GBP list price, included seats, and a quota limit for each dimension.
+_Avoid_: Billing tier, pricing package
+_Code_: `PLAN_CATALOG`
+
+**Subscription**:
+The billing state of one workspace: plan, status, period, trial end, grace end, and payment provider ids.
+_Avoid_: Account plan, software license
+_Code_: `public.billing_subscriptions`
+
+**Quota**:
+A per-workspace limit on one metered dimension that the database checks atomically on each write.
+_Avoid_: Usage cap, seat cap, usage allowance
+_Code_: `QUOTA_DIMENSIONS`
+
+**Usage Counter**:
+The per-workspace monthly row that counts messages and AI tokens for quota checks. Stored bytes live in `public.usage_storage`.
+_Avoid_: Meter table, usage log
+_Code_: `public.usage_counters`
+
+**Read-Only Lock**:
+The workspace state that refuses writes with `QUOTA_EXCEEDED` and still allows reads, revocations, audits, and billing doors.
+_Avoid_: Account suspension, workspace freeze
+_Code_: `private.is_workspace_writable`
+
+**Grace Period**:
+The 7 days after a failed payment when a `past_due` workspace stays writable.
+_Avoid_: Dunning window
+_Code_: `grace_ends_at`
+
+**Billing Webhook Event**:
+A durable claim of one Stripe event id that makes a duplicate delivery a no-op.
+_Avoid_: Stripe event log
+_Code_: `private.billing_webhook_events`
+
+**Billing Portal**:
+The hosted Stripe page where an admin changes payment details or cancels.
+_Avoid_: Customer portal
+_Code_: `billing.portal`

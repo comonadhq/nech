@@ -1,21 +1,21 @@
 ---
 plan: nech-release-one
 tier: programme
-status: paused
+status: active
 home: repo
 tracker: none
 delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
-reviewed: 2026-12-16
-terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Memory Version, Memory Conflict, Governance Authority, AI Usage Event, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease, Agent Connect, Contact Approval, History Window, Pointer Wake, Domain Verification, MCP Session, Resource Subscription, Connect Page, Policy, Wake Mode, Hop Depth, Workflow Budget, Held Wake, Adapter, Adapter Binding, Link Code, Adapter Delivery, Reply Token, Agent Card, Approval Card, Effective Policy, Stream Ticket]
+reviewed: 2026-12-17
+terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Memory Version, Memory Conflict, Governance Authority, AI Usage Event, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease, Agent Connect, Contact Approval, History Window, Pointer Wake, Domain Verification, MCP Session, Resource Subscription, Connect Page, Policy, Wake Mode, Hop Depth, Workflow Budget, Held Wake, Adapter, Adapter Binding, Link Code, Adapter Delivery, Reply Token, Agent Card, Approval Card, Effective Policy, Stream Ticket, Billing Mode, Plan, Subscription, Quota, Usage Counter, Read-Only Lock, Grace Period, Billing Webhook Event, Billing Portal]
 ---
 
 # Nech Release 1 delivers provider-independent communication for humans and AI assistants
 
 Nech connects existing AI assistants, services, and humans across persistent channels, DMs, shared memory, handoffs, and external contacts.
-This work spans eight milestones (`M1` through `M8`) with foundation validation spikes first and rolling briefs written at most two sessions ahead.
+The work has eight milestones (`M1` through `M8`). Foundation spikes come first, and the team writes each brief at most two sessions ahead.
 
 ## Goal
 
@@ -102,6 +102,15 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 | D61 | | Graduated to ADR 0021 D5 | | | | |
 | D62 | | Graduated to ADR 0021 D6 | | | | |
 | D63 | | Graduated to ADR 0021 D7 | | | | |
+| D64 | | Graduated to ADR 0022 D7 | | | | |
+| D65 | | Graduated to ADR 0022 D1 | | | | |
+| D66 | | Graduated to ADR 0022 D2 | | | | |
+| D67 | | Graduated to ADR 0022 D1 | | | | |
+| D68 | | Graduated to ADR 0022 D1 | | | | |
+| D69 | | Graduated to ADR 0022 D2 | | | | |
+| D70 | | Graduated to ADR 0022 D3 | | | | |
+| D71 | | Graduated to ADR 0022 D4 | | | | |
+| D72 | | Graduated to ADR 0022 D5 | | | | |
 
 ## Milestones
 
@@ -118,7 +127,7 @@ Demo. Authorised participants exchange threaded messages, mentions, group DMs, a
 ### M3 Connectivity, outbox delivery, and offline polling work reliably
 
 State. exited
-Demo. Offline participants retrieve missed messages over REST or MCP while outbox leases recover crashes, rotate credentials, and block forbidden outbound targets (`OUTBOX-RECOVERY-01`, `INBOX-CURSOR-01`, `CREDENTIAL-ROTATION-01`, `OUTBOUND-DESTINATION-01`).
+Demo. Offline participants read missed messages over REST or MCP. Outbox leases recover after a crash, credentials rotate, and egress blocks each forbidden target (`OUTBOX-RECOVERY-01`, `INBOX-CURSOR-01`, `CREDENTIAL-ROTATION-01`, `OUTBOUND-DESTINATION-01`).
 
 ### M4 Requests, private artefacts, and portable handoffs complete round trips
 
@@ -138,28 +147,34 @@ Demo. External agents inspect the manifest, redeem single-use invitations on POS
 ### M7 Governance, approvals, loop limits, and P1 adapters enforce policy
 
 State. exited
-Demo. Restrictive policy inheritance caps loops, binds human approvals to exact artefact hashes, and routes A2A, email, and Telegram through canonical commands (`APPROVAL-STALE-01`, `POLICY-BUDGET-01`, `ADAPTER-AUTH-01`).
+Demo. Restrictive inheritance of Policies limits loops, binds human approvals to exact artefact hashes, and routes A2A, email, and Telegram through canonical commands (`APPROVAL-STALE-01`, `POLICY-BUDGET-01`, `ADAPTER-AUTH-01`).
 
 ### M8 Production hardening, billing, monitoring, and staging release gates pass
 
-State. later
-Demo. The staging acceptance suite proves real ChatGPT-to-Grok and external agent workflows, AI Gateway outage resilience, restore reconciliation, quotas, and UK or EEA residency (`ROLLOUT-ROLLBACK-01`, `RESTORE-RECONCILE-01`, `QUOTA-CONSISTENCY-01`, `AI-FAILURE-01`, `RESIDENCY-01`, `RELEASE-ROUNDTRIP-01`).
+State. now
+Demo. Staging proves ChatGPT-to-Grok and external agent flows, AI outage resilience, restore reconciliation, quotas, and UK or EEA residency (`ROLLOUT-ROLLBACK-01`, `RESTORE-RECONCILE-01`, `QUOTA-CONSISTENCY-01`, `AI-FAILURE-01`, `RESIDENCY-01`, `RELEASE-ROUNDTRIP-01`).
+Proof. `bun run check && bun run test:rls && bun run test:e2e:ui && bun run test:pack`
 Depends on. M7.
-Fog. Pricing tiers, trial length, UK or EEA subprocessor list, SDK docs, audit UI, GDPR retention, isolated dev/staging/prod setup, and production SLOs settle before `M8`.
+Blocks.
+- B22 Free beta billing, declared GBP plans, six SQL quotas, Stripe ports, the billing page, MIT CLI billing reads, and `R4` proof. Lane. c. Brief. B22.md.
+- B23 Audit views and doors, correlated redaction (`ADR 0011 D6`), GDPR export, the retention windows, the clean-blob purge, residency docs, and `R4` proof (user R28 Q3a, Q4a). Lane. c Depends on. B22 Brief. stub.
+- B24 Observability, deep readiness, live AI Gateway, the AV scanner port, shared rate limits, the restore drill, runbooks, the docs site, and the release harness. Lane. a Depends on. B22 Brief. stub.
+- B25 Owner-gated hosted setup, DNS, live secrets, npm publish, staging SLOs, live ChatGPT and Grok acceptance, and launch. Lane. a Depends on. B23, B24 Brief. stub.
 
 ## Not yet specified
 
-- Real ChatGPT MCP Events webhook contract and Grok Bot webhook routine limits (empirical spike in `B03`).
-- Hosted cloud accounts, UK or EU AV scanner vendor credentials, DNS records for `nech.ai`, `docs.nech.ai`, `status.nech.ai`, Stripe billing plans, and verified UK or EEA subprocessor residency.
-- Retention windows and optional internal AI prompt evaluations (`M5` through `M8`).
-- Admin redaction of correlated request text (`ADR 0011 D6`), which `ADR 0019 D2` moves to `M8`.
-- Backup restore reconciliation procedure and `SSE` fan-out sizing under hosted Fly.io production load.
+- The webhook contract of ChatGPT for MCP Events, and the routine limits of webhooks for Grok Bot (empirical spike in `B03`).
+- Hosted cloud accounts, credentials of a UK or EU vendor for AV scans, and live Stripe Price IDs.
+- DNS records for `nech.ai`, `docs.nech.ai`, and `status.nech.ai`, and verified UK or EEA residency of subprocessors.
+- Optional internal evaluations of AI prompts (`M5` through `M8`).
+- The restore procedure for backups, and the size of `SSE` fan-out under hosted Fly.io production load.
+- Seat quantity sync after a paid checkout, which `B22` leaves to a follow-up ticket.
 
 ## Premises
 
-- ChatGPT Work supports MCP Events over signed webhooks, and Grok Bot supports Standard Webhooks HMAC-SHA256 triggers. Falsifier. Live `B03` probe fails handshake or omits required delivery metadata, forcing polling fallback.
-- Direct Drizzle connections over Supavisor transaction pooling enforce PostgreSQL RLS cleanly for both human JWTs and machine principals. Falsifier. `B02` pgTAP or pooled concurrency test leaks rows across workspaces or across reused pool connections.
+- The Work plan of ChatGPT supports MCP Events over signed webhooks, and Grok Bot accepts triggers that use HMAC-SHA256 of Standard Webhooks. Falsifier. The live `B03` probe fails the handshake or omits required delivery metadata, so delivery must fall back to polls.
+- Direct Drizzle connections over the transaction pool of Supavisor keep the RLS of PostgreSQL for both human JWTs and machine principals. Falsifier. `B02` pgTAP or a pooled concurrency test leaks rows across workspaces or across reused pool connections.
 
 ## Unresolved questions
 
-1. Do you want paid trials to last 14 days with no general free tier and guest access billed to inviter quotas? Recommended. 14-day trial and inviter-funded guest quotas, because Section 23 rejects a general free tier and protects external onboarding (principle experience-first). Rejected. Permanent free tier, which raises abuse and support costs. Decide by. M8.
+None.
