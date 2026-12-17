@@ -555,37 +555,14 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     return c.json(created.value, created.value.replayed ? 200 : 201);
   });
 
-  for (const [path, name, maxRequests] of [
-    ["/v1/invites/preview", "invite-preview", 30],
-    ["/v1/invites/redeem", "invite-redeem", 10],
-  ] as const) {
-    const limit = routeLimit(sharedLimiter, name, {
-      maxRequests,
-      windowMs: 60000,
-    });
-    app.post(path, async (c, next) => {
-      const retry = await limit(
-        resolveClientIp(c, deps.trustProxy === true),
-        deps.now?.().getTime() ?? Date.now(),
-      );
-      if (retry)
-        return c.json(
-          {
-            error: {
-              code: "RATE_LIMITED",
-              message: "too many invite requests",
-            },
-          },
-          429,
-          {
-            "Retry-After": String(retry),
-            "Cache-Control": "no-store",
-            "Referrer-Policy": "no-referrer",
-          },
-        );
-      return next();
-    });
-  }
+  const invitePreviewLimiter = routeLimit(sharedLimiter, "invite-preview", {
+    maxRequests: 30,
+    windowMs: 60000,
+  });
+  const inviteRedeemLimiter = routeLimit(sharedLimiter, "invite-redeem", {
+    maxRequests: 10,
+    windowMs: 60000,
+  });
   app.post("/v1/invites/preview", async (c) => {
     c.header("Cache-Control", "no-store");
     c.header("Referrer-Policy", "no-referrer");
@@ -596,6 +573,22 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     });
     if (!auth.ok) {
       return jsonApiError(c, mapAuthFailureToApiError(auth.error));
+    }
+    const retry = await invitePreviewLimiter(
+      auth.value.userId,
+      deps.now?.().getTime() ?? Date.now(),
+    );
+    if (retry) {
+      c.header("Retry-After", String(retry));
+      return c.json(
+        {
+          error: {
+            code: "RATE_LIMITED",
+            message: "too many invite requests",
+          },
+        },
+        429,
+      );
     }
 
     let rawBody: unknown;
@@ -632,6 +625,22 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     });
     if (!auth.ok) {
       return jsonApiError(c, mapAuthFailureToApiError(auth.error));
+    }
+    const retry = await inviteRedeemLimiter(
+      auth.value.userId,
+      deps.now?.().getTime() ?? Date.now(),
+    );
+    if (retry) {
+      c.header("Retry-After", String(retry));
+      return c.json(
+        {
+          error: {
+            code: "RATE_LIMITED",
+            message: "too many invite requests",
+          },
+        },
+        429,
+      );
     }
 
     let rawBody: unknown;

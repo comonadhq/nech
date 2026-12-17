@@ -2,6 +2,7 @@ import { test, expect } from "bun:test";
 import { parseUserId } from "@nech/auth";
 import { createRlsDb, createPgCredentialLookupStore } from "@nech/db";
 import {
+  createLocalRateLimiter,
   createProcessRuntime,
   createRlsProcessLayer,
   type SharedRateLimitPort,
@@ -61,12 +62,82 @@ test("[control:b24-route-limits] public routes use their shared budget and prese
         seen.at(-1)?.max,
       ]).toEqual([path, 429, "7", max]);
       expect(seen.at(-1)?.key).toContain(
-        path === "/v1/me/workspaces" ? user.value : "203.0.113.10",
+        [
+          "/v1/me/workspaces",
+          "/v1/invites/preview",
+          "/v1/invites/redeem",
+        ].includes(path)
+          ? user.value
+          : "203.0.113.10",
       );
       const body = await response.text();
       if (shape) expect(body).toContain(shape);
       else expect(body).toBe("");
     }
+  } finally {
+    await runtime.dispose();
+    await db.close();
+  }
+});
+
+test("invite preview and redeem limits key on the authenticated user so shared web egress IPs do not starve other users", async () => {
+  const db = createRlsDb({ connectionString: "postgres://localhost/test" });
+  const runtime = createProcessRuntime(createRlsProcessLayer(db));
+  const users = Array.from({ length: 11 }, () => {
+    const parsed = parseUserId(crypto.randomUUID());
+    if (!parsed.ok) throw new Error("invalid user");
+    return parsed.value;
+  });
+  const sharedLimiter = createLocalRateLimiter({ maxEntries: 64 });
+  const app = createApiApp({
+    runtime,
+    lookupStore: createPgCredentialLookupStore(db),
+    jwtVerifier: {
+      verify: async (token) => {
+        const index = Number(token.split(".")[1]);
+        const userId = users[index];
+        return userId
+          ? { ok: true, value: { userId } }
+          : { ok: false, error: { _tag: "InvalidJwt", reason: "bad token" } };
+      },
+    },
+    sharedLimiter,
+    trustProxy: true,
+    now: () => new Date(1000),
+  });
+  try {
+    for (let i = 0; i < users.length; i++) {
+      const response = await app.request("/v1/invites/redeem", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer u.${i}.sig`,
+          "fly-client-ip": "203.0.113.50",
+        },
+        body: "{bad",
+      });
+      expect(response.status).toBe(400);
+    }
+    for (let i = 0; i < 9; i++) {
+      const response = await app.request("/v1/invites/redeem", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer u.0.sig",
+          "fly-client-ip": "203.0.113.50",
+        },
+        body: "{bad",
+      });
+      expect(response.status).toBe(400);
+    }
+    const limited = await app.request("/v1/invites/redeem", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer u.0.sig",
+        "fly-client-ip": "203.0.113.50",
+      },
+      body: "{bad",
+    });
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBeTruthy();
   } finally {
     await runtime.dispose();
     await db.close();
