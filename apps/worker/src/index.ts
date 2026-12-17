@@ -1,13 +1,5 @@
-import { validateResidency } from "@nech/runtime";
-
-const residency = validateResidency(process.env);
-if (!residency.ok) {
-  throw new Error(
-    `Residency violation for ${residency.error.setting}: ${residency.error.reason}`,
-  );
-}
-
 export {
+  assertWorkerResidency,
   createConfiguredWorkerRuntime,
   createWorkerDb,
   createWorkerRuntime,

@@ -5,6 +5,7 @@ import {
   listDueWorkspaceDeletionsInTx,
   markWorkspaceStoragePurgedInTx,
 } from "@nech/db";
+import { parseWorkerDatabaseEnv } from "../src/delivery";
 import { isRecord } from "@nech/runtime";
 
 import {
@@ -347,6 +348,42 @@ test("worker startup rejects an out-of-region origin", () => {
   expect(proc.stderr.toString()).toContain(
     "SUPABASE_URL: region_outside_allow_list",
   );
+});
+
+test("direct task entrypoints and parseWorkerDatabaseEnv reject out-of-region origins", () => {
+  for (const entry of [
+    "../src/compliance.ts",
+    "../src/handoffs.ts",
+    "../src/delivery.ts",
+  ]) {
+    const target = new URL(entry, import.meta.url);
+    const proc = Bun.spawnSync(
+      [
+        process.execPath,
+        "-e",
+        "await import(" + JSON.stringify(target.href) + ")",
+      ],
+      {
+        env: {
+          ...process.env,
+          NECH_RESIDENCY_ENFORCE: "true",
+          WORKER_DATABASE_URL:
+            "postgresql://worker:secret@aws-0-us-east-1.pooler.supabase.com:5432/postgres",
+        },
+      },
+    );
+    expect(proc.exitCode).toBe(1);
+    expect(proc.stderr.toString()).toContain(
+      "WORKER_DATABASE_URL: region_outside_allow_list",
+    );
+  }
+  expect(() =>
+    parseWorkerDatabaseEnv({
+      NECH_RESIDENCY_ENFORCE: "true",
+      WORKER_DATABASE_URL:
+        "postgresql://worker:secret@aws-0-us-east-1.pooler.supabase.com:5432/postgres",
+    }),
+  ).toThrow("WORKER_DATABASE_URL: region_outside_allow_list");
 });
 
 test("workspace export paginates beyond the 500-row SQL artefact page cap", () =>
