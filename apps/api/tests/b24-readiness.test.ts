@@ -400,3 +400,119 @@ test("unhandled route errors redact secrets, report to onUnhandledError, and emi
     await db.close();
   }
 });
+
+test("request spans include monotonic startTimeUnixNano and endTimeUnixNano timestamps", async () => {
+  const db = createRlsDb({ connectionString: "postgresql://localhost/test" });
+  const runtime = createProcessRuntime(createRlsProcessLayer(db));
+  const recorded: {
+    startTimeUnixNano: string;
+    endTimeUnixNano: string;
+    durationMs: number;
+  }[] = [];
+  const fixedNow = new Date("2026-12-17T21:00:00.000Z");
+  const expectedStartNs = BigInt(fixedNow.getTime()) * 1_000_000n;
+  const app = createApiApp({
+    runtime,
+    lookupStore: createPgCredentialLookupStore(db),
+    jwtVerifier: {
+      verify: async () => {
+        throw new Error("unused");
+      },
+    },
+    now: () => fixedNow,
+    onRequestSpan: (span) => {
+      recorded.push({
+        startTimeUnixNano: span.startTimeUnixNano,
+        endTimeUnixNano: span.endTimeUnixNano,
+        durationMs: span.durationMs,
+      });
+    },
+  });
+  try {
+    const response = await app.request("/openapi.json");
+    expect(response.status).toBe(200);
+    expect(recorded).toHaveLength(1);
+    const first = recorded[0];
+    expect(first?.startTimeUnixNano).toBe(expectedStartNs.toString());
+    expect(first?.endTimeUnixNano).toMatch(/^\d+$/u);
+    expect(BigInt(first?.endTimeUnixNano ?? "0")).toBeGreaterThanOrEqual(
+      expectedStartNs,
+    );
+    expect(first?.durationMs).toBeGreaterThanOrEqual(0);
+  } finally {
+    await runtime.dispose();
+    await db.close();
+  }
+
+  const exported = Promise.withResolvers<{ url: string; body: string }>();
+  const beforeNs = BigInt(Date.now()) * 1_000_000n;
+  const handle = createApiServerFromEnv(
+    {
+      NODE_ENV: "test",
+      DATABASE_URL: RUNTIME_URL,
+      NECH_SECRET_ACTIVE_KEY_ID: "k1",
+      NECH_SECRET_KEYS: "k1:" + Buffer.alloc(32, 1).toString("base64"),
+      OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.eu.example",
+    },
+    {
+      otlpTransport: async (req) => {
+        exported.resolve({
+          url: req.url,
+          body:
+            typeof req.body === "string"
+              ? req.body
+              : Buffer.from(req.body).toString("utf8"),
+        });
+        return { status: 200 };
+      },
+    },
+  );
+  try {
+    const response = await handle.app.request("/openapi.json");
+    expect(response.status).toBe(200);
+    const sent = await exported.promise;
+    const afterNs = BigInt(Date.now() + 1000) * 1_000_000n;
+    expect(sent.url).toBe("https://otlp.eu.example/v1/traces");
+    const parsed: unknown = JSON.parse(sent.body);
+    expect(typeof parsed).toBe("object");
+    expect(parsed).not.toBeNull();
+    const span =
+      parsed !== null &&
+      typeof parsed === "object" &&
+      "resourceSpans" in parsed &&
+      Array.isArray(parsed.resourceSpans) &&
+      typeof parsed.resourceSpans[0] === "object" &&
+      parsed.resourceSpans[0] !== null &&
+      "scopeSpans" in parsed.resourceSpans[0] &&
+      Array.isArray(parsed.resourceSpans[0].scopeSpans) &&
+      typeof parsed.resourceSpans[0].scopeSpans[0] === "object" &&
+      parsed.resourceSpans[0].scopeSpans[0] !== null &&
+      "spans" in parsed.resourceSpans[0].scopeSpans[0] &&
+      Array.isArray(parsed.resourceSpans[0].scopeSpans[0].spans)
+        ? parsed.resourceSpans[0].scopeSpans[0].spans[0]
+        : undefined;
+    expect(typeof span).toBe("object");
+    expect(span).not.toBeNull();
+    const startRaw =
+      span !== null && typeof span === "object" && "startTimeUnixNano" in span
+        ? span.startTimeUnixNano
+        : undefined;
+    const endRaw =
+      span !== null && typeof span === "object" && "endTimeUnixNano" in span
+        ? span.endTimeUnixNano
+        : undefined;
+    expect(typeof startRaw).toBe("string");
+    expect(typeof endRaw).toBe("string");
+    if (typeof startRaw === "string" && typeof endRaw === "string") {
+      expect(startRaw).toMatch(/^\d+$/u);
+      expect(endRaw).toMatch(/^\d+$/u);
+      const startNs = BigInt(startRaw);
+      const endNs = BigInt(endRaw);
+      expect(startNs).toBeGreaterThanOrEqual(beforeNs);
+      expect(endNs).toBeGreaterThanOrEqual(startNs);
+      expect(endNs).toBeLessThanOrEqual(afterNs);
+    }
+  } finally {
+    await handle.close();
+  }
+});

@@ -1,6 +1,9 @@
 import { createLogger } from "@nech/observability/logger";
 import { createMetrics } from "@nech/observability/metrics";
-import { createOtlpExporter } from "@nech/observability/otlp";
+import {
+  createOtlpExporter,
+  type ObservabilityTransport,
+} from "@nech/observability/otlp";
 import { initSentry } from "@nech/observability/sentry";
 import { requestContextFromHeaders } from "@nech/observability/context";
 import { getInternalRlsClient } from "@nech/db/rls";
@@ -184,6 +187,8 @@ export interface ApiAppDeps extends AdapterRouteDeps {
     readonly method: string;
     readonly status: number;
     readonly durationMs: number;
+    readonly startTimeUnixNano: string;
+    readonly endTimeUnixNano: string;
   }) => void;
   readonly billingProvider?: BillingProviderConfig;
   readonly runtime: NechProcessRuntime;
@@ -438,7 +443,9 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       finishRequest(admission);
     };
     let streaming = false;
-    const startMs = Date.now();
+    const startWallMs = deps.now ? deps.now().getTime() : Date.now();
+    const startHrNs = process.hrtime.bigint();
+    const startTimeUnixNano = BigInt(startWallMs) * 1_000_000n;
     try {
       const requestContext =
         deps.logger || deps.onRequestSpan || deps.onUnhandledError
@@ -447,6 +454,9 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       await next();
       const context = requestContext ?? requestContexts.get(c.req.raw);
       if (context !== undefined) {
+        const elapsedNs = process.hrtime.bigint() - startHrNs;
+        const safeElapsedNs = elapsedNs < 0n ? 0n : elapsedNs;
+        const endTimeUnixNano = startTimeUnixNano + safeElapsedNs;
         c.header("X-Request-Id", context.requestId);
         deps.logger?.child(context).info("Request completed", {
           method: c.req.method,
@@ -456,7 +466,9 @@ export function createApiApp(deps: ApiAppDeps): Hono {
           context,
           method: c.req.method,
           status: c.res.status,
-          durationMs: Math.max(0, Date.now() - startMs),
+          durationMs: Number(safeElapsedNs) / 1_000_000,
+          startTimeUnixNano: startTimeUnixNano.toString(),
+          endTimeUnixNano: endTimeUnixNano.toString(),
         });
       }
       const response = c.res;
@@ -1222,7 +1234,14 @@ export interface ApiServerHandle {
   readonly close: () => Promise<void>;
 }
 
-export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
+export interface ApiServerOptions {
+  readonly otlpTransport?: ObservabilityTransport | undefined;
+}
+
+export function createApiServerFromEnv(
+  env: ApiServerEnv,
+  options?: ApiServerOptions,
+): ApiServerHandle {
   const offlineAi = env.NECH_AI_OFFLINE === "1";
   const apiKey = offlineAi ? undefined : env.AI_GATEWAY_API_KEY?.trim();
   const baseURL = env.AI_GATEWAY_URL ?? DEFAULT_AI_GATEWAY_URL;
@@ -1402,15 +1421,17 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
           return createOtlpExporter({
             endpoint: otlpEndpoint,
             headers: otlpHeaders,
-            transport: (req) =>
-              send(req.url, {
-                method: req.method,
-                headers: req.headers,
-                body:
-                  typeof req.body === "string"
-                    ? req.body
-                    : new Uint8Array(req.body),
-              }),
+            transport:
+              options?.otlpTransport ??
+              ((req) =>
+                send(req.url, {
+                  method: req.method,
+                  headers: req.headers,
+                  body:
+                    typeof req.body === "string"
+                      ? req.body
+                      : new Uint8Array(req.body),
+                })),
           });
         })()
       : undefined;
@@ -1570,7 +1591,14 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
         },
       });
     },
-    onRequestSpan: ({ context, method, status, durationMs }) => {
+    onRequestSpan: ({
+      context,
+      method,
+      status,
+      durationMs,
+      startTimeUnixNano,
+      endTimeUnixNano,
+    }) => {
       metrics.increment("http_requests_total");
       metrics.observe("http_request_duration_ms", durationMs);
       if (!otlpExporter) return;
@@ -1589,6 +1617,8 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
                     traceId: context.traceId,
                     spanId: context.spanId,
                     name: method,
+                    startTimeUnixNano,
+                    endTimeUnixNano,
                     attributes: [
                       {
                         key: "http.method",
