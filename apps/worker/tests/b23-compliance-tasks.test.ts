@@ -397,3 +397,53 @@ test("workspace export paginates beyond the 500-row SQL artefact page cap", () =
       await db.close();
     }
   }));
+
+test("workspace export aborts before fetching further JSONL pages when UTF-8 bytes exceed the archive budget", () =>
+  fixture(async (f) => {
+    const db = createWorkerDb(WORKER_RUNTIME_URL);
+    const storage = createMemoryArtefactObjectStore();
+    const transact = createComplianceWorkerTransaction(db);
+    let messagePages = 0;
+    try {
+      await f.admin`insert into public.messages(workspace_id,conversation_id,sequence,sender_participant_id,kind,blocks,idempotency_key,payload_hash)
+        select ${f.ws}, ${f.conv}, 100 + g, ${f.owner}, 'message', jsonb_build_array(jsonb_build_object('type', 'text', 'text', repeat('x', 80))), 'cap-page-' || g::text, repeat('c', 64)
+        from generate_series(1, 1001) g`;
+      const { export_id: id } = first(
+        await f.tenant(
+          (tx) =>
+            tx<
+              { export_id: string }[]
+            >`select export_id from private.create_workspace_export_in_tx('jsonl-budget-stop')`,
+        ),
+      );
+      await f.admin`update public.workspace_exports set created_at='-infinity' where id=${id}`;
+      const outcome = await runWorkspaceExport(db, storage, {
+        maxArchiveBytes: 50_000,
+        transaction: async (action) => {
+          const result = await transact(action);
+          if (
+            Array.isArray(result) &&
+            result.some(
+              (row) =>
+                isRecord(row) &&
+                isRecord(row.rowJson) &&
+                typeof row.rowJson.kind === "string" &&
+                Array.isArray(row.rowJson.blocks),
+            )
+          ) {
+            messagePages += 1;
+          }
+          return result;
+        },
+      });
+      expect(outcome).toBe("failed");
+      expect(messagePages).toBe(1);
+      expect(
+        first(
+          await f.admin`select status,error_code from public.workspace_exports where id=${id}`,
+        ),
+      ).toEqual({ status: "failed", error_code: "archive_too_large" });
+    } finally {
+      await db.close();
+    }
+  }));

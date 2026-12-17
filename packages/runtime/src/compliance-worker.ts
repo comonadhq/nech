@@ -208,7 +208,14 @@ export async function runWorkspaceExport(
     const entities: ExportEntityEntry[] = [];
     let createdAt: string | undefined;
     for (const entity of EXPORT_ENTITIES) {
+      const entryPath = "data/" + entity + ".jsonl";
+      const remainingBudget =
+        maxArchiveBytes -
+        wireBytes -
+        (76 + 2 * Buffer.byteLength(entryPath, "utf8"));
+      if (remainingBudget < 0) throw new Error("archive_too_large");
       const lines: string[] = [];
+      let entityBytes = 0;
       let afterKey: string | null = null;
       for (;;) {
         const input: Parameters<typeof readWorkspaceExportRowsInTx>[1] = {
@@ -228,7 +235,11 @@ export async function runWorkspaceExport(
           )
             throw new Error("invalid export page");
           afterKey = row.rowKey;
-          lines.push(JSON.stringify(row.rowJson) + "\n");
+          const line = JSON.stringify(row.rowJson) + "\n";
+          entityBytes += Buffer.byteLength(line, "utf8");
+          if (entityBytes > remainingBudget)
+            throw new Error("archive_too_large");
+          lines.push(line);
           if (
             entity === "audit_events" &&
             row.rowJson.event_type === "workspace.export_requested" &&
@@ -240,7 +251,7 @@ export async function runWorkspaceExport(
         if (rows.length < EXPORT_ENTITY_PAGE_LIMIT) break;
       }
       const bytes = Buffer.from(lines.join(""));
-      add("data/" + entity + ".jsonl", bytes);
+      add(entryPath, bytes);
       entities.push({ entity, rowCount: lines.length, sha256: digest(bytes) });
     }
     if (createdAt === undefined)
