@@ -150,7 +150,18 @@
       "Workspace Export",
       "Workspace Deletion",
       "Deletion Grace",
-      "Data Residency"
+      "Data Residency",
+      "Readiness Check",
+      "Drain",
+      "Circuit Breaker",
+      "Shared Rate Limit",
+      "Fallback Limiter",
+      "Live Scanner",
+      "Restore Drill",
+      "Orphan Blob",
+      "Session Affinity",
+      "Status Page",
+      "Release Smoke"
     ],
     "headerFields": ["docs/adr/*.md"]
   },

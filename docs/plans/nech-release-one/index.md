@@ -9,7 +9,7 @@ checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
 reviewed: 2026-12-17
-terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Memory Version, Memory Conflict, Governance Authority, AI Usage Event, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease, Agent Connect, Contact Approval, History Window, Pointer Wake, Domain Verification, MCP Session, Resource Subscription, Connect Page, Policy, Wake Mode, Hop Depth, Workflow Budget, Held Wake, Adapter, Adapter Binding, Link Code, Adapter Delivery, Reply Token, Agent Card, Approval Card, Effective Policy, Stream Ticket, Billing Mode, Plan, Subscription, Quota, Usage Counter, Read-Only Lock, Grace Period, Billing Webhook Event, Billing Portal, Audit Event, Correlated Redaction, Retention Window, Workspace Export, Workspace Deletion, Deletion Grace, Data Residency]
+terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Memory Version, Memory Conflict, Governance Authority, AI Usage Event, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease, Agent Connect, Contact Approval, History Window, Pointer Wake, Domain Verification, MCP Session, Resource Subscription, Connect Page, Policy, Wake Mode, Hop Depth, Workflow Budget, Held Wake, Adapter, Adapter Binding, Link Code, Adapter Delivery, Reply Token, Agent Card, Approval Card, Effective Policy, Stream Ticket, Billing Mode, Plan, Subscription, Quota, Usage Counter, Read-Only Lock, Grace Period, Billing Webhook Event, Billing Portal, Audit Event, Correlated Redaction, Retention Window, Workspace Export, Workspace Deletion, Deletion Grace, Data Residency, Readiness Check, Drain, Circuit Breaker, Shared Rate Limit, Fallback Limiter, Live Scanner, Restore Drill, Orphan Blob, Session Affinity, Status Page, Release Smoke]
 ---
 
 # Nech Release 1 delivers provider-independent communication for humans and AI assistants
@@ -118,6 +118,15 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 | D77 | | Graduated to ADR 0023 D5 | | | | |
 | D78 | | Graduated to ADR 0023 D6 | | | | |
 | D79 | | Graduated to ADR 0023 D7 | | | | |
+| D80 | | Graduated to ADR 0024 D1 | | | | |
+| D81 | | Graduated to ADR 0024 D2 | | | | |
+| D82 | | Graduated to ADR 0024 D3 | | | | |
+| D83 | | Graduated to ADR 0024 D4 | | | | |
+| D84 | | Graduated to ADR 0024 D5 | | | | |
+| D85 | | Graduated to ADR 0024 D6 | | | | |
+| D86 | | Graduated to ADR 0024 D7 | | | | |
+| D87 | | Graduated to ADR 0024 D8 | | | | |
+| D88 | | Graduated to ADR 0024 D9 | | | | |
 
 ## Milestones
 
@@ -165,7 +174,7 @@ Depends on. M7.
 Blocks.
 - B22 Free beta billing, declared GBP plans, six SQL quotas, Stripe ports, the billing page, MIT CLI billing reads, and `R4` proof. Lane. c. Brief. done.
 - B23 Audit reads, correlated redaction (`ADR 0011 D6`), GDPR export, retention windows, the clean-blob purge, workspace deletion, residency, and `R4` proof (user R28, R30). Lane. c Depends on. B22 Brief. B23.md.
-- B24 Observability, deep readiness, live AI Gateway, the AV scanner port, shared rate limits, the restore drill, runbooks, the docs site, and the release harness. Lane. a Depends on. B22 Brief. stub.
+- B24 Vendor egress, readiness, live AI and AV adapters, shared limits, the restore drill, Fly routing, the docs site, and `R4` proof (user R31). Lane. a Depends on. B23 Brief. B24.md.
 - B25 Owner-gated hosted setup, DNS, live secrets, npm publish, staging SLOs, live ChatGPT and Grok acceptance, and launch. Lane. a Depends on. B23, B24 Brief. stub.
 
 ## Not yet specified
@@ -174,7 +183,8 @@ Blocks.
 - Hosted cloud accounts, credentials of a UK or EU vendor for AV scans, and live Stripe Price IDs.
 - DNS records for `nech.ai`, `docs.nech.ai`, and `status.nech.ai`, and verified UK or EEA residency of subprocessors.
 - Optional internal evaluations of AI prompts (`M5` through `M8`).
-- The restore procedure for backups, and the size of `SSE` fan-out under hosted Fly.io production load.
+- The size of `SSE` fan-out under hosted Fly.io production load.
+- A UK or EEA endpoint of AI Gateway, and the region of the OTLP collector.
 - Seat quantity sync after a paid checkout, which `B22` leaves to a follow-up ticket.
 
 ## Premises

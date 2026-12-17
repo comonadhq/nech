@@ -344,3 +344,58 @@ _Code_: `deletion_due_at`
 The rule that hosting, database, and worker origins stay in the UK or the EEA, checked at start.
 _Avoid_: Data locality, region lock
 _Code_: `NECH_RESIDENCY_ENFORCE`
+
+**Readiness Check**:
+The public probe that answers 200 only when the database, Realtime, and Storage answer and no drain runs.
+_Avoid_: Deep health, liveness
+_Code_: `GET /ready`
+
+**Drain**:
+The shutdown phase after `SIGTERM` or `SIGINT` when the API refuses new requests and ends the requests in flight.
+_Avoid_: Graceful stop window
+_Code_: `draining`
+
+**Circuit Breaker**:
+The state of AI Gateway calls that stops provider calls after repeated failures and lets one probe test recovery.
+_Avoid_: Kill switch, AI fuse
+_Code_: `nextBreakerState`
+
+**Shared Rate Limit**:
+A request budget for one key and one window that all API machines count together in Upstash Redis.
+_Avoid_: Global throttle
+_Code_: `SharedRateLimitPort`
+
+**Fallback Limiter**:
+The bounded in-process limiter that applies a smaller budget on one machine while Upstash Redis is not available.
+_Avoid_: Emergency limiter
+_Code_: `createLocalRateLimiter`
+
+**Live Scanner**:
+The remote UK or EEA malware scanner that examines each upload after the local pre-screen.
+_Avoid_: Cloud AV, vendor scan
+_Code_: `HttpMalwareScanner`
+
+**Restore Drill**:
+The operator command that compares a restored database with Storage, reports each fix, and applies the fixes only with `--apply`.
+_Avoid_: Restore script, recovery job
+_Code_: `tooling/restore-drill.ts`
+
+**Orphan Blob**:
+A Storage object that no artefact row or export row references.
+_Avoid_: Stray file, dangling object
+_Code_: `planRestoreReconcile`
+
+**Session Affinity**:
+The rule that each MCP Session runs on the API machine that holds it, with `Fly-Replay` for requests that reach another machine.
+_Avoid_: Sticky sessions
+_Code_: `Fly-Replay`
+
+**Status Page**:
+The public page of `apps/web` that shows the readiness flags of each Nech service.
+_Avoid_: Uptime page
+_Code_: `/status`
+
+**Release Smoke**:
+The scripted Release 1 round trip that runs against a local stack or a staging URL.
+_Avoid_: Sanity run
+_Code_: `tooling/release-smoke.ts`
