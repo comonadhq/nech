@@ -191,8 +191,42 @@ export async function planRestoreDrill(
       }
     }
   }
+  let verifiedBlobs = blobs;
+  if (store.headObject !== undefined) {
+    const referencedKeys = new Set<string>();
+    for (const version of snapshot.versions) {
+      if (version.deleted) continue;
+      if (
+        version.status === "pending" ||
+        version.status === "scanning" ||
+        (version.status === "clean" && version.revoked !== true)
+      ) {
+        referencedKeys.add(version.workspaceId + ":" + version.key);
+      }
+    }
+    for (const row of snapshot.exports) {
+      if (!row.expired && row.ready && row.key.length > 0) {
+        referencedKeys.add(row.workspaceId + ":" + row.key);
+      }
+    }
+    const kept: RestoreSnapshot["blobs"][number][] = [];
+    for (const blob of blobs) {
+      if (!referencedKeys.has(blob.workspaceId + ":" + blob.id)) {
+        kept.push(blob);
+        continue;
+      }
+      const separator = blob.id.indexOf("/");
+      const bucket = blob.id.slice(0, separator);
+      const key = blob.id.slice(separator + 1);
+      const present = await store.headObject(bucket, key);
+      if (!present.ok)
+        throw new Error("restore head failed: " + present.error._tag);
+      if (present.value) kept.push(blob);
+    }
+    verifiedBlobs = kept;
+  }
   return planRestoreReconcile(
-    { ...snapshot, blobs },
+    { ...snapshot, blobs: verifiedBlobs },
     options.scope,
     nowMs,
     options.graceMs,
@@ -222,6 +256,7 @@ export async function runRestoreDrill(
       {
         listObjectEntries: storageStore.listObjectEntries,
         listRootFolders: storageStore.listRootFolders,
+        headObject: storageStore.headObject,
       },
       options,
     );

@@ -96,6 +96,10 @@ export interface RestoreObjectListing {
   listRootFolders?(
     bucket: string,
   ): Promise<Result<readonly string[], ArtefactObjectStoreError>>;
+  headObject?(
+    bucket: string,
+    objectKey: string,
+  ): Promise<Result<boolean, ArtefactObjectStoreError>>;
 }
 
 function createListing(
@@ -754,6 +758,46 @@ export function createSupabaseArtefactObjectStore(
       return { ok: true, value: entries };
     }),
 
+    async headObject(
+      bucket: string,
+      objectKey: string,
+    ): Promise<Result<boolean, ArtefactObjectStoreError>> {
+      const checkedBucket = validateBucketName(bucket);
+      if (!checkedBucket.ok) return checkedBucket;
+      const checkedKey = validateObjectKey(objectKey);
+      if (!checkedKey.ok) return checkedKey;
+      const res = await runConfiguredStorageRequest(
+        config.origin,
+        {
+          method: "HEAD",
+          path: `/storage/v1/object/${checkedBucket.value}/${checkedKey.value}`,
+          headers: baseHeaders,
+          secretSentinels: sentinels,
+        },
+        { maxResponseBytes: 65_536, ca: config.ca },
+      );
+      if (!res.ok) {
+        return { ok: false, error: mapEgressFailure(res.error, sentinels) };
+      }
+      if (res.value.status === 200) {
+        return { ok: true, value: true };
+      }
+      const effectiveStatus = readEffectiveStorageStatus(
+        res.value.status,
+        res.value.body,
+      );
+      if (effectiveStatus === 404 || res.value.status === 400) {
+        return { ok: true, value: false };
+      }
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: `storage head failed with status ${res.value.status}`,
+        },
+      };
+    },
+
     async deleteObject(
       bucket: string,
       objectKey: string,
@@ -943,6 +987,20 @@ export function createMemoryArtefactObjectStore(): MemoryArtefactObjectStore {
         value: entries.slice(options.offset, options.offset + options.limit),
       };
     }),
+
+    async headObject(
+      bucket: string,
+      objectKey: string,
+    ): Promise<Result<boolean, ArtefactObjectStoreError>> {
+      const checkedBucket = validateBucketName(bucket);
+      if (!checkedBucket.ok) return checkedBucket;
+      const checkedKey = validateObjectKey(objectKey);
+      if (!checkedKey.ok) return checkedKey;
+      return {
+        ok: true,
+        value: objects.has(compoundKey(checkedBucket.value, checkedKey.value)),
+      };
+    },
 
     async deleteObject(
       bucket: string,

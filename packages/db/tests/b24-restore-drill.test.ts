@@ -985,3 +985,47 @@ test("restore snapshot ignores intentionally purged, revoked, expired, and works
     expect(plan.fixes.filter((f) => f._tag === "delete_orphan")).toEqual([]);
   });
 }, 30000);
+
+test("restore drill probes physical object presence with headObject so rolled-back storage.objects rows cannot mask missing blobs", async () => {
+  await withMigrationDatabase(async (admin, name, files, apply) => {
+    for (const file of files) await apply(file);
+    const ws = await seedWorkspace(admin);
+    const clean = await version(admin, ws, "clean");
+    const ready = randomUUID();
+    const readyKey = ws.workspaceId + "/exports/" + ready + "/0.zip";
+    await admin`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,idempotency_key,storage_bucket,storage_object_key,size_bytes,sha256,manifest_sha256,completed_at,expires_at)
+      values (${ready},${ws.workspaceId},${ws.owner},'ready','ready-ghost','workspace-exports',${readyKey},42,${hash},${hash},now(),now()+interval '7 days')`;
+    const now = Date.now();
+    const memory = createMemoryArtefactObjectStore();
+    memory.setRawObject("artefacts", clean.key, bytes, "text/plain", now);
+    memory.setRawObject(
+      "workspace-exports",
+      readyKey,
+      bytes,
+      "application/zip",
+      now,
+    );
+    const headed: string[] = [];
+    const ghostListing = {
+      listObjectEntries: memory.listObjectEntries,
+      listRootFolders: memory.listRootFolders,
+      headObject: async (bucket: string, key: string) => {
+        headed.push(bucket + "/" + key);
+        return { ok: true as const, value: false };
+      },
+    };
+    const plan = await planRestoreDrill(
+      admin,
+      ghostListing,
+      parseRestoreOptions(["--workspace", ws.workspaceId]),
+      now,
+    );
+    expect(headed.sort()).toEqual(
+      ["artefacts/" + clean.key, "workspace-exports/" + readyKey].sort(),
+    );
+    expect(plan.unrecoverable).toEqual([
+      { kind: "clean_version", workspaceId: ws.workspaceId, id: clean.id },
+      { kind: "ready_export", workspaceId: ws.workspaceId, id: ready },
+    ]);
+  });
+}, 30000);

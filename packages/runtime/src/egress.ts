@@ -635,7 +635,7 @@ export interface ParseConfiguredStorageOriginOptions {
 }
 
 export interface ConfiguredStorageRequest {
-  readonly method: "GET" | "POST" | "PUT" | "DELETE";
+  readonly method: "GET" | "HEAD" | "POST" | "PUT" | "DELETE";
   readonly path: string;
   readonly headers?: Readonly<Record<string, string>> | undefined;
   readonly body?: Uint8Array | Buffer | string | undefined;
