@@ -386,8 +386,19 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   }
   const canonicalMcpResource = `${publicApiOrigin}/mcp`;
   const app = new Hono();
+  const requestContexts = new WeakMap<
+    Request,
+    ReturnType<typeof requestContextFromHeaders>
+  >();
+  const getRequestContext = (request: Request) => {
+    const existing = requestContexts.get(request);
+    if (existing !== undefined) return existing;
+    const created = requestContextFromHeaders(request.headers);
+    requestContexts.set(request, created);
+    return created;
+  };
   app.onError((error, c) => {
-    const context = requestContextFromHeaders(c.req.raw.headers);
+    const context = getRequestContext(c.req.raw);
     c.header("X-Request-Id", context.requestId);
     c.header("Cache-Control", "no-store");
     deps.logger?.child(context).error("Unhandled request error", {
@@ -429,11 +440,12 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     let streaming = false;
     const startMs = Date.now();
     try {
-      await next();
-      const context =
-        deps.logger || deps.onRequestSpan
-          ? requestContextFromHeaders(c.req.raw.headers)
+      const requestContext =
+        deps.logger || deps.onRequestSpan || deps.onUnhandledError
+          ? getRequestContext(c.req.raw)
           : undefined;
+      await next();
+      const context = requestContext ?? requestContexts.get(c.req.raw);
       if (context !== undefined) {
         c.header("X-Request-Id", context.requestId);
         deps.logger?.child(context).info("Request completed", {

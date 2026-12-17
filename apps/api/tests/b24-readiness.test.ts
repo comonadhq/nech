@@ -290,9 +290,23 @@ test("NECH_AI_OFFLINE=1 selects the offline AI model even when AI_GATEWAY_API_KE
 test("unhandled route errors redact secrets, report to onUnhandledError, and emit spans", async () => {
   const db = createRlsDb({ connectionString: "postgresql://localhost/test" });
   const runtime = createProcessRuntime(createRlsProcessLayer(db));
-  const logs: string[] = [];
-  const errors: { message: string; traceId: string }[] = [];
-  const spans: { status: number; traceId: string }[] = [];
+  const logs: {
+    message: string;
+    requestId?: string | undefined;
+    traceId?: string | undefined;
+  }[] = [];
+  const errors: {
+    message: string;
+    requestId: string;
+    traceId: string;
+    spanId: string;
+  }[] = [];
+  const spans: {
+    status: number;
+    requestId: string;
+    traceId: string;
+    spanId: string;
+  }[] = [];
   const originalConsoleError = console.error;
   const consoleErrors: unknown[][] = [];
   console.error = (...args: unknown[]) => {
@@ -307,25 +321,46 @@ test("unhandled route errors redact secrets, report to onUnhandledError, and emi
       },
     },
     logger: {
-      debug: (msg) => logs.push(msg),
-      info: (msg) => logs.push(msg),
-      warn: (msg) => logs.push(msg),
-      error: (msg) => logs.push(msg),
-      child: () => ({
-        debug: (msg) => logs.push(msg),
-        info: (msg) => logs.push(msg),
-        warn: (msg) => logs.push(msg),
-        error: (msg, fields) => logs.push(msg + ":" + JSON.stringify(fields)),
-        child: () => {
-          throw new Error("unused");
-        },
-      }),
+      debug: (msg) => logs.push({ message: msg }),
+      info: (msg) => logs.push({ message: msg }),
+      warn: (msg) => logs.push({ message: msg }),
+      error: (msg) => logs.push({ message: msg }),
+      child: (context) => {
+        const requestId =
+          typeof context.requestId === "string" ? context.requestId : undefined;
+        const traceId =
+          typeof context.traceId === "string" ? context.traceId : undefined;
+        return {
+          debug: (msg) => logs.push({ message: msg, requestId, traceId }),
+          info: (msg) => logs.push({ message: msg, requestId, traceId }),
+          warn: (msg) => logs.push({ message: msg, requestId, traceId }),
+          error: (msg, fields) =>
+            logs.push({
+              message: msg + ":" + JSON.stringify(fields),
+              requestId,
+              traceId,
+            }),
+          child: () => {
+            throw new Error("unused");
+          },
+        };
+      },
     },
     onUnhandledError: (error, context) => {
-      errors.push({ message: error.message, traceId: context.traceId });
+      errors.push({
+        message: error.message,
+        requestId: context.requestId,
+        traceId: context.traceId,
+        spanId: context.spanId,
+      });
     },
     onRequestSpan: (span) => {
-      spans.push({ status: span.status, traceId: span.context.traceId });
+      spans.push({
+        status: span.status,
+        requestId: span.context.requestId,
+        traceId: span.context.traceId,
+        spanId: span.context.spanId,
+      });
     },
   });
   app.get("/boom", () => {
@@ -336,7 +371,8 @@ test("unhandled route errors redact secrets, report to onUnhandledError, and emi
     expect(ok.status).toBe(200);
     const failed = await app.request("/boom");
     expect(failed.status).toBe(500);
-    expect(failed.headers.get("x-request-id")).toBeTruthy();
+    const responseRequestId = failed.headers.get("x-request-id");
+    expect(responseRequestId).toBeTruthy();
     expect(await failed.json()).toEqual({
       error: { code: "INTERNAL_ERROR", message: "internal error" },
     });
@@ -344,6 +380,20 @@ test("unhandled route errors redact secrets, report to onUnhandledError, and emi
     expect(errors).toHaveLength(1);
     expect(errors[0]?.traceId).toMatch(/^[0-9a-f]{32}$/u);
     expect(spans.map((s) => s.status)).toEqual([200, 500]);
+    expect(responseRequestId).toBe(errors[0]?.requestId ?? null);
+    expect(spans[1]?.requestId).toBe(errors[0]?.requestId);
+    expect(spans[1]?.traceId).toBe(errors[0]?.traceId);
+    expect(spans[1]?.spanId).toBe(errors[0]?.spanId);
+    const errorLog = logs.find((entry) =>
+      entry.message.startsWith("Unhandled request error:"),
+    );
+    const completionLogs = logs.filter(
+      (entry) => entry.message === "Request completed",
+    );
+    expect(errorLog?.requestId).toBe(errors[0]?.requestId);
+    expect(errorLog?.traceId).toBe(errors[0]?.traceId);
+    expect(completionLogs[1]?.requestId).toBe(errors[0]?.requestId);
+    expect(completionLogs[1]?.traceId).toBe(errors[0]?.traceId);
   } finally {
     console.error = originalConsoleError;
     await runtime.dispose();
