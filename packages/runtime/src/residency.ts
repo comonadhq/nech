@@ -31,15 +31,53 @@ const forbiddenDatabaseQueryKeys = new Set([
   "hostaddr",
   "hostname",
   "service",
+  "servicefile",
 ]);
+
+function hasControlChar(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function isPrintableAscii(value: string): boolean {
+  if (value.length === 0) return false;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code < 0x21 || code > 0x7e) return false;
+  }
+  return true;
+}
+
+function parseCleanUrl(raw: string): URL | null {
+  if (raw !== raw.trim() || hasControlChar(raw)) return null;
+  return URL.parse(raw);
+}
 
 function isValidDatabaseUrl(raw: string, url: URL): boolean {
   if (
-    raw !== raw.trim() ||
     !["postgres:", "postgresql:"].includes(url.protocol) ||
     raw.includes("#") ||
     url.hostname.length === 0 ||
     /[,%\\/\s]/u.test(url.hostname)
+  )
+    return false;
+  const schemePrefix = url.protocol + "//";
+  if (
+    !raw.toLowerCase().startsWith(schemePrefix) ||
+    raw.indexOf("://") !== url.protocol.length - 1
+  )
+    return false;
+  const rest = raw.slice(schemePrefix.length);
+  const end = rest.search(/[/?]/u);
+  const authority = end === -1 ? rest : rest.slice(0, end);
+  const at = authority.lastIndexOf("@");
+  const hostPort = authority.slice(at + 1);
+  if (
+    !isPrintableAscii(hostPort) ||
+    hostPort.toLowerCase() !== url.host.toLowerCase()
   )
     return false;
   for (const key of url.searchParams.keys()) {
@@ -79,7 +117,7 @@ function collectVerifiedSupabaseRefs(
   for (const setting of databaseSettings) {
     const raw = env[setting];
     if (raw === undefined) continue;
-    const url = URL.parse(raw);
+    const url = parseCleanUrl(raw);
     if (
       url === null ||
       !isValidDatabaseUrl(raw, url) ||
@@ -134,7 +172,7 @@ export function validateResidency(
   for (const setting of originSettings) {
     const raw = env[setting];
     if (raw === undefined) continue;
-    const url = URL.parse(raw);
+    const url = parseCleanUrl(raw);
     const isDatabase = databaseSettings.has(setting);
     const databaseValid =
       url !== null && isDatabase && isValidDatabaseUrl(raw, url);
