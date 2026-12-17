@@ -529,8 +529,10 @@ export {
   createVercelGatewayAiModel,
 } from "./ai-gateway";
 export {
+  REMOTE_ARTEFACT_SCAN_LEASE_SECONDS,
   createHttpMalwareScanner,
   createLayeredMalwareScanner,
+  resolveArtefactScanLeaseSeconds,
   resolveMalwareScannerFromEnv,
 } from "./av-scanner";
 export {

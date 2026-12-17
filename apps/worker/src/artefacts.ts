@@ -7,6 +7,7 @@ import {
   createArtefactScanRuntime,
   createSupabaseArtefactObjectStore,
   operationalSecretSentinels,
+  resolveArtefactScanLeaseSeconds,
   resolveMalwareScannerFromEnv,
   createWorkerDb,
   redactSecrets,
@@ -54,14 +55,14 @@ export function createConfiguredArtefactScanRuntime(
     objectStore = createSupabaseArtefactObjectStore(storageConfig.value);
   }
   const configuredScanner = resolveMalwareScannerFromEnv(env);
+  const scanner = overrides?.scanner ?? configuredScanner;
   const db = createWorkerDb(workerDatabaseUrl, overrides?.maxPoolSize ?? 2);
   const runtime = createArtefactScanRuntime(db, {
     objectStore,
-    scanner: overrides?.scanner ?? configuredScanner,
+    scanner,
     nowMs: overrides?.nowMs,
     leaseSeconds:
-      overrides?.leaseSeconds ??
-      (env.NECH_AV_SCANNER_URL?.trim() ? 300 : undefined),
+      overrides?.leaseSeconds ?? resolveArtefactScanLeaseSeconds(scanner),
     pageSize: overrides?.pageSize,
     budgetMs: overrides?.budgetMs,
     onWarning: overrides?.onWarning ?? createWorkerLogger(env).warn,

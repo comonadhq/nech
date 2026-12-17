@@ -14,6 +14,17 @@ import {
 } from "./egress";
 import { isRecord } from "./redaction";
 
+export const REMOTE_ARTEFACT_SCAN_LEASE_SECONDS = 300;
+
+export function resolveArtefactScanLeaseSeconds(
+  scanner: MalwareScannerService | undefined,
+): number | undefined {
+  return scanner !== undefined &&
+    scanner.engine !== LOCAL_MALWARE_SCANNER_ENGINE
+    ? REMOTE_ARTEFACT_SCAN_LEASE_SECONDS
+    : undefined;
+}
+
 export function createLayeredMalwareScanner(
   local: MalwareScannerService,
   remote: MalwareScannerService,

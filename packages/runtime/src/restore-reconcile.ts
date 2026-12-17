@@ -13,6 +13,7 @@ import type {
   ScanArtefactVersionResult,
   ExportHandoffZipResult,
 } from "@nech/domain";
+import { resolveArtefactScanLeaseSeconds } from "./av-scanner";
 import { runWorkspaceExport } from "./compliance-worker";
 import { isRecord } from "./redaction";
 import type { ArtefactObjectStoreClient } from "./storage-client";
@@ -89,12 +90,18 @@ export async function applyRestorePlan(
   )
     ? resolveScanner()
     : undefined;
+  const leaseSeconds = resolveArtefactScanLeaseSeconds(scanner);
   const missing = createArtefactScanRuntime(db, {
     objectStore,
     scanner,
+    leaseSeconds,
     missingObject: "fail",
   });
-  const scan = createArtefactScanRuntime(db, { objectStore, scanner });
+  const scan = createArtefactScanRuntime(db, {
+    objectStore,
+    scanner,
+    leaseSeconds,
+  });
   const handoff = createHandoffExportRuntime(db, { objectStore });
   const claimedExports = new Map<string, Disposition>();
   async function apply(fix: RestoreFix): Promise<Disposition> {

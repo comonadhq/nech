@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { computeSha256Hex, type Result } from "@nech/auth";
 import {
   applyRestorePlan,
+  createHttpMalwareScanner,
+  createLayeredMalwareScanner,
   createMemoryArtefactObjectStore,
   createSupabaseArtefactObjectStore,
   resolveMalwareScannerFromEnv,
@@ -572,6 +574,67 @@ test("cluster apply drains an older pending workspace export to reclaim the plan
         ))
           if (!entry.folder)
             value(await store.deleteObject("workspace-exports", entry.name));
+    }
+  });
+}, 30000);
+
+test("restore apply grants the 300s scan lease when using a remote malware scanner", async () => {
+  await withMigrationDatabase(async (admin, name, files, apply) => {
+    for (const file of files) await apply(file);
+    const ws = await seedWorkspace(admin);
+    const scan = await version(admin, ws, "scanning");
+    const store = createMemoryArtefactObjectStore();
+    store.setRawObject("artefacts", scan.key, bytes, "text/plain", Date.now());
+    let observedLeaseSeconds = 0;
+    const remoteScanner = createLayeredMalwareScanner(
+      resolveMalwareScannerFromEnv({ NECH_AV_LOCAL_ONLY: "1" }),
+      createHttpMalwareScanner({
+        url: "https://scanner.example.test",
+        token: "test-token",
+        fetch: async () => {
+          const rows =
+            await admin`select extract(epoch from (scan_lease_expires_at - now()))::double precision as remaining from public.artefact_versions where id = ${scan.id}`;
+          observedLeaseSeconds = Number(rows[0]?.remaining ?? 0);
+          return Response.json({ verdict: "clean" });
+        },
+      }),
+    );
+    const db = createRlsDb({
+      connectionString: databaseUrl(WORKER_RUNTIME_URL, name),
+    });
+    try {
+      const receipt = await applyRestorePlan(
+        {
+          fixes: [
+            {
+              _tag: "reclaim_scan",
+              workspaceId: ws.workspaceId,
+              id: scan.id,
+            },
+          ],
+          deferred: [],
+          unrecoverable: [],
+        },
+        {
+          db,
+          objectStore: store,
+          scope: { _tag: "workspace", workspaceId: ws.workspaceId },
+          resolveScanner: () => remoteScanner,
+        },
+      );
+      expect(receipt.fixes).toEqual([
+        {
+          _tag: "reclaim_scan",
+          workspaceId: ws.workspaceId,
+          id: scan.id,
+          status: "applied",
+          outcome: "committed",
+        },
+      ]);
+      expect(observedLeaseSeconds).toBeGreaterThan(240);
+      expect(observedLeaseSeconds).toBeLessThanOrEqual(305);
+    } finally {
+      await db.close();
     }
   });
 }, 30000);
