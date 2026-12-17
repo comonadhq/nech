@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import type { Context } from "hono";
 import {
   createLocalRateLimiter,
@@ -27,6 +28,78 @@ export function routeLimit(
   };
 }
 
+function parseIpv6Groups(address: string): number[] | undefined {
+  const lower = address.toLowerCase();
+  const [head, tail] = lower.split("::");
+  if (lower.split("::").length > 2 || head === undefined) return undefined;
+  const expand = (part: string) => {
+    if (part === "") return [];
+    const tokens = part.split(":");
+    const out: number[] = [];
+    for (const token of tokens) {
+      if (token.includes(".")) {
+        const octets = token.split(".").map((n) => Number(n));
+        if (octets.length !== 4 || octets.some((n) => n < 0 || n > 255))
+          return undefined;
+        out.push(
+          ((octets[0] ?? 0) << 8) | (octets[1] ?? 0),
+          ((octets[2] ?? 0) << 8) | (octets[3] ?? 0),
+        );
+      } else {
+        const value = Number.parseInt(token, 16);
+        if (!Number.isInteger(value) || value < 0 || value > 0xffff)
+          return undefined;
+        out.push(value);
+      }
+    }
+    return out;
+  };
+  const left = expand(head);
+  const right = tail === undefined ? [] : expand(tail);
+  if (left === undefined || right === undefined) return undefined;
+  const missing = 8 - left.length - right.length;
+  if (tail === undefined ? missing !== 0 : missing < 0) return undefined;
+  return [...left, ...Array<number>(missing).fill(0), ...right];
+}
+
+export function normalizeClientIp(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "unknown";
+  const unbracketed =
+    trimmed.startsWith("[") && trimmed.endsWith("]")
+      ? trimmed.slice(1, -1)
+      : trimmed;
+  const zoneIndex = unbracketed.indexOf("%");
+  const candidate =
+    zoneIndex === -1 ? unbracketed : unbracketed.slice(0, zoneIndex);
+  const family = isIP(candidate);
+  if (family === 4) return candidate;
+  if (family === 6) {
+    const groups = parseIpv6Groups(candidate);
+    if (groups !== undefined) {
+      if (
+        groups[0] === 0 &&
+        groups[1] === 0 &&
+        groups[2] === 0 &&
+        groups[3] === 0 &&
+        groups[4] === 0 &&
+        groups[5] === 0xffff
+      ) {
+        const hi = groups[6] ?? 0;
+        const lo = groups[7] ?? 0;
+        return `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`;
+      }
+      return (
+        groups
+          .slice(0, 4)
+          .map((g) => g.toString(16))
+          .join(":") + "::/64"
+      );
+    }
+  }
+  return trimmed;
+}
+
 export function resolveClientIp(c: Context, trustProxy: boolean) {
   if (trustProxy) {
     const fly = c.req.header("fly-client-ip")?.trim();
@@ -36,11 +109,11 @@ export function resolveClientIp(c: Context, trustProxy: boolean) {
       .map((hop) => hop.trim())
       .filter(Boolean)
       .at(-1);
-    if (fly) return fly;
-    if (forwarded) return forwarded;
+    if (fly) return normalizeClientIp(fly);
+    if (forwarded) return normalizeClientIp(forwarded);
   }
   const env: unknown = c.env;
   return isRecord(env) && typeof env.remoteAddress === "string"
-    ? env.remoteAddress.trim() || "unknown"
+    ? normalizeClientIp(env.remoteAddress)
     : "unknown";
 }

@@ -185,3 +185,42 @@ test("provider webhook rate limit caps one IP across random and space-padded con
     await db.close();
   }
 });
+
+test("IPv6 addresses in the same /64 prefix share one rate-limit budget", async () => {
+  const db = createRlsDb({ connectionString: "postgres://localhost/test" });
+  const runtime = createProcessRuntime(createRlsProcessLayer(db));
+  const sharedLimiter = createLocalRateLimiter({ maxEntries: 64 });
+  const app = createApiApp({
+    runtime,
+    lookupStore: createPgCredentialLookupStore(db),
+    jwtVerifier: {
+      verify: async () => ({
+        ok: false,
+        error: { _tag: "InvalidJwt", reason: "unused" },
+      }),
+    },
+    sharedLimiter,
+    trustProxy: true,
+    now: () => new Date(1000),
+  });
+  try {
+    for (let i = 1; i <= 20; i++) {
+      const response = await app.request("/oauth/register", {
+        method: "POST",
+        headers: { "fly-client-ip": `2001:db8:abcd:0001::${i.toString(16)}` },
+        body: "{}",
+      });
+      expect(response.status).toBe(400);
+    }
+    const limited = await app.request("/oauth/register", {
+      method: "POST",
+      headers: { "fly-client-ip": "2001:db8:abcd:1:ffff::99" },
+      body: "{}",
+    });
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBeTruthy();
+  } finally {
+    await runtime.dispose();
+    await db.close();
+  }
+});
