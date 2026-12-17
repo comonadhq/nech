@@ -280,6 +280,7 @@ export function markWorkspaceStoragePurgedInTx(
       outcome: choice(
         row.outcome,
         "already_marked",
+        "busy",
         "marked",
         "not_due",
         "not_found",
@@ -300,6 +301,7 @@ export function finalizeWorkspaceDeletionInTx(
       outcome: choice(
         row.outcome,
         "already_deleted",
+        "busy",
         "finalized",
         "not_due",
         "not_found",

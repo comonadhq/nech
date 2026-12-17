@@ -2089,6 +2089,13 @@ as $$
     from public.workspaces w
    where w.deletion_due_at is not null
      and w.deletion_due_at <= pg_catalog.clock_timestamp()
+     and not exists (
+       select 1
+         from public.workspace_exports x
+        where x.workspace_id = w.id
+          and x.status = 'exporting'
+          and x.lease_expires_at > pg_catalog.clock_timestamp()
+     )
    order by w.deletion_due_at asc, w.id asc
    limit least(greatest(coalesce(p_limit, 10), 1), 100)
 $$;
@@ -2116,6 +2123,16 @@ begin
   end if;
   if v_w.deletion_storage_purged_at is not null then
     return query select 'already_marked'::text, v_w.deletion_storage_purged_at;
+    return;
+  end if;
+  if exists (
+    select 1
+      from public.workspace_exports x
+     where x.workspace_id = p_workspace_id
+       and x.status = 'exporting'
+       and x.lease_expires_at > v_now
+  ) then
+    return query select 'busy'::text, null::timestamptz;
     return;
   end if;
   update public.workspaces w set deletion_storage_purged_at = v_now where w.id = p_workspace_id;
@@ -2171,6 +2188,16 @@ begin
   end if;
   if v_w.deletion_due_at > v_now then
     return query select 'not_due'::text, null::bigint, null::timestamptz;
+    return;
+  end if;
+  if exists (
+    select 1
+      from public.workspace_exports x
+     where x.workspace_id = p_workspace_id
+       and x.status = 'exporting'
+       and x.lease_expires_at > v_now
+  ) then
+    return query select 'busy'::text, null::bigint, null::timestamptz;
     return;
   end if;
   if v_w.deletion_storage_purged_at is null then
@@ -2303,39 +2330,54 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
+  v_cand record;
+  v_w public.workspaces%rowtype;
   v_x public.workspace_exports%rowtype;
   v_now timestamptz := pg_catalog.clock_timestamp();
 begin
-  select * into v_x
-    from public.workspace_exports x
-   where (x.status = 'pending' or (x.status = 'exporting' and x.lease_expires_at <= v_now))
-   order by x.created_at asc, x.id asc
-   limit 1
-     for update skip locked;
-  if not found then
-    return query select 'idle'::text, null::uuid, null::uuid, null::integer, null::uuid, null::text, null::text;
-    return;
-  end if;
-  if v_x.attempt >= 5 or exists (
-    select 1 from public.workspaces w where w.id = v_x.workspace_id and w.deletion_due_at <= v_now
-  ) then
+  for v_cand in
+    select x.id, x.workspace_id
+      from public.workspace_exports x
+     where x.status = 'pending' or (x.status = 'exporting' and x.lease_expires_at <= v_now)
+     order by x.created_at asc, x.id asc
+     limit 50
+  loop
+    select * into v_w from public.workspaces w where w.id = v_cand.workspace_id for share skip locked;
+    if not found then
+      continue;
+    end if;
+    select * into v_x
+      from public.workspace_exports x
+     where x.id = v_cand.id
+       and (x.status = 'pending' or (x.status = 'exporting' and x.lease_expires_at <= v_now))
+       for update skip locked;
+    if not found then
+      continue;
+    end if;
+    v_now := pg_catalog.clock_timestamp();
+    if v_x.attempt >= 5
+       or (v_w.deletion_due_at is not null and v_w.deletion_due_at <= v_now)
+       or v_w.deletion_storage_purged_at is not null then
+      update public.workspace_exports x
+         set status = 'failed', lease_expires_at = null,
+             error_code = case when v_x.attempt >= 5 then 'lease_exhausted' else 'deletion_due' end,
+             updated_at = v_now
+       where x.id = v_x.id;
+      return query select 'failed'::text, v_x.id, v_x.workspace_id, null::integer, null::uuid, null::text, null::text;
+      return;
+    end if;
     update public.workspace_exports x
-       set status = 'failed', lease_expires_at = null,
-           error_code = case when v_x.attempt >= 5 then 'lease_exhausted' else 'deletion_due' end,
-           updated_at = v_now
-     where x.id = v_x.id;
-    return query select 'failed'::text, v_x.id, v_x.workspace_id, null::integer, null::uuid, null::text, null::text;
+       set status = 'exporting', lease_token = x.lease_token + 1, attempt = x.attempt + 1,
+           lease_expires_at = v_now + pg_catalog.make_interval(secs => least(greatest(coalesce(p_lease_seconds, 600), 60), 3600)),
+           started_at = coalesce(x.started_at, v_now), updated_at = v_now
+     where x.id = v_x.id
+    returning * into v_x;
+    return query select 'claimed'::text, v_x.id, v_x.workspace_id, v_x.lease_token, v_x.requested_by_participant_id,
+      'workspace-exports'::text,
+      v_x.workspace_id::text || '/exports/' || v_x.id::text || '/' || v_x.lease_token::text || '.zip';
     return;
-  end if;
-  update public.workspace_exports x
-     set status = 'exporting', lease_token = x.lease_token + 1, attempt = x.attempt + 1,
-         lease_expires_at = v_now + pg_catalog.make_interval(secs => least(greatest(coalesce(p_lease_seconds, 600), 60), 3600)),
-         started_at = coalesce(x.started_at, v_now), updated_at = v_now
-   where x.id = v_x.id
-  returning * into v_x;
-  return query select 'claimed'::text, v_x.id, v_x.workspace_id, v_x.lease_token, v_x.requested_by_participant_id,
-    'workspace-exports'::text,
-    v_x.workspace_id::text || '/exports/' || v_x.id::text || '/' || v_x.lease_token::text || '.zip';
+  end loop;
+  return query select 'idle'::text, null::uuid, null::uuid, null::integer, null::uuid, null::text, null::text;
 end;
 $$;
 
@@ -2348,10 +2390,13 @@ set search_path = ''
 as $$
   select x.workspace_id
     from public.workspace_exports x
+    join public.workspaces w on w.id = x.workspace_id
    where x.id = p_export_id
      and x.status = 'exporting'
      and x.lease_token = p_lease_token
      and x.lease_expires_at > pg_catalog.clock_timestamp()
+     and (w.deletion_due_at is null or w.deletion_due_at > pg_catalog.clock_timestamp())
+     and w.deletion_storage_purged_at is null
 $$;
 
 create or replace function private.read_workspace_export_rows_in_tx(
@@ -2515,13 +2560,29 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
+  v_ws uuid;
+  v_w public.workspaces%rowtype;
   v_x public.workspace_exports%rowtype;
   v_now timestamptz;
   v_key text;
 begin
+  if p_lease_token is null then
+    return query select 'stale'::text, null::text, null::timestamptz, null::text;
+    return;
+  end if;
+  select x.workspace_id into v_ws from public.workspace_exports x where x.id = p_export_id;
+  if not found then
+    return query select 'stale'::text, null::text, null::timestamptz, null::text;
+    return;
+  end if;
+  select * into v_w from public.workspaces w where w.id = v_ws for share;
+  if not found then
+    return query select 'stale'::text, null::text, null::timestamptz, null::text;
+    return;
+  end if;
   select * into v_x from public.workspace_exports x where x.id = p_export_id for update;
   v_now := pg_catalog.clock_timestamp();
-  if not found or p_lease_token is null then
+  if not found then
     return query select 'stale'::text, null::text, null::timestamptz, null::text;
     return;
   end if;
@@ -2530,6 +2591,15 @@ begin
     return;
   end if;
   if v_x.status <> 'exporting' or v_x.lease_token is distinct from p_lease_token or v_x.lease_expires_at <= v_now then
+    return query select 'stale'::text, null::text, null::timestamptz, null::text;
+    return;
+  end if;
+  if (v_w.deletion_due_at is not null and v_w.deletion_due_at <= v_now) or v_w.deletion_storage_purged_at is not null then
+    update public.workspace_exports x
+       set status = 'failed', lease_expires_at = null, error_code = 'deletion_due', updated_at = v_now
+     where x.id = p_export_id;
+    perform private.record_compliance_audit(v_x.workspace_id, null, 'workspace.export_failed', 'workspace_export', p_export_id,
+      pg_catalog.jsonb_build_object('error_code', 'deletion_due', 'lease_token', p_lease_token));
     return query select 'stale'::text, null::text, null::timestamptz, null::text;
     return;
   end if;

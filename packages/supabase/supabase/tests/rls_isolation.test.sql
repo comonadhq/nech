@@ -1,6 +1,6 @@
 begin;
 
-select plan(855);
+select plan(858);
 
 select is(
   (
@@ -8134,6 +8134,9 @@ select is((select outcome from private.cancel_workspace_deletion_in_tx()), 'canc
 select is((select outcome from private.request_workspace_deletion_in_tx()), 'scheduled', 'owner schedules deletion again');
 update public.workspaces set deletion_scheduled_at=now()-interval '8 days',deletion_due_at=now()-interval '1 day' where id=private.current_workspace_id();
 select is((select outcome from private.cancel_workspace_deletion_in_tx()), 'too_late', 'late cancellation leaves deletion scheduled');
+select is((select outcome from private.mark_workspace_storage_purged_in_tx(private.current_workspace_id())), 'busy', 'storage mark waits for active workspace exports');
+select is((select outcome from private.finalize_workspace_deletion_in_tx(private.current_workspace_id())), 'busy', 'row deletion waits for active workspace exports');
+select is((select outcome from private.complete_workspace_export_in_tx(current_setting('pgtap.b23_export')::uuid,1,22,repeat('a',64),repeat('b',64),0,false)), 'stale', 'due deletion fences late workspace export completion');
 select is((select outcome from private.finalize_workspace_deletion_in_tx(private.current_workspace_id())), 'storage_pending', 'row deletion waits for storage');
 select is((select outcome from private.mark_workspace_storage_purged_in_tx(private.current_workspace_id())), 'marked', 'worker marks storage after grace');
 select set_config('nech.compliance_op','finalize',true);

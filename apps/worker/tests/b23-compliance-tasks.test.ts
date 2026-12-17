@@ -1,11 +1,17 @@
 import {
   createComplianceWorkerTransaction,
   completeWorkspaceExportInTx,
+  finalizeWorkspaceDeletionInTx,
+  listDueWorkspaceDeletionsInTx,
+  markWorkspaceStoragePurgedInTx,
 } from "@nech/db";
 import { isRecord } from "@nech/runtime";
 
-import { runExportExpirySweep } from "@nech/runtime";
-import { runRetentionSweep } from "@nech/runtime";
+import {
+  runExportExpirySweep,
+  runRetentionSweep,
+  runWorkspaceDeletionSweep,
+} from "@nech/runtime";
 import { createHash } from "node:crypto";
 import { expect, test } from "bun:test";
 import {
@@ -443,6 +449,73 @@ test("workspace export aborts before fetching further JSONL pages when UTF-8 byt
           await f.admin`select status,error_code from public.workspace_exports where id=${id}`,
         ),
       ).toEqual({ status: "failed", error_code: "archive_too_large" });
+    } finally {
+      await db.close();
+    }
+  }));
+
+test("workspace deletion waits for active workspace exports and fences late completion without orphan archives", () =>
+  fixture(async (f) => {
+    const db = createWorkerDb(WORKER_RUNTIME_URL);
+    const storage = createMemoryArtefactObjectStore();
+    const transact = createComplianceWorkerTransaction(db);
+    try {
+      const { export_id: id } = first(
+        await f.tenant(
+          (tx) =>
+            tx<
+              { export_id: string }[]
+            >`select export_id from private.create_workspace_export_in_tx('deletion-race')`,
+        ),
+      );
+      await f.admin`update public.workspace_exports set created_at='-infinity' where id=${id}`;
+      expect(
+        first(
+          await f.tenant(
+            (tx) =>
+              tx`select outcome from private.request_workspace_deletion_in_tx()`,
+          ),
+        ).outcome,
+      ).toBe("scheduled");
+      let sawDueListing = true;
+      let markDuringLease = "";
+      let finalizeDuringLease = "";
+      const outcome = await runWorkspaceExport(db, {
+        ...storage,
+        putObject: async (input) => {
+          await f.admin`update public.workspaces set deletion_scheduled_at=now()-interval '8 days',deletion_due_at=now()-interval '1 day' where id=${f.ws}`;
+          const due = await transact((tx) =>
+            listDueWorkspaceDeletionsInTx(tx, { limit: 100 }),
+          );
+          sawDueListing = due.some((row) => row.workspaceId === f.ws);
+          markDuringLease = (
+            await transact((tx) =>
+              markWorkspaceStoragePurgedInTx(tx, { workspaceId: f.ws }),
+            )
+          ).outcome;
+          finalizeDuringLease = (
+            await transact((tx) =>
+              finalizeWorkspaceDeletionInTx(tx, { workspaceId: f.ws }),
+            )
+          ).outcome;
+          return storage.putObject(input);
+        },
+      });
+      expect(sawDueListing).toBe(false);
+      expect(markDuringLease).toBe("busy");
+      expect(finalizeDuringLease).toBe("busy");
+      expect(outcome).toBe("stale");
+      expect(storage.listKeys("workspace-exports")).toEqual([]);
+      expect(
+        first(
+          await f.admin`select status,error_code from public.workspace_exports where id=${id}`,
+        ),
+      ).toEqual({ status: "failed", error_code: "deletion_due" });
+      await runWorkspaceDeletionSweep(db, storage);
+      expect(
+        await f.admin`select id from public.workspaces where id=${f.ws}`,
+      ).toHaveLength(0);
+      expect(storage.listKeys("workspace-exports")).toEqual([]);
     } finally {
       await db.close();
     }
