@@ -542,6 +542,7 @@ export {
   createConfiguredRateLimiter,
   type SharedRateLimitPort,
   type RateBudget,
+  type RateLimitReservation,
 } from "./rate-limit";
 
 export function operationalSecretSentinels(

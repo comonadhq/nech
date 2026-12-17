@@ -164,23 +164,23 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
         c.header("Retry-After", String(verifiedRetry));
         return c.body(null, 429);
       }
-      const probeRetry = await probeLimit(adapterKey, now);
-      if (probeRetry) {
-        c.header("Retry-After", String(probeRetry));
+      const probe = await probeLimit.reserve(adapterKey, now);
+      if (probe.retryAfterSeconds) {
+        c.header("Retry-After", String(probe.retryAfterSeconds));
         return c.body(null, 429);
       }
-      let chargedIp = false;
+      let ipReservation: { readonly release: () => Promise<void> } | undefined;
       if (!isKnownVerified) {
-        const ipRetry = await limitIp(ip, now);
-        if (ipRetry) {
-          await probeLimit.release(adapterKey, now);
-          c.header("Retry-After", String(ipRetry));
+        const ipCharge = await limitIp.reserve(ip, now);
+        if (ipCharge.retryAfterSeconds) {
+          await probe.release();
+          c.header("Retry-After", String(ipCharge.retryAfterSeconds));
           return c.body(null, 429);
         }
-        chargedIp = true;
+        ipReservation = ipCharge;
       }
       const reject = async () => {
-        if (chargedIp) return;
+        if (ipReservation !== undefined) return;
         const ipRetry = await limitIp(ip, now);
         if (!ipRetry) return;
         c.header("Retry-After", String(ipRetry));
@@ -188,8 +188,8 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
       };
       const acceptVerified = async () => {
         const retry = await verifiedLimit(adapterKey, now);
-        await probeLimit.release(adapterKey, now);
-        if (chargedIp) await limitIp.release(ip, now);
+        await probe.release();
+        await ipReservation?.release();
         if (retry) {
           c.header("Retry-After", String(retry));
           return c.body(null, 429);

@@ -75,3 +75,61 @@ test("isolates local rate-limit buckets per route budget so spray on one route c
     retryAfterSeconds: 60,
   });
 });
+
+test("fallback limiter releases a local fallback charge even after Redis recovers", async () => {
+  let redisUp = false;
+  let redisReleases = 0;
+  const reasons: string[] = [];
+  const local = createLocalRateLimiter({ maxEntries: 16 });
+  const primary = {
+    hit: async () => {
+      if (!redisUp) throw new Error("redis down");
+      return { _tag: "allowed" as const };
+    },
+    peek: async () => {
+      if (!redisUp) throw new Error("redis down");
+      return { _tag: "allowed" as const };
+    },
+    release: async () => {
+      if (!redisUp) throw new Error("redis down");
+      redisReleases += 1;
+    },
+  };
+  const fallback = createFallbackRateLimiter(primary, local, (r) =>
+    reasons.push(r),
+  );
+  const budget = { name: "email-probe", windowMs: 60000, maxRequests: 1 };
+  expect(await fallback.hit("adapter-1:198.51.100.1", budget, 1000)).toEqual({
+    _tag: "allowed",
+  });
+  redisUp = true;
+  await fallback.release?.("adapter-1:198.51.100.1", budget, 1000);
+  expect(redisReleases).toBe(0);
+  redisUp = false;
+  expect(await fallback.hit("adapter-1:198.51.100.1", budget, 1000)).toEqual({
+    _tag: "allowed",
+  });
+  await fallback.release?.("adapter-1:198.51.100.1", budget, 1000);
+
+  const localRes = await fallback.reserve?.(
+    "adapter-2:198.51.100.2",
+    budget,
+    2000,
+  );
+  expect(localRes?.window).toEqual({ _tag: "allowed" });
+  redisUp = true;
+  const primaryRes = await fallback.reserve?.(
+    "adapter-2:198.51.100.2",
+    budget,
+    2000,
+  );
+  expect(primaryRes?.window).toEqual({ _tag: "allowed" });
+  await localRes?.release();
+  expect(redisReleases).toBe(0);
+  await primaryRes?.release();
+  expect(redisReleases).toBe(1);
+  redisUp = false;
+  expect(
+    (await fallback.reserve?.("adapter-2:198.51.100.2", budget, 2000))?.window,
+  ).toEqual({ _tag: "allowed" });
+});

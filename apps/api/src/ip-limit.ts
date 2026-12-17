@@ -30,6 +30,29 @@ export function routeLimit(
     release: async (key: string, now: number) => {
       await limiter.release?.(key, budget, now);
     },
+    reserve: async (key: string, now: number) => {
+      if (limiter.reserve) {
+        const reservation = await limiter.reserve(key, budget, now);
+        return {
+          retryAfterSeconds:
+            reservation.window._tag === "limited"
+              ? reservation.window.retryAfterSeconds
+              : 0,
+          release: reservation.release,
+        };
+      }
+      const decision = await limiter.hit(key, budget, now);
+      let released = false;
+      return {
+        retryAfterSeconds:
+          decision._tag === "limited" ? decision.retryAfterSeconds : 0,
+        release: async () => {
+          if (released || decision._tag !== "allowed") return;
+          released = true;
+          await limiter.release?.(key, budget, now);
+        },
+      };
+    },
   });
 }
 

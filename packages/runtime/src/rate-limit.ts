@@ -8,6 +8,10 @@ export interface RateBudget {
   readonly maxRequests: number;
   readonly windowMs: number;
 }
+export interface RateLimitReservation {
+  readonly window: RateWindow;
+  readonly release: () => Promise<void>;
+}
 export interface SharedRateLimitPort {
   hit(key: string, budget: RateBudget, nowMs: number): Promise<RateWindow>;
   peek(
@@ -17,6 +21,11 @@ export interface SharedRateLimitPort {
     reserved: number,
   ): Promise<RateWindow>;
   release?(key: string, budget: RateBudget, nowMs: number): Promise<void>;
+  reserve?(
+    key: string,
+    budget: RateBudget,
+    nowMs: number,
+  ): Promise<RateLimitReservation>;
 }
 function windowKey(key: string, budget: RateBudget, nowMs: number) {
   const digest = createHash("sha256").update(key).digest("hex").slice(0, 32);
@@ -52,31 +61,38 @@ export function createUpstashRateLimiter(
   redis: RedisCounters,
   { timeoutMs }: { timeoutMs: number },
 ): SharedRateLimitPort {
+  const release = async (key: string, budget: RateBudget, nowMs: number) => {
+    await within(
+      redis.eval(decrement, [windowKey(key, budget, nowMs)], []),
+      timeoutMs,
+    );
+  };
+  const hit = async (key: string, budget: RateBudget, nowMs: number) => {
+    const ttl = budget.windowMs - (nowMs % budget.windowMs);
+    const result = await within(
+      redis.eval(
+        increment,
+        [windowKey(key, budget, nowMs)],
+        [ttl, budget.maxRequests],
+      ),
+      timeoutMs,
+    );
+    if (!Array.isArray(result) || result.length !== 2)
+      throw new Error("invalid counter response");
+    const [count, remaining]: unknown[] = result;
+    if (
+      typeof count !== "number" ||
+      !Number.isSafeInteger(count) ||
+      count < 1 ||
+      typeof remaining !== "number" ||
+      !Number.isSafeInteger(remaining) ||
+      remaining < 0
+    )
+      throw new Error("invalid counter response");
+    return decideRateWindow(count, remaining, budget);
+  };
   return {
-    async hit(key, budget, nowMs) {
-      const ttl = budget.windowMs - (nowMs % budget.windowMs);
-      const result = await within(
-        redis.eval(
-          increment,
-          [windowKey(key, budget, nowMs)],
-          [ttl, budget.maxRequests],
-        ),
-        timeoutMs,
-      );
-      if (!Array.isArray(result) || result.length !== 2)
-        throw new Error("invalid counter response");
-      const [count, remaining]: unknown[] = result;
-      if (
-        typeof count !== "number" ||
-        !Number.isSafeInteger(count) ||
-        count < 1 ||
-        typeof remaining !== "number" ||
-        !Number.isSafeInteger(remaining) ||
-        remaining < 0
-      )
-        throw new Error("invalid counter response");
-      return decideRateWindow(count, remaining, budget);
-    },
+    hit,
     async peek(key, budget, nowMs, reserved) {
       const count =
         (await within(redis.get(windowKey(key, budget, nowMs)), timeoutMs)) ??
@@ -93,11 +109,18 @@ export function createUpstashRateLimiter(
         budget,
       );
     },
-    async release(key, budget, nowMs) {
-      await within(
-        redis.eval(decrement, [windowKey(key, budget, nowMs)], []),
-        timeoutMs,
-      );
+    release,
+    async reserve(key, budget, nowMs) {
+      const window = await hit(key, budget, nowMs);
+      let released = false;
+      return {
+        window,
+        release: async () => {
+          if (released || window._tag !== "allowed") return;
+          released = true;
+          await release(key, budget, nowMs);
+        },
+      };
     },
   };
 }
@@ -153,20 +176,33 @@ export function createLocalRateLimiter({
     }
     return decision;
   }
+  const release = async (key: string, budget: RateBudget, nowMs: number) => {
+    const hits = buckets.get(budget.name);
+    if (hits === undefined) return;
+    const id = createHash("sha256").update(key).digest("hex").slice(0, 32);
+    const recent = (hits.get(id) ?? []).filter(
+      (time) => time > nowMs - budget.windowMs,
+    );
+    if (recent.length > 0) recent.pop();
+    if (recent.length === 0) hits.delete(id);
+    else hits.set(id, recent);
+  };
   return {
     hit: async (key, budget, nowMs) => decide(key, budget, nowMs, 0, true),
     peek: async (key, budget, nowMs, reserved) =>
       decide(key, budget, nowMs, reserved, false),
-    release: async (key, budget, nowMs) => {
-      const hits = buckets.get(budget.name);
-      if (hits === undefined) return;
-      const id = createHash("sha256").update(key).digest("hex").slice(0, 32);
-      const recent = (hits.get(id) ?? []).filter(
-        (time) => time > nowMs - budget.windowMs,
-      );
-      if (recent.length > 0) recent.pop();
-      if (recent.length === 0) hits.delete(id);
-      else hits.set(id, recent);
+    release,
+    reserve: async (key, budget, nowMs) => {
+      const window = decide(key, budget, nowMs, 0, true);
+      let released = false;
+      return {
+        window,
+        release: async () => {
+          if (released || window._tag !== "allowed") return;
+          released = true;
+          await release(key, budget, nowMs);
+        },
+      };
     },
   };
 }
@@ -176,39 +212,117 @@ export function createFallbackRateLimiter(
   local: SharedRateLimitPort,
   onFallback: (reason: string) => void,
 ): SharedRateLimitPort {
-  async function decide(
-    run: (port: SharedRateLimitPort) => Promise<RateWindow>,
-  ) {
-    if (primary) {
-      try {
-        return await within(run(primary), 250);
-      } catch (error) {
-        onFallback(
-          error instanceof Error && error.message === "timeout"
-            ? "timeout"
-            : "unavailable",
-        );
-      }
+  const localCharges = new Map<string, number>();
+  const chargeKey = (key: string, budget: RateBudget) =>
+    budget.name +
+    ":" +
+    createHash("sha256").update(key).digest("hex").slice(0, 32);
+  const recordLocalCharge = (key: string, budget: RateBudget) => {
+    const id = chargeKey(key, budget);
+    if (!localCharges.has(id) && localCharges.size >= 4096) {
+      const oldest = localCharges.keys().next().value;
+      if (oldest !== undefined) localCharges.delete(oldest);
     }
-    return run(local);
-  }
+    localCharges.set(id, (localCharges.get(id) ?? 0) + 1);
+  };
+  const takeLocalCharge = (key: string, budget: RateBudget): boolean => {
+    const id = chargeKey(key, budget);
+    const count = localCharges.get(id) ?? 0;
+    if (count <= 0) return false;
+    if (count === 1) localCharges.delete(id);
+    else localCharges.set(id, count - 1);
+    return true;
+  };
+  const reportFallback = (error: unknown) => {
+    onFallback(
+      error instanceof Error && error.message === "timeout"
+        ? "timeout"
+        : "unavailable",
+    );
+  };
   return {
-    hit: (...args) => decide((port) => port.hit(...args)),
-    peek: (...args) => decide((port) => port.peek(...args)),
-    release: async (...args) => {
-      if (primary?.release) {
+    hit: async (key, budget, nowMs) => {
+      if (primary) {
         try {
-          await within(primary.release(...args), 250);
-          return;
+          return await within(primary.hit(key, budget, nowMs), 250);
         } catch (error) {
-          onFallback(
-            error instanceof Error && error.message === "timeout"
-              ? "timeout"
-              : "unavailable",
-          );
+          reportFallback(error);
         }
       }
-      await local.release?.(...args);
+      const window = await local.hit(key, budget, nowMs);
+      if (window._tag === "allowed") recordLocalCharge(key, budget);
+      return window;
+    },
+    peek: async (key, budget, nowMs, reserved) => {
+      if (primary) {
+        try {
+          return await within(primary.peek(key, budget, nowMs, reserved), 250);
+        } catch (error) {
+          reportFallback(error);
+        }
+      }
+      return local.peek(key, budget, nowMs, reserved);
+    },
+    release: async (key, budget, nowMs) => {
+      if (takeLocalCharge(key, budget)) {
+        await local.release?.(key, budget, nowMs);
+        return;
+      }
+      if (primary?.release) {
+        try {
+          await within(primary.release(key, budget, nowMs), 250);
+        } catch (error) {
+          reportFallback(error);
+        }
+        return;
+      }
+      await local.release?.(key, budget, nowMs);
+    },
+    reserve: async (key, budget, nowMs) => {
+      if (primary) {
+        try {
+          const reservation = primary.reserve
+            ? await within(primary.reserve(key, budget, nowMs), 250)
+            : {
+                window: await within(primary.hit(key, budget, nowMs), 250),
+                release: async () => {
+                  await primary.release?.(key, budget, nowMs);
+                },
+              };
+          let released = false;
+          return {
+            window: reservation.window,
+            release: async () => {
+              if (released || reservation.window._tag !== "allowed") return;
+              released = true;
+              try {
+                await within(reservation.release(), 250);
+              } catch (error) {
+                reportFallback(error);
+              }
+            },
+          };
+        } catch (error) {
+          reportFallback(error);
+        }
+      }
+      const reservation = local.reserve
+        ? await local.reserve(key, budget, nowMs)
+        : {
+            window: await local.hit(key, budget, nowMs),
+            release: async () => {
+              await local.release?.(key, budget, nowMs);
+            },
+          };
+      let released = false;
+      return {
+        window: reservation.window,
+        release: async () => {
+          if (released || reservation.window._tag !== "allowed") return;
+          released = true;
+          await reservation.release();
+        },
+      };
     },
   };
 }
