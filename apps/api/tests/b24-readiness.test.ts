@@ -1,0 +1,173 @@
+import { RUNTIME_URL } from "../../../packages/db/tests/test-env";
+import { createApiApp, createApiServerFromEnv } from "../src/main";
+import { createRlsDb, createPgCredentialLookupStore } from "@nech/db";
+import { createProcessRuntime, createRlsProcessLayer } from "@nech/runtime";
+import { expect, test } from "bun:test";
+import {
+  healthResponse,
+  evaluateReadiness,
+  createDrainState,
+  admitRequest,
+  finishRequest,
+  startDrain,
+  cachedStorageProbe,
+} from "../src/readiness";
+
+test("[control:b24-readiness] serves independent liveness and waits for each admission during drain", async () => {
+  const drain = createDrainState();
+  let now = 0;
+  let reads = 0;
+  const storage = cachedStorageProbe(
+    async () => ++reads === 1,
+    () => now,
+  );
+  const probes = { db: async () => true, realtime: () => true, storage };
+  const health = healthResponse();
+  expect([
+    health.status,
+    health.headers.get("cache-control"),
+    await health.json(),
+    reads,
+  ]).toEqual([200, "no-store", { ok: true }, 0]);
+  const ready = await evaluateReadiness(probes, drain);
+  expect([ready.status, await ready.json()]).toEqual([
+    200,
+    {
+      ok: true,
+      checks: { db: true, realtime: true, storage: true, draining: false },
+    },
+  ]);
+  const first = admitRequest(drain);
+  const second = admitRequest(drain);
+  if (!first || !second) throw new Error("request refused");
+  const done = startDrain(drain, 1000);
+  expect(admitRequest(drain)).toBeUndefined();
+  finishRequest(first);
+  finishRequest(first);
+  expect(drain.inFlight.size).toBe(1);
+  const draining = await evaluateReadiness(probes, drain);
+  expect([draining.status, await draining.json(), reads]).toEqual([
+    503,
+    {
+      ok: false,
+      checks: { db: true, realtime: true, storage: true, draining: true },
+    },
+    1,
+  ]);
+  finishRequest(second);
+  await done;
+  now = 10000;
+  const failed = await evaluateReadiness(
+    {
+      ...probes,
+      db: async () => {
+        throw new Error("secret");
+      },
+    },
+    drain,
+  );
+  expect(await failed.json()).toEqual({
+    ok: false,
+    checks: { db: false, realtime: true, storage: false, draining: true },
+  });
+});
+
+test("drain refuses new traffic while an admitted response stream is open", async () => {
+  const db = createRlsDb({ connectionString: "postgresql://localhost/test" });
+  const runtime = createProcessRuntime(createRlsProcessLayer(db));
+  const drain = createDrainState();
+  const app = createApiApp({
+    drain,
+    runtime,
+    lookupStore: createPgCredentialLookupStore(db),
+    jwtVerifier: {
+      verify: async () => {
+        throw new Error("unexpected auth");
+      },
+    },
+    probes: {
+      db: async () => true,
+      realtime: () => true,
+      storage: async () => true,
+    },
+  });
+  const body = Promise.withResolvers<void>();
+  app.get(
+    "/stream",
+    () =>
+      new Response(
+        new ReadableStream({
+          async pull(controller) {
+            await body.promise;
+            controller.enqueue(new Uint8Array([1]));
+            controller.close();
+          },
+        }),
+      ),
+  );
+  try {
+    const stream = await app.request("/stream");
+    expect(drain.inFlight.size).toBe(1);
+    const drained = startDrain(drain, 1000);
+    const refused = await app.request("/openapi.json");
+    expect([
+      refused.status,
+      refused.headers.get("Retry-After"),
+      refused.headers.get("Connection"),
+      await refused.json(),
+    ]).toEqual([
+      503,
+      "1",
+      "close",
+      { error: { code: "STORAGE_UNAVAILABLE", message: "server draining" } },
+    ]);
+    const health = await app.request("/health");
+    expect([health.status, await health.json()]).toEqual([200, { ok: true }]);
+    expect((await app.request("/ready")).status).toBe(503);
+    body.resolve();
+    expect(await stream.bytes()).toEqual(new Uint8Array([1]));
+    await drained;
+    expect(drain.inFlight.size).toBe(0);
+  } finally {
+    body.resolve();
+    await runtime.dispose();
+    await db.close();
+  }
+});
+
+test("the server probe reads its runtime pool and follows the live listener", async () => {
+  const handle = createApiServerFromEnv({
+    DATABASE_URL: RUNTIME_URL,
+    NECH_SECRET_ACTIVE_KEY_ID: "k1",
+    NECH_SECRET_KEYS: "k1:" + Buffer.alloc(32, 1).toString("base64"),
+  });
+  async function ready() {
+    const response = await handle.app.request("/ready");
+    return [
+      response.status,
+      response.headers.get("cache-control"),
+      await response.json(),
+    ];
+  }
+  try {
+    expect(await ready()).toEqual([
+      503,
+      "no-store",
+      {
+        ok: false,
+        checks: { db: true, realtime: false, storage: true, draining: false },
+      },
+    ]);
+    await handle.startRealtime();
+    expect(await ready()).toEqual([
+      200,
+      "no-store",
+      {
+        ok: true,
+        checks: { db: true, realtime: true, storage: true, draining: false },
+      },
+    ]);
+  } finally {
+    await handle.close();
+  }
+});

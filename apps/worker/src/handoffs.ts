@@ -1,3 +1,4 @@
+import { createWorkerLogger } from "../trigger.config";
 import type {
   ExportHandoffZipResult,
   HandoffExportSweepResult,
@@ -5,6 +6,8 @@ import type {
 import {
   createHandoffExportRuntime,
   createSupabaseArtefactObjectStore,
+  operationalSecretSentinels,
+  resolveMalwareScannerFromEnv,
   createWorkerDb,
   redactSecrets,
   resolveSupabaseStorageConfigFromEnv,
@@ -41,7 +44,7 @@ export function createConfiguredHandoffExportRuntime(
 } {
   const { workerDatabaseUrl } = parseWorkerDatabaseEnv(env);
   let objectStore = overrides?.objectStore;
-  const sentinels: string[] = [];
+  const sentinels = operationalSecretSentinels(env);
   if (objectStore === undefined) {
     const storageConfig = resolveSupabaseStorageConfigFromEnv(env);
     if (!storageConfig.ok) {
@@ -50,6 +53,7 @@ export function createConfiguredHandoffExportRuntime(
     sentinels.push(storageConfig.value.serviceRoleKey);
     objectStore = createSupabaseArtefactObjectStore(storageConfig.value);
   }
+  resolveMalwareScannerFromEnv(env);
   const db = createWorkerDb(workerDatabaseUrl, overrides?.maxPoolSize ?? 2);
   const runtime = createHandoffExportRuntime(db, {
     objectStore,
@@ -57,11 +61,7 @@ export function createConfiguredHandoffExportRuntime(
     leaseSeconds: overrides?.leaseSeconds,
     pageSize: overrides?.pageSize,
     budgetMs: overrides?.budgetMs,
-    onWarning:
-      overrides?.onWarning ??
-      ((message) => {
-        console.warn(redactSecrets(message, sentinels));
-      }),
+    onWarning: overrides?.onWarning ?? createWorkerLogger(env).warn,
   });
   return {
     runtime,
@@ -111,7 +111,7 @@ async function triggerScanForExportedArtefact(
       { retry: { maxAttempts: 1 } },
     );
   } catch (error) {
-    console.warn(
+    createWorkerLogger(process.env).warn(
       redactSecrets(
         `handoff export scan trigger deferred to sweeper (${artefactVersionId}): ${error instanceof Error ? error.message : String(error)}`,
         sentinels,

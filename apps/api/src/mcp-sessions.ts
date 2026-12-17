@@ -41,6 +41,7 @@ export const STANDALONE_STREAM_ID = "_GET_stream";
 export interface McpSessionManagerConfig {
   readonly broker: RealtimeBroker;
   readonly handlers: McpHandlerDeps;
+  readonly sessionIdGenerator?: () => string;
   readonly now: () => Date;
   readonly maxSessionsPerPrincipal?: number;
   readonly maxSessionsPerInstance?: number;
@@ -761,7 +762,7 @@ export function createMcpSessionManager(
 
     try {
       const openedAt = now();
-      const id = crypto.randomUUID();
+      const id = config.sessionIdGenerator?.() ?? crypto.randomUUID();
       const transport = new WebStandardStreamableHTTPServerTransport({
         enableJsonResponse: true,
         keepAliveMs,

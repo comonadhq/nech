@@ -1,3 +1,4 @@
+import { createWorkerLogger } from "../trigger.config";
 import type { RequestSweepResult } from "@nech/domain";
 import {
   createRequestSweepRuntime,
@@ -32,11 +33,7 @@ export function createConfiguredRequestSweepRuntime(
     nowMs: overrides?.nowMs,
     pageSize: overrides?.pageSize,
     budgetMs: overrides?.budgetMs,
-    onWarning:
-      overrides?.onWarning ??
-      ((message) => {
-        console.warn(redactSecrets(message));
-      }),
+    onWarning: overrides?.onWarning ?? createWorkerLogger(env).warn,
   });
   return {
     runtime,

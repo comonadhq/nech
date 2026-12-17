@@ -151,12 +151,14 @@ describe("apps/worker B13 secret-free handoff ZIP export worker and sweep", () =
     expect(sweepHandoffExportsTask.id).toBe("sweep-handoff-exports");
 
     const exportHandle = createConfiguredHandoffExportRuntime({
+      NECH_AV_LOCAL_ONLY: "1",
       WORKER_DATABASE_URL: WORKER_RUNTIME_URL,
       NECH_STORAGE_URL: storageUrl,
       NECH_STORAGE_SERVICE_KEY: storageServiceKey,
       NECH_EGRESS_ALLOW_LOOPBACK: "true",
     });
     const scanHandle = createConfiguredArtefactScanRuntime({
+      NECH_AV_LOCAL_ONLY: "1",
       WORKER_DATABASE_URL: WORKER_RUNTIME_URL,
       NECH_STORAGE_URL: storageUrl,
       NECH_STORAGE_SERVICE_KEY: storageServiceKey,

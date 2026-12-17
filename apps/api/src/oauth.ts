@@ -1,3 +1,5 @@
+import { routeLimit, resolveClientIp } from "./ip-limit";
+import type { SharedRateLimitPort } from "@nech/runtime";
 import type { OAuthTokenExchangeOutcome } from "@nech/application";
 import { parseOAuthClientId, PARTICIPANT_SCOPES } from "@nech/auth";
 import { parseCanonicalPublicOrigin } from "@nech/domain";
@@ -121,93 +123,6 @@ export function handlePublicOAuthCorsPreflight(allowMethods: string): Response {
   const headers = new Headers({ "cache-control": "no-store" });
   applyPublicOAuthCorsHeaders(headers, allowMethods);
   return new Response(null, { status: 204, headers });
-}
-
-interface BoundedLimiterResult {
-  readonly allowed: boolean;
-  readonly retryAfterSeconds: number;
-}
-
-function createBoundedSlidingWindowLimiter(
-  config: OAuthRegisterRateLimitConfig,
-): { readonly check: (key: string, nowMs: number) => BoundedLimiterResult } {
-  const maxEntries = Math.max(
-    1,
-    config.maxEntries ?? DEFAULT_OAUTH_REGISTER_RATE_LIMIT.maxEntries,
-  );
-  const hitsByKey = new Map<string, number[]>();
-
-  return {
-    check(key: string, nowMs: number): BoundedLimiterResult {
-      const cutoff = nowMs - config.windowMs;
-      const existing = hitsByKey.get(key);
-      if (existing !== undefined) {
-        hitsByKey.delete(key);
-      }
-      const recent = (existing ?? []).filter((ts) => ts > cutoff);
-      if (recent.length >= config.maxRequests) {
-        hitsByKey.set(key, recent);
-        const oldest = recent[0] ?? nowMs;
-        const retryAfterSeconds = Math.max(
-          1,
-          Math.ceil((oldest + config.windowMs - nowMs) / 1000),
-        );
-        return { allowed: false, retryAfterSeconds };
-      }
-
-      if (hitsByKey.size >= maxEntries) {
-        for (const [entryKey, timestamps] of hitsByKey.entries()) {
-          const active = timestamps.filter((ts) => ts > cutoff);
-          if (active.length === 0) {
-            hitsByKey.delete(entryKey);
-          }
-          if (hitsByKey.size < maxEntries) {
-            break;
-          }
-        }
-        while (hitsByKey.size >= maxEntries) {
-          const oldestKey = hitsByKey.keys().next().value;
-          if (oldestKey === undefined) break;
-          hitsByKey.delete(oldestKey);
-        }
-      }
-
-      recent.push(nowMs);
-      hitsByKey.set(key, recent);
-      return { allowed: true, retryAfterSeconds: 0 };
-    },
-  };
-}
-
-function resolveClientIp(
-  request: Request,
-  env: unknown,
-  trustProxy: boolean,
-): string {
-  const remoteAddress =
-    isRecord(env) &&
-    typeof env.remoteAddress === "string" &&
-    env.remoteAddress.trim() !== ""
-      ? env.remoteAddress.trim()
-      : undefined;
-  if (trustProxy) {
-    const flyClientIp = request.headers.get("fly-client-ip")?.trim();
-    if (flyClientIp !== undefined && flyClientIp !== "") {
-      return flyClientIp;
-    }
-    const forwarded = request.headers.get("x-forwarded-for");
-    if (forwarded !== null) {
-      const hops = forwarded
-        .split(",")
-        .map((entry) => entry.trim())
-        .filter((entry) => entry !== "");
-      const rightmost = hops[hops.length - 1];
-      if (rightmost !== undefined) {
-        return rightmost;
-      }
-    }
-  }
-  return remoteAddress ?? "unknown";
 }
 
 type BoundedBodyReadResult =
@@ -399,11 +314,14 @@ export interface OAuthRouteDeps {
   readonly canonicalMcpResource: string;
   readonly trustProxy: boolean;
   readonly now?: (() => Date) | undefined;
+  readonly sharedLimiter?: SharedRateLimitPort | undefined;
   readonly registerRateLimit?: OAuthRegisterRateLimitConfig | undefined;
 }
 
 export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
-  const registerLimiter = createBoundedSlidingWindowLimiter(
+  const registerLimiter = routeLimit(
+    deps.sharedLimiter,
+    "oauth-register",
     deps.registerRateLimit ?? DEFAULT_OAUTH_REGISTER_RATE_LIMIT,
   );
   const protectedResourceDoc = {
@@ -454,9 +372,9 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
   );
   app.post("/oauth/register", async (c) => {
     const nowMs = (deps.now ?? (() => new Date()))().getTime();
-    const clientIp = resolveClientIp(c.req.raw, c.env, deps.trustProxy);
-    const rateCheck = registerLimiter.check(clientIp, nowMs);
-    if (!rateCheck.allowed) {
+    const clientIp = resolveClientIp(c, deps.trustProxy);
+    const rateCheck = await registerLimiter(clientIp, nowMs);
+    if (rateCheck) {
       return oauthJsonResponse(
         429,
         {
@@ -465,7 +383,7 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
         },
         {
           corsMethods: "POST, OPTIONS",
-          retryAfter: String(rateCheck.retryAfterSeconds),
+          retryAfter: String(rateCheck),
         },
       );
     }
@@ -717,12 +635,27 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
   app.options("/oauth/token", () =>
     handlePublicOAuthCorsPreflight("POST, OPTIONS"),
   );
+  const tokenLimit = routeLimit(deps.sharedLimiter, "oauth-token", {
+    maxRequests: 60,
+    windowMs: 60000,
+  });
   app.post("/oauth/token", async (c) => {
     const tokenCors = {
       corsMethods: "POST, OPTIONS",
       cacheControl: "no-store",
       pragma: "no-cache",
     } as const;
+
+    const retry = await tokenLimit(
+      resolveClientIp(c, deps.trustProxy),
+      deps.now?.().getTime() ?? Date.now(),
+    );
+    if (retry)
+      return oauthJsonResponse(
+        429,
+        { error: "invalid_request", error_description: "too many requests" },
+        { ...tokenCors, retryAfter: String(retry) },
+      );
 
     if (new URL(c.req.url).searchParams.size > 0) {
       return oauthJsonResponse(
@@ -931,12 +864,27 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
   app.options("/oauth/revoke", () =>
     handlePublicOAuthCorsPreflight("POST, OPTIONS"),
   );
+  const revokeLimit = routeLimit(deps.sharedLimiter, "oauth-revoke", {
+    maxRequests: 60,
+    windowMs: 60000,
+  });
   app.post("/oauth/revoke", async (c) => {
     const revokeCors = {
       corsMethods: "POST, OPTIONS",
       cacheControl: "no-store",
       pragma: "no-cache",
     } as const;
+
+    const retry = await revokeLimit(
+      resolveClientIp(c, deps.trustProxy),
+      deps.now?.().getTime() ?? Date.now(),
+    );
+    if (retry)
+      return oauthJsonResponse(
+        429,
+        { error: "invalid_request", error_description: "too many requests" },
+        { ...revokeCors, retryAfter: String(retry) },
+      );
 
     if (new URL(c.req.url).searchParams.size > 0) {
       return oauthJsonResponse(

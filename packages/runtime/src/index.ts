@@ -351,6 +351,7 @@ export {
   type SignedWebhookSendRequest,
 } from "./delivery-sender";
 export {
+  createEgressFetch,
   DEFAULT_DNS_TIMEOUT_MS,
   DEFAULT_EGRESS_SOCKET_TIMEOUT_MS,
   DEFAULT_EGRESS_TOTAL_TIMEOUT_MS,
@@ -521,3 +522,36 @@ export * from "./billing-adapter";
 export * from "./billing-worker";
 export * from "./residency";
 export * from "./compliance-worker";
+
+export {
+  DEFAULT_AI_GATEWAY_URL,
+  createVercelGatewayAiModel,
+} from "./ai-gateway";
+export {
+  createHttpMalwareScanner,
+  createLayeredMalwareScanner,
+  resolveMalwareScannerFromEnv,
+} from "./av-scanner";
+export {
+  createUpstashRateLimiter,
+  createFallbackRateLimiter,
+  createLocalRateLimiter,
+  createConfiguredRateLimiter,
+  type SharedRateLimitPort,
+  type RateBudget,
+} from "./rate-limit";
+
+export function operationalSecretSentinels(
+  env: Readonly<Record<string, string | undefined>>,
+): string[] {
+  return [
+    env.AI_GATEWAY_API_KEY,
+    env.NECH_AV_SCANNER_TOKEN,
+    env.UPSTASH_REDIS_REST_TOKEN,
+    env.SENTRY_DSN ? URL.parse(env.SENTRY_DSN)?.username : undefined,
+    env.TRIGGER_SECRET_KEY,
+    env.SUPABASE_SERVICE_ROLE_KEY,
+    env.NECH_STORAGE_SERVICE_KEY,
+    env.OTEL_EXPORTER_OTLP_HEADERS,
+  ].filter((value): value is string => Boolean(value));
+}

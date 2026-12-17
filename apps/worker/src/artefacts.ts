@@ -1,3 +1,4 @@
+import { createWorkerLogger } from "../trigger.config";
 import type {
   ArtefactSweepResult,
   ScanArtefactVersionResult,
@@ -5,6 +6,8 @@ import type {
 import {
   createArtefactScanRuntime,
   createSupabaseArtefactObjectStore,
+  operationalSecretSentinels,
+  resolveMalwareScannerFromEnv,
   createWorkerDb,
   redactSecrets,
   resolveSupabaseStorageConfigFromEnv,
@@ -15,7 +18,7 @@ import {
 import { schedules, task } from "@trigger.dev/sdk";
 import { parseWorkerDatabaseEnv } from "./delivery";
 
-export const ARTEFACT_SCAN_TASK_MAX_DURATION_SECONDS = 60;
+export const ARTEFACT_SCAN_TASK_MAX_DURATION_SECONDS = 360;
 
 export {
   createArtefactScanRuntime,
@@ -41,7 +44,7 @@ export function createConfiguredArtefactScanRuntime(
 } {
   const { workerDatabaseUrl } = parseWorkerDatabaseEnv(env);
   let objectStore = overrides?.objectStore;
-  const sentinels: string[] = [];
+  const sentinels = operationalSecretSentinels(env);
   if (objectStore === undefined) {
     const storageConfig = resolveSupabaseStorageConfigFromEnv(env);
     if (!storageConfig.ok) {
@@ -50,19 +53,18 @@ export function createConfiguredArtefactScanRuntime(
     sentinels.push(storageConfig.value.serviceRoleKey);
     objectStore = createSupabaseArtefactObjectStore(storageConfig.value);
   }
+  const configuredScanner = resolveMalwareScannerFromEnv(env);
   const db = createWorkerDb(workerDatabaseUrl, overrides?.maxPoolSize ?? 2);
   const runtime = createArtefactScanRuntime(db, {
     objectStore,
-    scanner: overrides?.scanner,
+    scanner: overrides?.scanner ?? configuredScanner,
     nowMs: overrides?.nowMs,
-    leaseSeconds: overrides?.leaseSeconds,
+    leaseSeconds:
+      overrides?.leaseSeconds ??
+      (env.NECH_AV_SCANNER_URL?.trim() ? 300 : undefined),
     pageSize: overrides?.pageSize,
     budgetMs: overrides?.budgetMs,
-    onWarning:
-      overrides?.onWarning ??
-      ((message) => {
-        console.warn(redactSecrets(message, sentinels));
-      }),
+    onWarning: overrides?.onWarning ?? createWorkerLogger(env).warn,
   });
   return {
     runtime,

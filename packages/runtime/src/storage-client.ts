@@ -283,7 +283,7 @@ export function resolveSupabaseStorageConfigFromEnv(
 
 export function createSupabaseArtefactObjectStore(
   config: SupabaseStorageConfig,
-): ArtefactObjectStoreClient {
+): ArtefactObjectStoreClient & { probeBucket(): Promise<boolean> } {
   const sentinels = [config.serviceRoleKey];
   const baseHeaders = {
     apikey: config.serviceRoleKey,
@@ -370,6 +370,8 @@ export function createSupabaseArtefactObjectStore(
   }
 
   return {
+    probeBucket: async () =>
+      (await verifyExistingBucketPrivate(ARTEFACT_BUCKET, 1000)).ok,
     async ensurePrivateBucket(
       bucket: string = ARTEFACT_BUCKET,
       options?: ArtefactObjectStoreRequestOptions,

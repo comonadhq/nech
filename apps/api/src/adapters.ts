@@ -39,7 +39,7 @@ import {
 } from "@nech/runtime";
 import type { Hono } from "hono";
 import { readBoundedRequestBody } from "./artefacts";
-import { createBoundedSlidingWindowLimiter, resolveClientIp } from "./ip-limit";
+import { routeLimit, resolveClientIp } from "./ip-limit";
 import type { ApiAppDeps } from "./main";
 export interface AdapterRouteDeps {
   adapterDb?: RlsDb;
@@ -135,18 +135,18 @@ async function applyCommand(
   return result.ok ? "applied" : commandFailure(result.error);
 }
 export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
-  const limitIp = createBoundedSlidingWindowLimiter({
+  const limitIp = routeLimit(deps.sharedLimiter, "adapter-ip", {
     maxRequests: 240,
     windowMs: 60000,
   });
   const inFlightIp = new Map<string, number>();
   const knownVerified = new Map<string, number>();
   for (const kind of ["email", "telegram"] as const) {
-    const verifiedLimit = createBoundedSlidingWindowLimiter({
+    const verifiedLimit = routeLimit(deps.sharedLimiter, kind + "-verified", {
       maxRequests: 120,
       windowMs: 60000,
     });
-    const probeLimit = createBoundedSlidingWindowLimiter({
+    const probeLimit = routeLimit(deps.sharedLimiter, kind + "-probe", {
       maxRequests: 120,
       windowMs: 60000,
     });
@@ -163,14 +163,6 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
         verifiedAt !== undefined && verifiedAt > now - 600000;
       const adapterInFlight = inFlightAdapter.get(adapterKey) ?? 0;
       const ipInFlight = isKnownVerified ? 0 : (inFlightIp.get(ip) ?? 0);
-      const preRetry =
-        verifiedLimit(adapterKey, now, false, adapterInFlight) ||
-        probeLimit(adapterKey, now, false, adapterInFlight) ||
-        (isKnownVerified ? 0 : limitIp(ip, now, false, ipInFlight));
-      if (preRetry) {
-        c.header("Retry-After", String(preRetry));
-        return c.body(null, 429);
-      }
       inFlightAdapter.set(adapterKey, adapterInFlight + 1);
       if (!isKnownVerified) inFlightIp.set(ip, ipInFlight + 1);
       let reserved = true;
@@ -186,17 +178,17 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
           else inFlightIp.set(ip, nextIp);
         }
       };
-      const reject = () => {
-        const ipRetry = limitIp(ip, now);
-        const adapterRetry = probeLimit(adapterKey, now);
+      const reject = async () => {
+        const ipRetry = await limitIp(ip, now);
+        const adapterRetry = await probeLimit(adapterKey, now);
         release();
         const retry = ipRetry || adapterRetry;
         if (!retry) return;
         c.header("Retry-After", String(retry));
         return c.body(null, 429);
       };
-      const acceptVerified = () => {
-        const retry = verifiedLimit(adapterKey, now);
+      const acceptVerified = async () => {
+        const retry = await verifiedLimit(adapterKey, now);
         release();
         if (retry) {
           c.header("Retry-After", String(retry));
@@ -211,19 +203,28 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
         return;
       };
       try {
+        const preRetry =
+          (await verifiedLimit(adapterKey, now, adapterInFlight)) ||
+          (await probeLimit(adapterKey, now, adapterInFlight)) ||
+          (isKnownVerified ? 0 : await limitIp(ip, now, ipInFlight));
+        if (preRetry) {
+          c.header("Retry-After", String(preRetry));
+          return c.body(null, 429);
+        }
         const body = await readBoundedRequestBody(c.req.raw, 65536);
         if (body.ok === false)
           return (
-            reject() ?? c.body(null, body.kind === "too_large" ? 413 : 400)
+            (await reject()) ??
+            c.body(null, body.kind === "too_large" ? 413 : 400)
           );
         let raw: string;
         try {
           raw = new TextDecoder("utf-8", { fatal: true }).decode(body.bytes);
         } catch {
-          return reject() ?? c.body(null, 400);
+          return (await reject()) ?? c.body(null, 400);
         }
-        const unavailable = () =>
-          reject() ??
+        const unavailable = async () =>
+          (await reject()) ??
           c.json(
             {
               error: {
@@ -236,7 +237,7 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
         const done = () => c.json({ ok: true }, 200);
         const parsed = parseAdapterId(c.req.param("adapterId") ?? "");
         const { adapterDb: db, secretCipher: cipher } = deps;
-        if (parsed.ok === false || !db || !cipher) return unavailable();
+        if (parsed.ok === false || !db || !cipher) return await unavailable();
         const id = parsed.value;
         try {
           const { secrets, emailReplyDomain, unreadable } =
@@ -259,7 +260,7 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
             !secret ||
             (kind === "email" && !emailReplyDomain)
           )
-            return unavailable();
+            return await unavailable();
           const send = deps.providerSend ?? sendAdapterRequest;
           const override =
             kind === "email"
@@ -278,8 +279,8 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
               secret,
               now,
             );
-            if (verified.ok === false) return unavailable();
-            const verifiedDenied = acceptVerified();
+            if (verified.ok === false) return await unavailable();
+            const verifiedDenied = await acceptVerified();
             if (verifiedDenied) return verifiedDenied;
             const event = json(raw);
             if (
@@ -352,8 +353,8 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
               secret,
             )
           )
-            return unavailable();
-          const verifiedDenied = acceptVerified();
+            return await unavailable();
+          const verifiedDenied = await acceptVerified();
           if (verifiedDenied) return verifiedDenied;
           const update = parseTelegramUpdate(json(raw));
           if (update.ok === false || update.value.kind === "ignore")

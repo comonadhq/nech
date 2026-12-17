@@ -152,12 +152,14 @@ describe("apps/api B13 Handoffs 13 doors, message artefact_ref attachments, and 
       }),
     });
     exportWorker = createConfiguredHandoffExportRuntime({
+      NECH_AV_LOCAL_ONLY: "1",
       WORKER_DATABASE_URL: WORKER_RUNTIME_URL,
       NECH_STORAGE_URL: storageEnv.url,
       NECH_STORAGE_SERVICE_KEY: storageEnv.serviceRoleKey,
       NECH_EGRESS_ALLOW_LOOPBACK: "true",
     });
     scanWorker = createConfiguredArtefactScanRuntime({
+      NECH_AV_LOCAL_ONLY: "1",
       WORKER_DATABASE_URL: WORKER_RUNTIME_URL,
       NECH_STORAGE_URL: storageEnv.url,
       NECH_STORAGE_SERVICE_KEY: storageEnv.serviceRoleKey,

@@ -10,6 +10,7 @@
   "dependencies": {
     "@nech/auth": "workspace:*",
     "@nech/domain": "workspace:*",
+    "@nech/observability": "workspace:*",
     "@nech/protocols": "workspace:*",
     "@nech/runtime": "workspace:*",
     "@trigger.dev/sdk": "catalog:"

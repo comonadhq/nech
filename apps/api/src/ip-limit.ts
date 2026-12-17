@@ -1,34 +1,29 @@
 import type { Context } from "hono";
-import { isRecord } from "@nech/runtime";
+import {
+  createLocalRateLimiter,
+  isRecord,
+  type SharedRateLimitPort,
+} from "@nech/runtime";
 export interface ConnectRateLimit {
   readonly maxRequests: number;
   readonly windowMs: number;
-  readonly maxEntries?: number;
+  readonly maxEntries?: number | undefined;
 }
 
-export function createBoundedSlidingWindowLimiter({
-  maxRequests,
-  windowMs,
-  maxEntries = 4096,
-}: ConnectRateLimit) {
-  const hits = new Map<string, number[]>();
-  return (ip: string, now: number, record = true, reserved = 0) => {
-    const recent = (hits.get(ip) ?? []).filter((time) => time > now - windowMs);
-    if (recent.length + reserved >= maxRequests) {
-      return Math.max(
-        1,
-        Math.ceil(((recent[0] ?? now) + windowMs - now) / 1000),
-      );
-    }
-    if (!record) return 0;
-    hits.delete(ip);
-    if (hits.size >= maxEntries) {
-      const oldest = hits.keys().next().value;
-      if (oldest !== undefined) hits.delete(oldest);
-    }
-    recent.push(now);
-    hits.set(ip, recent);
-    return 0;
+export function routeLimit(
+  shared: SharedRateLimitPort | undefined,
+  name: string,
+  config: ConnectRateLimit,
+) {
+  const limiter =
+    shared ?? createLocalRateLimiter({ maxEntries: config.maxEntries ?? 4096 });
+  const budget = { ...config, name };
+  return async (key: string, now: number, reserved?: number) => {
+    const decision =
+      reserved === undefined
+        ? await limiter.hit(key, budget, now)
+        : await limiter.peek(key, budget, now, reserved);
+    return decision._tag === "limited" ? decision.retryAfterSeconds : 0;
   };
 }
 

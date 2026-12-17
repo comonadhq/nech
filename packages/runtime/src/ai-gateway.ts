@@ -1,0 +1,97 @@
+import { createGateway, generateText, Output, jsonSchema } from "ai";
+import { Effect } from "effect";
+import { AiModelFailure, type AiModelService } from "@nech/application";
+import {
+  nextBreakerState,
+  type BreakerState,
+  type BreakerEvent,
+} from "@nech/domain";
+import { createEgressFetch, type EgressFetch } from "./egress";
+
+export const DEFAULT_AI_GATEWAY_URL = "https://ai-gateway.vercel.sh/v4/ai";
+export function createVercelGatewayAiModel(options: {
+  apiKey: string;
+  baseURL?: string | undefined;
+  model: string;
+  fetch?: EgressFetch;
+  breaker?: BreakerState;
+  now?: () => number;
+}): AiModelService {
+  const baseURL = options.baseURL ?? DEFAULT_AI_GATEWAY_URL;
+  if (!options.model.trim() || options.model.length > 128)
+    throw new Error("NECH_AI_MODEL must have 1 to 128 characters");
+  const gateway = createGateway({
+    apiKey: options.apiKey,
+    baseURL,
+    fetch:
+      options.fetch ??
+      createEgressFetch([
+        {
+          origin: new URL(baseURL).origin,
+          methods: ["POST"],
+          maxRequestBytes: 1048576,
+          maxResponseBytes: 1048576,
+          socketTimeoutMs: 10_000,
+          totalTimeoutMs: 30000,
+        },
+      ]),
+  });
+  const now = options.now ?? Date.now;
+  let state: BreakerState = options.breaker ?? { _tag: "closed", failures: 0 };
+  let generation = 0;
+  return {
+    provider: "vercel-gateway",
+    model: options.model,
+    generate: (request) =>
+      Effect.suspend(() => {
+        state = nextBreakerState(state, { _tag: "tick", nowMs: now() });
+        if (
+          state._tag === "open" ||
+          (state._tag === "half_open" && state.probing)
+        )
+          return Effect.fail(
+            new AiModelFailure({
+              code: "provider_error",
+              reason: "circuit_open",
+            }),
+          );
+        state = nextBreakerState(state, { _tag: "probe_start" });
+        const admitted = generation;
+        function settle(event: BreakerEvent) {
+          if (admitted !== generation) return;
+          state = nextBreakerState(state, event);
+          if (state._tag === "open") generation++;
+        }
+        const failure = () =>
+          Effect.sync(() => settle({ _tag: "failure", nowMs: now() }));
+        return Effect.tryPromise({
+          try: async (signal) => {
+            const response = await generateText({
+              model: gateway(options.model),
+              system: request.system,
+              prompt: request.prompt,
+              output: Output.object({
+                schema: jsonSchema(request.outputJsonSchema),
+              }),
+              abortSignal: signal,
+              maxRetries: 0,
+            });
+            return {
+              output: response.output,
+              inputTokens: response.usage.inputTokens ?? 0,
+              outputTokens: response.usage.outputTokens ?? 0,
+            };
+          },
+          catch: () =>
+            new AiModelFailure({
+              code: "provider_error",
+              reason: "gateway_failure",
+            }),
+        }).pipe(
+          Effect.tap(() => Effect.sync(() => settle({ _tag: "success" }))),
+          Effect.tapError(failure),
+          Effect.onInterrupt(failure),
+        );
+      }),
+  };
+}

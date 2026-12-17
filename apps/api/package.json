@@ -14,6 +14,7 @@
     "@nech/contracts": "workspace:*",
     "@nech/db": "workspace:*",
     "@nech/domain": "workspace:*",
+    "@nech/observability": "workspace:*",
     "@nech/protocols": "workspace:*",
     "@nech/runtime": "workspace:*",
     "@trigger.dev/sdk": "catalog:",

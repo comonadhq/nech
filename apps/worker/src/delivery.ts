@@ -1,3 +1,4 @@
+import { createWorkerLogger } from "../trigger.config";
 import {
   createSecretCipher,
   parseSecretKeyRing,
@@ -112,11 +113,7 @@ export function createConfiguredWorkerRuntime(
     random: overrides?.random,
     sleep: overrides?.sleep,
     cutoffMs: overrides?.cutoffMs,
-    onWarning:
-      overrides?.onWarning ??
-      ((message) => {
-        console.warn(redactSecrets(message));
-      }),
+    onWarning: overrides?.onWarning ?? createWorkerLogger(env).warn,
   });
   return {
     runtime,

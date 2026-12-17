@@ -1,0 +1,95 @@
+import { expect, test } from "bun:test";
+import { Effect } from "effect";
+import { createVercelGatewayAiModel } from "../src/ai-gateway";
+test("[control:b24-ai-gateway] opens after five failures and releases an interrupted probe", async () => {
+  let now = 0;
+  let calls = 0;
+  const started = Promise.withResolvers<void>();
+  const gateway = createVercelGatewayAiModel({
+    apiKey: "test",
+    model: "vendor/model",
+    now: () => now,
+    fetch: Object.assign(
+      async (_url: RequestInfo | URL, init?: RequestInit) => {
+        calls++;
+        if (calls === 6) {
+          started.resolve();
+          await new Promise<void>((resolve) =>
+            init?.signal?.addEventListener("abort", () => resolve(), {
+              once: true,
+            }),
+          );
+        }
+        return Response.json({}, { status: 503 });
+      },
+      { preconnect: () => {} },
+    ),
+  });
+  const run = () =>
+    gateway.generate({
+      promptId: "memory.extract_candidates",
+      promptVersion: 1,
+      system: "test",
+      prompt: "test",
+      outputJsonSchema: { type: "object" },
+      input: {},
+    });
+  const reason = () =>
+    Effect.runPromise(run().pipe(Effect.flip)).then((error) => error.reason);
+  for (let i = 0; i < 5; i++) expect(await reason()).toBe("gateway_failure");
+  expect(await reason()).toBe("circuit_open");
+  now = 30000;
+  const controller = new AbortController();
+  const probe = Effect.runPromiseExit(run(), { signal: controller.signal });
+  await started.promise;
+  expect(await reason()).toBe("circuit_open");
+  controller.abort();
+  await probe;
+  expect(await reason()).toBe("circuit_open");
+  now = 60000;
+  expect(await reason()).toBe("gateway_failure");
+  expect(calls).toBe(7);
+});
+
+test("posts structured output to the configured gateway and records token usage", async () => {
+  const requests: Request[] = [];
+  const model = createVercelGatewayAiModel({
+    apiKey: "test",
+    baseURL: "https://gateway.test/custom",
+    model: "openai/test",
+    fetch: Object.assign(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push(new Request(input, init));
+        return Response.json({
+          content: [{ type: "text", text: '{"ok":true}' }],
+          finishReason: { unified: "stop" },
+          usage: { inputTokens: { total: 2 }, outputTokens: { total: 3 } },
+          warnings: [],
+        });
+      },
+      { preconnect: () => {} },
+    ),
+  });
+  const result = await Effect.runPromise(
+    model.generate({
+      promptId: "memory.extract_candidates",
+      promptVersion: 1,
+      prompt: "request",
+      system: "system",
+      input: {},
+      outputJsonSchema: {
+        type: "object",
+        properties: { ok: { type: "boolean" } },
+        required: ["ok"],
+      },
+    }),
+  );
+  expect(result).toEqual({
+    output: { ok: true },
+    inputTokens: 2,
+    outputTokens: 3,
+  });
+  expect(requests.map((r) => [r.method, r.url])).toEqual([
+    ["POST", "https://gateway.test/custom/language-model"],
+  ]);
+});
