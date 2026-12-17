@@ -40,7 +40,10 @@ test("[control:b24-readiness] serves independent liveness and waits for each adm
   const first = admitRequest(drain);
   const second = admitRequest(drain);
   if (!first || !second) throw new Error("request refused");
-  const done = startDrain(drain, 1000);
+  let doneSettled = false;
+  const done = startDrain(drain, 5000).then(() => {
+    doneSettled = true;
+  });
   expect(admitRequest(drain)).toBeUndefined();
   finishRequest(first);
   finishRequest(first);
@@ -54,8 +57,13 @@ test("[control:b24-readiness] serves independent liveness and waits for each adm
     },
     1,
   ]);
+  await Bun.sleep(15);
+  expect(doneSettled).toBe(false);
+  const wakeStart = performance.now();
   finishRequest(second);
   await done;
+  expect(doneSettled).toBe(true);
+  expect(performance.now() - wakeStart).toBeLessThan(250);
   now = 10000;
   const failed = await evaluateReadiness(
     {
@@ -108,7 +116,10 @@ test("drain refuses new traffic while an admitted response stream is open", asyn
   try {
     const stream = await app.request("/stream");
     expect(drain.inFlight.size).toBe(1);
-    const drained = startDrain(drain, 1000);
+    let drainedSettled = false;
+    const drained = startDrain(drain, 5000).then(() => {
+      drainedSettled = true;
+    });
     const refused = await app.request("/openapi.json");
     expect([
       refused.status,
@@ -124,9 +135,14 @@ test("drain refuses new traffic while an admitted response stream is open", asyn
     const health = await app.request("/health");
     expect([health.status, await health.json()]).toEqual([200, { ok: true }]);
     expect((await app.request("/ready")).status).toBe(503);
+    await Bun.sleep(15);
+    expect(drainedSettled).toBe(false);
+    const wakeStart = performance.now();
     body.resolve();
     expect(await stream.bytes()).toEqual(new Uint8Array([1]));
     await drained;
+    expect(drainedSettled).toBe(true);
+    expect(performance.now() - wakeStart).toBeLessThan(250);
     expect(drain.inFlight.size).toBe(0);
   } finally {
     body.resolve();
