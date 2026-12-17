@@ -458,110 +458,112 @@ export function createSupabaseArtefactObjectStore(
     return assertPrivateBucketBody(res.value.body);
   }
 
-  return {
-    probeBucket: async () =>
-      (await verifyExistingBucketPrivate(ARTEFACT_BUCKET, 1000)).ok,
-    async ensurePrivateBucket(
-      bucket: string = ARTEFACT_BUCKET,
-      options?: ArtefactObjectStoreRequestOptions,
-    ): Promise<Result<void, ArtefactObjectStoreError>> {
-      const checkedBucket = validateBucketName(bucket);
-      if (!checkedBucket.ok) return checkedBucket;
+  async function ensurePrivateBucket(
+    bucket: string = ARTEFACT_BUCKET,
+    options?: ArtefactObjectStoreRequestOptions,
+  ): Promise<Result<void, ArtefactObjectStoreError>> {
+    const checkedBucket = validateBucketName(bucket);
+    if (!checkedBucket.ok) return checkedBucket;
 
-      const deadlineMs =
-        options?.timeoutMs !== undefined
-          ? Date.now() + options.timeoutMs
-          : undefined;
-      const lookupTimeout = resolveRequestTimeoutOptions(
-        deadlineMs !== undefined ? deadlineMs - Date.now() : undefined,
-      );
-      if (!lookupTimeout.ok) return lookupTimeout;
+    const deadlineMs =
+      options?.timeoutMs !== undefined
+        ? Date.now() + options.timeoutMs
+        : undefined;
+    const lookupTimeout = resolveRequestTimeoutOptions(
+      deadlineMs !== undefined ? deadlineMs - Date.now() : undefined,
+    );
+    if (!lookupTimeout.ok) return lookupTimeout;
 
-      const existing = await runConfiguredStorageRequest(
-        config.origin,
-        {
-          method: "GET",
-          path: `/storage/v1/bucket/${checkedBucket.value}`,
-          headers: baseHeaders,
-          secretSentinels: sentinels,
-        },
-        { maxResponseBytes: 65_536, ca: config.ca, ...lookupTimeout.value },
-      );
-      if (!existing.ok) {
-        return {
-          ok: false,
-          error: mapEgressFailure(existing.error, sentinels),
-        };
-      }
-      if (existing.value.status === 200) {
-        return assertPrivateBucketBody(existing.value.body);
-      }
+    const existing = await runConfiguredStorageRequest(
+      config.origin,
+      {
+        method: "GET",
+        path: `/storage/v1/bucket/${checkedBucket.value}`,
+        headers: baseHeaders,
+        secretSentinels: sentinels,
+      },
+      { maxResponseBytes: 65_536, ca: config.ca, ...lookupTimeout.value },
+    );
+    if (!existing.ok) {
+      return {
+        ok: false,
+        error: mapEgressFailure(existing.error, sentinels),
+      };
+    }
+    if (existing.value.status === 200) {
+      return assertPrivateBucketBody(existing.value.body);
+    }
 
-      const existingEffective = readEffectiveStorageStatus(
-        existing.value.status,
-        existing.value.body,
-      );
-      if (existingEffective !== 404) {
-        return {
-          ok: false,
-          error: {
-            _tag: "StorageUnavailable",
-            reason: `bucket lookup failed with status ${existing.value.status}`,
-          },
-        };
-      }
-
-      const createTimeout = resolveRequestTimeoutOptions(
-        deadlineMs !== undefined ? deadlineMs - Date.now() : undefined,
-      );
-      if (!createTimeout.ok) return createTimeout;
-
-      const created = await runConfiguredStorageRequest(
-        config.origin,
-        {
-          method: "POST",
-          path: "/storage/v1/bucket",
-          headers: {
-            ...baseHeaders,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            id: checkedBucket.value,
-            name: checkedBucket.value,
-            public: false,
-            file_size_limit:
-              checkedBucket.value === "workspace-exports"
-                ? MAX_EXPORT_ARCHIVE_BYTES
-                : MAX_ARTEFACT_STORAGE_BYTES,
-          }),
-          secretSentinels: sentinels,
-        },
-        { maxResponseBytes: 65_536, ca: config.ca, ...createTimeout.value },
-      );
-      if (!created.ok) {
-        return { ok: false, error: mapEgressFailure(created.error, sentinels) };
-      }
-      if (created.value.status === 200 || created.value.status === 201) {
-        return { ok: true, value: undefined };
-      }
-      const createdEffective = readEffectiveStorageStatus(
-        created.value.status,
-        created.value.body,
-      );
-      if (createdEffective === 409) {
-        return verifyExistingBucketPrivate(
-          checkedBucket.value,
-          deadlineMs !== undefined ? deadlineMs - Date.now() : undefined,
-        );
-      }
+    const existingEffective = readEffectiveStorageStatus(
+      existing.value.status,
+      existing.value.body,
+    );
+    if (existingEffective !== 404) {
       return {
         ok: false,
         error: {
           _tag: "StorageUnavailable",
-          reason: `bucket creation failed with status ${created.value.status}`,
+          reason: `bucket lookup failed with status ${existing.value.status}`,
         },
       };
-    },
+    }
+
+    const createTimeout = resolveRequestTimeoutOptions(
+      deadlineMs !== undefined ? deadlineMs - Date.now() : undefined,
+    );
+    if (!createTimeout.ok) return createTimeout;
+
+    const created = await runConfiguredStorageRequest(
+      config.origin,
+      {
+        method: "POST",
+        path: "/storage/v1/bucket",
+        headers: {
+          ...baseHeaders,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          id: checkedBucket.value,
+          name: checkedBucket.value,
+          public: false,
+          file_size_limit:
+            checkedBucket.value === "workspace-exports"
+              ? MAX_EXPORT_ARCHIVE_BYTES
+              : MAX_ARTEFACT_STORAGE_BYTES,
+        }),
+        secretSentinels: sentinels,
+      },
+      { maxResponseBytes: 65_536, ca: config.ca, ...createTimeout.value },
+    );
+    if (!created.ok) {
+      return { ok: false, error: mapEgressFailure(created.error, sentinels) };
+    }
+    if (created.value.status === 200 || created.value.status === 201) {
+      return { ok: true, value: undefined };
+    }
+    const createdEffective = readEffectiveStorageStatus(
+      created.value.status,
+      created.value.body,
+    );
+    if (createdEffective === 409) {
+      return verifyExistingBucketPrivate(
+        checkedBucket.value,
+        deadlineMs !== undefined ? deadlineMs - Date.now() : undefined,
+      );
+    }
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: `bucket creation failed with status ${created.value.status}`,
+      },
+    };
+  }
+
+  return {
+    probeBucket: async () =>
+      (await ensurePrivateBucket(ARTEFACT_BUCKET, { timeoutMs: 1500 })).ok,
+    ensurePrivateBucket,
 
     async putObject(
       input: PutArtefactObjectInput,

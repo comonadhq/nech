@@ -604,4 +604,79 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
       });
     }
   });
+
+  test("probeBucket provisions a missing artefacts bucket as private and fails closed on public buckets", async () => {
+    let exists = false;
+    let isPublic = false;
+    let createCalls = 0;
+    let createdPublic: unknown;
+    const bucketServer = http.createServer((req, res) => {
+      if (req.url === "/storage/v1/bucket/artefacts" && req.method === "GET") {
+        if (!exists) {
+          res.writeHead(404, { "content-type": "application/json" });
+          res.end(
+            JSON.stringify({ statusCode: "404", error: "Bucket not found" }),
+          );
+          return;
+        }
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ id: "artefacts", public: isPublic }));
+        return;
+      }
+      if (req.url === "/storage/v1/bucket" && req.method === "POST") {
+        const chunks: Buffer[] = [];
+        req.on("data", (chunk: Buffer) => chunks.push(chunk));
+        req.on("end", () => {
+          createCalls += 1;
+          const body: unknown = JSON.parse(
+            Buffer.concat(chunks).toString("utf8"),
+          );
+          if (typeof body === "object" && body !== null && "public" in body) {
+            createdPublic = Object.getOwnPropertyDescriptor(
+              body,
+              "public",
+            )?.value;
+          }
+          exists = true;
+          isPublic = createdPublic === true;
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ name: "artefacts" }));
+        });
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise<void>((resolve) => {
+      bucketServer.listen(0, "127.0.0.1", () => resolve());
+    });
+    const address = bucketServer.address();
+    if (address === null || typeof address === "string") {
+      bucketServer.close();
+      throw new Error("failed to bind bucket probe test server");
+    }
+    try {
+      const origin = parseConfiguredStorageOrigin(
+        `http://127.0.0.1:${address.port}`,
+        { nodeEnv: "test" },
+      );
+      expect(origin.ok).toBe(true);
+      if (!origin.ok) return;
+      const store = createSupabaseArtefactObjectStore({
+        origin: origin.value,
+        serviceRoleKey: "test-key",
+      });
+      expect(await store.probeBucket()).toBe(true);
+      expect(createCalls).toBe(1);
+      expect(createdPublic).toBe(false);
+      expect(await store.probeBucket()).toBe(true);
+      expect(createCalls).toBe(1);
+      isPublic = true;
+      expect(await store.probeBucket()).toBe(false);
+    } finally {
+      await new Promise<void>((resolve) => {
+        bucketServer.close(() => resolve());
+      });
+    }
+  });
 });
