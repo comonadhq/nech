@@ -455,6 +455,7 @@ test("request spans include monotonic startTimeUnixNano and endTimeUnixNano time
       NECH_SECRET_ACTIVE_KEY_ID: "k1",
       NECH_SECRET_KEYS: "k1:" + Buffer.alloc(32, 1).toString("base64"),
       OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.eu.example",
+      FLY_MACHINE_ID: "flymachine01",
     },
     {
       otlpTransport: async (req) => {
@@ -547,6 +548,7 @@ test("createApiServerFromEnv exports collected request, error, and latency metri
       NECH_SECRET_ACTIVE_KEY_ID: "k1",
       NECH_SECRET_KEYS: "k1:" + Buffer.alloc(32, 1).toString("base64"),
       OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.eu.example",
+      FLY_MACHINE_ID: "flymachine01",
     },
     {
       metricsExportIntervalMs: 25,
@@ -635,4 +637,22 @@ test("createApiServerFromEnv exports collected request, error, and latency metri
       BigInt(String(readField(durPoints[0], "timeUnixNano") ?? "0")) >=
         BigInt(String(readField(durPoints[0], "startTimeUnixNano") ?? "0")),
   ).toBe(true);
+  const resourceAttrs =
+    parsed !== null &&
+    typeof parsed === "object" &&
+    "resourceMetrics" in parsed &&
+    Array.isArray(parsed.resourceMetrics) &&
+    typeof parsed.resourceMetrics[0] === "object" &&
+    parsed.resourceMetrics[0] !== null &&
+    "resource" in parsed.resourceMetrics[0] &&
+    typeof parsed.resourceMetrics[0].resource === "object" &&
+    parsed.resourceMetrics[0].resource !== null &&
+    "attributes" in parsed.resourceMetrics[0].resource &&
+    Array.isArray(parsed.resourceMetrics[0].resource.attributes)
+      ? parsed.resourceMetrics[0].resource.attributes
+      : [];
+  expect(resourceAttrs).toContainEqual({
+    key: "service.instance.id",
+    value: { stringValue: "flymachine01" },
+  });
 });

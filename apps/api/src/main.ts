@@ -1366,6 +1366,17 @@ export function createApiServerFromEnv(
   const metrics = createMetrics();
   const metricsStartHr = process.hrtime.bigint();
   const metricsStartNs = BigInt(Date.now()) * 1_000_000n;
+  const otlpResource = {
+    attributes: [
+      { key: "service.name", value: { stringValue: "api" } },
+      {
+        key: "service.instance.id",
+        value: {
+          stringValue: env.FLY_MACHINE_ID?.trim() || crypto.randomUUID(),
+        },
+      },
+    ],
+  };
   const sentryDsn = env.SENTRY_DSN?.trim();
   const parsedSentryDsn = sentryDsn ? URL.parse(sentryDsn) : null;
   const sentryClient =
@@ -1482,11 +1493,7 @@ export function createApiServerFromEnv(
     const run = otlpExporter
       .exportMetrics([
         {
-          resource: {
-            attributes: [
-              { key: "service.name", value: { stringValue: "api" } },
-            ],
-          },
+          resource: otlpResource,
           scopeMetrics: [{ metrics: otlpMetrics }],
         },
       ])
@@ -1679,11 +1686,7 @@ export function createApiServerFromEnv(
       void otlpExporter
         .exportSpans([
           {
-            resource: {
-              attributes: [
-                { key: "service.name", value: { stringValue: "api" } },
-              ],
-            },
+            resource: otlpResource,
             scopeSpans: [
               {
                 spans: [
