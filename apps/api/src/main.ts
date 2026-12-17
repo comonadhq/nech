@@ -1456,6 +1456,17 @@ export function createApiServerFromEnv(
   const queuedSpans: OtlpSpan[] = [];
   const MAX_QUEUED_SPANS = 256;
   const SPAN_BATCH_SIZE = 32;
+  let droppedSpans = 0;
+  let loggedDroppedSpans = 0;
+  const reportDroppedSpans = () => {
+    const newlyDropped = droppedSpans - loggedDroppedSpans;
+    if (newlyDropped <= 0) return;
+    loggedDroppedSpans = droppedSpans;
+    logger.warn("OTLP span queue dropped spans", {
+      dropped: newlyDropped,
+      totalDropped: droppedSpans,
+    });
+  };
   const drainSpans = (finalPass = false) => {
     if (
       !otlpExporter ||
@@ -1463,6 +1474,7 @@ export function createApiServerFromEnv(
       queuedSpans.length === 0
     )
       return;
+    reportDroppedSpans();
     const batch = queuedSpans.splice(
       0,
       finalPass ? MAX_QUEUED_SPANS : SPAN_BATCH_SIZE,
@@ -1484,8 +1496,17 @@ export function createApiServerFromEnv(
     flushingSpans = run;
   };
   const enqueueSpan = (span: OtlpSpan) => {
-    if (!otlpExporter || closingOtlp) return;
-    if (queuedSpans.length >= MAX_QUEUED_SPANS) queuedSpans.shift();
+    if (!otlpExporter) return;
+    if (closingOtlp) {
+      droppedSpans += 1;
+      metrics.increment("otlp_spans_dropped_total");
+      return;
+    }
+    if (queuedSpans.length >= MAX_QUEUED_SPANS) {
+      queuedSpans.shift();
+      droppedSpans += 1;
+      metrics.increment("otlp_spans_dropped_total");
+    }
     queuedSpans.push(span);
     if (flushingSpans === undefined) drainSpans(false);
   };
@@ -1803,6 +1824,7 @@ export function createApiServerFromEnv(
         drainSpans(true);
         await flushingSpans;
       }
+      reportDroppedSpans();
       await flushingMetrics;
       await flushMetrics();
       await sentryClient?.close(2000);

@@ -765,3 +765,129 @@ test("slow OTLP collector keeps trace export concurrency at 1 and bounds queued 
   expect(maxInFlight).toBe(1);
   expect(exportedSpanCount).toBe(40);
 });
+
+test("full OTLP span queue records dropped spans in metrics and emits a warning log", async () => {
+  const gate = Promise.withResolvers<void>();
+  let exportedSpanCount = 0;
+  const metricPayloads: string[] = [];
+  const logLines: string[] = [];
+  const originalLog = console.log;
+  console.log = (line?: unknown) => {
+    if (typeof line === "string") logLines.push(line);
+  };
+  const handle = createApiServerFromEnv(
+    {
+      NODE_ENV: "test",
+      DATABASE_URL: RUNTIME_URL,
+      NECH_SECRET_ACTIVE_KEY_ID: "k1",
+      NECH_SECRET_KEYS: "k1:" + Buffer.alloc(32, 1).toString("base64"),
+      OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.eu.example",
+    },
+    {
+      otlpTransport: async (req) => {
+        const body =
+          typeof req.body === "string"
+            ? req.body
+            : Buffer.from(req.body).toString("utf8");
+        if (req.url.endsWith("/v1/traces")) {
+          await gate.promise;
+          const parsed: unknown = JSON.parse(body);
+          if (
+            parsed !== null &&
+            typeof parsed === "object" &&
+            "resourceSpans" in parsed &&
+            Array.isArray(parsed.resourceSpans)
+          ) {
+            for (const rs of parsed.resourceSpans) {
+              if (
+                rs !== null &&
+                typeof rs === "object" &&
+                "scopeSpans" in rs &&
+                Array.isArray(rs.scopeSpans)
+              ) {
+                for (const ss of rs.scopeSpans) {
+                  if (
+                    ss !== null &&
+                    typeof ss === "object" &&
+                    "spans" in ss &&
+                    Array.isArray(ss.spans)
+                  ) {
+                    exportedSpanCount += ss.spans.length;
+                  }
+                }
+              }
+            }
+          }
+        } else if (req.url.endsWith("/v1/metrics")) {
+          metricPayloads.push(body);
+        }
+        return { status: 200 };
+      },
+    },
+  );
+  try {
+    for (let i = 0; i < 270; i++) {
+      expect((await handle.app.request("/openapi.json")).status).toBe(200);
+    }
+    gate.resolve();
+  } finally {
+    gate.resolve();
+    await handle.close();
+    console.log = originalLog;
+  }
+  expect(exportedSpanCount).toBe(257);
+  expect(metricPayloads.length).toBeGreaterThanOrEqual(1);
+  const droppedMetric = metricPayloads.flatMap((payload) => {
+    const parsed: unknown = JSON.parse(payload);
+    if (
+      parsed === null ||
+      typeof parsed !== "object" ||
+      !("resourceMetrics" in parsed) ||
+      !Array.isArray(parsed.resourceMetrics)
+    )
+      return [];
+    return parsed.resourceMetrics.flatMap((rm: unknown) =>
+      rm !== null &&
+      typeof rm === "object" &&
+      "scopeMetrics" in rm &&
+      Array.isArray(rm.scopeMetrics)
+        ? rm.scopeMetrics.flatMap((sm: unknown) =>
+            sm !== null &&
+            typeof sm === "object" &&
+            "metrics" in sm &&
+            Array.isArray(sm.metrics)
+              ? sm.metrics
+              : [],
+          )
+        : [],
+    );
+  });
+  expect(droppedMetric).toContainEqual(
+    expect.objectContaining({
+      name: "otlp_spans_dropped_total",
+      sum: expect.objectContaining({
+        dataPoints: [expect.objectContaining({ asDouble: 13 })],
+      }),
+    }),
+  );
+  const dropWarnings = logLines
+    .map((line): unknown => {
+      try {
+        return JSON.parse(line);
+      } catch {
+        return null;
+      }
+    })
+    .filter(
+      (entry: unknown) =>
+        entry !== null &&
+        typeof entry === "object" &&
+        "msg" in entry &&
+        entry.msg === "OTLP span queue dropped spans",
+    );
+  expect(dropWarnings).toHaveLength(1);
+  expect(dropWarnings[0]).toMatchObject({
+    level: "warn",
+    fields: { dropped: 13, totalDropped: 13 },
+  });
+});
