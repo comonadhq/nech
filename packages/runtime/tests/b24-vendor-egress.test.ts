@@ -1,6 +1,7 @@
 import { expect, test, spyOn } from "bun:test";
 import http from "node:http";
 import https from "node:https";
+import net from "node:net";
 import { generateText, createGateway } from "ai";
 import { Redis } from "@upstash/redis";
 import { Effect } from "effect";
@@ -137,6 +138,11 @@ test("AI Gateway, Sentry and Redis use the injected sender", async () => {
   };
   const plain = spyOn(http, "request").mockImplementation(unexpectedSocket);
   const secure = spyOn(https, "request").mockImplementation(unexpectedSocket);
+  const socket = spyOn(net.Socket.prototype, "connect").mockImplementation(
+    unexpectedSocket,
+  );
+  const previousSpotlight = process.env.SENTRY_SPOTLIGHT;
+  process.env.SENTRY_SPOTLIGHT = "1";
   try {
     for (const baseURL of [undefined, origin + "/v4/ai"]) {
       const gateway = createGateway({
@@ -184,8 +190,12 @@ test("AI Gateway, Sentry and Redis use the injected sender", async () => {
     ]);
     expect(plain).toHaveBeenCalledTimes(0);
     expect(secure).toHaveBeenCalledTimes(0);
+    expect(socket).toHaveBeenCalledTimes(0);
     expect(globalFetch).toHaveBeenCalledTimes(0);
   } finally {
+    if (previousSpotlight === undefined) delete process.env.SENTRY_SPOTLIGHT;
+    else process.env.SENTRY_SPOTLIGHT = previousSpotlight;
+    socket.mockRestore();
     secure.mockRestore();
     plain.mockRestore();
     globalFetch.mockRestore();

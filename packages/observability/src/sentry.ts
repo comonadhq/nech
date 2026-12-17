@@ -14,6 +14,7 @@ export function initSentry(options: {
     release: options.release,
     defaultIntegrations: false,
     skipOpenTelemetrySetup: true,
+    spotlight: false,
     beforeSend(event) {
       const scrubbed = options.scrub(event);
       if (
