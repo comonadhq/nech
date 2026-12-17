@@ -444,7 +444,8 @@ test("request spans include monotonic startTimeUnixNano and endTimeUnixNano time
     await db.close();
   }
 
-  const exported = Promise.withResolvers<{ url: string; body: string }>();
+  const exportedSpans: { url: string; body: string }[] = [];
+  const twoExported = Promise.withResolvers<void>();
   const beforeNs = BigInt(Date.now()) * 1_000_000n;
   const handle = createApiServerFromEnv(
     {
@@ -456,51 +457,62 @@ test("request spans include monotonic startTimeUnixNano and endTimeUnixNano time
     },
     {
       otlpTransport: async (req) => {
-        exported.resolve({
+        exportedSpans.push({
           url: req.url,
           body:
             typeof req.body === "string"
               ? req.body
               : Buffer.from(req.body).toString("utf8"),
         });
+        if (exportedSpans.length === 2) twoExported.resolve();
         return { status: 200 };
       },
     },
   );
+  const upstreamTraceId = "0123456789abcdef0123456789abcdef";
+  const upstreamSpanId = "fedcba9876543210";
+  const traceparent = `00-${upstreamTraceId}-${upstreamSpanId}-01`;
   try {
-    const response = await handle.app.request("/openapi.json");
-    expect(response.status).toBe(200);
-    const sent = await exported.promise;
+    const firstResponse = await handle.app.request("/openapi.json", {
+      headers: { traceparent },
+    });
+    const secondResponse = await handle.app.request("/openapi.json", {
+      headers: { traceparent },
+    });
+    expect(firstResponse.status).toBe(200);
+    expect(secondResponse.status).toBe(200);
+    await twoExported.promise;
     const afterNs = BigInt(Date.now() + 1000) * 1_000_000n;
-    expect(sent.url).toBe("https://otlp.eu.example/v1/traces");
-    const parsed: unknown = JSON.parse(sent.body);
-    expect(typeof parsed).toBe("object");
-    expect(parsed).not.toBeNull();
-    const span =
-      parsed !== null &&
-      typeof parsed === "object" &&
-      "resourceSpans" in parsed &&
-      Array.isArray(parsed.resourceSpans) &&
-      typeof parsed.resourceSpans[0] === "object" &&
-      parsed.resourceSpans[0] !== null &&
-      "scopeSpans" in parsed.resourceSpans[0] &&
-      Array.isArray(parsed.resourceSpans[0].scopeSpans) &&
-      typeof parsed.resourceSpans[0].scopeSpans[0] === "object" &&
-      parsed.resourceSpans[0].scopeSpans[0] !== null &&
-      "spans" in parsed.resourceSpans[0].scopeSpans[0] &&
-      Array.isArray(parsed.resourceSpans[0].scopeSpans[0].spans)
+    const readSpan = (entry: { url: string; body: string } | undefined) => {
+      expect(entry?.url).toBe("https://otlp.eu.example/v1/traces");
+      const parsed: unknown = JSON.parse(entry?.body ?? "{}");
+      return parsed !== null &&
+        typeof parsed === "object" &&
+        "resourceSpans" in parsed &&
+        Array.isArray(parsed.resourceSpans) &&
+        typeof parsed.resourceSpans[0] === "object" &&
+        parsed.resourceSpans[0] !== null &&
+        "scopeSpans" in parsed.resourceSpans[0] &&
+        Array.isArray(parsed.resourceSpans[0].scopeSpans) &&
+        typeof parsed.resourceSpans[0].scopeSpans[0] === "object" &&
+        parsed.resourceSpans[0].scopeSpans[0] !== null &&
+        "spans" in parsed.resourceSpans[0].scopeSpans[0] &&
+        Array.isArray(parsed.resourceSpans[0].scopeSpans[0].spans)
         ? parsed.resourceSpans[0].scopeSpans[0].spans[0]
         : undefined;
-    expect(typeof span).toBe("object");
-    expect(span).not.toBeNull();
-    const startRaw =
-      span !== null && typeof span === "object" && "startTimeUnixNano" in span
-        ? span.startTimeUnixNano
+    };
+    const firstSpan = readSpan(exportedSpans[0]);
+    const secondSpan = readSpan(exportedSpans[1]);
+    expect(typeof firstSpan).toBe("object");
+    expect(firstSpan).not.toBeNull();
+    expect(typeof secondSpan).toBe("object");
+    expect(secondSpan).not.toBeNull();
+    const field = (obj: unknown, key: string) =>
+      obj !== null && typeof obj === "object" && key in obj
+        ? Object.getOwnPropertyDescriptor(obj, key)?.value
         : undefined;
-    const endRaw =
-      span !== null && typeof span === "object" && "endTimeUnixNano" in span
-        ? span.endTimeUnixNano
-        : undefined;
+    const startRaw = field(firstSpan, "startTimeUnixNano");
+    const endRaw = field(firstSpan, "endTimeUnixNano");
     expect(typeof startRaw).toBe("string");
     expect(typeof endRaw).toBe("string");
     if (typeof startRaw === "string" && typeof endRaw === "string") {
@@ -512,6 +524,13 @@ test("request spans include monotonic startTimeUnixNano and endTimeUnixNano time
       expect(endNs).toBeGreaterThanOrEqual(startNs);
       expect(endNs).toBeLessThanOrEqual(afterNs);
     }
+    expect(field(firstSpan, "traceId")).toBe(upstreamTraceId);
+    expect(field(firstSpan, "parentSpanId")).toBe(upstreamSpanId);
+    expect(field(secondSpan, "traceId")).toBe(upstreamTraceId);
+    expect(field(secondSpan, "parentSpanId")).toBe(upstreamSpanId);
+    expect(field(firstSpan, "spanId")).not.toBe(upstreamSpanId);
+    expect(field(secondSpan, "spanId")).not.toBe(upstreamSpanId);
+    expect(field(firstSpan, "spanId")).not.toBe(field(secondSpan, "spanId"));
   } finally {
     await handle.close();
   }

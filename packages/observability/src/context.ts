@@ -2,6 +2,7 @@ export interface TraceContext {
   traceId: string;
   spanId: string;
   flags: string;
+  parentSpanId?: string | undefined;
 }
 
 export function parseTraceparent(
@@ -34,10 +35,19 @@ export function requestContextFromHeaders(
   const requestId = /^[A-Za-z0-9._-]{8,128}$/.test(supplied)
     ? supplied
     : random();
-  const trace = parseTraceparent(headers.get("traceparent")) ?? {
-    traceId: random().replaceAll("-", ""),
-    spanId: random().replaceAll("-", "").slice(-16),
-    flags: "00",
-  };
+  const upstream = parseTraceparent(headers.get("traceparent"));
+  const spanId = random().replaceAll("-", "").slice(-16);
+  const trace: TraceContext = upstream
+    ? {
+        traceId: upstream.traceId,
+        spanId,
+        parentSpanId: upstream.spanId,
+        flags: upstream.flags,
+      }
+    : {
+        traceId: random().replaceAll("-", ""),
+        spanId,
+        flags: "00",
+      };
   return { requestId, ...trace };
 }

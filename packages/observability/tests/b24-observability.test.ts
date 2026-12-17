@@ -10,11 +10,28 @@ import { createOtlpExporter } from "../src/otlp";
 import { redactUnknown } from "../../runtime/src/redaction";
 
 test("[control:b24-observability] propagates trace context and scrubs structured logs", () => {
-  const parent = "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01";
+  const upstreamSpanId = "0123456789abcdef";
+  const parent = `00-0123456789abcdef0123456789abcdef-${upstreamSpanId}-01`;
   const ctx = requestContextFromHeaders(
     new Headers({ traceparent: parent, "x-request-id": "request-123" }),
   );
-  expect(formatTraceparent(ctx)).toBe(parent);
+  const second = requestContextFromHeaders(
+    new Headers({ traceparent: parent, "x-request-id": "request-456" }),
+  );
+  expect(ctx.traceId).toBe("0123456789abcdef0123456789abcdef");
+  expect(ctx.parentSpanId).toBe(upstreamSpanId);
+  expect(ctx.spanId).toMatch(/^[0-9a-f]{16}$/u);
+  expect(ctx.spanId).not.toBe(upstreamSpanId);
+  expect(second.traceId).toBe(ctx.traceId);
+  expect(second.parentSpanId).toBe(upstreamSpanId);
+  expect(second.spanId).not.toBe(upstreamSpanId);
+  expect(second.spanId).not.toBe(ctx.spanId);
+  expect(formatTraceparent(ctx)).toBe(`00-${ctx.traceId}-${ctx.spanId}-01`);
+  expect(parseTraceparent(formatTraceparent(ctx))).toEqual({
+    traceId: ctx.traceId,
+    spanId: ctx.spanId,
+    flags: "01",
+  });
   expect(
     parseTraceparent(parent.slice(0, 36) + "0000000000000000-01"),
   ).toBeUndefined();

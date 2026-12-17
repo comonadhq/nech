@@ -1616,6 +1616,9 @@ export function createApiServerFromEnv(
                   {
                     traceId: context.traceId,
                     spanId: context.spanId,
+                    ...(context.parentSpanId !== undefined
+                      ? { parentSpanId: context.parentSpanId }
+                      : {}),
                     name: method,
                     startTimeUnixNano,
                     endTimeUnixNano,
