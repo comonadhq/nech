@@ -398,8 +398,6 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       finishRequest(admission);
     };
     let streaming = false;
-    signal.addEventListener("abort", finish, { once: true });
-    if (signal.aborted) finish();
     try {
       await next();
       if (deps.logger) {
@@ -413,11 +411,17 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       const response = c.res;
       const disposition = response.headers.get("content-disposition") ?? "";
       const contentType = response.headers.get("content-type") ?? "";
+      const transferEncoding = response.headers.get("transfer-encoding") ?? "";
+      const trpcAccept = c.req.header("trpc-accept") ?? "";
       const tracksStream =
+        c.req.method !== "HEAD" &&
         response.body !== null &&
         !response.bodyUsed &&
         (/^attachment\b/i.test(disposition) ||
           /^text\/event-stream\b/i.test(contentType) ||
+          /^application\/jsonl\b/i.test(contentType) ||
+          /\bapplication\/jsonl\b/i.test(trpcAccept) ||
+          /\bchunked\b/i.test(transferEncoding) ||
           contentType === "");
       if (tracksStream && response.body !== null) {
         const reader = response.body.getReader();
@@ -440,6 +444,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
           { highWaterMark: 0 },
         );
         c.res = new Response(stream, response);
+        signal.addEventListener("abort", finish, { once: true });
+        if (signal.aborted) finish();
         void reader.closed.then(finish, finish);
         streaming = true;
       }

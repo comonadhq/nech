@@ -164,6 +164,63 @@ test("buffered JSON responses release drain admission even when the caller drops
   }
 });
 
+test("drain holds admission for a tRPC application/jsonl stream that carries content-type application/json", async () => {
+  const db = createRlsDb({ connectionString: "postgresql://localhost/test" });
+  const runtime = createProcessRuntime(createRlsProcessLayer(db));
+  const drain = createDrainState();
+  const app = createApiApp({
+    drain,
+    runtime,
+    lookupStore: createPgCredentialLookupStore(db),
+    jwtVerifier: {
+      verify: async () => {
+        throw new Error("unexpected auth");
+      },
+    },
+    probes: {
+      db: async () => true,
+      realtime: () => true,
+      storage: async () => true,
+    },
+  });
+  const body = Promise.withResolvers<void>();
+  app.get(
+    "/jsonl-stream",
+    () =>
+      new Response(
+        new ReadableStream({
+          async pull(controller) {
+            await body.promise;
+            controller.enqueue(new TextEncoder().encode('{"ok":true}\n'));
+            controller.close();
+          },
+        }),
+        { headers: { "content-type": "application/json" } },
+      ),
+  );
+  try {
+    const response = await app.request("/jsonl-stream", {
+      headers: { "trpc-accept": "application/jsonl" },
+    });
+    expect(drain.inFlight.size).toBe(1);
+    let settled = false;
+    const drained = startDrain(drain, 1000).then(() => {
+      settled = true;
+    });
+    await Bun.sleep(15);
+    expect(settled).toBe(false);
+    body.resolve();
+    expect(await response.text()).toBe('{"ok":true}\n');
+    await drained;
+    expect(settled).toBe(true);
+    expect(drain.inFlight.size).toBe(0);
+  } finally {
+    body.resolve();
+    await runtime.dispose();
+    await db.close();
+  }
+});
+
 test("the server probe reads its runtime pool and follows the live listener", async () => {
   const handle = createApiServerFromEnv({
     DATABASE_URL: RUNTIME_URL,
