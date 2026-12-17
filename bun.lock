@@ -28,6 +28,7 @@
         "@nech/contracts": "workspace:*",
         "@nech/db": "workspace:*",
         "@nech/domain": "workspace:*",
+        "@nech/observability": "workspace:*",
         "@nech/protocols": "workspace:*",
         "@nech/runtime": "workspace:*",
         "@trigger.dev/sdk": "catalog:",
@@ -64,12 +65,32 @@
         "typescript": "catalog:",
       },
     },
+    "apps/web": {
+      "name": "@nech/web",
+      "version": "0.0.1",
+      "dependencies": {
+        "@nech/design-tokens": "workspace:*",
+        "@nech/ui": "workspace:*",
+        "next": "catalog:",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+      },
+      "devDependencies": {
+        "@tailwindcss/postcss": "catalog:",
+        "@types/node": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "tailwindcss": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
     "apps/worker": {
       "name": "@nech/worker",
       "version": "0.0.0",
       "dependencies": {
         "@nech/auth": "workspace:*",
         "@nech/domain": "workspace:*",
+        "@nech/observability": "workspace:*",
         "@nech/protocols": "workspace:*",
         "@nech/runtime": "workspace:*",
         "@trigger.dev/sdk": "catalog:",
@@ -304,6 +325,8 @@
     "@nech/supabase": ["@nech/supabase@workspace:packages/supabase"],
 
     "@nech/ui": ["@nech/ui@workspace:packages/ui"],
+
+    "@nech/web": ["@nech/web@workspace:apps/web"],
 
     "@nech/worker": ["@nech/worker@workspace:apps/worker"],
 

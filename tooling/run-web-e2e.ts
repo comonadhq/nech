@@ -69,6 +69,8 @@ const REPO_ROOT = resolve(import.meta.dir, "..");
 const SUPABASE_WORKDIR = join(REPO_ROOT, "packages", "supabase");
 const NEXT_BIN = join(REPO_ROOT, "node_modules", ".bin", "next");
 const PLAYWRIGHT_BIN = join(REPO_ROOT, "node_modules", ".bin", "playwright");
+const DOCS_PORT = 3702;
+const DOCS_ORIGIN = `http://127.0.0.1:${DOCS_PORT}`;
 const API_PORT = 3701;
 const WEB_PORT = 3700;
 const API_ORIGIN = `http://127.0.0.1:${API_PORT}`;
@@ -274,9 +276,8 @@ async function main(): Promise<number> {
     "Supabase Auth",
   );
 
-  const buildProc = Bun.spawnSync(
-    ["bun", "run", "--cwd", "apps/app", "build"],
-    {
+  for (const app of ["apps/app", "apps/web"]) {
+    const buildProc = Bun.spawnSync(["bun", "run", "--cwd", app, "build"], {
       cwd: REPO_ROOT,
       stdout: "inherit",
       stderr: "inherit",
@@ -288,10 +289,10 @@ async function main(): Promise<number> {
         NECH_PUBLIC_API_URL: API_ORIGIN,
         NECH_WEB_ORIGIN: WEB_ORIGIN,
       },
-    },
-  );
-  if (buildProc.exitCode !== 0) {
-    return buildProc.exitCode ?? 1;
+    });
+    if (buildProc.exitCode !== 0) {
+      return buildProc.exitCode ?? 1;
+    }
   }
 
   const importCheckProc = Bun.spawnSync(
@@ -307,6 +308,7 @@ async function main(): Promise<number> {
   }
 
   let apiManaged: ManagedChild | undefined;
+  let docsManaged: ManagedChild | undefined;
   let webManaged: ManagedChild | undefined;
   let pwProc: ReturnType<typeof Bun.spawn> | undefined;
   let stopWorkerLoop: (() => Promise<void>) | undefined;
@@ -319,6 +321,7 @@ async function main(): Promise<number> {
     }
     await Promise.all([
       stopChildProcessGroup(pwProc),
+      stopChildProcessGroup(docsManaged?.proc),
       stopChildProcessGroup(webManaged?.proc),
       stopChildProcessGroup(apiManaged?.proc),
     ]);
@@ -374,6 +377,7 @@ async function main(): Promise<number> {
     const workerDbUrl =
       process.env.NECH_TEST_WORKER_DB_URL ?? DEFAULT_WORKER_DB_URL;
     const workerEnv = {
+      NECH_AV_LOCAL_ONLY: "1",
       WORKER_DATABASE_URL: workerDbUrl,
       NECH_STORAGE_URL: supa.apiUrl,
       NECH_STORAGE_SERVICE_KEY: supa.serviceRoleKey,
@@ -500,6 +504,33 @@ async function main(): Promise<number> {
       webManaged,
     );
 
+    docsManaged = spawnDrainedProcess(
+      [
+        NEXT_BIN,
+        "start",
+        "--hostname",
+        "127.0.0.1",
+        "--port",
+        String(DOCS_PORT),
+      ],
+      {
+        cwd: join(REPO_ROOT, "apps", "web"),
+        env: {
+          ...process.env,
+          NECH_STATUS_ORIGINS: JSON.stringify([
+            { name: "API", url: API_ORIGIN },
+          ]),
+        },
+      },
+    );
+    await waitForHttpReady(
+      DOCS_ORIGIN + "/api/ready",
+      [200],
+      20_000,
+      "apps/web (next start)",
+      docsManaged,
+    );
+
     const extraArgs = Bun.argv.slice(2);
     pwProc = Bun.spawn(
       [
@@ -533,8 +564,30 @@ async function main(): Promise<number> {
       const webTail = webManaged.getTail();
       if (apiTail !== "") console.error(`[apps/api tail]\n${apiTail}`);
       if (webTail !== "") console.error(`[apps/app tail]\n${webTail}`);
+      return exitCode;
     }
-    return exitCode;
+    pwProc = Bun.spawn(
+      [PLAYWRIGHT_BIN, "test", "--config", "apps/web/playwright.config.ts"],
+      {
+        cwd: REPO_ROOT,
+        stdout: "inherit",
+        stderr: "inherit",
+        env: {
+          ...process.env,
+          NECH_API_URL: API_ORIGIN,
+          NECH_WEB_ORIGIN: WEB_ORIGIN,
+          NECH_DOCS_ORIGIN: DOCS_ORIGIN,
+        },
+      },
+    );
+    const docsExitCode = await pwProc.exited;
+    if (docsExitCode !== 0) {
+      const apiTail = apiManaged.getTail();
+      const docsTail = docsManaged.getTail();
+      if (apiTail !== "") console.error(`[apps/api tail]\n${apiTail}`);
+      if (docsTail !== "") console.error(`[apps/web tail]\n${docsTail}`);
+    }
+    return docsExitCode;
   } finally {
     process.off("SIGINT", handleSignal);
     process.off("SIGTERM", handleSignal);
