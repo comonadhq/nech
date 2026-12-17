@@ -1689,3 +1689,4 @@ export {
   type DecideApprovalResponse,
 } from "./approvals";
 export * from "./adapters";
+export * from "./billing";
