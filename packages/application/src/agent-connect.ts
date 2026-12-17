@@ -1,3 +1,4 @@
+import type { QuotaExceeded } from "@nech/domain";
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   generateInvitationToken,
@@ -43,14 +44,12 @@ import {
   type ContactScope,
   type HistoryMode,
 } from "@nech/domain";
-import { Context, Data, Effect, Layer } from "effect";
+import { Context, Effect, Layer } from "effect";
 import { ParticipantInvocation } from "./messaging";
 import { DestinationResolver } from "./connections";
 
 export { RateLimited };
-export class QuotaExceeded extends Data.TaggedError("QuotaExceeded")<{
-  readonly reason: string;
-}> {}
+
 export type AgentConnectFailure =
   | Forbidden
   | InvalidInput

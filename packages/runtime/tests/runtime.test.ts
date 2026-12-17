@@ -769,7 +769,15 @@ test("B17 manages invitations, limits, contact credentials, domains and pointer 
       ).toEqual({ invitations: [created.invitation] });
       expect(await runtime.runCreateInvitation(owner, input)).toMatchObject({
         ok: false,
-        error: { _tag: "QuotaExceeded", reason: "quota_exceeded" },
+        error: {
+          _tag: "QuotaExceeded",
+          refusal: {
+            kind: "dimension",
+            dimension: "live_invitations",
+            used: null,
+            limit: null,
+          },
+        },
       });
       expect(
         must(

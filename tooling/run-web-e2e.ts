@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
 import {
   createConfiguredApprovalSweepRuntime,
+  createConfiguredBillingSweepRuntime,
   createConfiguredHeldWakeReleaseRuntime,
   createConfiguredArtefactScanRuntime,
   createConfiguredHandoffExportRuntime,
@@ -21,6 +22,7 @@ export interface E2eSweepStep {
     | "export"
     | "artefact-scan"
     | "approval-expiry"
+    | "billing-expiry"
     | "outbox-expansion"
     | "held-wake-release";
   readonly run: () => Promise<unknown>;
@@ -320,12 +322,16 @@ async function main(): Promise<number> {
   process.once("SIGTERM", handleSignal);
 
   try {
+    const stripeWebhookSecret = "whsec_" + randomBytes(24).toString("base64");
     const e2eSecretKey = randomBytes(32).toString("base64");
     apiManaged = spawnDrainedProcess(["bun", "apps/api/src/main.ts"], {
       cwd: REPO_ROOT,
       env: {
         ...process.env,
         PORT: String(API_PORT),
+        NECH_BILLING_MODE: "beta",
+        NECH_BILLING_PROVIDER: "offline",
+        NECH_STRIPE_WEBHOOK_SECRETS: stripeWebhookSecret,
         DATABASE_URL:
           process.env.NECH_TEST_RUNTIME_DB_URL ?? DEFAULT_RUNTIME_DB_URL,
         DATABASE_DIRECT_URL:
@@ -363,6 +369,7 @@ async function main(): Promise<number> {
     };
     const scanWorker = createConfiguredArtefactScanRuntime(workerEnv);
     const exportWorker = createConfiguredHandoffExportRuntime(workerEnv);
+    const billingWorker = createConfiguredBillingSweepRuntime(workerEnv);
     const approvalWorker = createConfiguredApprovalSweepRuntime(workerEnv);
     const workerDb = createWorkerDb(workerDbUrl);
     const lookup = createPgCredentialLookupStore(workerDb);
@@ -403,6 +410,10 @@ async function main(): Promise<number> {
         name: "held-wake-release",
         run: () => releaseWorker.runtime.runHeldWakeRelease(),
       },
+      {
+        name: "billing-expiry",
+        run: () => billingWorker.runtime.runBillingSweep(),
+      },
     ]);
     let workerStopped = false;
     let sweepInFlight: Promise<E2eSweepReport> | null = null;
@@ -420,6 +431,7 @@ async function main(): Promise<number> {
       }
       await Promise.all([
         workerDb.close().catch(() => undefined),
+        billingWorker.close().catch(() => undefined),
         approvalWorker.close().catch(() => undefined),
         releaseWorker.close().catch(() => undefined),
         exportWorker.close().catch(() => undefined),
@@ -481,6 +493,7 @@ async function main(): Promise<number> {
           NECH_E2E_SUPABASE_SERVICE_ROLE_KEY: supa.serviceRoleKey,
           NECH_E2E_ADMIN_DB_URL:
             process.env.NECH_TEST_ADMIN_DB_URL ?? DEFAULT_ADMIN_DB_URL,
+          NECH_E2E_STRIPE_WEBHOOK_SECRET: stripeWebhookSecret,
           NECH_E2E_WORKER_DB_URL: workerDbUrl,
         },
       },

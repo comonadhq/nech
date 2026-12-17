@@ -1,3 +1,4 @@
+import type { QuotaExceeded } from "@nech/domain";
 import { createHash, randomBytes } from "node:crypto";
 import type { ParticipantPrincipal } from "@nech/auth";
 import {
@@ -10,6 +11,7 @@ import { Effect } from "effect";
 import { ParticipantInvocation } from "./messaging";
 
 export type AdapterFailure =
+  | QuotaExceeded
   | Forbidden
   | InvalidInput
   | StorageUnavailable

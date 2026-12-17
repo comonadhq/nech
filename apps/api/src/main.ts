@@ -1,3 +1,9 @@
+import {
+  parseBillingConfig,
+  mountStripeWebhook,
+  billingOptions,
+  type BillingProviderConfig,
+} from "./billing";
 import { mountA2aRoutes } from "./a2a";
 import { mountAdapterRoutes, type AdapterRouteDeps } from "./adapters";
 import { createPgAdapterLookupStore } from "@nech/db";
@@ -126,6 +132,7 @@ export interface WorkspaceCreateRateLimitConfig {
 }
 
 export interface ApiAppDeps extends AdapterRouteDeps {
+  readonly billingProvider?: BillingProviderConfig;
   readonly runtime: NechProcessRuntime;
   readonly lookupStore: CredentialLookupStore;
   readonly jwtVerifier: HumanJwtVerifier;
@@ -901,6 +908,16 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       : runRequestTransport(input, { doors });
   });
 
+  const provider = deps.billingProvider;
+  if (provider && provider.webhookSecrets.length > 0)
+    mountStripeWebhook(app, {
+      runtime: deps.runtime,
+      webhookSecrets: provider.webhookSecrets,
+      livemode: provider.kind === "stripe" && provider.livemode,
+      prices: provider.kind === "stripe" ? provider.prices : null,
+      now: deps.now ?? (() => new Date()),
+      trustProxy: deps.trustProxy ?? false,
+    });
   const webhookDeps = {
     runtime: deps.runtime,
     registry: deps.webhookRegistry ?? EMPTY_WEBHOOK_REGISTRY,
@@ -1016,6 +1033,7 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
     );
   }
   const port = parseApiPort(env.PORT);
+  const billing = parseBillingConfig(env);
   const originConfig = parseApiOriginConfig(env, port);
 
   const issuer = env.SUPABASE_JWT_ISSUER ?? "http://127.0.0.1:55321/auth/v1";
@@ -1099,6 +1117,7 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
   }
   const runtime = createProcessRuntime(
     createRlsProcessLayer(rlsDb, {
+      billing: billingOptions(billing, originConfig.webOrigin),
       secretCipher,
       egressPolicy: egressPolicyResult.value,
       artefactObjectStore,
@@ -1164,6 +1183,7 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
     now: () => new Date(),
   });
   const app = createApiApp({
+    billingProvider: billing.provider,
     adapterDb: rlsDb,
     adapterLookupStore: createPgAdapterLookupStore(rlsDb),
     secretCipher,

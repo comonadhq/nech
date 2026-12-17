@@ -1,3 +1,4 @@
+import type { DbFailure } from "./billing";
 import { randomBytes } from "node:crypto";
 import {
   hashBearerToken,
@@ -668,7 +669,7 @@ export async function issueWorkspaceInvite(
   principal: ParticipantPrincipal,
   input: IssueInviteInput,
   now?: Date,
-): Promise<Result<InviteTokenRecord, InviteManageFailure | StorageFailure>> {
+): Promise<Result<InviteTokenRecord, InviteManageFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     issueWorkspaceInviteInTx(tx, principal, input, now),
   );

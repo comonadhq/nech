@@ -1,4 +1,15 @@
 import {
+  BillingViewSchema,
+  BillingPlansSchema,
+  CreateCheckoutInputSchema,
+  CreatePortalInputSchema,
+  BillingRedirectSchema,
+} from "@nech/domain";
+import {
+  RevokeAgentInputSchema,
+  RevokeAgentResultSchema,
+} from "../../domain/src/participant-profiles";
+import {
   RequestApprovalInputSchema,
   RequestApprovalResponseSchema,
   GetApprovalInputSchema,
@@ -1099,6 +1110,50 @@ const bindingSummary = Schema.Struct({
   revokedAt: Schema.NullOr(IsoUtcTimestampSchema),
 });
 
+export const getBillingContract = createContractBridge(
+  "billing.get",
+  Schema.Struct({}),
+  BillingViewSchema,
+  { input: "GetBillingInput", output: "GetBillingResponse" },
+);
+export const listBillingPlansContract = createContractBridge(
+  "billing.plans",
+  Schema.Struct({}),
+  BillingPlansSchema,
+  { input: "ListBillingPlansInput", output: "ListBillingPlansResponse" },
+);
+const billingRedirect = Schema.Struct({
+  url: Schema.String.check(
+    Schema.isPattern(
+      /^(?:https:\/\/[^\s/]+|http:\/\/localhost:\d{1,5}\/w\/[a-z0-9-]+\/billing\?(?:checkout=success&session=offline|portal=offline)$)/,
+    ),
+  ),
+  expiresAt: BillingRedirectSchema.fields.expiresAt,
+});
+export const createBillingCheckoutContract = createContractBridge(
+  "billing.checkout",
+  CreateCheckoutInputSchema,
+  billingRedirect,
+  {
+    input: "CreateBillingCheckoutInput",
+    output: "CreateBillingCheckoutResponse",
+  },
+);
+export const createBillingPortalContract = createContractBridge(
+  "billing.portal",
+  CreatePortalInputSchema,
+  billingRedirect,
+  { input: "CreateBillingPortalInput", output: "CreateBillingPortalResponse" },
+);
+export const revokeAgentContract = createContractBridge(
+  "participants.revokeAgent",
+  RevokeAgentInputSchema,
+  RevokeAgentResultSchema,
+  {
+    input: "RevokeAgentParticipantInput",
+    output: "RevokeAgentParticipantResponse",
+  },
+);
 export const listAdaptersContract = createContractBridge(
   "adapters.list",
   Schema.Struct({}),
@@ -1240,6 +1295,11 @@ const namedContracts = [
   ["CancelApproval", cancelApprovalContract],
   ["DecideApproval", decideApprovalContract],
   ["SetPolicy", setPolicyContract],
+  ["GetBilling", getBillingContract],
+  ["ListBillingPlans", listBillingPlansContract],
+  ["CreateBillingCheckout", createBillingCheckoutContract],
+  ["CreateBillingPortal", createBillingPortalContract],
+  ["RevokeAgentParticipant", revokeAgentContract],
   ["ListAdapters", listAdaptersContract],
   ["SetAdapter", setAdapterContract],
   ["SetAdapterCredential", setAdapterCredentialContract],

@@ -15,6 +15,11 @@ import {
   cancelApprovalContract,
   decideApprovalContract,
   setPolicyContract,
+  getBillingContract,
+  listBillingPlansContract,
+  createBillingCheckoutContract,
+  createBillingPortalContract,
+  revokeAgentContract,
   listAdaptersContract,
   setAdapterContract,
   setAdapterCredentialContract,
@@ -3121,7 +3126,111 @@ export function createAppRouter() {
         ),
     }),
 
+    billing: t.router({
+      get: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: { method: "GET", path: "/v1/billing", status: 200 },
+          description: "Read workspace billing and quota usage",
+          contract: {
+            inputJsonSchema: getBillingContract.inputJsonSchema,
+            outputJsonSchema: getBillingContract.outputJsonSchema,
+          },
+        })
+        .input(getBillingContract.inputStandardSchema)
+        .output(getBillingContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runGetBilling(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      plans: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: { method: "GET", path: "/v1/billing/plans", status: 200 },
+          description: "List workspace billing plans",
+          contract: {
+            inputJsonSchema: listBillingPlansContract.inputJsonSchema,
+            outputJsonSchema: listBillingPlansContract.outputJsonSchema,
+          },
+        })
+        .input(listBillingPlansContract.inputStandardSchema)
+        .output(listBillingPlansContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListBillingPlans(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      checkout: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "POST", path: "/v1/billing/checkout", status: 201 },
+          description: "Start a hosted checkout for a paid plan",
+          secretResponse: true,
+          contract: {
+            inputJsonSchema: createBillingCheckoutContract.inputJsonSchema,
+            outputJsonSchema: createBillingCheckoutContract.outputJsonSchema,
+          },
+        })
+        .input(createBillingCheckoutContract.inputStandardSchema)
+        .output(createBillingCheckoutContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCreateBillingCheckout(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      portal: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "POST", path: "/v1/billing/portal", status: 201 },
+          description: "Open the hosted billing portal",
+          secretResponse: true,
+          contract: {
+            inputJsonSchema: createBillingPortalContract.inputJsonSchema,
+            outputJsonSchema: createBillingPortalContract.outputJsonSchema,
+          },
+        })
+        .input(createBillingPortalContract.inputStandardSchema)
+        .output(createBillingPortalContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCreateBillingPortal(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
     participants: t.router({
+      revokeAgent: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "DELETE",
+            path: "/v1/participants/agents",
+            status: 200,
+          },
+          description: "Revoke an agent or service participant",
+          contract: {
+            inputJsonSchema: revokeAgentContract.inputJsonSchema,
+            outputJsonSchema: revokeAgentContract.outputJsonSchema,
+          },
+        })
+        .input(revokeAgentContract.inputStandardSchema)
+        .output(revokeAgentContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRevokeAgentParticipant(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
       me: authorizedProcedure
         .meta({
           access: "self",

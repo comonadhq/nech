@@ -1,3 +1,4 @@
+import type { DbFailure } from "./billing";
 import { finishAdapterEvent, type AdapterEvent } from "./adapters";
 import {
   parseApprovalId,
@@ -28,7 +29,7 @@ export type ApprovalDbFailure =
       readonly reason: "duplicate";
       readonly replayed: true;
     }
-  | StorageFailure
+  | DbFailure
   | PolicyBudgetDbFailure
   | {
       readonly _tag:

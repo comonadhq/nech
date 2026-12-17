@@ -1,3 +1,4 @@
+import type { DbFailure } from "./billing";
 import {
   computePkceS256Challenge,
   generateOAuthToken,
@@ -491,7 +492,7 @@ export async function issueCode(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: IssueOAuthCodeInput,
-): Promise<Result<IssuedOAuthCode, IssueOAuthCodeFailure | StorageFailure>> {
+): Promise<Result<IssuedOAuthCode, IssueOAuthCodeFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     issueOAuthAuthorizationCodeInTx(tx, principal, input),
   );

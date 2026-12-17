@@ -1,3 +1,4 @@
+import type { QuotaExceeded } from "@nech/domain";
 import type {
   HeldWakeId,
   HeldWakeWorkerPrincipal,
@@ -27,6 +28,7 @@ import { Context, Effect } from "effect";
 import { ParticipantInvocation } from "./messaging";
 
 export type GovernanceFailure =
+  | QuotaExceeded
   | Forbidden
   | Conflict
   | InvalidInput

@@ -1154,7 +1154,14 @@ export async function runConfiguredStorageRequest(
 }
 export const MAX_PROVIDER_RESPONSE_BYTES = 524_288;
 export type ProviderOrigin =
-  "https://api.resend.com" | "https://api.telegram.org";
+  | "https://api.resend.com"
+  | "https://api.telegram.org"
+  | "https://api.stripe.com";
+const PROVIDER_ORIGINS: ReadonlySet<string> = new Set<ProviderOrigin>([
+  "https://api.resend.com",
+  "https://api.telegram.org",
+  "https://api.stripe.com",
+]);
 export interface ProviderHttpRequest extends PinnedHttpRequest {
   readonly path: string;
   readonly method: "GET" | "POST";
@@ -1182,8 +1189,7 @@ export function sendProviderRequest(
         new EgressTransportError({ reason: "Invalid provider response limit" }),
       );
     if (
-      (origin !== "https://api.resend.com" &&
-        origin !== "https://api.telegram.org") ||
+      !PROVIDER_ORIGINS.has(origin) ||
       !request.path.startsWith("/") ||
       request.path.startsWith("//") ||
       /[\s\\]/.test(request.path) ||

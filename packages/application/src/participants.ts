@@ -11,7 +11,7 @@ import {
   type HandleTaken,
   type InvalidInput,
   type ParticipantProfileSnapshot,
-  type ParticipantUnavailable,
+  ParticipantUnavailable,
   type SelfProfileSnapshot,
   type StorageUnavailable,
   type Unauthenticated,
@@ -268,3 +268,47 @@ export const ParticipantProfileServiceLive: Layer.Layer<
     };
   }),
 );
+
+import type {
+  RevokeAgentInput,
+  RevokeAgentResult,
+} from "../../domain/src/participant-profiles";
+export class ParticipantAdminStore extends Context.Service<
+  ParticipantAdminStore,
+  {
+    revokeAgent: (
+      actor: ParticipantPrincipal,
+      input: RevokeAgentInput,
+    ) => Effect.Effect<
+      | RevokeAgentResult
+      | { outcome: "not_found" | "not_agent" | "forbidden" | "invalid_input" },
+      StorageUnavailable
+    >;
+  }
+>()("@nech/application/ParticipantAdminStore") {}
+export function revokeAgent(input: RevokeAgentInput) {
+  return Effect.gen(function* () {
+    const actor = yield* (yield* ParticipantInvocation).currentPrincipal;
+    if (actor.kind !== "human")
+      return yield* new Forbidden({ reason: "human required" });
+    const result = yield* (yield* ParticipantAdminStore).revokeAgent(
+      actor,
+      input,
+    );
+    switch (result.outcome) {
+      case "revoked":
+      case "already_revoked":
+        return result;
+      case "not_found":
+        return yield* new ParticipantUnavailable({
+          reason: "participant not found",
+        });
+      case "not_agent":
+      case "forbidden":
+      case "invalid_input":
+        return yield* new Forbidden({ reason: "agent revocation denied" });
+      default:
+        return result satisfies never;
+    }
+  });
+}

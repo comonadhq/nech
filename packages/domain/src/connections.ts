@@ -1,3 +1,4 @@
+import type { QuotaExceeded } from "./billing";
 import {
   PARTICIPANT_SCOPES,
   parseConnectionId,
@@ -623,6 +624,7 @@ export class ContactWebhookManagedByContact extends Data.TaggedError(
   "ContactWebhookManagedByContact",
 )<{ readonly reason: string }> {}
 export type ConnectionAdminDomainFailure =
+  | QuotaExceeded
   | ContactWebhookManagedByContact
   | Unauthenticated
   | Forbidden

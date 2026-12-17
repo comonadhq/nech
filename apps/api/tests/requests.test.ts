@@ -38,7 +38,8 @@ import {
   mapAuthFailureToApiError,
   mapDomainFailureToApiError,
 } from "../src/errors";
-import { QuotaExceeded, RateLimited } from "@nech/application";
+import { QuotaExceeded } from "@nech/domain";
+import { RateLimited } from "@nech/application";
 import { ContactWebhookManagedByContact } from "@nech/domain";
 
 const ADMIN_URL =
@@ -1046,11 +1047,20 @@ test("B17 maps inactive contacts, capacity limits and contact-managed webhooks t
     ).toEqual(auth);
   }
   expect(
-    mapDomainFailureToApiError(new QuotaExceeded({ reason: "quota_exceeded" })),
+    mapDomainFailureToApiError(
+      new QuotaExceeded({
+        refusal: {
+          kind: "dimension",
+          dimension: "contacts",
+          used: null,
+          limit: null,
+        },
+      }),
+    ),
   ).toMatchObject({
     code: "QUOTA_EXCEEDED",
-    httpStatus: 409,
-    trpcCode: "CONFLICT",
+    httpStatus: 402,
+    trpcCode: "PAYMENT_REQUIRED",
   });
   expect(
     mapDomainFailureToApiError(

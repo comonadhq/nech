@@ -1,3 +1,26 @@
+import {
+  BillingPort,
+  BillingSettings,
+  BillingStore,
+  ParticipantAdminStore,
+  getBilling,
+  listPlans,
+  createCheckout,
+  createPortal,
+  revokeAgent,
+  type BillingFailure,
+} from "@nech/application";
+import { QuotaExceeded, type ParticipantUnavailable } from "@nech/domain";
+import { makeBillingStores } from "./rls";
+import { makeBillingLayer, type BillingLayerOptions } from "./billing-adapter";
+class BillingEvents extends Context.Service<
+  BillingEvents,
+  {
+    apply: (
+      input: store.BillingWebhookInput,
+    ) => ReturnType<typeof store.applyBillingWebhookEvent>;
+  }
+>()("BillingEvents") {}
 import { randomUUID } from "node:crypto";
 import {
   adapterActor,
@@ -236,6 +259,11 @@ import {
   cancelApprovalContract,
   decideApprovalContract,
   setPolicyContract,
+  getBillingContract,
+  listBillingPlansContract,
+  createBillingCheckoutContract,
+  createBillingPortalContract,
+  revokeAgentContract,
   listAdaptersContract,
   setAdapterContract,
   setAdapterCredentialContract,
@@ -500,6 +528,11 @@ class AdapterStore extends Context.Service<
   { db?: RlsDb; cipher?: SecretCipher | undefined }
 >()("AdapterStore") {}
 export type ProcessRuntimeServices =
+  | BillingStore
+  | BillingSettings
+  | BillingPort
+  | ParticipantAdminStore
+  | BillingEvents
   | AdapterStore
   | ApprovalStore
   | GovernanceStore
@@ -776,6 +809,7 @@ const publicUnavailable = async () => ({
   },
 });
 export interface CreateRlsProcessLayerOptions {
+  readonly billing?: BillingLayerOptions;
   readonly domainVerificationLayer?: Layer.Layer<DomainVerificationPort>;
   readonly now?: () => Date;
   readonly secretCipher?: SecretCipher | undefined;
@@ -820,6 +854,12 @@ export function createProcessLayer(
   governanceStore: Layer.Layer<GovernanceStore> = unavailableGovernanceStore,
   approvalStore: Layer.Layer<ApprovalStore> = unavailableApprovalStore,
   adapterStore: Layer.Layer<AdapterStore> = Layer.succeed(AdapterStore, {}),
+  billing: BillingLayerOptions = {
+    provider: "offline",
+    mode: "beta",
+    webOrigin: "http://localhost:3700",
+  },
+  billingDb?: RlsDb,
 ): Layer.Layer<ProcessRuntimeServices> {
   const connectServices = Layer.provide(
     Layer.mergeAll(
@@ -883,6 +923,20 @@ export function createProcessLayer(
     governanceStore,
     approvalStore,
     adapterStore,
+    makeBillingStores(billingDb, billing.mode),
+    makeBillingLayer(billing),
+    Layer.succeed(BillingEvents, {
+      apply: async (input) =>
+        billingDb === undefined
+          ? {
+              ok: false,
+              error: {
+                _tag: "StorageUnavailable",
+                reason: "billing storage unavailable",
+              },
+            }
+          : store.applyBillingWebhookEvent(billingDb, input),
+    }),
     Layer.succeed(PublicConnect, publicMethods),
     connectionServices,
     oauthServices,
@@ -901,7 +955,7 @@ export function createRlsProcessLayer(
 ): Layer.Layer<ProcessRuntimeServices> {
   return createProcessLayer(
     makeUnitOfWorkLayer(rlsDb),
-    makeWorkspaceBootstrapLayer(rlsDb),
+    makeWorkspaceBootstrapLayer(rlsDb, options?.billing?.mode),
     makeConnectionUnitOfWorkLayer(rlsDb, options?.secretCipher),
     makeDestinationResolverLayer({
       allowLoopback: options?.egressPolicy?.allowLoopback,
@@ -932,6 +986,8 @@ export function createRlsProcessLayer(
     makeGovernanceStoreLayer(rlsDb),
     makeApprovalStoreLayer(rlsDb),
     Layer.succeed(AdapterStore, { db: rlsDb, cipher: options?.secretCipher }),
+    options?.billing,
+    rlsDb,
   );
 }
 
@@ -959,6 +1015,27 @@ type TenantOperation<
   Result<Parameters<C["encodeOutput"]>[0], E | OutputEncodingFailure>
 >;
 export interface NechProcessRuntime extends PublicConnectMethods {
+  readonly runGetBilling: TenantOperation<
+    typeof getBillingContract,
+    InvalidInput | Unauthenticated | BillingFailure | ParticipantUnavailable
+  >;
+  readonly runListBillingPlans: TenantOperation<
+    typeof listBillingPlansContract,
+    InvalidInput | Unauthenticated | BillingFailure | ParticipantUnavailable
+  >;
+  readonly runCreateBillingCheckout: TenantOperation<
+    typeof createBillingCheckoutContract,
+    InvalidInput | Unauthenticated | BillingFailure | ParticipantUnavailable
+  >;
+  readonly runCreateBillingPortal: TenantOperation<
+    typeof createBillingPortalContract,
+    InvalidInput | Unauthenticated | BillingFailure | ParticipantUnavailable
+  >;
+  readonly runRevokeAgentParticipant: TenantOperation<
+    typeof revokeAgentContract,
+    InvalidInput | Unauthenticated | BillingFailure | ParticipantUnavailable
+  >;
+  readonly runApplyBillingWebhookEvent: BillingEvents["Service"]["apply"];
   readonly runRequestApproval: TenantOperation<
     typeof requestApprovalContract,
     ApprovalFailure
@@ -1851,7 +1928,7 @@ export function createProcessRuntime(
     return runEffect(scoped, options);
   };
 
-  const runTenant = async <A, E>(
+  const runUnmetered = async <A, E>(
     principal: ParticipantPrincipal,
     program: Effect.Effect<
       A,
@@ -1864,7 +1941,32 @@ export function createProcessRuntime(
     const exit = await runWithPrincipal(principal, program, options);
     return exitToResult(exit, fallbackMessage);
   };
-
+  const runTenant = async <A, E>(
+    principal: ParticipantPrincipal,
+    program: Effect.Effect<
+      A,
+      E,
+      ProcessRuntimeServices | ParticipantInvocation
+    >,
+    fallbackMessage: string,
+    options?: RunInvocationOptions,
+  ): Promise<
+    Result<A, E | Unauthenticated | StorageUnavailable | QuotaExceeded>
+  > => {
+    const result = await runUnmetered(
+      principal,
+      program,
+      fallbackMessage,
+      options,
+    );
+    if (
+      !result.ok &&
+      result.error instanceof StorageUnavailable &&
+      result.error.quota
+    )
+      return { ok: false, error: result.error.quota };
+    return result;
+  };
   const enqueuePostCommitNotification = <N>(
     label: string,
     notifier:
@@ -2065,7 +2167,7 @@ export function createProcessRuntime(
       input: unknown,
       options?: RunInvocationOptions,
     ) =>
-      runTenant(
+      runUnmetered(
         principal,
         contract
           .decodeInput(input)
@@ -2157,11 +2259,15 @@ export function createProcessRuntime(
         });
         if (result.ok === false)
           return yield* Effect.fail(
-            result.error._tag === "StorageUnavailable"
-              ? result.error === outOfRange
-                ? outOfRange
-                : new StorageUnavailable({ reason: "adapter storage failure" })
-              : result.error,
+            result.error._tag === "QuotaExceeded"
+              ? new QuotaExceeded({ refusal: result.error.refusal })
+              : result.error._tag === "StorageUnavailable"
+                ? result.error === outOfRange
+                  ? outOfRange
+                  : new StorageUnavailable({
+                      reason: "adapter storage failure",
+                    })
+                : result.error,
           );
         return result.value;
       }),
@@ -2180,6 +2286,19 @@ export function createProcessRuntime(
         })
     ).pipe(Effect.as(response));
   return {
+    runGetBilling: operation(getBillingContract, getBilling),
+    runListBillingPlans: operation(listBillingPlansContract, listPlans),
+    runCreateBillingCheckout: operation(
+      createBillingCheckoutContract,
+      createCheckout,
+    ),
+    runCreateBillingPortal: operation(
+      createBillingPortalContract,
+      createPortal,
+    ),
+    runRevokeAgentParticipant: operation(revokeAgentContract, revokeAgent),
+    runApplyBillingWebhookEvent: async (input) =>
+      (await managed.runPromise(BillingEvents)).apply(input),
     runRequestApproval: (principal, input, options) =>
       runTenant(
         principal,
@@ -2676,7 +2795,7 @@ export function createProcessRuntime(
         ),
         Effect.flatMap(encodeWorkspaceShell),
       );
-      return runTenant(
+      return runUnmetered(
         principal,
         program,
         "workspace shell execution interrupted or failed",
@@ -2992,7 +3111,7 @@ export function createProcessRuntime(
         ),
         Effect.flatMap(encodeIssuedStreamTicket),
       );
-      return runTenant(
+      return runUnmetered(
         principal,
         program,
         "stream ticket issuance interrupted or failed",
@@ -3280,7 +3399,7 @@ export function createProcessRuntime(
         ),
         Effect.flatMap(encodeListDeliveries),
       );
-      return runTenant(
+      return runUnmetered(
         principal,
         program,
         "delivery listing interrupted or failed",
@@ -3310,7 +3429,7 @@ export function createProcessRuntime(
         ),
         Effect.flatMap(encodeRedriveDeliveries),
       );
-      return runTenant(
+      return runUnmetered(
         principal,
         program,
         "delivery redrive interrupted or failed",
@@ -3400,7 +3519,7 @@ export function createProcessRuntime(
     },
 
     runHasIdempotentMessage: (principal, input, options) =>
-      runTenant(
+      runUnmetered(
         principal,
         Effect.gen(function* () {
           const { db } = yield* AdapterStore;

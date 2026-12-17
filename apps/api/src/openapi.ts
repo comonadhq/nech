@@ -153,7 +153,7 @@ export function buildOpenApiDocument(
     "401": apiErrorResponse("Unauthenticated", true),
     "403": apiErrorResponse("Forbidden", true),
     "404": apiErrorResponse("Invitation unavailable", true),
-    "409": apiErrorResponse("Workspace quota exceeded", true),
+    "409": apiErrorResponse("Conflict", true),
     "413": apiErrorResponse("Payload too large", true),
     "429": {
       ...apiErrorResponse("Rate limited", true),
@@ -212,6 +212,10 @@ export function buildOpenApiDocument(
         },
         responses: {
           ...connectErrors,
+          "402": apiErrorResponse(
+            "Workspace quota exceeded or read-only",
+            false,
+          ),
           "200": {
             description: "Replay with contact status only",
             content: {
@@ -794,6 +798,24 @@ export function buildOpenApiDocument(
       }
     }
 
+    if (!isRecord(operation.responses))
+      throw Error("missing operation responses");
+    const responses = { ...operation.responses };
+    operation.responses = responses;
+    if (
+      door.meta.rest.method !== "GET" &&
+      door.meta.access !== "self" &&
+      !door.procedurePath.startsWith("billing.") &&
+      door.procedurePath !== "participants.revokeAgent"
+    )
+      responses["402"] = apiErrorResponse(
+        "Workspace quota exceeded or read-only",
+        false,
+      );
+    if (door.procedurePath === "participants.revokeAgent") {
+      delete responses["409"];
+      delete responses["413"];
+    }
     if (!isQueryMethod) {
       operation.requestBody = {
         required: true,

@@ -1,5 +1,12 @@
-import type { ApprovalFailure, QuotaExceeded } from "@nech/application";
-import { retryAfterSeconds } from "@nech/domain";
+import type {
+  ApprovalFailure,
+  BillingProviderFailure,
+} from "@nech/application";
+import {
+  quotaRefusalMessage,
+  type QuotaExceeded,
+  retryAfterSeconds,
+} from "@nech/domain";
 import type { AuthFailure } from "@nech/auth";
 import type {
   ApiErrorCode,
@@ -30,7 +37,8 @@ export type ApiErrorSpec = { readonly retryAfterSeconds?: number } & (
   | {
       readonly code: Exclude<ApiErrorCode, "MEMORY_VERSION_CONFLICT">;
       readonly message: string;
-      readonly httpStatus: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500 | 503;
+      readonly httpStatus:
+        400 | 401 | 402 | 403 | 404 | 409 | 413 | 429 | 500 | 503;
       readonly trpcCode: TrpcErrorCode;
     }
   | {
@@ -110,6 +118,7 @@ export function mapDomainFailureToApiError(
   error:
     | { readonly _tag: "AdapterUnavailable" }
     | ApprovalFailure
+    | BillingProviderFailure
     | QuotaExceeded
     | PostMessageFailure
     | MessageOperationFailure
@@ -400,12 +409,26 @@ export function mapDomainFailureToApiError(
         httpStatus: 409,
         trpcCode: "CONFLICT",
       };
+    case "BillingProviderFailure":
+      return error.code === "rejected"
+        ? {
+            code: "CONFLICT",
+            message: "billing provider refused the request",
+            httpStatus: 409,
+            trpcCode: "CONFLICT",
+          }
+        : {
+            code: "STORAGE_UNAVAILABLE",
+            message: "billing provider unavailable",
+            httpStatus: 503,
+            trpcCode: "INTERNAL_SERVER_ERROR",
+          };
     case "QuotaExceeded":
       return {
         code: "QUOTA_EXCEEDED",
-        message: "workspace connection quota exceeded",
-        httpStatus: 409,
-        trpcCode: "CONFLICT",
+        message: quotaRefusalMessage(error.refusal),
+        httpStatus: 402,
+        trpcCode: "PAYMENT_REQUIRED",
       };
     case "RateLimited":
       if ("retryAfterMs" in error) return contactRateLimit(error.retryAfterMs);
@@ -423,6 +446,7 @@ export function mapDomainFailureToApiError(
         trpcCode: "INTERNAL_SERVER_ERROR",
       };
     case "StorageUnavailable":
+      if (error.quota) return mapDomainFailureToApiError(error.quota);
       return {
         code: "STORAGE_UNAVAILABLE",
         message: "storage temporarily unavailable",
@@ -495,6 +519,13 @@ export function extractApiErrorSpec(error: unknown): ApiErrorSpec {
           message: redactSecrets(error.message),
           httpStatus: 404,
           trpcCode: "NOT_FOUND",
+        };
+      case "PAYMENT_REQUIRED":
+        return {
+          code: "QUOTA_EXCEEDED",
+          message: redactSecrets(error.message),
+          httpStatus: 402,
+          trpcCode: "PAYMENT_REQUIRED",
         };
       case "CONFLICT":
         return {

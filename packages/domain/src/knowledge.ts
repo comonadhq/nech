@@ -1,3 +1,4 @@
+import type { QuotaExceeded } from "./billing";
 import type { PolicyBudgetExceeded } from "./governance";
 import {
   parseConversationId,
@@ -298,6 +299,7 @@ export class KnowledgeRequestExpired extends Data.TaggedError(
 }> {}
 
 export type KnowledgeOperationFailure =
+  | QuotaExceeded
   | InvalidInput
   | Unauthenticated
   | Forbidden

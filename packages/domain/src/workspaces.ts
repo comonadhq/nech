@@ -1,3 +1,4 @@
+import type { QuotaExceeded } from "./billing";
 import {
   parseConversationId,
   parseIdempotencyKey,
@@ -498,6 +499,7 @@ export type InviteRedeemDomainFailure =
   | OutputEncodingFailure;
 
 export type InviteManageDomainFailure =
+  | QuotaExceeded
   | InvalidInput
   | Unauthenticated
   | Forbidden
@@ -506,6 +508,7 @@ export type InviteManageDomainFailure =
   | OutputEncodingFailure;
 
 export type ConversationLifecycleDomainFailure =
+  | QuotaExceeded
   | InvalidInput
   | Unauthenticated
   | Forbidden
@@ -515,6 +518,7 @@ export type ConversationLifecycleDomainFailure =
   | OutputEncodingFailure;
 
 export type WorkspaceOperationFailure =
+  | QuotaExceeded
   | WorkspaceCreateDomainFailure
   | InvitePreviewDomainFailure
   | InviteRedeemDomainFailure

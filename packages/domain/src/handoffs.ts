@@ -1,3 +1,4 @@
+import type { QuotaExceeded } from "./billing";
 import type { PolicyBudgetExceeded } from "./governance";
 import {
   computeSha256Hex,
@@ -202,6 +203,7 @@ export class HandoffExportUnavailable extends Data.TaggedError(
 }> {}
 
 export type HandoffOperationFailure =
+  | QuotaExceeded
   | InvalidInput
   | Unauthenticated
   | Forbidden

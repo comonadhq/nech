@@ -278,6 +278,13 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
        where id = ${expiredRequestId}::uuid`;
 
     const fixture: DoorParityFixture = {
+      revokeTarget: partARevokedAgentId,
+      setLocked: async (locked) => {
+        if (locked)
+          await admin`update public.billing_subscriptions set plan='personal',status='trialing',trial_ends_at=now()-interval '1 second' where workspace_id=${wsAId}`;
+        else
+          await admin`update public.billing_subscriptions set plan='beta',status='beta_active',trial_ends_at=null where workspace_id=${wsAId}`;
+      },
       workspaceId: wsAId,
       otherWorkspaceId: wsBId,
       conversationId: convAId,
@@ -336,10 +343,11 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.mcpListsShellTool).toBe(true);
     expect(report.mcpExcludesAdminTools).toBe(true);
     expect(report.mcpExcludesHumanTools).toBe(true);
+    expect(report.mcpExcludesBillingTools).toBe(true);
     expect(report.mcpScopeFiltered).toBe(true);
     expect(report.cases.every((item) => item.matched)).toBe(true);
     expect(report.openApiHasB17Paths).toBe(true);
-    expect(report.cases.length).toBe(144);
+    expect(report.cases.length).toBe(147);
 
     expect(parseApiPort(undefined)).toBe(DEFAULT_API_PORT);
     expect(DEFAULT_API_PORT).toBe(3701);

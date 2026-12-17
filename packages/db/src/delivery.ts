@@ -1,3 +1,4 @@
+import type { DbFailure } from "./billing";
 import type { ConnectionTransport } from "./connections";
 import type { PointerWakeRow } from "@nech/domain";
 import {
@@ -521,7 +522,7 @@ export async function expandOutbox(
   rlsDb: RlsDb,
   principal: DeliveryWorkerPrincipal,
   outboxId: OutboxId,
-): Promise<Result<ExpandOutboxResult, StorageFailure>> {
+): Promise<Result<ExpandOutboxResult, DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     expandOutboxInTx(tx, outboxId),
   );
@@ -646,7 +647,7 @@ export async function claimDelivery(
   rlsDb: RlsDb,
   principal: DeliveryWorkerPrincipal,
   outboxId: OutboxId,
-): Promise<Result<ClaimDeliveryResult, StorageFailure>> {
+): Promise<Result<ClaimDeliveryResult, DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     claimDeliveryInTx(tx, outboxId),
   );
@@ -955,9 +956,7 @@ export async function loadDeliveryPayload(
   principal: DeliveryWorkerPrincipal,
   deliveryId: DeliveryId,
   leaseToken: bigint,
-): Promise<
-  Result<LoadedDeliveryPayload<DeliveryRoute> | null, StorageFailure>
-> {
+): Promise<Result<LoadedDeliveryPayload<DeliveryRoute> | null, DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     loadDeliveryPayloadInTx(tx, deliveryId, leaseToken),
   );
@@ -1052,7 +1051,7 @@ export async function completeDelivery(
   rlsDb: RlsDb,
   principal: DeliveryWorkerPrincipal,
   input: CompleteDeliveryInput,
-): Promise<Result<CompleteDeliveryResult, StorageFailure>> {
+): Promise<Result<CompleteDeliveryResult, DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     completeDeliveryInTx(tx, input),
   );
@@ -1235,9 +1234,7 @@ export async function listDeliveries(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: ListDeliveriesInput,
-): Promise<
-  Result<ListDeliveriesResult, DeliveryAdminFailure | StorageFailure>
-> {
+): Promise<Result<ListDeliveriesResult, DeliveryAdminFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     listDeliveriesInTx(tx, input),
   );
@@ -1408,9 +1405,7 @@ export async function redriveDeliveries(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: RedriveDeliveriesInput,
-): Promise<
-  Result<RedriveDeliveriesResult, DeliveryAdminFailure | StorageFailure>
-> {
+): Promise<Result<RedriveDeliveriesResult, DeliveryAdminFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     redriveDeliveriesInTx(tx, input),
   );

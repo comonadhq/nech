@@ -13,6 +13,8 @@ import type { Hono } from "hono";
 import { createAppRouter, listProjectedDoors } from "./router";
 
 export interface DoorParityFixture {
+  readonly revokeTarget: string;
+  readonly setLocked: (locked: boolean) => Promise<void>;
   readonly workspaceId: string;
   readonly otherWorkspaceId: string;
   readonly conversationId: string;
@@ -82,6 +84,7 @@ export interface DoorParityReport {
   readonly mcpListsSendTool: boolean;
   readonly mcpListsShellTool: boolean;
   readonly mcpExcludesAdminTools: boolean;
+  readonly mcpExcludesBillingTools: boolean;
   readonly mcpExcludesHumanTools: boolean;
   readonly mcpScopeFiltered: boolean;
   readonly cases: readonly DoorCaseResult[];
@@ -7954,6 +7957,120 @@ export async function runDoorParitySuite(
   const openApiHasB17Paths = hasConnectPaths(openApiPaths);
   cases.push(...(await approvalParity(app, fixture, rawTexts)));
   cases.push(...(await connectParity(app, fixture, rawTexts, allSentinels)));
+  const mcpExcludesBillingTools =
+    mcpListRes.ok &&
+    isRecord(mcpListDoc) &&
+    isRecord(mcpListDoc.result) &&
+    Array.isArray(mcpListDoc.result.tools) &&
+    mcpListDoc.result.tools.every(
+      (tool) =>
+        isRecord(tool) &&
+        typeof tool.name === "string" &&
+        !/billing|participants_revoke_agent/i.test(tool.name),
+    );
+  const excluded = {
+    ok: true,
+    body: mcpExcludesBillingTools,
+    rawText: mcpListText,
+  } satisfies DoorNormalizedOutcome<boolean>;
+  await fixture.setLocked(true);
+  try {
+    const billingRest = await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/billing",
+      humanHeaders,
+      {},
+    );
+    const billingTrpc = await callGenericTrpcDoor(
+      app,
+      "query",
+      "billing.get",
+      humanHeaders,
+      {},
+    );
+    rawTexts.push(billingRest.rawText, billingTrpc.rawText);
+    cases.push({
+      name: "billing-get",
+      matched:
+        mcpExcludesBillingTools &&
+        billingRest.ok &&
+        billingTrpc.ok &&
+        isRecord(billingRest.body) &&
+        billingRest.body.writable === false &&
+        JSON.stringify(billingRest.body) === JSON.stringify(billingTrpc.body),
+      outcomes: { rest: billingRest, trpc: billingTrpc, mcp: excluded },
+      detail: "billing on a locked workspace",
+    });
+    const revokeInput = { participantId: fixture.revokeTarget };
+    const revokeRest = await callGenericRestDoor(
+      app,
+      "DELETE",
+      "/v1/participants/agents",
+      humanHeaders,
+      revokeInput,
+    );
+    const revokeTrpc = await callGenericTrpcDoor(
+      app,
+      "mutation",
+      "participants.revokeAgent",
+      humanHeaders,
+      revokeInput,
+    );
+    const repeated = await callGenericRestDoor(
+      app,
+      "DELETE",
+      "/v1/participants/agents",
+      humanHeaders,
+      revokeInput,
+    );
+    rawTexts.push(revokeRest.rawText, revokeTrpc.rawText, repeated.rawText);
+    cases.push({
+      name: "agent-revoke",
+      matched:
+        mcpExcludesBillingTools &&
+        revokeRest.ok &&
+        revokeTrpc.ok &&
+        repeated.ok &&
+        isRecord(revokeRest.body) &&
+        revokeRest.body.outcome === "revoked" &&
+        isRecord(revokeTrpc.body) &&
+        revokeTrpc.body.outcome === "already_revoked" &&
+        revokeRest.body.revokedAt === revokeTrpc.body.revokedAt &&
+        JSON.stringify(repeated.body) === JSON.stringify(revokeTrpc.body),
+      outcomes: { rest: revokeRest, trpc: revokeTrpc, mcp: excluded },
+      detail: "repeat agent revocation",
+    });
+    const payload = { ...agentPayload, idempotencyKey: randomUUID() };
+    const r = await requestGenericRestDoor(
+        app,
+        "POST",
+        "/v1/messages",
+        agentHeaders,
+        payload,
+      ),
+      t = await requestGenericTrpcDoor(
+        app,
+        "mutation",
+        "messages.send",
+        agentHeaders,
+        payload,
+      ),
+      m = await callMcpDoor(app, agentHeaders, payload);
+    rawTexts.push(r.rawText, t.rawText, m.rawText);
+    const refusal = checkErrorParity("quota-402", "QUOTA_EXCEEDED", {
+      rest: normalizeGenericRestResponse(r.status, r.ok, r.rawText),
+      trpc: normalizeGenericTrpcResponse(t.status, t.ok, t.rawText),
+      mcp: m,
+    });
+    cases.push({
+      ...refusal,
+      matched: refusal.matched && r.status === 402 && t.status === 402,
+    });
+  } finally {
+    await fixture.setLocked(false);
+  }
+
   const leakedSentinels = collectSentinelLeaks(rawTexts, allSentinels);
   const ok =
     openApiHasSendPath &&
@@ -7975,6 +8092,7 @@ export async function runDoorParitySuite(
     mcpListsShellTool &&
     mcpExcludesRealtimeTools &&
     mcpExcludesAdminTools &&
+    mcpExcludesBillingTools &&
     mcpExcludesHumanTools &&
     trpcExcludesRealtime &&
     mcpScopeFiltered &&
@@ -8001,6 +8119,7 @@ export async function runDoorParitySuite(
     mcpListsSendTool,
     mcpListsShellTool,
     mcpExcludesAdminTools,
+    mcpExcludesBillingTools,
     mcpExcludesHumanTools,
     mcpScopeFiltered,
     cases,

@@ -1,3 +1,4 @@
+import { mapQuotaError, type DbFailure } from "./billing";
 import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
 import {
   parseConversationId,
@@ -361,6 +362,8 @@ function errorMessage(error: unknown): string {
 }
 
 function mapPgErrorToStorageFailure(error: unknown): StorageFailure {
+  const quota = mapQuotaError(error);
+  if (quota) return quota;
   const code = readPgErrorCode(error);
   if (code === "55P03") {
     return {
@@ -923,9 +926,7 @@ export async function createRequest(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: CreateRequestInputRecord,
-): Promise<
-  Result<CreatedRequestRecord, RequestMutationFailure | StorageFailure>
-> {
+): Promise<Result<CreatedRequestRecord, RequestMutationFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     createRequestInTx(tx, principal, input),
   );
@@ -1198,7 +1199,7 @@ export async function transitionRequest(
 ): Promise<
   Result<
     Exclude<TransitionRequestTxOutcome, { readonly _tag: "Rejected" }>,
-    RequestMutationFailure | StorageFailure
+    RequestMutationFailure | DbFailure
   >
 > {
   const txResult = await withRlsTransaction(rlsDb, principal, (tx) =>
@@ -1361,7 +1362,7 @@ export async function renewRequestLease(
 ): Promise<
   Result<
     Exclude<RenewRequestLeaseTxOutcome, { readonly _tag: "Rejected" }>,
-    RequestMutationFailure | StorageFailure
+    RequestMutationFailure | DbFailure
   >
 > {
   const txResult = await withRlsTransaction(rlsDb, principal, (tx) =>
@@ -1514,7 +1515,7 @@ export async function adminCancelRequest(
 ): Promise<
   Result<
     Exclude<AdminCancelRequestTxOutcome, { readonly _tag: "Rejected" }>,
-    RequestMutationFailure | StorageFailure
+    RequestMutationFailure | DbFailure
   >
 > {
   const txResult = await withRlsTransaction(rlsDb, principal, (tx) =>
@@ -1703,9 +1704,7 @@ export async function listRequests(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   query: ListRequestsQueryRecord,
-): Promise<
-  Result<ListRequestsResultRecord, RequestQueryFailure | StorageFailure>
-> {
+): Promise<Result<ListRequestsResultRecord, RequestQueryFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     listRequestsInTx(tx, principal, query),
   );
@@ -1953,9 +1952,7 @@ export async function getRequestStatus(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   requestId: RequestId,
-): Promise<
-  Result<RequestStatusResultRecord, RequestQueryFailure | StorageFailure>
-> {
+): Promise<Result<RequestStatusResultRecord, RequestQueryFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     getRequestStatusInTx(tx, principal, requestId),
   );
@@ -2155,7 +2152,7 @@ export async function expireRequest(
   rlsDb: RlsDb,
   principal: RequestSweepWorkerPrincipal,
   requestId: RequestId,
-): Promise<Result<ExpireRequestResult, StorageFailure>> {
+): Promise<Result<ExpireRequestResult, DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     expireRequestInTx(tx, principal, requestId),
   );

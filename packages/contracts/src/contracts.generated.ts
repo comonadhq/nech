@@ -250,6 +250,78 @@ export interface SetPolicyResponseDto {
   readonly version: number;
 }
 
+export type GetBillingInputDto = unknown;
+
+export interface GetBillingResponseDto {
+  readonly currentPeriodEnd: string | null;
+  readonly graceEndsAt: string | null;
+  readonly hasPaymentAccount: boolean;
+  readonly interval: "month" | "year" | null;
+  readonly mode: "beta" | "paid";
+  readonly periodStart: string;
+  readonly plan: "beta" | "personal" | "team" | "business";
+  readonly quotas: readonly ({
+    readonly dimension: "contacts" | "live_invitations" | "storage" | "monthly_messages" | "active_agents" | "ai_tokens";
+    readonly limit: number;
+    readonly used: number;
+  })[];
+  readonly status: "beta_active" | "trialing" | "active" | "past_due" | "expired" | "canceled";
+  readonly trialEndsAt: string | null;
+  readonly writable: boolean;
+}
+
+export type ListBillingPlansInputDto = unknown;
+
+export interface ListBillingPlansResponseDto {
+  readonly mode: "beta" | "paid";
+  readonly plans: readonly ({
+    readonly annualLabel: string;
+    readonly extraSeatMonthlyLabel: string | null;
+    readonly id: "beta" | "personal" | "team" | "business";
+    readonly includedSeats: number | null;
+    readonly limits: {
+      readonly active_agents: number;
+      readonly ai_tokens: number;
+      readonly contacts: number;
+      readonly live_invitations: number;
+      readonly monthly_messages: number;
+      readonly storage: number;
+    };
+    readonly monthlyLabel: string;
+    readonly name: string;
+  })[];
+}
+
+export interface CreateBillingCheckoutInputDto {
+  readonly idempotencyKey: string;
+  readonly interval: "month" | "year";
+  readonly plan: "personal" | "team" | "business";
+}
+
+export interface CreateBillingCheckoutResponseDto {
+  readonly expiresAt: string | null;
+  readonly url: string;
+}
+
+export interface CreateBillingPortalInputDto {
+  readonly idempotencyKey: string;
+}
+
+export interface CreateBillingPortalResponseDto {
+  readonly expiresAt: string | null;
+  readonly url: string;
+}
+
+export interface RevokeAgentParticipantInputDto {
+  readonly participantId: string;
+}
+
+export interface RevokeAgentParticipantResponseDto {
+  readonly outcome: "revoked" | "already_revoked";
+  readonly participantId: string;
+  readonly revokedAt: string;
+}
+
 export type ListAdaptersInputDto = unknown;
 
 export interface ListAdaptersResponseDto {

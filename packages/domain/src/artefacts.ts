@@ -1,3 +1,4 @@
+import type { QuotaExceeded } from "./billing";
 import {
   computeSha256Hex,
   parseArtefactId,
@@ -1118,6 +1119,7 @@ export class PayloadTooLarge extends Data.TaggedError("PayloadTooLarge")<{
 }> {}
 
 export type ArtefactOperationFailure =
+  | QuotaExceeded
   | InvalidInput
   | Unauthenticated
   | Forbidden

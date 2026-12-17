@@ -1,3 +1,4 @@
+import type { DbFailure } from "./billing";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   generateOutboundSigningSecret,
@@ -2171,7 +2172,7 @@ export async function createConnection(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: CreateConnectionInput,
-): Promise<Result<CreatedConnection, ConnectionAdminFailure | StorageFailure>> {
+): Promise<Result<CreatedConnection, ConnectionAdminFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     createConnectionInTx(tx, principal, input),
   );
@@ -2181,7 +2182,7 @@ export async function listWorkspaceConnections(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
 ): Promise<
-  Result<readonly ConnectionSummary[], ConnectionAdminFailure | StorageFailure>
+  Result<readonly ConnectionSummary[], ConnectionAdminFailure | DbFailure>
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     listWorkspaceConnectionsInTx(tx, principal),
@@ -2192,7 +2193,7 @@ export async function getWorkspaceConnection(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   connectionId: ConnectionId,
-): Promise<Result<ConnectionSummary, ConnectionAdminFailure | StorageFailure>> {
+): Promise<Result<ConnectionSummary, ConnectionAdminFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     getWorkspaceConnectionInTx(tx, principal, connectionId),
   );
@@ -2203,7 +2204,7 @@ export async function updateConnectionDestination(
   principal: ParticipantPrincipal,
   input: UpdateConnectionDestinationInput,
 ): Promise<
-  Result<UpdatedConnectionDestination, ConnectionAdminFailure | StorageFailure>
+  Result<UpdatedConnectionDestination, ConnectionAdminFailure | DbFailure>
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     updateConnectionDestinationInTx(tx, principal, input),
@@ -2214,7 +2215,7 @@ export async function revokeConnection(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: RevokeConnectionInput,
-): Promise<Result<RevokedConnection, ConnectionAdminFailure | StorageFailure>> {
+): Promise<Result<RevokedConnection, ConnectionAdminFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     revokeConnectionInTx(tx, principal, input),
   );
@@ -2224,7 +2225,7 @@ export async function issueCredential(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: IssueCredentialInput,
-): Promise<Result<IssuedCredential, ConnectionAdminFailure | StorageFailure>> {
+): Promise<Result<IssuedCredential, ConnectionAdminFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     issueCredentialInTx(tx, principal, input),
   );
@@ -2235,7 +2236,7 @@ export async function listConnectionCredentials(
   principal: ParticipantPrincipal,
   connectionId: ConnectionId,
 ): Promise<
-  Result<readonly CredentialSummary[], ConnectionAdminFailure | StorageFailure>
+  Result<readonly CredentialSummary[], ConnectionAdminFailure | DbFailure>
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     listConnectionCredentialsInTx(tx, principal, connectionId),
@@ -2246,7 +2247,7 @@ export async function rotateCredential(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: RotateCredentialInput,
-): Promise<Result<RotatedCredential, ConnectionAdminFailure | StorageFailure>> {
+): Promise<Result<RotatedCredential, ConnectionAdminFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     rotateCredentialInTx(tx, principal, input),
   );
@@ -2256,7 +2257,7 @@ export async function revokeCredential(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: RevokeCredentialInput,
-): Promise<Result<RevokedCredential, ConnectionAdminFailure | StorageFailure>> {
+): Promise<Result<RevokedCredential, ConnectionAdminFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     revokeCredentialInTx(tx, principal, input),
   );
@@ -2268,7 +2269,7 @@ export async function setConnectionSecret(
   cipher: SecretCipher,
   input: SetConnectionSecretInput,
 ): Promise<
-  Result<ConnectionSecretSummary, ConnectionAdminFailure | StorageFailure>
+  Result<ConnectionSecretSummary, ConnectionAdminFailure | DbFailure>
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     setConnectionSecretInTx(tx, principal, cipher, input),
@@ -2280,7 +2281,7 @@ export async function revokeConnectionSecret(
   principal: ParticipantPrincipal,
   input: RevokeConnectionSecretInput,
 ): Promise<
-  Result<RevokedConnectionSecret, ConnectionAdminFailure | StorageFailure>
+  Result<RevokedConnectionSecret, ConnectionAdminFailure | DbFailure>
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     revokeConnectionSecretInTx(tx, principal, input),
@@ -2393,10 +2394,7 @@ export async function listSigningSecrets(
   principal: ParticipantPrincipal,
   connectionId: ConnectionId,
 ): Promise<
-  Result<
-    readonly SigningSecretMetadata[],
-    ConnectionAdminFailure | StorageFailure
-  >
+  Result<readonly SigningSecretMetadata[], ConnectionAdminFailure | DbFailure>
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     listConnectionSigningSecretsInTx(tx, principal, connectionId),
@@ -2409,7 +2407,7 @@ export async function resealConnectionSecret(
   cipher: SecretCipher,
   input: ResealConnectionSecretInput,
 ): Promise<
-  Result<ResealedConnectionSecret, ConnectionAdminFailure | StorageFailure>
+  Result<ResealedConnectionSecret, ConnectionAdminFailure | DbFailure>
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     resealConnectionSecretInTx(tx, principal, cipher, input),

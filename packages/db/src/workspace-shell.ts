@@ -1,3 +1,4 @@
+import type { DbFailure } from "./billing";
 import {
   parseConversationId,
   parseParticipantId,
@@ -847,7 +848,7 @@ export async function loadWorkspaceShell(
   principal: ParticipantPrincipal,
   query: WorkspaceShellQuery,
 ): Promise<
-  Result<WorkspaceShellRecord, WorkspaceShellLoadFailure | StorageFailure>
+  Result<WorkspaceShellRecord, WorkspaceShellLoadFailure | DbFailure>
 > {
   return withRlsTransaction(
     rlsDb,
