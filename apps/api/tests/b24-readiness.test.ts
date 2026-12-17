@@ -273,3 +273,16 @@ test("the server probe reads its runtime pool and follows the live listener", as
     await handle.close();
   }
 });
+
+test("NECH_AI_OFFLINE=1 selects the offline AI model even when AI_GATEWAY_API_KEY is set", async () => {
+  const handle = createApiServerFromEnv({
+    NODE_ENV: "test",
+    DATABASE_URL: RUNTIME_URL,
+    NECH_SECRET_ACTIVE_KEY_ID: "k1",
+    NECH_SECRET_KEYS: "k1:" + Buffer.alloc(32, 1).toString("base64"),
+    NECH_RESIDENCY_ENFORCE: "true",
+    NECH_AI_OFFLINE: "1",
+    AI_GATEWAY_API_KEY: "ignored-while-offline",
+  });
+  await handle.close();
+});

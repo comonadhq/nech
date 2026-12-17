@@ -1172,7 +1172,8 @@ export interface ApiServerHandle {
 }
 
 export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
-  const apiKey = env.AI_GATEWAY_API_KEY?.trim();
+  const offlineAi = env.NECH_AI_OFFLINE === "1";
+  const apiKey = offlineAi ? undefined : env.AI_GATEWAY_API_KEY?.trim();
   const baseURL = env.AI_GATEWAY_URL ?? DEFAULT_AI_GATEWAY_URL;
   const triggerSecretKey = env.TRIGGER_SECRET_KEY?.trim();
   const triggerBaseUrl =
