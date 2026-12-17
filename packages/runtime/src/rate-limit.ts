@@ -93,8 +93,20 @@ export function createLocalRateLimiter({
 }: {
   maxEntries: number;
 }): SharedRateLimitPort {
-  const hits = new Map<string, readonly number[]>();
+  const buckets = new Map<string, Map<string, readonly number[]>>();
   const capacity = Math.min(4096, Math.max(1, Math.floor(maxEntries) || 1));
+  function bucketFor(name: string) {
+    let hits = buckets.get(name);
+    if (hits === undefined) {
+      if (buckets.size >= 64) {
+        const oldest = buckets.keys().next().value;
+        if (oldest !== undefined) buckets.delete(oldest);
+      }
+      hits = new Map();
+      buckets.set(name, hits);
+    }
+    return hits;
+  }
   function decide(
     key: string,
     budget: RateBudget,
@@ -102,10 +114,10 @@ export function createLocalRateLimiter({
     reserved: number,
     charge: boolean,
   ) {
-    const id = JSON.stringify([budget.name, key]);
-    const recent = (hits.get(id) ?? []).filter(
-      (time) => time > nowMs - budget.windowMs,
-    );
+    const hits = bucketFor(budget.name);
+    const id = createHash("sha256").update(key).digest("hex").slice(0, 32);
+    const cutoff = nowMs - budget.windowMs;
+    const recent = (hits.get(id) ?? []).filter((time) => time > cutoff);
     const ttlMs = (recent[0] ?? nowMs) + budget.windowMs - nowMs;
     const decision = decideRateWindow(
       recent.length + reserved + 1,
@@ -114,8 +126,14 @@ export function createLocalRateLimiter({
     );
     if (charge && decision._tag === "allowed") {
       if (!hits.has(id) && hits.size >= capacity) {
-        const oldest = hits.keys().next().value;
-        if (oldest !== undefined) hits.delete(oldest);
+        for (const [entryKey, times] of hits) {
+          const latest = times[times.length - 1];
+          if (latest === undefined || latest <= cutoff) hits.delete(entryKey);
+        }
+        if (hits.size >= capacity) {
+          const oldest = hits.keys().next().value;
+          if (oldest !== undefined) hits.delete(oldest);
+        }
       }
       recent.push(nowMs);
       hits.set(id, recent);

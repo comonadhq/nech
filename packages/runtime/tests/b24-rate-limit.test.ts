@@ -52,3 +52,26 @@ test("falls back on slow and failed requests and evicts the oldest local key", a
   expect(await local.hit("a", budget, 0)).toEqual({ _tag: "allowed" });
   expect(reasons).toEqual(["timeout", "unavailable"]);
 });
+
+test("isolates local rate-limit buckets per route budget so spray on one route cannot evict another", async () => {
+  const local = createLocalRateLimiter({ maxEntries: 4 });
+  const register = { name: "oauth-register", windowMs: 60000, maxRequests: 1 };
+  const webhook = {
+    name: "provider-webhook",
+    windowMs: 60000,
+    maxRequests: 600,
+  };
+  expect(await local.hit("203.0.113.7", register, 0)).toEqual({
+    _tag: "allowed",
+  });
+  expect(await local.hit("203.0.113.7", register, 0)).toEqual({
+    _tag: "limited",
+    retryAfterSeconds: 60,
+  });
+  for (let i = 0; i < 10; i++)
+    await local.hit(`spray-${i}:203.0.113.7`, webhook, 0);
+  expect(await local.hit("203.0.113.7", register, 0)).toEqual({
+    _tag: "limited",
+    retryAfterSeconds: 60,
+  });
+});
