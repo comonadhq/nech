@@ -1,9 +1,11 @@
+import * as http from "node:http";
 import { must } from "../../db/tests/b17-schema-counts.test";
 import { readLocalSupabaseStorageEnv } from "../../db/tests/test-env";
 import {
   createSupabaseArtefactObjectStore,
   parseConfiguredStorageOrigin,
 } from "../src";
+import { openConfiguredStorageStream } from "../src/egress";
 import { fixture } from "../../db/tests/b17-schema-counts.test";
 import { WORKER_RUNTIME_URL } from "../../db/tests/test-env";
 import { createWorkerDb, runWorkspaceDeletionSweep } from "../src";
@@ -131,5 +133,105 @@ test("the storage HTTP client pages folders and files and accepts a repeated del
   } finally {
     for (const path of ["nested/a", "nested/b"])
       must(await storage.deleteObject(bucket, prefix + "/" + path));
+  }
+});
+
+test("openConfiguredStorageStream clears the header deadline once streaming starts and enforces chunk inactivity and caller abort", async () => {
+  const server = http.createServer((req, res) => {
+    if (req.url === "/storage/v1/object/steady") {
+      res.writeHead(200, { "Content-Length": "4" });
+      let index = 0;
+      const sendNext = () => {
+        if (res.destroyed) return;
+        res.write(Buffer.from([index + 1]));
+        index += 1;
+        if (index === 4) {
+          res.end();
+        } else {
+          setTimeout(sendNext, 35);
+        }
+      };
+      setTimeout(sendNext, 10);
+      return;
+    }
+    if (req.url === "/storage/v1/object/slow-headers") {
+      setTimeout(() => {
+        if (res.destroyed) return;
+        res.writeHead(200, { "Content-Length": "1" });
+        res.end(Buffer.from([9]));
+      }, 150);
+      return;
+    }
+    if (req.url === "/storage/v1/object/stalled-body") {
+      res.writeHead(200, { "Content-Length": "2" });
+      res.write(Buffer.from([1]));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (address === null || typeof address === "string")
+    throw new Error("missing server port");
+  const origin = must(
+    parseConfiguredStorageOrigin(`http://127.0.0.1:${address.port}`, {
+      nodeEnv: "test",
+    }),
+  );
+  try {
+    const steady = must(
+      await openConfiguredStorageStream(
+        origin,
+        "/storage/v1/object/steady",
+        {},
+        4,
+        { totalTimeoutMs: 70, socketTimeoutMs: 120 },
+      ),
+    );
+    expect(new Uint8Array(await new Response(steady).arrayBuffer())).toEqual(
+      new Uint8Array([1, 2, 3, 4]),
+    );
+
+    const slowHeaders = await openConfiguredStorageStream(
+      origin,
+      "/storage/v1/object/slow-headers",
+      {},
+      1,
+      { totalTimeoutMs: 50, socketTimeoutMs: 120 },
+    );
+    expect(slowHeaders.ok).toBe(false);
+
+    const stalled = must(
+      await openConfiguredStorageStream(
+        origin,
+        "/storage/v1/object/stalled-body",
+        {},
+        2,
+        { totalTimeoutMs: 120, socketTimeoutMs: 50 },
+      ),
+    );
+    await expect(new Response(stalled).arrayBuffer()).rejects.toThrow(
+      "export download interrupted",
+    );
+
+    const callerAbort = new AbortController();
+    const aborted = must(
+      await openConfiguredStorageStream(
+        origin,
+        "/storage/v1/object/stalled-body",
+        {},
+        2,
+        { totalTimeoutMs: 500, socketTimeoutMs: 500 },
+        callerAbort.signal,
+      ),
+    );
+    setTimeout(() => callerAbort.abort(), 25);
+    await expect(new Response(aborted).arrayBuffer()).rejects.toThrow(
+      "export download interrupted",
+    );
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
