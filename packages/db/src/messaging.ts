@@ -176,6 +176,7 @@ export interface KnowledgeRefBlock {
 }
 
 export type StoredBlock =
+  | { readonly type: "redacted"; readonly reason: "correlated_redaction" }
   | TextBlock
   | RequestRefBlock
   | ArtefactRefBlock
@@ -702,6 +703,14 @@ export function parseStoredBlocks(
         return { ok: false, error: "corrupt stored text block" };
       }
       parsed.push({ type: "text", text: item.text });
+      continue;
+    }
+    if (
+      item.type === "redacted" &&
+      item.reason === "correlated_redaction" &&
+      Object.keys(item).length === 2
+    ) {
+      parsed.push({ type: item.type, reason: item.reason });
       continue;
     }
     if (item.type === "request_ref") {

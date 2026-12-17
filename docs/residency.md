@@ -1,0 +1,31 @@
+# UK and EEA data residency
+
+| Service     | Region          | Data                                                                   |
+| ----------- | --------------- | ---------------------------------------------------------------------- |
+| Vercel      | London, `lhr1`  | Serves the web application.                                            |
+| Fly.io      | London, `lhr`   | Runs the API and workers.                                              |
+| Supabase    | UK or EU        | Stores workspace records and artefact content.                         |
+| Trigger.dev | EU              | Schedules worker tasks.                                                |
+| Telegram    | Customer opt-in | Receives content when the customer enables delivery.                   |
+| Stripe      | Billing only    | Receives billing data. Stripe receives no message or artefact content. |
+
+## Startup validation
+
+Set `NECH_RESIDENCY_ENFORCE` to `true` to examine configured origins. The check ignores letter case. All other values disable enforcement.
+
+The check reads `SUPABASE_URL`, `NECH_STORAGE_URL`, `DATABASE_URL`, `NECH_TRIGGER_API_URL`, and `NECH_PUBLIC_APP_URL`.
+
+| Service     | Allowed host                                                          |
+| ----------- | --------------------------------------------------------------------- |
+| Supabase    | `<region>.supabase.co` or `aws-<number>-<region>.pooler.supabase.com` |
+| Trigger.dev | `api.eu.trigger.dev`                                                  |
+| Fly.io      | `<app>.lhr.fly.dev`                                                   |
+| Vercel      | `<app>.lhr1.vercel.app`                                               |
+
+Allowed Supabase regions are `eu-west-1`, `eu-west-2`, `eu-west-3`, `eu-central-1`, `eu-north-1`, `eu-south-1`, and `eu-south-2`.
+
+Use HTTPS for web origins. Use `postgres` or `postgresql` for database connections.
+
+Only `NODE_ENV=test` permits `localhost`, `127.0.0.1`, `[::1]`, and `*.test`. These test hosts also permit HTTP.
+
+Enforcement rejects an invalid URL or a host outside the list. The report omits credentials, paths, and query strings.

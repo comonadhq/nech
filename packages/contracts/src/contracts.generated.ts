@@ -935,6 +935,9 @@ export interface KnowledgeRefBlockDto {
 }
 
 export type StoredBlockDto = {
+  readonly reason: "correlated_redaction";
+  readonly type: "redacted";
+} | {
   readonly text: string;
   readonly type: "text";
 } | {
@@ -984,6 +987,9 @@ export interface ThreadReplyPreviewDto {
 
 export type ConversationMessageDto = {
   readonly blocks: readonly [{
+    readonly reason: "correlated_redaction";
+    readonly type: "redacted";
+  } | {
     readonly text: string;
     readonly type: "text";
   } | {
@@ -1012,6 +1018,9 @@ export type ConversationMessageDto = {
     readonly status: "open" | "responded" | "cancelled";
     readonly type: "knowledge_ref";
   }, ...({
+    readonly reason: "correlated_redaction";
+    readonly type: "redacted";
+  } | {
     readonly text: string;
     readonly type: "text";
   } | {
@@ -1073,7 +1082,7 @@ export type ConversationMessageDto = {
   readonly senderHandle: string | null;
   readonly senderParticipantId: string;
   readonly sequence: string;
-  readonly status: "live";
+  readonly status: "live" | "redacted";
   readonly threadRootMessageId: string | null;
 } | {
   readonly blocks: readonly [];
@@ -1155,6 +1164,9 @@ export interface EditMessageInputDto {
 
 export interface EditMessageResponseDto {
   readonly blocks: readonly [{
+    readonly reason: "correlated_redaction";
+    readonly type: "redacted";
+  } | {
     readonly text: string;
     readonly type: "text";
   } | {
@@ -1183,6 +1195,9 @@ export interface EditMessageResponseDto {
     readonly status: "open" | "responded" | "cancelled";
     readonly type: "knowledge_ref";
   }, ...({
+    readonly reason: "correlated_redaction";
+    readonly type: "redacted";
+  } | {
     readonly text: string;
     readonly type: "text";
   } | {
@@ -1249,6 +1264,9 @@ export interface ListThreadMessagesResponseDto {
   readonly nextAfterSequence: string | null;
   readonly replies: readonly ({
     readonly blocks: readonly [{
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -1277,6 +1295,9 @@ export interface ListThreadMessagesResponseDto {
       readonly status: "open" | "responded" | "cancelled";
       readonly type: "knowledge_ref";
     }, ...({
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -1338,7 +1359,7 @@ export interface ListThreadMessagesResponseDto {
     readonly senderHandle: string | null;
     readonly senderParticipantId: string;
     readonly sequence: string;
-    readonly status: "live";
+    readonly status: "live" | "redacted";
     readonly threadRootMessageId: string | null;
   } | {
     readonly blocks: readonly [];
@@ -1375,6 +1396,9 @@ export interface ListThreadMessagesResponseDto {
   })[];
   readonly root: {
     readonly blocks: readonly [{
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -1403,6 +1427,9 @@ export interface ListThreadMessagesResponseDto {
       readonly status: "open" | "responded" | "cancelled";
       readonly type: "knowledge_ref";
     }, ...({
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -1464,7 +1491,7 @@ export interface ListThreadMessagesResponseDto {
     readonly senderHandle: string | null;
     readonly senderParticipantId: string;
     readonly sequence: string;
-    readonly status: "live";
+    readonly status: "live" | "redacted";
     readonly threadRootMessageId: string | null;
   } | {
     readonly blocks: readonly [];
@@ -1511,6 +1538,9 @@ export interface ListMessagesResponseDto {
   readonly hasMore: boolean;
   readonly messages: readonly ({
     readonly blocks: readonly [{
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -1539,6 +1569,9 @@ export interface ListMessagesResponseDto {
       readonly status: "open" | "responded" | "cancelled";
       readonly type: "knowledge_ref";
     }, ...({
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -1600,7 +1633,7 @@ export interface ListMessagesResponseDto {
     readonly senderHandle: string | null;
     readonly senderParticipantId: string;
     readonly sequence: string;
-    readonly status: "live";
+    readonly status: "live" | "redacted";
     readonly threadRootMessageId: string | null;
   } | {
     readonly blocks: readonly [];
@@ -1644,6 +1677,9 @@ export interface MessageRevisionDto {
   readonly editedByParticipantId: string;
   readonly id: string;
   readonly previousBlocks: readonly [{
+    readonly reason: "correlated_redaction";
+    readonly type: "redacted";
+  } | {
     readonly text: string;
     readonly type: "text";
   } | {
@@ -1672,6 +1708,9 @@ export interface MessageRevisionDto {
     readonly status: "open" | "responded" | "cancelled";
     readonly type: "knowledge_ref";
   }, ...({
+    readonly reason: "correlated_redaction";
+    readonly type: "redacted";
+  } | {
     readonly text: string;
     readonly type: "text";
   } | {
@@ -1711,6 +1750,9 @@ export interface ListMessageRevisionsInputDto {
 export interface ListMessageRevisionsResponseDto {
   readonly conversationId: string;
   readonly currentBlocks: readonly [{
+    readonly reason: "correlated_redaction";
+    readonly type: "redacted";
+  } | {
     readonly text: string;
     readonly type: "text";
   } | {
@@ -1739,6 +1781,9 @@ export interface ListMessageRevisionsResponseDto {
     readonly status: "open" | "responded" | "cancelled";
     readonly type: "knowledge_ref";
   }, ...({
+    readonly reason: "correlated_redaction";
+    readonly type: "redacted";
+  } | {
     readonly text: string;
     readonly type: "text";
   } | {
@@ -1776,6 +1821,9 @@ export interface ListMessageRevisionsResponseDto {
     readonly editedByParticipantId: string;
     readonly id: string;
     readonly previousBlocks: readonly [{
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -1804,6 +1852,9 @@ export interface ListMessageRevisionsResponseDto {
       readonly status: "open" | "responded" | "cancelled";
       readonly type: "knowledge_ref";
     }, ...({
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -1838,6 +1889,9 @@ export interface ListMessageRevisionsResponseDto {
 
 export interface SearchMessageHitDto {
   readonly blocks: readonly [{
+    readonly reason: "correlated_redaction";
+    readonly type: "redacted";
+  } | {
     readonly text: string;
     readonly type: "text";
   } | {
@@ -1866,6 +1920,9 @@ export interface SearchMessageHitDto {
     readonly status: "open" | "responded" | "cancelled";
     readonly type: "knowledge_ref";
   }, ...({
+    readonly reason: "correlated_redaction";
+    readonly type: "redacted";
+  } | {
     readonly text: string;
     readonly type: "text";
   } | {
@@ -1931,6 +1988,9 @@ export interface SearchMessagesInputDto {
 export interface SearchMessagesResponseDto {
   readonly hits: readonly ({
     readonly blocks: readonly [{
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -1959,6 +2019,9 @@ export interface SearchMessagesResponseDto {
       readonly status: "open" | "responded" | "cancelled";
       readonly type: "knowledge_ref";
     }, ...({
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -2429,6 +2492,9 @@ export type WorkspaceShellActiveConversationDto = {
 
 export type WorkspaceShellMessageDto = {
   readonly blocks: readonly [{
+    readonly reason: "correlated_redaction";
+    readonly type: "redacted";
+  } | {
     readonly text: string;
     readonly type: "text";
   } | {
@@ -2457,6 +2523,9 @@ export type WorkspaceShellMessageDto = {
     readonly status: "open" | "responded" | "cancelled";
     readonly type: "knowledge_ref";
   }, ...({
+    readonly reason: "correlated_redaction";
+    readonly type: "redacted";
+  } | {
     readonly text: string;
     readonly type: "text";
   } | {
@@ -2518,7 +2587,7 @@ export type WorkspaceShellMessageDto = {
   readonly senderHandle: string | null;
   readonly senderParticipantId: string;
   readonly sequence: string;
-  readonly status: "live";
+  readonly status: "live" | "redacted";
   readonly threadRootMessageId: string | null;
 } | {
   readonly blocks: readonly [];
@@ -2677,6 +2746,9 @@ export interface WorkspaceShellResponseDto {
   })[];
   readonly messages: readonly ({
     readonly blocks: readonly [{
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -2705,6 +2777,9 @@ export interface WorkspaceShellResponseDto {
       readonly status: "open" | "responded" | "cancelled";
       readonly type: "knowledge_ref";
     }, ...({
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -2766,7 +2841,7 @@ export interface WorkspaceShellResponseDto {
     readonly senderHandle: string | null;
     readonly senderParticipantId: string;
     readonly sequence: string;
-    readonly status: "live";
+    readonly status: "live" | "redacted";
     readonly threadRootMessageId: string | null;
   } | {
     readonly blocks: readonly [];
@@ -3107,6 +3182,9 @@ export interface InboxItemDto {
   readonly inboxCursor: string;
   readonly message: {
     readonly blocks: readonly [{
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -3135,6 +3213,9 @@ export interface InboxItemDto {
       readonly status: "open" | "responded" | "cancelled";
       readonly type: "knowledge_ref";
     }, ...({
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -3196,7 +3277,7 @@ export interface InboxItemDto {
     readonly senderHandle: string | null;
     readonly senderParticipantId: string;
     readonly sequence: string;
-    readonly status: "live";
+    readonly status: "live" | "redacted";
     readonly threadRootMessageId: string | null;
   } | {
     readonly blocks: readonly [];
@@ -3243,6 +3324,9 @@ export interface InboxPollResponseDto {
     readonly inboxCursor: string;
     readonly message: {
       readonly blocks: readonly [{
+        readonly reason: "correlated_redaction";
+        readonly type: "redacted";
+      } | {
         readonly text: string;
         readonly type: "text";
       } | {
@@ -3271,6 +3355,9 @@ export interface InboxPollResponseDto {
         readonly status: "open" | "responded" | "cancelled";
         readonly type: "knowledge_ref";
       }, ...({
+        readonly reason: "correlated_redaction";
+        readonly type: "redacted";
+      } | {
         readonly text: string;
         readonly type: "text";
       } | {
@@ -3332,7 +3419,7 @@ export interface InboxPollResponseDto {
       readonly senderHandle: string | null;
       readonly senderParticipantId: string;
       readonly sequence: string;
-      readonly status: "live";
+      readonly status: "live" | "redacted";
       readonly threadRootMessageId: string | null;
     } | {
       readonly blocks: readonly [];
@@ -4067,6 +4154,9 @@ export type HandoffManifestItemDto = {
   readonly sourceConversationId?: string;
 } | {
   readonly blocks: readonly [{
+    readonly reason: "correlated_redaction";
+    readonly type: "redacted";
+  } | {
     readonly text: string;
     readonly type: "text";
   } | {
@@ -4095,6 +4185,9 @@ export type HandoffManifestItemDto = {
     readonly status: "open" | "responded" | "cancelled";
     readonly type: "knowledge_ref";
   }, ...({
+    readonly reason: "correlated_redaction";
+    readonly type: "redacted";
+  } | {
     readonly text: string;
     readonly type: "text";
   } | {
@@ -4227,6 +4320,9 @@ export interface HandoffManifestDto {
     readonly sourceConversationId?: string;
   } | {
     readonly blocks: readonly [{
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -4255,6 +4351,9 @@ export interface HandoffManifestDto {
       readonly status: "open" | "responded" | "cancelled";
       readonly type: "knowledge_ref";
     }, ...({
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -4533,6 +4632,9 @@ export interface GetHandoffResponseDto {
     readonly sourceConversationId?: string;
   } | {
     readonly blocks: readonly [{
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -4561,6 +4663,9 @@ export interface GetHandoffResponseDto {
       readonly status: "open" | "responded" | "cancelled";
       readonly type: "knowledge_ref";
     }, ...({
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
       readonly text: string;
       readonly type: "text";
     } | {
@@ -4659,6 +4764,9 @@ export interface GetHandoffResponseDto {
       readonly sourceConversationId?: string;
     } | {
       readonly blocks: readonly [{
+        readonly reason: "correlated_redaction";
+        readonly type: "redacted";
+      } | {
         readonly text: string;
         readonly type: "text";
       } | {
@@ -4687,6 +4795,9 @@ export interface GetHandoffResponseDto {
         readonly status: "open" | "responded" | "cancelled";
         readonly type: "knowledge_ref";
       }, ...({
+        readonly reason: "correlated_redaction";
+        readonly type: "redacted";
+      } | {
         readonly text: string;
         readonly type: "text";
       } | {
@@ -7203,6 +7314,28 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                     {
                       "additionalProperties": false,
                       "properties": {
+                        "reason": {
+                          "enum": [
+                            "correlated_redaction"
+                          ],
+                          "type": "string"
+                        },
+                        "type": {
+                          "enum": [
+                            "redacted"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "reason"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
                         "text": {
                           "maxLength": 16000,
                           "minLength": 1,
@@ -7445,6 +7578,28 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                 "prefixItems": [
                   {
                     "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "reason": {
+                            "enum": [
+                              "correlated_redaction"
+                            ],
+                            "type": "string"
+                          },
+                          "type": {
+                            "enum": [
+                              "redacted"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "reason"
+                        ],
+                        "type": "object"
+                      },
                       {
                         "additionalProperties": false,
                         "properties": {
@@ -7952,7 +8107,8 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               },
               "status": {
                 "enum": [
-                  "live"
+                  "live",
+                  "redacted"
                 ],
                 "type": "string"
               },

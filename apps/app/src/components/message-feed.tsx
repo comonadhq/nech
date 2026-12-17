@@ -71,6 +71,8 @@ function renderMessageBlock(
   segments: MessageTextSegments,
 ): React.JSX.Element {
   switch (block.type) {
+    case "redacted":
+      return <p key={index}>Content redacted</p>;
     case "text":
       return (
         <MessageText

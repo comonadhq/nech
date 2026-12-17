@@ -45,7 +45,7 @@ export type WebThreadReplyPreview = NonNullable<
 
 export type WebConversationMessage =
   | {
-      readonly status: "live";
+      readonly status: "live" | "redacted";
       readonly id: string;
       readonly conversationId: string;
       readonly senderParticipantId: string;
@@ -345,6 +345,8 @@ function parseKnownStoredBlock(item: unknown): StoredBlockDto | undefined {
   if (!isRecord(item) || typeof item.type !== "string" || item.type === "") {
     return undefined;
   }
+  if (item.type === "redacted" && item.reason === "correlated_redaction")
+    return { type: item.type, reason: item.reason };
   if (item.type === "text") {
     if (typeof item.text !== "string") return undefined;
     return { type: "text", text: item.text };
@@ -784,7 +786,7 @@ export function parseConversationMessage(
     return undefined;
   }
 
-  if (value.status === "live") {
+  if (value.status === "live" || value.status === "redacted") {
     const blocks = parseStoredBlocks(value.blocks);
     const mentions = parseMentionList(value.mentions);
     if (
@@ -795,7 +797,7 @@ export function parseConversationMessage(
       return undefined;
     }
     return {
-      status: "live",
+      status: value.status,
       id: value.id,
       conversationId: value.conversationId,
       senderParticipantId: value.senderParticipantId,
