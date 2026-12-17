@@ -1,3 +1,12 @@
+import { isRecord } from "./redaction";
+import { MAX_EXPORT_ARCHIVE_BYTES } from "@nech/domain";
+import {
+  executeCompliance,
+  ComplianceStore,
+  type ComplianceCommand,
+  type ComplianceFailure,
+} from "@nech/application";
+import { makeComplianceStore } from "./rls";
 import {
   BillingPort,
   BillingSettings,
@@ -259,6 +268,16 @@ import {
   cancelApprovalContract,
   decideApprovalContract,
   setPolicyContract,
+  listAuditEventsContract,
+  getAuditEventContract,
+  getRetentionContract,
+  updateRetentionContract,
+  redactCorrelatedContract,
+  createWorkspaceExportContract,
+  listWorkspaceExportsContract,
+  getWorkspaceExportContract,
+  requestWorkspaceDeletionContract,
+  cancelWorkspaceDeletionContract,
   getBillingContract,
   listBillingPlansContract,
   createBillingCheckoutContract,
@@ -528,6 +547,7 @@ class AdapterStore extends Context.Service<
   { db?: RlsDb; cipher?: SecretCipher | undefined }
 >()("AdapterStore") {}
 export type ProcessRuntimeServices =
+  | ComplianceStore
   | BillingStore
   | BillingSettings
   | BillingPort
@@ -923,6 +943,7 @@ export function createProcessLayer(
     governanceStore,
     approvalStore,
     adapterStore,
+    makeComplianceStore(billingDb),
     makeBillingStores(billingDb, billing.mode),
     makeBillingLayer(billing),
     Layer.succeed(BillingEvents, {
@@ -1015,6 +1036,46 @@ type TenantOperation<
   Result<Parameters<C["encodeOutput"]>[0], E | OutputEncodingFailure>
 >;
 export interface NechProcessRuntime extends PublicConnectMethods {
+  readonly runListAuditEvents: TenantOperation<
+    typeof listAuditEventsContract,
+    ComplianceFailure
+  >;
+  readonly runGetAuditEvent: TenantOperation<
+    typeof getAuditEventContract,
+    ComplianceFailure
+  >;
+  readonly runGetRetention: TenantOperation<
+    typeof getRetentionContract,
+    ComplianceFailure
+  >;
+  readonly runUpdateRetention: TenantOperation<
+    typeof updateRetentionContract,
+    ComplianceFailure
+  >;
+  readonly runRedactCorrelated: TenantOperation<
+    typeof redactCorrelatedContract,
+    ComplianceFailure
+  >;
+  readonly runCreateWorkspaceExport: TenantOperation<
+    typeof createWorkspaceExportContract,
+    ComplianceFailure
+  >;
+  readonly runListWorkspaceExports: TenantOperation<
+    typeof listWorkspaceExportsContract,
+    ComplianceFailure
+  >;
+  readonly runGetWorkspaceExport: TenantOperation<
+    typeof getWorkspaceExportContract,
+    ComplianceFailure
+  >;
+  readonly runRequestWorkspaceDeletion: TenantOperation<
+    typeof requestWorkspaceDeletionContract,
+    ComplianceFailure
+  >;
+  readonly runCancelWorkspaceDeletion: TenantOperation<
+    typeof cancelWorkspaceDeletionContract,
+    ComplianceFailure
+  >;
   readonly runGetBilling: TenantOperation<
     typeof getBillingContract,
     InvalidInput | Unauthenticated | BillingFailure | ParticipantUnavailable
@@ -1559,6 +1620,16 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<GetArtefactResponse, ArtefactOperationFailure>>;
+  readonly runDownloadWorkspaceExport: (
+    principal: ParticipantPrincipal,
+    exportId: string,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<
+      { stream: ReadableStream<Uint8Array>; sha256: string },
+      ComplianceFailure
+    >
+  >;
   readonly runDownloadArtefact: (
     principal: ParticipantPrincipal,
     input: {
@@ -2175,6 +2246,24 @@ export function createProcessRuntime(
         contract.name + " failed",
         options,
       );
+  function complianceOperation<I, O>(
+    contract: ContractBridge<I, O>,
+    command: (input: I) => ComplianceCommand,
+  ) {
+    return operation(contract, (input) =>
+      Effect.gen(function* () {
+        const raw = yield* executeCompliance(command(input));
+        const checked = yield* Effect.promise(async () =>
+          contract.outputStandardSchema["~standard"].validate(raw),
+        );
+        if (checked.issues !== undefined)
+          return yield* new StorageUnavailable({
+            reason: "invalid compliance response",
+          });
+        return checked.value;
+      }),
+    );
+  }
   const outOfRange = new StorageUnavailable({
     reason: "adapter binding id out of range",
   });
@@ -2286,6 +2375,46 @@ export function createProcessRuntime(
         })
     ).pipe(Effect.as(response));
   return {
+    runListAuditEvents: complianceOperation(
+      listAuditEventsContract,
+      (input) => ({ type: "audit.list", ...input }),
+    ),
+    runGetAuditEvent: complianceOperation(getAuditEventContract, (input) => ({
+      type: "audit.get",
+      ...input,
+    })),
+    runGetRetention: complianceOperation(getRetentionContract, (input) => ({
+      type: "retention.get",
+      ...input,
+    })),
+    runUpdateRetention: complianceOperation(
+      updateRetentionContract,
+      (input) => ({ type: "retention.update", ...input }),
+    ),
+    runRedactCorrelated: complianceOperation(
+      redactCorrelatedContract,
+      (input) => ({ type: "messages.redactCorrelated", ...input }),
+    ),
+    runCreateWorkspaceExport: complianceOperation(
+      createWorkspaceExportContract,
+      (input) => ({ type: "exports.create", ...input }),
+    ),
+    runListWorkspaceExports: complianceOperation(
+      listWorkspaceExportsContract,
+      (input) => ({ type: "exports.list", ...input }),
+    ),
+    runGetWorkspaceExport: complianceOperation(
+      getWorkspaceExportContract,
+      (input) => ({ type: "exports.get", ...input }),
+    ),
+    runRequestWorkspaceDeletion: complianceOperation(
+      requestWorkspaceDeletionContract,
+      (input) => ({ type: "workspaces.requestDeletion", ...input }),
+    ),
+    runCancelWorkspaceDeletion: complianceOperation(
+      cancelWorkspaceDeletionContract,
+      (input) => ({ type: "workspaces.cancelDeletion", ...input }),
+    ),
     runGetBilling: operation(getBillingContract, getBilling),
     runListBillingPlans: operation(listBillingPlansContract, listPlans),
     runCreateBillingCheckout: operation(
@@ -3735,6 +3864,46 @@ export function createProcessRuntime(
       );
     },
 
+    runDownloadWorkspaceExport: (principal, exportId, options) =>
+      runUnmetered(
+        principal,
+        Effect.gen(function* () {
+          yield* getWorkspaceExportContract.decodeInput({ exportId });
+          const row = yield* executeCompliance({
+            type: "exports.download",
+            exportId,
+          });
+          if (
+            !isRecord(row) ||
+            row.storageBucket !== "workspace-exports" ||
+            typeof row.storageObjectKey !== "string" ||
+            !row.storageObjectKey.startsWith(
+              principal.workspaceId + "/exports/" + exportId + "/",
+            ) ||
+            typeof row.sha256 !== "string" ||
+            typeof row.sizeBytes !== "number" ||
+            row.sizeBytes < 1 ||
+            row.sizeBytes > MAX_EXPORT_ARCHIVE_BYTES
+          )
+            return yield* new StorageUnavailable({
+              reason: "invalid export download",
+            });
+          const storage = yield* ArtefactObjectStore;
+          if (storage.openObjectStream === undefined)
+            return yield* new StorageUnavailable({
+              reason: "export storage unavailable",
+            });
+          const stream = yield* storage.openObjectStream(
+            row.storageBucket,
+            row.storageObjectKey,
+            row.sizeBytes,
+            options?.signal,
+          );
+          return { stream, sha256: row.sha256 };
+        }),
+        "export download failed",
+        options,
+      ),
     runDownloadArtefact: (principal, input, options) => {
       const parsedArtId = parseArtefactId(input.artefactId);
       const program = !parsedArtId.ok

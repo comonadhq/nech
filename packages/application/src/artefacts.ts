@@ -115,6 +115,12 @@ export interface StorageRequestOptions {
 }
 
 export interface ArtefactObjectStoreService {
+  readonly openObjectStream?: (
+    bucket: string,
+    key: string,
+    sizeBytes: number,
+    signal?: AbortSignal,
+  ) => Effect.Effect<ReadableStream<Uint8Array>, StorageUnavailable>;
   readonly ensurePrivateBucket: (
     bucket?: string,
     options?: StorageRequestOptions,

@@ -191,7 +191,7 @@ export interface MessageMentionRecord {
 }
 
 export interface LiveDeliveryMessageRecord {
-  readonly status: "live";
+  readonly status: "live" | "redacted";
   readonly id: MessageId;
   readonly conversationId: ConversationId;
   readonly senderParticipantId: ParticipantId;
@@ -912,6 +912,8 @@ export interface RawStoredMessageRow {
   readonly revisionCount: number;
   readonly editedAt: Date | null;
   readonly deletedAt: Date | null;
+  readonly redactedAt?: Date | null;
+  readonly redactedByParticipantId?: string | null;
   readonly blocks: unknown;
 }
 
@@ -1156,6 +1158,29 @@ export function assembleConversationMessages(
       };
     }
 
+    const [firstBlock, ref] = parsedBlocks.value;
+    const isRedacted = firstBlock.type === "redacted";
+    if (
+      (row.redactedAt !== undefined &&
+        (row.redactedAt !== null) !== isRedacted) ||
+      (row.redactedByParticipantId != null &&
+        !parseParticipantId(row.redactedByParticipantId).ok) ||
+      (isRedacted &&
+        (row.kind === "message" ||
+          parsedBlocks.value.length > 2 ||
+          (ref !== undefined &&
+            !["request_ref", "handoff_ref", "knowledge_ref"].includes(
+              ref.type,
+            ))))
+    ) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "corrupt correlated redaction",
+        },
+      };
+    }
     const rawMentions = mentionsByMessage.get(row.id) ?? [];
     const mentions: MessageMentionRecord[] = rawMentions.map((mention) => ({
       participantId: mention.participantId,
@@ -1165,7 +1190,7 @@ export function assembleConversationMessages(
     }));
 
     hydrated.push({
-      status: "live",
+      status: isRedacted ? "redacted" : "live",
       id: parsedId.value,
       conversationId: parsedConvId.value,
       senderParticipantId: parsedSenderId.value,

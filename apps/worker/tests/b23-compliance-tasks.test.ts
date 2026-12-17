@@ -1,0 +1,340 @@
+import {
+  createComplianceWorkerTransaction,
+  completeWorkspaceExportInTx,
+} from "@nech/db";
+import { isRecord } from "@nech/runtime";
+
+import { runExportExpirySweep } from "@nech/runtime";
+import { runRetentionSweep } from "@nech/runtime";
+import { createHash } from "node:crypto";
+import { expect, test } from "bun:test";
+import {
+  createMemoryArtefactObjectStore,
+  createWorkerDb,
+  runWorkspaceExport,
+} from "@nech/runtime";
+import { readDeterministicZip, EXPORT_ENTITIES } from "@nech/domain";
+import {
+  fixture,
+  first,
+  must,
+} from "../../../packages/db/tests/b17-schema-counts.test";
+import { WORKER_RUNTIME_URL } from "../../../packages/db/tests/test-env";
+
+test("[control:b23-export-worker] late upload removes only the stale attempt", () =>
+  fixture(async (f) => {
+    const db = createWorkerDb(WORKER_RUNTIME_URL);
+    const storage = createMemoryArtefactObjectStore();
+    try {
+      const { export_id: id } = first(
+        await f.tenant(
+          (tx) =>
+            tx<
+              { export_id: string }[]
+            >`select export_id from private.create_workspace_export_in_tx('race')`,
+        ),
+      );
+      await f.admin`update public.workspace_exports set created_at='-infinity' where id=${id}`;
+      const deleted: string[] = [];
+      const result = await runWorkspaceExport(db, {
+        ...storage,
+        putObject: async (input) => {
+          await f.post();
+          await f.admin`update public.workspace_exports set lease_expires_at=now()-interval '1 second' where id=${id}`;
+          expect(await runWorkspaceExport(db, storage)).toBe("ready");
+          return storage.putObject(input);
+        },
+        deleteObject: async (bucket, key) => {
+          deleted.push(key);
+          return storage.deleteObject(bucket, key);
+        },
+      });
+      expect(result).toBe("stale");
+      const prefix = f.ws + "/exports/" + id + "/";
+      expect(deleted).toEqual([prefix + "1.zip"]);
+      expect(storage.listKeys("workspace-exports")).toEqual([prefix + "2.zip"]);
+      const { bytes } = must(
+        await storage.getObject("workspace-exports", prefix + "2.zip"),
+      );
+      const row = first(
+        await f.admin`select status,storage_object_key,sha256 from public.workspace_exports where id=${id}`,
+      );
+      expect(row).toEqual({
+        status: "ready",
+        storage_object_key: prefix + "2.zip",
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+      });
+      const archive = must(readDeterministicZip(bytes));
+      expect(archive.map((entry) => entry.path).sort()).toEqual(
+        [
+          ...EXPORT_ENTITIES.map((entity) => "data/" + entity + ".jsonl"),
+          "manifest.json",
+        ].sort(),
+      );
+    } finally {
+      await db.close();
+    }
+  }));
+
+test("[control:b23-retention-worker] resume a claimed deletion after a lost delete reply and purge due metadata", () =>
+  fixture(async (f) => {
+    const db = createWorkerDb(WORKER_RUNTIME_URL);
+    const storage = createMemoryArtefactObjectStore();
+    const id = crypto.randomUUID(),
+      version = crypto.randomUUID(),
+      key = [f.ws, id, version].join("/");
+    try {
+      const source = await f.post();
+      await f.admin`insert into public.artefacts(id,workspace_id,conversation_id,created_by_participant_id,title,latest_version_number,source_message_id) values(${id},${f.ws},${f.conv},${f.owner},'Proof',1,${source.id})`;
+      await f.admin`insert into public.artefact_versions(id,workspace_id,conversation_id,artefact_id,version_number,uploaded_by_participant_id,filename,declared_mime_type,detected_mime_type,size_bytes,sha256,storage_bucket,storage_object_key,scan_status,scanned_at,idempotency_key,payload_hash) values(${version},${f.ws},${f.conv},${id},1,${f.owner},'proof.txt','text/plain','text/plain',1,repeat('a',64),'artefacts',${key},'clean',now(),${crypto.randomUUID()},repeat('b',64))`;
+      await f.admin`update public.usage_storage set used_bytes=1 where workspace_id=${f.ws}`;
+      await f.admin`update public.artefacts set revoked_at=now()-interval '31 days',revoked_by_participant_id=${f.owner} where id=${id}`;
+      const msg = await f.post();
+      await f.tenant(
+        (tx) =>
+          tx`select outcome from private.delete_message_in_tx(${f.conv},${msg.id})`,
+      );
+      await f.admin`update public.messages set deleted_at=now()-interval '31 days' where id=${msg.id}`;
+      await f.admin`insert into private.ai_usage_events(workspace_id,actor_participant_id,operation,prompt_id,prompt_version,prompt_sha256,provider,model,status,fallback_used,latency_ms,created_memory_ids,idempotency_key_sha256,payload_hash,created_at) values(${f.ws},${f.owner},'memory.extract_candidates','memory.extract_candidates',1,repeat('a',64),'test','test','ok',false,0,'{}'::uuid[],repeat('1',64),repeat('a',64),now()-interval '91 days')`;
+      storage.setRawObject("artefacts", key, new Uint8Array([9]));
+      await expect(
+        runRetentionSweep(db, {
+          ...storage,
+          deleteObject: async (bucket, path) => {
+            const result = await storage.deleteObject(bucket, path);
+            if (path === key) throw new Error("lost delete reply");
+            return result;
+          },
+        }),
+      ).rejects.toThrow("lost delete reply");
+      expect(
+        first(
+          await f.admin`select purge_claimed_at is not null as claimed, storage_deleted_at is null as pending from public.artefact_versions where id=${version}`,
+        ),
+      ).toEqual({ claimed: true, pending: true });
+      await runRetentionSweep(db, storage);
+      expect(
+        first(
+          await f.admin`select storage_deleted_at is not null as deleted from public.artefact_versions where id=${version}`,
+        ),
+      ).toEqual({ deleted: true });
+      expect(
+        first(
+          await f.admin`select metadata_purged_at is not null as purged from public.messages where id=${msg.id}`,
+        ),
+      ).toEqual({ purged: true });
+      expect(
+        await f.admin`select id from private.ai_usage_events where workspace_id=${f.ws}`,
+      ).toHaveLength(0);
+    } finally {
+      await db.close();
+    }
+  }));
+
+test("lost completion reply preserves the committed ZIP through failure and completion replay", () =>
+  fixture(async (f) => {
+    const db = createWorkerDb(WORKER_RUNTIME_URL);
+    const storage = createMemoryArtefactObjectStore();
+    const transact = createComplianceWorkerTransaction(db);
+    const receipts: string[] = [];
+    const deletes: string[] = [];
+    try {
+      const { export_id: id } = first(
+        await f.tenant(
+          (tx) =>
+            tx<
+              { export_id: string }[]
+            >`select export_id from private.create_workspace_export_in_tx('lost-reply')`,
+        ),
+      );
+      await f.admin`update public.workspace_exports set created_at='-infinity' where id=${id}`;
+      const result = await runWorkspaceExport(
+        db,
+        {
+          ...storage,
+          deleteObject: async (bucket, key) => {
+            deletes.push(key);
+            return storage.deleteObject(bucket, key);
+          },
+        },
+        {
+          transaction: async (action) => {
+            const committed = await transact(action);
+            if (
+              isRecord(committed) &&
+              (committed.outcome === "ready" ||
+                committed.outcome === "already_published")
+            ) {
+              receipts.push(committed.outcome);
+              if (committed.outcome === "ready")
+                throw new Error("lost completion reply");
+            }
+            return committed;
+          },
+        },
+      );
+      expect(result).toBe("already_published");
+      expect(receipts).toEqual(["ready", "already_published"]);
+      const key = f.ws + "/exports/" + id + "/1.zip";
+      const { bytes } = must(await storage.getObject("workspace-exports", key));
+      const sha256 = createHash("sha256").update(bytes).digest("hex");
+      const row = first(
+        await f.admin`select status,sha256,storage_object_key,manifest_sha256 from public.workspace_exports where id=${id}`,
+      );
+      expect(row).toMatchObject({
+        status: "ready",
+        sha256,
+        storage_object_key: key,
+      });
+      expect(
+        (
+          await transact((tx) =>
+            completeWorkspaceExportInTx(tx, {
+              exportId: id,
+              leaseToken: 1,
+              sha256,
+              manifestSha256: row.manifest_sha256,
+              sizeBytes: bytes.length,
+              binaryBytes: 0,
+              binariesTruncated: false,
+            }),
+          )
+        ).outcome,
+      ).toBe("already_published");
+      expect(deletes).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  }));
+
+test("archive cap fails the attempt and expiry removes every orphan under its prefix", () =>
+  fixture(async (f) => {
+    const db = createWorkerDb(WORKER_RUNTIME_URL);
+    const storage = createMemoryArtefactObjectStore();
+    try {
+      const { export_id: id } = first(
+        await f.tenant(
+          (tx) =>
+            tx<
+              { export_id: string }[]
+            >`select export_id from private.create_workspace_export_in_tx('cap')`,
+        ),
+      );
+      await f.admin`update public.workspace_exports set created_at='-infinity' where id=${id}`;
+      expect(
+        await runWorkspaceExport(db, storage, { maxArchiveBytes: 100 }),
+      ).toBe("failed");
+      expect(
+        first(
+          await f.admin`select status,error_code from public.workspace_exports where id=${id}`,
+        ),
+      ).toEqual({ status: "failed", error_code: "archive_too_large" });
+      const prefix = f.ws + "/exports/" + id + "/";
+      for (const file of ["1.zip", "2.zip", "nested/orphan"])
+        storage.setRawObject(
+          "workspace-exports",
+          prefix + file,
+          new Uint8Array([1]),
+        );
+      storage.setRawObject(
+        "workspace-exports",
+        f.ws + "/exports/other/1.zip",
+        new Uint8Array([2]),
+      );
+      await runExportExpirySweep(db, storage);
+      expect(storage.listKeys("workspace-exports")).toEqual([
+        f.ws + "/exports/other/1.zip",
+      ]);
+      expect(
+        first(
+          await f.admin`select blob_deleted_at is not null as swept from public.workspace_exports where id=${id}`,
+        ),
+      ).toEqual({ swept: true });
+    } finally {
+      await db.close();
+    }
+  }));
+
+test("the first binary beyond 100 MiB truncates all later versions in ID order", () =>
+  fixture(async (f) => {
+    const db = createWorkerDb(WORKER_RUNTIME_URL);
+    const storage = createMemoryArtefactObjectStore();
+    try {
+      const sizes = [104857599, 2, 1];
+      const versions = sizes.map(() => crypto.randomUUID()).sort();
+      const expected = [];
+      const source = await f.post();
+      for (const [i, version] of versions.entries()) {
+        const id = crypto.randomUUID(),
+          key = [f.ws, id, version].join("/"),
+          size = sizes[i];
+        if (size === undefined) throw new Error("missing fixture size");
+        const bytes = new Uint8Array(size);
+        const sha = createHash("sha256").update(bytes).digest("hex");
+        if (i === 0) storage.setRawObject("artefacts", key, bytes);
+        await f.admin`insert into public.artefacts(id,workspace_id,conversation_id,created_by_participant_id,title,latest_version_number,source_message_id) values(${id},${f.ws},${f.conv},${f.owner},'Document',1,${source.id})`;
+        await f.admin`insert into public.artefact_versions(id,workspace_id,conversation_id,artefact_id,version_number,uploaded_by_participant_id,filename,declared_mime_type,detected_mime_type,size_bytes,sha256,storage_bucket,storage_object_key,scan_status,scanned_at,idempotency_key,payload_hash) values(${version},${f.ws},${f.conv},${id},1,${f.owner},'proof.txt','text/plain','text/plain',${size},${sha},'artefacts',${key},'clean',now(),${crypto.randomUUID()},repeat('b',64))`;
+        expected.push({
+          artefactId: id,
+          versionId: version,
+          sizeBytes: size,
+          sha256: sha,
+          filename: "proof.txt",
+          truncated: i > 0,
+        });
+      }
+      const { export_id: id } = first(
+        await f.tenant(
+          (tx) =>
+            tx<
+              { export_id: string }[]
+            >`select export_id from private.create_workspace_export_in_tx('prefix')`,
+        ),
+      );
+      await f.admin`update public.workspace_exports set created_at='-infinity' where id=${id}`;
+      expect(await runWorkspaceExport(db, storage)).toBe("ready");
+      const zip = must(
+        await storage.getObject(
+          "workspace-exports",
+          f.ws + "/exports/" + id + "/1.zip",
+        ),
+      ).bytes;
+      const files = must(
+        readDeterministicZip(zip, { maxTotalUncompressedBytes: 268435456 }),
+      );
+      const manifest = files.find((file) => file.path === "manifest.json");
+      if (manifest === undefined) throw new Error("missing manifest");
+      expect(
+        JSON.parse(Buffer.from(manifest.bytes).toString()).artefacts,
+      ).toEqual(expected);
+      expect(
+        files
+          .filter((file) => file.path.startsWith("artefacts/"))
+          .map((file) => file.bytes.length),
+      ).toEqual([104857599]);
+    } finally {
+      await db.close();
+    }
+  }));
+
+test("worker startup rejects an out-of-region origin", () => {
+  const worker = new URL("../src/index.ts", import.meta.url);
+  const proc = Bun.spawnSync(
+    [
+      process.execPath,
+      "-e",
+      "await import(" + JSON.stringify(worker.href) + ")",
+    ],
+    {
+      env: {
+        ...process.env,
+        NECH_RESIDENCY_ENFORCE: "true",
+        SUPABASE_URL: "https://us-west-1.supabase.co",
+      },
+    },
+  );
+  expect(proc.exitCode).toBe(1);
+  expect(proc.stderr.toString()).toContain(
+    "SUPABASE_URL: region_outside_allow_list",
+  );
+});

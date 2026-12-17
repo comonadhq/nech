@@ -163,6 +163,12 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
 
     const throwSentinel = "sb_secret_thrown_object_store_999111";
     const throwingService = makeArtefactObjectStoreService({
+      openObjectStream: async () => {
+        throw new Error(throwSentinel);
+      },
+      listObjects: async () => {
+        throw new Error(throwSentinel);
+      },
       ensurePrivateBucket: async () => {
         throw new Error(`boom ${throwSentinel}`);
       },

@@ -828,7 +828,7 @@ export interface MessageMentionSnapshot {
 }
 
 export interface LiveDeliveryMessageSnapshot {
-  readonly status: "live";
+  readonly status: "live" | "redacted";
   readonly id: MessageId;
   readonly conversationId: ConversationId;
   readonly senderParticipantId: ParticipantId;
@@ -1601,6 +1601,7 @@ export function toDeliveryMessageWireRecord(
   message: DeliveryMessageSnapshot,
 ): DeliveryMessage {
   switch (message.status) {
+    case "redacted":
     case "live":
       return {
         status:

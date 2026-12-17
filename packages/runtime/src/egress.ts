@@ -1223,3 +1223,99 @@ export function sendProviderRequest(
     });
   });
 }
+
+export async function openConfiguredStorageStream(
+  origin: ConfiguredStorageOrigin,
+  path: string,
+  headers: Readonly<Record<string, string>>,
+  sizeBytes: number,
+  options: Pick<SendConfiguredStorageOptions, "ca">,
+  signal?: AbortSignal,
+): Promise<Result<ReadableStream<Uint8Array>, EgressTransportError>> {
+  const checked = validateStorageRequestPath(path);
+  if (!checked.ok) return checked;
+  const url = new URL(
+    origin.protocol +
+      "//" +
+      origin.hostname +
+      ":" +
+      origin.port +
+      origin.basePath +
+      path,
+  );
+  const abort = AbortSignal.timeout(DEFAULT_STORAGE_TOTAL_TIMEOUT_MS);
+  const requestSignal =
+    signal === undefined ? abort : AbortSignal.any([abort, signal]);
+  return new Promise((resolve) => {
+    const get = origin.protocol === "https:" ? https.get : http.get;
+    const ca =
+      typeof options.ca === "string" ||
+      Buffer.isBuffer(options.ca) ||
+      options.ca === undefined
+        ? options.ca
+        : [...options.ca];
+    const req = get(
+      url,
+      { headers, agent: false, signal: requestSignal, ca },
+      (res) => {
+        if (
+          res.statusCode !== 200 ||
+          (res.headers["content-length"] !== undefined &&
+            Number(res.headers["content-length"]) !== sizeBytes)
+        ) {
+          res.destroy();
+          resolve({
+            ok: false,
+            error: new EgressTransportError({
+              reason: "export storage response rejected",
+            }),
+          });
+          return;
+        }
+        const chunks = res.iterator();
+        let received = 0;
+        resolve({
+          ok: true,
+          value: new ReadableStream<Uint8Array>({
+            async pull(controller) {
+              try {
+                const next = await chunks.next();
+                if (next.done) {
+                  if (received !== sizeBytes)
+                    throw new Error("incomplete export");
+                  controller.close();
+                  return;
+                }
+                const chunk: unknown = next.value;
+                if (
+                  !Buffer.isBuffer(chunk) ||
+                  received + chunk.length > sizeBytes
+                )
+                  throw new Error("invalid export length");
+                received += chunk.length;
+                controller.enqueue(chunk);
+              } catch {
+                res.destroy();
+                controller.error(new Error("export download interrupted"));
+              }
+            },
+            cancel() {
+              res.destroy();
+            },
+          }),
+        });
+      },
+    );
+    req.setTimeout(DEFAULT_STORAGE_SOCKET_TIMEOUT_MS, () =>
+      req.destroy(new Error("storage timeout")),
+    );
+    req.on("error", () =>
+      resolve({
+        ok: false,
+        error: new EgressTransportError({
+          reason: "export storage unavailable",
+        }),
+      }),
+    );
+  });
+}

@@ -1,3 +1,4 @@
+import type { ComplianceFailure } from "@nech/application";
 import type {
   ApprovalFailure,
   BillingProviderFailure,
@@ -118,6 +119,7 @@ export function mapDomainFailureToApiError(
   error:
     | { readonly _tag: "AdapterUnavailable" }
     | ApprovalFailure
+    | ComplianceFailure
     | BillingProviderFailure
     | QuotaExceeded
     | PostMessageFailure

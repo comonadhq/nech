@@ -1,3 +1,16 @@
+import { ComplianceStore } from "@nech/application";
+import {
+  listAuditEventsInTx,
+  getAuditEventInTx,
+  getComplianceSettingsInTx,
+  updateRetentionSettingsInTx,
+  redactCorrelatedMessageInTx,
+  createWorkspaceExportInTx,
+  listWorkspaceExportsInTx,
+  resolveWorkspaceExportDownloadInTx,
+  requestWorkspaceDeletionInTx,
+  cancelWorkspaceDeletionInTx,
+} from "@nech/db";
 import {
   QuotaExceeded,
   type BillingMode,
@@ -2120,6 +2133,21 @@ export function makeArtefactObjectStoreService(
     });
 
   return {
+    openObjectStream: (bucket, key, sizeBytes, signal) =>
+      Effect.tryPromise({
+        try: () => client.openObjectStream(bucket, key, sizeBytes, signal),
+        catch: mapThrown,
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(
+                new StorageUnavailable({
+                  reason: "export storage unavailable",
+                }),
+              ),
+        ),
+      ),
     ensurePrivateBucket: (bucket, options) =>
       Effect.tryPromise({
         try: () => client.ensurePrivateBucket(bucket, options),
@@ -3832,4 +3860,155 @@ export function makeBillingStores(db: RlsDb | undefined, mode: BillingMode) {
             ),
     }),
   );
+}
+
+export function makeComplianceStore(db: RlsDb | undefined) {
+  return Layer.succeed(ComplianceStore, {
+    execute: (principal, command) =>
+      Effect.gen(function* () {
+        if (db === undefined)
+          return yield* new StorageUnavailable({
+            reason: "compliance database unavailable",
+          });
+        const run = <T>(action: (tx: RlsTx) => Promise<Result<T, DbFailure>>) =>
+          runDbCall(
+            () => withRlsTransaction(db, principal, action),
+            storageError,
+          );
+        function receipt(row: {
+          readonly outcome: string;
+          readonly [key: string]: unknown;
+        }) {
+          const { outcome, ...fields } = row;
+          switch (outcome) {
+            case "forbidden":
+              return Effect.fail(new Forbidden({ reason: outcome }));
+            case "not_found":
+              return Effect.fail(new MessageUnavailable({ reason: outcome }));
+            case "out_of_bounds":
+            case "invalid_input":
+              return Effect.fail(
+                new InvalidInput({ reason: outcome, issues: [outcome] }),
+              );
+            case "not_correlated":
+            case "busy":
+            case "deletion_due":
+            case "already_scheduled":
+            case "not_scheduled":
+            case "too_late":
+            case "not_ready":
+            case "expired":
+              return Effect.fail(new Conflict({ reason: outcome }));
+            default:
+              return Effect.succeed(
+                Object.fromEntries(
+                  Object.entries(fields).map(([key, value]) => [
+                    key,
+                    value instanceof Date ? value.toISOString() : value,
+                  ]),
+                ),
+              );
+          }
+        }
+        switch (command.type) {
+          case "audit.list": {
+            const rows = yield* run((tx) =>
+              listAuditEventsInTx(tx, {
+                eventType: command.eventType ?? null,
+                entityType: command.entityType ?? null,
+                entityId: command.entityId ?? null,
+                actorParticipantId: command.actorParticipantId ?? null,
+                conversationId: command.conversationId ?? null,
+                from: command.from ?? null,
+                to: command.to ?? null,
+                afterOccurredAt: command.afterOccurredAt ?? null,
+                afterId: command.afterId ?? null,
+                limit: command.limit ?? null,
+              }),
+            );
+            const events = [];
+            for (const row of rows) events.push(yield* receipt(row));
+            const last = rows.at(-1);
+            return {
+              events,
+              nextCursor:
+                events.length === (command.limit ?? 50) && last
+                  ? { occurredAt: last.occurredAt, id: last.auditEventId }
+                  : null,
+            };
+          }
+          case "audit.get":
+            return yield* receipt(
+              yield* run((tx) => getAuditEventInTx(tx, command)),
+            );
+          case "retention.get":
+            return yield* receipt(yield* run(getComplianceSettingsInTx));
+          case "retention.update":
+            return yield* receipt(
+              yield* run((tx) =>
+                updateRetentionSettingsInTx(tx, {
+                  revokedBlobDays: command.revokedBlobRetentionDays ?? null,
+                  deletedMessageDays:
+                    command.deletedMessageRetentionDays ?? null,
+                  aiUsageDays: command.aiUsageRetentionDays ?? null,
+                  auditDays: command.auditRetentionDays ?? null,
+                }),
+              ),
+            );
+          case "messages.redactCorrelated": {
+            const row = yield* run((tx) =>
+              redactCorrelatedMessageInTx(tx, {
+                messageId: command.messageId,
+                reasonCode: command.reason,
+              }),
+            );
+            return {
+              ...(yield* receipt(row)),
+              alreadyRedacted: row.outcome === "already_redacted",
+            };
+          }
+          case "exports.create": {
+            const row = yield* run((tx) =>
+              createWorkspaceExportInTx(tx, command),
+            );
+            return {
+              ...(yield* receipt(row)),
+              replayed: row.outcome === "replayed",
+            };
+          }
+          case "exports.list":
+          case "exports.get": {
+            const rows = yield* run((tx) =>
+              listWorkspaceExportsInTx(tx, {
+                exportId:
+                  command.type === "exports.get" ? command.exportId : null,
+                limit:
+                  command.type === "exports.list" ? (command.limit ?? null) : 1,
+              }),
+            );
+            const exports = [];
+            for (const row of rows) exports.push(yield* receipt(row));
+            if (command.type === "exports.list") return { exports };
+            const item = exports[0];
+            if (item === undefined)
+              return yield* new MessageUnavailable({ reason: "not_found" });
+            return item;
+          }
+          case "exports.download":
+            return yield* receipt(
+              yield* run((tx) =>
+                resolveWorkspaceExportDownloadInTx(tx, command),
+              ),
+            );
+          case "workspaces.requestDeletion":
+            return yield* receipt(yield* run(requestWorkspaceDeletionInTx));
+          case "workspaces.cancelDeletion":
+            return yield* receipt(yield* run(cancelWorkspaceDeletionInTx));
+          default: {
+            const exhaustive: never = command;
+            return exhaustive;
+          }
+        }
+      }),
+  });
 }

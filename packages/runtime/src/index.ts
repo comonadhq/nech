@@ -10,6 +10,16 @@ export {
   cancelApprovalContract,
   decideApprovalContract,
   setPolicyContract,
+  listAuditEventsContract,
+  getAuditEventContract,
+  getRetentionContract,
+  updateRetentionContract,
+  redactCorrelatedContract,
+  createWorkspaceExportContract,
+  listWorkspaceExportsContract,
+  getWorkspaceExportContract,
+  requestWorkspaceDeletionContract,
+  cancelWorkspaceDeletionContract,
   getBillingContract,
   listBillingPlansContract,
   createBillingCheckoutContract,
@@ -510,3 +520,4 @@ export * from "./adapter-worker";
 export * from "./billing-adapter";
 export * from "./billing-worker";
 export * from "./residency";
+export * from "./compliance-worker";

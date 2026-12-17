@@ -848,6 +848,7 @@ export async function loadDeliveryPayloadInTx(
   const msgSequence = parseNonNegativeBigInt(rawMsg.sequence);
   const msgPostedAt = parseRequiredDate(rawMsg.postedAt, "postedAt");
   const msgEditedAt = parseOptionalDate(rawMsg.editedAt);
+  const redactedAt = parseOptionalDate(rawMsg.redactedAt ?? null);
   const msgDeletedAt = parseOptionalDate(rawMsg.deletedAt);
   const msgRevisionCount = parseNonNegativeInt(rawMsg.revisionCount);
   if (
@@ -873,6 +874,9 @@ export async function loadDeliveryPayloadInTx(
     !msgSequence.ok ||
     !msgPostedAt.ok ||
     !msgEditedAt.ok ||
+    !redactedAt.ok ||
+    (rawMsg.redactedByParticipantId != null &&
+      typeof rawMsg.redactedByParticipantId !== "string") ||
     !msgDeletedAt.ok ||
     !msgRevisionCount.ok
   ) {
@@ -900,6 +904,10 @@ export async function loadDeliveryPayloadInTx(
     revisionCount: msgRevisionCount.value,
     editedAt: msgEditedAt.value,
     deletedAt: msgDeletedAt.value,
+    ...(rawMsg.redactedAt !== undefined
+      ? { redactedAt: redactedAt.value }
+      : {}),
+    redactedByParticipantId: rawMsg.redactedByParticipantId ?? null,
     blocks: rawMsg.blocks,
   };
 

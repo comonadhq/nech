@@ -1,6 +1,10 @@
+import { drizzle } from "drizzle-orm/postgres-js";
+import { publicSchema } from "./schema/workspaces";
 import type { Result } from "@nech/auth";
 import { sql, type SQL } from "drizzle-orm";
 import {
+  getInternalRlsClient,
+  type RlsDb,
   isRecord,
   parseOptionalDate,
   readPgErrorCode,
@@ -101,11 +105,11 @@ export function listAuditEventsInTx(
 ) {
   return readRows(
     tx,
-    sql`select * from private.list_audit_events_in_tx(${input.eventType}::text, ${input.entityType}::text, ${input.entityId}::uuid, ${input.actorParticipantId}::uuid, ${input.conversationId}::uuid, ${input.from}::timestamptz, ${input.to}::timestamptz, ${input.afterOccurredAt}::timestamptz, ${input.afterId}::uuid, ${input.limit}::integer)`,
+    sql`select *, to_char(occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as occurred_at_utc from private.list_audit_events_in_tx(${input.eventType}::text, ${input.entityType}::text, ${input.entityId}::uuid, ${input.actorParticipantId}::uuid, ${input.conversationId}::uuid, ${input.from}::timestamptz, ${input.to}::timestamptz, ${input.afterOccurredAt}::timestamptz, ${input.afterId}::uuid, ${input.limit}::integer)`,
     (row) => ({
       outcome: choice(row.outcome, "forbidden", "invalid_input", "ok"),
       auditEventId: textValue(row.audit_event_id),
-      occurredAt: date(row.occurred_at),
+      occurredAt: textValue(row.occurred_at_utc),
       eventType: textValue(row.event_type),
       entityType: textValue(row.entity_type),
       entityId: textValue(row.entity_id),
@@ -122,7 +126,7 @@ export function getAuditEventInTx(
 ) {
   return readOne(
     tx,
-    sql`select * from private.get_audit_event_in_tx(${input.auditEventId}::uuid)`,
+    sql`select *, to_char(occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as occurred_at_utc from private.get_audit_event_in_tx(${input.auditEventId}::uuid)`,
     (row) => ({
       outcome: choice(
         row.outcome,
@@ -132,7 +136,7 @@ export function getAuditEventInTx(
         "ok",
       ),
       auditEventId: textValue(row.audit_event_id),
-      occurredAt: date(row.occurred_at),
+      occurredAt: textValue(row.occurred_at_utc),
       eventType: textValue(row.event_type),
       entityType: textValue(row.entity_type),
       entityId: textValue(row.entity_id),
@@ -619,4 +623,17 @@ export function purgeAiUsageEventsInTx(
       purgedRows: amount(row.purged_rows),
     }),
   );
+}
+
+export function createComplianceWorkerTransaction(db: RlsDb) {
+  const client = getInternalRlsClient(db);
+  if (client === undefined) throw new Error("missing worker database");
+  const database = drizzle(client, { schema: publicSchema });
+  return <T>(run: (tx: RlsTx) => Promise<Result<T, StorageFailure>>) =>
+    database.transaction(async (tx) => {
+      await tx.execute(sql`set local role nech_worker`);
+      const result = await run(tx);
+      if (!result.ok) throw new Error(result.error.reason);
+      return result.value;
+    });
 }

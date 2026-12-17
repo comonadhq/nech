@@ -7975,6 +7975,36 @@ export async function runDoorParitySuite(
   } satisfies DoorNormalizedOutcome<boolean>;
   await fixture.setLocked(true);
   try {
+    for (const [name, path] of new Map([
+      ["audit.list", "/v1/audit"],
+      ["retention.get", "/v1/retention"],
+      ["exports.list", "/v1/exports"],
+    ])) {
+      const rest = await callGenericRestDoor(
+        app,
+        "GET",
+        path,
+        humanHeaders,
+        {},
+      );
+      const trpc = await callGenericTrpcDoor(
+        app,
+        "query",
+        name,
+        humanHeaders,
+        {},
+      );
+      rawTexts.push(rest.rawText, trpc.rawText);
+      cases.push({
+        name,
+        matched:
+          rest.ok &&
+          trpc.ok &&
+          JSON.stringify(rest.body) === JSON.stringify(trpc.body),
+        outcomes: { rest, trpc, mcp: excluded },
+        detail: "compliance read on a locked workspace",
+      });
+    }
     const billingRest = await callGenericRestDoor(
       app,
       "GET",

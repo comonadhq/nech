@@ -15,6 +15,16 @@ import {
   cancelApprovalContract,
   decideApprovalContract,
   setPolicyContract,
+  listAuditEventsContract,
+  getAuditEventContract,
+  getRetentionContract,
+  updateRetentionContract,
+  redactCorrelatedContract,
+  createWorkspaceExportContract,
+  listWorkspaceExportsContract,
+  getWorkspaceExportContract,
+  requestWorkspaceDeletionContract,
+  cancelWorkspaceDeletionContract,
   getBillingContract,
   listBillingPlansContract,
   createBillingCheckoutContract,
@@ -757,6 +767,30 @@ export function createAppRouter() {
     }),
 
     messages: t.router({
+      redactCorrelated: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "POST",
+            path: "/v1/messages/{messageId}/redact",
+            status: 200,
+          },
+          description: "Redact the content of correlated messages",
+          contract: {
+            inputJsonSchema: redactCorrelatedContract.inputJsonSchema,
+            outputJsonSchema: redactCorrelatedContract.outputJsonSchema,
+          },
+        })
+        .input(redactCorrelatedContract.inputStandardSchema)
+        .output(redactCorrelatedContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRedactCorrelated(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
       send: authorizedProcedure
         .meta({
           access: "participant",
@@ -934,6 +968,52 @@ export function createAppRouter() {
     }),
 
     workspaces: t.router({
+      cancelDeletion: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "DELETE",
+            path: "/v1/workspace/deletion",
+            status: 200,
+          },
+          description: "Cancel the scheduled workspace deletion",
+          contract: {
+            inputJsonSchema: cancelWorkspaceDeletionContract.inputJsonSchema,
+            outputJsonSchema: cancelWorkspaceDeletionContract.outputJsonSchema,
+          },
+        })
+        .input(cancelWorkspaceDeletionContract.inputStandardSchema)
+        .output(cancelWorkspaceDeletionContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCancelWorkspaceDeletion(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      requestDeletion: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "POST", path: "/v1/workspace/deletion", status: 201 },
+          description: "Schedule workspace deletion after seven days",
+          contract: {
+            inputJsonSchema: requestWorkspaceDeletionContract.inputJsonSchema,
+            outputJsonSchema: requestWorkspaceDeletionContract.outputJsonSchema,
+          },
+        })
+        .input(requestWorkspaceDeletionContract.inputStandardSchema)
+        .output(requestWorkspaceDeletionContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRequestWorkspaceDeletion(
+              ctx.principal,
+              input,
+              { signal: ctx.signal },
+            ),
+          ),
+        ),
+
       shell: authorizedProcedure
         .meta({
           access: "participant",
@@ -3126,6 +3206,153 @@ export function createAppRouter() {
         ),
     }),
 
+    audit: t.router({
+      get: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "GET",
+            path: "/v1/audit/{auditEventId}",
+            status: 200,
+          },
+          description: "Read one workspace audit event",
+          contract: {
+            inputJsonSchema: getAuditEventContract.inputJsonSchema,
+            outputJsonSchema: getAuditEventContract.outputJsonSchema,
+          },
+        })
+        .input(getAuditEventContract.inputStandardSchema)
+        .output(getAuditEventContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runGetAuditEvent(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      list: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "GET", path: "/v1/audit", status: 200 },
+          description: "List workspace audit events in reverse time order",
+          contract: {
+            inputJsonSchema: listAuditEventsContract.inputJsonSchema,
+            outputJsonSchema: listAuditEventsContract.outputJsonSchema,
+          },
+        })
+        .input(listAuditEventsContract.inputStandardSchema)
+        .output(listAuditEventsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListAuditEvents(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
+    retention: t.router({
+      update: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "PATCH", path: "/v1/retention", status: 200 },
+          description: "Update workspace retention periods",
+          contract: {
+            inputJsonSchema: updateRetentionContract.inputJsonSchema,
+            outputJsonSchema: updateRetentionContract.outputJsonSchema,
+          },
+        })
+        .input(updateRetentionContract.inputStandardSchema)
+        .output(updateRetentionContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runUpdateRetention(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      get: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "GET", path: "/v1/retention", status: 200 },
+          description: "Read workspace retention settings and plan bounds",
+          contract: {
+            inputJsonSchema: getRetentionContract.inputJsonSchema,
+            outputJsonSchema: getRetentionContract.outputJsonSchema,
+          },
+        })
+        .input(getRetentionContract.inputStandardSchema)
+        .output(getRetentionContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runGetRetention(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
+    exports: t.router({
+      get: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "GET", path: "/v1/exports/{exportId}", status: 200 },
+          description: "Read the status of a workspace export",
+          contract: {
+            inputJsonSchema: getWorkspaceExportContract.inputJsonSchema,
+            outputJsonSchema: getWorkspaceExportContract.outputJsonSchema,
+          },
+        })
+        .input(getWorkspaceExportContract.inputStandardSchema)
+        .output(getWorkspaceExportContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runGetWorkspaceExport(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      list: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "GET", path: "/v1/exports", status: 200 },
+          description: "List workspace exports",
+          contract: {
+            inputJsonSchema: listWorkspaceExportsContract.inputJsonSchema,
+            outputJsonSchema: listWorkspaceExportsContract.outputJsonSchema,
+          },
+        })
+        .input(listWorkspaceExportsContract.inputStandardSchema)
+        .output(listWorkspaceExportsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListWorkspaceExports(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      create: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "POST", path: "/v1/exports", status: 201 },
+          description: "Request a workspace export",
+          contract: {
+            inputJsonSchema: createWorkspaceExportContract.inputJsonSchema,
+            outputJsonSchema: createWorkspaceExportContract.outputJsonSchema,
+          },
+        })
+        .input(createWorkspaceExportContract.inputStandardSchema)
+        .output(createWorkspaceExportContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCreateWorkspaceExport(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
     billing: t.router({
       get: authorizedProcedure
         .meta({

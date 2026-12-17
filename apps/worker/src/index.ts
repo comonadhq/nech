@@ -1,3 +1,12 @@
+import { validateResidency } from "@nech/runtime";
+
+const residency = validateResidency(process.env);
+if (!residency.ok) {
+  throw new Error(
+    `Residency violation for ${residency.error.setting}: ${residency.error.reason}`,
+  );
+}
+
 export {
   createConfiguredWorkerRuntime,
   createWorkerDb,
@@ -66,3 +75,4 @@ export {
 } from "./approvals";
 export { deliverAdapterTask, sweepAdapterDeliveriesTask } from "./adapters";
 export * from "./billing";
+export * from "./compliance";

@@ -387,7 +387,10 @@ export type QuotaRefusal =
       readonly used: number | null;
       readonly limit: number | null;
     }
-  | { readonly kind: "read_only"; readonly status: LockedStatus };
+  | {
+      readonly kind: "read_only";
+      readonly status: LockedStatus | "deletion_scheduled";
+    };
 export class QuotaExceeded extends Data.TaggedError("QuotaExceeded")<{
   readonly refusal: QuotaRefusal;
 }> {}
@@ -398,7 +401,9 @@ export function quotaRefusalMessage(refusal: QuotaRefusal): string {
         ? `workspace ${QUOTA_LABELS[refusal.dimension]} quota exceeded`
         : `workspace ${QUOTA_LABELS[refusal.dimension]} quota exceeded (${refusal.used} of ${refusal.limit})`;
     case "read_only":
-      return "workspace is read-only until billing is restored";
+      return refusal.status === "deletion_scheduled"
+        ? "workspace is read-only (deletion_scheduled)"
+        : "workspace is read-only until billing is restored";
     default: {
       const unhandled: never = refusal;
       return unhandled;

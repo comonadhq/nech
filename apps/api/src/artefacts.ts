@@ -103,7 +103,7 @@ function isMultipartFormDataHeader(contentType: string | null): boolean {
   );
 }
 
-function hasQueryAuthParam(searchParams: URLSearchParams): boolean {
+export function hasQueryAuthParam(searchParams: URLSearchParams): boolean {
   for (const key of searchParams.keys()) {
     if (QUERY_AUTH_PARAM_NAMES.has(key.toLowerCase())) {
       return true;
@@ -112,7 +112,7 @@ function hasQueryAuthParam(searchParams: URLSearchParams): boolean {
   return false;
 }
 
-function buildAuthDeps(deps: ApiAppDeps): RequestAuthDeps {
+export function buildAuthDeps(deps: ApiAppDeps): RequestAuthDeps {
   return {
     lookupStore: deps.lookupStore,
     jwtVerifier: deps.jwtVerifier,

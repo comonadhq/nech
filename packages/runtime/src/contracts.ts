@@ -1,3 +1,4 @@
+import { RedactionReasonSchema } from "@nech/domain";
 import {
   BillingViewSchema,
   BillingPlansSchema,
@@ -1110,6 +1111,161 @@ const bindingSummary = Schema.Struct({
   revokedAt: Schema.NullOr(IsoUtcTimestampSchema),
 });
 
+const nullableTime = Schema.NullOr(IsoUtcTimestampSchema);
+const optionalDays = Schema.optionalKey(Schema.Int);
+const deletionReceipt = Schema.Struct({
+  deletionScheduledAt: nullableTime,
+  deletionDueAt: nullableTime,
+});
+const auditCursor = Schema.Struct({
+  occurredAt: IsoUtcTimestampSchema,
+  id: UuidStringSchema,
+});
+const auditInput = Schema.Struct({
+  eventType: Schema.optionalKey(Schema.String),
+  entityType: Schema.optionalKey(Schema.String),
+  entityId: Schema.optionalKey(UuidStringSchema),
+  actorParticipantId: Schema.optionalKey(UuidStringSchema),
+  conversationId: Schema.optionalKey(UuidStringSchema),
+  from: Schema.optionalKey(IsoUtcTimestampSchema),
+  to: Schema.optionalKey(IsoUtcTimestampSchema),
+  afterOccurredAt: Schema.optionalKey(IsoUtcTimestampSchema),
+  afterId: Schema.optionalKey(UuidStringSchema),
+  limit: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 })),
+  ),
+});
+const auditEvent = Schema.Struct({
+  auditEventId: UuidStringSchema,
+  occurredAt: IsoUtcTimestampSchema,
+  eventType: Schema.String,
+  entityType: Schema.String,
+  entityId: UuidStringSchema,
+  actorKind: Schema.String,
+  actorParticipantId: Schema.NullOr(UuidStringSchema),
+  metadata: Schema.JsonObject,
+});
+const retentionFields = {
+  plan: Schema.String,
+  revokedBlobRetentionDays: Schema.Int,
+  deletedMessageRetentionDays: Schema.Int,
+  aiUsageRetentionDays: Schema.Int,
+  auditRetentionDays: Schema.Int,
+};
+const workspaceExport = Schema.Struct({
+  exportId: UuidStringSchema,
+  status: Schema.String,
+  requestedByParticipantId: UuidStringSchema,
+  sizeBytes: Schema.NullOr(Schema.Int),
+  sha256: Schema.NullOr(Schema.String),
+  binaryBytes: Schema.NullOr(Schema.Int),
+  binariesTruncated: Schema.Boolean,
+  errorCode: Schema.NullOr(Schema.String),
+  createdAt: IsoUtcTimestampSchema,
+  completedAt: nullableTime,
+  expiresAt: nullableTime,
+});
+export const listAuditEventsContract = createContractBridge(
+  "audit.list",
+  auditInput,
+  Schema.Struct({
+    events: Schema.Array(auditEvent),
+    nextCursor: Schema.NullOr(auditCursor),
+  }),
+  { input: "ListAuditEventsInput", output: "ListAuditEventsResponse" },
+);
+export const getAuditEventContract = createContractBridge(
+  "audit.get",
+  Schema.Struct({ auditEventId: UuidStringSchema }),
+  auditEvent,
+  { input: "GetAuditEventInput", output: "GetAuditEventResponse" },
+);
+export const getRetentionContract = createContractBridge(
+  "retention.get",
+  EmptyInputSchema,
+  Schema.Struct({
+    ...retentionFields,
+    bounds: Schema.JsonObject,
+    deletionScheduledAt: nullableTime,
+    deletionDueAt: nullableTime,
+    viewerIsOwner: Schema.Boolean,
+  }),
+  { input: "GetRetentionInput", output: "GetRetentionResponse" },
+);
+export const updateRetentionContract = createContractBridge(
+  "retention.update",
+  Schema.Struct({
+    revokedBlobRetentionDays: optionalDays,
+    deletedMessageRetentionDays: optionalDays,
+    aiUsageRetentionDays: optionalDays,
+    auditRetentionDays: optionalDays,
+  }),
+  Schema.Struct(retentionFields),
+  { input: "UpdateRetentionInput", output: "UpdateRetentionResponse" },
+);
+export const redactCorrelatedContract = createContractBridge(
+  "messages.redactCorrelated",
+  Schema.Struct({ messageId: UuidStringSchema, reason: RedactionReasonSchema }),
+  Schema.Struct({
+    messageId: UuidStringSchema,
+    kind: Schema.String,
+    entityType: Schema.String,
+    entityId: UuidStringSchema,
+    redactedMessageCount: Schema.Int,
+    redactedAt: IsoUtcTimestampSchema,
+    alreadyRedacted: Schema.Boolean,
+  }),
+  { input: "RedactCorrelatedInput", output: "RedactCorrelatedResponse" },
+);
+export const createWorkspaceExportContract = createContractBridge(
+  "exports.create",
+  Schema.Struct({ idempotencyKey: Schema.NonEmptyString }),
+  Schema.Struct({
+    exportId: UuidStringSchema,
+    status: Schema.String,
+    createdAt: IsoUtcTimestampSchema,
+    expiresAt: nullableTime,
+    replayed: Schema.Boolean,
+  }),
+  {
+    input: "CreateWorkspaceExportInput",
+    output: "CreateWorkspaceExportResponse",
+  },
+);
+export const listWorkspaceExportsContract = createContractBridge(
+  "exports.list",
+  Schema.Struct({ limit: optionalDays }),
+  Schema.Struct({ exports: Schema.Array(workspaceExport) }),
+  {
+    input: "ListWorkspaceExportsInput",
+    output: "ListWorkspaceExportsResponse",
+  },
+);
+export const getWorkspaceExportContract = createContractBridge(
+  "exports.get",
+  Schema.Struct({ exportId: UuidStringSchema }),
+  workspaceExport,
+  { input: "GetWorkspaceExportInput", output: "GetWorkspaceExportResponse" },
+);
+export const requestWorkspaceDeletionContract = createContractBridge(
+  "workspaces.requestDeletion",
+  EmptyInputSchema,
+  deletionReceipt,
+  {
+    input: "RequestWorkspaceDeletionInput",
+    output: "RequestWorkspaceDeletionResponse",
+  },
+);
+export const cancelWorkspaceDeletionContract = createContractBridge(
+  "workspaces.cancelDeletion",
+  EmptyInputSchema,
+  deletionReceipt,
+  {
+    input: "CancelWorkspaceDeletionInput",
+    output: "CancelWorkspaceDeletionResponse",
+  },
+);
+
 export const getBillingContract = createContractBridge(
   "billing.get",
   Schema.Struct({}),
@@ -1288,6 +1444,17 @@ export const releaseHeldWakeContract = createContractBridge(
   { input: "ReleaseHeldWakeInput", output: "ReleaseHeldWakeResponse" },
 );
 const namedContracts = [
+  ["ListAuditEvents", listAuditEventsContract],
+  ["GetAuditEvent", getAuditEventContract],
+  ["GetRetention", getRetentionContract],
+  ["UpdateRetention", updateRetentionContract],
+  ["RedactCorrelated", redactCorrelatedContract],
+  ["CreateWorkspaceExport", createWorkspaceExportContract],
+  ["ListWorkspaceExports", listWorkspaceExportsContract],
+  ["GetWorkspaceExport", getWorkspaceExportContract],
+  ["RequestWorkspaceDeletion", requestWorkspaceDeletionContract],
+  ["CancelWorkspaceDeletion", cancelWorkspaceDeletionContract],
+
   ["RequestApproval", requestApprovalContract],
   ["GetApproval", getApprovalContract],
   ["ListApprovals", listApprovalsContract],

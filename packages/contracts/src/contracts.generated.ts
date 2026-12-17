@@ -60,6 +60,159 @@ export interface PolicyLayerRulesDto {
   readonly wakeRatePerMinute?: number | null;
 }
 
+export interface ListAuditEventsInputDto {
+  readonly actorParticipantId?: string;
+  readonly afterId?: string;
+  readonly afterOccurredAt?: string;
+  readonly conversationId?: string;
+  readonly entityId?: string;
+  readonly entityType?: string;
+  readonly eventType?: string;
+  readonly from?: string;
+  readonly limit?: number;
+  readonly to?: string;
+}
+
+export interface ListAuditEventsResponseDto {
+  readonly events: readonly ({
+    readonly actorKind: string;
+    readonly actorParticipantId: string | null;
+    readonly auditEventId: string;
+    readonly entityId: string;
+    readonly entityType: string;
+    readonly eventType: string;
+    readonly metadata: Readonly<Record<string, unknown>>;
+    readonly occurredAt: string;
+  })[];
+  readonly nextCursor: {
+    readonly id: string;
+    readonly occurredAt: string;
+  } | null;
+}
+
+export interface GetAuditEventInputDto {
+  readonly auditEventId: string;
+}
+
+export interface GetAuditEventResponseDto {
+  readonly actorKind: string;
+  readonly actorParticipantId: string | null;
+  readonly auditEventId: string;
+  readonly entityId: string;
+  readonly entityType: string;
+  readonly eventType: string;
+  readonly metadata: Readonly<Record<string, unknown>>;
+  readonly occurredAt: string;
+}
+
+export type GetRetentionInputDto = unknown;
+
+export interface GetRetentionResponseDto {
+  readonly aiUsageRetentionDays: number;
+  readonly auditRetentionDays: number;
+  readonly bounds: Readonly<Record<string, unknown>>;
+  readonly deletedMessageRetentionDays: number;
+  readonly deletionDueAt: string | null;
+  readonly deletionScheduledAt: string | null;
+  readonly plan: string;
+  readonly revokedBlobRetentionDays: number;
+  readonly viewerIsOwner: boolean;
+}
+
+export interface UpdateRetentionInputDto {
+  readonly aiUsageRetentionDays?: number;
+  readonly auditRetentionDays?: number;
+  readonly deletedMessageRetentionDays?: number;
+  readonly revokedBlobRetentionDays?: number;
+}
+
+export interface UpdateRetentionResponseDto {
+  readonly aiUsageRetentionDays: number;
+  readonly auditRetentionDays: number;
+  readonly deletedMessageRetentionDays: number;
+  readonly plan: string;
+  readonly revokedBlobRetentionDays: number;
+}
+
+export interface RedactCorrelatedInputDto {
+  readonly messageId: string;
+  readonly reason: "personal_data" | "confidential" | "legal_request" | "other";
+}
+
+export interface RedactCorrelatedResponseDto {
+  readonly alreadyRedacted: boolean;
+  readonly entityId: string;
+  readonly entityType: string;
+  readonly kind: string;
+  readonly messageId: string;
+  readonly redactedAt: string;
+  readonly redactedMessageCount: number;
+}
+
+export interface CreateWorkspaceExportInputDto {
+  readonly idempotencyKey: string;
+}
+
+export interface CreateWorkspaceExportResponseDto {
+  readonly createdAt: string;
+  readonly expiresAt: string | null;
+  readonly exportId: string;
+  readonly replayed: boolean;
+  readonly status: string;
+}
+
+export interface ListWorkspaceExportsInputDto {
+  readonly limit?: number;
+}
+
+export interface ListWorkspaceExportsResponseDto {
+  readonly exports: readonly ({
+    readonly binariesTruncated: boolean;
+    readonly binaryBytes: number | null;
+    readonly completedAt: string | null;
+    readonly createdAt: string;
+    readonly errorCode: string | null;
+    readonly expiresAt: string | null;
+    readonly exportId: string;
+    readonly requestedByParticipantId: string;
+    readonly sha256: string | null;
+    readonly sizeBytes: number | null;
+    readonly status: string;
+  })[];
+}
+
+export interface GetWorkspaceExportInputDto {
+  readonly exportId: string;
+}
+
+export interface GetWorkspaceExportResponseDto {
+  readonly binariesTruncated: boolean;
+  readonly binaryBytes: number | null;
+  readonly completedAt: string | null;
+  readonly createdAt: string;
+  readonly errorCode: string | null;
+  readonly expiresAt: string | null;
+  readonly exportId: string;
+  readonly requestedByParticipantId: string;
+  readonly sha256: string | null;
+  readonly sizeBytes: number | null;
+  readonly status: string;
+}
+
+export type RequestWorkspaceDeletionInputDto = unknown;
+
+export interface RequestWorkspaceDeletionResponseDto {
+  readonly deletionDueAt: string | null;
+  readonly deletionScheduledAt: string | null;
+}
+
+export type CancelWorkspaceDeletionInputDto = unknown;
+
+export interface CancelWorkspaceDeletionResponseDto {
+  readonly deletionDueAt: string | null;
+  readonly deletionScheduledAt: string | null;
+}
+
 export interface RequestApprovalInputDto {
   readonly action: string;
   readonly artefactSha256?: string;
