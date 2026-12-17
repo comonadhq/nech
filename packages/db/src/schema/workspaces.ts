@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   customType,
+  date,
   foreignKey,
   index,
   integer,
@@ -2571,7 +2572,148 @@ export const adapterDeliveries = pgTable(
   ],
 );
 
+export const billingSubscriptions = pgTable(
+  "billing_subscriptions",
+  {
+    workspaceId: uuid("workspace_id").primaryKey(),
+    plan: text("plan").default("beta").notNull(),
+    status: text("status").default("beta_active").notNull(),
+    seats: integer("seats").default(1).notNull(),
+    stripeCustomerId: text("stripe_customer_id"),
+    stripeSubscriptionId: text("stripe_subscription_id"),
+    stripeSubscriptionCreated: timestamp("stripe_subscription_created", {
+      withTimezone: true,
+    }),
+    trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+    currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+    graceEndsAt: timestamp("grace_ends_at", { withTimezone: true }),
+    canceledAt: timestamp("canceled_at", { withTimezone: true }),
+    expiredAt: timestamp("expired_at", { withTimezone: true }),
+    lastEventCreated: timestamp("last_event_created", { withTimezone: true }),
+    lastEventId: text("last_event_id"),
+    statusChangedAt: timestamp("status_changed_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    foreignKey({
+      name: "billing_subscriptions_workspace_fkey",
+      columns: [table.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+    uniqueIndex("billing_subscriptions_customer_key")
+      .on(table.stripeCustomerId)
+      .where(sql`stripe_customer_id IS NOT NULL`),
+    uniqueIndex("billing_subscriptions_subscription_key")
+      .on(table.stripeSubscriptionId)
+      .where(sql`stripe_subscription_id IS NOT NULL`),
+    index("billing_subscriptions_trial_due_idx")
+      .on(table.trialEndsAt)
+      .where(sql`status = 'trialing'`),
+    index("billing_subscriptions_grace_due_idx")
+      .on(table.graceEndsAt)
+      .where(sql`status = 'past_due'`),
+  ],
+);
+
+export const usageLimits = pgTable(
+  "usage_limits",
+  {
+    workspaceId: uuid("workspace_id").primaryKey(),
+    plan: text("plan").notNull(),
+    maxContacts: integer("max_contacts").notNull(),
+    maxLiveInvitations: integer("max_live_invitations").notNull(),
+    maxStorageBytes: bigint("max_storage_bytes", { mode: "bigint" }).notNull(),
+    maxMonthlyMessages: integer("max_monthly_messages").notNull(),
+    maxActiveAgents: integer("max_active_agents").notNull(),
+    maxMonthlyAiTokens: bigint("max_monthly_ai_tokens", {
+      mode: "bigint",
+    }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    foreignKey({
+      name: "usage_limits_workspace_fkey",
+      columns: [table.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const usageCounters = pgTable(
+  "usage_counters",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    periodStart: date("period_start", { mode: "string" }).notNull(),
+    messagesCount: bigint("messages_count", { mode: "bigint" })
+      .default(sql`0`)
+      .notNull(),
+    aiTokens: bigint("ai_tokens", { mode: "bigint" })
+      .default(sql`0`)
+      .notNull(),
+    operatorMessages: bigint("operator_messages", { mode: "bigint" })
+      .default(sql`0`)
+      .notNull(),
+    operatorAiTokens: bigint("operator_ai_tokens", { mode: "bigint" })
+      .default(sql`0`)
+      .notNull(),
+    reconciledAt: timestamp("reconciled_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    primaryKey({
+      name: "usage_counters_pkey",
+      columns: [table.workspaceId, table.periodStart],
+    }),
+    foreignKey({
+      name: "usage_counters_workspace_fkey",
+      columns: [table.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const usageStorage = pgTable(
+  "usage_storage",
+  {
+    workspaceId: uuid("workspace_id").primaryKey(),
+    usedBytes: bigint("used_bytes", { mode: "bigint" })
+      .default(sql`0`)
+      .notNull(),
+    reconciledAt: timestamp("reconciled_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    foreignKey({
+      name: "usage_storage_workspace_fkey",
+      columns: [table.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export type BillingSubscriptionRow = typeof billingSubscriptions.$inferSelect;
+export type UsageLimitsRow = typeof usageLimits.$inferSelect;
+export type UsageCountersRow = typeof usageCounters.$inferSelect;
+export type UsageStorageRow = typeof usageStorage.$inferSelect;
+
 export const publicSchema = {
+  billingSubscriptions,
+  usageLimits,
+  usageCounters,
+  usageStorage,
   adapters,
   adapterBindings,
   adapterDeliveries,

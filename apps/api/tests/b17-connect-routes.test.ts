@@ -351,7 +351,7 @@ test("[control:b17-connect-redeem-http] atomic redemption, canonical replay, ref
       },
       { remoteAddress: "203.0.113.2" },
     );
-    checkHeaders(quota, 409);
+    checkHeaders(quota, 402);
     expect(await quota.json()).toMatchObject({
       error: { code: "QUOTA_EXCEEDED" },
     });

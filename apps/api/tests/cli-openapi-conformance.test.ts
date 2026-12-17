@@ -39,6 +39,7 @@ function jsonSchema(contentOwner: unknown) {
 }
 
 test("[control:b16-cli-openapi] every operation conforms to the door, including nested reads", () => {
+  expect(CLI_OPERATIONS).toHaveLength(71);
   const { paths } = doc;
   expect(new Set(CLI_OPERATIONS.map((op) => op.id)).size).toBe(
     CLI_OPERATIONS.length,

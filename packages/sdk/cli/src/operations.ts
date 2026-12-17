@@ -224,6 +224,16 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
     ["bindingId"],
     [],
   ),
+  door(
+    "billing.get",
+    "GET",
+    "/v1/billing",
+    [],
+    [],
+    [],
+    ["/mode", "/plan", "/status", "/writable", "/quotas"],
+  ),
+  door("billing.plans", "GET", "/v1/billing/plans", [], [], [], ["/plans"]),
   door("participants.me", "GET", "/v1/participants/me", [], []),
   door(
     "workspaces.shell",

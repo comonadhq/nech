@@ -1,3 +1,4 @@
+import { mapQuotaError, type DbFailure } from "./billing";
 import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
 import {
   parseArtefactId,
@@ -310,6 +311,8 @@ function errorMessage(error: unknown): string {
 }
 
 function mapPgErrorToStorageFailure(error: unknown): StorageFailure {
+  const quota = mapQuotaError(error);
+  if (quota) return quota;
   const code = readPgErrorCode(error);
   if (code === "55P03") {
     return {
@@ -1072,9 +1075,7 @@ export async function askKnowledge(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: AskKnowledgeInputRecord,
-): Promise<
-  Result<AskedKnowledgeRecord, KnowledgeMutationFailure | StorageFailure>
-> {
+): Promise<Result<AskedKnowledgeRecord, KnowledgeMutationFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     askKnowledgeInTx(tx, principal, input),
   );
@@ -1310,10 +1311,7 @@ export async function listKnowledgeRequests(
   principal: ParticipantPrincipal,
   query: ListKnowledgeRequestsQueryRecord,
 ): Promise<
-  Result<
-    ListKnowledgeRequestsResultRecord,
-    KnowledgeQueryFailure | StorageFailure
-  >
+  Result<ListKnowledgeRequestsResultRecord, KnowledgeQueryFailure | DbFailure>
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     listKnowledgeRequestsInTx(tx, principal, query),
@@ -1496,7 +1494,7 @@ export async function getKnowledgeRequest(
   principal: ParticipantPrincipal,
   knowledgeRequestId: KnowledgeRequestId,
 ): Promise<
-  Result<KnowledgeRequestDetailRecord, KnowledgeQueryFailure | StorageFailure>
+  Result<KnowledgeRequestDetailRecord, KnowledgeQueryFailure | DbFailure>
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     getKnowledgeRequestInTx(tx, principal, knowledgeRequestId),
@@ -1723,7 +1721,7 @@ export async function answerKnowledgeRequest(
 ): Promise<
   Result<
     Exclude<AnswerKnowledgeTxOutcome, { readonly _tag: "Rejected" }>,
-    KnowledgeMutationFailure | StorageFailure
+    KnowledgeMutationFailure | DbFailure
   >
 > {
   const txResult = await withRlsTransaction(rlsDb, principal, (tx) =>
@@ -1905,7 +1903,7 @@ export async function cancelKnowledgeRequest(
 ): Promise<
   Result<
     Exclude<CancelKnowledgeTxOutcome, { readonly _tag: "Rejected" }>,
-    KnowledgeMutationFailure | StorageFailure
+    KnowledgeMutationFailure | DbFailure
   >
 > {
   const txResult = await withRlsTransaction(rlsDb, principal, (tx) =>
@@ -2050,7 +2048,7 @@ export async function expireKnowledgeRequest(
   rlsDb: RlsDb,
   principal: KnowledgeExpiryWorkerPrincipal,
   knowledgeRequestId: KnowledgeRequestId,
-): Promise<Result<ExpireKnowledgeRequestResult, StorageFailure>> {
+): Promise<Result<ExpireKnowledgeRequestResult, DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     expireKnowledgeRequestInTx(tx, principal, knowledgeRequestId),
   );

@@ -1,3 +1,4 @@
+import type { QuotaExceeded } from "./billing";
 import type { PolicyBudgetExceeded } from "./governance";
 import {
   parseArtefactVersionId,
@@ -759,6 +760,7 @@ export class RateLimited extends Data.TaggedError("RateLimited")<{
 }> {}
 
 export class StorageUnavailable extends Data.TaggedError("StorageUnavailable")<{
+  readonly quota?: QuotaExceeded;
   readonly reason: string;
 }> {}
 
@@ -774,7 +776,7 @@ export type AppendFailure =
 export type SendFailure = Unauthenticated | AppendFailure | StorageUnavailable;
 
 export type PostMessageFailure =
-  InvalidInput | SendFailure | OutputEncodingFailure;
+  QuotaExceeded | InvalidInput | SendFailure | OutputEncodingFailure;
 
 export type MessageMutationFailure =
   | InvalidInput
@@ -787,6 +789,7 @@ export type MessageQueryFailure =
   InvalidInput | Forbidden | ConversationUnavailable | MessageUnavailable;
 
 export type MessageOperationFailure =
+  | QuotaExceeded
   | InvalidInput
   | Unauthenticated
   | Forbidden

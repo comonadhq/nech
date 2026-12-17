@@ -1,3 +1,4 @@
+import { mapQuotaError, type DbFailure } from "./billing";
 import {
   isVerifiedPrincipal,
   toRlsBinding,
@@ -62,10 +63,12 @@ export interface RlsDb {
   close(): Promise<void>;
 }
 
-export type StorageFailure = {
-  readonly _tag: "StorageUnavailable";
-  readonly reason: string;
-};
+export type StorageFailure =
+  | import("./billing").QuotaDbFailure
+  | {
+      readonly _tag: "StorageUnavailable";
+      readonly reason: string;
+    };
 
 export interface TenantProbe {
   readonly workspaceId: WorkspaceId;
@@ -217,7 +220,7 @@ export async function withRlsTransaction<T, E>(
   principal: Principal,
   run: (tx: RlsTx) => Promise<Result<T, E>>,
   options?: RlsTransactionOptions,
-): Promise<Result<T, E | StorageFailure>> {
+): Promise<Result<T, E | DbFailure>> {
   const internal = rlsHandles.get(rlsDb);
   if (internal === undefined) {
     return {
@@ -300,6 +303,8 @@ export async function withRlsTransaction<T, E>(
     if (error instanceof RollbackSentinel && rolledBack !== undefined) {
       return { ok: false, error: rolledBack.error };
     }
+    const quota = mapQuotaError(error);
+    if (quota) return { ok: false, error: quota };
     return {
       ok: false,
       error: {
@@ -419,7 +424,7 @@ export async function inspectIdleConnection(
 export async function bindWorkspace(
   principal: Principal,
   rlsDb?: RlsDb,
-): Promise<Result<TenantProbe, StorageFailure>> {
+): Promise<Result<TenantProbe, DbFailure>> {
   if (rlsDb === undefined) {
     return {
       ok: false,

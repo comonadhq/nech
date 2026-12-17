@@ -129,6 +129,7 @@ test("[control:migration-resume-converges] resume and reapply record each migrat
     "20261216000100",
     "20261217000100",
     "20261218000100",
+    "20261219000100",
   ]);
 
   const roleAudit = await tempAdmin<
@@ -169,10 +170,10 @@ test("[control:migration-resume-converges] resume and reapply record each migrat
           'nech_knowledge_writer',
           'nech_memory_writer',
           'nech_connect_writer',
-          'nech_governance_writer','nech_adapter_writer'
+          'nech_governance_writer','nech_adapter_writer','nech_billing_writer'
         )
         order by rolname asc`;
-  expect(roleAudit.length).toBe(21);
+  expect(roleAudit.length).toBe(22);
   for (const row of roleAudit) {
     expect(row.rolinherit).toBe(false);
     expect(row.rolbypassrls).toBe(false);

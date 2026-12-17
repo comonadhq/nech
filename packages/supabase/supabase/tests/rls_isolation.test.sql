@@ -1,6 +1,6 @@
 begin;
 
-select plan(765);
+select plan(798);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  58,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 58 tables enable and force RLS'
+  64,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 64 tables enable and force RLS'
 );
 
 select is(
@@ -32,13 +32,13 @@ select is(
   (
     select count(*)::integer
     from pg_roles
-    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer')
+    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer')
       and rolsuper = false
       and rolbypassrls = false
       and rolinherit = false
   ),
-  21,
-  'all 21 restricted roles lack superuser, bypassrls, and inherit'
+  22,
+  'all 22 restricted roles lack superuser, bypassrls, and inherit'
 );
 
 select is(
@@ -136,7 +136,7 @@ select is(
     select count(*)::integer
     from pg_tables
     where schemaname in ('public', 'private')
-      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer')
+      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer')
   ),
   0,
   'restricted roles own zero tables'
@@ -149,7 +149,7 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private'
       and p.prosecdef = true
-      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer')
+      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer')
   ),
   0,
   'every private SECURITY DEFINER function is owned by an allowed nech writer/helper role'
@@ -7807,8 +7807,8 @@ select ok((select not rolcanlogin and not rolcreatedb and not rolcreaterole
   and not pg_has_role('nech_runtime',oid,'member') and not pg_has_role('nech_worker_runtime',oid,'member')
   from pg_roles where rolname='nech_adapter_writer'),'adapter writer has no login, creation rights or runtime membership');
 grant usage on schema extensions to nech_governance_writer;
-select is((select count(distinct proowner)::integer from pg_proc where pronamespace = 'private'::regnamespace and prosecdef),16,
-  'exactly 16 roles own private definer functions');
+select is((select count(distinct proowner)::integer from pg_proc where pronamespace = 'private'::regnamespace and prosecdef),17,
+  'exactly 17 roles own private definer functions');
 select ok((select not rolcanlogin and not rolcreatedb and not rolcreaterole
   and not pg_has_role('nech_runtime',oid,'member') and not pg_has_role('nech_worker_runtime',oid,'member')
   from pg_roles where rolname='nech_governance_writer'),'governance writer has no login, creation rights or runtime membership');
@@ -7851,7 +7851,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.current_approval_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_governance_writer}'::text[]),
     ('private.current_held_wake_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_delivery_writer}'::text[]),
     ('private.guard_message_update()'::regprocedure, 'postgres', false, '{postgres}'::text[]),
-    ('private.participant_scopes()'::regprocedure, 'postgres', false, '{postgres,nech_oauth_writer,nech_connection_writer,nech_request_writer,nech_governance_writer}'::text[]),
+    ('private.participant_scopes()'::regprocedure, 'postgres', false, '{postgres,nech_oauth_writer,nech_connection_writer,nech_request_writer,nech_governance_writer,nech_billing_writer}'::text[]),
     ('private.contact_scopes()'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_audit_writer,nech_bootstrap_writer,nech_message_writer,nech_ticket_writer,nech_connection_writer,nech_delivery_writer,nech_oauth_writer,nech_request_writer,nech_artefact_writer,nech_handoff_writer,nech_knowledge_writer,nech_memory_writer,nech_connect_writer,nech_governance_writer}'::text[]),
     ('private.create_invitation_in_tx(uuid, text, text[], text, uuid[], boolean, integer, integer, text)'::regprocedure, 'nech_connect_writer', true, '{nech_connect_writer,nech_tenant}'::text[]),
     ('private.guard_approval_update()'::regprocedure, 'postgres', false, '{postgres}'::text[]),
@@ -8003,6 +8003,49 @@ select is((select count(*)::int from private.workflow_budgets where correlation_
 select is((select count(*)::int from private.policy_buckets where subject_id='90000000-0000-4000-8000-00000000b190'),1,
   'a writer can read a bucket in its workspace');
 reset role;
+
+select ok((select not rolcanlogin and not rolcreatedb and not rolcreaterole
+  and not pg_has_role('nech_runtime',oid,'member') and not pg_has_role('nech_worker_runtime',oid,'member')
+  from pg_roles where rolname='nech_billing_writer'),'billing writer has no login, creation rights or runtime membership');
+
+select ok((select relrowsecurity and relforcerowsecurity from pg_class where oid=name::regclass),name || ' forces RLS')
+from unnest(array['public.billing_subscriptions','public.usage_limits','public.usage_counters','public.usage_storage',
+  'private.billing_webhook_events','private.billing_retired_subscriptions']) name;
+
+select ok(has_table_privilege('nech_tenant',name,'select'),name || ' allows tenant reads')
+from unnest(array['public.billing_subscriptions','public.usage_limits','public.usage_counters','public.usage_storage']) name;
+
+select ok(not has_table_privilege('nech_tenant',name,'insert,update,delete,truncate'),name || ' refuses tenant writes')
+from unnest(array['public.billing_subscriptions','public.usage_limits','public.usage_counters','public.usage_storage']) name;
+
+select ok(not has_table_privilege('nech_tenant',name,'select,insert,update,delete,truncate'),name || ' hides the ledger')
+from unnest(array['private.billing_webhook_events','private.billing_retired_subscriptions']) name;
+
+select is((select count(*)::int from pg_trigger where tgfoid='private.billing_guard_write()'::regprocedure and tgenabled='O'),27,'all billing guards are active');
+select is((select count(*)::int from private.billing_plan_catalog()),4,'catalog contains beta and three paid plans');
+
+select is((select has_function_privilege(actor,p.oid,'execute') from pg_proc p
+  where p.pronamespace='private'::regnamespace and p.proname=fn),allowed,actor || ' access to ' || fn)
+from (values
+  ('nech_tenant','is_workspace_writable',false),
+  ('nech_tenant','apply_billing_webhook_event_in_tx',false),
+  ('nech_tenant','sweep_billing_subscriptions_in_tx',false),
+  ('nech_tenant','reconcile_workspace_usage_counters',false),
+  ('nech_tenant','revoke_agent_participant_in_tx',true),
+  ('nech_runtime','apply_billing_webhook_event_in_tx',true),
+  ('nech_worker','sweep_billing_subscriptions_in_tx',true),
+  ('nech_worker','reconcile_workspace_usage_counters',true)
+) grants(actor,fn,allowed);
+
+insert into public.workspaces(id,slug,name) values ('90000000-0000-4000-8000-00000000b220','billing-beta','Billing');
+set constraints public.workspaces_billing_provision immediate;
+select is((select status from public.billing_subscriptions where workspace_id='90000000-0000-4000-8000-00000000b220'),'beta_active','fallback starts beta');
+select is((select max_active_agents from public.usage_limits where workspace_id='90000000-0000-4000-8000-00000000b220'),10,'beta allows ten agents');
+select is((select used_bytes from public.usage_storage where workspace_id='90000000-0000-4000-8000-00000000b220'),0::bigint,'storage starts empty');
+select ok(private.is_workspace_writable('90000000-0000-4000-8000-00000000b220'),'beta allows writes');
+update public.billing_subscriptions set plan='personal',status='trialing',trial_ends_at=now()-interval '1 second' where workspace_id='90000000-0000-4000-8000-00000000b220';
+select ok(not private.is_workspace_writable('90000000-0000-4000-8000-00000000b220'),'trial expiry locks writes before sweep');
+select is((select status from public.billing_subscriptions where workspace_id='90000000-0000-4000-8000-00000000b220'),'trialing','lazy expiry does not write');
 
 select * from finish();
 

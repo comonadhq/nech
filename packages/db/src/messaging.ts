@@ -1,3 +1,4 @@
+import type { DbFailure } from "./billing";
 import { finishAdapterEvent, type AdapterEvent } from "./adapters";
 import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
 import { createHash } from "node:crypto";
@@ -1563,9 +1564,7 @@ export async function listConversationMessages(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   query: ListConversationMessagesQuery,
-): Promise<
-  Result<ConversationFeedRecord, MessageQueryFailure | StorageFailure>
-> {
+): Promise<Result<ConversationFeedRecord, MessageQueryFailure | DbFailure>> {
   return withRlsTransaction(
     rlsDb,
     principal,
@@ -1933,7 +1932,7 @@ export async function appendMessage(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: MessageToAppend,
-): Promise<Result<PostedMessage, AppendFailure | StorageFailure>> {
+): Promise<Result<PostedMessage, AppendFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     appendMessageInTx(tx, principal, input),
   );
@@ -2231,9 +2230,7 @@ export async function editMessage(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: EditMessageInput,
-): Promise<
-  Result<EditedMessageRecord, MessageMutationFailure | StorageFailure>
-> {
+): Promise<Result<EditedMessageRecord, MessageMutationFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     editMessageInTx(tx, principal, input),
   );
@@ -2419,9 +2416,7 @@ export async function deleteMessage(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: DeleteMessageInput,
-): Promise<
-  Result<DeletedMessageRecord, MessageMutationFailure | StorageFailure>
-> {
+): Promise<Result<DeletedMessageRecord, MessageMutationFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     deleteMessageInTx(tx, principal, input),
   );
@@ -2530,7 +2525,7 @@ export async function listThreadMessages(
   threadRootMessageId: MessageId,
   limit: number = DEFAULT_THREAD_REPLY_LIMIT,
   afterSequence?: bigint | undefined,
-): Promise<Result<ThreadMessagesRecord, MessageQueryFailure | StorageFailure>> {
+): Promise<Result<ThreadMessagesRecord, MessageQueryFailure | DbFailure>> {
   return withRlsTransaction(
     rlsDb,
     principal,
@@ -2701,7 +2696,7 @@ export async function listMessageRevisions(
   conversationId: ConversationId,
   messageId: MessageId,
 ): Promise<
-  Result<MessageRevisionsListRecord, MessageQueryFailure | StorageFailure>
+  Result<MessageRevisionsListRecord, MessageQueryFailure | DbFailure>
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     listMessageRevisionsInTx(tx, principal, conversationId, messageId),
@@ -2968,7 +2963,7 @@ export async function searchMessages(
   principal: ParticipantPrincipal,
   query: SearchMessagesQuery,
 ): Promise<
-  Result<SearchMessagesResultRecord, MessageQueryFailure | StorageFailure>
+  Result<SearchMessagesResultRecord, MessageQueryFailure | DbFailure>
 > {
   return withRlsTransaction(
     rlsDb,
@@ -3128,7 +3123,7 @@ export async function markConversationRead(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: MarkConversationReadInput,
-): Promise<Result<ReadCursorRecord, MessageQueryFailure | StorageFailure>> {
+): Promise<Result<ReadCursorRecord, MessageQueryFailure | DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     markConversationReadInTx(tx, principal, input),
   );
@@ -3137,7 +3132,7 @@ export async function markConversationRead(
 export async function loadOutboxForWorker(
   rlsDb: RlsDb,
   principal: DeliveryWorkerPrincipal,
-): Promise<Result<PendingDeliveryRecord, DeliveryLoadFailure>> {
+): Promise<Result<PendingDeliveryRecord, DeliveryLoadFailure | DbFailure>> {
   return withRlsTransaction<PendingDeliveryRecord, DeliveryLoadFailure>(
     rlsDb,
     principal,
@@ -3371,9 +3366,7 @@ export async function pollInbox(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   query: InboxPollQueryRecord,
-): Promise<
-  Result<InboxPollResultRecord, MessageQueryFailure | StorageFailure>
-> {
+): Promise<Result<InboxPollResultRecord, MessageQueryFailure | DbFailure>> {
   return withRlsTransaction(
     rlsDb,
     principal,

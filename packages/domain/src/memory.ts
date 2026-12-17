@@ -1,3 +1,4 @@
+import type { QuotaExceeded } from "./billing";
 import {
   computeSha256Hex,
   parseArtefactVersionId,
@@ -700,6 +701,7 @@ export class HumanConfirmationRequired extends Data.TaggedError(
 }> {}
 
 export type MemoryOperationFailure =
+  | QuotaExceeded
   | InvalidInput
   | Unauthenticated
   | Forbidden

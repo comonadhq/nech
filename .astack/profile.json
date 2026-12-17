@@ -133,7 +133,18 @@
       "Effective Policy",
       "Stream Ticket",
       "WCAG",
-      "UTC"
+      "UTC",
+      "Billing Mode",
+      "Plan",
+      "Subscription",
+      "Quota",
+      "Usage Counter",
+      "Read-Only Lock",
+      "Grace Period",
+      "Billing Webhook Event",
+      "Billing Portal",
+      "Checkout",
+      "GBP"
     ],
     "headerFields": ["docs/adr/*.md"]
   },

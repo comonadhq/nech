@@ -1,3 +1,4 @@
+import { mapQuotaError, type DbFailure } from "./billing";
 import {
   parseConnectionId,
   parseContactId,
@@ -20,7 +21,6 @@ import {
   parseOptionalDate,
   type RlsDb,
   type RlsTx,
-  type StorageFailure,
 } from "./rls";
 
 const refusals = [
@@ -45,7 +45,7 @@ const refusals = [
 ] as const;
 type Refusal = (typeof refusals)[number];
 export type AgentConnectFailure =
-  | StorageFailure
+  | DbFailure
   | {
       readonly _tag:
         | "Forbidden"
@@ -369,7 +369,10 @@ export async function redeemInvitation(
         credentialExpiresAt,
       },
     } as const;
-  } catch {
+  } catch (error) {
+    const quota = mapQuotaError(error);
+    if (quota)
+      return { ok: false, error: quota } satisfies Result<never, DbFailure>;
     return {
       ok: false,
       error: {
@@ -682,3 +685,4 @@ export async function setConnectLimitsInTx(
   if (!result.ok) return result;
   return getConnectLimitsInTx(tx);
 }
+export { revokeAgentParticipantInTx } from "./participants";

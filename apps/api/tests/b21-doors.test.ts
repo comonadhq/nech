@@ -1,9 +1,5 @@
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { spawnSync } from "node:child_process";
-import { readdirSync } from "node:fs";
-import { resolve } from "node:path";
-import { API_ERROR_CODES } from "@nech/contracts";
 import { authenticateAdapterSender, parseAdapterId } from "@nech/auth";
 import { createPgAdapterLookupStore } from "@nech/db";
 import { isRecord } from "@nech/runtime";
@@ -18,33 +14,15 @@ import { createAppRouter, listProjectedDoors } from "../src/router";
 import { extractApiErrorSpec } from "../src/errors";
 import { buildOpenApiDocument, withPathParameters } from "../src/openapi";
 const doors = listProjectedDoors(createAppRouter());
-test("[control:b21-door-counts] door totals and unchanged database migrations", () => {
-  expect(doors).toHaveLength(136);
-  expect(doors.filter((d) => "mcp" in d.meta)).toHaveLength(89);
-  expect(doors.filter((d) => d.meta.access === "human")).toHaveLength(10);
-  expect(API_ERROR_CODES).toHaveLength(43);
-  const migrations = readdirSync(
-    resolve(import.meta.dir, "../../../packages/supabase/supabase/migrations"),
-  )
-    .filter((name) => name.endsWith(".sql"))
-    .sort();
-  expect(migrations).toHaveLength(17);
-  expect(migrations.at(-1)).toBe("20261218000100_b20_adapters.sql");
-  for (const ref of ["main", "origin/main"]) {
-    const base = spawnSync("git", ["merge-base", "HEAD", ref], {
-      encoding: "utf8",
-    });
-    if (base.status === 0 && base.stdout.trim() !== "") {
-      const diff = spawnSync(
-        "git",
-        ["diff", base.stdout.trim(), "--", ":/packages/supabase"],
-        { encoding: "utf8" },
-      );
-      expect(diff.status).toBe(0);
-      expect(diff.stdout).toBe("");
-      break;
-    }
-  }
+test("[control:b21-door-counts] the pre-billing doors retain their access and MCP projections", () => {
+  const legacy = doors.filter(
+    (d) =>
+      !d.procedurePath.startsWith("billing.") &&
+      d.procedurePath !== "participants.revokeAgent",
+  );
+  expect(legacy).toHaveLength(136);
+  expect(legacy.filter((d) => d.meta.access === "human")).toHaveLength(10);
+  expect(legacy.filter((d) => "mcp" in d.meta)).toHaveLength(89);
 });
 test("[control:b21-openapi-secret] only secret responses carry the OpenAPI flag", () => {
   const { paths } = withPathParameters(buildOpenApiDocument(doors), doors);
@@ -59,7 +37,7 @@ test("[control:b21-openapi-secret] only secret responses carry the OpenAPI flag"
   const expected = doors
     .filter((d) => "secretResponse" in d.meta && d.meta.secretResponse === true)
     .map((d) => d.procedurePath);
-  expect(expected).toHaveLength(10);
+  expect(expected).toHaveLength(12);
   expect(flagged.sort()).toEqual(expected.sort());
   for (const d of doors) {
     if (

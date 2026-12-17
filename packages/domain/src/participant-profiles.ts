@@ -1,3 +1,4 @@
+import type { QuotaExceeded } from "./billing";
 import {
   parseParticipantId,
   type ParticipantId,
@@ -115,6 +116,7 @@ export class HandleTaken extends Data.TaggedError("HandleTaken")<{
 }> {}
 
 export type ParticipantProfileFailure =
+  | QuotaExceeded
   | InvalidInput
   | Unauthenticated
   | Forbidden
@@ -811,3 +813,14 @@ export function toFindKnowledgeSourcesWireRecord(
         : encodeHandleListCursor(snapshot.nextCursor),
   };
 }
+
+export const RevokeAgentInputSchema = Schema.Struct({
+  participantId: UuidStringSchema,
+});
+export const RevokeAgentResultSchema = Schema.Struct({
+  participantId: UuidStringSchema,
+  revokedAt: IsoUtcTimestampSchema,
+  outcome: Schema.Literals(["revoked", "already_revoked"]),
+});
+export type RevokeAgentInput = typeof RevokeAgentInputSchema.Type;
+export type RevokeAgentResult = typeof RevokeAgentResultSchema.Type;

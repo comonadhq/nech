@@ -1,3 +1,4 @@
+import type { QuotaExceeded } from "@nech/domain";
 import type {
   ApprovalExpiryWorkerPrincipal,
   ApprovalId,
@@ -36,6 +37,7 @@ import { chargeContactMessage } from "./agent-connect";
 import { ParticipantInvocation } from "./messaging";
 
 export type ApprovalFailure =
+  | QuotaExceeded
   | ApprovalStale
   | ApprovalUnavailable
   | Forbidden

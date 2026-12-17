@@ -1193,7 +1193,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     });
     expect(converged).toEqual({
       ok: true,
-      value: { sqlTables: 58, drizzleTables: 38, liveChecked: true },
+      value: { sqlTables: 64, drizzleTables: 42, liveChecked: true },
     });
   });
 
@@ -1227,6 +1227,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         migrationsDir,
         "20261217000100_b19_governance_and_approvals.sql",
       );
+      const billingPath = join(migrationsDir, "20261219000100_b22_billing.sql");
       const reapplyFiles = [
         b19MigrationPath,
         b15MigrationPath,
@@ -1234,6 +1235,8 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         b19MigrationPath,
         b20MigrationPath,
         b20MigrationPath,
+        billingPath,
+        billingPath,
       ];
       const reapply = Bun.spawnSync(
         [
@@ -1263,7 +1266,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       });
       expect(afterReapply).toEqual({
         ok: true,
-        value: { sqlTables: 58, drizzleTables: 38, liveChecked: true },
+        value: { sqlTables: 64, drizzleTables: 42, liveChecked: true },
       });
     });
   });

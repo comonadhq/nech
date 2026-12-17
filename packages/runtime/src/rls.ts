@@ -1,3 +1,25 @@
+import {
+  QuotaExceeded,
+  type BillingMode,
+  QUOTA_DIMENSIONS,
+} from "@nech/domain";
+import { BillingStore, ParticipantAdminStore } from "@nech/application";
+import {
+  type DbFailure,
+  getBillingSummaryInTx,
+  getCheckoutContextInTx,
+  attachBillingCustomerInTx,
+  revokeAgentParticipantInTx,
+  mapQuotaError,
+} from "@nech/db";
+function storageError(error: DbFailure) {
+  return error._tag === "QuotaExceeded"
+    ? new StorageUnavailable({
+        reason: error.reason,
+        quota: new QuotaExceeded({ refusal: error.refusal }),
+      })
+    : new StorageUnavailable({ reason: error.reason });
+}
 import { ApprovalStore, type ApprovalFailure } from "@nech/application";
 import {
   type ApprovalDbFailure,
@@ -36,7 +58,6 @@ import {
 import { PolicyBudgetExceeded } from "@nech/domain";
 import {
   AgentConnectStore,
-  QuotaExceeded,
   type AgentConnectRepository,
   type AgentConnectFailure,
   ArtefactObjectStore,
@@ -368,6 +389,8 @@ function mapDbFailure(
       return new ArtefactUnavailable({ reason: error.reason });
     case "IdempotencyConflict":
       return new IdempotencyConflict({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -391,6 +414,8 @@ function mapMessageMutationFailure(
       return new MessageUnavailable({ reason: error.reason });
     case "Conflict":
       return new Conflict({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -412,6 +437,8 @@ function mapMessageQueryFailure(
       return new ConversationUnavailable({ reason: error.reason });
     case "MessageUnavailable":
       return new MessageUnavailable({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -429,6 +456,8 @@ function mapShellDbFailure(
       return new Forbidden({ reason: error.reason });
     case "ConversationUnavailable":
       return new ConversationUnavailable({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -446,6 +475,8 @@ function mapInviteManageFailure(
       return new Forbidden({ reason: error.reason });
     case "InviteUnavailable":
       return new InviteUnavailable({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -467,6 +498,8 @@ function mapConversationFailure(
       return new Conflict({ reason: error.reason });
     case "InvalidInput":
       return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -488,6 +521,8 @@ function mapWorkspaceCreateFailure(
       return new IdempotencyConflict({ reason: error.reason });
     case "LimitReached":
       return new RateLimited({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -509,6 +544,8 @@ function mapInviteRedeemFailure(
       return new Conflict({ reason: error.reason });
     case "Forbidden":
       return new Forbidden({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -530,6 +567,8 @@ function mapRealtimeTicketFailure(
       return new Forbidden({ reason: error.reason });
     case "ConversationUnavailable":
       return new ConversationUnavailable({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -553,7 +592,13 @@ function runDbCall<A, E, OutE>(
   return Effect.uninterruptible(
     Effect.tryPromise({
       try: run,
-      catch: (error) => new StorageUnavailable({ reason: errorMessage(error) }),
+      catch: (error) =>
+        storageError(
+          mapQuotaError(error) ?? {
+            _tag: "StorageUnavailable",
+            reason: errorMessage(error),
+          },
+        ),
     }),
   ).pipe(
     Effect.flatMap((result) =>
@@ -953,6 +998,7 @@ function createMessageTransactionScope(
 
 export function makeWorkspaceBootstrapService(
   rlsDb: RlsDb,
+  billingMode: BillingMode = "beta",
 ): WorkspaceBootstrapService {
   return {
     createWorkspace: (
@@ -966,6 +1012,7 @@ export function makeWorkspaceBootstrapService(
       runDbCall(
         () =>
           createWorkspaceWithGeneral(rlsDb, {
+            billingMode,
             userId,
             slug: command.slug,
             name: command.name,
@@ -1020,10 +1067,11 @@ export function makeWorkspaceBootstrapService(
 
 export function makeWorkspaceBootstrapLayer(
   rlsDb: RlsDb,
+  billingMode: BillingMode = "beta",
 ): Layer.Layer<WorkspaceBootstrap> {
   return Layer.succeed(
     WorkspaceBootstrap,
-    makeWorkspaceBootstrapService(rlsDb),
+    makeWorkspaceBootstrapService(rlsDb, billingMode),
   );
 }
 
@@ -1077,11 +1125,7 @@ function runInRlsScope<S, A, E, R>(
             resume(result.error);
             return;
           }
-          resume(
-            Effect.fail(
-              new StorageUnavailable({ reason: result.error.reason }),
-            ),
-          );
+          resume(Effect.fail(storageError(result.error)));
         },
         (defect) => {
           resume(Effect.die(defect));
@@ -1146,6 +1190,8 @@ function mapConnectionAdminFailure(
       return new Conflict({ reason: error.reason });
     case "SecretCipherUnavailable":
       return new StorageUnavailable({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -1169,6 +1215,8 @@ function mapDeliveryAdminFailure(
       return new ConnectionUnavailable({ reason: error.reason });
     case "Conflict":
       return new Conflict({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -1190,6 +1238,8 @@ function mapIssueOAuthCodeFailure(
       return new InvalidInput({ reason: error.reason, issues: [error.reason] });
     case "ConnectionUnavailable":
       return new ConnectionUnavailable({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -1464,11 +1514,7 @@ export function makeConnectionUnitOfWorkService(
                 resume(result.error);
                 return;
               }
-              resume(
-                Effect.fail(
-                  new StorageUnavailable({ reason: result.error.reason }),
-                ),
-              );
+              resume(Effect.fail(storageError(result.error)));
             },
             (defect) => {
               resume(Effect.die(defect));
@@ -1560,6 +1606,8 @@ function mapRequestMutationFailure(
       return new IdempotencyConflict({ reason: error.reason });
     case "Conflict":
       return new Conflict({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -1579,6 +1627,8 @@ function mapRequestQueryFailure(
       return new Forbidden({ reason: error.reason });
     case "RequestUnavailable":
       return new RequestUnavailable({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -1764,11 +1814,7 @@ export function makeRequestUnitOfWorkService(
                 resume(result.error);
                 return;
               }
-              resume(
-                Effect.fail(
-                  new StorageUnavailable({ reason: result.error.reason }),
-                ),
-              );
+              resume(Effect.fail(storageError(result.error)));
             },
             (defect) => {
               resume(Effect.die(defect));
@@ -1797,6 +1843,8 @@ function mapArtefactMutationFailure(
   error: ArtefactDbFailure,
 ): ArtefactMutationTxFailure {
   switch (error._tag) {
+    case "QuotaExceeded":
+      return storageError(error);
     case "InvalidInput":
       return new InvalidInput({ reason: error.reason, issues: [error.reason] });
     case "Forbidden":
@@ -1831,6 +1879,8 @@ function mapArtefactDownloadFailure(
   error: ArtefactDbFailure,
 ): ArtefactDownloadTxFailure {
   switch (error._tag) {
+    case "QuotaExceeded":
+      return storageError(error);
     case "InvalidInput":
       return new InvalidInput({ reason: error.reason, issues: [error.reason] });
     case "Forbidden":
@@ -1866,6 +1916,8 @@ function mapArtefactQueryFailure(
   error: ArtefactDbFailure,
 ): ArtefactQueryTxFailure {
   switch (error._tag) {
+    case "QuotaExceeded":
+      return storageError(error);
     case "InvalidInput":
       return new InvalidInput({ reason: error.reason, issues: [error.reason] });
     case "Forbidden":
@@ -2008,11 +2060,7 @@ export function makeArtefactUnitOfWorkService(
                 resume(result.error);
                 return;
               }
-              resume(
-                Effect.fail(
-                  new StorageUnavailable({ reason: result.error.reason }),
-                ),
-              );
+              resume(Effect.fail(storageError(result.error)));
             },
             (defect) => {
               resume(Effect.die(defect));
@@ -2154,6 +2202,8 @@ function mapHandoffMutationFailure(
   error: HandoffMutationDbFailure,
 ): HandoffMutationTxFailure {
   switch (error._tag) {
+    case "QuotaExceeded":
+      return storageError(error);
     case "PolicyBudgetExceeded":
       return new PolicyBudgetExceeded(error);
     case "InvalidInput":
@@ -2196,6 +2246,8 @@ function mapHandoffQueryFailure(
   error: HandoffQueryDbFailure,
 ): HandoffQueryTxFailure {
   switch (error._tag) {
+    case "QuotaExceeded":
+      return storageError(error);
     case "InvalidInput":
       return new InvalidInput({ reason: error.reason, issues: [error.reason] });
     case "Forbidden":
@@ -2375,11 +2427,7 @@ export function makeHandoffUnitOfWorkService(
                 resume(result.error);
                 return;
               }
-              resume(
-                Effect.fail(
-                  new StorageUnavailable({ reason: result.error.reason }),
-                ),
-              );
+              resume(Effect.fail(storageError(result.error)));
             },
             (defect) => {
               resume(Effect.die(defect));
@@ -2416,6 +2464,8 @@ function mapParticipantQueryFailure(
       return new Forbidden({ reason: error.reason });
     case "ParticipantUnavailable":
       return new ParticipantUnavailable({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -2439,6 +2489,8 @@ function mapParticipantMutationFailure(
       return new HandleTaken({ reason: error.reason });
     case "Conflict":
       return new Conflict({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -2576,11 +2628,7 @@ export function makeParticipantProfileUnitOfWorkService(
                 resume(result.error);
                 return;
               }
-              resume(
-                Effect.fail(
-                  new StorageUnavailable({ reason: result.error.reason }),
-                ),
-              );
+              resume(Effect.fail(storageError(result.error)));
             },
             (defect) => {
               resume(Effect.die(defect));
@@ -2618,6 +2666,8 @@ function mapKnowledgeQueryFailure(
       return new Forbidden({ reason: error.reason });
     case "KnowledgeRequestUnavailable":
       return new KnowledgeRequestUnavailable({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -2647,6 +2697,8 @@ function mapKnowledgeMutationFailure(
       return new IdempotencyConflict({ reason: error.reason });
     case "Conflict":
       return new Conflict({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -2797,11 +2849,7 @@ export function makeKnowledgeUnitOfWorkService(
                 resume(result.error);
                 return;
               }
-              resume(
-                Effect.fail(
-                  new StorageUnavailable({ reason: result.error.reason }),
-                ),
-              );
+              resume(Effect.fail(storageError(result.error)));
             },
             (defect) => {
               resume(Effect.die(defect));
@@ -2833,6 +2881,8 @@ function mapMemoryMutationFailure(
   error: MemoryDbFailure,
 ): MemoryMutationTxFailure {
   switch (error._tag) {
+    case "QuotaExceeded":
+      return storageError(error);
     case "InvalidInput":
       return new InvalidInput({ reason: error.reason, issues: [error.reason] });
     case "Forbidden":
@@ -2868,6 +2918,8 @@ function mapMemoryMutationFailure(
 
 function mapMemoryQueryFailure(error: MemoryDbFailure): MemoryQueryTxFailure {
   switch (error._tag) {
+    case "QuotaExceeded":
+      return storageError(error);
     case "InvalidInput":
       return new InvalidInput({ reason: error.reason, issues: [error.reason] });
     case "Forbidden":
@@ -3248,11 +3300,7 @@ export function makeMemoryUnitOfWorkService(
                 resume(result.error);
                 return;
               }
-              resume(
-                Effect.fail(
-                  new StorageUnavailable({ reason: result.error.reason }),
-                ),
-              );
+              resume(Effect.fail(storageError(result.error)));
             },
             (defect) => {
               resume(Effect.die(defect));
@@ -3338,7 +3386,17 @@ function mapConnectFailure(error: DbAgentConnectFailure): AgentConnectFailure {
     case "InvalidInput":
       return new InvalidInput({ reason, issues: [reason] });
     case "QuotaExceeded":
-      return new QuotaExceeded({ reason });
+      return new QuotaExceeded({
+        refusal:
+          "refusal" in error
+            ? error.refusal
+            : {
+                kind: "dimension",
+                dimension: "live_invitations",
+                used: null,
+                limit: null,
+              },
+      });
     case "Conflict":
       return new Conflict({ reason });
     case "InviteUnavailable":
@@ -3511,9 +3569,13 @@ export function makeAgentConnectStoreLayer(
   return Layer.succeed(AgentConnectStore, { repo, cipher });
 }
 
-function mapGovernanceFailure(error: GovernanceDbFailure): GovernanceFailure {
+function mapGovernanceFailure(
+  error: GovernanceDbFailure | DbFailure,
+): GovernanceFailure {
   const { reason } = error;
   switch (error._tag) {
+    case "QuotaExceeded":
+      return new QuotaExceeded({ refusal: error.refusal });
     case "StorageUnavailable":
       return new StorageUnavailable({ reason });
     case "InvalidInput":
@@ -3582,6 +3644,8 @@ export function makeGovernanceStoreLayer(db: RlsDb) {
 function mapApprovalFailure(error: ApprovalDbFailure): ApprovalFailure {
   const { reason } = error;
   switch (error._tag) {
+    case "QuotaExceeded":
+      return new QuotaExceeded({ refusal: error.refusal });
     case "StorageUnavailable":
       return new StorageUnavailable({ reason });
     case "Forbidden":
@@ -3662,4 +3726,110 @@ export function makeApprovalStoreLayer(db: RlsDb) {
       run(actor, (tx) => consumeApprovalInTx(tx, input)),
     cancel: (actor, input) => run(actor, (tx) => cancelApprovalInTx(tx, input)),
   });
+}
+
+export function makeBillingStores(db: RlsDb | undefined, mode: BillingMode) {
+  const missing = new StorageUnavailable({
+    reason: "billing storage unavailable",
+  });
+  const forbidden = new Forbidden({ reason: "billing access denied" });
+  return Layer.merge(
+    Layer.succeed(BillingStore, {
+      getBilling: (actor) =>
+        db === undefined
+          ? Effect.fail(missing)
+          : Effect.gen(function* () {
+              const row = yield* runDbCall(
+                () => withRlsTransaction(db, actor, getBillingSummaryInTx),
+                storageError,
+              );
+              if (row.outcome === "forbidden" || !("plan" in row))
+                return yield* forbidden;
+              return {
+                mode,
+                plan: row.plan,
+                status: row.effectiveStatus,
+                interval: null,
+                writable: row.writable,
+                trialEndsAt: row.trialEndsAt?.toISOString() ?? null,
+                graceEndsAt: row.graceEndsAt?.toISOString() ?? null,
+                currentPeriodEnd: row.currentPeriodEnd?.toISOString() ?? null,
+                periodStart: new Date(row.periodStart).toISOString(),
+                hasPaymentAccount: row.hasCustomer,
+                hasLiveSubscription: row.hasLiveSubscription,
+                quotas: QUOTA_DIMENSIONS.map((dimension) => ({
+                  dimension,
+                  used: row.usage[dimension],
+                  limit: row.limits[dimension],
+                })),
+              };
+            }),
+      getCheckoutContext: (actor) =>
+        db === undefined
+          ? Effect.fail(missing)
+          : Effect.gen(function* () {
+              const row = yield* runDbCall(
+                () => withRlsTransaction(db, actor, getCheckoutContextInTx),
+                (error) =>
+                  error._tag === "Forbidden" ? forbidden : storageError(error),
+              );
+              return {
+                workspaceId: actor.workspaceId,
+                workspaceSlug: row.slug,
+                mode,
+                customerId: row.customerId,
+                subscriptionId: row.subscriptionId,
+                status: row.status,
+                humanSeats: row.humanCount,
+                trialEndsAtSec:
+                  row.trialEndsAt === null
+                    ? null
+                    : Math.floor(row.trialEndsAt.getTime() / 1000),
+              };
+            }),
+      attachCustomer: (actor, id) =>
+        db === undefined
+          ? Effect.fail(missing)
+          : Effect.gen(function* () {
+              const result = yield* runDbCall(
+                () =>
+                  withRlsTransaction(db, actor, (tx) =>
+                    attachBillingCustomerInTx(tx, id),
+                  ),
+                storageError,
+              );
+              switch (result) {
+                case "attached":
+                case "unchanged":
+                  return result;
+                case "forbidden":
+                  return yield* forbidden;
+                case "conflict":
+                  return yield* new Conflict({
+                    reason: "customer already attached",
+                  });
+                case "invalid_input":
+                  return yield* missing;
+                default:
+                  return result satisfies never;
+              }
+            }),
+    }),
+    Layer.succeed(ParticipantAdminStore, {
+      revokeAgent: (actor, input) =>
+        db === undefined
+          ? Effect.fail(missing)
+          : runDbCall(
+              () =>
+                withRlsTransaction(db, actor, (tx) =>
+                  revokeAgentParticipantInTx(tx, {
+                    ...input,
+                    workspaceId: actor.workspaceId,
+                    actorParticipantId: actor.participantId,
+                  }),
+                ),
+              storageError,
+            ),
+    }),
+  );
 }

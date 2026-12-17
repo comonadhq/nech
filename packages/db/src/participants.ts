@@ -1,3 +1,4 @@
+import { mapQuotaError, type DbFailure } from "./billing";
 import {
   parseParticipantId,
   type ParticipantId,
@@ -118,6 +119,8 @@ function errorMessage(error: unknown): string {
 }
 
 function mapPgErrorToStorageFailure(error: unknown): StorageFailure {
+  const quota = mapQuotaError(error);
+  if (quota) return quota;
   const code = readPgErrorCode(error);
   if (code === "55P03") {
     return {
@@ -461,7 +464,7 @@ export async function getSelfProfile(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
 ): Promise<
-  Result<ParticipantProfileRecord, ParticipantQueryFailure | StorageFailure>
+  Result<ParticipantProfileRecord, ParticipantQueryFailure | DbFailure>
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     getSelfProfileInTx(tx, principal),
@@ -473,7 +476,7 @@ export async function getParticipant(
   principal: ParticipantPrincipal,
   participantId: ParticipantId,
 ): Promise<
-  Result<ParticipantProfileRecord, ParticipantQueryFailure | StorageFailure>
+  Result<ParticipantProfileRecord, ParticipantQueryFailure | DbFailure>
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     getParticipantInTx(tx, principal, participantId),
@@ -598,7 +601,7 @@ export async function findAgents(
   principal: ParticipantPrincipal,
   query: FindAgentsQueryRecord,
 ): Promise<
-  Result<FindAgentsResultRecord, ParticipantQueryFailure | StorageFailure>
+  Result<FindAgentsResultRecord, ParticipantQueryFailure | DbFailure>
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     findAgentsInTx(tx, principal, query),
@@ -727,10 +730,7 @@ export async function findKnowledgeSources(
   principal: ParticipantPrincipal,
   query: FindKnowledgeSourcesQueryRecord,
 ): Promise<
-  Result<
-    FindKnowledgeSourcesResultRecord,
-    ParticipantQueryFailure | StorageFailure
-  >
+  Result<FindKnowledgeSourcesResultRecord, ParticipantQueryFailure | DbFailure>
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     findKnowledgeSourcesInTx(tx, principal, query),
@@ -904,7 +904,7 @@ export async function updateParticipantProfile(
   principal: ParticipantPrincipal,
   input: ProfilePatchInputRecord,
 ): Promise<
-  Result<ParticipantProfileRecord, ParticipantMutationFailure | StorageFailure>
+  Result<ParticipantProfileRecord, ParticipantMutationFailure | DbFailure>
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     updateParticipantProfileInTx(tx, principal, input),
@@ -1053,9 +1053,60 @@ export async function adminUpdateParticipantProfile(
   principal: ParticipantPrincipal,
   input: AdminUpdateParticipantProfileInputRecord,
 ): Promise<
-  Result<ParticipantProfileRecord, ParticipantMutationFailure | StorageFailure>
+  Result<ParticipantProfileRecord, ParticipantMutationFailure | DbFailure>
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     adminUpdateParticipantProfileInTx(tx, principal, input),
   );
+}
+
+const revokeOutcomes = {
+  forbidden: true,
+  invalid_input: true,
+  not_found: true,
+  not_agent: true,
+  already_revoked: true,
+  revoked: true,
+} satisfies Record<string, boolean>;
+type RevokeOutcome = keyof typeof revokeOutcomes;
+function isRevokeOutcome(value: unknown): value is RevokeOutcome {
+  return typeof value === "string" && Object.hasOwn(revokeOutcomes, value);
+}
+export type RevokeAgentDbResult =
+  | {
+      outcome: "revoked" | "already_revoked";
+      participantId: string;
+      revokedAt: string;
+    }
+  | { outcome: Exclude<RevokeOutcome, "revoked" | "already_revoked"> };
+export async function revokeAgentParticipantInTx(
+  tx: RlsTx,
+  input: {
+    workspaceId: WorkspaceId;
+    actorParticipantId: ParticipantId;
+    participantId: string;
+  },
+): Promise<Result<RevokeAgentDbResult, DbFailure>> {
+  const [row] = await tx.execute(
+    sql`select * from private.revoke_agent_participant_in_tx(${input.workspaceId},${input.actorParticipantId},${input.participantId})`,
+  );
+  if (!isRecord(row) || !isRevokeOutcome(row.outcome))
+    throw Error("invalid revoke result");
+  const outcome = row.outcome;
+  if (outcome === "revoked" || outcome === "already_revoked") {
+    if (
+      row.participant_id !== input.participantId ||
+      !(typeof row.revoked_at === "string" || row.revoked_at instanceof Date)
+    )
+      throw Error("invalid revoked participant");
+    return {
+      ok: true,
+      value: {
+        outcome,
+        participantId: input.participantId,
+        revokedAt: new Date(row.revoked_at).toISOString(),
+      },
+    } as const;
+  }
+  return { ok: true, value: { outcome } } as const;
 }

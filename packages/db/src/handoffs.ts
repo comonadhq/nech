@@ -1,3 +1,4 @@
+import { mapQuotaError, type DbFailure } from "./billing";
 import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
 import {
   parseArtefactId,
@@ -501,7 +502,7 @@ export type HandoffQueryDbFailure =
   | { readonly _tag: "HandoffExportUnavailable"; readonly reason: string }
   | { readonly _tag: "IdempotencyConflict"; readonly reason: string }
   | { readonly _tag: "Conflict"; readonly reason: string }
-  | StorageFailure;
+  | DbFailure;
 
 function storageFailure(reason: string): StorageFailure {
   return { _tag: "StorageUnavailable", reason };
@@ -980,6 +981,7 @@ export async function createHandoffInTx(
     return {
       ok: false,
       error:
+        mapQuotaError(error) ??
         mapPolicyBudgetError(error) ??
         storageFailure(
           `create_handoff_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
@@ -1890,9 +1892,11 @@ export async function getHandoffInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `read_handoff_memories_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `read_handoff_memories_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
   const [memFirst] = Array.from(memRows);
@@ -1981,6 +1985,7 @@ export async function transitionHandoffInTx(
     return {
       ok: false,
       error:
+        mapQuotaError(error) ??
         mapPolicyBudgetError(error) ??
         storageFailure(
           `transition_handoff_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
@@ -2185,6 +2190,7 @@ export async function adminCancelHandoffInTx(
     return {
       ok: false,
       error:
+        mapQuotaError(error) ??
         mapPolicyBudgetError(error) ??
         storageFailure(
           `admin_cancel_handoff_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
@@ -2355,6 +2361,7 @@ export async function requestHandoffExportInTx(
     return {
       ok: false,
       error:
+        mapQuotaError(error) ??
         mapPolicyBudgetError(error) ??
         storageFailure(
           `request_handoff_export_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
@@ -2646,9 +2653,11 @@ export async function listDueHandoffExportsForWorker(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `list_due_handoff_exports_for_worker failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `list_due_handoff_exports_for_worker failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 }
@@ -2738,9 +2747,11 @@ export async function claimHandoffExportInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `claim_handoff_export_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `claim_handoff_export_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 }
@@ -2749,7 +2760,7 @@ export async function claimHandoffExport(
   rlsDb: RlsDb,
   principal: HandoffExportWorkerPrincipal,
   leaseSeconds: number,
-): Promise<Result<ClaimHandoffExportResult, StorageFailure>> {
+): Promise<Result<ClaimHandoffExportResult, DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     claimHandoffExportInTx(tx, principal.handoffExportId, leaseSeconds),
   );
@@ -3272,9 +3283,11 @@ export async function loadHandoffExportContextInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `load_handoff_export_context_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `load_handoff_export_context_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 }
@@ -3283,7 +3296,7 @@ export async function loadHandoffExportContext(
   rlsDb: RlsDb,
   principal: HandoffExportWorkerPrincipal,
   leaseToken: string,
-): Promise<Result<LoadHandoffExportContextResult, StorageFailure>> {
+): Promise<Result<LoadHandoffExportContextResult, DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     loadHandoffExportContextInTx(tx, principal.handoffExportId, leaseToken),
   );
@@ -3388,9 +3401,11 @@ export async function completeHandoffExportInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `complete_handoff_export_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `complete_handoff_export_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 }
@@ -3399,7 +3414,7 @@ export async function completeHandoffExport(
   rlsDb: RlsDb,
   principal: HandoffExportWorkerPrincipal,
   input: CompleteHandoffExportInputRecord,
-): Promise<Result<CompleteHandoffExportResult, StorageFailure>> {
+): Promise<Result<CompleteHandoffExportResult, DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     completeHandoffExportInTx(tx, input),
   );

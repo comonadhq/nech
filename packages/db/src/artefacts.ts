@@ -1,3 +1,4 @@
+import { mapQuotaError, type DbFailure } from "./billing";
 import {
   parseArtefactId,
   parseArtefactVersionId,
@@ -267,7 +268,7 @@ export type ArtefactDbFailure =
   | { readonly _tag: "ArtefactRevoked"; readonly reason: string }
   | { readonly _tag: "IdempotencyConflict"; readonly reason: string }
   | { readonly _tag: "Conflict"; readonly reason: string }
-  | StorageFailure;
+  | DbFailure;
 
 function isArtefactScanStatus(value: unknown): value is ArtefactScanStatus {
   return (
@@ -553,9 +554,11 @@ export async function preflightPublishArtefactInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `preflight_publish_artefact_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `preflight_publish_artefact_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 }
@@ -608,9 +611,11 @@ export async function publishArtefactVersionInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `publish_artefact_version_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `publish_artefact_version_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 }
@@ -774,9 +779,11 @@ export async function resolveArtefactDownloadInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `resolve_artefact_download_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `resolve_artefact_download_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 }
@@ -1081,9 +1088,11 @@ export async function listArtefactsInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `listArtefactsInTx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `listArtefactsInTx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 }
@@ -1162,9 +1171,11 @@ export async function getArtefactInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `getArtefactInTx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `getArtefactInTx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 }
@@ -1306,9 +1317,11 @@ export async function revokeArtefactInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `revoke_artefact_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `revoke_artefact_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 }
@@ -1347,9 +1360,11 @@ export async function adminRevokeArtefactInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `admin_revoke_artefact_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `admin_revoke_artefact_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 }
@@ -1442,9 +1457,11 @@ export async function listDueArtefactWorkForWorker(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `list_due_artefact_work_for_worker failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `list_due_artefact_work_for_worker failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 }
@@ -1539,9 +1556,11 @@ export async function claimArtefactScanInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `claim_artefact_scan_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `claim_artefact_scan_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 }
@@ -1550,7 +1569,7 @@ export async function claimArtefactScan(
   rlsDb: RlsDb,
   principal: ArtefactScanWorkerPrincipal,
   leaseSeconds: number = 90,
-): Promise<Result<ClaimArtefactScanResult, StorageFailure>> {
+): Promise<Result<ClaimArtefactScanResult, DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     claimArtefactScanInTx(tx, principal.artefactVersionId, leaseSeconds),
   );
@@ -1614,9 +1633,11 @@ export async function completeArtefactScanInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `complete_artefact_scan_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `complete_artefact_scan_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 }
@@ -1625,7 +1646,7 @@ export async function completeArtefactScan(
   rlsDb: RlsDb,
   principal: ArtefactScanWorkerPrincipal,
   input: CompleteArtefactScanInputRecord,
-): Promise<Result<CompleteArtefactScanResult, StorageFailure>> {
+): Promise<Result<CompleteArtefactScanResult, DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     completeArtefactScanInTx(tx, input),
   );
@@ -1687,9 +1708,11 @@ export async function lookupQuarantinedBlobForPurgeInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `lookup_quarantined_blob_for_purge_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `lookup_quarantined_blob_for_purge_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 }
@@ -1697,7 +1720,7 @@ export async function lookupQuarantinedBlobForPurgeInTx(
 export async function lookupQuarantinedBlobForPurge(
   rlsDb: RlsDb,
   principal: ArtefactScanWorkerPrincipal,
-): Promise<Result<LookupQuarantinedBlobResult, StorageFailure>> {
+): Promise<Result<LookupQuarantinedBlobResult, DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     lookupQuarantinedBlobForPurgeInTx(tx, principal.artefactVersionId),
   );
@@ -1757,9 +1780,11 @@ export async function markArtefactStorageDeletedInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `mark_artefact_storage_deleted_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `mark_artefact_storage_deleted_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 }
@@ -1767,7 +1792,7 @@ export async function markArtefactStorageDeletedInTx(
 export async function markArtefactStorageDeleted(
   rlsDb: RlsDb,
   principal: ArtefactScanWorkerPrincipal,
-): Promise<Result<MarkArtefactStorageDeletedResult, StorageFailure>> {
+): Promise<Result<MarkArtefactStorageDeletedResult, DbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     markArtefactStorageDeletedInTx(tx, principal.artefactVersionId),
   );

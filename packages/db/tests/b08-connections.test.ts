@@ -130,6 +130,11 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
         (${wsAId}::uuid, ${`b08-ws-a-${wsAId.slice(0, 8)}`}, 'B08 Workspace A'),
         (${wsBId}::uuid, ${`b08-ws-b-${wsBId.slice(0, 8)}`}, 'B08 Workspace B')
     `;
+    await admin`
+      update public.usage_limits
+      set max_active_agents = 100
+      where workspace_id = ${wsAId}::uuid
+    `;
 
     await admin`
       insert into public.participants (id, workspace_id, kind, role, user_id, display_name)

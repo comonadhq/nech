@@ -43,6 +43,7 @@ const RESTRICTED_ROLES = [
   "nech_connect_writer",
   "nech_governance_writer",
   "nech_adapter_writer",
+  "nech_billing_writer",
 ] as const;
 
 const LOGIN_RESTRICTED_ROLES = new Set<string>([
@@ -70,6 +71,7 @@ const POLICY_CHECKED_ROLES = new Set<string>([
   "nech_connect_writer",
   "nech_governance_writer",
   "nech_adapter_writer",
+  "nech_billing_writer",
 ]);
 
 const AUDITED_ROLES = [
@@ -97,6 +99,7 @@ const AUDITED_ROLES = [
   "nech_connect_writer",
   "nech_governance_writer",
   "nech_adapter_writer",
+  "nech_billing_writer",
 ] as const;
 
 const AUDITED_ROLE_SET = new Set<string>(AUDITED_ROLES);
@@ -2365,7 +2368,8 @@ async function checkLiveDatabase(
         live.owner !== "nech_memory_writer" &&
         live.owner !== "nech_connect_writer" &&
         live.owner !== "nech_governance_writer" &&
-        live.owner !== "nech_adapter_writer"
+        live.owner !== "nech_adapter_writer" &&
+        live.owner !== "nech_billing_writer"
       ) {
         errors.push(
           `live SECURITY DEFINER function ${sig} has forbidden owner ${live.owner}`,
@@ -2504,6 +2508,7 @@ async function checkLiveDatabase(
           ('nech_runtime', 'nech_connect_writer'),
           ('nech_runtime', 'nech_governance_writer'),
           ('nech_runtime', 'nech_adapter_writer'),
+          ('nech_runtime', 'nech_billing_writer'),
           ('nech_worker_runtime', 'nech_tenant'),
           ('nech_worker_runtime', 'nech_audit_reader'),
           ('nech_worker_runtime', 'nech_auth_helper'),
@@ -2521,7 +2526,8 @@ async function checkLiveDatabase(
           ('nech_worker_runtime', 'nech_memory_writer'),
           ('nech_worker_runtime', 'nech_connect_writer'),
           ('nech_worker_runtime', 'nech_governance_writer'),
-          ('nech_worker_runtime', 'nech_adapter_writer')
+          ('nech_worker_runtime', 'nech_adapter_writer'),
+          ('nech_worker_runtime', 'nech_billing_writer')
       ) as checks(login_role, target_role)`;
     for (const membership of forbiddenMemberships) {
       if (membership.is_member) {

@@ -651,6 +651,7 @@ async function inputs(
     session.secrets?.add(secret);
     fields.secret = secret;
   }
+
   if (op.id === "workspaces.shell") fields.messageLimit = 1;
   if (op.id === "memories.extract") fields.scope = "conversation";
   if (op.idempotencyKey) fields.idempotencyKey = session.idempotencyKey;
@@ -832,6 +833,31 @@ async function mergeMemory(fields: Fields, session: CliSession) {
   )
     usage("nothing to update");
 }
+function printBilling(session: CliSession, value: unknown) {
+  const view = object(value);
+  const lines = [
+    "Plan  " + String(view.plan),
+    "Status  " + String(view.status),
+  ];
+  if (view.writable === false) lines.push("Read-only");
+  if (Array.isArray(view.quotas))
+    for (const item of view.quotas) {
+      const row = object(item);
+      if (
+        typeof row.dimension === "string" &&
+        typeof row.used === "number" &&
+        typeof row.limit === "number"
+      )
+        lines.push(
+          row.dimension.replaceAll("_", " ") +
+            " " +
+            row.used.toLocaleString("en-US") +
+            " / " +
+            row.limit.toLocaleString("en-US"),
+        );
+    }
+  session.io.stdout(lines.join("\n") + "\n");
+}
 function print(session: CliSession, value: unknown, ndjson = false) {
   if (session.json || ndjson || !isObject(value)) {
     session.io.stdout(JSON.stringify(value) + "\n");
@@ -925,6 +951,10 @@ async function execute(
   const seen = new Set<string>();
   for (;;) {
     const result = unwrap(await getJson(op, query, session));
+    if (op.id === "billing.get" && !session.json) {
+      printBilling(session, result);
+      return 0;
+    }
     if (op.id === "workspaces.shell") {
       const shell = object(result);
       print(session, {

@@ -8,6 +8,7 @@
     "./chatgpt": "./src/chatgpt.ts",
     "./grok": "./src/grok.ts",
     "./replay": "./src/replay.ts",
+    "./stripe": "./src/stripe.ts",
     "./webhook": "./src/webhook.ts"
   },
   "dependencies": {

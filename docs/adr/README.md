@@ -23,3 +23,4 @@
 | [0019](./0019-governance-policies-loop-limits-and-bound-approvals.md)  | Restrictive Policies, loop limits, held wakes, and bound human Approvals start M7                       | Accepted |
 | [0020](./0020-a2a-email-and-telegram-adapters-and-auth.md)             | A2A, email, and Telegram adapters reach Nech only through canonical commands with a database auth mode  | Accepted |
 | [0021](./0021-m7-governance-ui-cli-and-acceptance.md)                  | Governance web views, MIT CLI governance and adapter commands, and acceptance close M7                  | Accepted |
+| [0022](./0022-billing-free-beta-quotas-and-stripe-ports.md)            | Free beta billing, declared GBP plans, SQL-enforced quotas, and Stripe ports start M8                   | Accepted |

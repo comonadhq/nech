@@ -1,3 +1,4 @@
+import type { DbFailure } from "./billing";
 import {
   authenticateStreamTicket,
   parseApprovalId,
@@ -1066,7 +1067,7 @@ export async function verifyRealtimeAccess(
   principal: ParticipantPrincipal,
   conversationIds: readonly ConversationId[],
   objectIds: RealtimeObjectIds = EMPTY_REALTIME_OBJECT_IDS,
-): Promise<Result<VerifiedRealtimeAccess, StorageFailure>> {
+): Promise<Result<VerifiedRealtimeAccess, DbFailure>> {
   const uniqueIds = [...new Set(conversationIds)];
   return withRlsTransaction<VerifiedRealtimeAccess, StorageFailure>(
     rlsDb,

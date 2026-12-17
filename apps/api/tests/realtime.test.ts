@@ -302,6 +302,7 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
     await admin`insert into public.workspaces (id, slug, name) values
       (${wsAId}::uuid, ${`rt-api-a-${wsAId.slice(0, 8)}`}, 'RT API A'),
       (${wsBId}::uuid, ${`rt-api-b-${wsBId.slice(0, 8)}`}, 'RT API B')`;
+    await admin`update public.usage_limits set max_active_agents = 100 where workspace_id = ${wsAId}::uuid`;
     await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
       (${alicePartId}::uuid, ${wsAId}::uuid, 'human', 'owner', ${aliceUserId}::uuid, 'Alice RT'),
       (${bobPartId}::uuid, ${wsAId}::uuid, 'human', 'member', ${bobUserId}::uuid, 'Bob RT'),

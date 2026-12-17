@@ -1,3 +1,5 @@
+import { QuotaExceeded } from "@nech/domain";
+import { mapDomainFailureToApiError } from "./errors";
 import { randomBytes } from "node:crypto";
 import {
   generateExternalContactToken,
@@ -249,14 +251,21 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
     });
     if (!result.ok) {
       if (result.error._tag === "QuotaExceeded")
-        return c.json(
-          {
-            error: {
-              code: "QUOTA_EXCEEDED",
-              message: "workspace connection quota exceeded",
-            },
-          },
-          409,
+        return jsonApiError(
+          c,
+          mapDomainFailureToApiError(
+            new QuotaExceeded({
+              refusal:
+                "refusal" in result.error
+                  ? result.error.refusal
+                  : {
+                      kind: "dimension",
+                      dimension: "contacts",
+                      used: null,
+                      limit: null,
+                    },
+            }),
+          ),
         );
       if (result.error._tag === "StorageUnavailable")
         return storageUnavailable(c);

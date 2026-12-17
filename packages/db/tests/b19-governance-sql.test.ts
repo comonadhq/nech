@@ -90,11 +90,11 @@ test("[control:b19-schema-counts] tenant tables, writer roles, migrations and th
     from pg_class where relkind='r' and relrowsecurity and relforcerowsecurity`,
       ),
     ).toEqual({
-      exposed: 38,
-      internal: 20,
-      owners: 16,
-      roles: 21,
-      migrations: 17,
+      exposed: 42,
+      internal: 22,
+      owners: 17,
+      roles: 22,
+      migrations: 18,
     });
     expect(
       Array.from(

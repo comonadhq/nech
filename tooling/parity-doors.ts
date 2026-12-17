@@ -253,6 +253,13 @@ async function main(): Promise<number> {
        where id = ${expiredRequestId}::uuid`;
 
     const report = await runDoorParitySuite(app, {
+      revokeTarget: partARevokedAgentId,
+      setLocked: async (locked) => {
+        if (locked)
+          await admin`update public.billing_subscriptions set plan='personal',status='trialing',trial_ends_at=now()-interval '1 second' where workspace_id=${wsAId}`;
+        else
+          await admin`update public.billing_subscriptions set plan='beta',status='beta_active',trial_ends_at=null where workspace_id=${wsAId}`;
+      },
       workspaceId: wsAId,
       otherWorkspaceId: wsBId,
       conversationId: convAId,
@@ -303,9 +310,9 @@ async function main(): Promise<number> {
     const toolCount = doors.filter((d) => "mcp" in d.meta).length;
     if (
       !report.ok ||
-      doors.length !== 136 ||
+      doors.length !== 141 ||
       toolCount !== 89 ||
-      report.cases.length !== 144
+      report.cases.length !== 147
     ) {
       console.error(
         `FAIL parity:doors (openApi=${String(report.openApiHasSendPath)}, b17=${String(report.openApiHasB17Paths)}, doors=${doors.length}, tools=${toolCount}, cases=${report.cases.length}, mcpTools=${String(report.mcpListsSendTool)}, leakedSentinels=${report.leakedSentinels.length})`,

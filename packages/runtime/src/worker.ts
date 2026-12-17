@@ -108,6 +108,7 @@ import {
   type CompleteDeliveryVerdict,
   type RlsDb,
   type StorageFailure,
+  type DbFailure,
 } from "@nech/db";
 import {
   ARTEFACT_SCAN_LEASE_SECONDS,
@@ -178,7 +179,7 @@ function mapWorkerAuthFailure(
   }
 }
 
-function mapStorageFailure(error: StorageFailure): StorageUnavailable {
+function mapStorageFailure(error: DbFailure): StorageUnavailable {
   return new StorageUnavailable({ reason: redactSecrets(error.reason) });
 }
 

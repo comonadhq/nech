@@ -1,3 +1,4 @@
+import { mapQuotaError, type DbFailure } from "./billing";
 import {
   parseArtefactId,
   parseArtefactVersionId,
@@ -261,7 +262,7 @@ export type MemoryDbFailure =
   | { readonly _tag: "InvalidTransition"; readonly reason: string }
   | { readonly _tag: "IdempotencyConflict"; readonly reason: string }
   | { readonly _tag: "Conflict"; readonly reason: string }
-  | StorageFailure;
+  | DbFailure;
 
 export interface CreateMemoryDbInput {
   readonly scope: MemoryScopeDb;
@@ -1271,9 +1272,11 @@ async function readVersionSourcesMapInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `read_memory_version_sources_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `read_memory_version_sources_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
   const map = new Map<number, readonly MemorySourceViewDbRecord[]>();
@@ -1385,9 +1388,11 @@ export async function createMemoryInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `create_memory_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `create_memory_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 
@@ -1561,9 +1566,11 @@ export async function transitionMemoryInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `transition_memory_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `transition_memory_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 
@@ -2416,9 +2423,11 @@ export async function findMemoryExtractionAndLoadMessagesInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `find_memory_extraction_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `find_memory_extraction_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 
@@ -2551,9 +2560,11 @@ export async function findMemoryExtractionAndLoadMessagesInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `load extraction messages failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `load extraction messages failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 
@@ -2713,9 +2724,11 @@ export async function recordMemoryExtractionInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `record_memory_extraction_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `record_memory_extraction_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 
