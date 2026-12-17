@@ -478,3 +478,38 @@ test("the CLI defaults to a 24 hour dry run and rejects invalid flags before con
     expect(result.stderr.toString()).toContain(args[0] ?? "");
   }
 });
+
+test("restore drill enforces UK or EEA residency before opening database, storage, or scanner connections", async () => {
+  const validEnv: NodeJS.ProcessEnv = {
+    NODE_ENV: "production",
+    NECH_RESIDENCY_ENFORCE: "true",
+    NECH_RESTORE_ADMIN_DATABASE_URL:
+      "postgresql://postgres:secret@aws-0-eu-west-2.pooler.supabase.com:5432/postgres",
+    WORKER_DATABASE_URL:
+      "postgresql://nech_worker_runtime:secret@aws-0-eu-west-2.pooler.supabase.com:5432/postgres",
+    NECH_STORAGE_URL: "https://eu-west-2.supabase.co",
+    NECH_STORAGE_SERVICE_KEY: "service-role-key",
+    NECH_AV_SCANNER_URL: "https://scan.lhr.fly.dev",
+    NECH_AV_SCANNER_TOKEN: "scanner-token",
+  };
+  for (const [setting, badUrl] of [
+    [
+      "NECH_RESTORE_ADMIN_DATABASE_URL",
+      "postgresql://postgres:secret@aws-0-us-east-1.pooler.supabase.com:5432/postgres",
+    ],
+    [
+      "WORKER_DATABASE_URL",
+      "postgresql://nech_worker_runtime:secret@aws-0-us-east-1.pooler.supabase.com:5432/postgres",
+    ],
+    ["NECH_STORAGE_URL", "https://us-east-1.supabase.co"],
+    ["NECH_AV_SCANNER_URL", "https://scan.iad.fly.dev"],
+  ] as const) {
+    await expect(
+      runRestoreDrill(
+        ["--apply"],
+        { ...validEnv, [setting]: badUrl },
+        () => {},
+      ),
+    ).rejects.toThrow(`Residency violation for ${setting}`);
+  }
+});

@@ -7,6 +7,7 @@ import {
   createSupabaseArtefactObjectStore,
   resolveMalwareScannerFromEnv,
   resolveSupabaseStorageConfigFromEnv,
+  validateResidency,
   type RestoreObjectListing,
 } from "@nech/runtime";
 import postgres, { type Sql } from "postgres";
@@ -84,6 +85,11 @@ export async function runRestoreDrill(
   print: (receipt: unknown) => void,
 ) {
   const options = parseRestoreOptions(args);
+  const residency = validateResidency(env);
+  if (!residency.ok)
+    throw new Error(
+      `Residency violation for ${residency.error.setting}: ${residency.error.reason}`,
+    );
   const url = env.NECH_RESTORE_ADMIN_DATABASE_URL;
   if (!url) throw new Error("NECH_RESTORE_ADMIN_DATABASE_URL is required");
   const config = resolveSupabaseStorageConfigFromEnv(env);

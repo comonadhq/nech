@@ -4,6 +4,7 @@ const databaseSettings = new Set([
   "DATABASE_URL",
   "DATABASE_DIRECT_URL",
   "WORKER_DATABASE_URL",
+  "NECH_RESTORE_ADMIN_DATABASE_URL",
 ]);
 const londonHost = /^[a-z0-9-]+\.(?:lhr\.fly\.dev|lhr1\.vercel\.app)$/u;
 const processorHosts = new Map<string, RegExp | null>([
@@ -19,6 +20,7 @@ const originSettings = [
   "DATABASE_URL",
   "DATABASE_DIRECT_URL",
   "WORKER_DATABASE_URL",
+  "NECH_RESTORE_ADMIN_DATABASE_URL",
   "NECH_TRIGGER_API_URL",
   "NECH_PUBLIC_APP_URL",
   ...processorHosts.keys(),
