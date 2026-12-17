@@ -355,3 +355,60 @@ test("[control:b23-purged-reader-revoked] download, handoff, and memory readers 
       exp.export_id,
     );
   }));
+
+test("blob retention uses the earliest revocation when parent and version are revoked at different times", () =>
+  fixture(async (f) => {
+    const parentFirst = await storedBlob(f);
+    const versionFirst = await storedBlob(f);
+    const youngBoth = await storedBlob(f);
+    await f.admin`update public.artefacts set revoked_at=now()-interval '31 days',revoked_by_participant_id=${f.owner} where id=${parentFirst.id}`;
+    await f.admin`update public.artefact_versions set revoked_at=now()-interval '1 day',revoked_by_participant_id=${f.owner} where id=${parentFirst.version}`;
+    await f.admin`update public.artefact_versions set revoked_at=now()-interval '31 days',revoked_by_participant_id=${f.owner} where id=${versionFirst.version}`;
+    await f.admin`update public.artefacts set revoked_at=now()-interval '1 day',revoked_by_participant_id=${f.owner} where id=${versionFirst.id}`;
+    await f.admin`update public.artefacts set revoked_at=now()-interval '1 day',revoked_by_participant_id=${f.owner} where id=${youngBoth.id}`;
+    await f.admin`update public.artefact_versions set revoked_at=now()-interval '1 day',revoked_by_participant_id=${f.owner} where id=${youngBoth.version}`;
+    const due = await f.worker(
+      "",
+      (tx) =>
+        tx<
+          {
+            work_kind: string;
+            workspace_id: string;
+            target_id: string | null;
+          }[]
+        >`select work_kind,workspace_id,target_id from private.list_due_retention_work_in_tx(500)`,
+    );
+    const dueIds = due
+      .filter((row) => row.work_kind === "blob" && row.workspace_id === f.ws)
+      .map((row) => row.target_id);
+    expect(dueIds).toContain(parentFirst.version);
+    expect(dueIds).toContain(versionFirst.version);
+    expect(dueIds).not.toContain(youngBoth.version);
+    expect(
+      first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx`select outcome from private.claim_retained_blob_purge_in_tx(${parentFirst.version})`,
+        ),
+      ).outcome,
+    ).toBe("claimed");
+    expect(
+      first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx`select outcome from private.claim_retained_blob_purge_in_tx(${versionFirst.version})`,
+        ),
+      ).outcome,
+    ).toBe("claimed");
+    expect(
+      first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx`select outcome from private.claim_retained_blob_purge_in_tx(${youngBoth.version})`,
+        ),
+      ).outcome,
+    ).toBe("not_due");
+  }));

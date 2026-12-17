@@ -2713,7 +2713,7 @@ as $$
      where av.scan_status = 'clean'
        and av.storage_deleted_at is null
        and (av.purge_claimed_at is not null
-            or coalesce(av.revoked_at, a.revoked_at)
+            or least(av.revoked_at, a.revoked_at)
                <= pg_catalog.clock_timestamp() - pg_catalog.make_interval(days => e.revoked_blob_days))
      order by av.workspace_id, av.id
      limit least(greatest(coalesce(p_limit, 100), 1), 500)
@@ -2777,7 +2777,7 @@ begin
     return;
   end if;
   v_now := pg_catalog.clock_timestamp();
-  select coalesce(v_ver.revoked_at, a.revoked_at) into v_revoked
+  select least(v_ver.revoked_at, a.revoked_at) into v_revoked
     from public.artefacts a where a.workspace_id = v_ver.workspace_id and a.id = v_ver.artefact_id;
   select e.revoked_blob_days into v_days from private.effective_retention(v_ver.workspace_id) e;
   if v_ver.scan_status <> 'clean' or v_revoked is null
