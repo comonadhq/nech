@@ -58,5 +58,6 @@ test("[control:b21-e2e-sweeps] ticks serialize steps and isolate failures", asyn
     "runWorkspaceDeletionSweep",
   ])
     expect(runner).toContain(call + "(");
+  expect(runner).toContain("listDueOutboxForWorker(workerDb, 500)");
   expect(runner).not.toContain("runDeliveryJob(");
 });

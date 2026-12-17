@@ -415,7 +415,7 @@ async function main(): Promise<number> {
       {
         name: "outbox-expansion",
         run: async () => {
-          const due = await listDueOutboxForWorker(workerDb, 50);
+          const due = await listDueOutboxForWorker(workerDb, 500);
           if (!due.ok) throw Error(due.error._tag);
           for (const target of due.value) await deliveryNotifier(target);
         },
