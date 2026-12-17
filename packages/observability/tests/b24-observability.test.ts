@@ -98,3 +98,28 @@ test("exports immutable counter and histogram snapshots and OTLP envelopes", asy
     })),
   );
 });
+
+test("appends OTLP signal paths to pathname while preserving query parameters", async () => {
+  const urls: string[] = [];
+  for (const endpoint of [
+    "https://otlp.example.test/collector?tenant=demo",
+    "https://otlp.example.test/collector/?tenant=demo#ignored",
+  ]) {
+    const exporter = createOtlpExporter({
+      endpoint,
+      headers: {},
+      transport: async (req) => {
+        urls.push(req.url);
+        return { status: 200 };
+      },
+    });
+    await exporter.exportSpans([]);
+    await exporter.exportMetrics([]);
+  }
+  expect(urls).toEqual([
+    "https://otlp.example.test/collector/v1/traces?tenant=demo",
+    "https://otlp.example.test/collector/v1/metrics?tenant=demo",
+    "https://otlp.example.test/collector/v1/traces?tenant=demo",
+    "https://otlp.example.test/collector/v1/metrics?tenant=demo",
+  ]);
+});

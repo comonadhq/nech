@@ -65,6 +65,13 @@ export interface OtlpResourceMetrics {
   readonly scopeMetrics: readonly { readonly metrics: readonly OtlpMetric[] }[];
 }
 
+function buildSignalUrl(endpoint: string, path: string): string {
+  const url = new URL(endpoint);
+  url.pathname = url.pathname.replace(/\/+$/u, "") + path;
+  url.hash = "";
+  return url.toString();
+}
+
 export function createOtlpExporter(options: {
   endpoint: string;
   headers: Readonly<Record<string, string>>;
@@ -73,7 +80,7 @@ export function createOtlpExporter(options: {
   async function send(path: string, payload: unknown) {
     const status = (
       await options.transport({
-        url: options.endpoint.replace(/\/$/, "") + path,
+        url: buildSignalUrl(options.endpoint, path),
         method: "POST",
         headers: { ...options.headers, "content-type": "application/json" },
         body: JSON.stringify(payload),
