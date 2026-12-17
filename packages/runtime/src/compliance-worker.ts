@@ -16,6 +16,7 @@ import {
 } from "@nech/domain";
 import {
   claimWorkspaceExportInTx,
+  renewWorkspaceExportLeaseInTx,
   readWorkspaceExportRowsInTx,
   listWorkspaceExportArtefactsInTx,
   completeWorkspaceExportInTx,
@@ -159,6 +160,8 @@ export async function runWorkspaceExport(
   storage: ArtefactObjectStoreClient,
   options: {
     readonly maxArchiveBytes?: number;
+    readonly leaseSeconds?: number;
+    readonly nowMs?: () => number;
     readonly transaction?: ReturnType<typeof createComplianceWorkerTransaction>;
   } = {},
 ) {
@@ -166,9 +169,14 @@ export async function runWorkspaceExport(
     options.maxArchiveBytes ?? MAX_EXPORT_ARCHIVE_BYTES,
     MAX_EXPORT_ARCHIVE_BYTES,
   );
+  const leaseSeconds = Math.min(
+    Math.max(Math.trunc(options.leaseSeconds ?? 600), 60),
+    3600,
+  );
+  const nowMs = options.nowMs ?? Date.now;
   const transact = options.transaction ?? createComplianceWorkerTransaction(db);
   const claim = await transact((tx) =>
-    claimWorkspaceExportInTx(tx, { leaseSeconds: 600 }),
+    claimWorkspaceExportInTx(tx, { leaseSeconds }),
   );
   if (claim.outcome !== "claimed") return claim.outcome;
   const {
@@ -189,6 +197,16 @@ export async function runWorkspaceExport(
   )
     throw new Error("invalid claimed export");
   const lease = { exportId, leaseToken };
+  let lastRenewedAtMs = nowMs();
+  const renewEveryMs = Math.floor((leaseSeconds * 1000) / 2);
+  async function maybeRenewLease() {
+    if (nowMs() - lastRenewedAtMs < renewEveryMs) return;
+    const renewed = await transact((tx) =>
+      renewWorkspaceExportLeaseInTx(tx, { ...lease, leaseSeconds }),
+    );
+    if (renewed.outcome !== "renewed") throw new Error("stale_lease");
+    lastRenewedAtMs = nowMs();
+  }
   const bucket = claim.storageBucket;
   const entries: PreparedZipEntry[] = [];
   let wireBytes = 22;
@@ -218,6 +236,7 @@ export async function runWorkspaceExport(
       let entityBytes = 0;
       let afterKey: string | null = null;
       for (;;) {
+        await maybeRenewLease();
         const input: Parameters<typeof readWorkspaceExportRowsInTx>[1] = {
           ...lease,
           entity,
@@ -228,6 +247,7 @@ export async function runWorkspaceExport(
           readWorkspaceExportRowsInTx(tx, input),
         );
         for (const row of rows) {
+          if (row.outcome === "stale") throw new Error("stale_lease");
           if (
             row.outcome !== "ok" ||
             row.rowJson === null ||
@@ -261,6 +281,7 @@ export async function runWorkspaceExport(
     let binaryBytes = 0;
     let binariesTruncated = false;
     for (;;) {
+      await maybeRenewLease();
       const input: Parameters<typeof listWorkspaceExportArtefactsInTx>[1] = {
         ...lease,
         afterId,
@@ -270,6 +291,7 @@ export async function runWorkspaceExport(
         listWorkspaceExportArtefactsInTx(tx, input),
       );
       for (const row of rows) {
+        if (row.outcome === "stale") throw new Error("stale_lease");
         const {
           artefactId,
           artefactVersionId: versionId,
@@ -295,6 +317,7 @@ export async function runWorkspaceExport(
         artefacts.push({ artefactId, versionId, sizeBytes, sha256, filename });
         binariesTruncated ||= binaryBytes + sizeBytes > MAX_EXPORT_BINARY_BYTES;
         if (binariesTruncated) continue;
+        await maybeRenewLease();
         const object = await storage.getObject(storageBucket, key, sizeBytes);
         if (
           !object.ok ||
@@ -344,6 +367,11 @@ export async function runWorkspaceExport(
     };
     const ready = await storage.ensurePrivateBucket(bucket);
     if (!ready.ok) throw new Error("storage_unavailable");
+    await maybeRenewLease();
+    const putTimeoutMs = Math.min(
+      45000,
+      Math.max(1000, leaseSeconds * 1000 - (nowMs() - lastRenewedAtMs) - 5000),
+    );
     publication = publishWorkspaceExport({
       put: async () => {
         const put = await storage.putObject({
@@ -351,7 +379,7 @@ export async function runWorkspaceExport(
           objectKey: storageObjectKey,
           bytes,
           contentType: "application/zip",
-          timeoutMs: 45000,
+          timeoutMs: putTimeoutMs,
         });
         if (!put.ok) throw new Error("storage_unavailable");
       },
@@ -373,6 +401,8 @@ export async function runWorkspaceExport(
       },
     });
   } catch (error) {
+    if (error instanceof Error && error.message === "stale_lease")
+      return "stale";
     const errorCode =
       error instanceof Error &&
       ["archive_too_large", "storage_unavailable"].includes(error.message)

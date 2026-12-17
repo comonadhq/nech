@@ -382,6 +382,24 @@ export function claimWorkspaceExportInTx(
   );
 }
 
+export function renewWorkspaceExportLeaseInTx(
+  tx: RlsTx,
+  input: {
+    readonly exportId: string | null;
+    readonly leaseToken: number | null;
+    readonly leaseSeconds: number | null;
+  },
+) {
+  return readOne(
+    tx,
+    sql`select * from private.renew_workspace_export_lease_in_tx(${input.exportId}::uuid, ${input.leaseToken}::integer, ${input.leaseSeconds}::integer)`,
+    (row) => ({
+      outcome: choice(row.outcome, "renewed", "stale"),
+      leaseExpiresAt: date(row.lease_expires_at),
+    }),
+  );
+}
+
 export function readWorkspaceExportRowsInTx(
   tx: RlsTx,
   input: {

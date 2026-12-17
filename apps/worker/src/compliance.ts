@@ -46,15 +46,17 @@ export const finalizeWorkspaceDeletionsTask = schedules.task({
   run: () => sweep(runWorkspaceDeletionSweep),
 });
 
+export const WORKSPACE_EXPORT_TASK_MAX_DURATION_SECONDS = 600;
+
 export const exportWorkspaceTask = task({
   id: "export-workspace",
-  maxDuration: 60,
+  maxDuration: WORKSPACE_EXPORT_TASK_MAX_DURATION_SECONDS,
   run: () => sweep(runWorkspaceExport),
 });
 export const sweepWorkspaceExportsTask = schedules.task({
   id: "sweep-workspace-exports",
   cron: "* * * * *",
-  maxDuration: 60,
+  maxDuration: WORKSPACE_EXPORT_TASK_MAX_DURATION_SECONDS,
   run: () => sweep(runWorkspaceExportSweep),
 });
 

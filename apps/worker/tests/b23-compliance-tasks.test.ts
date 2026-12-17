@@ -13,6 +13,7 @@ import {
   runWorkspaceDeletionSweep,
 } from "@nech/runtime";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { expect, test } from "bun:test";
 import {
   createMemoryArtefactObjectStore,
@@ -516,6 +517,64 @@ test("workspace deletion waits for active workspace exports and fences late comp
         await f.admin`select id from public.workspaces where id=${f.ws}`,
       ).toHaveLength(0);
       expect(storage.listKeys("workspace-exports")).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  }));
+
+test("workspace export tasks allow 600-second runs and renew the export lease during long exports", () =>
+  fixture(async (f) => {
+    const source = readFileSync(
+      new URL("../src/compliance.ts", import.meta.url),
+      "utf8",
+    );
+    expect(source).toContain(
+      "WORKSPACE_EXPORT_TASK_MAX_DURATION_SECONDS = 600",
+    );
+    expect(source).not.toMatch(
+      /export-workspace[\s\S]{0,80}maxDuration:\s*60\b/,
+    );
+    expect(source).not.toMatch(
+      /sweep-workspace-exports[\s\S]{0,120}maxDuration:\s*60\b/,
+    );
+    const db = createWorkerDb(WORKER_RUNTIME_URL);
+    const storage = createMemoryArtefactObjectStore();
+    const transact = createComplianceWorkerTransaction(db);
+    let clock = 1_000_000;
+    let renewals = 0;
+    try {
+      const { export_id: id } = first(
+        await f.tenant(
+          (tx) =>
+            tx<
+              { export_id: string }[]
+            >`select export_id from private.create_workspace_export_in_tx('lease-renew')`,
+        ),
+      );
+      await f.admin`update public.workspace_exports set created_at='-infinity' where id=${id}`;
+      const outcome = await runWorkspaceExport(db, storage, {
+        leaseSeconds: 60,
+        nowMs: () => clock,
+        transaction: async (action) => {
+          const result = await transact(action);
+          if (isRecord(result) && result.outcome === "renewed") {
+            renewals += 1;
+          } else {
+            clock += 20_000;
+          }
+          return result;
+        },
+      });
+      expect(outcome).toBe("ready");
+      expect(renewals).toBeGreaterThan(0);
+      const stale = first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx`select outcome from private.renew_workspace_export_lease_in_tx(${id},1,60)`,
+        ),
+      );
+      expect(stale.outcome).toBe("stale");
     } finally {
       await db.close();
     }

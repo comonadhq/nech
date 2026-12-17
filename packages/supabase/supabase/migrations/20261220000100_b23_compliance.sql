@@ -2449,6 +2449,65 @@ as $$
      and w.deletion_storage_purged_at is null
 $$;
 
+create or replace function private.renew_workspace_export_lease_in_tx(
+  p_export_id uuid,
+  p_lease_token integer,
+  p_lease_seconds integer
+)
+returns table (outcome text, lease_expires_at timestamptz)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_ws uuid;
+  v_w public.workspaces%rowtype;
+  v_x public.workspace_exports%rowtype;
+  v_now timestamptz;
+  v_expires timestamptz;
+begin
+  if p_lease_token is null then
+    return query select 'stale'::text, null::timestamptz;
+    return;
+  end if;
+  select x.workspace_id into v_ws from public.workspace_exports x where x.id = p_export_id;
+  if not found then
+    return query select 'stale'::text, null::timestamptz;
+    return;
+  end if;
+  select * into v_w from public.workspaces w where w.id = v_ws for share;
+  if not found then
+    return query select 'stale'::text, null::timestamptz;
+    return;
+  end if;
+  select * into v_x from public.workspace_exports x where x.id = p_export_id for update;
+  v_now := pg_catalog.clock_timestamp();
+  if not found
+     or v_x.status <> 'exporting'
+     or v_x.lease_token is distinct from p_lease_token
+     or v_x.lease_expires_at <= v_now then
+    return query select 'stale'::text, null::timestamptz;
+    return;
+  end if;
+  if (v_w.deletion_due_at is not null and v_w.deletion_due_at <= v_now) or v_w.deletion_storage_purged_at is not null then
+    update public.workspace_exports x
+       set status = 'failed', lease_expires_at = null, error_code = 'deletion_due', updated_at = v_now
+     where x.id = p_export_id;
+    perform private.record_compliance_audit(v_x.workspace_id, null, 'workspace.export_failed', 'workspace_export', p_export_id,
+      pg_catalog.jsonb_build_object('error_code', 'deletion_due', 'lease_token', p_lease_token));
+    return query select 'stale'::text, null::timestamptz;
+    return;
+  end if;
+  v_expires := v_now + pg_catalog.make_interval(secs => least(greatest(coalesce(p_lease_seconds, 600), 60), 3600));
+  update public.workspace_exports x
+     set lease_expires_at = v_expires, updated_at = v_now
+   where x.id = p_export_id;
+  return query select 'renewed'::text, v_expires;
+end;
+$$;
+
 create or replace function private.read_workspace_export_rows_in_tx(
   p_export_id uuid,
   p_lease_token integer,
@@ -4211,6 +4270,7 @@ alter function private.create_workspace_export_in_tx(text) owner to nech_complia
 alter function private.list_workspace_exports_in_tx(uuid, integer) owner to nech_compliance_writer;
 alter function private.claim_workspace_export_in_tx(integer) owner to nech_compliance_writer;
 alter function private.export_lease_live(uuid, integer) owner to nech_compliance_writer;
+alter function private.renew_workspace_export_lease_in_tx(uuid, integer, integer) owner to nech_compliance_writer;
 alter function private.read_workspace_export_rows_in_tx(uuid, integer, text, text, integer) owner to nech_compliance_writer;
 alter function private.list_workspace_export_artefacts_in_tx(uuid, integer, uuid, integer) owner to nech_compliance_writer;
 alter function private.complete_workspace_export_in_tx(uuid, integer, bigint, text, text, bigint, boolean) owner to nech_compliance_writer;
@@ -4249,6 +4309,7 @@ revoke all on function private.create_workspace_export_in_tx(text) from public, 
 revoke all on function private.list_workspace_exports_in_tx(uuid, integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer;
 revoke all on function private.claim_workspace_export_in_tx(integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer;
 revoke all on function private.export_lease_live(uuid, integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer;
+revoke all on function private.renew_workspace_export_lease_in_tx(uuid, integer, integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer;
 revoke all on function private.read_workspace_export_rows_in_tx(uuid, integer, text, text, integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer;
 revoke all on function private.list_workspace_export_artefacts_in_tx(uuid, integer, uuid, integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer;
 revoke all on function private.complete_workspace_export_in_tx(uuid, integer, bigint, text, text, bigint, boolean) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer;
@@ -4294,6 +4355,7 @@ grant execute on function private.list_due_workspace_deletions_in_tx(integer) to
 grant execute on function private.mark_workspace_storage_purged_in_tx(uuid) to nech_worker;
 grant execute on function private.finalize_workspace_deletion_in_tx(uuid) to nech_worker;
 grant execute on function private.claim_workspace_export_in_tx(integer) to nech_worker;
+grant execute on function private.renew_workspace_export_lease_in_tx(uuid, integer, integer) to nech_worker;
 grant execute on function private.read_workspace_export_rows_in_tx(uuid, integer, text, text, integer) to nech_worker;
 grant execute on function private.list_workspace_export_artefacts_in_tx(uuid, integer, uuid, integer) to nech_worker;
 grant execute on function private.complete_workspace_export_in_tx(uuid, integer, bigint, text, text, bigint, boolean) to nech_worker;
