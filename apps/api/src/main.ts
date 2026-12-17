@@ -411,7 +411,15 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         });
       }
       const response = c.res;
-      if (response.body && !response.bodyUsed) {
+      const disposition = response.headers.get("content-disposition") ?? "";
+      const contentType = response.headers.get("content-type") ?? "";
+      const tracksStream =
+        response.body !== null &&
+        !response.bodyUsed &&
+        (/^attachment\b/i.test(disposition) ||
+          /^text\/event-stream\b/i.test(contentType) ||
+          contentType === "");
+      if (tracksStream && response.body !== null) {
         const reader = response.body.getReader();
         const stream = new ReadableStream<Uint8Array>(
           {

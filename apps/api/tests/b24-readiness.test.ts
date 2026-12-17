@@ -135,6 +135,35 @@ test("drain refuses new traffic while an admitted response stream is open", asyn
   }
 });
 
+test("buffered JSON responses release drain admission even when the caller drops the body", async () => {
+  const db = createRlsDb({ connectionString: "postgresql://localhost/test" });
+  const runtime = createProcessRuntime(createRlsProcessLayer(db));
+  const drain = createDrainState();
+  const app = createApiApp({
+    drain,
+    runtime,
+    lookupStore: createPgCredentialLookupStore(db),
+    jwtVerifier: {
+      verify: async () => {
+        throw new Error("unexpected auth");
+      },
+    },
+    probes: {
+      db: async () => true,
+      realtime: () => true,
+      storage: async () => true,
+    },
+  });
+  try {
+    const response = await app.request("/openapi.json");
+    expect(response.status).toBe(200);
+    expect(drain.inFlight.size).toBe(0);
+  } finally {
+    await runtime.dispose();
+    await db.close();
+  }
+});
+
 test("the server probe reads its runtime pool and follows the live listener", async () => {
   const handle = createApiServerFromEnv({
     DATABASE_URL: RUNTIME_URL,

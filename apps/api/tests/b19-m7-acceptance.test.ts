@@ -33,11 +33,33 @@ describe("[control:b19-m7-acceptance] M7 governance", () => {
   test("policy layers only tighten and the worker and admin each release one coalesced pointer", async () => {
     const sink = await startReceiver();
     const jobs: DeliveryEnqueueNotification[] = [];
+    const waiters: ((job: DeliveryEnqueueNotification) => void)[] = [];
+    const pushJob = (job: DeliveryEnqueueNotification) => {
+      const waiter = waiters.shift();
+      if (waiter !== undefined) waiter(job);
+      else jobs.push(job);
+    };
+    const nextJob = () => {
+      const existing = jobs.shift();
+      if (existing !== undefined) return Promise.resolve(existing);
+      return new Promise<DeliveryEnqueueNotification>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          const index = waiters.indexOf(onJob);
+          if (index >= 0) waiters.splice(index, 1);
+          reject(new Error("missing delivery job"));
+        }, 2000);
+        const onJob = (job: DeliveryEnqueueNotification) => {
+          clearTimeout(timer);
+          resolve(job);
+        };
+        waiters.push(onJob);
+      });
+    };
     try {
       await withAgentApi(
         {
           deliveryNotifier: async (job) => {
-            jobs.push(job);
+            pushJob(job);
           },
         },
         async (api, f) => {
@@ -59,7 +81,7 @@ describe("[control:b19-m7-acceptance] M7 governance", () => {
           });
           const release = createHeldWakeReleaseRuntime(api.workerDb, {
             deliveryNotifier: async (job) => {
-              if (job.workspaceId === workspaceId) jobs.push(job);
+              if (job.workspaceId === workspaceId) pushJob(job);
             },
           });
           try {
@@ -98,9 +120,8 @@ describe("[control:b19-m7-acceptance] M7 governance", () => {
               "rawToken",
             );
             async function deliver(sent: number) {
-              expect(jobs).toHaveLength(1);
-              const job = jobs.shift();
-              if (job === undefined) throw Error("missing delivery job");
+              const job = await nextJob();
+              expect(jobs).toHaveLength(0);
               const { outboxId } = job;
               expect<unknown>(job).toEqual({
                 workspaceId,
