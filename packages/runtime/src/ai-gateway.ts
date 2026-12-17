@@ -7,7 +7,11 @@ import {
   jsonSchema,
 } from "ai";
 import { Effect } from "effect";
-import { AiModelFailure, type AiModelService } from "@nech/application";
+import {
+  AiModelFailure,
+  DEFAULT_AI_POLICY,
+  type AiModelService,
+} from "@nech/application";
 import {
   nextBreakerState,
   type BreakerState,
@@ -26,7 +30,7 @@ export function createVercelGatewayAiModel(options: {
   now?: () => number;
 }): AiModelService {
   const baseURL = options.baseURL ?? DEFAULT_AI_GATEWAY_URL;
-  const timeoutMs = options.timeoutMs ?? 30_000;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_AI_POLICY.timeoutMs;
   if (!options.model.trim() || options.model.length > 128)
     throw new Error("NECH_AI_MODEL must have 1 to 128 characters");
   const gateway = createGateway({
@@ -51,6 +55,14 @@ export function createVercelGatewayAiModel(options: {
   return {
     provider: "vercel-gateway",
     model: options.model,
+    onTimeout: () =>
+      Effect.sync(() => {
+        state = nextBreakerState(state, { _tag: "tick", nowMs: now() });
+        if (state._tag === "closed") {
+          state = nextBreakerState(state, { _tag: "failure", nowMs: now() });
+          if (state._tag === "open") generation++;
+        }
+      }),
     generate: (request) =>
       Effect.suspend(() => {
         state = nextBreakerState(state, { _tag: "tick", nowMs: now() });

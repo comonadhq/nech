@@ -1,5 +1,12 @@
 import { expect, spyOn, test } from "bun:test";
-import { Effect } from "effect";
+import {
+  AiModel,
+  AiPolicy,
+  InternalAiLive,
+  InternalAiPort,
+} from "@nech/application";
+import { parseMessageId } from "@nech/auth";
+import { Effect, Layer } from "effect";
 import * as egress from "../src/egress";
 import { createVercelGatewayAiModel } from "../src/ai-gateway";
 test("[control:b24-ai-gateway] opens after five failures and releases an interrupted probe", async () => {
@@ -207,4 +214,65 @@ test("HTTP 200 empty or unparseable model output preserves token usage and does 
     });
   }
   expect(calls).toBe(6);
+});
+
+test("repeated application timeouts trip the closed gateway circuit breaker", async () => {
+  let calls = 0;
+  let now = 1000;
+  const gateway = createVercelGatewayAiModel({
+    apiKey: "test",
+    model: "openai/test",
+    now: () => now,
+    fetch: Object.assign(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        calls++;
+        await new Promise<void>((resolve) =>
+          init?.signal?.addEventListener("abort", () => resolve(), {
+            once: true,
+          }),
+        );
+        throw init?.signal?.reason ?? new Error("aborted");
+      },
+      { preconnect: () => {} },
+    ),
+  });
+  const layer = InternalAiLive.pipe(
+    Layer.provide(Layer.succeed(AiModel, gateway)),
+    Layer.provide(
+      Layer.succeed(AiPolicy, { timeoutMs: 20, maxCandidates: 10 }),
+    ),
+  );
+  const msgId = parseMessageId("22222222-2222-4222-8222-222222222222");
+  if (!msgId.ok) throw new Error("invalid fixture ids");
+  const extract = () =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const ai = yield* InternalAiPort;
+        return yield* ai.extractMemoryCandidates({
+          scope: "conversation",
+          messages: [
+            {
+              id: msgId.value,
+              authorKind: "human",
+              postedAt: "2026-12-17T00:00:00.000Z",
+              text: "We decided to use Frankfurt.",
+            },
+          ],
+        });
+      }).pipe(Effect.provide(layer)),
+    );
+  for (let i = 0; i < 5; i++) {
+    const outcome = await extract();
+    expect(outcome._tag).toBe("FellBack");
+    if (outcome._tag === "FellBack") {
+      expect(outcome.errorCode).toBe("timeout");
+    }
+  }
+  const sixth = await extract();
+  expect(sixth._tag).toBe("FellBack");
+  if (sixth._tag === "FellBack") {
+    expect(sixth.errorCode).toBe("provider_error");
+  }
+  expect(calls).toBe(5);
+  now += 1000;
 });

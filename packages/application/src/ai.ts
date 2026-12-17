@@ -117,6 +117,7 @@ export interface AiModelService {
   readonly generate: (
     request: AiModelRequest,
   ) => Effect.Effect<AiModelResponse, AiModelFailure>;
+  readonly onTimeout?: (() => Effect.Effect<void>) | undefined;
 }
 
 export class AiModel extends Context.Service<AiModel, AiModelService>()(
@@ -186,6 +187,11 @@ export const InternalAiLive: Layer.Layer<
 
       const attempt = model.generate(request).pipe(
         Effect.timeout(Duration.millis(clampedTimeoutMs)),
+        Effect.tapError((error) =>
+          error._tag === "TimeoutError" && model.onTimeout !== undefined
+            ? model.onTimeout()
+            : Effect.void,
+        ),
         Effect.flatMap((response) => {
           const parsed = parse(response.output);
           if (!parsed.ok) {
