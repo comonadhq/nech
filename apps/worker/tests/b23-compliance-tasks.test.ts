@@ -632,3 +632,75 @@ test("workspace deletion sweep continues to later due workspaces when an earlier
       }
     }),
   ));
+
+test("retention sweep continues to later blobs, message purges, and AI usage purges when one blob fails", () =>
+  fixture(async (f) => {
+    const db = createWorkerDb(WORKER_RUNTIME_URL);
+    const storage = createMemoryArtefactObjectStore();
+    const source = await f.post();
+    const versions = [crypto.randomUUID(), crypto.randomUUID()].sort();
+    const firstVer = versions[0];
+    const secondVer = versions[1];
+    if (firstVer === undefined || secondVer === undefined)
+      throw new Error("missing version ids");
+    const firstArt = crypto.randomUUID();
+    const secondArt = crypto.randomUUID();
+    const firstKey = [f.ws, firstArt, firstVer].join("/");
+    const secondKey = [f.ws, secondArt, secondVer].join("/");
+    try {
+      for (const item of [
+        { art: firstArt, ver: firstVer, key: firstKey },
+        { art: secondArt, ver: secondVer, key: secondKey },
+      ]) {
+        await f.admin`insert into public.artefacts(id,workspace_id,conversation_id,created_by_participant_id,title,latest_version_number,source_message_id) values(${item.art},${f.ws},${f.conv},${f.owner},'Retention',1,${source.id})`;
+        await f.admin`insert into public.artefact_versions(id,workspace_id,conversation_id,artefact_id,version_number,uploaded_by_participant_id,filename,declared_mime_type,detected_mime_type,size_bytes,sha256,storage_bucket,storage_object_key,scan_status,scanned_at,idempotency_key,payload_hash) values(${item.ver},${f.ws},${f.conv},${item.art},1,${f.owner},'doc.txt','text/plain','text/plain',1,repeat('a',64),'artefacts',${item.key},'clean',now(),${crypto.randomUUID()},repeat('b',64))`;
+        await f.admin`update public.artefacts set revoked_at=now()-interval '31 days',revoked_by_participant_id=${f.owner} where id=${item.art}`;
+        storage.setRawObject("artefacts", item.key, new Uint8Array([1]));
+      }
+      await f.admin`update public.usage_storage set used_bytes=2 where workspace_id=${f.ws}`;
+      const msg = await f.post();
+      await f.tenant(
+        (tx) =>
+          tx`select outcome from private.delete_message_in_tx(${f.conv},${msg.id})`,
+      );
+      await f.admin`update public.messages set deleted_at=now()-interval '31 days' where id=${msg.id}`;
+      await f.admin`insert into private.ai_usage_events(workspace_id,actor_participant_id,operation,prompt_id,prompt_version,prompt_sha256,provider,model,status,fallback_used,latency_ms,created_memory_ids,idempotency_key_sha256,payload_hash,created_at) values(${f.ws},${f.owner},'memory.extract_candidates','memory.extract_candidates',1,repeat('a',64),'test','test','ok',false,0,'{}'::uuid[],repeat('8',64),repeat('a',64),now()-interval '91 days')`;
+      await expect(
+        runRetentionSweep(db, {
+          ...storage,
+          deleteObject: async (bucket, key) => {
+            if (key === firstKey) {
+              return {
+                ok: false,
+                error: {
+                  _tag: "StorageUnavailable",
+                  reason: "first blob delete failed",
+                },
+              };
+            }
+            return storage.deleteObject(bucket, key);
+          },
+        }),
+      ).rejects.toThrow("StorageUnavailable");
+      expect(
+        first(
+          await f.admin`select purge_claimed_at is not null as claimed, storage_deleted_at is null as pending from public.artefact_versions where id=${firstVer}`,
+        ),
+      ).toEqual({ claimed: true, pending: true });
+      expect(
+        first(
+          await f.admin`select storage_deleted_at is not null as deleted from public.artefact_versions where id=${secondVer}`,
+        ),
+      ).toEqual({ deleted: true });
+      expect(
+        first(
+          await f.admin`select metadata_purged_at is not null as purged from public.messages where id=${msg.id}`,
+        ),
+      ).toEqual({ purged: true });
+      expect(
+        await f.admin`select id from private.ai_usage_events where workspace_id=${f.ws}`,
+      ).toHaveLength(0);
+    } finally {
+      await db.close();
+    }
+  }));

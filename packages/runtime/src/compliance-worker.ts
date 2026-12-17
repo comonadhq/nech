@@ -120,42 +120,65 @@ export async function runRetentionSweep(
   const rows = await transact((tx) =>
     listDueRetentionWorkInTx(tx, { limit: 100 }),
   );
-  for (const row of rows) {
-    if (row.workKind !== "blob") continue;
-    const input = { artefactVersionId: row.targetId };
-    const claim = await transact((tx) => claimRetainedBlobPurgeInTx(tx, input));
-    if (claim.outcome !== "claimed") continue;
-    if (
-      claim.storageBucket !== "artefacts" ||
-      claim.storageObjectKey === null ||
-      !claim.storageObjectKey.startsWith(row.workspaceId + "/")
-    )
-      throw new Error("invalid retained object key");
-    const deletion = await storage.deleteObject(
-      claim.storageBucket,
-      claim.storageObjectKey,
-    );
-    if (!deletion.ok) throw new Error(deletion.error._tag);
-    await transact((tx) => markRetainedBlobPurgedInTx(tx, input));
+  let firstError: unknown;
+  let hasError = false;
+  function record(error: unknown) {
+    if (!hasError) {
+      firstError = error;
+      hasError = true;
+    }
   }
   for (const row of rows) {
-    if (row.workKind === "messages")
+    if (row.workKind !== "blob") continue;
+    try {
+      const input = { artefactVersionId: row.targetId };
+      const claim = await transact((tx) =>
+        claimRetainedBlobPurgeInTx(tx, input),
+      );
+      if (claim.outcome !== "claimed") continue;
+      if (
+        claim.storageBucket !== "artefacts" ||
+        claim.storageObjectKey === null ||
+        !claim.storageObjectKey.startsWith(row.workspaceId + "/")
+      )
+        throw new Error("invalid retained object key");
+      const deletion = await storage.deleteObject(
+        claim.storageBucket,
+        claim.storageObjectKey,
+      );
+      if (!deletion.ok) throw new Error(deletion.error._tag);
+      await transact((tx) => markRetainedBlobPurgedInTx(tx, input));
+    } catch (error) {
+      record(error);
+    }
+  }
+  for (const row of rows) {
+    if (row.workKind !== "messages") continue;
+    try {
       await transact((tx) =>
         purgeDeletedMessageMetadataInTx(tx, {
           workspaceId: row.workspaceId,
           limit: 100,
         }),
       );
+    } catch (error) {
+      record(error);
+    }
   }
   for (const row of rows) {
-    if (row.workKind === "ai_usage")
+    if (row.workKind !== "ai_usage") continue;
+    try {
       await transact((tx) =>
         purgeAiUsageEventsInTx(tx, {
           workspaceId: row.workspaceId,
           limit: 100,
         }),
       );
+    } catch (error) {
+      record(error);
+    }
   }
+  if (hasError) throw firstError;
 }
 
 const EXPORT_ENTITY_PAGE_LIMIT = 1000;
