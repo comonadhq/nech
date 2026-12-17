@@ -1252,7 +1252,7 @@ export function createApiServerFromEnv(
     env.TRIGGER_API_URL?.trim() || env.NECH_TRIGGER_API_URL?.trim();
   const residency = validateResidency({
     ...env,
-    ...(apiKey ? { AI_GATEWAY_URL: baseURL } : {}),
+    AI_GATEWAY_URL: apiKey ? baseURL : undefined,
     ...(triggerSecretKey
       ? { TRIGGER_API_URL: triggerBaseUrl || "https://api.trigger.dev" }
       : {}),
