@@ -1,11 +1,23 @@
 import { test, expect } from "bun:test";
 import { randomBytes, randomUUID } from "node:crypto";
-import { computePkceS256Challenge, parseUserId } from "@nech/auth";
+import {
+  authenticateHumanJwt,
+  computePkceS256Challenge,
+  parseConversationId,
+  parseIdempotencyKey,
+  parseParticipantId,
+  parseUserId,
+} from "@nech/auth";
 import {
   conversations,
+  createPgCredentialLookupStore,
   createWorkspaceWithGeneral,
   createRlsDb,
   createConnection,
+  createHandoff,
+  transitionHandoff,
+  createMemory,
+  transitionMemory,
   registerOAuthClient,
   exchangeCode,
   issueCode,
@@ -19,7 +31,11 @@ import {
   reconcileUsageCounters,
 } from "../src";
 import { fixture, first, must, type Fixture } from "./b17-schema-counts.test";
-import { WORKER_RUNTIME_URL } from "./test-env";
+import {
+  WORKER_RUNTIME_URL,
+  createTestHumanJwtVerifier,
+  signHumanTestJwt,
+} from "./test-env";
 
 async function lock({ admin, ws }: Fixture) {
   await admin`update public.billing_subscriptions set plan='personal',status='trialing',trial_ends_at=now()-interval '1 second' where workspace_id=${ws}`;
@@ -316,6 +332,170 @@ test("[control:b22-guard-columns] sequence jumps and unsupported increments fail
       });
     await refused(bump(999), "workspace_read_only:expired");
     await refused(bump(1), "workspace_read_only:sequence_without_message");
+  }));
+
+test("locked workspaces allow real handoff cancel and decline, memory archive, OAuth code exchange, and agent revocation with secrets", () =>
+  fixture(async (f) => {
+    const { admin, db, human, ws, conv, owner } = f;
+    const convId = must(parseConversationId(conv));
+    const memberId = must(parseParticipantId(randomUUID()));
+    const memberUserId = randomUUID();
+    await admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values(${memberId},${ws},'human','member',${memberUserId},'Recipient')`;
+    await admin`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values(${ws},${conv},${memberId},'member')`;
+    const recipient = must(
+      await authenticateHumanJwt(
+        createTestHumanJwtVerifier(),
+        createPgCredentialLookupStore(db),
+        signHumanTestJwt(memberUserId, 3600),
+        ws,
+      ),
+    );
+    const makeHandoff = (title: string) =>
+      createHandoff(db, human, {
+        conversationId: convId,
+        recipientParticipantId: memberId,
+        requestId: null,
+        title,
+        objective: "Check terminal lock",
+        summary: "Summary",
+        expectedResult: "Result",
+        decisions: [],
+        constraints: [],
+        openQuestions: [],
+        citations: [],
+        items: [],
+        idempotencyKey: must(parseIdempotencyKey("ho-" + randomUUID())),
+      });
+    const toCancel = must(await makeHandoff("Cancel me")).handoff;
+    const toDecline = must(await makeHandoff("Decline me")).handoff;
+    const toTamper = must(await makeHandoff("Tamper me")).handoff;
+    const memory = must(
+      await createMemory(db, human, {
+        scope: "conversation",
+        conversationId: convId,
+        kind: "fact",
+        requestedStatus: "active",
+        content: {
+          title: "Lock fact",
+          summary: "Summary",
+          body: "Body",
+          tags: [],
+          knowledgeDomains: [],
+        },
+        sources: [],
+        replacesMemoryId: null,
+        idempotencyKey: must(parseIdempotencyKey("mem-" + randomUUID())),
+      }),
+    ).record;
+    const oauthConn = must(await agent(f));
+    const webhookConn = must(await agent(f));
+    await admin`insert into private.connection_secrets(id,workspace_id,connection_id,purpose,version,key_id,iv,ciphertext,auth_tag,created_by_participant_id)
+      values(${randomUUID()},${ws},${webhookConn.connectionId},'outbound_sign',1,'k1',decode('0102030405060708090a0b0c','hex'),decode(repeat('ab',32),'hex'),decode('00112233445566778899aabbccddeeff','hex'),${owner})`;
+    const redirectUri = "http://127.0.0.1:8787/callback",
+      resource = "http://127.0.0.1:3701/mcp";
+    const registered = must(
+      await registerOAuthClient(db, {
+        clientName: "Lock Exchange Proof",
+        redirectUris: [redirectUri],
+        grantTypes: ["authorization_code", "refresh_token"],
+        responseTypes: ["code"],
+        scopes: ["messages:read"],
+      }),
+    );
+    if (registered._tag !== "Registered")
+      throw new Error("registration failed");
+    const clientId = registered.client.clientId;
+    const exchangeVerifier = randomBytes(32).toString("base64url");
+    const exchangeIssued = must(
+      await issueCode(db, human, {
+        clientId,
+        connectionId: oauthConn.connectionId,
+        redirectUri,
+        resource,
+        codeChallenge: computePkceS256Challenge(exchangeVerifier),
+        scopes: ["messages:read"],
+      }),
+    );
+    const revokeVerifier = randomBytes(32).toString("base64url");
+    must(
+      await issueCode(db, human, {
+        clientId,
+        connectionId: webhookConn.connectionId,
+        redirectUri,
+        resource,
+        codeChallenge: computePkceS256Challenge(revokeVerifier),
+        scopes: ["messages:read"],
+      }),
+    );
+
+    await lock(f);
+
+    const cancelled = must(
+      await transitionHandoff(db, human, {
+        handoffId: toCancel.id,
+        action: "cancel",
+        note: "Closing under lock",
+        resultSummary: null,
+        idempotencyKey: must(parseIdempotencyKey("cancel-" + randomUUID())),
+      }),
+    );
+    expect(cancelled.toStatus).toBe("cancelled");
+    const declined = must(
+      await transitionHandoff(db, recipient, {
+        handoffId: toDecline.id,
+        action: "decline",
+        note: "Declining under lock",
+        resultSummary: null,
+        idempotencyKey: must(parseIdempotencyKey("decline-" + randomUUID())),
+      }),
+    );
+    expect(declined.toStatus).toBe("declined");
+    await refused(
+      admin.begin(async (tx) => {
+        await tx`select set_config('nech.workspace_id',${ws},true)`;
+        await tx`set local role nech_handoff_writer`;
+        return tx`update public.handoffs set status='cancelled',closed_at=now(),result_summary='tampered' where id=${toTamper.id}`;
+      }),
+      "workspace_read_only:expired",
+    );
+    const archived = must(
+      await transitionMemory(db, human, {
+        memoryId: memory.id,
+        action: "archive",
+        expectedVersion: memory.version,
+        title: null,
+        summary: null,
+        body: null,
+        tags: null,
+        knowledgeDomains: null,
+        sources: null,
+        relatedMemoryId: null,
+        resolution: null,
+        reason: null,
+        claim: null,
+        note: "Archive under lock",
+        idempotencyKey: must(parseIdempotencyKey("arch-" + randomUUID())),
+        expectedReplacedVersion: null,
+      }),
+    );
+    expect(archived.record.status).toBe("archived");
+    const exchanged = must(
+      await exchangeCode(db, {
+        clientId,
+        redirectUri,
+        resource,
+        codeVerifier: exchangeVerifier,
+        code: exchangeIssued.code,
+      }),
+    );
+    expect(exchanged._tag).toBe("Issued");
+    const revokedAgent = first(
+      await f.tenant(
+        async (tx) =>
+          tx`select * from private.revoke_agent_participant_in_tx(${ws},${owner},${webhookConn.participantId})`,
+      ),
+    );
+    expect(revokedAgent.outcome).toBe("revoked");
   }));
 
 test("paid bootstrap sets a fourteen day trial and the next default workspace starts in beta", () =>

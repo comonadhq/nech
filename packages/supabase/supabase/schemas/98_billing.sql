@@ -511,14 +511,16 @@ language sql immutable set search_path = '' as $$
     when 'artefact_versions' then array['revoked_at', 'revoked_by_participant_id', 'revoke_reason']
     when 'artefacts' then array['revoked_at', 'revoked_by_participant_id', 'revoke_reason']
     when 'connections' then array['status', 'revoked_at', 'revoked_by_participant_id', 'revoke_reason']
+    when 'connection_secrets' then array['revoked_at']
     when 'contacts' then array['status', 'blocked_at', 'blocked_by_participant_id', 'revoked_at',
       'revoked_by_participant_id', 'revoke_reason']
     when 'conversation_members' then array['revoked_at', 'removal_reason']
     when 'credentials' then array['revoked_at', 'revoked_by_participant_id', 'revoke_reason']
-    when 'handoffs' then array['status', 'closed_at']
+    when 'handoffs' then array['status', 'closed_at', 'latest_message_id']
     when 'invitations' then array['revoked_at', 'revoked_by_participant_id']
     when 'knowledge_requests' then array['status', 'terminal_at', 'expiry_trigger']
-    when 'memory_records' then array['status', 'terminal_at']
+    when 'memory_records' then array['status', 'terminal_at', 'current_version']
+    when 'oauth_authorization_codes' then array['revoked_at', 'consumed_at']
     when 'participants' then array['revoked_at']
     when 'requests' then array['status', 'awaiting', 'terminal_at', 'transition_count', 'claim_lease_token',
       'claim_lease_expires_at']
@@ -586,6 +588,9 @@ begin
        or (tg_table_name = 'credentials' and v_changed = array['expires_at'] and v_new ->> 'expires_at' is not null
            and (v_old ->> 'expires_at' is null
                 or (v_new ->> 'expires_at')::timestamptz <= (v_old ->> 'expires_at')::timestamptz))
+       or (tg_table_name = 'oauth_authorization_codes'
+           and v_changed <@ array['consumed_at', 'exchanged_family_id']
+           and v_old ->> 'consumed_at' is null and v_new ->> 'consumed_at' is not null)
        or (v_changed <@ private.billing_terminal_columns(tg_table_name)
            and ((v_old ? 'revoked_at' and v_old ->> 'revoked_at' is null and v_new ->> 'revoked_at' is not null)
                 or (v_old ? 'status' and v_new ->> 'status' is distinct from v_old ->> 'status'
