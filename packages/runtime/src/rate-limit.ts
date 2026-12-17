@@ -129,7 +129,10 @@ export function createLocalRateLimiter({
 }: {
   maxEntries: number;
 }): SharedRateLimitPort {
-  const buckets = new Map<string, Map<string, readonly number[]>>();
+  const buckets = new Map<
+    string,
+    Map<string, readonly { readonly id: symbol; readonly at: number }[]>
+  >();
   const capacity = Math.min(4096, Math.max(1, Math.floor(maxEntries) || 1));
   function bucketFor(name: string) {
     let hits = buckets.get(name);
@@ -149,58 +152,74 @@ export function createLocalRateLimiter({
     nowMs: number,
     reserved: number,
     charge: boolean,
-  ) {
+  ): { readonly window: RateWindow; readonly chargeId?: symbol } {
     const hits = bucketFor(budget.name);
     const id = createHash("sha256").update(key).digest("hex").slice(0, 32);
     const cutoff = nowMs - budget.windowMs;
-    const recent = (hits.get(id) ?? []).filter((time) => time > cutoff);
-    const ttlMs = (recent[0] ?? nowMs) + budget.windowMs - nowMs;
-    const decision = decideRateWindow(
+    const recent = (hits.get(id) ?? []).filter((entry) => entry.at > cutoff);
+    const ttlMs = (recent[0]?.at ?? nowMs) + budget.windowMs - nowMs;
+    const window = decideRateWindow(
       recent.length + reserved + 1,
       ttlMs,
       budget,
     );
-    if (charge && decision._tag === "allowed") {
+    if (charge && window._tag === "allowed") {
       if (!hits.has(id) && hits.size >= capacity) {
-        for (const [entryKey, times] of hits) {
-          const latest = times[times.length - 1];
-          if (latest === undefined || latest <= cutoff) hits.delete(entryKey);
+        for (const [entryKey, entries] of hits) {
+          const latest = entries[entries.length - 1];
+          if (latest === undefined || latest.at <= cutoff)
+            hits.delete(entryKey);
         }
         if (hits.size >= capacity) {
           const oldest = hits.keys().next().value;
           if (oldest !== undefined) hits.delete(oldest);
         }
       }
-      recent.push(nowMs);
+      const chargeId = Symbol();
+      recent.push({ id: chargeId, at: nowMs });
       hits.set(id, recent);
+      return { window, chargeId };
     }
-    return decision;
+    return { window };
   }
-  const release = async (key: string, budget: RateBudget, nowMs: number) => {
+  const releaseById = (
+    key: string,
+    budget: RateBudget,
+    nowMs: number,
+    chargeId?: symbol,
+  ) => {
     const hits = buckets.get(budget.name);
     if (hits === undefined) return;
     const id = createHash("sha256").update(key).digest("hex").slice(0, 32);
     const recent = (hits.get(id) ?? []).filter(
-      (time) => time > nowMs - budget.windowMs,
+      (entry) => entry.at > nowMs - budget.windowMs,
     );
-    if (recent.length > 0) recent.pop();
+    if (chargeId !== undefined) {
+      const index = recent.findIndex((entry) => entry.id === chargeId);
+      if (index !== -1) recent.splice(index, 1);
+    } else {
+      const exactIndex = recent.findLastIndex((entry) => entry.at === nowMs);
+      if (exactIndex !== -1) recent.splice(exactIndex, 1);
+      else if (recent.length > 0) recent.pop();
+    }
     if (recent.length === 0) hits.delete(id);
     else hits.set(id, recent);
   };
   return {
-    hit: async (key, budget, nowMs) => decide(key, budget, nowMs, 0, true),
+    hit: async (key, budget, nowMs) =>
+      decide(key, budget, nowMs, 0, true).window,
     peek: async (key, budget, nowMs, reserved) =>
-      decide(key, budget, nowMs, reserved, false),
-    release,
+      decide(key, budget, nowMs, reserved, false).window,
+    release: async (key, budget, nowMs) => releaseById(key, budget, nowMs),
     reserve: async (key, budget, nowMs) => {
-      const window = decide(key, budget, nowMs, 0, true);
+      const { window, chargeId } = decide(key, budget, nowMs, 0, true);
       let released = false;
       return {
         window,
         release: async () => {
           if (released || window._tag !== "allowed") return;
           released = true;
-          await release(key, budget, nowMs);
+          releaseById(key, budget, nowMs, chargeId);
         },
       };
     },

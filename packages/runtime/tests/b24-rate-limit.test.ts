@@ -133,3 +133,17 @@ test("fallback limiter releases a local fallback charge even after Redis recover
     (await fallback.reserve?.("adapter-2:198.51.100.2", budget, 2000))?.window,
   ).toEqual({ _tag: "allowed" });
 });
+
+test("local limiter release removes the exact reserved timestamp rather than the newest charge", async () => {
+  const local = createLocalRateLimiter({ maxEntries: 16 });
+  const budget = { name: "email-probe", windowMs: 60_000, maxRequests: 2 };
+  const first = await local.reserve?.("k", budget, 1_000);
+  const second = await local.reserve?.("k", budget, 5_000);
+  expect(first?.window).toEqual({ _tag: "allowed" });
+  expect(second?.window).toEqual({ _tag: "allowed" });
+  await first?.release();
+  expect(await local.peek("k", budget, 62_000, 1)).toEqual({
+    _tag: "limited",
+    retryAfterSeconds: 3,
+  });
+});
