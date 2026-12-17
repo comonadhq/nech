@@ -1103,10 +1103,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   ) {
     const id = c.req.param("connectionId") ?? "";
     const retry = await limitWebhook(
-      JSON.stringify([
-        id.toLowerCase(),
-        resolveClientIp(c, webhookDeps.trustProxy),
-      ]),
+      resolveClientIp(c, webhookDeps.trustProxy),
       deps.now?.().getTime() ?? Date.now(),
     );
     if (retry)

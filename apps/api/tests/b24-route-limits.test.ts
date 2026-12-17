@@ -143,3 +143,45 @@ test("invite preview and redeem limits key on the authenticated user so shared w
     await db.close();
   }
 });
+
+test("provider webhook rate limit caps one IP across random and space-padded connection IDs", async () => {
+  const db = createRlsDb({ connectionString: "postgres://localhost/test" });
+  const runtime = createProcessRuntime(createRlsProcessLayer(db));
+  const sharedLimiter = createLocalRateLimiter({ maxEntries: 64 });
+  const app = createApiApp({
+    runtime,
+    lookupStore: createPgCredentialLookupStore(db),
+    jwtVerifier: {
+      verify: async () => ({
+        ok: false,
+        error: { _tag: "InvalidJwt", reason: "unused" },
+      }),
+    },
+    sharedLimiter,
+    trustProxy: true,
+    now: () => new Date(1000),
+  });
+  try {
+    for (let i = 0; i < 600; i++) {
+      const response = await app.request(`/webhooks/${crypto.randomUUID()}`, {
+        method: "POST",
+        headers: { "fly-client-ip": "203.0.113.60" },
+        body: "{}",
+      });
+      expect(response.status).toBe(404);
+    }
+    const limited = await app.request(
+      `/webhooks/%20${crypto.randomUUID()}%20`,
+      {
+        method: "POST",
+        headers: { "fly-client-ip": "203.0.113.60" },
+        body: "{}",
+      },
+    );
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBeTruthy();
+  } finally {
+    await runtime.dispose();
+    await db.close();
+  }
+});
