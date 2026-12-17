@@ -47,7 +47,21 @@ export async function planRestoreDrill(
     options.graceMs,
   );
   const blobs: RestoreSnapshot["blobs"][number][] = [];
-  for (const workspaceId of snapshot.workspaceIds) {
+  const workspaceIds = new Set<string>(snapshot.workspaceIds);
+  if (options.scope._tag === "workspace") {
+    workspaceIds.add(options.scope.workspaceId);
+  } else if (store.listRootFolders !== undefined) {
+    for (const bucket of ["artefacts", "workspace-exports"]) {
+      const roots = await store.listRootFolders(bucket);
+      if (!roots.ok)
+        throw new Error("restore root listing failed: " + roots.error._tag);
+      for (const folder of roots.value) {
+        const parsed = parseWorkspaceId(folder);
+        if (parsed.ok) workspaceIds.add(parsed.value);
+      }
+    }
+  }
+  for (const workspaceId of [...workspaceIds].sort()) {
     for (const bucket of ["artefacts", "workspace-exports"]) {
       const prefix =
         bucket === "artefacts" ? workspaceId : workspaceId + "/exports";
@@ -94,10 +108,17 @@ export async function runRestoreDrill(
   if (!url) throw new Error("NECH_RESTORE_ADMIN_DATABASE_URL is required");
   const config = resolveSupabaseStorageConfigFromEnv(env);
   if (!config.ok) throw new Error(config.error.reason);
-  const { listObjectEntries } = createSupabaseArtefactObjectStore(config.value);
+  const storageStore = createSupabaseArtefactObjectStore(config.value);
   const admin = postgres(url, { max: 1 });
   try {
-    const plan = await planRestoreDrill(admin, { listObjectEntries }, options);
+    const plan = await planRestoreDrill(
+      admin,
+      {
+        listObjectEntries: storageStore.listObjectEntries,
+        listRootFolders: storageStore.listRootFolders,
+      },
+      options,
+    );
     if (options.apply) {
       const connectionString = env.WORKER_DATABASE_URL;
       if (!connectionString) throw new Error("WORKER_DATABASE_URL is required");

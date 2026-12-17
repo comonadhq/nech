@@ -93,6 +93,9 @@ export interface RestoreObjectListing {
     bucket: string,
     prefix: string,
   ): Promise<Result<readonly StorageEntry[], ArtefactObjectStoreError>>;
+  listRootFolders?(
+    bucket: string,
+  ): Promise<Result<readonly string[], ArtefactObjectStoreError>>;
 }
 
 function createListing(
@@ -139,6 +142,19 @@ function createListing(
         }
       }
       return { ok: true, value: entries };
+    },
+    async listRootFolders(bucket) {
+      const folders: string[] = [];
+      const limit = 100;
+      for (let offset = 0; ; offset += limit) {
+        const result = await page(bucket, "", { offset, limit });
+        if (!result.ok) return result;
+        for (const entry of result.value) {
+          if (entry.folder) folders.push(entry.name);
+        }
+        if (result.value.length < limit) break;
+      }
+      return { ok: true, value: folders };
     },
   };
 }
@@ -207,6 +223,7 @@ function validateObjectKey(
 function validateListDirectory(
   prefix: string,
   options: { readonly limit: number; readonly offset: number },
+  allowRoot = false,
 ): Result<string, ArtefactObjectStoreError> {
   if (
     !Number.isSafeInteger(options.limit) ||
@@ -219,7 +236,9 @@ function validateListDirectory(
       ok: false,
       error: { _tag: "StorageUnavailable", reason: "invalid storage page" },
     };
-  return validateObjectKey(prefix.replace(/\/$/u, ""));
+  const trimmed = prefix.replace(/\/$/u, "");
+  if (allowRoot && trimmed === "") return { ok: true, value: "" };
+  return validateObjectKey(trimmed);
 }
 
 function parseJsonBody(body: Buffer): unknown {
@@ -683,7 +702,7 @@ export function createSupabaseArtefactObjectStore(
     ...createListing(async (bucket, prefix, options) => {
       const checkedBucket = validateBucketName(bucket);
       if (!checkedBucket.ok) return checkedBucket;
-      const directory = validateListDirectory(prefix, options);
+      const directory = validateListDirectory(prefix, options, true);
       if (!directory.ok) return directory;
       const res = await runConfiguredStorageRequest(
         config.origin,
@@ -889,11 +908,14 @@ export function createMemoryArtefactObjectStore(): MemoryArtefactObjectStore {
     },
 
     ...createListing(async (bucket, prefix, options) => {
-      const directory = validateListDirectory(prefix, options);
+      const directory = validateListDirectory(prefix, options, true);
       if (!directory.ok) return directory;
       const checkedBucket = validateBucketName(bucket);
       if (!checkedBucket.ok) return checkedBucket;
-      const start = compoundKey(bucket, directory.value + "/");
+      const start =
+        directory.value === ""
+          ? bucket + ":"
+          : compoundKey(bucket, directory.value + "/");
       const folders = new Set<string>();
       const files: StorageEntry[] = [];
       for (const [key, object] of objects) {

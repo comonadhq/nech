@@ -96,16 +96,139 @@ function leases(db: Sql, workspaceId: string) {
     union all select id,status,attempt,lease_token::text,lease_expires_at from public.workspace_exports where workspace_id=${workspaceId} order by id`;
 }
 
-function drillEnv(name: string): NodeJS.ProcessEnv {
+function drillEnv(name: string, storageUrl?: string): NodeJS.ProcessEnv {
   const storage = readLocalSupabaseStorageEnv();
   return {
     NECH_RESTORE_ADMIN_DATABASE_URL: databaseUrl(ADMIN_URL, name),
     WORKER_DATABASE_URL: databaseUrl(WORKER_RUNTIME_URL, name),
-    NECH_STORAGE_URL: storage.url,
+    NECH_STORAGE_URL: storageUrl ?? storage.url,
     NECH_STORAGE_SERVICE_KEY: storage.serviceRoleKey,
     NODE_ENV: "test",
     NECH_AV_LOCAL_ONLY: "1",
   };
+}
+
+async function withIsolatedStorageServer<T>(
+  run: (url: string) => Promise<T>,
+): Promise<T> {
+  const memory = createMemoryArtefactObjectStore();
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      const path = new URL(request.url).pathname;
+      const bucketMatch = /^\/storage\/v1\/bucket\/([^/]+)$/u.exec(path);
+      if (request.method === "GET" && bucketMatch?.[1] !== undefined) {
+        return Response.json({
+          id: bucketMatch[1],
+          name: bucketMatch[1],
+          public: false,
+        });
+      }
+      if (request.method === "POST" && path === "/storage/v1/bucket") {
+        return Response.json({ ok: true }, { status: 201 });
+      }
+      const listMatch = /^\/storage\/v1\/object\/list\/([^/]+)$/u.exec(path);
+      if (request.method === "POST" && listMatch?.[1] !== undefined) {
+        const body: unknown = await request.json();
+        if (
+          typeof body !== "object" ||
+          body === null ||
+          !("prefix" in body) ||
+          typeof body.prefix !== "string" ||
+          !("limit" in body) ||
+          typeof body.limit !== "number" ||
+          !("offset" in body) ||
+          typeof body.offset !== "number"
+        )
+          return new Response(null, { status: 400 });
+        const bucket = listMatch[1];
+        const prefix = body.prefix.replace(/\/$/u, "");
+        if (prefix === "") {
+          const roots = value(
+            (await memory.listRootFolders?.(bucket)) ?? { ok: true, value: [] },
+          );
+          return Response.json(
+            roots
+              .slice(body.offset, body.offset + body.limit)
+              .map((name) => ({ id: null, name })),
+          );
+        }
+        const entries = value(await memory.listObjectEntries(bucket, prefix));
+        const direct: {
+          id: string | null;
+          name: string;
+          created_at?: string | null;
+        }[] = [];
+        const seenFolders = new Set<string>();
+        const expectedPrefix = prefix + "/";
+        for (const entry of entries) {
+          if (!entry.name.startsWith(expectedPrefix)) continue;
+          const rest = entry.name.slice(expectedPrefix.length);
+          const slash = rest.indexOf("/");
+          if (slash >= 0) {
+            const folder = rest.slice(0, slash);
+            if (!seenFolders.has(folder)) {
+              seenFolders.add(folder);
+              direct.push({ id: null, name: folder });
+            }
+          } else if (!entry.folder) {
+            direct.push({
+              id: entry.name,
+              name: rest,
+              created_at: entry.created_at,
+            });
+          }
+        }
+        direct.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+        return Response.json(
+          direct.slice(body.offset, body.offset + body.limit),
+        );
+      }
+      const objMatch = /^\/storage\/v1\/object\/([^/]+)\/(.+)$/u.exec(path);
+      if (objMatch?.[1] !== undefined && objMatch[2] !== undefined) {
+        const [, bucket, key] = objMatch;
+        if (request.method === "POST" || request.method === "PUT") {
+          const buf = new Uint8Array(await request.arrayBuffer());
+          const res = await memory.putObject({
+            bucket,
+            objectKey: key,
+            bytes: buf,
+            contentType:
+              request.headers.get("content-type") ?? "application/octet-stream",
+          });
+          return res.ok
+            ? Response.json({ Key: key })
+            : new Response(null, { status: 409 });
+        }
+        if (request.method === "GET" || request.method === "HEAD") {
+          const res = await memory.getObject(bucket, key);
+          if (!res.ok) return new Response(null, { status: 404 });
+          return new Response(
+            request.method === "HEAD" ? null : new Uint8Array(res.value.bytes),
+            {
+              status: 200,
+              headers: {
+                "content-type":
+                  res.value.contentType ?? "application/octet-stream",
+                "content-length": String(res.value.bytes.length),
+              },
+            },
+          );
+        }
+        if (request.method === "DELETE") {
+          await memory.deleteObject(bucket, key);
+          return new Response(null, { status: 200 });
+        }
+      }
+      return new Response(null, { status: 404 });
+    },
+  });
+  try {
+    return await run(server.url.origin);
+  } finally {
+    await server.stop(true);
+  }
 }
 
 async function invoke(env: NodeJS.ProcessEnv, ...args: string[]) {
@@ -118,121 +241,128 @@ async function invoke(env: NodeJS.ProcessEnv, ...args: string[]) {
 
 describe("[control:b24-restore-drill]", () => {
   test("the workspace claim fence protects B and a cluster receipt identifies both claimed exports", async () => {
-    await withMigrationDatabase(async (db, name, files, apply) => {
-      for (const file of files) await apply(file);
-      const a = await seedLeases(db),
-        b = await seedLeases(db);
-      const env = drillEnv(name);
-      const store = createSupabaseArtefactObjectStore(
-        value(resolveSupabaseStorageConfigFromEnv(env)),
-      );
-      try {
-        for (const bucket of ["artefacts", "workspace-exports"])
-          value(await store.ensurePrivateBucket(bucket));
-        for (const ws of [a, b])
-          value(
-            await store.putObject({
-              bucket: "artefacts",
-              objectKey: ws.scan.key,
-              bytes,
-              contentType: "text/plain",
-            }),
-          );
-        const beforeB = await leases(db, b.workspaceId);
-        expect(beforeB).toHaveLength(3);
-        await db`revoke execute on function private.claim_workspace_export_in_tx(integer) from nech_worker`;
-        const scoped = await invoke(
-          env,
-          "--apply",
-          "--workspace",
-          a.workspaceId,
+    await withIsolatedStorageServer(async (storageUrl) => {
+      await withMigrationDatabase(async (db, name, files, apply) => {
+        for (const file of files) await apply(file);
+        const a = await seedLeases(db),
+          b = await seedLeases(db);
+        const env = drillEnv(name, storageUrl);
+        const store = createSupabaseArtefactObjectStore(
+          value(resolveSupabaseStorageConfigFromEnv(env)),
         );
-        expect(scoped.code).toBe(0);
-        expect(scoped.receipt).toMatchObject({
-          fixes: expect.arrayContaining([
-            expect.objectContaining({
-              _tag: "reclaim_scan",
-              id: a.scan.id,
-              outcome: "committed",
-            }),
-            expect.objectContaining({
-              _tag: "reclaim_handoff_export",
-              id: a.handoffExport,
-              outcome: "ready",
-            }),
-          ]),
-          deferred: [
-            {
-              reason: "unscoped_claim",
-              workspaceId: a.workspaceId,
-              id: a.workspaceExport,
-            },
-          ],
-          unrecoverable: [],
-        });
-        expect(await leases(db, b.workspaceId)).toEqual(beforeB);
-        await db`grant execute on function private.claim_workspace_export_in_tx(integer) to nech_worker`;
-        const cluster = await invoke(env, "--apply");
-        expect(cluster.code).toBe(0);
-        expect(cluster.receipt).toMatchObject({
-          fixes: expect.arrayContaining(
-            [a, b].map((ws) =>
+        try {
+          for (const bucket of ["artefacts", "workspace-exports"])
+            value(await store.ensurePrivateBucket(bucket));
+          for (const ws of [a, b])
+            value(
+              await store.putObject({
+                bucket: "artefacts",
+                objectKey: ws.scan.key,
+                bytes,
+                contentType: "text/plain",
+              }),
+            );
+          const beforeB = await leases(db, b.workspaceId);
+          expect(beforeB).toHaveLength(3);
+          await db`revoke execute on function private.claim_workspace_export_in_tx(integer) from nech_worker`;
+          const scoped = await invoke(
+            env,
+            "--apply",
+            "--workspace",
+            a.workspaceId,
+          );
+          expect(scoped.code).toBe(0);
+          expect(scoped.receipt).toMatchObject({
+            fixes: expect.arrayContaining([
               expect.objectContaining({
-                _tag: "reclaim_workspace_export",
-                exportId: ws.workspaceExport,
+                _tag: "reclaim_scan",
+                id: a.scan.id,
+                outcome: "committed",
+              }),
+              expect.objectContaining({
+                _tag: "reclaim_handoff_export",
+                id: a.handoffExport,
                 outcome: "ready",
               }),
+            ]),
+            deferred: [
+              {
+                reason: "unscoped_claim",
+                workspaceId: a.workspaceId,
+                id: a.workspaceExport,
+              },
+            ],
+            unrecoverable: [],
+          });
+          expect(await leases(db, b.workspaceId)).toEqual(beforeB);
+          await db`grant execute on function private.claim_workspace_export_in_tx(integer) to nech_worker`;
+          const cluster = await invoke(env, "--apply");
+          expect(cluster.code).toBe(0);
+          expect(cluster.receipt).toMatchObject({
+            fixes: expect.arrayContaining(
+              [a, b].map((ws) =>
+                expect.objectContaining({
+                  _tag: "reclaim_workspace_export",
+                  exportId: ws.workspaceExport,
+                  outcome: "ready",
+                }),
+              ),
             ),
-          ),
-        });
-        expect(await invoke(env, "--apply")).toEqual({
-          code: 0,
-          receipt: { fixes: [], deferred: [], unrecoverable: [] },
-        });
-      } finally {
-        for (const ws of [a, b])
-          for (const bucket of ["artefacts", "workspace-exports"]) {
-            for (const entry of value(
-              await store.listObjectEntries(bucket, ws.workspaceId),
-            ))
-              if (!entry.folder)
-                value(await store.deleteObject(bucket, entry.name));
-          }
-      }
+          });
+          expect(await invoke(env, "--apply")).toEqual({
+            code: 0,
+            receipt: { fixes: [], deferred: [], unrecoverable: [] },
+          });
+        } finally {
+          for (const ws of [a, b])
+            for (const bucket of ["artefacts", "workspace-exports"]) {
+              for (const entry of value(
+                await store.listObjectEntries(bucket, ws.workspaceId),
+              ))
+                if (!entry.folder)
+                  value(await store.deleteObject(bucket, entry.name));
+            }
+        }
+      });
     });
   }, 30000);
 
   test("two applies defer one expired delivery and preserve its lease", async () => {
-    await withMigrationDatabase(async (db, name, files, apply) => {
-      for (const file of files) await apply(file);
-      const { workspaceId, owner, recipient, conversation } =
-        await seedWorkspace(db);
-      const connection = randomUUID(),
-        message = randomUUID(),
-        outbox = randomUUID(),
-        id = randomUUID();
-      await db`insert into public.connections(id,workspace_id,participant_id,transport,provider) values (${connection},${workspaceId},${recipient},'mcp','chatgpt')`;
-      await db`insert into public.messages(id,workspace_id,conversation_id,sender_participant_id,sequence,idempotency_key,payload_hash,blocks)
-        values (${message},${workspaceId},${conversation},${owner},1,'message',${hash},'[{"type":"text","text":"test"}]')`;
-      await db`insert into public.outbox_events(id,workspace_id,conversation_id,message_id,event_type) values (${outbox},${workspaceId},${conversation},${message},'message.appended')`;
-      await db`insert into public.deliveries(id,workspace_id,outbox_id,message_id,recipient_participant_id,connection_id,status,lease_token,lease_expires_at,expires_at)
-        values (${id},${workspaceId},${outbox},${message},${recipient},${connection},'leased',4,now()-interval '1 hour',now()+interval '1 day')`;
-      const row = () =>
-        db`select status,lease_token,lease_expires_at from public.deliveries where id=${id}`;
-      const before = await row();
-      const env = { ...drillEnv(name), NECH_AV_LOCAL_ONLY: undefined };
-      const one = await invoke(env, "--apply");
-      expect(one).toEqual({
-        code: 0,
-        receipt: {
-          fixes: [],
-          deferred: [{ reason: "delivery_sweep", workspaceId, id }],
-          unrecoverable: [],
-        },
+    await withIsolatedStorageServer(async (storageUrl) => {
+      await withMigrationDatabase(async (db, name, files, apply) => {
+        for (const file of files) await apply(file);
+        const { workspaceId, owner, recipient, conversation } =
+          await seedWorkspace(db);
+        const connection = randomUUID(),
+          message = randomUUID(),
+          outbox = randomUUID(),
+          id = randomUUID();
+        await db`insert into public.connections(id,workspace_id,participant_id,transport,provider) values (${connection},${workspaceId},${recipient},'mcp','chatgpt')`;
+        await db`insert into public.messages(id,workspace_id,conversation_id,sender_participant_id,sequence,idempotency_key,payload_hash,blocks)
+          values (${message},${workspaceId},${conversation},${owner},1,'message',${hash},'[{"type":"text","text":"test"}]')`;
+        await db`insert into public.outbox_events(id,workspace_id,conversation_id,message_id,event_type) values (${outbox},${workspaceId},${conversation},${message},'message.appended')`;
+        await db`insert into public.deliveries(id,workspace_id,outbox_id,message_id,recipient_participant_id,connection_id,status,lease_token,lease_expires_at,expires_at)
+          values (${id},${workspaceId},${outbox},${message},${recipient},${connection},'leased',4,now()-interval '1 hour',now()+interval '1 day')`;
+        const row = () =>
+          db`select status,lease_token,lease_expires_at from public.deliveries where id=${id}`;
+        const before = await row();
+        const env = {
+          ...drillEnv(name, storageUrl),
+          NECH_AV_LOCAL_ONLY: undefined,
+        };
+        const one = await invoke(env, "--apply");
+        expect(one).toEqual({
+          code: 0,
+          receipt: {
+            fixes: [],
+            deferred: [{ reason: "delivery_sweep", workspaceId, id }],
+            unrecoverable: [],
+          },
+        });
+        expect(await row()).toEqual(before);
+        expect(await invoke(env, "--apply")).toEqual(one);
+        expect(await row()).toEqual(before);
       });
-      expect(await row()).toEqual(before);
-      expect(await invoke(env, "--apply")).toEqual(one);
-      expect(await row()).toEqual(before);
     });
   }, 30000);
 
@@ -517,64 +647,66 @@ test("restore drill enforces UK or EEA residency before opening database, storag
 });
 
 test("cluster apply drains an older pending workspace export to reclaim the planned expired export", async () => {
-  await withMigrationDatabase(async (db, name, files, apply) => {
-    for (const file of files) await apply(file);
-    const pendingWs = await seedWorkspace(db);
-    const expiredWs = await seedWorkspace(db);
-    const pendingId = randomUUID();
-    const expiredId = randomUUID();
-    await db`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,idempotency_key,created_at)
-      values (${pendingId},${pendingWs.workspaceId},${pendingWs.owner},'pending',0,0,'pending-older',now()-interval '2 hours')`;
-    await db`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
-      values (${pendingWs.workspaceId},${pendingWs.owner},'workspace.export_requested','workspace_export',${pendingId})`;
-    await db`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,lease_expires_at,idempotency_key,created_at)
-      values (${expiredId},${expiredWs.workspaceId},${expiredWs.owner},'exporting',1,1,now()-interval '30 minutes','expired-newer',now()-interval '1 hour')`;
-    await db`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
-      values (${expiredWs.workspaceId},${expiredWs.owner},'workspace.export_requested','workspace_export',${expiredId})`;
-    const env = drillEnv(name);
-    const store = createSupabaseArtefactObjectStore(
-      value(resolveSupabaseStorageConfigFromEnv(env)),
-    );
-    try {
-      for (const bucket of ["artefacts", "workspace-exports"])
-        value(await store.ensurePrivateBucket(bucket));
-      const first = await invoke(env, "--apply");
-      expect(first).toEqual({
-        code: 0,
-        receipt: {
-          fixes: [
-            {
-              _tag: "reclaim_workspace_export",
-              workspaceId: expiredWs.workspaceId,
-              id: expiredId,
-              status: "applied",
-              outcome: "ready",
-              exportId: expiredId,
-            },
-          ],
-          deferred: [],
-          unrecoverable: [],
-        },
-      });
-      expect([
-        ...(await db`select id, status from public.workspace_exports where id in (${pendingId}, ${expiredId}) order by created_at asc`),
-      ]).toEqual([
-        { id: pendingId, status: "ready" },
-        { id: expiredId, status: "ready" },
-      ]);
-      const second = await invoke(env, "--apply");
-      expect(second).toEqual({
-        code: 0,
-        receipt: { fixes: [], deferred: [], unrecoverable: [] },
-      });
-    } finally {
-      for (const ws of [pendingWs, expiredWs])
-        for (const entry of value(
-          await store.listObjectEntries("workspace-exports", ws.workspaceId),
-        ))
-          if (!entry.folder)
-            value(await store.deleteObject("workspace-exports", entry.name));
-    }
+  await withIsolatedStorageServer(async (storageUrl) => {
+    await withMigrationDatabase(async (db, name, files, apply) => {
+      for (const file of files) await apply(file);
+      const pendingWs = await seedWorkspace(db);
+      const expiredWs = await seedWorkspace(db);
+      const pendingId = randomUUID();
+      const expiredId = randomUUID();
+      await db`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,idempotency_key,created_at)
+        values (${pendingId},${pendingWs.workspaceId},${pendingWs.owner},'pending',0,0,'pending-older',now()-interval '2 hours')`;
+      await db`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
+        values (${pendingWs.workspaceId},${pendingWs.owner},'workspace.export_requested','workspace_export',${pendingId})`;
+      await db`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,lease_expires_at,idempotency_key,created_at)
+        values (${expiredId},${expiredWs.workspaceId},${expiredWs.owner},'exporting',1,1,now()-interval '30 minutes','expired-newer',now()-interval '1 hour')`;
+      await db`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
+        values (${expiredWs.workspaceId},${expiredWs.owner},'workspace.export_requested','workspace_export',${expiredId})`;
+      const env = drillEnv(name, storageUrl);
+      const store = createSupabaseArtefactObjectStore(
+        value(resolveSupabaseStorageConfigFromEnv(env)),
+      );
+      try {
+        for (const bucket of ["artefacts", "workspace-exports"])
+          value(await store.ensurePrivateBucket(bucket));
+        const first = await invoke(env, "--apply");
+        expect(first).toEqual({
+          code: 0,
+          receipt: {
+            fixes: [
+              {
+                _tag: "reclaim_workspace_export",
+                workspaceId: expiredWs.workspaceId,
+                id: expiredId,
+                status: "applied",
+                outcome: "ready",
+                exportId: expiredId,
+              },
+            ],
+            deferred: [],
+            unrecoverable: [],
+          },
+        });
+        expect([
+          ...(await db`select id, status from public.workspace_exports where id in (${pendingId}, ${expiredId}) order by created_at asc`),
+        ]).toEqual([
+          { id: pendingId, status: "ready" },
+          { id: expiredId, status: "ready" },
+        ]);
+        const second = await invoke(env, "--apply");
+        expect(second).toEqual({
+          code: 0,
+          receipt: { fixes: [], deferred: [], unrecoverable: [] },
+        });
+      } finally {
+        for (const ws of [pendingWs, expiredWs])
+          for (const entry of value(
+            await store.listObjectEntries("workspace-exports", ws.workspaceId),
+          ))
+            if (!entry.folder)
+              value(await store.deleteObject("workspace-exports", entry.name));
+      }
+    });
   });
 }, 30000);
 
@@ -633,6 +765,47 @@ test("restore apply grants the 300s scan lease when using a remote malware scann
       ]);
       expect(observedLeaseSeconds).toBeGreaterThan(240);
       expect(observedLeaseSeconds).toBeLessThanOrEqual(305);
+    } finally {
+      await db.close();
+    }
+  });
+}, 30000);
+
+test("cluster restore drill discovers and sweeps aged orphans for workspaces absent from public.workspaces", async () => {
+  await withMigrationDatabase(async (admin, name, files, apply) => {
+    for (const file of files) await apply(file);
+    const live = await seedWorkspace(admin);
+    const missingWorkspaceId = randomUUID();
+    const orphanKey = `${missingWorkspaceId}/exports/${randomUUID()}/0.zip`;
+    const store = createMemoryArtefactObjectStore();
+    const options = parseRestoreOptions(["--grace-hours", "1"]);
+    const now = Date.now();
+    store.setRawObject(
+      "workspace-exports",
+      orphanKey,
+      bytes,
+      "application/zip",
+      now - options.graceMs,
+    );
+    expect(live.workspaceId).toBeTruthy();
+    const plan = await planRestoreDrill(admin, store, options, now);
+    expect(plan.fixes).toContainEqual({
+      _tag: "delete_orphan",
+      workspaceId: missingWorkspaceId,
+      id: "workspace-exports/" + orphanKey,
+    });
+    const db = createRlsDb({
+      connectionString: databaseUrl(WORKER_RUNTIME_URL, name),
+    });
+    try {
+      await applyRestorePlan(plan, {
+        db,
+        objectStore: store,
+        scope: options.scope,
+        resolveScanner: () =>
+          resolveMalwareScannerFromEnv({ NECH_AV_LOCAL_ONLY: "1" }),
+      });
+      expect(store.hasObject("workspace-exports", orphanKey)).toBe(false);
     } finally {
       await db.close();
     }
