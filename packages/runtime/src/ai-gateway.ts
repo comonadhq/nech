@@ -13,11 +13,13 @@ export function createVercelGatewayAiModel(options: {
   apiKey: string;
   baseURL?: string | undefined;
   model: string;
+  timeoutMs?: number | undefined;
   fetch?: EgressFetch;
   breaker?: BreakerState;
   now?: () => number;
 }): AiModelService {
   const baseURL = options.baseURL ?? DEFAULT_AI_GATEWAY_URL;
+  const timeoutMs = options.timeoutMs ?? 30_000;
   if (!options.model.trim() || options.model.length > 128)
     throw new Error("NECH_AI_MODEL must have 1 to 128 characters");
   const gateway = createGateway({
@@ -31,8 +33,8 @@ export function createVercelGatewayAiModel(options: {
           methods: ["POST"],
           maxRequestBytes: 1048576,
           maxResponseBytes: 1048576,
-          socketTimeoutMs: 10_000,
-          totalTimeoutMs: 30000,
+          socketTimeoutMs: timeoutMs,
+          totalTimeoutMs: timeoutMs,
         },
       ]),
   });

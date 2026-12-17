@@ -1262,15 +1262,6 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
             audience,
           });
 
-  if (!apiKey && env.NODE_ENV === "production" && env.NECH_AI_OFFLINE !== "1")
-    throw new Error("AI_GATEWAY_API_KEY or NECH_AI_OFFLINE=1 is required");
-  const aiModel = apiKey
-    ? createVercelGatewayAiModel({
-        apiKey,
-        baseURL,
-        model: env.NECH_AI_MODEL ?? "",
-      })
-    : undefined;
   const aiTimeoutMs =
     env.NECH_AI_TIMEOUT_MS === undefined
       ? undefined
@@ -1280,6 +1271,16 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
     (!Number.isSafeInteger(aiTimeoutMs) || aiTimeoutMs < 1)
   )
     throw new Error("invalid NECH_AI_TIMEOUT_MS");
+  if (!apiKey && env.NODE_ENV === "production" && env.NECH_AI_OFFLINE !== "1")
+    throw new Error("AI_GATEWAY_API_KEY or NECH_AI_OFFLINE=1 is required");
+  const aiModel = apiKey
+    ? createVercelGatewayAiModel({
+        apiKey,
+        baseURL,
+        model: env.NECH_AI_MODEL ?? "",
+        timeoutMs: aiTimeoutMs,
+      })
+    : undefined;
   const drainMs = Number(env.NECH_DRAIN_SECONDS ?? 10) * 1000;
   if (!Number.isSafeInteger(drainMs) || drainMs < 0 || drainMs > 2147483647)
     throw new Error("invalid NECH_DRAIN_SECONDS");

@@ -1,6 +1,7 @@
-import { test, expect } from "bun:test";
+import { test, expect, spyOn } from "bun:test";
 import { Effect } from "effect";
 import { EICAR_STANDARD_TEST_STRING } from "@nech/domain";
+import * as egress from "../src/egress";
 import {
   createLayeredMalwareScanner,
   createHttpMalwareScanner,
@@ -92,5 +93,20 @@ test("classifies vendor status, verdict, and transport failures", async () => {
       }),
     );
     expect([outcome.kind, outcome.verdict]).toEqual([kind, verdict]);
+  }
+});
+
+test("remote AV scanner egress rule aligns socketTimeoutMs with the 240s total timeout", () => {
+  const spy = spyOn(egress, "createEgressFetch");
+  try {
+    resolveMalwareScannerFromEnv({
+      NECH_AV_SCANNER_URL: "https://scan.lhr.fly.dev",
+      NECH_AV_SCANNER_TOKEN: "token",
+    });
+    const rule = spy.mock.calls[0]?.[0]?.[0];
+    expect(rule?.socketTimeoutMs).toBe(240_000);
+    expect(rule?.totalTimeoutMs).toBe(240_000);
+  } finally {
+    spy.mockRestore();
   }
 });

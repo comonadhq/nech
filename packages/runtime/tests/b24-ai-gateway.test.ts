@@ -1,5 +1,6 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { Effect } from "effect";
+import * as egress from "../src/egress";
 import { createVercelGatewayAiModel } from "../src/ai-gateway";
 test("[control:b24-ai-gateway] opens after five failures and releases an interrupted probe", async () => {
   let now = 0;
@@ -92,4 +93,20 @@ test("posts structured output to the configured gateway and records token usage"
   expect(requests.map((r) => [r.method, r.url])).toEqual([
     ["POST", "https://gateway.test/custom/language-model"],
   ]);
+});
+
+test("AI Gateway egress rule aligns socketTimeoutMs and totalTimeoutMs with timeoutMs", () => {
+  const spy = spyOn(egress, "createEgressFetch");
+  try {
+    createVercelGatewayAiModel({
+      apiKey: "test",
+      model: "openai/test",
+      timeoutMs: 45_000,
+    });
+    const rule = spy.mock.calls[0]?.[0]?.[0];
+    expect(rule?.socketTimeoutMs).toBe(45_000);
+    expect(rule?.totalTimeoutMs).toBe(45_000);
+  } finally {
+    spy.mockRestore();
+  }
 });

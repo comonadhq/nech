@@ -134,7 +134,7 @@ export function resolveMalwareScannerFromEnv(
       methods: ["POST"],
       maxRequestBytes: MAX_ARTEFACT_STORAGE_BYTES + 65_536,
       maxResponseBytes: 65536,
-      socketTimeoutMs: 30_000,
+      socketTimeoutMs: 240_000,
       totalTimeoutMs: 240_000,
     },
   ]);
