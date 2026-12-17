@@ -7,11 +7,16 @@ import {
 test("[control:b24-shared-limit] shares atomic counts and peeks without charging", async () => {
   const counts = new Map<string, number>();
   const redis = {
-    eval: async (_script: string, keys: string[]) => {
+    eval: async (_script: string, keys: string[], args: number[]) => {
       const key = keys[0] ?? "";
-      const count = (counts.get(key) ?? 0) + 1;
-      counts.set(key, count);
-      return [count, 1000];
+      const current = counts.get(key) ?? 0;
+      const limit = args[1];
+      if (limit !== undefined && current >= limit) {
+        return [current + 1, args[0] ?? 1000];
+      }
+      const next = current + 1;
+      counts.set(key, next);
+      return [next, args[0] ?? 1000];
     },
     get: async (key: string) => counts.get(key) ?? null,
   };
@@ -27,7 +32,7 @@ test("[control:b24-shared-limit] shares atomic counts and peeks without charging
     retryAfterSeconds: 1,
   });
   expect(Array.from(counts.entries())).toEqual([
-    ["nech:rl:test:ba7816bf8f01cfea414140de5dae2223:0", 2],
+    ["nech:rl:test:ba7816bf8f01cfea414140de5dae2223:0", 1],
   ]);
   expect(await two.hit("abc", budget, 1000)).toEqual({ _tag: "allowed" });
 });
