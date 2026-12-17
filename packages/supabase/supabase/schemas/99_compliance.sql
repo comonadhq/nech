@@ -3202,6 +3202,30 @@ begin
 end;
 $$;
 
+create or replace function private.handoff_redacted_in_tx(
+  p_workspace_id uuid,
+  p_handoff_id uuid
+)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if p_workspace_id is null or p_handoff_id is null then
+    return false;
+  end if;
+  return exists (
+    select 1
+      from public.messages m
+     where m.workspace_id = p_workspace_id
+       and m.handoff_id = p_handoff_id
+       and m.redacted_at is not null
+  );
+end;
+$$;
+
 create or replace function private.list_due_handoff_exports_for_worker(
   p_before timestamptz,
   p_after_id uuid,
@@ -3237,13 +3261,7 @@ begin
      )
        and (p_after_id is null or he.id > p_after_id)
        and private.workspace_open_for_export_in_tx(he.workspace_id, false)
-       and not exists (
-         select 1
-           from public.messages m
-          where m.workspace_id = he.workspace_id
-            and m.handoff_id = he.handoff_id
-            and m.redacted_at is not null
-       )
+       and not private.handoff_redacted_in_tx(he.workspace_id, he.handoff_id)
      order by he.id asc
      limit v_limit;
 end;
@@ -3337,13 +3355,7 @@ begin
     return;
   end if;
 
-  if exists (
-    select 1
-      from public.messages m
-     where m.workspace_id = v_workspace_id
-       and m.handoff_id = v_exp.handoff_id
-       and m.redacted_at is not null
-  ) then
+  if private.handoff_redacted_in_tx(v_workspace_id, v_exp.handoff_id) then
     update public.handoff_exports he
        set status = 'failed',
            error_reason = 'handoff_redacted',
@@ -3686,13 +3698,7 @@ begin
     return;
   end if;
 
-  if exists (
-    select 1
-      from public.messages m
-     where m.workspace_id = v_workspace_id
-       and m.handoff_id = v_exp.handoff_id
-       and m.redacted_at is not null
-  ) then
+  if private.handoff_redacted_in_tx(v_workspace_id, v_exp.handoff_id) then
     update public.handoff_exports he
        set status = 'failed',
            error_reason = 'handoff_redacted',
@@ -4288,6 +4294,7 @@ alter function private.mark_retained_blob_purged_in_tx(uuid) owner to nech_compl
 alter function private.purge_deleted_message_metadata_in_tx(uuid, integer) owner to nech_compliance_writer;
 alter function private.purge_ai_usage_events_in_tx(uuid, integer) owner to nech_compliance_writer;
 alter function private.workspace_open_for_export_in_tx(uuid, boolean) owner to nech_compliance_writer;
+alter function private.handoff_redacted_in_tx(uuid, uuid) owner to nech_compliance_writer;
 alter function private.list_audit_events_in_tx(text, text, uuid, uuid, uuid, timestamptz, timestamptz, timestamptz, uuid, integer) owner to nech_audit_reader;
 alter function private.get_audit_event_in_tx(uuid) owner to nech_audit_reader;
 alter function private.record_compliance_audit(uuid, uuid, text, text, uuid, jsonb) owner to nech_audit_writer;
@@ -4327,6 +4334,7 @@ revoke all on function private.mark_retained_blob_purged_in_tx(uuid) from public
 revoke all on function private.purge_deleted_message_metadata_in_tx(uuid, integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer;
 revoke all on function private.purge_ai_usage_events_in_tx(uuid, integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer;
 revoke all on function private.workspace_open_for_export_in_tx(uuid, boolean) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer;
+revoke all on function private.handoff_redacted_in_tx(uuid, uuid) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer;
 revoke all on function private.list_audit_events_in_tx(text, text, uuid, uuid, uuid, timestamptz, timestamptz, timestamptz, uuid, integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer;
 revoke all on function private.get_audit_event_in_tx(uuid) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer;
 revoke all on function private.record_compliance_audit(uuid, uuid, text, text, uuid, jsonb) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer;
@@ -4344,6 +4352,7 @@ grant execute on function private.export_key_excluded(text) to nech_compliance_w
 grant execute on function private.export_redact(jsonb) to nech_compliance_writer;
 grant execute on function private.record_compliance_audit(uuid, uuid, text, text, uuid, jsonb) to nech_compliance_writer;
 grant execute on function private.workspace_open_for_export_in_tx(uuid, boolean) to nech_handoff_writer;
+grant execute on function private.handoff_redacted_in_tx(uuid, uuid) to nech_handoff_writer;
 grant execute on function private.is_compliance_admin() to nech_audit_reader;
 grant execute on function private.list_audit_events_in_tx(text, text, uuid, uuid, uuid, timestamptz, timestamptz, timestamptz, uuid, integer) to nech_tenant;
 grant execute on function private.get_audit_event_in_tx(uuid) to nech_tenant;

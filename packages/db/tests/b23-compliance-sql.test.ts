@@ -1,8 +1,16 @@
 import { expect, test } from "bun:test";
-import { authenticateHumanJwt } from "@nech/auth";
-import { createPgCredentialLookupStore } from "@nech/db";
+import { authenticateHumanJwt, type HandoffExportId } from "@nech/auth";
+import {
+  createPgCredentialLookupStore,
+  createRlsDb,
+  listDueHandoffExportsForWorker,
+} from "@nech/db";
 import { fixture, first, must, type Fixture } from "./b17-schema-counts.test";
-import { createTestHumanJwtVerifier, signHumanTestJwt } from "./test-env";
+import {
+  WORKER_RUNTIME_URL,
+  createTestHumanJwtVerifier,
+  signHumanTestJwt,
+} from "./test-env";
 
 test("[control:b23-export-fence] only the winning attempt publishes an export", () =>
   fixture(async (f) => {
@@ -428,6 +436,24 @@ test("redacting a handoff fails pending and in-flight handoff exports and fences
       ),
     );
     expect(handoff.outcome).toBe("ok");
+    const liveHandoff = first(
+      await f.tenant(
+        (tx) =>
+          tx<
+            { outcome: string; handoff_id: string; origin_message_id: string }[]
+          >`select outcome,handoff_id,origin_message_id from private.create_handoff_in_tx(${f.conv},${recipient.participantId},null,'Live title','Live objective','Summary','Result','[]','[]','[]','[]','[]','handoff-live')`,
+      ),
+    );
+    expect(liveHandoff.outcome).toBe("ok");
+    const liveExport = first(
+      await f.tenant(
+        (tx) =>
+          tx<
+            { outcome: string; export_id: string }[]
+          >`select outcome,export_id from private.request_handoff_export_in_tx(${liveHandoff.handoff_id},'live-pending')`,
+      ),
+    );
+    expect(liveExport.outcome).toBe("ok");
     const inFlight = first(
       await f.tenant(
         (tx) =>
@@ -505,6 +531,65 @@ test("redacting a handoff fails pending and in-flight handoff exports and fences
       ),
     );
     expect(afterRedact.outcome).toBe("ok");
+    const workerRlsDb = createRlsDb({ connectionString: WORKER_RUNTIME_URL });
+    try {
+      const listedIds: string[] = [];
+      let afterId: HandoffExportId | undefined;
+      const before = new Date(Date.now() + 60_000);
+      for (;;) {
+        const page = must(
+          await listDueHandoffExportsForWorker(workerRlsDb, {
+            before,
+            ...(afterId === undefined ? {} : { afterId }),
+            limit: 200,
+          }),
+        );
+        for (const item of page) {
+          if (item.workspaceId === f.ws) listedIds.push(item.handoffExportId);
+        }
+        const last = page.at(-1);
+        if (page.length < 200 || last === undefined) break;
+        afterId = last.handoffExportId;
+      }
+      expect(listedIds).toEqual([liveExport.export_id]);
+    } finally {
+      await workerRlsDb.close();
+    }
+    const directLeaseToken = crypto.randomUUID();
+    const directExport = first(
+      await f.tenant(
+        (tx) =>
+          tx<
+            { outcome: string; export_id: string }[]
+          >`select outcome,export_id from private.request_handoff_export_in_tx(${handoff.handoff_id},'after-redact-complete')`,
+      ),
+    );
+    expect(directExport.outcome).toBe("ok");
+    await f.admin`update public.handoff_exports set status='exporting',attempt=1,lease_token=${directLeaseToken},lease_expires_at=now()+interval '5 minutes' where id=${directExport.export_id}`;
+    const directCompleted = first(
+      await f.worker(
+        "",
+        (tx) =>
+          tx<
+            { outcome: string; status: string; artefact_id: string | null }[]
+          >`select outcome,status,artefact_id from private.complete_handoff_export_in_tx(${directExport.export_id},${directLeaseToken},'ready',${crypto.randomUUID()},${crypto.randomUUID()},'Handoff export','handoff.zip',${"a".repeat(64)},${"b".repeat(64)},128,0,null,15,false,false,array[]::uuid[],array[]::uuid[])`,
+        directExport.export_id,
+      ),
+    );
+    expect(directCompleted).toEqual({
+      outcome: "committed",
+      status: "failed",
+      artefact_id: null,
+    });
+    expect(
+      first(
+        await f.admin`select status,error_reason,lease_token from public.handoff_exports where id=${directExport.export_id}`,
+      ),
+    ).toEqual({
+      status: "failed",
+      error_reason: "handoff_redacted",
+      lease_token: null,
+    });
     expect(
       first(
         await f.worker(
