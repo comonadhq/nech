@@ -167,6 +167,26 @@ test("openConfiguredStorageStream clears the header deadline once streaming star
       res.write(Buffer.from([1]));
       return;
     }
+    if (req.url === "/storage/v1/object/backpressure") {
+      const chunkSize = 64 * 1024;
+      const chunkCount = 128;
+      const totalBytes = chunkSize * chunkCount;
+      const block = Buffer.alloc(chunkSize, 0x5a);
+      res.writeHead(200, { "Content-Length": String(totalBytes) });
+      let sent = 0;
+      const pump = () => {
+        while (sent < chunkCount && !res.destroyed) {
+          sent += 1;
+          if (!res.write(block)) {
+            res.once("drain", pump);
+            return;
+          }
+        }
+        if (!res.destroyed) res.end();
+      };
+      pump();
+      return;
+    }
     res.writeHead(404);
     res.end();
   });
@@ -230,6 +250,28 @@ test("openConfiguredStorageStream clears the header deadline once streaming star
     await expect(new Response(aborted).arrayBuffer()).rejects.toThrow(
       "export download interrupted",
     );
+
+    const totalBytes = 64 * 1024 * 128;
+    const paused = must(
+      await openConfiguredStorageStream(
+        origin,
+        "/storage/v1/object/backpressure",
+        {},
+        totalBytes,
+        { totalTimeoutMs: 500, socketTimeoutMs: 80 },
+      ),
+    );
+    const reader = paused.getReader();
+    const firstChunk = await reader.read();
+    expect(firstChunk.done).toBe(false);
+    let totalRead = firstChunk.value?.byteLength ?? 0;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      totalRead += next.value.byteLength;
+    }
+    expect(totalRead).toBe(totalBytes);
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));

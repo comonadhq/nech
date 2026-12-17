@@ -1288,6 +1288,7 @@ export async function openConfiguredStorageStream(
     const req = get(url, { headers, agent: false, ca }, (res) => {
       clearTimeout(headerTimer);
       activeResponse = res;
+      res.on("error", () => {});
       if (
         res.statusCode !== 200 ||
         (res.headers["content-length"] !== undefined &&
@@ -1298,9 +1299,6 @@ export async function openConfiguredStorageStream(
         finishError("export storage response rejected");
         return;
       }
-      res.setTimeout(idleTimeoutMs, () => {
-        res.destroy(new Error("storage idle timeout"));
-      });
       const chunks = res.iterator();
       let received = 0;
       let closed = false;
@@ -1365,9 +1363,6 @@ export async function openConfiguredStorageStream(
     const headerTimer = setTimeout(() => {
       req.destroy(new Error("storage header timeout"));
     }, headerTimeoutMs);
-    req.setTimeout(idleTimeoutMs, () => {
-      req.destroy(new Error("storage timeout"));
-    });
     req.on("error", () => {
       clearTimeout(headerTimer);
       detachAbort();
