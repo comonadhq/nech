@@ -52,26 +52,36 @@ export async function runWorkspaceDeletionSweep(
   const rows = await transact((tx) =>
     listDueWorkspaceDeletionsInTx(tx, { limit: 100 }),
   );
+  let firstError: unknown;
+  let hasError = false;
   for (const row of rows) {
     if (row.deletionDueAt === null || row.deletionDueAt.getTime() > Date.now())
       continue;
-    const id = parseWorkspaceId(row.workspaceId ?? "");
-    if (!id.ok) throw new Error("invalid deletion workspace");
-    const input = { workspaceId: id.value };
-    if (row.storagePurged !== true) {
-      await Effect.runPromise(
-        purgeWorkspaceStorage(id.value).pipe(
-          Effect.provideService(ComplianceObjectStore, storage),
-        ),
-      );
-      const mark = await transact((tx) =>
-        markWorkspaceStoragePurgedInTx(tx, input),
-      );
-      if (mark.outcome !== "marked" && mark.outcome !== "already_marked")
-        continue;
+    try {
+      const id = parseWorkspaceId(row.workspaceId ?? "");
+      if (!id.ok) throw new Error("invalid deletion workspace");
+      const input = { workspaceId: id.value };
+      if (row.storagePurged !== true) {
+        await Effect.runPromise(
+          purgeWorkspaceStorage(id.value).pipe(
+            Effect.provideService(ComplianceObjectStore, storage),
+          ),
+        );
+        const mark = await transact((tx) =>
+          markWorkspaceStoragePurgedInTx(tx, input),
+        );
+        if (mark.outcome !== "marked" && mark.outcome !== "already_marked")
+          continue;
+      }
+      await transact((tx) => finalizeWorkspaceDeletionInTx(tx, input));
+    } catch (error) {
+      if (!hasError) {
+        firstError = error;
+        hasError = true;
+      }
     }
-    await transact((tx) => finalizeWorkspaceDeletionInTx(tx, input));
   }
+  if (hasError) throw firstError;
 }
 
 export async function runExportExpirySweep(

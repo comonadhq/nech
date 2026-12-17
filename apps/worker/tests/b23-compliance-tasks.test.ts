@@ -579,3 +579,56 @@ test("workspace export tasks allow 600-second runs and renew the export lease du
       await db.close();
     }
   }));
+
+test("workspace deletion sweep continues to later due workspaces when an earlier workspace fails", () =>
+  fixture(async (firstWs) =>
+    fixture(async (secondWs) => {
+      const db = createWorkerDb(WORKER_RUNTIME_URL);
+      const storage = createMemoryArtefactObjectStore();
+      try {
+        for (const ws of [firstWs, secondWs]) {
+          expect(
+            first(
+              await ws.tenant(
+                (tx) =>
+                  tx`select outcome from private.request_workspace_deletion_in_tx()`,
+              ),
+            ).outcome,
+          ).toBe("scheduled");
+        }
+        await firstWs.admin`update public.workspaces set deletion_scheduled_at=now()-interval '9 days',deletion_due_at=now()-interval '2 days' where id=${firstWs.ws}`;
+        await secondWs.admin`update public.workspaces set deletion_scheduled_at=now()-interval '8 days',deletion_due_at=now()-interval '1 day' where id=${secondWs.ws}`;
+        storage.setRawObject(
+          "artefacts",
+          secondWs.ws + "/doc/v1",
+          new Uint8Array([7]),
+        );
+        await expect(
+          runWorkspaceDeletionSweep(db, {
+            ...storage,
+            listObjects: async (bucket, prefix, options) => {
+              if (prefix.startsWith(firstWs.ws)) {
+                return {
+                  ok: false,
+                  error: {
+                    _tag: "StorageUnavailable",
+                    reason: "first workspace storage failure",
+                  },
+                };
+              }
+              return storage.listObjects(bucket, prefix, options);
+            },
+          }),
+        ).rejects.toThrow();
+        expect(
+          await firstWs.admin`select id from public.workspaces where id=${firstWs.ws}`,
+        ).toHaveLength(1);
+        expect(
+          await secondWs.admin`select id from public.workspaces where id=${secondWs.ws}`,
+        ).toHaveLength(0);
+        expect(storage.listKeys("artefacts")).toEqual([]);
+      } finally {
+        await db.close();
+      }
+    }),
+  ));
