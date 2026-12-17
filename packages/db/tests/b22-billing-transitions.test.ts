@@ -10,7 +10,7 @@ import {
   applyBillingWebhookEvent,
   type BillingWebhookInput,
 } from "../src/billing";
-import { fixture, must, first } from "./b17-schema-counts.test";
+import { fixture, must } from "./b17-schema-counts.test";
 
 const prices = {
   plans: {
@@ -31,11 +31,31 @@ test("[control:b22-webhook-monotonic] 200 seeded event orders agree with the Str
       return seed / 4294967296;
     }
     const suffix = randomUUID().replaceAll("-", "");
+    const cases = Array.from({ length: 200 }, (_, i) => ({
+      i,
+      ws: must(parseWorkspaceId(randomUUID())),
+      order: [0, 1, 2, 3, 4]
+        .map((n) => ({ n, rank: random() }))
+        .sort((a, b) => a.rank - b.rank),
+    }));
+    const workspaceIds = cases.map((c) => c.ws);
+    await admin`insert into public.workspaces(id,slug,name) select id,'billing-'||id::text,'Transitions' from unnest(${workspaceIds}::uuid[]) as id`;
+    const expectedStates = new Map<
+      string,
+      {
+        readonly plan: BillingSnapshot["plan"];
+        readonly status: BillingSnapshot["status"];
+        readonly grace: number | null;
+        readonly subscription: string | null;
+        readonly stale: string[];
+      }
+    >();
     await Promise.all(
-      Array.from({ length: 4 }, async (_, lane) => {
-        for (let i = lane; i < 200; i += 4) {
-          const ws = must(parseWorkspaceId(randomUUID()));
-          await admin`insert into public.workspaces(id,slug,name) values(${ws},${"billing-" + ws},'Transitions')`;
+      Array.from({ length: 10 }, async (_, lane) => {
+        for (let idx = lane; idx < cases.length; idx += 10) {
+          const current = cases[idx];
+          if (current === undefined) continue;
+          const { i, ws, order } = current;
           const key = suffix + String(i) + "x";
           const customerId = "cus_" + key;
           let state: BillingSnapshot = {
@@ -52,9 +72,6 @@ test("[control:b22-webhook-monotonic] 200 seeded event orders agree with the Str
             cursor: null,
             retiredSubscriptionIds: new Set(),
           };
-          const order = [0, 1, 2, 3, 4]
-            .map((n) => ({ n, rank: random() }))
-            .sort((a, b) => a.rank - b.rank);
           const seen = new Set<string>();
           const stale: string[] = [];
           for (const { n } of [...order, ...order.slice(0, 1), { n: 5 }]) {
@@ -135,22 +152,51 @@ test("[control:b22-webhook-monotonic] 200 seeded event orders agree with the Str
               state = change.next;
             seen.add(eventId);
           }
-          expect(
-            first(
-              await admin`select plan,status,extract(epoch from grace_ends_at)::int as grace,stripe_subscription_id as subscription from public.billing_subscriptions where workspace_id=${ws}`,
-            ),
-          ).toEqual({
+          expectedStates.set(ws, {
             plan: state.plan,
             status: state.status,
             grace: state.graceEndsAtSec,
             subscription: state.subscriptionId,
+            stale: stale.sort(),
           });
-          expect(
-            (
-              await admin`select metadata->>'eventId' as id from public.audit_events where workspace_id=${ws} and event_type='billing.webhook_stale' order by id`
-            ).map((row) => row.id),
-          ).toEqual(stale.sort());
         }
       }),
     );
+    const subRows = await admin<
+      {
+        readonly workspace_id: string;
+        readonly plan: string;
+        readonly status: string;
+        readonly grace: number | null;
+        readonly subscription: string | null;
+      }[]
+    >`select workspace_id::text,plan,status,extract(epoch from grace_ends_at)::int as grace,stripe_subscription_id as subscription from public.billing_subscriptions where workspace_id = any(${workspaceIds}::uuid[])`;
+    expect(subRows).toHaveLength(200);
+    for (const row of subRows) {
+      const expected = expectedStates.get(row.workspace_id);
+      if (expected === undefined) throw new Error("missing expected state");
+      expect({
+        plan: row.plan,
+        status: row.status,
+        grace: row.grace,
+        subscription: row.subscription,
+      }).toEqual({
+        plan: expected.plan,
+        status: expected.status,
+        grace: expected.grace,
+        subscription: expected.subscription,
+      });
+    }
+    const auditRows = await admin<
+      { readonly workspace_id: string; readonly id: string }[]
+    >`select workspace_id::text,metadata->>'eventId' as id from public.audit_events where workspace_id = any(${workspaceIds}::uuid[]) and event_type='billing.webhook_stale' order by workspace_id,id`;
+    const staleByWorkspace = new Map<string, string[]>();
+    for (const row of auditRows) {
+      const list = staleByWorkspace.get(row.workspace_id) ?? [];
+      list.push(row.id);
+      staleByWorkspace.set(row.workspace_id, list);
+    }
+    for (const [ws, expected] of expectedStates) {
+      expect(staleByWorkspace.get(ws) ?? []).toEqual(expected.stale);
+    }
   }));
