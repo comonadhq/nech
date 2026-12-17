@@ -163,7 +163,7 @@ Demo. Staging proves ChatGPT-to-Grok and external agent flows, AI outage resilie
 Proof. `bun run check && bun run test:rls && bun run test:e2e:ui && bun run test:pack`
 Depends on. M7.
 Blocks.
-- B22 Free beta billing, declared GBP plans, six SQL quotas, Stripe ports, the billing page, MIT CLI billing reads, and `R4` proof. Lane. c. Brief. B22.md.
+- B22 Free beta billing, declared GBP plans, six SQL quotas, Stripe ports, the billing page, MIT CLI billing reads, and `R4` proof. Lane. c. Brief. done.
 - B23 Audit reads, correlated redaction (`ADR 0011 D6`), GDPR export, retention windows, the clean-blob purge, workspace deletion, residency, and `R4` proof (user R28, R30). Lane. c Depends on. B22 Brief. B23.md.
 - B24 Observability, deep readiness, live AI Gateway, the AV scanner port, shared rate limits, the restore drill, runbooks, the docs site, and the release harness. Lane. a Depends on. B22 Brief. stub.
 - B25 Owner-gated hosted setup, DNS, live secrets, npm publish, staging SLOs, live ChatGPT and Grok acceptance, and launch. Lane. a Depends on. B23, B24 Brief. stub.

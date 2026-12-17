@@ -1,0 +1,2232 @@
+{
+  "version": 1,
+  "change": "b23-s1",
+  "base": "627481eb3a94105de72dfcc0ab6e3c3a902a5c24",
+  "scope": [
+    {
+      "path": ".astack/**",
+      "obligation": "B23-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "docs/plans/**",
+      "obligation": "B23-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "docs/adr/**",
+      "obligation": "B23-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "docs/residency.md",
+      "obligation": "B23-RESIDENCY-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "B23-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "formal/**",
+      "obligation": "B23-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "tests/**",
+      "obligation": "B23-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "tooling/**",
+      "obligation": "B23-AUDIT-DOORS-01"
+    },
+    {
+      "path": "packages/domain/**",
+      "obligation": "B23-RETENTION-BOUNDS-01"
+    },
+    {
+      "path": "packages/supabase/**",
+      "obligation": "B23-SQL-AUDIT-READ-01"
+    },
+    {
+      "path": "packages/db/**",
+      "obligation": "B23-SQL-RETENTION-01"
+    },
+    {
+      "path": "packages/application/**",
+      "obligation": "B23-DELETION-WORKER-01"
+    },
+    {
+      "path": "packages/runtime/**",
+      "obligation": "B23-RESIDENCY-01"
+    },
+    {
+      "path": "packages/contracts/**",
+      "obligation": "B23-AUDIT-DOORS-01"
+    },
+    {
+      "path": "packages/sdk/**",
+      "obligation": "B23-CLI-COMPLIANCE-01"
+    },
+    {
+      "path": "apps/api/**",
+      "obligation": "B23-AUDIT-DOORS-01"
+    },
+    {
+      "path": "apps/worker/**",
+      "obligation": "B23-EXPORT-WORKER-01"
+    },
+    {
+      "path": "apps/app/src/**",
+      "obligation": "B23-WEB-ACTIVITY-01"
+    },
+    {
+      "path": "apps/app/tests/**",
+      "obligation": "B23-WEB-CHANNEL-AUDIT-01"
+    },
+    {
+      "path": "apps/app/e2e/**",
+      "obligation": "B23-E2E-COMPLIANCE-01"
+    }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "packages/domain/src/compliance.ts",
+      "symbol": "RetentionWindows"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Message",
+      "Request",
+      "Handoff",
+      "Artefact",
+      "Approval",
+      "AI Usage Event",
+      "Read-Only Lock",
+      "Audit Event",
+      "Correlated Redaction",
+      "Retention Window",
+      "Workspace Export",
+      "Workspace Deletion",
+      "Deletion Grace",
+      "Data Residency"
+    ],
+    "invariants": [
+      {
+        "name": "Only a human workspace admin can redact a correlated message",
+        "modelRef": "RedactOnlyAdmin"
+      },
+      {
+        "name": "Correlated redaction accepts only correlated messages and never ordinary messages",
+        "modelRef": "RedactOnlyCorrelated"
+      },
+      {
+        "name": "Correlated redaction scrubs all free-text fields on the linked entity and its children",
+        "modelRef": "RedactScrubsEntity"
+      },
+      {
+        "name": "Correlated redaction and deletion clear search vectors, mentions, and artefact references",
+        "modelRef": "RedactClearsDerived"
+      },
+      {
+        "name": "Correlated redaction appends exactly one audit event and a repeat is idempotent",
+        "modelRef": "RedactAuditOnce"
+      },
+      {
+        "name": "Correlated redaction preserves entity identifiers, status, hashes, and provenance",
+        "modelRef": "RedactKeepsStatus"
+      },
+      {
+        "name": "The Read-Only Lock never refuses an authorized correlated redaction",
+        "modelRef": "RedactIgnoresLock"
+      },
+      {
+        "name": "The Read-Only Lock never refuses an authorized ordinary message soft delete",
+        "modelRef": "DeleteIgnoresLock"
+      },
+      {
+        "name": "Only a human JWT workspace admin can list or fetch audit events",
+        "modelRef": "AuditReadAdminOnly"
+      },
+      {
+        "name": "Audit queries return only events belonging to the caller workspace",
+        "modelRef": "AuditReadScoped"
+      },
+      {
+        "name": "Channel-scoped audit queries return only events from the filtered conversation",
+        "modelRef": "AuditFilterExact"
+      },
+      {
+        "name": "Audit reader functions always restore the session principal kind before returning",
+        "modelRef": "PrincipalRestored"
+      },
+      {
+        "name": "Audit reader functions verify human admin authorization before elevating principal kind",
+        "modelRef": "ReaderAfterAdminCheck"
+      },
+      {
+        "name": "Keyset audit pagination never repeats a boundary event across pages",
+        "modelRef": "AuditPageOnce"
+      },
+      {
+        "name": "Keyset audit pagination never skips any event present at start",
+        "modelRef": "AuditPageNoGap"
+      },
+      {
+        "name": "Stored retention windows always remain within the active plan tier bounds",
+        "modelRef": "SettingsWithinBounds"
+      },
+      {
+        "name": "Only a workspace admin can update retention windows",
+        "modelRef": "RetentionAdminOnly"
+      },
+      {
+        "name": "Every retention update inside the active plan tier bounds is accepted",
+        "modelRef": "InBoundsAccepted"
+      },
+      {
+        "name": "A plan change preserves retention windows that are already inside the new tier bounds",
+        "modelRef": "ClampKeepsInBounds"
+      },
+      {
+        "name": "A plan change clamps out-of-bounds retention windows to the nearest bound of the new tier",
+        "modelRef": "ClampToNearestBound"
+      },
+      {
+        "name": "Only a revoked clean blob can be claimed for retention storage purge",
+        "modelRef": "BlobPurgeOnlyRevoked"
+      },
+      {
+        "name": "Blob and tombstone purges require age at least the window and AI purges require age past the window",
+        "modelRef": "PurgeAfterWindow"
+      },
+      {
+        "name": "Metered usage_storage matches live non-purged blob bytes after each retention mark",
+        "modelRef": "StorageMatchesLive"
+      },
+      {
+        "name": "Storage object deletion occurs only after a durable purge claim and before the purge mark",
+        "modelRef": "StorageAgrees"
+      },
+      {
+        "name": "A durable blob purge claim always completes its mark even after a later window extension",
+        "modelRef": "MarkFollowsClaim"
+      },
+      {
+        "name": "Clean purged blobs never report quarantined to any reader",
+        "modelRef": "ReaderNamesCause"
+      },
+      {
+        "name": "Internal blob readers distinguish live, revoked, purged, and quarantined states",
+        "modelRef": "ReaderNamesPurged"
+      },
+      {
+        "name": "Public artefact readers map a purged clean revoked blob to revoked",
+        "modelRef": "PurgedReadsRevoked"
+      },
+      {
+        "name": "Tombstone metadata purge preserves the soft-deleted message row and sequence",
+        "modelRef": "MsgRowKept"
+      },
+      {
+        "name": "Tombstone metadata purge never scrubs a live message",
+        "modelRef": "MsgPurgeOnlyDeleted"
+      },
+      {
+        "name": "Tombstone metadata purge removes all message revisions of the purged message",
+        "modelRef": "RevisionsFollowPurge"
+      },
+      {
+        "name": "AI usage retention purge never deletes rows from the current UTC month",
+        "modelRef": "CurrentMonthKept"
+      },
+      {
+        "name": "AI usage retention purge leaves monthly usage counters untouched",
+        "modelRef": "CounterUntouched"
+      },
+      {
+        "name": "Only a live current lease token can complete or fail a workspace export",
+        "modelRef": "ExportFenced"
+      },
+      {
+        "name": "Only a workspace admin can create a workspace export",
+        "modelRef": "ExportCreateAdminOnly"
+      },
+      {
+        "name": "The Read-Only Lock never refuses an admin workspace export request",
+        "modelRef": "ExportIgnoresLock"
+      },
+      {
+        "name": "Workspace exports exclude private tables, secret columns, and other participants personal memories",
+        "modelRef": "ExportExcludesBanned"
+      },
+      {
+        "name": "Completed workspace exports include all required public entities including audit events",
+        "modelRef": "ExportComplete"
+      },
+      {
+        "name": "Total included binary bytes in a workspace export never exceed the 100 MiB cap",
+        "modelRef": "BinsWithinCap"
+      },
+      {
+        "name": "Included export binaries form the exact ID-order prefix that fits within the binary cap",
+        "modelRef": "ExportPrefixExact"
+      },
+      {
+        "name": "Every binary omitted past the binary cap is marked truncated in the manifest",
+        "modelRef": "TruncationMarked"
+      },
+      {
+        "name": "A ready workspace export points to an intact object whose bytes match the winning attempt SHA-256",
+        "modelRef": "ReadyBytesMatch"
+      },
+      {
+        "name": "A stale export completion attempt deletes its own unreferenced attempt object",
+        "modelRef": "StaleKeyRemoved"
+      },
+      {
+        "name": "Only a human JWT workspace admin can download a workspace export",
+        "modelRef": "DownloadAdminOnly"
+      },
+      {
+        "name": "Workspace export downloads succeed only while ready and before the 7-day expiry",
+        "modelRef": "DownloadOnlyLive"
+      },
+      {
+        "name": "An expired workspace export has no remaining storage objects under its prefix",
+        "modelRef": "ExpiredBlobGone"
+      },
+      {
+        "name": "Workspace exports add zero bytes to metered usage_storage",
+        "modelRef": "ExportNotCharged"
+      },
+      {
+        "name": "Only the workspace owner can schedule or cancel workspace deletion",
+        "modelRef": "DeletionOwnerOnly"
+      },
+      {
+        "name": "Workspace deletion cancellation succeeds only before deletion_due_at",
+        "modelRef": "CancelBeforeDue"
+      },
+      {
+        "name": "The Read-Only Lock never refuses an owner workspace deletion request",
+        "modelRef": "DeletionIgnoresLock"
+      },
+      {
+        "name": "Workspace deletion finalization runs only at or after deletion_due_at",
+        "modelRef": "FinalizeAfterDue"
+      },
+      {
+        "name": "Workspace deletion finalization runs only after storage objects are purged",
+        "modelRef": "FinalizeAfterStorage"
+      },
+      {
+        "name": "No workspace storage object is deleted during the 7-day deletion grace period",
+        "modelRef": "ObjectsKeptInGrace"
+      },
+      {
+        "name": "After workspace deletion finalizes, zero tenant rows remain for the workspace",
+        "modelRef": "DeletedHasNoRows"
+      },
+      {
+        "name": "Non-finalizer callers including postgres can never mutate or delete audit_events",
+        "modelRef": "AuditImmutable"
+      },
+      {
+        "name": "Deletion request and cancellation record audit events and keep audit history until finalization",
+        "modelRef": "AuditKeptUntilFinal"
+      },
+      {
+        "name": "Scheduling workspace deletion locks tenant writes with deletion_scheduled",
+        "modelRef": "ScheduledLocksWrites"
+      },
+      {
+        "name": "Canceling workspace deletion restores tenant writes when billing allows",
+        "modelRef": "CancelRestoresWrites"
+      },
+      {
+        "name": "Canceling workspace deletion preserves any active billing Read-Only Lock",
+        "modelRef": "BillingLockKept"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b23-s1-links.json",
+      "criteria": [
+        "B23-AUDIT-DOORS-01",
+        "B23-CLI-COMPLIANCE-01",
+        "B23-DELETION-DOORS-01",
+        "B23-DELETION-WORKER-01",
+        "B23-E2E-COMPLIANCE-01",
+        "B23-EXPORT-DOORS-01",
+        "B23-EXPORT-MANIFEST-01",
+        "B23-EXPORT-WORKER-01",
+        "B23-LOCK-ORDER-01",
+        "B23-PROOF-EXECUTION-01",
+        "B23-REDACT-DOOR-01",
+        "B23-REDACTED-BLOCK-01",
+        "B23-RESIDENCY-01",
+        "B23-RETENTION-BOUNDS-01",
+        "B23-RETENTION-WORKER-01",
+        "B23-SQL-AUDIT-READ-01",
+        "B23-SQL-BLOB-PURGE-01",
+        "B23-SQL-COUNTS-01",
+        "B23-SQL-DELETION-01",
+        "B23-SQL-EXPORT-01",
+        "B23-SQL-REDACTION-01",
+        "B23-SQL-RETENTION-01",
+        "B23-WEB-ACTIVITY-01",
+        "B23-WEB-CHANNEL-AUDIT-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0023-audit-redaction-gdpr-export-retention-and-residency.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0023-audit-redaction-gdpr-export-retention-and-residency.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0023-audit-redaction-gdpr-export-retention-and-residency.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0023-audit-redaction-gdpr-export-retention-and-residency.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0023-audit-redaction-gdpr-export-retention-and-residency.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0023-audit-redaction-gdpr-export-retention-and-residency.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0023-audit-redaction-gdpr-export-retention-and-residency.md",
+        "decision": "D7"
+      }
+    ]
+  },
+  "model": {
+    "module": "formal/B23ComplianceRetention.tla",
+    "config": "formal/B23ComplianceRetention.cfg",
+    "invariants": [
+      "TypeOK",
+      "RedactOnlyAdmin",
+      "RedactOnlyCorrelated",
+      "RedactScrubsEntity",
+      "RedactClearsDerived",
+      "RedactAuditOnce",
+      "RedactKeepsStatus",
+      "RedactIgnoresLock",
+      "DeleteIgnoresLock",
+      "AuditReadAdminOnly",
+      "AuditReadScoped",
+      "AuditFilterExact",
+      "PrincipalRestored",
+      "ReaderAfterAdminCheck",
+      "AuditPageOnce",
+      "AuditPageNoGap",
+      "SettingsWithinBounds",
+      "RetentionAdminOnly",
+      "InBoundsAccepted",
+      "ClampKeepsInBounds",
+      "ClampToNearestBound",
+      "BlobPurgeOnlyRevoked",
+      "PurgeAfterWindow",
+      "StorageMatchesLive",
+      "StorageAgrees",
+      "MarkFollowsClaim",
+      "ReaderNamesCause",
+      "ReaderNamesPurged",
+      "PurgedReadsRevoked",
+      "MsgRowKept",
+      "MsgPurgeOnlyDeleted",
+      "RevisionsFollowPurge",
+      "CurrentMonthKept",
+      "CounterUntouched",
+      "ExportFenced",
+      "ExportCreateAdminOnly",
+      "ExportIgnoresLock",
+      "ExportExcludesBanned",
+      "ExportComplete",
+      "BinsWithinCap",
+      "ExportPrefixExact",
+      "TruncationMarked",
+      "ReadyBytesMatch",
+      "StaleKeyRemoved",
+      "DownloadAdminOnly",
+      "DownloadOnlyLive",
+      "ExpiredBlobGone",
+      "ExportNotCharged",
+      "DeletionOwnerOnly",
+      "CancelBeforeDue",
+      "DeletionIgnoresLock",
+      "FinalizeAfterDue",
+      "FinalizeAfterStorage",
+      "ObjectsKeptInGrace",
+      "DeletedHasNoRows",
+      "AuditImmutable",
+      "AuditKeptUntilFinal",
+      "ScheduledLocksWrites",
+      "CancelRestoresWrites",
+      "BillingLockKept",
+      "WitnessRedacted",
+      "WitnessRedactLocked",
+      "WitnessRedactRepeat",
+      "WitnessMemberRefused",
+      "WitnessAdapterRefused",
+      "WitnessOrdinaryRefused",
+      "WitnessDeleteLocked",
+      "WitnessRedactClosed",
+      "WitnessPageAll",
+      "WitnessFiltered",
+      "WitnessForeignHidden",
+      "WitnessReaderRefused",
+      "WitnessNewerSkipped",
+      "WitnessDowngradeClamped",
+      "WitnessOutOfBounds",
+      "WitnessMemberUpdate",
+      "WitnessTeamWider",
+      "WitnessBlobPurged",
+      "WitnessParentPurged",
+      "WitnessQuarantineNamed",
+      "WitnessYoungKept",
+      "WitnessPurgedRevoked",
+      "WitnessExtendAfterClaim",
+      "WitnessMsgPurged",
+      "WitnessAiPurged",
+      "WitnessCurrentKept",
+      "WitnessExportReady",
+      "WitnessStaleRefused",
+      "WitnessLeaseReclaimed",
+      "WitnessTruncated",
+      "WitnessExpiredRefused",
+      "WitnessExportLocked",
+      "WitnessExportExactCap",
+      "WitnessLapsedRefused",
+      "WitnessLateUpload",
+      "WitnessFinishReplayKept",
+      "WitnessFailReplayKept",
+      "WitnessRequested",
+      "WitnessCanceled",
+      "WitnessFinalized",
+      "WitnessAdminRefused",
+      "WitnessLateCancel",
+      "WitnessScheduledLocked",
+      "WitnessCancelStaysLocked",
+      "WitnessTamperRefused",
+      "WitnessCancelKeepsObjects",
+      "WitnessRequestLocked"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Init selects redact (3 messages), audit (4 audit events), settings (2 plans, 4 classes), blob (3 blobs, MaxNow = 5), trim (2 tombstones, 2 AI rows), export (2 workers, 2 lease tokens, caps 2..4), or delete (2 storage objects, 3 callers)."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "category": {
+    "carrier": {
+      "kind": "pure"
+    },
+    "objects": [
+      {
+        "name": "PlanId",
+        "link": {
+          "path": "packages/domain/src/billing.ts",
+          "symbol": "PlanId"
+        }
+      },
+      {
+        "name": "RetentionBounds",
+        "link": {
+          "path": "packages/domain/src/compliance.ts",
+          "symbol": "RetentionBounds"
+        }
+      },
+      {
+        "name": "RetentionWindows",
+        "link": {
+          "path": "packages/domain/src/compliance.ts",
+          "symbol": "RetentionWindows"
+        }
+      },
+      {
+        "name": "PurgeDueFlag",
+        "link": {
+          "path": "tests/b23-category.test-d.ts",
+          "symbol": "PurgeDueFlag"
+        }
+      },
+      {
+        "name": "StoredBlockList",
+        "link": {
+          "path": "tests/b23-category.test-d.ts",
+          "symbol": "StoredBlockList"
+        }
+      },
+      {
+        "name": "RedactedBlockList",
+        "link": {
+          "path": "tests/b23-category.test-d.ts",
+          "symbol": "RedactedBlockList"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "retentionBounds",
+        "link": {
+          "path": "packages/domain/src/compliance.ts",
+          "symbol": "retentionBounds"
+        },
+        "effects": [],
+        "from": "PlanId",
+        "to": "RetentionBounds"
+      },
+      {
+        "name": "clampRetention",
+        "link": {
+          "path": "packages/domain/src/compliance.ts",
+          "symbol": "clampRetention"
+        },
+        "effects": [],
+        "from": "RetentionWindows",
+        "to": "RetentionWindows"
+      },
+      {
+        "name": "isPurgeDue",
+        "link": {
+          "path": "packages/domain/src/compliance.ts",
+          "symbol": "isPurgeDue"
+        },
+        "effects": [],
+        "from": "RetentionWindows",
+        "to": "PurgeDueFlag"
+      },
+      {
+        "name": "redactBlocks",
+        "link": {
+          "path": "packages/domain/src/compliance.ts",
+          "symbol": "redactBlocks"
+        },
+        "effects": [],
+        "from": "StoredBlockList",
+        "to": "RedactedBlockList"
+      }
+    ],
+    "composites": [
+      {
+        "arrows": ["clampRetention", "clampRetention"],
+        "op": "o"
+      },
+      {
+        "arrows": ["isPurgeDue", "clampRetention"],
+        "op": "o"
+      }
+    ],
+    "equality": "Two runs of a pure arrow or composite are equal when deeply equal inputs give deeply equal outputs under `toEqual`.",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:b23-category-id-left"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:b23-category-id-right"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:b23-category-assoc"
+      }
+    ],
+    "typedWitness": "tests/b23-category.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "The transaction-scoped compliance marker table, nech_audit_reader definer RPCs, lock 9170 durable blob purge claims, per-attempt fenced ZIP publication, and 64-table deletion finalizer live in packages/supabase, packages/db, packages/application, and packages/runtime, not in pages or CLI commands.",
+    "callersKnow": [
+      "Human workspace admins read audit history, redact correlated text, configure retention within tier bounds, and export workspaces even under the Read-Only Lock.",
+      "Clean revoked blobs, old deleted message metadata, and prior-month AI usage rows purge only after their Retention Window while audit events remain immutable outside finalization.",
+      "Only the winning live export lease publishes its attempt object, replay calls preserve published objects, and downloads proxy through authenticated endpoints with hardened headers.",
+      "Only the workspace owner schedules or cancels workspace deletion with a 7-day grace lock, and storage deletion never starts before deletion_due_at."
+    ],
+    "deletionTest": "Deleting private.compliance_operations, nech_audit_reader definer RPCs, or durable purge_claimed_at scatters security guards, audit isolation, and retention races across 26 triggers and 4 worker loops.",
+    "alternatives": [
+      {
+        "name": "session GUC bypass flag",
+        "rejectedBecause": "any session can set a custom GUC without a transaction-scoped compliance marker row"
+      },
+      {
+        "name": "SELECT grant on audit_events to nech_tenant",
+        "rejectedBecause": "breaks pgTAP privilege pins and lets non-admin sessions query audit rows directly"
+      },
+      {
+        "name": "signed Storage URLs for workspace exports",
+        "rejectedBecause": "signed links outlive admin sessions and bypass server-side authorization checks"
+      },
+      {
+        "name": "hard deleting correlated workflow entities",
+        "rejectedBecause": "destroys approval hashes, IDs, statuses, and workflow provenance required for auditability"
+      },
+      {
+        "name": "shared object key across export attempts",
+        "rejectedBecause": "a late stale worker upload can overwrite a newer winning worker ZIP after lease reclamation"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "redactCorrelatedMessageInTx"
+        },
+        "modelAction": "Redact"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "deleteMessageInTx"
+        },
+        "modelAction": "DeleteMsg"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "listAuditEventsInTx"
+        },
+        "modelAction": "Page"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "getAuditEventInTx"
+        },
+        "modelAction": "GetAudit"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "updateRetentionSettingsInTx"
+        },
+        "modelAction": "Update"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/compliance.ts",
+          "symbol": "clampRetention"
+        },
+        "modelAction": "ChangePlan"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "updateRetentionSettingsInTx"
+        },
+        "modelAction": "SetBlobWindow"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "claimRetainedBlobPurgeInTx"
+        },
+        "modelAction": "ClaimBlob"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/compliance-worker.ts",
+          "symbol": "runRetentionSweep"
+        },
+        "modelAction": "DeleteBlob"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "markRetainedBlobPurgedInTx"
+        },
+        "modelAction": "MarkBlob"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/artefacts.ts",
+          "symbol": "isArtefactVersionDownloadable"
+        },
+        "modelAction": "ReadBlob"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "purgeDeletedMessageMetadataInTx"
+        },
+        "modelAction": "PurgeMsg"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "purgeAiUsageEventsInTx"
+        },
+        "modelAction": "PurgeAi"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "createWorkspaceExportInTx"
+        },
+        "modelAction": "CreateExport"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "claimWorkspaceExportInTx"
+        },
+        "modelAction": "Claim"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "completeWorkspaceExportInTx"
+        },
+        "modelAction": "Lapse"
+      },
+      {
+        "concrete": {
+          "path": "packages/application/src/compliance.ts",
+          "symbol": "publishWorkspaceExport"
+        },
+        "modelAction": "Upload"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "completeWorkspaceExportInTx"
+        },
+        "modelAction": "Finish"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "failWorkspaceExportInTx"
+        },
+        "modelAction": "FailExport"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "markWorkspaceExportExpiredInTx"
+        },
+        "modelAction": "ExpireExport"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "resolveWorkspaceExportDownloadInTx"
+        },
+        "modelAction": "Download"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "requestWorkspaceDeletionInTx"
+        },
+        "modelAction": "RequestDeletion"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "cancelWorkspaceDeletionInTx"
+        },
+        "modelAction": "CancelDeletion"
+      },
+      {
+        "concrete": {
+          "path": "packages/application/src/compliance.ts",
+          "symbol": "purgeWorkspaceStorage"
+        },
+        "modelAction": "PurgeObject"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "finalizeWorkspaceDeletionInTx"
+        },
+        "modelAction": "Finalize"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/billing.ts",
+          "symbol": "mapQuotaError"
+        },
+        "modelAction": "WriteRow"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "finalizeWorkspaceDeletionInTx"
+        },
+        "modelAction": "Tamper"
+      }
+    ],
+    "omitted": [
+      "Flip and BillFlip toggle the abstract Read-Only Lock flag in isolated modes",
+      "Close, AppendAudit, Tick, RevokeParent, SoftDelete, MonthRoll, TtlTick, and Elapse advance environment state and clocks",
+      "Arm enables one reachability witness probe per negative run",
+      "Idle prevents finite-bound deadlock once bounds are saturated",
+      "Event and ReplayKept record model witness observations only",
+      "RedAct, AudAct, SetAct, BloAct, TrmAct, ExpAct, and DelAct group mode actions only"
+    ]
+  },
+  "negative": [
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Redact",
+      "original": "out == IF a # \"admin\" THEN \"forbidden\"",
+      "replacement": "out == IF a = \"adapter\" THEN \"forbidden\"",
+      "defect": "N01: a member redacts a correlated message",
+      "expect": {
+        "kind": "invariant",
+        "name": "RedactOnlyAdmin"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Redact",
+      "original": "ELSE IF Kind[m] = \"ordinary\" THEN \"not_correlated\"",
+      "replacement": "ELSE IF FALSE THEN \"not_correlated\"",
+      "defect": "N02: redaction tombstones an ordinary message",
+      "expect": {
+        "kind": "invariant",
+        "name": "RedactOnlyCorrelated"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Redact",
+      "original": "/\\ ent' = IF out = \"redacted\" THEN [ent EXCEPT ![m] = \"scrubbed\"] ELSE ent",
+      "replacement": "/\\ ent' = ent",
+      "defect": "N03: redaction leaves the entity free text in place",
+      "expect": {
+        "kind": "invariant",
+        "name": "RedactScrubsEntity"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Redact",
+      "original": "/\\ srch' = IF out = \"redacted\" THEN [srch EXCEPT ![m] = FALSE] ELSE srch",
+      "replacement": "/\\ srch' = srch",
+      "defect": "N04: redaction keeps search vectors, mentions, and artefact refs",
+      "expect": {
+        "kind": "invariant",
+        "name": "RedactClearsDerived"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "DeleteMsg",
+      "original": "/\\ srch' = IF ok THEN [srch EXCEPT ![m] = FALSE] ELSE srch",
+      "replacement": "/\\ srch' = srch",
+      "defect": "N05: an ordinary delete keeps the search vector",
+      "expect": {
+        "kind": "invariant",
+        "name": "RedactClearsDerived"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Redact",
+      "original": "ELSE IF blk[m] = \"redacted\" THEN \"already\"",
+      "replacement": "ELSE IF FALSE THEN \"already\"",
+      "defect": "N06: a repeat redaction appends a second audit event",
+      "expect": {
+        "kind": "invariant",
+        "name": "RedactAuditOnce"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Redact",
+      "original": "/\\ rAud' = IF out = \"redacted\" THEN [rAud EXCEPT ![m] = @ + 1] ELSE rAud",
+      "replacement": "/\\ rAud' = rAud",
+      "defect": "N07: redaction writes no audit event",
+      "expect": {
+        "kind": "invariant",
+        "name": "RedactAuditOnce"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Redact",
+      "original": "/\\ UNCHANGED <<est, lastD, rlock>>",
+      "replacement": "/\\ est' = [est EXCEPT ![m] = \"closed\"] /\\ UNCHANGED <<lastD, rlock>>",
+      "defect": "N08: redaction changes the entity status",
+      "expect": {
+        "kind": "invariant",
+        "name": "RedactKeepsStatus"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Redact",
+      "original": "out == IF a # \"admin\" THEN \"forbidden\"",
+      "replacement": "out == IF a # \"admin\" \\/ rlock THEN \"forbidden\"",
+      "defect": "N09: the Read-Only Lock refuses an admin redaction",
+      "expect": {
+        "kind": "invariant",
+        "name": "RedactIgnoresLock"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "DeleteMsg",
+      "original": "LET ok == blk[m] = \"live\"",
+      "replacement": "LET ok == blk[m] = \"live\" /\\ ~rlock",
+      "defect": "N10: the Read-Only Lock refuses an ordinary delete",
+      "expect": {
+        "kind": "invariant",
+        "name": "DeleteIgnoresLock"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Page",
+      "original": "LET ok   == a = \"admin\"",
+      "replacement": "LET ok   == a # \"adapter\"",
+      "defect": "N11: a member lists audit events",
+      "expect": {
+        "kind": "invariant",
+        "name": "AuditReadAdminOnly"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "GetAudit",
+      "original": "LET ok  == a = \"admin\"",
+      "replacement": "LET ok  == TRUE",
+      "defect": "N12: an adapter session reads one audit event",
+      "expect": {
+        "kind": "invariant",
+        "name": "AuditReadAdminOnly"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Page",
+      "original": "cand == {e \\in evs \\cap Own :",
+      "replacement": "cand == {e \\in evs :",
+      "defect": "N13: an audit page returns another workspace event",
+      "expect": {
+        "kind": "invariant",
+        "name": "AuditReadScoped"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "GetAudit",
+      "original": "res == IF ok /\\ e \\in evs \\cap Own THEN {e} ELSE {}",
+      "replacement": "res == IF ok /\\ e \\in evs THEN {e} ELSE {}",
+      "defect": "N14: audit get returns another workspace event",
+      "expect": {
+        "kind": "invariant",
+        "name": "AuditReadScoped"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Page",
+      "original": "(filt = \"all\" \\/ Chan[e] = filt)}",
+      "replacement": "TRUE}",
+      "defect": "N15: the channel filter returns other channel events",
+      "expect": {
+        "kind": "invariant",
+        "name": "AuditFilterExact"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Page",
+      "original": "/\\ pk' = \"human\"",
+      "replacement": "/\\ pk' = dur",
+      "defect": "N16: the audit read keeps the audit-reader principal after return",
+      "expect": {
+        "kind": "invariant",
+        "name": "PrincipalRestored"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Page",
+      "original": "dur  == IF ok THEN \"audit-reader\" ELSE \"human\"",
+      "replacement": "dur  == \"audit-reader\"",
+      "defect": "N17: the reader elevates before the admin check",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReaderAfterAdminCheck"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Page",
+      "original": "Ord[e] < cur",
+      "replacement": "Ord[e] <= cur",
+      "defect": "N18: the keyset cursor repeats the boundary event",
+      "expect": {
+        "kind": "invariant",
+        "name": "AuditPageOnce"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Page",
+      "original": "\\A x \\in cand : Ord[x] <= Ord[e]",
+      "replacement": "\\A x \\in cand : Ord[x] >= Ord[e]",
+      "defect": "N19: the keyset cursor skips events",
+      "expect": {
+        "kind": "invariant",
+        "name": "AuditPageNoGap"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Update",
+      "original": "ok  == a = \"admin\" /\\ inb",
+      "replacement": "ok  == a = \"admin\"",
+      "defect": "N20: an update outside the tier bounds is stored",
+      "expect": {
+        "kind": "invariant",
+        "name": "SettingsWithinBounds"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "ChangePlan",
+      "original": "THEN Hi(Other(plan), c)",
+      "replacement": "THEN win[c]",
+      "defect": "N21: a downgrade keeps windows outside the new bounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "SettingsWithinBounds"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Update",
+      "original": "ok  == a = \"admin\" /\\ inb",
+      "replacement": "ok  == inb",
+      "defect": "N22: a member changes retention",
+      "expect": {
+        "kind": "invariant",
+        "name": "RetentionAdminOnly"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Update",
+      "original": "inb == Lo(plan, c) <= v /\\ v <= Hi(plan, c)",
+      "replacement": "inb == Lo(\"beta\", c) <= v /\\ v <= Hi(\"beta\", c)",
+      "defect": "N23: a team workspace gets beta bounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "InBoundsAccepted"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "ChangePlan",
+      "original": "ELSE win[c]]",
+      "replacement": "ELSE Lo(Other(plan), c)]",
+      "defect": "N24: a plan change resets in-bounds windows",
+      "expect": {
+        "kind": "invariant",
+        "name": "ClampKeepsInBounds"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "ClaimBlob",
+      "original": "/\\ ~claim[b] /\\ ~sdel[b] /\\ Scan[b] = \"clean\" /\\ revAt[b] # Never",
+      "replacement": "/\\ ~claim[b] /\\ ~sdel[b] /\\ Scan[b] = \"clean\"",
+      "defect": "N25: an unrevoked clean blob is claimed for purge",
+      "expect": {
+        "kind": "invariant",
+        "name": "BlobPurgeOnlyRevoked"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "ClaimBlob",
+      "original": "/\\ BAge(revAt[b], now) >= win[\"blob\"]",
+      "replacement": "/\\ BAge(revAt[b], now) + 1 >= win[\"blob\"]",
+      "defect": "N26: a blob is claimed one tick before its window ends",
+      "expect": {
+        "kind": "invariant",
+        "name": "PurgeAfterWindow"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "PurgeMsg",
+      "original": "/\\ BAge(delAt[d], now) >= win[\"msg\"]",
+      "replacement": "/\\ BAge(delAt[d], now) + 1 >= win[\"msg\"]",
+      "defect": "N27: message metadata is purged one tick before its window ends",
+      "expect": {
+        "kind": "invariant",
+        "name": "PurgeAfterWindow"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "PurgeAi",
+      "original": "/\\ now - aiAt[r] > win[\"ai\"]",
+      "replacement": "/\\ now - aiAt[r] >= win[\"ai\"]",
+      "defect": "N28: AI usage is purged at the window edge",
+      "expect": {
+        "kind": "invariant",
+        "name": "PurgeAfterWindow"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "MarkBlob",
+      "original": "/\\ scnt' = IF ok THEN scnt - 1 ELSE scnt",
+      "replacement": "/\\ scnt' = scnt",
+      "defect": "N29: a purge mark keeps the bytes in usage_storage",
+      "expect": {
+        "kind": "invariant",
+        "name": "StorageMatchesLive"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "ReadBlob",
+      "original": "IF Scan[b] = \"quarantined\" THEN \"quarantined\"",
+      "replacement": "IF Scan[b] = \"quarantined\" \\/ sdel[b] THEN \"quarantined\"",
+      "defect": "N30: a reader reports a purged clean blob as quarantined",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReaderNamesCause"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "ReadBlob",
+      "original": "ELSE IF sdel[b] THEN \"purged\"",
+      "replacement": "ELSE IF FALSE THEN \"purged\"",
+      "defect": "N31: a reader serves a purged blob as revoked or live",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReaderNamesPurged"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "PurgeMsg",
+      "original": "/\\ meta' = [meta EXCEPT ![d] = \"purged\"]",
+      "replacement": "/\\ meta' = [meta EXCEPT ![d] = \"gone\"]",
+      "defect": "N32: the purge hard-deletes the message row",
+      "expect": {
+        "kind": "invariant",
+        "name": "MsgRowKept"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "PurgeMsg",
+      "original": "/\\ meta[d] = \"tomb\" /\\ delAt[d] # Never",
+      "replacement": "/\\ meta[d] # \"purged\"",
+      "defect": "N33: the purge scrubs a live message",
+      "expect": {
+        "kind": "invariant",
+        "name": "MsgPurgeOnlyDeleted"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "PurgeMsg",
+      "original": "/\\ revs' = [revs EXCEPT ![d] = \"scrubbed\"]",
+      "replacement": "/\\ revs' = revs",
+      "defect": "N34: the purge keeps message revisions",
+      "expect": {
+        "kind": "invariant",
+        "name": "RevisionsFollowPurge"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "PurgeAi",
+      "original": "/\\ r \\in aiRows /\\ ~curM[r]",
+      "replacement": "/\\ r \\in aiRows",
+      "defect": "N35: the purge deletes a current month AI row",
+      "expect": {
+        "kind": "invariant",
+        "name": "CurrentMonthKept"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "PurgeAi",
+      "original": "/\\ UNCHANGED <<delAt, meta, revs, aiAt, curM, tcnt, now>>",
+      "replacement": "/\\ tcnt' = 0 /\\ UNCHANGED <<delAt, meta, revs, aiAt, curM, now>>",
+      "defect": "N36: the purge resets the monthly counter",
+      "expect": {
+        "kind": "invariant",
+        "name": "CounterUntouched"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Finish",
+      "original": "ok   == xs = \"exporting\" /\\ wtok[w] = tok /\\ lease",
+      "replacement": "ok   == xs = \"exporting\" /\\ lease",
+      "defect": "N37: a stale lease completes the export",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExportFenced"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "CreateExport",
+      "original": "LET ok == a = \"admin\"",
+      "replacement": "LET ok == TRUE",
+      "defect": "N38: a member creates an export",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExportCreateAdminOnly"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "CreateExport",
+      "original": "LET ok == a = \"admin\"",
+      "replacement": "LET ok == a = \"admin\" /\\ ~rlock",
+      "defect": "N39: the Read-Only Lock refuses an export",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExportIgnoresLock"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Finish",
+      "original": "/\\ content' = IF ok THEN Req ELSE content",
+      "replacement": "/\\ content' = IF ok THEN Req \\cup {\"othersPersonal\"} ELSE content",
+      "defect": "N40: the export includes personal memories of others",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExportExcludesBanned"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Finish",
+      "original": "/\\ content' = IF ok THEN Req ELSE content",
+      "replacement": "/\\ content' = IF ok THEN Req \\ {\"audit\"} ELSE content",
+      "defect": "N41: the export omits audit events",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExportComplete"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Finish",
+      "original": "pick == IF Size(Bins) <= xcap THEN Bins",
+      "replacement": "pick == IF TRUE THEN Bins",
+      "defect": "N42: the export passes the binary cap",
+      "expect": {
+        "kind": "invariant",
+        "name": "BinsWithinCap"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Finish",
+      "original": "/\\ trunc' = IF ok THEN Bins \\ pick ELSE trunc",
+      "replacement": "/\\ trunc' = IF ok THEN {} ELSE trunc",
+      "defect": "N43: a truncated export has no marker",
+      "expect": {
+        "kind": "invariant",
+        "name": "TruncationMarked"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Download",
+      "original": "LET ok == a = \"admin\" /\\ xs = \"ready\" /\\ ~ttl",
+      "replacement": "LET ok == xs = \"ready\" /\\ ~ttl",
+      "defect": "N44: a member downloads an export",
+      "expect": {
+        "kind": "invariant",
+        "name": "DownloadAdminOnly"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Download",
+      "original": "LET ok == a = \"admin\" /\\ xs = \"ready\" /\\ ~ttl",
+      "replacement": "LET ok == a = \"admin\" /\\ xs = \"ready\"",
+      "defect": "N45: an export downloads after its 7-day TTL",
+      "expect": {
+        "kind": "invariant",
+        "name": "DownloadOnlyLive"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "ExpireExport",
+      "original": "/\\ obj' = [k \\in Toks |-> 0]",
+      "replacement": "/\\ obj' = obj",
+      "defect": "N46: an expired export keeps its blob",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExpiredBlobGone"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Finish",
+      "original": "/\\ UNCHANGED <<tok, lease, ttl, xcap, xscnt, lastCr, lastDl>>",
+      "replacement": "/\\ xscnt' = 1 /\\ UNCHANGED <<tok, lease, ttl, xcap, lastCr, lastDl>>",
+      "defect": "N47: the export adds bytes to usage_storage",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExportNotCharged"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "RequestDeletion",
+      "original": "LET ok == r = \"owner\" /\\ ds = \"active\"",
+      "replacement": "LET ok == ds = \"active\"",
+      "defect": "N48: an admin requests workspace deletion",
+      "expect": {
+        "kind": "invariant",
+        "name": "DeletionOwnerOnly"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "CancelDeletion",
+      "original": "LET ok == r = \"owner\" /\\ ds = \"scheduled\" /\\ ~due",
+      "replacement": "LET ok == ds = \"scheduled\" /\\ ~due",
+      "defect": "N49: an admin cancels workspace deletion",
+      "expect": {
+        "kind": "invariant",
+        "name": "DeletionOwnerOnly"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "CancelDeletion",
+      "original": "LET ok == r = \"owner\" /\\ ds = \"scheduled\" /\\ ~due",
+      "replacement": "LET ok == r = \"owner\" /\\ ds = \"scheduled\"",
+      "defect": "N50: a cancel succeeds after the grace ends",
+      "expect": {
+        "kind": "invariant",
+        "name": "CancelBeforeDue"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "RequestDeletion",
+      "original": "LET ok == r = \"owner\" /\\ ds = \"active\"",
+      "replacement": "LET ok == r = \"owner\" /\\ ds = \"active\" /\\ bw",
+      "defect": "N51: the Read-Only Lock refuses a deletion request",
+      "expect": {
+        "kind": "invariant",
+        "name": "DeletionIgnoresLock"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Finalize",
+      "original": "/\\ ds = \"scheduled\" /\\ due /\\ objs = {}",
+      "replacement": "/\\ ds = \"scheduled\" /\\ objs = {}",
+      "defect": "N52: the finalizer runs inside the 7-day grace",
+      "expect": {
+        "kind": "invariant",
+        "name": "FinalizeAfterDue"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Finalize",
+      "original": "/\\ ds = \"scheduled\" /\\ due /\\ objs = {}",
+      "replacement": "/\\ ds = \"scheduled\" /\\ due",
+      "defect": "N53: the finalizer runs before storage objects are gone",
+      "expect": {
+        "kind": "invariant",
+        "name": "FinalizeAfterStorage"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Finalize",
+      "original": "/\\ rows' = FALSE",
+      "replacement": "/\\ rows' = rows",
+      "defect": "N54: the finalizer keeps tenant rows",
+      "expect": {
+        "kind": "invariant",
+        "name": "DeletedHasNoRows"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Tamper",
+      "original": "LET ok == FALSE",
+      "replacement": "LET ok == c = \"postgres\"",
+      "defect": "N55: postgres deletes audit events outside the finalizer",
+      "expect": {
+        "kind": "invariant",
+        "name": "AuditImmutable"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "RequestDeletion",
+      "original": "/\\ arows' = IF ok THEN arows + 1 ELSE arows",
+      "replacement": "/\\ arows' = arows",
+      "defect": "N56: a deletion request writes no audit event",
+      "expect": {
+        "kind": "invariant",
+        "name": "AuditKeptUntilFinal"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "CancelDeletion",
+      "original": "/\\ arows' = IF ok THEN arows + 1 ELSE arows",
+      "replacement": "/\\ arows' = arows",
+      "defect": "N57: a deletion cancel writes no audit event",
+      "expect": {
+        "kind": "invariant",
+        "name": "AuditKeptUntilFinal"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "WriteRow",
+      "original": "LET ok == ds = \"active\" /\\ bw",
+      "replacement": "LET ok == bw",
+      "defect": "N58: a scheduled workspace admits writes",
+      "expect": {
+        "kind": "invariant",
+        "name": "ScheduledLocksWrites"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "WriteRow",
+      "original": "LET ok == ds = \"active\" /\\ bw",
+      "replacement": "LET ok == ds = \"active\" /\\ bw /\\ dAud = 0",
+      "defect": "N59: a cancel does not restore writes",
+      "expect": {
+        "kind": "invariant",
+        "name": "CancelRestoresWrites"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "WriteRow",
+      "original": "LET ok == ds = \"active\" /\\ bw",
+      "replacement": "LET ok == ds = \"active\"",
+      "defect": "N60: a cancel lifts the billing Read-Only Lock",
+      "expect": {
+        "kind": "invariant",
+        "name": "BillingLockKept"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "ChangePlan",
+      "original": "THEN Hi(Other(plan), c)",
+      "replacement": "THEN Lo(Other(plan), c)",
+      "defect": "N61: a downgrade maps a window above the new maximum to the new minimum",
+      "expect": {
+        "kind": "invariant",
+        "name": "ClampToNearestBound"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "ChangePlan",
+      "original": "THEN Lo(Other(plan), c)",
+      "replacement": "THEN Hi(Other(plan), c)",
+      "defect": "N62: a plan change maps a window below the new minimum to the new maximum",
+      "expect": {
+        "kind": "invariant",
+        "name": "ClampToNearestBound"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Finish",
+      "original": "ELSE IF Size({\"k1\"}) <= xcap THEN {\"k1\"}",
+      "replacement": "ELSE IF FALSE THEN {\"k1\"}",
+      "defect": "N63: an export over the cap drops the first binary that fits",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExportPrefixExact"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Finish",
+      "original": "IF Size(Bins) <= xcap THEN Bins",
+      "replacement": "IF Size(Bins) < xcap THEN Bins",
+      "defect": "N64: an export at exactly the cap truncates the last binary",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExportPrefixExact"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "PurgeObject",
+      "original": "/\\ ds = \"scheduled\" /\\ due",
+      "replacement": "/\\ ds = \"scheduled\"",
+      "defect": "N65: storage objects are deleted inside the 7-day grace",
+      "expect": {
+        "kind": "invariant",
+        "name": "ObjectsKeptInGrace"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Upload",
+      "original": "/\\ obj' = [obj EXCEPT ![wtok[w]] = wtok[w]]",
+      "replacement": "/\\ obj' = [obj EXCEPT ![1] = wtok[w]]",
+      "defect": "N66: every export attempt uploads to one shared object key",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReadyBytesMatch"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Finish",
+      "original": "/\\ obj' = IF ok \\/ pub THEN obj ELSE [obj EXCEPT ![wtok[w]] = 0]",
+      "replacement": "/\\ obj' = obj",
+      "defect": "N67: a stale completion keeps its attempt object",
+      "expect": {
+        "kind": "invariant",
+        "name": "StaleKeyRemoved"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Finish",
+      "original": "wtok[w] = tok /\\ lease",
+      "replacement": "wtok[w] = tok",
+      "defect": "N68: a completion after lease expiry with the same token reaches ready",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExportFenced"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "FailExport",
+      "original": "/\\ wtok[w] = tok /\\ lease",
+      "replacement": "/\\ wtok[w] = tok",
+      "defect": "N69: a failure after lease expiry with the same token is recorded",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExportFenced"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "DeleteBlob",
+      "original": "/\\ sobj[b] /\\ claim[b]",
+      "replacement": "/\\ sobj[b] /\\ revAt[b] # Never /\\ BAge(revAt[b], now) >= win[\"blob\"]",
+      "defect": "N70: the worker deletes a blob object from a due read with no durable claim",
+      "expect": {
+        "kind": "invariant",
+        "name": "StorageAgrees"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "MarkBlob",
+      "original": "LET ok == claim[b]",
+      "replacement": "LET ok == claim[b] /\\ BAge(revAt[b], now) >= win[\"blob\"]",
+      "defect": "N71: the purge mark checks the window again after a retention extension",
+      "expect": {
+        "kind": "invariant",
+        "name": "MarkFollowsClaim"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "MarkBlob",
+      "original": "/\\ ~sdel[b] /\\ Scan[b] = \"clean\" /\\ ~sobj[b]",
+      "replacement": "/\\ ~sdel[b] /\\ Scan[b] = \"clean\"",
+      "defect": "N72: the purge mark runs before the storage object is deleted",
+      "expect": {
+        "kind": "invariant",
+        "name": "StorageAgrees"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "ReadBlob",
+      "original": "pub == IF res = \"purged\" THEN \"revoked\" ELSE res",
+      "replacement": "pub == res",
+      "defect": "N73: a reader returns purged to the client for a deleted clean blob",
+      "expect": {
+        "kind": "invariant",
+        "name": "PurgedReadsRevoked"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Finish",
+      "original": "pub  == xs = \"ready\" /\\ wtok[w] = pubk",
+      "replacement": "pub  == FALSE",
+      "defect": "N74: a completion replay after a lost reply answers stale and deletes the published object",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReadyBytesMatch"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "FailExport",
+      "original": "obj' = IF pub THEN obj ELSE",
+      "replacement": "obj' = IF FALSE THEN obj ELSE",
+      "defect": "N75: a failure call with the winning token deletes the published object",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReadyBytesMatch"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"redacted\"}",
+      "defect": "W01: an admin redacts a correlated message",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRedacted"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"redactLocked\"}",
+      "defect": "W02: an admin redacts under the Read-Only Lock",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRedactLocked"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"redactRepeat\"}",
+      "defect": "W03: a repeat redaction answers already_redacted",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRedactRepeat"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"memberRefused\"}",
+      "defect": "W04: a member redaction is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessMemberRefused"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"adapterRefused\"}",
+      "defect": "W05: an adapter redaction is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAdapterRefused"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"ordinaryRefused\"}",
+      "defect": "W06: an ordinary message answers not_correlated",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessOrdinaryRefused"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"deleteLocked\"}",
+      "defect": "W07: an ordinary delete works under the Read-Only Lock",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDeleteLocked"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"redactClosed\"}",
+      "defect": "W08: a closed entity is redacted",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRedactClosed"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"pageAll\"}",
+      "defect": "W09: keyset pages reach every start event",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessPageAll"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"filtered\"}",
+      "defect": "W10: the channel filter hides another channel",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessFiltered"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"foreignHidden\"}",
+      "defect": "W11: an admin get of a foreign event is empty",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessForeignHidden"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"readerRefused\"}",
+      "defect": "W12: an adapter audit read is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReaderRefused"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"newerSkipped\"}",
+      "defect": "W13: an event appended after the cursor is not repeated",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessNewerSkipped"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"downgradeClamped\"}",
+      "defect": "W14: a downgrade clamps a window",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDowngradeClamped"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"outOfBounds\"}",
+      "defect": "W15: an admin update outside the bounds is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessOutOfBounds"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"memberUpdate\"}",
+      "defect": "W16: a member update inside the bounds is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessMemberUpdate"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"teamWider\"}",
+      "defect": "W17: a team workspace accepts a window past the beta maximum",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessTeamWider"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"blobPurged\"}",
+      "defect": "W18: a version-revoked clean blob is purged",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessBlobPurged"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"parentPurged\"}",
+      "defect": "W19: a parent-revoked clean blob is purged",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessParentPurged"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"quarantineNamed\"}",
+      "defect": "W20: a quarantined blob reads as quarantined",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessQuarantineNamed"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"youngKept\"}",
+      "defect": "W21: a young revoked blob reads as revoked",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessYoungKept"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"purgedRevoked\"}",
+      "defect": "W22: a purged clean blob reads as revoked to the client",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessPurgedRevoked"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"extendAfterClaim\"}",
+      "defect": "W23: a claimed blob is marked after a retention extension",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessExtendAfterClaim"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"msgPurged\"}",
+      "defect": "W24: a later soft delete is purged after its window",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessMsgPurged"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"aiPurged\"}",
+      "defect": "W25: a prior month AI row is purged",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAiPurged"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"currentKept\"}",
+      "defect": "W26: a current month AI row survives the last tick",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessCurrentKept"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"exportReady\"}",
+      "defect": "W27: a fenced worker completes an export",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessExportReady"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"staleRefused\"}",
+      "defect": "W28: a stale worker completion is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessStaleRefused"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"leaseReclaimed\"}",
+      "defect": "W29: a second worker reclaims a lapsed lease and completes",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessLeaseReclaimed"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"truncated\"}",
+      "defect": "W30: an export over the cap is marked truncated",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessTruncated"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"expiredRefused\"}",
+      "defect": "W31: an admin download after the TTL is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessExpiredRefused"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"exportLocked\"}",
+      "defect": "W32: an admin export starts under the Read-Only Lock",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessExportLocked"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"exportExactCap\"}",
+      "defect": "W33: an export at exactly the cap keeps every binary",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessExportExactCap"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"lapsedRefused\"}",
+      "defect": "W34: a completion after lease expiry with the same token is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessLapsedRefused"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"lateUpload\"}",
+      "defect": "W35: a stale upload lands after ready and the published bytes stay",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessLateUpload"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"requested\"}",
+      "defect": "W36: an owner schedules deletion",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRequested"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"canceled\"}",
+      "defect": "W37: an owner cancels inside the grace",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessCanceled"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"finalized\"}",
+      "defect": "W38: the finalizer deletes the workspace",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessFinalized"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"adminRefused\"}",
+      "defect": "W39: an admin deletion request is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAdminRefused"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"lateCancel\"}",
+      "defect": "W40: an owner cancel after the grace is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessLateCancel"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"scheduledLocked\"}",
+      "defect": "W41: a scheduled workspace refuses a write",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessScheduledLocked"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"cancelStaysLocked\"}",
+      "defect": "W42: a cancel keeps the billing lock",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessCancelStaysLocked"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"tamperRefused\"}",
+      "defect": "W43: a postgres audit delete is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessTamperRefused"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"cancelKeepsObjects\"}",
+      "defect": "W44: a cancel inside the grace keeps every storage object",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessCancelKeepsObjects"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"requestLocked\"}",
+      "defect": "W45: an owner schedules deletion under the Read-Only Lock",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRequestLocked"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"finishReplayKept\"}",
+      "defect": "W46: a completion replay with the winning token after a lost reply answers already_published and keeps the published object",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessFinishReplayKept"
+      }
+    },
+    {
+      "file": "formal/B23ComplianceRetention.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"failReplayKept\"}",
+      "defect": "W47: a failure call with the winning token after a lost reply answers already_published and keeps the published object",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessFailReplayKept"
+      }
+    }
+  ],
+  "limits": [
+    "The seven modes (redact, audit, settings, blob, trim, export, delete) run apart so the state space stays bounded and fast (~12-13 s) while covering every invariant independently.",
+    "Bounds use three messages, four audit events, three blobs, two tombstones, two AI rows, two export workers, two lease tokens, caps 2 to 4, and two deletion storage objects.",
+    "Never == MaxNow + 1 represents an unrevoked or undeleted timestamp stamp.",
+    "SQL lock ordering across redaction, retention lock 9170, storage publish, and deletion finalization is proven at the database seam by packages/db/tests/b23-lock-order.test.ts rather than TLC.",
+    "Ghost tuples and oinit record observations only and never appear in guards.",
+    "The model has no PROPERTIES, so it claims no liveness, and Idle prevents finite-bound deadlock."
+  ]
+}
