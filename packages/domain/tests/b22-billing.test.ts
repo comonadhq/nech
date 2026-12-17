@@ -12,6 +12,7 @@ import {
   clampConnectLimits,
   parseBillingMode,
   checkoutSessionForm,
+  STRIPE_MIN_TRIAL_END_LEAD_SECONDS,
   encodeStripeForm,
   portalSessionForm,
   readStripeSessionUrl,
@@ -153,4 +154,34 @@ test("session fields keep the customer and encode the return URL once", () => {
   expect(
     readStripeSessionUrl({ url: origin + ".example.org" }, origin).ok,
   ).toBe(false);
+});
+test("checkout omits trial_end inside the final 48 hours and forwards longer trials", () => {
+  const base = {
+    workspaceId: "w",
+    priceId: "p",
+    seatPriceId: null,
+    extraSeats: 0,
+    customerId: "c",
+    successUrl: "ok",
+    cancelUrl: "back",
+    nowSec: 1_700_000_000,
+  };
+  for (const lead of [
+    0,
+    3600,
+    47 * 3600 + 3599,
+    48 * 3600,
+    STRIPE_MIN_TRIAL_END_LEAD_SECONDS - 1,
+  ]) {
+    const fields = Object.fromEntries(
+      checkoutSessionForm({ ...base, trialEndSec: base.nowSec + lead }),
+    );
+    expect(fields["subscription_data[trial_end]"]).toBeUndefined();
+  }
+  const kept = base.nowSec + STRIPE_MIN_TRIAL_END_LEAD_SECONDS;
+  expect(
+    Object.fromEntries(checkoutSessionForm({ ...base, trialEndSec: kept }))[
+      "subscription_data[trial_end]"
+    ],
+  ).toBe(String(kept));
 });

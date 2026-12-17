@@ -42,6 +42,7 @@ export const QUOTA_LABELS = {
 export const TRIAL_DAYS = 14;
 export const PAST_DUE_GRACE_DAYS = 7;
 export const ANNUAL_DISCOUNT_PERCENT = 20;
+export const STRIPE_MIN_TRIAL_END_LEAD_SECONDS = 48 * 60 * 60 + 300;
 const GIB = 1_073_741_824;
 
 export interface PlanDefinition {
@@ -302,7 +303,7 @@ export function checkoutSessionForm(input: {
   readonly customerId: string | null;
   readonly successUrl: string;
   readonly cancelUrl: string;
-  readonly nowSec?: number;
+  readonly nowSec: number;
   readonly trialEndSec: number | null;
 }): StripeForm {
   const form: [string, string][] = [
@@ -322,7 +323,11 @@ export function checkoutSessionForm(input: {
     ["cancel_url", input.cancelUrl],
   );
   if (input.customerId) form.push(["customer", input.customerId]);
-  if (input.trialEndSec !== null && input.trialEndSec > (input.nowSec ?? 0))
+  if (
+    input.trialEndSec !== null &&
+    Number.isSafeInteger(input.trialEndSec) &&
+    input.trialEndSec >= input.nowSec + STRIPE_MIN_TRIAL_END_LEAD_SECONDS
+  )
     form.push(["subscription_data[trial_end]", String(input.trialEndSec)]);
   return form;
 }
