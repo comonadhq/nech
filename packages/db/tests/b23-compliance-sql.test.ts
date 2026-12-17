@@ -412,3 +412,112 @@ test("blob retention uses the earliest revocation when parent and version are re
       ).outcome,
     ).toBe("not_due");
   }));
+
+test("redacting a handoff fails pending and in-flight handoff exports and fences late completion", () =>
+  fixture(async (f) => {
+    const recipient = await f.joinContact();
+    const handoff = first(
+      await f.tenant(
+        (tx) =>
+          tx<
+            { outcome: string; handoff_id: string; origin_message_id: string }[]
+          >`select outcome,handoff_id,origin_message_id from private.create_handoff_in_tx(${f.conv},${recipient.participantId},null,'Sensitive title','Sensitive objective','Summary','Result','[]','[]','[]','[]','[]','handoff-redact')`,
+      ),
+    );
+    expect(handoff.outcome).toBe("ok");
+    const inFlight = first(
+      await f.tenant(
+        (tx) =>
+          tx<
+            { outcome: string; export_id: string }[]
+          >`select outcome,export_id from private.request_handoff_export_in_tx(${handoff.handoff_id},'in-flight')`,
+      ),
+    );
+    const pending = first(
+      await f.tenant(
+        (tx) =>
+          tx<
+            { outcome: string; export_id: string }[]
+          >`select outcome,export_id from private.request_handoff_export_in_tx(${handoff.handoff_id},'pending')`,
+      ),
+    );
+    expect(inFlight.outcome).toBe("ok");
+    expect(pending.outcome).toBe("ok");
+    const claim = first(
+      await f.worker(
+        "",
+        (tx) =>
+          tx<
+            { outcome: string; lease_token: string }[]
+          >`select outcome,lease_token from private.claim_handoff_export_in_tx(${inFlight.export_id},90)`,
+        inFlight.export_id,
+      ),
+    );
+    expect(claim.outcome).toBe("claimed");
+    expect(
+      first(
+        await f.tenant(
+          (tx) =>
+            tx`select outcome from private.redact_correlated_message_in_tx(${handoff.origin_message_id},'confidential')`,
+        ),
+      ).outcome,
+    ).toBe("redacted");
+    expect([
+      ...(await f.admin`select status,error_reason,lease_token,artefact_id from public.handoff_exports where id in (${inFlight.export_id},${pending.export_id}) order by id`),
+    ]).toEqual([
+      {
+        status: "failed",
+        error_reason: "handoff_redacted",
+        lease_token: null,
+        artefact_id: null,
+      },
+      {
+        status: "failed",
+        error_reason: "handoff_redacted",
+        lease_token: null,
+        artefact_id: null,
+      },
+    ]);
+    const completed = first(
+      await f.worker(
+        "",
+        (tx) =>
+          tx<
+            { outcome: string; status: string; artefact_id: string | null }[]
+          >`select outcome,status,artefact_id from private.complete_handoff_export_in_tx(${inFlight.export_id},${claim.lease_token},'ready',${crypto.randomUUID()},${crypto.randomUUID()},'Handoff export','handoff.zip',${"a".repeat(64)},${"b".repeat(64)},128,0,null,15,false,false,array[]::uuid[],array[]::uuid[])`,
+        inFlight.export_id,
+      ),
+    );
+    expect(completed).toEqual({
+      outcome: "stale_lease",
+      status: "failed",
+      artefact_id: null,
+    });
+    const afterRedact = first(
+      await f.tenant(
+        (tx) =>
+          tx<
+            { outcome: string; export_id: string }[]
+          >`select outcome,export_id from private.request_handoff_export_in_tx(${handoff.handoff_id},'after-redact')`,
+      ),
+    );
+    expect(afterRedact.outcome).toBe("ok");
+    expect(
+      first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx`select outcome from private.claim_handoff_export_in_tx(${afterRedact.export_id},90)`,
+          afterRedact.export_id,
+        ),
+      ).outcome,
+    ).toBe("already_terminal");
+    expect(
+      first(
+        await f.admin`select status,error_reason from public.handoff_exports where id=${afterRedact.export_id}`,
+      ),
+    ).toEqual({ status: "failed", error_reason: "handoff_redacted" });
+    expect(
+      await f.admin`select id from public.artefacts where workspace_id=${f.ws}`,
+    ).toHaveLength(0);
+  }));

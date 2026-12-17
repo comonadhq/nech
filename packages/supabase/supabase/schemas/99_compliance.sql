@@ -1914,6 +1914,13 @@ begin
      order by a.id
        for no key update;
     perform 1 from public.handoffs h where h.workspace_id = v_ws and h.id = v_entity_id for no key update;
+    perform 1
+      from public.handoff_exports x
+     where x.workspace_id = v_ws
+       and x.handoff_id = v_entity_id
+       and x.status in ('pending', 'exporting')
+     order by x.id
+       for no key update;
   end if;
 
   select pg_catalog.array_agg(m.id order by m.id) into v_ids
@@ -1967,6 +1974,16 @@ begin
        and a.revoked_at is null
        and a.id in (select x.artefact_id from public.handoff_exports x
                      where x.workspace_id = v_ws and x.handoff_id = v_entity_id and x.artefact_id is not null);
+    update public.handoff_exports x
+       set status = 'failed',
+           error_reason = 'handoff_redacted',
+           lease_token = null,
+           lease_expires_at = null,
+           completed_at = v_now,
+           updated_at = v_now
+     where x.workspace_id = v_ws
+       and x.handoff_id = v_entity_id
+       and x.status in ('pending', 'exporting');
   elsif v_entity_type = 'knowledge_request' then
     update public.knowledge_requests k set question = v_placeholder, purpose = v_placeholder, updated_at = v_now
      where k.workspace_id = v_ws and k.id = v_entity_id;
@@ -3072,6 +3089,13 @@ begin
      )
        and (p_after_id is null or he.id > p_after_id)
        and private.workspace_open_for_export_in_tx(he.workspace_id, false)
+       and not exists (
+         select 1
+           from public.messages m
+          where m.workspace_id = he.workspace_id
+            and m.handoff_id = he.handoff_id
+            and m.redacted_at is not null
+       )
      order by he.id asc
      limit v_limit;
 end;
@@ -3154,6 +3178,27 @@ begin
     update public.handoff_exports he
        set status = 'failed',
            error_reason = 'workspace_deletion_due',
+           lease_token = null,
+           lease_expires_at = null,
+           completed_at = v_now,
+           updated_at = v_now
+     where he.workspace_id = v_workspace_id
+       and he.id = v_exp.id;
+
+    return query select 'already_terminal'::text, v_exp.id, v_exp.handoff_id, v_exp.conversation_id, v_exp.requested_by_participant_id, null::uuid, v_exp.attempt;
+    return;
+  end if;
+
+  if exists (
+    select 1
+      from public.messages m
+     where m.workspace_id = v_workspace_id
+       and m.handoff_id = v_exp.handoff_id
+       and m.redacted_at is not null
+  ) then
+    update public.handoff_exports he
+       set status = 'failed',
+           error_reason = 'handoff_redacted',
            lease_token = null,
            lease_expires_at = null,
            completed_at = v_now,
@@ -3481,6 +3526,28 @@ begin
     update public.handoff_exports he
        set status = 'failed',
            error_reason = 'workspace_deletion_due',
+           lease_token = null,
+           lease_expires_at = null,
+           completed_at = v_now,
+           updated_at = v_now
+     where he.workspace_id = v_workspace_id
+       and he.id = v_exp.id
+    returning * into v_exp;
+
+    return query select 'committed'::text, v_exp.status, v_exp.attempt, null::uuid, null::uuid;
+    return;
+  end if;
+
+  if exists (
+    select 1
+      from public.messages m
+     where m.workspace_id = v_workspace_id
+       and m.handoff_id = v_exp.handoff_id
+       and m.redacted_at is not null
+  ) then
+    update public.handoff_exports he
+       set status = 'failed',
+           error_reason = 'handoff_redacted',
            lease_token = null,
            lease_expires_at = null,
            completed_at = v_now,
@@ -4029,6 +4096,7 @@ grant update (title, objective, summary, expected_result, decisions, constraints
 grant update (note) on table public.handoff_items to nech_compliance_writer;
 grant update (note) on table public.handoff_transitions to nech_compliance_writer;
 grant update (note) on table public.handoff_memories to nech_compliance_writer;
+grant update (status, error_reason, lease_token, lease_expires_at, completed_at, updated_at) on table public.handoff_exports to nech_compliance_writer;
 grant update (question, purpose, updated_at) on table public.knowledge_requests to nech_compliance_writer;
 grant update (answer, note, sources, uncertainties) on table public.knowledge_responses to nech_compliance_writer;
 grant update (parameters, reason, consequences, updated_at) on table public.approvals to nech_compliance_writer;
