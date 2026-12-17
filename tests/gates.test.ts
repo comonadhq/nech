@@ -237,6 +237,7 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(m7).not.toMatch(/^Blocks\.|B21\.md/m);
     expect(m8).toMatch(/^State\. now$/m);
     expect(m8).toMatch(/B22\.md/);
+    expect(m8).toMatch(/B23\.md/);
 
     const plan = read(planPath);
     const criteria = [...plan.matchAll(/\[criterion:(B22-[A-Z0-9-]+)\]/g)]
