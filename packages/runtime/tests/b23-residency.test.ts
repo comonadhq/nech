@@ -59,3 +59,52 @@ test("[control:b23-residency-check] enforce regional origins and protect databas
   ])
     expect(doc).toContain(name);
 });
+
+test("validateResidency enforces UK or EEA hosts and postgres protocol on WORKER_DATABASE_URL", () => {
+  expect(
+    validateResidency({
+      NECH_RESIDENCY_ENFORCE: "true",
+      WORKER_DATABASE_URL:
+        "postgresql://worker:secret@aws-0-us-east-1.pooler.supabase.com:5432/postgres",
+    }),
+  ).toEqual({
+    ok: false,
+    error: {
+      setting: "WORKER_DATABASE_URL",
+      reason: "region_outside_allow_list",
+    },
+  });
+  expect(
+    validateResidency({
+      NECH_RESIDENCY_ENFORCE: "true",
+      WORKER_DATABASE_URL: "https://aws-0-eu-west-2.pooler.supabase.com",
+    }),
+  ).toEqual({
+    ok: false,
+    error: {
+      setting: "WORKER_DATABASE_URL",
+      reason: "invalid_url",
+    },
+  });
+  const ok = validateResidency({
+    NECH_RESIDENCY_ENFORCE: "true",
+    WORKER_DATABASE_URL:
+      "postgresql://worker:secret@aws-0-eu-west-2.pooler.supabase.com:5432/postgres",
+  });
+  expect(ok.ok).toBe(true);
+  expect(JSON.stringify(ok)).not.toContain("secret");
+  expect(ok.ok ? ok.value.origins : []).toEqual([
+    {
+      setting: "WORKER_DATABASE_URL",
+      origin: "postgresql://aws-0-eu-west-2.pooler.supabase.com:5432",
+    },
+  ]);
+  expect(
+    validateResidency({
+      NECH_RESIDENCY_ENFORCE: "true",
+      NODE_ENV: "test",
+      WORKER_DATABASE_URL:
+        "postgresql://worker:secret@127.0.0.1:55322/postgres",
+    }).ok,
+  ).toBe(true);
+});

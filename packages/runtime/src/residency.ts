@@ -4,6 +4,7 @@ const originSettings = [
   "SUPABASE_URL",
   "NECH_STORAGE_URL",
   "DATABASE_URL",
+  "WORKER_DATABASE_URL",
   "NECH_TRIGGER_API_URL",
   "NECH_PUBLIC_APP_URL",
 ];
@@ -49,7 +50,7 @@ export function validateResidency(
         url.hostname.endsWith(".test"));
     const valid =
       url !== null &&
-      (setting === "DATABASE_URL"
+      (setting === "DATABASE_URL" || setting === "WORKER_DATABASE_URL"
         ? ["postgres:", "postgresql:"].includes(url.protocol)
         : url.protocol === "https:" || (testHost && url.protocol === "http:"));
     origins.push({

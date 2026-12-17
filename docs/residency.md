@@ -13,7 +13,7 @@
 
 Set `NECH_RESIDENCY_ENFORCE` to `true` to examine configured origins. The check ignores letter case. All other values disable enforcement.
 
-The check reads `SUPABASE_URL`, `NECH_STORAGE_URL`, `DATABASE_URL`, `NECH_TRIGGER_API_URL`, and `NECH_PUBLIC_APP_URL`.
+The check reads `SUPABASE_URL`, `NECH_STORAGE_URL`, `DATABASE_URL`, `WORKER_DATABASE_URL`, `NECH_TRIGGER_API_URL`, and `NECH_PUBLIC_APP_URL`.
 
 | Service     | Allowed host                                                          |
 | ----------- | --------------------------------------------------------------------- |
