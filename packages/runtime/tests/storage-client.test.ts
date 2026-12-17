@@ -697,6 +697,28 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
         );
         return;
       }
+      if (req.url === "/storage/v1/object/artefacts/ranged-416-missing") {
+        if (req.headers.range === "bytes=0-0") {
+          res.writeHead(416, { "content-type": "application/json" });
+          res.end(
+            JSON.stringify({
+              statusCode: "416",
+              error: "invalid_range",
+              message: "Invalid range",
+            }),
+          );
+          return;
+        }
+        res.writeHead(400, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            statusCode: "404",
+            error: "not_found",
+            message: "Object not found",
+          }),
+        );
+        return;
+      }
       res.writeHead(404);
       res.end();
     });
@@ -720,6 +742,12 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
         serviceRoleKey: "test-key",
       });
       expect(await store.probeObject?.(ARTEFACT_BUCKET, "ghost-blob")).toEqual({
+        ok: true,
+        value: false,
+      });
+      expect(
+        await store.probeObject?.(ARTEFACT_BUCKET, "ranged-416-missing"),
+      ).toEqual({
         ok: true,
         value: false,
       });

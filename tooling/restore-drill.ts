@@ -220,7 +220,7 @@ export async function planRestoreDrill(
       const key = blob.id.slice(separator + 1);
       const present = await store.probeObject(bucket, key);
       if (!present.ok)
-        throw new Error("restore head failed: " + present.error._tag);
+        throw new Error("restore probe failed: " + present.error._tag);
       if (present.value) kept.push(blob);
     }
     verifiedBlobs = kept;

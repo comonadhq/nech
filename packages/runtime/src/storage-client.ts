@@ -811,7 +811,7 @@ export function createSupabaseArtefactObjectStore(
             headers: baseHeaders,
             secretSentinels: sentinels,
           },
-          { maxResponseBytes: 1, ca: config.ca },
+          { maxResponseBytes: 65_536, ca: config.ca },
         );
         if (!emptyRes.ok) {
           if (
