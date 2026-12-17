@@ -1,0 +1,34 @@
+primary_region = "lhr"
+kill_signal = "SIGTERM"
+kill_timeout = 30
+
+[build]
+dockerfile = "Dockerfile"
+
+[env]
+NODE_ENV = "production"
+PORT = "3701"
+NECH_TRUST_PROXY = "1"
+NECH_RESIDENCY_ENFORCE = "true"
+NECH_DRAIN_SECONDS = "10"
+
+[http_service]
+internal_port = 3701
+force_https = true
+min_machines_running = 2
+
+[[http_service.checks]]
+method = "GET"
+path = "/ready"
+interval = "10s"
+timeout = "2s"
+grace_period = "15s"
+
+[checks.health]
+type = "http"
+port = 3701
+method = "GET"
+path = "/health"
+interval = "10s"
+timeout = "2s"
+grace_period = "15s"

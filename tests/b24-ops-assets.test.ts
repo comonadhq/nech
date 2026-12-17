@@ -1,0 +1,92 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { isRecord } from "@nech/runtime";
+
+test("[control:b24-runbooks] operators can find the trigger, procedure and recovery check", () => {
+  for (const name of [
+    "incident",
+    "backup-restore",
+    "rollout-rollback",
+    "vendor-outages",
+    "secret-rotation",
+  ]) {
+    const book = readFileSync("docs/runbooks/" + name + ".md", "utf8");
+    expect(book.match(/^## .+$/gm)).toEqual([
+      "## When",
+      "## Steps",
+      "## Verify",
+    ]);
+    if (name === "backup-restore") {
+      for (const term of [/dry run/i, /--apply/, /exit code `?3/i])
+        expect(book).toMatch(term);
+    }
+  }
+});
+
+test("[control:b24-deploy-templates] the API image and Fly checks allow time to drain", () => {
+  const docker = readFileSync("Dockerfile", "utf8").replace(/\\\r?\n/g, " ");
+  const instructions = docker.split(/\r?\n/u).map((line) => line.trim());
+  expect(instructions.filter((line) => /^FROM /i.test(line))).toEqual([
+    "FROM oven/bun:1.4.5 AS deps",
+    "FROM oven/bun:1.4.5-slim AS runtime",
+  ]);
+  expect(instructions).toContain(
+    "RUN bun install --frozen-lockfile --production",
+  );
+  expect(instructions).toContain("COPY --chown=bun:bun . .");
+  expect(instructions).toContain("USER bun");
+  expect(instructions).toContain("EXPOSE 3701");
+  expect(instructions).toContain('CMD ["bun", "apps/api/src/main.ts"]');
+  expect(instructions.filter((line) => /^(ARG|ENV)\s/i.test(line))).toEqual([
+    "ENV NODE_ENV=production",
+  ]);
+  const ignored = readFileSync(".dockerignore", "utf8").split(/\r?\n/u);
+  for (const entry of [
+    ".env*",
+    ".git",
+    "node_modules",
+    ".next",
+    ".turbo",
+    "tests",
+    "test-results",
+    "playwright-report",
+  ]) {
+    expect(ignored).toContain(entry);
+    expect(ignored).toContain("**/" + entry);
+  }
+  const config: unknown = Bun.TOML.parse(
+    readFileSync("infrastructure/fly/fly.toml", "utf8"),
+  );
+  if (
+    !isRecord(config) ||
+    !isRecord(config.env) ||
+    typeof config.kill_timeout !== "number"
+  )
+    throw new Error("Invalid Fly configuration");
+  expect(config.env).toEqual({
+    NODE_ENV: "production",
+    PORT: "3701",
+    NECH_TRUST_PROXY: "1",
+    NECH_RESIDENCY_ENFORCE: "true",
+    NECH_DRAIN_SECONDS: "10",
+  });
+  expect(config).toMatchObject({
+    primary_region: "lhr",
+    kill_signal: "SIGTERM",
+    kill_timeout: 30,
+    http_service: {
+      internal_port: 3701,
+      force_https: true,
+      min_machines_running: 2,
+      checks: [
+        { method: "GET", path: "/ready", interval: "10s", timeout: "2s" },
+      ],
+    },
+    checks: {
+      health: { type: "http", port: 3701, method: "GET", path: "/health" },
+    },
+  });
+  expect(config.kill_timeout).toBeGreaterThan(
+    Number(config.env.NECH_DRAIN_SECONDS) + 12,
+  );
+});
