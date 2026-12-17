@@ -13,16 +13,18 @@
 
 Set `NECH_RESIDENCY_ENFORCE` to `true` to examine configured origins. The check ignores letter case. All other values disable enforcement.
 
-The check reads `SUPABASE_URL`, `NECH_STORAGE_URL`, `DATABASE_URL`, `WORKER_DATABASE_URL`, `NECH_TRIGGER_API_URL`, and `NECH_PUBLIC_APP_URL`.
+The check reads `SUPABASE_URL`, `NECH_STORAGE_URL`, `DATABASE_URL`, `DATABASE_DIRECT_URL`, `WORKER_DATABASE_URL`, `NECH_TRIGGER_API_URL`, and `NECH_PUBLIC_APP_URL`.
 
-| Service     | Allowed host                                                          |
-| ----------- | --------------------------------------------------------------------- |
-| Supabase    | `<region>.supabase.co` or `aws-<number>-<region>.pooler.supabase.com` |
-| Trigger.dev | `api.eu.trigger.dev`                                                  |
-| Fly.io      | `<app>.lhr.fly.dev`                                                   |
-| Vercel      | `<app>.lhr1.vercel.app`                                               |
+| Service     | Allowed host                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------------------- |
+| Supabase    | `<region>.supabase.co`, `aws-<number>-<region>.pooler.supabase.com`, or a verified `<project-ref>` host |
+| Trigger.dev | `api.eu.trigger.dev`                                                                                    |
+| Fly.io      | `<app>.lhr.fly.dev`                                                                                     |
+| Vercel      | `<app>.lhr1.vercel.app`                                                                                 |
 
 Allowed Supabase regions are `eu-west-1`, `eu-west-2`, `eu-west-3`, `eu-central-1`, `eu-north-1`, `eu-south-1`, and `eu-south-2`.
+
+To accept `<project-ref>.supabase.co` or `db.<project-ref>.supabase.co`, bind that project ref in a regional pooler URL username (`<role>.<project-ref>`). You can also set `NECH_RESIDENCY_SUPABASE_PROJECT_REF` together with an allowed `NECH_RESIDENCY_SUPABASE_REGION`.
 
 Use HTTPS for web origins. Use `postgres` or `postgresql` for database connections.
 

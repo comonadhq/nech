@@ -1,13 +1,32 @@
 import type { Result } from "@nech/auth";
 
+const databaseSettings = new Set([
+  "DATABASE_URL",
+  "DATABASE_DIRECT_URL",
+  "WORKER_DATABASE_URL",
+]);
 const originSettings = [
   "SUPABASE_URL",
   "NECH_STORAGE_URL",
   "DATABASE_URL",
+  "DATABASE_DIRECT_URL",
   "WORKER_DATABASE_URL",
   "NECH_TRIGGER_API_URL",
   "NECH_PUBLIC_APP_URL",
 ];
+const allowedSupabaseRegions = new Set([
+  "eu-west-1",
+  "eu-west-2",
+  "eu-west-3",
+  "eu-central-1",
+  "eu-north-1",
+  "eu-south-1",
+  "eu-south-2",
+]);
+const poolerHostPattern =
+  /^aws-[0-9]+-(eu-(?:west-[123]|central-1|north-1|south-[12]))\.pooler\.supabase\.com$/u;
+const supabaseProjectRefPattern = /^[a-z0-9]{6,32}$/u;
+
 export interface ResidencyReport {
   readonly enforced: boolean;
   readonly origins: readonly {
@@ -20,24 +39,76 @@ export interface ResidencyViolation {
   readonly reason: "invalid_url" | "region_outside_allow_list";
 }
 
-function regionalHost(host: string): boolean {
-  return (
+function collectVerifiedSupabaseRefs(
+  env: Readonly<Record<string, string | undefined>>,
+): ReadonlySet<string> {
+  const refs = new Set<string>();
+  const declaredRef =
+    env.NECH_RESIDENCY_SUPABASE_PROJECT_REF?.trim().toLowerCase();
+  const declaredRegion =
+    env.NECH_RESIDENCY_SUPABASE_REGION?.trim().toLowerCase();
+  if (
+    declaredRef !== undefined &&
+    declaredRegion !== undefined &&
+    supabaseProjectRefPattern.test(declaredRef) &&
+    allowedSupabaseRegions.has(declaredRegion)
+  ) {
+    refs.add(declaredRef);
+  }
+  for (const setting of databaseSettings) {
+    const raw = env[setting];
+    if (raw === undefined) continue;
+    const url = URL.parse(raw);
+    if (
+      url === null ||
+      !["postgres:", "postgresql:"].includes(url.protocol) ||
+      !poolerHostPattern.test(url.hostname.toLowerCase())
+    )
+      continue;
+    let user: string;
+    try {
+      user = decodeURIComponent(url.username);
+    } catch {
+      continue;
+    }
+    const match = /^[a-z0-9_-]+\.([a-z0-9]{6,32})$/u.exec(user.toLowerCase());
+    if (match?.[1] !== undefined) refs.add(match[1]);
+  }
+  return refs;
+}
+
+function regionalHost(
+  setting: string,
+  host: string,
+  verifiedSupabaseRefs: ReadonlySet<string>,
+): boolean {
+  const normalized = host.toLowerCase();
+  if (
     /^(?:eu-(?:west-[123]|central-1|north-1|south-[12]))\.supabase\.co$/u.test(
-      host,
+      normalized,
     ) ||
-    /^aws-[0-9]+-eu-(?:west-[123]|central-1|north-1|south-[12])\.pooler\.supabase\.com$/u.test(
-      host,
-    ) ||
-    host === "api.eu.trigger.dev" ||
-    /^[a-z0-9-]+\.lhr\.fly\.dev$/u.test(host) ||
-    /^[a-z0-9-]+\.lhr1\.vercel\.app$/u.test(host)
-  );
+    poolerHostPattern.test(normalized) ||
+    normalized === "api.eu.trigger.dev" ||
+    /^[a-z0-9-]+\.lhr\.fly\.dev$/u.test(normalized) ||
+    /^[a-z0-9-]+\.lhr1\.vercel\.app$/u.test(normalized)
+  )
+    return true;
+  if (setting === "SUPABASE_URL" || setting === "NECH_STORAGE_URL") {
+    const match = /^([a-z0-9]{6,32})\.supabase\.co$/u.exec(normalized);
+    return match?.[1] !== undefined && verifiedSupabaseRefs.has(match[1]);
+  }
+  if (databaseSettings.has(setting)) {
+    const match = /^db\.([a-z0-9]{6,32})\.supabase\.co$/u.exec(normalized);
+    return match?.[1] !== undefined && verifiedSupabaseRefs.has(match[1]);
+  }
+  return false;
 }
 
 export function validateResidency(
   env: Readonly<Record<string, string | undefined>>,
 ): Result<ResidencyReport, ResidencyViolation> {
   const enforced = env.NECH_RESIDENCY_ENFORCE?.toLowerCase() === "true";
+  const verifiedSupabaseRefs = collectVerifiedSupabaseRefs(env);
   const origins = [];
   for (const setting of originSettings) {
     const raw = env[setting];
@@ -50,7 +121,7 @@ export function validateResidency(
         url.hostname.endsWith(".test"));
     const valid =
       url !== null &&
-      (setting === "DATABASE_URL" || setting === "WORKER_DATABASE_URL"
+      (databaseSettings.has(setting)
         ? ["postgres:", "postgresql:"].includes(url.protocol)
         : url.protocol === "https:" || (testHost && url.protocol === "http:"));
     origins.push({
@@ -60,7 +131,10 @@ export function validateResidency(
     if (enforced) {
       if (!valid)
         return { ok: false, error: { setting, reason: "invalid_url" } };
-      if (!testHost && !regionalHost(url.hostname))
+      if (
+        !testHost &&
+        !regionalHost(setting, url.hostname, verifiedSupabaseRefs)
+      )
         return {
           ok: false,
           error: { setting, reason: "region_outside_allow_list" },

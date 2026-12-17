@@ -108,3 +108,98 @@ test("validateResidency enforces UK or EEA hosts and postgres protocol on WORKER
     }).ok,
   ).toBe(true);
 });
+
+test("validateResidency enforces DATABASE_DIRECT_URL and verified Supabase project-ref hosts", () => {
+  expect(
+    validateResidency({
+      NECH_RESIDENCY_ENFORCE: "true",
+      DATABASE_DIRECT_URL:
+        "postgresql://postgres:secret@aws-0-us-east-1.pooler.supabase.com:5432/postgres",
+    }),
+  ).toEqual({
+    ok: false,
+    error: {
+      setting: "DATABASE_DIRECT_URL",
+      reason: "region_outside_allow_list",
+    },
+  });
+  expect(
+    validateResidency({
+      NECH_RESIDENCY_ENFORCE: "true",
+      DATABASE_DIRECT_URL: "https://aws-0-eu-west-2.pooler.supabase.com",
+    }),
+  ).toEqual({
+    ok: false,
+    error: {
+      setting: "DATABASE_DIRECT_URL",
+      reason: "invalid_url",
+    },
+  });
+  const poolerBound = validateResidency({
+    NECH_RESIDENCY_ENFORCE: "true",
+    DATABASE_URL:
+      "postgresql://nech_runtime.abcdefghijklmnopqrst:secret@aws-0-eu-west-2.pooler.supabase.com:6543/postgres",
+    DATABASE_DIRECT_URL:
+      "postgresql://postgres:direct-secret@db.abcdefghijklmnopqrst.supabase.co:5432/postgres",
+    SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co",
+    NECH_STORAGE_URL: "https://abcdefghijklmnopqrst.supabase.co",
+  });
+  expect(poolerBound.ok).toBe(true);
+  expect(JSON.stringify(poolerBound)).not.toContain("secret");
+  expect(
+    validateResidency({
+      NECH_RESIDENCY_ENFORCE: "true",
+      DATABASE_URL:
+        "postgresql://nech_runtime.abcdefghijklmnopqrst:secret@aws-0-eu-west-2.pooler.supabase.com:6543/postgres",
+      SUPABASE_URL: "https://zzzzzzzzzzzzzzzzzzzz.supabase.co",
+    }),
+  ).toEqual({
+    ok: false,
+    error: {
+      setting: "SUPABASE_URL",
+      reason: "region_outside_allow_list",
+    },
+  });
+  expect(
+    validateResidency({
+      NECH_RESIDENCY_ENFORCE: "true",
+      SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co",
+    }),
+  ).toEqual({
+    ok: false,
+    error: {
+      setting: "SUPABASE_URL",
+      reason: "region_outside_allow_list",
+    },
+  });
+  expect(
+    validateResidency({
+      NECH_RESIDENCY_ENFORCE: "true",
+      NECH_RESIDENCY_SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
+      NECH_RESIDENCY_SUPABASE_REGION: "eu-west-2",
+      SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co",
+      DATABASE_DIRECT_URL:
+        "postgresql://postgres:secret@db.abcdefghijklmnopqrst.supabase.co:5432/postgres",
+    }).ok,
+  ).toBe(true);
+  expect(
+    validateResidency({
+      NECH_RESIDENCY_ENFORCE: "true",
+      NECH_RESIDENCY_SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
+      NECH_RESIDENCY_SUPABASE_REGION: "us-east-1",
+      SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co",
+    }),
+  ).toEqual({
+    ok: false,
+    error: {
+      setting: "SUPABASE_URL",
+      reason: "region_outside_allow_list",
+    },
+  });
+  const doc = readFileSync(
+    new URL("../../../docs/residency.md", import.meta.url),
+    "utf8",
+  );
+  expect(doc).toContain("DATABASE_DIRECT_URL");
+  expect(doc).toContain("<project-ref>.supabase.co");
+});
