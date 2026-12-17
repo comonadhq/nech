@@ -18,6 +18,7 @@ Use this drill after you restore the database and object storage to the recovery
 
 ## Verify
 
-Run a second `--apply` with the same scope on the settled data.
+Run `bun tooling/restore-drill.ts --apply --plan restore-plan.json` again with the same scope.
+Run a dry run without `--apply` with the same scope.
 Look for zero entries in `fixes` and exit code `0`.
 Track deferred work until the responsible worker finishes it.

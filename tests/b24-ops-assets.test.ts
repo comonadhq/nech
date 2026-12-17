@@ -18,8 +18,10 @@ test("[control:b24-runbooks] operators can find the trigger, procedure and recov
       "## Verify",
     ]);
     if (name === "backup-restore") {
-      for (const term of [/dry run/i, /--apply/, /exit code `?3/i])
+      for (const term of [/dry run/i, /--apply --plan/, /exit code `?3/i])
         expect(book).toMatch(term);
+      const verifySection = book.split("## Verify")[1] ?? "";
+      expect(verifySection).toContain("--apply --plan restore-plan.json");
     }
   }
 });
