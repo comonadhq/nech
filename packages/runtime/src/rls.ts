@@ -3756,6 +3756,7 @@ export function makeBillingStores(db: RlsDb | undefined, mode: BillingMode) {
                 currentPeriodEnd: row.currentPeriodEnd?.toISOString() ?? null,
                 periodStart: new Date(row.periodStart).toISOString(),
                 hasPaymentAccount: row.hasCustomer,
+                hasLiveSubscription: row.hasLiveSubscription,
                 quotas: QUOTA_DIMENSIONS.map((dimension) => ({
                   dimension,
                   used: row.usage[dimension],
@@ -3777,6 +3778,8 @@ export function makeBillingStores(db: RlsDb | undefined, mode: BillingMode) {
                 workspaceSlug: row.slug,
                 mode,
                 customerId: row.customerId,
+                subscriptionId: row.subscriptionId,
+                status: row.status,
                 humanSeats: row.humanCount,
                 trialEndsAtSec:
                   row.trialEndsAt === null

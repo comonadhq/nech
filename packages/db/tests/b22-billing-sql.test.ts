@@ -193,7 +193,12 @@ test("[control:b22-connect-sync] plan changes preserve stricter admin limits", (
     const { admin, ws, db, human } = f;
     expect(
       must(await withRlsTransaction(db, human, getCheckoutContextInTx)),
-    ).toMatchObject({ customerId: null, humanCount: 1 });
+    ).toMatchObject({
+      customerId: null,
+      subscriptionId: null,
+      status: "beta_active",
+      humanCount: 1,
+    });
     const customer = "cus_" + ws.replaceAll("-", "");
     expect(
       must(

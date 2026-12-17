@@ -57,6 +57,7 @@ export const parseBillingView = shape<View>({
   interval: (v) => v === null || interval(v),
   writable: (v) => typeof v === "boolean",
   hasPaymentAccount: (v) => typeof v === "boolean",
+  hasLiveSubscription: (v) => typeof v === "boolean",
   trialEndsAt: date,
   graceEndsAt: date,
   currentPeriodEnd: date,
@@ -95,6 +96,18 @@ export const parseBillingRedirect = shape<Redirect>({
   url: (v) => typeof v === "string" && URL.canParse(v),
   expiresAt: date,
 });
+export function canStartCheckout(
+  view: Pick<View, "mode" | "hasLiveSubscription">,
+  plans: Pick<Plans, "mode">,
+  canManage: boolean,
+) {
+  return (
+    canManage &&
+    view.mode === "paid" &&
+    plans.mode === "paid" &&
+    !view.hasLiveSubscription
+  );
+}
 export function isAllowedBillingRedirect(url: string, webOrigin: string) {
   if (!URL.canParse(url) || /[\s\\]/.test(url)) return false;
   const target = new URL(url);

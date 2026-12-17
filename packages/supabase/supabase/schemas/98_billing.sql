@@ -747,12 +747,14 @@ begin
   outcome := 'reconciled'; return next;
 end $$;
 
+drop function if exists private.get_billing_summary_in_tx();
+
 create or replace function private.get_billing_summary_in_tx()
 returns table (
   outcome text, plan text, status text, effective_status text, writable boolean, seats integer,
   trial_ends_at timestamptz, grace_ends_at timestamptz, current_period_end timestamptz, has_customer boolean,
-  period_start date, max_contacts integer, max_live_invitations integer, max_storage_bytes bigint,
-  max_monthly_messages integer, max_active_agents integer, max_monthly_ai_tokens bigint,
+  has_live_subscription boolean, period_start date, max_contacts integer, max_live_invitations integer,
+  max_storage_bytes bigint, max_monthly_messages integer, max_active_agents integer, max_monthly_ai_tokens bigint,
   contacts bigint, live_invitations bigint, storage_bytes bigint, monthly_messages bigint,
   active_agents bigint, monthly_ai_tokens bigint
 )
@@ -766,7 +768,9 @@ begin
   return query
     select 'ok'::text, coalesce(s.plan, 'beta'), coalesce(s.status, 'beta_active'), private.billing_effective_status(w),
       private.is_workspace_writable(w), coalesce(s.seats, 1), s.trial_ends_at, s.grace_ends_at, s.current_period_end,
-      s.stripe_customer_id is not null, private.billing_period_start(),
+      s.stripe_customer_id is not null,
+      (s.stripe_subscription_id is not null and s.status <> 'canceled'),
+      private.billing_period_start(),
       l.max_contacts, l.max_live_invitations, l.max_storage_bytes, l.max_monthly_messages, l.max_active_agents,
       l.max_monthly_ai_tokens,
       (select pg_catalog.count(*) from public.contacts c where c.workspace_id = w and c.status <> 'revoked'),

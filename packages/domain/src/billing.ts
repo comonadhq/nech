@@ -247,6 +247,7 @@ export const BillingViewSchema = Schema.Struct({
   currentPeriodEnd: Schema.NullOr(IsoUtcTimestampSchema),
   periodStart: IsoUtcTimestampSchema,
   hasPaymentAccount: Schema.Boolean,
+  hasLiveSubscription: Schema.Boolean,
   quotas: Schema.Array(QuotaUsageSchema).check(
     Schema.makeFilter(
       (rows) =>

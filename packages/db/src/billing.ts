@@ -138,6 +138,7 @@ export function getBillingSummaryInTx(tx: RlsTx) {
       !isRecord(row) ||
       typeof row.writable !== "boolean" ||
       typeof row.has_customer !== "boolean" ||
+      typeof row.has_live_subscription !== "boolean" ||
       typeof row.period_start !== "string"
     )
       throw new Error("invalid billing summary");
@@ -152,6 +153,7 @@ export function getBillingSummaryInTx(tx: RlsTx) {
       graceEndsAt: optionalDate(row.grace_ends_at),
       currentPeriodEnd: optionalDate(row.current_period_end),
       hasCustomer: row.has_customer,
+      hasLiveSubscription: row.has_live_subscription,
       periodStart: row.period_start,
       limits: {
         contacts: amount(row.max_contacts),
@@ -192,6 +194,8 @@ export async function getCheckoutContextInTx(tx: RlsTx): Promise<
   Result<
     {
       customerId: string | null;
+      subscriptionId: string | null;
+      status: ReturnType<typeof subscriptionStatus>;
       trialEndsAt: Date | null;
       slug: string;
       humanCount: number;
@@ -206,6 +210,8 @@ export async function getCheckoutContextInTx(tx: RlsTx): Promise<
     const [context] = await tx
       .select({
         customerId: billingSubscriptions.stripeCustomerId,
+        subscriptionId: billingSubscriptions.stripeSubscriptionId,
+        status: billingSubscriptions.status,
         trialEndsAt: billingSubscriptions.trialEndsAt,
         slug: workspaces.slug,
         humanCount: count(participants.id),
@@ -225,7 +231,7 @@ export async function getCheckoutContextInTx(tx: RlsTx): Promise<
       )
       .groupBy(workspaces.id, billingSubscriptions.workspaceId);
     if (context === undefined) throw new Error("missing billing context");
-    return context;
+    return { ...context, status: subscriptionStatus(context.status) };
   });
 }
 export type BillingWebhookInput = {

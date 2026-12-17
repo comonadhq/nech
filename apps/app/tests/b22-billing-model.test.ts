@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
 import {
+  canStartCheckout,
   parseBillingView,
   parseBillingPlans,
   parseBillingRedirect,
@@ -49,6 +50,7 @@ test("[control:b22-web-billing-model] validate quota order, plans, keys and redi
     writable: true,
     interval: null,
     hasPaymentAccount: false,
+    hasLiveSubscription: false,
     trialEndsAt: null,
     graceEndsAt: null,
     currentPeriodEnd: null,
@@ -73,4 +75,32 @@ test("[control:b22-web-billing-model] validate quota order, plans, keys and redi
   expect<unknown>(
     parseBillingPlans({ ...plans, plans: [{ ...plan, limits: {} }] }),
   ).toBeUndefined();
+  expect(
+    canStartCheckout(
+      { mode: "paid", hasLiveSubscription: false },
+      { mode: "paid" },
+      true,
+    ),
+  ).toBe(true);
+  expect(
+    canStartCheckout(
+      { mode: "paid", hasLiveSubscription: true },
+      { mode: "paid" },
+      true,
+    ),
+  ).toBe(false);
+  expect(
+    canStartCheckout(
+      { mode: "paid", hasLiveSubscription: false },
+      { mode: "paid" },
+      false,
+    ),
+  ).toBe(false);
+  expect(
+    canStartCheckout(
+      { mode: "beta", hasLiveSubscription: false },
+      { mode: "beta" },
+      true,
+    ),
+  ).toBe(false);
 });

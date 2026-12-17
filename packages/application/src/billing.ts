@@ -21,6 +21,7 @@ import {
   type CreatePortalInput,
   type BillingRedirect,
   type PaidPlanId,
+  type SubscriptionStatus,
 } from "@nech/domain";
 import { ParticipantInvocation } from "./messaging";
 
@@ -38,6 +39,8 @@ export interface CheckoutContext {
   readonly workspaceSlug: string;
   readonly mode: BillingMode;
   readonly customerId: string | null;
+  readonly subscriptionId: string | null;
+  readonly status: SubscriptionStatus;
   readonly humanSeats: number;
   readonly trialEndsAtSec: number | null;
 }
@@ -201,7 +204,8 @@ export const LiveStripeBillingPort = Layer.effect(
               customerId: context.customerId,
               successUrl,
               cancelUrl,
-              trialEndSec: context.trialEndsAtSec,
+              trialEndSec:
+                context.status === "trialing" ? context.trialEndsAtSec : null,
               nowSec: Math.floor(Date.now() / 1000),
             }),
             "nech-checkout:" + context.workspaceId + ":" + idempotencyKey,
@@ -262,6 +266,8 @@ export function listPlans() {
     } satisfies BillingPlans;
   });
 }
+const hasLiveSubscription = (context: CheckoutContext) =>
+  context.subscriptionId !== null && context.status !== "canceled";
 export function createCheckout(input: CreateCheckoutInput) {
   return Effect.gen(function* () {
     const actor = yield* human,
@@ -272,6 +278,10 @@ export function createCheckout(input: CreateCheckoutInput) {
     if (context.mode === "beta")
       return yield* new Conflict({
         reason: "checkout opens when paid billing starts",
+      });
+    if (hasLiveSubscription(context))
+      return yield* new Conflict({
+        reason: "use billing portal to change an existing subscription",
       });
     if (context.customerId === null) {
       const { customerId } = yield* port.createCustomer({
@@ -285,6 +295,10 @@ export function createCheckout(input: CreateCheckoutInput) {
         if (attached.failure._tag !== "Conflict")
           return yield* attached.failure;
         context = yield* store.getCheckoutContext(actor);
+        if (hasLiveSubscription(context))
+          return yield* new Conflict({
+            reason: "use billing portal to change an existing subscription",
+          });
         if (context.customerId === null) return yield* attached.failure;
       } else context = { ...context, customerId };
     }

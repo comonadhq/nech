@@ -255,6 +255,7 @@ export type GetBillingInputDto = unknown;
 export interface GetBillingResponseDto {
   readonly currentPeriodEnd: string | null;
   readonly graceEndsAt: string | null;
+  readonly hasLiveSubscription: boolean;
   readonly hasPaymentAccount: boolean;
   readonly interval: "month" | "year" | null;
   readonly mode: "beta" | "paid";

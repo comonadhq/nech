@@ -17,6 +17,7 @@ import {
   TabsPanel,
 } from "@nech/ui";
 import {
+  canStartCheckout,
   dimensions,
   isAllowedBillingRedirect,
   parseBillingRedirect,
@@ -149,6 +150,15 @@ export function BillingClient({
       </Card>
       <Separator />
       <h2 className="text-lg font-semibold">Plans</h2>
+      {canManage &&
+        view.mode === "paid" &&
+        plans.mode === "paid" &&
+        view.hasLiveSubscription &&
+        view.hasPaymentAccount && (
+          <p className="text-sm">
+            Use Manage payment to change your active subscription.
+          </p>
+        )}
       <Tabs
         value={interval}
         onValueChange={(v) => {
@@ -180,16 +190,11 @@ export function BillingClient({
                       </li>
                     ))}
                   </ul>
-                  {canManage &&
-                    view.mode === "paid" &&
-                    plans.mode === "paid" && (
-                      <Button
-                        disabled={pending}
-                        onClick={() => openBilling(id)}
-                      >
-                        Choose plan
-                      </Button>
-                    )}
+                  {canStartCheckout(view, plans, canManage) && (
+                    <Button disabled={pending} onClick={() => openBilling(id)}>
+                      Choose plan
+                    </Button>
+                  )}
                 </Card>
               ),
           )}

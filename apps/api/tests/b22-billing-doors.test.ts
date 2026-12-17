@@ -134,3 +134,36 @@ test("[control:b22-quota-402] quota refusals keep the same code in REST and tRPC
       await runtime.dispose();
     }
   }));
+test("checkout rejects workspaces with a live Stripe subscription and reopens after cancellation", () =>
+  fixture(async (f) => {
+    const { app, runtime, headers } = setup(f);
+    try {
+      const suffix = f.ws.replaceAll("-", "");
+      const post = () =>
+        app.request("/v1/billing/checkout", {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({
+            plan: "business",
+            interval: "month",
+            idempotencyKey: randomUUID(),
+          }),
+        });
+      for (const status of ["active", "trialing", "past_due", "expired"]) {
+        await f.admin`update public.billing_subscriptions set plan='team',status=${status},stripe_customer_id=${"cus_" + suffix},stripe_subscription_id=${"sub_" + suffix},stripe_subscription_created=now(),trial_ends_at=${status === "trialing" ? new Date(Date.now() + 86400_000) : null},grace_ends_at=${status === "past_due" ? new Date(Date.now() + 86400_000) : null},expired_at=${status === "expired" ? new Date() : null},canceled_at=null where workspace_id=${f.ws}`;
+        expect(
+          await (
+            await app.request("/v1/billing", { headers: headers() })
+          ).json(),
+        ).toMatchObject({ hasLiveSubscription: true });
+        expect((await post()).status).toBe(409);
+      }
+      await f.admin`update public.billing_subscriptions set status='canceled',grace_ends_at=null,expired_at=null,canceled_at=now() where workspace_id=${f.ws}`;
+      expect(
+        await (await app.request("/v1/billing", { headers: headers() })).json(),
+      ).toMatchObject({ hasLiveSubscription: false });
+      expect((await post()).status).toBe(201);
+    } finally {
+      await runtime.dispose();
+    }
+  }));

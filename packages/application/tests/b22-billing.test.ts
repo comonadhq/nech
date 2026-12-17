@@ -19,6 +19,8 @@ test("[control:b22-billing-port] checkout retries reuse the customer and reject 
     workspaceId = actor.workspaceId;
   let status = 200,
     customerId: string | null = null,
+    subscriptionId: string | null = null,
+    subscriptionStatus: CheckoutContext["status"] = "trialing",
     mode: CheckoutContext["mode"] = "paid",
     denied = false,
     url = "https://checkout.stripe.com/pay";
@@ -73,6 +75,8 @@ test("[control:b22-billing-port] checkout retries reuse the customer and reject 
                   workspaceSlug: "test",
                   mode,
                   customerId,
+                  subscriptionId,
+                  status: subscriptionStatus,
                   humanSeats: 25,
                   trialEndsAtSec: null,
                 }),
@@ -93,6 +97,18 @@ test("[control:b22-billing-port] checkout retries reuse the customer and reject 
   expect(calls).toEqual([]);
   mode = "paid";
   denied = false;
+  subscriptionId = "sub_live";
+  for (const liveStatus of [
+    "active",
+    "trialing",
+    "past_due",
+    "expired",
+  ] as const) {
+    subscriptionStatus = liveStatus;
+    expect(await run()).toMatchObject({ failure: { _tag: "Conflict" } });
+  }
+  expect(calls).toEqual([]);
+  subscriptionStatus = "canceled";
   for (status of [400, 429, 503])
     expect(await run()).toMatchObject({
       failure: { code: status === 400 ? "rejected" : "unavailable" },
