@@ -44,6 +44,7 @@ const RESTRICTED_ROLES = [
   "nech_governance_writer",
   "nech_adapter_writer",
   "nech_billing_writer",
+  "nech_compliance_writer",
 ] as const;
 
 const LOGIN_RESTRICTED_ROLES = new Set<string>([
@@ -72,6 +73,7 @@ const POLICY_CHECKED_ROLES = new Set<string>([
   "nech_governance_writer",
   "nech_adapter_writer",
   "nech_billing_writer",
+  "nech_compliance_writer",
 ]);
 
 const AUDITED_ROLES = [
@@ -100,6 +102,7 @@ const AUDITED_ROLES = [
   "nech_governance_writer",
   "nech_adapter_writer",
   "nech_billing_writer",
+  "nech_compliance_writer",
 ] as const;
 
 const AUDITED_ROLE_SET = new Set<string>(AUDITED_ROLES);
@@ -400,7 +403,13 @@ function formatUniqueIndex(
   predicate: string | null,
 ): string {
   const cols = columns.map((col) => col.trim().toLowerCase()).join(",");
-  const normPred = normalizePolicyExpr(predicate);
+  const normalized = normalizePolicyExpr(predicate);
+  const arrayComparison = normalized?.match(
+    /^([a-z_][a-z_0-9]*) = any array\[('[^']*'(?:, '[^']*')*)\]$/,
+  );
+  const normPred = arrayComparison
+    ? `${arrayComparison[1]} in ${arrayComparison[2]}`
+    : normalized;
   return normPred === null || normPred === ""
     ? `${indexName.toLowerCase()}(${cols})`
     : `${indexName.toLowerCase()}(${cols}) where ${normPred}`;
@@ -2369,7 +2378,9 @@ async function checkLiveDatabase(
         live.owner !== "nech_connect_writer" &&
         live.owner !== "nech_governance_writer" &&
         live.owner !== "nech_adapter_writer" &&
-        live.owner !== "nech_billing_writer"
+        live.owner !== "nech_billing_writer" &&
+        live.owner !== "nech_compliance_writer" &&
+        live.owner !== "nech_audit_reader"
       ) {
         errors.push(
           `live SECURITY DEFINER function ${sig} has forbidden owner ${live.owner}`,
@@ -2492,6 +2503,7 @@ async function checkLiveDatabase(
         values
           ('nech_runtime', 'nech_worker'),
           ('nech_runtime', 'nech_audit_reader'),
+          ('nech_runtime', 'nech_compliance_writer'),
           ('nech_runtime', 'nech_auth_helper'),
           ('nech_runtime', 'nech_audit_writer'),
           ('nech_runtime', 'nech_bootstrap_writer'),
@@ -2511,6 +2523,7 @@ async function checkLiveDatabase(
           ('nech_runtime', 'nech_billing_writer'),
           ('nech_worker_runtime', 'nech_tenant'),
           ('nech_worker_runtime', 'nech_audit_reader'),
+          ('nech_worker_runtime', 'nech_compliance_writer'),
           ('nech_worker_runtime', 'nech_auth_helper'),
           ('nech_worker_runtime', 'nech_audit_writer'),
           ('nech_worker_runtime', 'nech_bootstrap_writer'),

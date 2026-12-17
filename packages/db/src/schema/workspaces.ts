@@ -34,6 +34,16 @@ const tsvectorArray = customType<{ data: readonly string[] }>({
 export const workspaces = pgTable(
   "workspaces",
   {
+    deletionScheduledAt: timestamp("deletion_scheduled_at", {
+      withTimezone: true,
+    }),
+    deletionDueAt: timestamp("deletion_due_at", { withTimezone: true }),
+    deletionRequestedByParticipantId: uuid(
+      "deletion_requested_by_participant_id",
+    ),
+    deletionStoragePurgedAt: timestamp("deletion_storage_purged_at", {
+      withTimezone: true,
+    }),
     id: uuid("id").defaultRandom().primaryKey(),
     slug: text("slug").notNull().unique(),
     name: text("name").notNull(),
@@ -411,6 +421,9 @@ export const conversationMembers = pgTable(
 export const messages = pgTable(
   "messages",
   {
+    redactedAt: timestamp("redacted_at", { withTimezone: true }),
+    redactedByParticipantId: uuid("redacted_by_participant_id"),
+    metadataPurgedAt: timestamp("metadata_purged_at", { withTimezone: true }),
     id: uuid("id").defaultRandom().primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
     conversationId: uuid("conversation_id").notNull(),
@@ -444,6 +457,11 @@ export const messages = pgTable(
     policyRequestId: uuid("policy_request_id"),
   },
   (table): PgTableExtraConfigValue[] => [
+    foreignKey({
+      name: "messages_redacted_by_fkey",
+      columns: [table.workspaceId, table.redactedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
     unique("messages_workspace_id_id_key").on(table.workspaceId, table.id),
     unique("messages_workspace_conversation_id_key").on(
       table.workspaceId,
@@ -1152,6 +1170,7 @@ export const artefacts = pgTable(
 export const artefactVersions = pgTable(
   "artefact_versions",
   {
+    purgeClaimedAt: timestamp("purge_claimed_at", { withTimezone: true }),
     id: uuid("id").defaultRandom().primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
     conversationId: uuid("conversation_id").notNull(),
@@ -2709,7 +2728,103 @@ export type UsageLimitsRow = typeof usageLimits.$inferSelect;
 export type UsageCountersRow = typeof usageCounters.$inferSelect;
 export type UsageStorageRow = typeof usageStorage.$inferSelect;
 
+export const workspaceRetentionSettings = pgTable(
+  "workspace_retention_settings",
+  {
+    workspaceId: uuid("workspace_id").notNull().primaryKey(),
+    revokedBlobRetentionDays: integer("revoked_blob_retention_days")
+      .notNull()
+      .default(30),
+    deletedMessageRetentionDays: integer("deleted_message_retention_days")
+      .notNull()
+      .default(30),
+    aiUsageRetentionDays: integer("ai_usage_retention_days")
+      .notNull()
+      .default(90),
+    auditRetentionDays: integer("audit_retention_days").notNull().default(365),
+    updatedByParticipantId: uuid("updated_by_participant_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "workspace_retention_settings_workspace_fkey",
+      columns: [table.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "workspace_retention_settings_updater_fkey",
+      columns: [table.workspaceId, table.updatedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+  ],
+);
+
+export const workspaceExports = pgTable(
+  "workspace_exports",
+  {
+    id: uuid("id").defaultRandom().notNull().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    requestedByParticipantId: uuid("requested_by_participant_id").notNull(),
+    status: text("status").notNull().default("pending"),
+    idempotencyKey: text("idempotency_key").notNull(),
+    leaseToken: integer("lease_token").notNull().default(0),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    attempt: integer("attempt").notNull().default(0),
+    storageBucket: text("storage_bucket"),
+    storageObjectKey: text("storage_object_key"),
+    sizeBytes: bigint("size_bytes", { mode: "number" }),
+    sha256: text("sha256"),
+    manifestSha256: text("manifest_sha256"),
+    binaryBytes: bigint("binary_bytes", { mode: "number" })
+      .notNull()
+      .default(0),
+    binariesTruncated: boolean("binaries_truncated").notNull().default(false),
+    errorCode: text("error_code"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    blobDeletedAt: timestamp("blob_deleted_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "workspace_exports_workspace_fkey",
+      columns: [table.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "workspace_exports_requester_fkey",
+      columns: [table.workspaceId, table.requestedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    unique("workspace_exports_workspace_id_id_key").on(
+      table.workspaceId,
+      table.id,
+    ),
+    unique("workspace_exports_idempotency_key").on(
+      table.workspaceId,
+      table.requestedByParticipantId,
+      table.idempotencyKey,
+    ),
+    uniqueIndex("workspace_exports_one_live_key")
+      .on(table.workspaceId)
+      .where(sql`status in ('pending', 'exporting')`),
+  ],
+);
+
 export const publicSchema = {
+  workspaceExports,
+  workspaceRetentionSettings,
   billingSubscriptions,
   usageLimits,
   usageCounters,

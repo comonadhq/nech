@@ -13,7 +13,7 @@ test("[control:b20-migration-copy] migration matches the declarative schema byte
     readdirSync(join(root, "migrations")).filter((name) =>
       name.endsWith(".sql"),
     ),
-  ).toHaveLength(18);
+  ).toHaveLength(19);
   expect(readFileSync(join(root, "schemas/97_adapters.sql"))).toEqual(
     readFileSync(join(root, "migrations/20261218000100_b20_adapters.sql")),
   );
@@ -21,7 +21,7 @@ test("[control:b20-migration-copy] migration matches the declarative schema byte
 
 test("[control:b20-schema-counts] adapter tables force RLS and the worker payload preserves transport and payload fields", () =>
   fixture(async ({ admin }) => {
-    expect(Object.keys(publicSchema)).toHaveLength(42);
+    expect(Object.keys(publicSchema)).toHaveLength(44);
     expect(
       first(
         await admin`select
@@ -30,7 +30,7 @@ test("[control:b20-schema-counts] adapter tables force RLS and the worker payloa
 (select count(distinct proowner)::int from pg_proc where pronamespace='private'::regnamespace and prosecdef) as owners,
 (select count(*)::int from supabase_migrations.schema_migrations) as migrations`,
       ),
-    ).toEqual({ tables: 64, roles: 22, owners: 17, migrations: 18 });
+    ).toEqual({ tables: 68, roles: 23, owners: 19, migrations: 19 });
     expect(
       first(
         await admin`select proargnames[3:] as columns from pg_proc where oid='private.load_delivery_payload_in_tx(uuid,bigint)'::regprocedure`,

@@ -43,7 +43,7 @@ import postgres from "postgres";
 import { publicSchema } from "../src/schema/workspaces";
 import { getTableConfig } from "drizzle-orm/pg-core";
 
-test("[control:b17-schema-counts] the additive migration and the live role and table inventory agree", async () => {
+test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migration and the live role and table inventory agree", async () => {
   const admin = postgres(ADMIN_URL, { prepare: false });
   try {
     const [counts] = await admin`select
@@ -52,12 +52,12 @@ test("[control:b17-schema-counts] the additive migration and the live role and t
 (select count(distinct proowner)::int from pg_proc where pronamespace='private'::regnamespace and prosecdef) as owners,
 (select count(*)::int from supabase_migrations.schema_migrations) as migrations`;
     expect(counts).toEqual({
-      tables: 64,
-      roles: 22,
-      owners: 17,
-      migrations: 18,
+      tables: 68,
+      roles: 23,
+      owners: 19,
+      migrations: 19,
     });
-    expect(Object.keys(publicSchema)).toHaveLength(42);
+    expect(Object.keys(publicSchema)).toHaveLength(44);
     const actions = Object.fromEntries(
       getTableConfig(publicSchema.invitations).foreignKeys.map((key) => [
         key.getName(),
@@ -82,7 +82,7 @@ test("[control:b17-schema-counts] the additive migration and the live role and t
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(18);
+    ).toHaveLength(19);
     expect(
       readFileSync(join(root, "schemas/95_external_agent_connect.sql")),
     ).toEqual(

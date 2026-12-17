@@ -1,0 +1,357 @@
+import { expect, test } from "bun:test";
+import { fixture, first, type Fixture } from "./b17-schema-counts.test";
+
+test("[control:b23-export-fence] only the winning attempt publishes an export", () =>
+  fixture(async (f) => {
+    const create = (key: string) =>
+      f.tenant(
+        (tx) =>
+          tx<
+            { outcome: string; export_id: string }[]
+          >`select outcome,export_id from private.create_workspace_export_in_tx(${key})`,
+      );
+    const created = first(await create("first"));
+    expect(created.outcome).toBe("created");
+    expect(first(await create("second")).outcome).toBe("busy");
+    const id = created.export_id;
+    await f.admin`update public.workspace_exports set created_at='-infinity' where id=${id}`;
+    const claim = () =>
+      f.worker(
+        "",
+        (tx) =>
+          tx`select outcome,export_id,lease_token,storage_object_key from private.claim_workspace_export_in_tx(120)`,
+      );
+    expect(first(await claim())).toEqual({
+      outcome: "claimed",
+      export_id: id,
+      lease_token: 1,
+      storage_object_key: f.ws + "/exports/" + id + "/1.zip",
+    });
+    const peer = crypto.randomUUID();
+    await f.admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values(${peer},${f.ws},'human','member',${crypto.randomUUID()},'Peer')`;
+    for (const { owner, title } of [
+      { owner: f.owner, title: "Requester" },
+      { owner: peer, title: "Peer" },
+    ]) {
+      await f.admin.begin(async (tx) => {
+        const memory = crypto.randomUUID();
+        await tx`insert into public.memory_records(id,workspace_id,scope,owner_participant_id,anchor_id,kind,status,origin,current_version,title) values(${memory},${f.ws},'personal',${owner},${owner},'fact','active','direct',1,${title})`;
+        await tx`insert into public.memory_versions(workspace_id,memory_id,scope,anchor_id,kind,version,from_status,action,status,title,author_participant_id,author_kind) values(${f.ws},${memory},'personal',${owner},'fact',1,null,'create','active',${title},${owner},'human')`;
+      });
+    }
+    for (const entity of ["memory_records", "memory_versions"]) {
+      expect([
+        ...(await f.worker(
+          "",
+          (tx) =>
+            tx`select row_json->>'title' as title from private.read_workspace_export_rows_in_tx(${id},1,${entity},null,100)`,
+        )),
+      ]).toEqual([{ title: "Requester" }]);
+    }
+    expect(
+      first(
+        await f.admin`select private.export_redact('{"token":"hidden","metadata":{"token":"hidden","visible":1}}') as filtered`,
+      ).filtered,
+    ).toEqual({ metadata: { visible: 1 } });
+    const complete = (token: number | null) =>
+      f.worker(
+        "",
+        (tx) =>
+          tx`select * from private.complete_workspace_export_in_tx(${id},${token},22,${"a".repeat(64)},${"b".repeat(64)},0,false)`,
+      );
+    const fail = (token: number | null) =>
+      f.worker(
+        "",
+        (tx) =>
+          tx`select * from private.fail_workspace_export_in_tx(${id},${token},'internal_error')`,
+      );
+    const row = async () =>
+      first(
+        await f.admin`select * from public.workspace_exports where id=${id}`,
+      );
+    const before = await row();
+    expect(first(await complete(null)).outcome).toBe("stale");
+    expect(first(await fail(null)).outcome).toBe("stale");
+    expect(await row()).toEqual(before);
+    await f.admin`update public.workspace_exports set lease_expires_at=now()-interval '1 second' where id=${id}`;
+    expect(first(await complete(1)).outcome).toBe("stale");
+    expect(first(await fail(1)).outcome).toBe("stale");
+    expect(first(await claim())).toEqual({
+      outcome: "claimed",
+      export_id: id,
+      lease_token: 2,
+      storage_object_key: f.ws + "/exports/" + id + "/2.zip",
+    });
+    expect(first(await complete(2))).toMatchObject({
+      outcome: "ready",
+      storage_object_key: f.ws + "/exports/" + id + "/2.zip",
+    });
+    const published = await row();
+    for (const reply of [complete, fail]) {
+      expect(first(await reply(2)).outcome).toBe("already_published");
+      expect(first(await reply(1)).outcome).toBe("stale");
+    }
+    expect(await row()).toEqual(published);
+    expect([
+      ...(await f.admin`select event_type,count(*)::int as count from public.audit_events where workspace_id=${f.ws} and event_type in ('workspace.export_ready','workspace.export_failed') group by event_type`),
+    ]).toEqual([{ event_type: "workspace.export_ready", count: 1 }]);
+  }));
+
+test("[control:b23-retention-purge-sql] a downgrade clamps settings and purges only eligible tombstones and AI usage", () =>
+  fixture(async (f) => {
+    await f.admin`update public.billing_subscriptions set plan='team',status='active' where workspace_id=${f.ws}`;
+    const settings = await f.tenant(
+      (tx) =>
+        tx`select outcome from private.update_retention_settings_in_tx(1,1,365,2555)`,
+    );
+    expect(first(settings).outcome).toBe("updated");
+    await f.admin`update public.billing_subscriptions set plan='personal' where workspace_id=${f.ws}`;
+    expect(
+      first(
+        await f.tenant(
+          (tx) =>
+            tx`select revoked_blob_retention_days,deleted_message_retention_days,ai_usage_retention_days,audit_retention_days from private.get_compliance_settings_in_tx()`,
+        ),
+      ),
+    ).toEqual({
+      revoked_blob_retention_days: 7,
+      deleted_message_retention_days: 7,
+      ai_usage_retention_days: 90,
+      audit_retention_days: 365,
+    });
+    const old = await f.post(),
+      recent = await f.post();
+    expect(
+      first(
+        await f.tenant(
+          (tx) =>
+            tx`select outcome from private.edit_message_in_tx(${f.conv},${old.id},'[{"type":"text","text":"edited"}]',false,'{}',0)`,
+        ),
+      ).outcome,
+    ).toBe("ok");
+    for (const m of [old, recent]) {
+      expect(
+        first(
+          await f.tenant(
+            (tx) =>
+              tx`select outcome from private.delete_message_in_tx(${f.conv},${m.id})`,
+          ),
+        ).outcome,
+      ).toBe("ok");
+    }
+    await f.admin`update public.messages set deleted_at=now()-interval '7 days' where id=${old.id}`;
+    await f.admin`update public.messages set deleted_at=now()-interval '7 days'+interval '1 hour' where id=${recent.id}`;
+    const audit =
+      await f.admin`select id from public.audit_events where workspace_id=${f.ws} order by id`;
+    const revisions = first(
+      await f.admin`select count(*)::int as n from public.message_revisions where message_id=${old.id}`,
+    ).n;
+    expect(revisions).toBeGreaterThan(0);
+    expect(
+      first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx`select * from private.purge_deleted_message_metadata_in_tx(${f.ws},10)`,
+        ),
+      ),
+    ).toEqual({
+      outcome: "purged",
+      purged_messages: 1,
+      purged_revisions: revisions,
+    });
+    expect([
+      ...(await f.admin`select idempotency_key,sequence::text from public.messages where id=${old.id}`),
+    ]).toEqual([
+      { idempotency_key: "purged:" + old.id, sequence: old.sequence },
+    ]);
+    expect(
+      await f.admin`select id from public.message_revisions where message_id=${old.id}`,
+    ).toHaveLength(0);
+    expect(
+      first(
+        await f.admin`select metadata_purged_at from public.messages where id=${recent.id}`,
+      ).metadata_purged_at,
+    ).toBeNull();
+    await f.admin`insert into private.ai_usage_events(workspace_id,actor_participant_id,operation,prompt_id,prompt_version,prompt_sha256,provider,model,status,fallback_used,latency_ms,created_memory_ids,idempotency_key_sha256,payload_hash,created_at)
+ select ${f.ws},${f.owner},'memory.extract_candidates','memory.extract_candidates',1,repeat('a',64),'test','test','ok',false,0,'{}'::uuid[],repeat(d::text,64),repeat('a',64),stamp from (values(1,now()-interval '91 days'),(2,now()-interval '89 days'),(3,date_trunc('month',now() at time zone 'UTC') at time zone 'UTC')) fixture(d,stamp)`;
+    expect(
+      first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx`select * from private.purge_ai_usage_events_in_tx(${f.ws},100)`,
+        ),
+      ),
+    ).toEqual({ outcome: "purged", purged_rows: 1 });
+    expect([
+      ...(await f.admin`select left(idempotency_key_sha256,1) as key from private.ai_usage_events where workspace_id=${f.ws} order by key`),
+    ]).toEqual([{ key: "2" }, { key: "3" }]);
+    const after =
+      await f.admin`select id from public.audit_events where workspace_id=${f.ws} order by id`;
+    expect(after).toEqual(expect.arrayContaining(audit));
+  }));
+
+async function storedBlob(f: Fixture, quarantine = false) {
+  const source = await f.post(),
+    id = crypto.randomUUID(),
+    version = crypto.randomUUID();
+  await f.admin`insert into public.artefacts(id,workspace_id,conversation_id,created_by_participant_id,title,latest_version_number,source_message_id) values(${id},${f.ws},${f.conv},${f.owner},'Document',1,${source.id})`;
+  await f.admin`insert into public.artefact_versions(id,workspace_id,conversation_id,artefact_id,version_number,uploaded_by_participant_id,filename,declared_mime_type,detected_mime_type,size_bytes,sha256,storage_bucket,storage_object_key,scan_status,scan_verdict,scanned_at,idempotency_key,payload_hash)
+ values(${version},${f.ws},${f.conv},${id},1,${f.owner},'proof.md','text/markdown','text/markdown',128,repeat('a',64),'artefacts',${[f.ws, id, version].join("/")},${quarantine ? "quarantined" : "clean"},${quarantine ? "blocked" : null},now(),${crypto.randomUUID()},repeat('b',64))`;
+  return { id, version };
+}
+
+test("[control:b23-blob-purge-sql] the plan lock serializes claims and a later extension preserves the purge decision", () =>
+  fixture(async (f) => {
+    const clean = await storedBlob(f),
+      quarantine = await storedBlob(f, true);
+    await f.admin`update public.artefacts set revoked_at=now()-interval '31 days',revoked_by_participant_id=${f.owner} where id in (${clean.id},${quarantine.id})`;
+    const claim = (id: string) =>
+      f.worker(
+        "",
+        (tx) =>
+          tx`select outcome from private.claim_retained_blob_purge_in_tx(${id})`,
+      );
+    expect(first(await claim(quarantine.version)).outcome).toBe("not_due");
+    const blocked = Promise.withResolvers<void>(),
+      release = Promise.withResolvers<void>();
+    const updating = f.tenant(async (tx) => {
+      await tx`select * from private.update_retention_settings_in_tx(30,30,90,365)`;
+      blocked.resolve();
+      await release.promise;
+    });
+    await blocked.promise;
+    const claiming = claim(clean.version);
+    const deadline = performance.now() + 2000;
+    try {
+      let waiting = false;
+      while (!waiting && performance.now() < deadline) {
+        const result = first(
+          await f.admin`select exists(select 1 from pg_locks where locktype='advisory' and classid=9170 and objid=hashtext(${f.ws})::oid and not granted) as waiting`,
+        );
+        waiting = result.waiting === true;
+      }
+      expect(waiting).toBe(true);
+    } finally {
+      release.resolve();
+      await updating;
+    }
+    expect(first(await claiming).outcome).toBe("claimed");
+    expect(
+      first(
+        await f.tenant(
+          (tx) =>
+            tx`select outcome from private.update_retention_settings_in_tx(90,30,90,365)`,
+        ),
+      ).outcome,
+    ).toBe("updated");
+    expect(first(await claim(clean.version)).outcome).toBe("claimed");
+    const used = async () =>
+      Number(
+        first(
+          await f.admin`select used_bytes from public.usage_storage where workspace_id=${f.ws}`,
+        ).used_bytes,
+      );
+    await f.admin`update public.usage_storage set used_bytes=(select sum(size_bytes) from public.artefact_versions where workspace_id=${f.ws}) where workspace_id=${f.ws}`;
+    const before = await used();
+    expect(before).toBe(256);
+    const mark = () =>
+      f.worker(
+        "",
+        (tx) =>
+          tx`select outcome from private.mark_retained_blob_purged_in_tx(${clean.version})`,
+      );
+    expect(first(await mark()).outcome).toBe("marked");
+    expect(first(await mark()).outcome).toBe("already_deleted");
+    expect(await used()).toBe(before - 128);
+    expect(
+      await f.admin`select id from public.audit_events where workspace_id=${f.ws} and event_type='artefact.retention_blob_purged'`,
+    ).toHaveLength(1);
+  }));
+
+test("[control:b23-purged-reader-revoked] download, handoff, and memory readers preserve revocation after a clean blob purge", () =>
+  fixture(async (f) => {
+    const blob = await storedBlob(f);
+    const recipient = await f.joinContact();
+    const handoff = first(
+      await f.tenant(
+        (tx) =>
+          tx<
+            { outcome: string; handoff_id: string }[]
+          >`select outcome,handoff_id from private.create_handoff_in_tx(${f.conv},${recipient.participantId},null,'Title','Objective','Summary','Result','[]','[]','[]','[]',jsonb_build_array(jsonb_build_object('itemKind','artefact_version','sourceConversationId',${f.conv}::uuid,'artefactId',${blob.id}::uuid,'artefactVersionId',${blob.version}::uuid)),'handoff')`,
+      ),
+    );
+    expect(handoff.outcome).toBe("ok");
+    const memory = first(
+      await f.tenant(
+        (tx) =>
+          tx`select outcome from private.create_memory_in_tx('personal',null,'fact','active','Source',null,null,'{}','{}',jsonb_build_array(jsonb_build_object('kind','artefact_version','artefactVersionId',${blob.version}::uuid)),null,'memory')`,
+      ),
+    );
+    expect(memory.outcome).toBe("ok");
+    const record = first(
+      await f.admin<
+        { id: string }[]
+      >`select id from public.memory_records where workspace_id=${f.ws} and title='Source'`,
+    );
+    await f.admin`update public.artefacts set revoked_at=now()-interval '31 days',revoked_by_participant_id=${f.owner} where id=${blob.id}`;
+    expect(
+      first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx`select outcome from private.claim_retained_blob_purge_in_tx(${blob.version})`,
+        ),
+      ).outcome,
+    ).toBe("claimed");
+    expect(
+      first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx`select outcome from private.mark_retained_blob_purged_in_tx(${blob.version})`,
+        ),
+      ).outcome,
+    ).toBe("marked");
+    expect(
+      first(
+        await f.tenant(
+          (tx) =>
+            tx`select outcome from private.resolve_artefact_download_in_tx(${blob.id},1,false)`,
+        ),
+      ).outcome,
+    ).toBe("artefact_revoked");
+    expect(
+      first(
+        await f.tenant(
+          (tx) =>
+            tx`select sources->0->>'reason' as reason from private.read_memory_version_sources_in_tx(${record.id},array[1])`,
+        ),
+      ).reason,
+    ).toBe("revoked");
+    const exp = first(
+      await f.tenant(
+        (tx) =>
+          tx<
+            { export_id: string }[]
+          >`select export_id from private.request_handoff_export_in_tx(${handoff.handoff_id},'export')`,
+      ),
+    );
+    await f.worker(
+      "",
+      async (tx) => {
+        const lease = first(
+          await tx<
+            { lease_token: string }[]
+          >`select lease_token from private.claim_handoff_export_in_tx(${exp.export_id},90)`,
+        );
+        expect(
+          first(
+            await tx`select items_json->0->>'reason' as reason from private.load_handoff_export_context_in_tx(${exp.export_id},${lease.lease_token})`,
+          ).reason,
+        ).toBe("revoked");
+      },
+      exp.export_id,
+    );
+  }));
