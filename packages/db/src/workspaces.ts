@@ -32,6 +32,7 @@ export type WorkspaceInviteStatus =
   "active" | "redeemed" | "revoked" | "expired" | "issuer_invalid";
 
 export interface CreateWorkspaceInput {
+  readonly billingMode?: "beta" | "paid";
   readonly userId: UserId;
   readonly slug: string;
   readonly name: string;
@@ -178,7 +179,9 @@ export async function createWorkspaceWithGeneral(
   }
 
   try {
-    const rows = await client`select
+    const rows = await client.begin(async (tx) => {
+      await tx`select set_config('nech.billing_mode',${input.billingMode ?? "beta"}, true)`;
+      return tx`select
       outcome,
       workspace_id,
       workspace_slug,
@@ -193,6 +196,7 @@ export async function createWorkspaceWithGeneral(
       ${input.idempotencyKey ?? null},
       ${input.maxOwned ?? 10}
     )`;
+    });
 
     const row = rows[0];
     if (!isRecord(row) || typeof row.outcome !== "string") {

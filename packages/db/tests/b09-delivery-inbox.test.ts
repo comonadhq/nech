@@ -199,6 +199,7 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       insert into public.workspaces (id, slug, name) values
         (${wsId}::uuid, ${`b09-ws-${wsId.slice(0, 8)}`}, 'B09 Workspace'),
         (${wsOtherId}::uuid, ${`b09-other-${wsOtherId.slice(0, 8)}`}, 'B09 Other')`;
+    await admin`update public.usage_limits set max_active_agents=50 where workspace_id=${wsId}`;
     await admin`
       insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
         (${ownerPartId}::uuid, ${wsId}::uuid, 'human', 'owner', ${ownerUserId}::uuid, 'Owner A'),
@@ -1698,6 +1699,12 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
           "utf8",
         ),
       );
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(migrationsDir, "20261219000100_b22_billing.sql"),
+          "utf8",
+        ),
+      );
       const backfilledHandles = await tempAdmin<{ readonly handle: string }[]>`
         select handle
         from public.participants
@@ -1752,7 +1759,7 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       const drift = await checkSchemaDrift({ liveConnectionString: tempUrl });
       expect(drift).toEqual({
         ok: true,
-        value: { sqlTables: 58, drizzleTables: 38, liveChecked: true },
+        value: { sqlTables: 64, drizzleTables: 42, liveChecked: true },
       });
     } finally {
       await tempAdmin.end({ timeout: 5 });
