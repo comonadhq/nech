@@ -27,7 +27,11 @@ test("[control:b24-web-health] liveness and reference readiness return uncached 
 
 test("[control:b24-status-page] probes configured origins once with bounded uncached requests and exposes only public flags", async () => {
   const origin = { name: "API", url: "https://private.test" };
-  expect(parseStatusOrigins(JSON.stringify([origin]))).toEqual([origin]);
+  const webOrigin = { name: "App", url: "https://app.private.test/api/ready" };
+  expect(parseStatusOrigins(JSON.stringify([origin, webOrigin]))).toEqual([
+    origin,
+    webOrigin,
+  ]);
   for (const raw of [
     undefined,
     "{",
@@ -50,14 +54,25 @@ test("[control:b24-status-page] probes configured origins once with bounded unca
     [Response.json({ ok: false }), "degraded"],
     [new Response("private secret"), "unavailable"],
   ] as const) {
+    let calls = 0;
     expect(
       await probeStatus(origin, async (url, init) => {
+        calls++;
         expect(url).toBe("https://private.test/ready");
         expect(init.cache).toBe("no-store");
+        expect(init.redirect).toBe("error");
         return response;
       }),
     ).toEqual({ name: "API", status: expected });
+    expect(calls).toBe(1);
   }
+  expect(
+    await probeStatus(webOrigin, async (url, init) => {
+      expect(url).toBe("https://app.private.test/api/ready");
+      expect(init.redirect).toBe("error");
+      return Response.json({ ok: true });
+    }),
+  ).toEqual({ name: "App", status: "operational" });
   const expired = AbortSignal.abort(
     new DOMException("private timeout secret", "TimeoutError"),
   );

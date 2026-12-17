@@ -25,13 +25,24 @@ export function parseStatusOrigins(
       )
         return [];
       const url = new URL(entry.url);
+      const allowedPath =
+        url.pathname === "/" ||
+        url.pathname === "/ready" ||
+        url.pathname === "/api/ready";
       if (
         !["https:", "http:"].includes(url.protocol) ||
-        url.href !== url.origin + "/" ||
+        url.username !== "" ||
+        url.password !== "" ||
+        url.search !== "" ||
+        url.hash !== "" ||
+        !allowedPath ||
         origins.some((o) => o.name === entry.name)
       )
         return [];
-      origins.push({ name: entry.name, url: url.origin });
+      origins.push({
+        name: entry.name,
+        url: url.pathname === "/" ? url.origin : url.origin + url.pathname,
+      });
     }
     return origins;
   } catch {
@@ -51,7 +62,10 @@ export async function probeStatus(
 }> {
   const { name } = origin;
   try {
-    const response = await request(origin.url + "/ready", {
+    const parsed = new URL(origin.url);
+    const probeUrl =
+      parsed.pathname === "/" ? parsed.origin + "/ready" : parsed.href;
+    const response = await request(probeUrl, {
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(2000),
