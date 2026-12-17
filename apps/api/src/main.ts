@@ -3,6 +3,7 @@ import { createMetrics } from "@nech/observability/metrics";
 import {
   createOtlpExporter,
   type ObservabilityTransport,
+  type OtlpMetric,
 } from "@nech/observability/otlp";
 import { initSentry } from "@nech/observability/sentry";
 import { requestContextFromHeaders } from "@nech/observability/context";
@@ -1236,6 +1237,7 @@ export interface ApiServerHandle {
 
 export interface ApiServerOptions {
   readonly otlpTransport?: ObservabilityTransport | undefined;
+  readonly metricsExportIntervalMs?: number | undefined;
 }
 
 export function createApiServerFromEnv(
@@ -1362,6 +1364,8 @@ export function createApiServerFromEnv(
     scrub: (value) => redactUnknown(value, sentinels),
   });
   const metrics = createMetrics();
+  const metricsStartHr = process.hrtime.bigint();
+  const metricsStartNs = BigInt(Date.now()) * 1_000_000n;
   const sentryDsn = env.SENTRY_DSN?.trim();
   const parsedSentryDsn = sentryDsn ? URL.parse(sentryDsn) : null;
   const sentryClient =
@@ -1435,6 +1439,76 @@ export function createApiServerFromEnv(
           });
         })()
       : undefined;
+  let flushingMetrics: Promise<void> | undefined;
+  const flushMetrics = async () => {
+    if (!otlpExporter || flushingMetrics !== undefined) return;
+    const snap = metrics.snapshot();
+    const counterEntries = Object.entries(snap.counters);
+    const histogramEntries = Object.entries(snap.histograms);
+    if (counterEntries.length === 0 && histogramEntries.length === 0) return;
+    const elapsed = process.hrtime.bigint() - metricsStartHr;
+    const timeUnixNano = (
+      metricsStartNs + (elapsed < 0n ? 0n : elapsed)
+    ).toString();
+    const startTimeUnixNano = metricsStartNs.toString();
+    const otlpMetrics: OtlpMetric[] = [
+      ...counterEntries.map(([name, value]) => ({
+        name,
+        sum: {
+          aggregationTemporality: 2 as const,
+          isMonotonic: true as const,
+          dataPoints: [{ startTimeUnixNano, timeUnixNano, asDouble: value }],
+        },
+      })),
+      ...histogramEntries.map(([name, value]) => ({
+        name,
+        histogram: {
+          aggregationTemporality: 2 as const,
+          dataPoints: [
+            {
+              startTimeUnixNano,
+              timeUnixNano,
+              count: String(value.count),
+              sum: value.sum,
+              min: value.min,
+              max: value.max,
+              bucketCounts: [String(value.count)],
+              explicitBounds: [],
+            },
+          ],
+        },
+      })),
+    ];
+    const run = otlpExporter
+      .exportMetrics([
+        {
+          resource: {
+            attributes: [
+              { key: "service.name", value: { stringValue: "api" } },
+            ],
+          },
+          scopeMetrics: [{ metrics: otlpMetrics }],
+        },
+      ])
+      .catch(() => {
+        logger.warn("OTLP metrics export failed");
+      })
+      .finally(() => {
+        flushingMetrics = undefined;
+      });
+    flushingMetrics = run;
+    await run;
+  };
+  const metricsIntervalMs = options?.metricsExportIntervalMs ?? 60_000;
+  const metricsTimer =
+    otlpExporter &&
+    Number.isSafeInteger(metricsIntervalMs) &&
+    metricsIntervalMs > 0
+      ? setInterval(() => {
+          void flushMetrics();
+        }, metricsIntervalMs)
+      : undefined;
+  metricsTimer?.unref();
   const sharedLimiter = createConfiguredRateLimiter(env, (reason) =>
     logger.warn("Shared rate limiter unavailable", { reason }),
   );
@@ -1693,6 +1767,9 @@ export function createApiServerFromEnv(
       }
     },
     close: async () => {
+      if (metricsTimer !== undefined) clearInterval(metricsTimer);
+      await flushingMetrics;
+      await flushMetrics();
       await sentryClient?.close(2000);
       await mcpSessions.shutdown();
       await realtimeBroker.shutdown();

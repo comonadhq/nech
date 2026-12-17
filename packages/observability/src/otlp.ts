@@ -30,6 +30,41 @@ export interface OtlpResourceSpan {
   readonly scopeSpans: readonly { readonly spans: readonly OtlpSpan[] }[];
 }
 
+export type OtlpMetric =
+  | {
+      readonly name: string;
+      readonly sum: {
+        readonly aggregationTemporality: 2;
+        readonly isMonotonic: true;
+        readonly dataPoints: readonly {
+          readonly startTimeUnixNano: string;
+          readonly timeUnixNano: string;
+          readonly asDouble: number;
+        }[];
+      };
+    }
+  | {
+      readonly name: string;
+      readonly histogram: {
+        readonly aggregationTemporality: 2;
+        readonly dataPoints: readonly {
+          readonly startTimeUnixNano: string;
+          readonly timeUnixNano: string;
+          readonly count: string;
+          readonly sum: number;
+          readonly min: number;
+          readonly max: number;
+          readonly bucketCounts: readonly string[];
+          readonly explicitBounds: readonly number[];
+        }[];
+      };
+    };
+
+export interface OtlpResourceMetrics {
+  readonly resource: { readonly attributes: readonly OtlpAttribute[] };
+  readonly scopeMetrics: readonly { readonly metrics: readonly OtlpMetric[] }[];
+}
+
 export function createOtlpExporter(options: {
   endpoint: string;
   headers: Readonly<Record<string, string>>;
@@ -49,7 +84,7 @@ export function createOtlpExporter(options: {
   return {
     exportSpans: (resourceSpans: readonly OtlpResourceSpan[]) =>
       send("/v1/traces", { resourceSpans }),
-    exportMetrics: (resourceMetrics: readonly unknown[]) =>
+    exportMetrics: (resourceMetrics: readonly OtlpResourceMetrics[]) =>
       send("/v1/metrics", { resourceMetrics }),
   };
 }

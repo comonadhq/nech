@@ -535,3 +535,103 @@ test("request spans include monotonic startTimeUnixNano and endTimeUnixNano time
     await handle.close();
   }
 });
+
+test("createApiServerFromEnv exports collected request, error, and latency metrics to OTLP /v1/metrics", async () => {
+  const metricBodies: { url: string; body: string }[] = [];
+  const periodicExported = Promise.withResolvers<void>();
+  const handle = createApiServerFromEnv(
+    {
+      NODE_ENV: "test",
+      DATABASE_URL: RUNTIME_URL,
+      NECH_SECRET_ACTIVE_KEY_ID: "k1",
+      NECH_SECRET_KEYS: "k1:" + Buffer.alloc(32, 1).toString("base64"),
+      OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.eu.example",
+    },
+    {
+      metricsExportIntervalMs: 25,
+      otlpTransport: async (req) => {
+        if (req.url.endsWith("/v1/metrics")) {
+          metricBodies.push({
+            url: req.url,
+            body:
+              typeof req.body === "string"
+                ? req.body
+                : Buffer.from(req.body).toString("utf8"),
+          });
+          periodicExported.resolve();
+        }
+        return { status: 200 };
+      },
+    },
+  );
+  handle.app.get("/boom-metrics", () => {
+    throw new Error("metrics failure probe");
+  });
+  const originalConsoleError = console.error;
+  console.error = () => {};
+  try {
+    expect((await handle.app.request("/openapi.json")).status).toBe(200);
+    await periodicExported.promise;
+    expect(metricBodies.length).toBeGreaterThanOrEqual(1);
+    expect((await handle.app.request("/boom-metrics")).status).toBe(500);
+  } finally {
+    console.error = originalConsoleError;
+    await handle.close();
+  }
+  expect(metricBodies.length).toBeGreaterThanOrEqual(2);
+  const last = metricBodies[metricBodies.length - 1];
+  expect(last?.url).toBe("https://otlp.eu.example/v1/metrics");
+  const parsed: unknown = JSON.parse(last?.body ?? "{}");
+  const metricsList =
+    parsed !== null &&
+    typeof parsed === "object" &&
+    "resourceMetrics" in parsed &&
+    Array.isArray(parsed.resourceMetrics) &&
+    typeof parsed.resourceMetrics[0] === "object" &&
+    parsed.resourceMetrics[0] !== null &&
+    "scopeMetrics" in parsed.resourceMetrics[0] &&
+    Array.isArray(parsed.resourceMetrics[0].scopeMetrics) &&
+    typeof parsed.resourceMetrics[0].scopeMetrics[0] === "object" &&
+    parsed.resourceMetrics[0].scopeMetrics[0] !== null &&
+    "metrics" in parsed.resourceMetrics[0].scopeMetrics[0] &&
+    Array.isArray(parsed.resourceMetrics[0].scopeMetrics[0].metrics)
+      ? parsed.resourceMetrics[0].scopeMetrics[0].metrics
+      : [];
+  const byName = new Map<string, unknown>();
+  for (const item of metricsList) {
+    if (item !== null && typeof item === "object" && "name" in item) {
+      const name = Object.getOwnPropertyDescriptor(item, "name")?.value;
+      if (typeof name === "string") byName.set(name, item);
+    }
+  }
+  const readField = (obj: unknown, key: string) =>
+    obj !== null && typeof obj === "object" && key in obj
+      ? Object.getOwnPropertyDescriptor(obj, key)?.value
+      : undefined;
+  const reqPoints = readField(
+    readField(byName.get("http_requests_total"), "sum"),
+    "dataPoints",
+  );
+  const errPoints = readField(
+    readField(byName.get("http_errors_total"), "sum"),
+    "dataPoints",
+  );
+  const durPoints = readField(
+    readField(byName.get("http_request_duration_ms"), "histogram"),
+    "dataPoints",
+  );
+  expect(Array.isArray(reqPoints) && readField(reqPoints[0], "asDouble")).toBe(
+    2,
+  );
+  expect(Array.isArray(errPoints) && readField(errPoints[0], "asDouble")).toBe(
+    1,
+  );
+  expect(Array.isArray(durPoints) && readField(durPoints[0], "count")).toBe(
+    "2",
+  );
+  expect(
+    Array.isArray(durPoints) &&
+      BigInt(String(readField(durPoints[0], "timeUnixNano") ?? "0")) >=
+        BigInt(String(readField(durPoints[0], "startTimeUnixNano") ?? "0")),
+  ).toBe(true);
+});
