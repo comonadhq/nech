@@ -27,7 +27,10 @@ interface RestoreDependencies {
   readonly objectStore: ArtefactObjectStoreClient;
   readonly scope: RestoreSnapshot["scope"];
   readonly resolveScanner: () => MalwareScannerService;
+  readonly onlyPlannedExports?: boolean;
 }
+
+class UnreviewedExportClaimError extends Error {}
 
 const MAX_WORKSPACE_EXPORT_CLAIMS = 50;
 
@@ -77,9 +80,20 @@ function value<T>(result: Result<T, { readonly _tag: string }>) {
 
 export async function applyRestorePlan(
   plan: RestorePlan,
-  { db, objectStore, scope, resolveScanner }: RestoreDependencies,
+  {
+    db,
+    objectStore,
+    scope,
+    resolveScanner,
+    onlyPlannedExports = false,
+  }: RestoreDependencies,
 ) {
   const ordered = plan.fixes.toSorted((a, b) => order[a._tag] - order[b._tag]);
+  const plannedExportIds = new Set(
+    ordered
+      .filter((fix) => fix._tag === "reclaim_workspace_export")
+      .map((fix) => fix.id),
+  );
   if (
     scope._tag === "workspace" &&
     ordered.some((fix) => fix.workspaceId !== scope.workspaceId)
@@ -135,14 +149,39 @@ export async function applyRestorePlan(
         const transact = createComplianceWorkerTransaction(db);
         for (let step = 0; step < MAX_WORKSPACE_EXPORT_CLAIMS; step++) {
           let exportId: string | undefined;
-          const outcome = await runWorkspaceExport(db, objectStore, {
-            transaction: async (run) => {
-              const result = await transact(run);
-              if (isRecord(result) && typeof result.exportId === "string")
-                exportId = result.exportId;
-              return result;
-            },
-          });
+          let isClaimTx = true;
+          let outcome: Awaited<ReturnType<typeof runWorkspaceExport>>;
+          try {
+            outcome = await runWorkspaceExport(db, objectStore, {
+              transaction: (run) => {
+                const checkingClaim = isClaimTx;
+                isClaimTx = false;
+                return transact(async (tx) => {
+                  const result = await run(tx);
+                  if (
+                    checkingClaim &&
+                    result.ok &&
+                    isRecord(result.value) &&
+                    typeof result.value.exportId === "string"
+                  ) {
+                    if (
+                      onlyPlannedExports &&
+                      !plannedExportIds.has(result.value.exportId)
+                    )
+                      throw new UnreviewedExportClaimError(
+                        result.value.exportId,
+                      );
+                    exportId = result.value.exportId;
+                  }
+                  return result;
+                });
+              },
+            });
+          } catch (error) {
+            if (error instanceof UnreviewedExportClaimError)
+              return { status: "deferred", reason: "unscoped_claim" };
+            throw error;
+          }
           if (outcome === "invalid_input")
             throw new Error("invalid workspace export claim");
           if (outcome === "idle") return { status: "skipped", outcome: "idle" };

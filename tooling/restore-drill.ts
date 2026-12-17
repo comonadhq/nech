@@ -291,6 +291,7 @@ export async function runRestoreDrill(
             objectStore: createSupabaseArtefactObjectStore(config.value),
             scope: options.scope,
             resolveScanner: () => resolveMalwareScannerFromEnv(env),
+            onlyPlannedExports: options.planPath !== undefined,
           }),
         );
       } finally {

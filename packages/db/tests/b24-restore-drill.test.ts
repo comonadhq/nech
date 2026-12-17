@@ -1235,3 +1235,121 @@ test("apply with --plan skips already-completed reviewed export repairs without 
     });
   });
 }, 30000);
+
+test("apply with --plan defers a reviewed export instead of claiming an older unreviewed export, and reclaims reviewed exports ahead of newer pending ones", async () => {
+  await withIsolatedStorageServer(async (storageUrl) => {
+    await withMigrationDatabase(async (admin, name, files, apply) => {
+      for (const file of files) await apply(file);
+      const olderPendingWs = await seedWorkspace(admin);
+      const expiredWs = await seedWorkspace(admin);
+      const newerPendingWs = await seedWorkspace(admin);
+      const olderPendingId = randomUUID();
+      const expiredId = randomUUID();
+      const newerPendingId = randomUUID();
+      await admin`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,idempotency_key,created_at)
+        values (${olderPendingId},${olderPendingWs.workspaceId},${olderPendingWs.owner},'pending',0,0,'unreviewed-older',now()-interval '2 hours')`;
+      await admin`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
+        values (${olderPendingWs.workspaceId},${olderPendingWs.owner},'workspace.export_requested','workspace_export',${olderPendingId})`;
+      await admin`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,lease_expires_at,idempotency_key,created_at)
+        values (${expiredId},${expiredWs.workspaceId},${expiredWs.owner},'exporting',1,1,now()-interval '30 minutes','reviewed-expired',now()-interval '1 hour')`;
+      await admin`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
+        values (${expiredWs.workspaceId},${expiredWs.owner},'workspace.export_requested','workspace_export',${expiredId})`;
+      const env = drillEnv(name, storageUrl);
+      const store = createSupabaseArtefactObjectStore(
+        value(resolveSupabaseStorageConfigFromEnv(env)),
+      );
+      for (const bucket of ["artefacts", "workspace-exports"])
+        value(await store.ensurePrivateBucket(bucket));
+
+      const dry = await invoke(env);
+      expect(dry.code).toBe(0);
+      const planFile = join(
+        tmpdir(),
+        `b24-reviewed-export-${randomUUID()}.json`,
+      );
+      writeFileSync(planFile, JSON.stringify(dry.receipt));
+      try {
+        const blocked = await invoke(env, "--apply", "--plan", planFile);
+        expect(blocked).toEqual({
+          code: 0,
+          receipt: {
+            fixes: [
+              {
+                _tag: "reclaim_workspace_export",
+                workspaceId: expiredWs.workspaceId,
+                id: expiredId,
+                status: "deferred",
+                reason: "unscoped_claim",
+              },
+            ],
+            deferred: [
+              {
+                workspaceId: expiredWs.workspaceId,
+                id: expiredId,
+                reason: "unscoped_claim",
+              },
+            ],
+            unrecoverable: [],
+          },
+        });
+        expect([
+          ...(await admin`select id, status, attempt, lease_token from public.workspace_exports where id in (${olderPendingId}, ${expiredId}) order by created_at asc`),
+        ]).toEqual([
+          {
+            id: olderPendingId,
+            status: "pending",
+            attempt: 0,
+            lease_token: 0,
+          },
+          {
+            id: expiredId,
+            status: "exporting",
+            attempt: 1,
+            lease_token: 1,
+          },
+        ]);
+        expect(
+          value(
+            await store.listObjectEntries(
+              "workspace-exports",
+              olderPendingWs.workspaceId + "/exports",
+            ),
+          ),
+        ).toEqual([]);
+
+        await admin`delete from public.workspace_exports where id = ${olderPendingId}::uuid`;
+        await admin`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,idempotency_key,created_at)
+          values (${newerPendingId},${newerPendingWs.workspaceId},${newerPendingWs.owner},'pending',0,0,'unreviewed-newer',now())`;
+        await admin`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
+          values (${newerPendingWs.workspaceId},${newerPendingWs.owner},'workspace.export_requested','workspace_export',${newerPendingId})`;
+
+        const applied = await invoke(env, "--apply", "--plan", planFile);
+        expect(applied).toEqual({
+          code: 0,
+          receipt: {
+            fixes: [
+              {
+                _tag: "reclaim_workspace_export",
+                workspaceId: expiredWs.workspaceId,
+                id: expiredId,
+                status: "applied",
+                outcome: "ready",
+                exportId: expiredId,
+              },
+            ],
+            deferred: [],
+            unrecoverable: [],
+          },
+        });
+        expect([
+          ...(await admin`select id, status from public.workspace_exports where id in (${expiredId}, ${newerPendingId}) order by created_at asc`),
+        ]).toEqual([
+          { id: expiredId, status: "ready" },
+          { id: newerPendingId, status: "pending" },
+        ]);
+      } finally {
+        rmSync(planFile, { force: true });
+      }
+    });
+  });
+}, 30000);
