@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { computeSha256Hex, type Result } from "@nech/auth";
 import {
   applyRestorePlan,
@@ -808,6 +811,144 @@ test("cluster restore drill discovers and sweeps aged orphans for workspaces abs
       expect(store.hasObject("workspace-exports", orphanKey)).toBe(false);
     } finally {
       await db.close();
+    }
+  });
+}, 30000);
+
+test("apply with --plan deletes only reviewed orphans and preserves objects that age past grace later", async () => {
+  await withMigrationDatabase(async (admin, name, files, apply) => {
+    for (const file of files) await apply(file);
+    const ws = await seedWorkspace(admin);
+    const now = Date.now();
+    const graceMs = 3_600_000;
+    const reviewedKey = `${ws.workspaceId}/exports/reviewed/0.zip`;
+    const laterKey = `${ws.workspaceId}/exports/later/0.zip`;
+    const memory = createMemoryArtefactObjectStore();
+    memory.setRawObject(
+      "workspace-exports",
+      reviewedKey,
+      bytes,
+      "application/zip",
+      now - graceMs - 60_000,
+    );
+    memory.setRawObject(
+      "workspace-exports",
+      laterKey,
+      bytes,
+      "application/zip",
+      now - graceMs + 500,
+    );
+    const dryPlan = await planRestoreDrill(
+      admin,
+      memory,
+      parseRestoreOptions([
+        "--workspace",
+        ws.workspaceId,
+        "--grace-hours",
+        "1",
+      ]),
+      now,
+    );
+    expect(dryPlan.fixes).toEqual([
+      {
+        _tag: "delete_orphan",
+        workspaceId: ws.workspaceId,
+        id: "workspace-exports/" + reviewedKey,
+      },
+    ]);
+    const planFile = join(tmpdir(), `b24-plan-${randomUUID()}.json`);
+    writeFileSync(planFile, JSON.stringify(dryPlan));
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(request) {
+        const path = new URL(request.url).pathname;
+        const listMatch = /^\/storage\/v1\/object\/list\/([^/]+)$/u.exec(path);
+        if (request.method === "POST" && listMatch?.[1] !== undefined) {
+          const body: unknown = await request.json();
+          if (
+            typeof body !== "object" ||
+            body === null ||
+            !("prefix" in body) ||
+            typeof body.prefix !== "string" ||
+            !("limit" in body) ||
+            typeof body.limit !== "number" ||
+            !("offset" in body) ||
+            typeof body.offset !== "number"
+          )
+            return new Response(null, { status: 400 });
+          const bucket = listMatch[1];
+          const prefix = body.prefix.replace(/\/$/u, "");
+          const entries = value(await memory.listObjectEntries(bucket, prefix));
+          const direct: {
+            id: string | null;
+            name: string;
+            created_at?: string | null;
+          }[] = [];
+          const seenFolders = new Set<string>();
+          const expectedPrefix = prefix + "/";
+          for (const entry of entries) {
+            if (!entry.name.startsWith(expectedPrefix)) continue;
+            const rest = entry.name.slice(expectedPrefix.length);
+            const slash = rest.indexOf("/");
+            if (slash >= 0) {
+              const folder = rest.slice(0, slash);
+              if (!seenFolders.has(folder)) {
+                seenFolders.add(folder);
+                direct.push({ id: null, name: folder });
+              }
+            } else if (!entry.folder) {
+              direct.push({
+                id: entry.name,
+                name: rest,
+                created_at: entry.created_at,
+              });
+            }
+          }
+          return Response.json(
+            direct.slice(body.offset, body.offset + body.limit),
+          );
+        }
+        const objMatch = /^\/storage\/v1\/object\/([^/]+)\/(.+)$/u.exec(path);
+        if (objMatch?.[1] !== undefined && objMatch[2] !== undefined) {
+          const [, bucket, key] = objMatch;
+          if (request.method === "DELETE") {
+            await memory.deleteObject(bucket, key);
+            return new Response(null, { status: 200 });
+          }
+          if (request.method === "GET" || request.method === "HEAD") {
+            const res = await memory.getObject(bucket, key);
+            if (!res.ok) return new Response(null, { status: 404 });
+            return new Response(
+              request.method === "HEAD"
+                ? null
+                : new Uint8Array(res.value.bytes),
+              { status: 200 },
+            );
+          }
+        }
+        return new Response(null, { status: 404 });
+      },
+    });
+    try {
+      await Bun.sleep(600);
+      const env = drillEnv(name, server.url.origin);
+      const result = await invoke(
+        env,
+        "--apply",
+        "--workspace",
+        ws.workspaceId,
+        "--grace-hours",
+        "1",
+        "--plan",
+        planFile,
+      );
+      expect(result.code).toBe(0);
+      expect(memory.hasObject("workspace-exports", reviewedKey)).toBe(false);
+      expect(memory.hasObject("workspace-exports", laterKey)).toBe(true);
+    } finally {
+      await server.stop(true);
+      rmSync(planFile, { force: true });
     }
   });
 }, 30000);

@@ -1,16 +1,116 @@
+import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { parseWorkspaceId } from "@nech/auth";
 import { createRlsDb, readRestoreSnapshot } from "@nech/db";
-import { planRestoreReconcile, type RestoreSnapshot } from "@nech/domain";
+import {
+  planRestoreReconcile,
+  type RestoreFix,
+  type RestorePlan,
+  type RestoreSnapshot,
+} from "@nech/domain";
 import {
   applyRestorePlan,
   createSupabaseArtefactObjectStore,
+  isRecord,
   resolveMalwareScannerFromEnv,
   resolveSupabaseStorageConfigFromEnv,
   validateResidency,
   type RestoreObjectListing,
 } from "@nech/runtime";
 import postgres, { type Sql } from "postgres";
+
+const fixTags = new Set<RestoreFix["_tag"]>([
+  "fail_missing_version",
+  "reclaim_scan",
+  "reclaim_handoff_export",
+  "reclaim_workspace_export",
+  "reconcile_storage",
+  "reconcile_counters",
+  "delete_orphan",
+]);
+
+function isFixTag(value: unknown): value is RestoreFix["_tag"] {
+  for (const tag of fixTags) {
+    if (value === tag) return true;
+  }
+  return false;
+}
+
+function isDeferredReason(
+  value: unknown,
+): value is RestorePlan["deferred"][number]["reason"] {
+  return (
+    value === "not_due" ||
+    value === "leased" ||
+    value === "delivery_sweep" ||
+    value === "unscoped_claim"
+  );
+}
+
+function isUnrecoverableKind(
+  value: unknown,
+): value is RestorePlan["unrecoverable"][number]["kind"] {
+  return value === "clean_version" || value === "ready_export";
+}
+
+function parseReviewedRestorePlan(raw: string): RestorePlan {
+  const parsed: unknown = JSON.parse(raw);
+  if (
+    !isRecord(parsed) ||
+    !Array.isArray(parsed.fixes) ||
+    !Array.isArray(parsed.deferred) ||
+    !Array.isArray(parsed.unrecoverable)
+  )
+    throw new Error("invalid --plan file");
+  const fixes: RestoreFix[] = [];
+  for (const item of parsed.fixes) {
+    if (
+      !isRecord(item) ||
+      !isFixTag(item._tag) ||
+      typeof item.workspaceId !== "string" ||
+      !parseWorkspaceId(item.workspaceId).ok ||
+      typeof item.id !== "string" ||
+      item.id.length === 0
+    )
+      throw new Error("invalid --plan fix entry");
+    fixes.push({ _tag: item._tag, workspaceId: item.workspaceId, id: item.id });
+  }
+  const deferred: RestorePlan["deferred"][number][] = [];
+  for (const item of parsed.deferred) {
+    if (
+      !isRecord(item) ||
+      !isDeferredReason(item.reason) ||
+      typeof item.workspaceId !== "string" ||
+      !parseWorkspaceId(item.workspaceId).ok ||
+      typeof item.id !== "string" ||
+      item.id.length === 0
+    )
+      throw new Error("invalid --plan deferred entry");
+    deferred.push({
+      reason: item.reason,
+      workspaceId: item.workspaceId,
+      id: item.id,
+    });
+  }
+  const unrecoverable: RestorePlan["unrecoverable"][number][] = [];
+  for (const item of parsed.unrecoverable) {
+    if (
+      !isRecord(item) ||
+      !isUnrecoverableKind(item.kind) ||
+      typeof item.workspaceId !== "string" ||
+      !parseWorkspaceId(item.workspaceId).ok ||
+      typeof item.id !== "string" ||
+      item.id.length === 0
+    )
+      throw new Error("invalid --plan unrecoverable entry");
+    unrecoverable.push({
+      kind: item.kind,
+      workspaceId: item.workspaceId,
+      id: item.id,
+    });
+  }
+  return { fixes, deferred, unrecoverable };
+}
 
 export function parseRestoreOptions(args: string[]) {
   const { values } = parseArgs({
@@ -19,6 +119,7 @@ export function parseRestoreOptions(args: string[]) {
       apply: { type: "boolean", default: false },
       workspace: { type: "string" },
       "grace-hours": { type: "string", default: "24" },
+      plan: { type: "string" },
     },
   });
   const hours = Number(values["grace-hours"]);
@@ -30,6 +131,11 @@ export function parseRestoreOptions(args: string[]) {
     const workspace = parseWorkspaceId(values.workspace);
     if (!workspace.ok) throw new Error("invalid --workspace");
     scope = { _tag: "workspace", workspaceId: workspace.value };
+  }
+  if (values.plan !== undefined) {
+    if (!values.apply || values.plan.trim() === "")
+      throw new Error("invalid --plan");
+    return { apply: values.apply, scope, graceMs, planPath: values.plan };
   }
   return { apply: values.apply, scope, graceMs };
 }
@@ -111,7 +217,7 @@ export async function runRestoreDrill(
   const storageStore = createSupabaseArtefactObjectStore(config.value);
   const admin = postgres(url, { max: 1 });
   try {
-    const plan = await planRestoreDrill(
+    const currentPlan = await planRestoreDrill(
       admin,
       {
         listObjectEntries: storageStore.listObjectEntries,
@@ -119,6 +225,25 @@ export async function runRestoreDrill(
       },
       options,
     );
+    let plan = currentPlan;
+    if (options.apply && options.planPath !== undefined) {
+      const reviewed = parseReviewedRestorePlan(
+        readFileSync(options.planPath, "utf8"),
+      );
+      const currentOrphans = new Set(
+        currentPlan.fixes
+          .filter((fix) => fix._tag === "delete_orphan")
+          .map((fix) => fix.workspaceId + ":" + fix.id),
+      );
+      plan = {
+        ...reviewed,
+        fixes: reviewed.fixes.filter(
+          (fix) =>
+            fix._tag !== "delete_orphan" ||
+            currentOrphans.has(fix.workspaceId + ":" + fix.id),
+        ),
+      };
+    }
     if (options.apply) {
       const connectionString = env.WORKER_DATABASE_URL;
       if (!connectionString) throw new Error("WORKER_DATABASE_URL is required");
