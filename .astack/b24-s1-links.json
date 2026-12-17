@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/nech-release-one/B24.md"],
+  "tests": [
+    "packages/domain/tests/b24-operations.test.ts",
+    "packages/runtime/tests/b24-residency.test.ts",
+    "packages/observability/tests/b24-observability.test.ts",
+    "packages/runtime/tests/b24-vendor-egress.test.ts",
+    "tests/b24-vendor-pins.test.ts",
+    "apps/api/tests/b24-readiness.test.ts",
+    "packages/runtime/tests/b24-ai-gateway.test.ts",
+    "packages/runtime/tests/b24-av-scanner.test.ts",
+    "apps/worker/tests/b24-worker-ops.test.ts",
+    "packages/runtime/tests/b24-rate-limit.test.ts",
+    "apps/api/tests/b24-route-limits.test.ts",
+    "apps/api/tests/b24-mcp-affinity.test.ts",
+    "packages/db/tests/b24-restore-drill.test.ts",
+    "packages/db/tests/b24-temp-db.test.ts",
+    "packages/db/tests/b24-rollout.test.ts",
+    "apps/web/tests/b24-web.test.ts",
+    "tests/b24-docs-reference.test.ts",
+    "apps/app/tests/b24-app-health.test.ts",
+    "apps/web/e2e/b24-web.spec.ts",
+    "tests/b24-ops-assets.test.ts",
+    "tests/b24-release-smoke.test.ts",
+    "tests/gates.test.ts",
+    "tests/b24-category.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "B24-CIRCUIT-BREAKER-01",
+      "controls": ["b24-circuit-breaker"]
+    },
+    {
+      "criterion": "B24-RATE-WINDOW-01",
+      "controls": ["b24-rate-window"]
+    },
+    {
+      "criterion": "B24-RESTORE-PLAN-01",
+      "controls": ["b24-restore-plan"]
+    },
+    {
+      "criterion": "B24-RESIDENCY-01",
+      "controls": ["b24-residency-vendors"]
+    },
+    {
+      "criterion": "B24-OBSERVABILITY-01",
+      "controls": ["b24-observability"]
+    },
+    {
+      "criterion": "B24-VENDOR-EGRESS-01",
+      "controls": ["b24-vendor-egress"]
+    },
+    {
+      "criterion": "B24-VENDOR-PINS-01",
+      "controls": ["b24-vendor-pins"]
+    },
+    {
+      "criterion": "B24-READINESS-01",
+      "controls": ["b24-readiness"]
+    },
+    {
+      "criterion": "B24-AI-GATEWAY-01",
+      "controls": ["b24-ai-gateway"]
+    },
+    {
+      "criterion": "B24-AV-SCANNER-01",
+      "controls": ["b24-av-scanner"]
+    },
+    {
+      "criterion": "B24-AV-STARTUP-01",
+      "controls": ["b24-av-startup"]
+    },
+    {
+      "criterion": "B24-WORKER-LOGS-01",
+      "controls": ["b24-worker-logs"]
+    },
+    {
+      "criterion": "B24-SHARED-LIMIT-01",
+      "controls": ["b24-shared-limit"]
+    },
+    {
+      "criterion": "B24-ROUTE-LIMITS-01",
+      "controls": ["b24-route-limits"]
+    },
+    {
+      "criterion": "B24-MCP-AFFINITY-01",
+      "controls": ["b24-mcp-affinity"]
+    },
+    {
+      "criterion": "B24-RESTORE-DRILL-01",
+      "controls": ["b24-restore-drill"]
+    },
+    {
+      "criterion": "B24-STORAGE-RECONCILE-01",
+      "controls": ["b24-storage-reconcile"]
+    },
+    {
+      "criterion": "B24-TEMPDB-CLEANUP-01",
+      "controls": ["b24-tempdb-cleanup"]
+    },
+    {
+      "criterion": "B24-ROLLOUT-ROLLBACK-01",
+      "controls": ["b24-rollout-rollback"]
+    },
+    {
+      "criterion": "B24-WEB-SITE-01",
+      "controls": ["b24-web-site"]
+    },
+    {
+      "criterion": "B24-WEB-REFERENCE-01",
+      "controls": ["b24-web-reference"]
+    },
+    {
+      "criterion": "B24-WEB-HEALTH-01",
+      "controls": ["b24-web-health", "b24-app-health"]
+    },
+    {
+      "criterion": "B24-STATUS-PAGE-01",
+      "controls": ["b24-status-page"]
+    },
+    {
+      "criterion": "B24-WEB-E2E-01",
+      "controls": ["b24-web-e2e"]
+    },
+    {
+      "criterion": "B24-RUNBOOKS-01",
+      "controls": ["b24-runbooks"]
+    },
+    {
+      "criterion": "B24-DEPLOY-TEMPLATES-01",
+      "controls": ["b24-deploy-templates"]
+    },
+    {
+      "criterion": "B24-RELEASE-SMOKE-01",
+      "controls": ["b24-release-smoke"]
+    },
+    {
+      "criterion": "B24-PROOF-EXECUTION-01",
+      "controls": [
+        "b24-proof-execution",
+        "b24-category-id-left",
+        "b24-category-id-right",
+        "b24-category-assoc"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "spec-trace-valid",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

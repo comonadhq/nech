@@ -1,0 +1,2145 @@
+{
+  "version": 1,
+  "change": "b24-s1",
+  "base": "3a4521f0007e149daa100673d81d5f1270a2db46",
+  "scope": [
+    {
+      "path": ".astack/**",
+      "obligation": "B24-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "docs/plans/**",
+      "obligation": "B24-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "docs/adr/**",
+      "obligation": "B24-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "B24-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "formal/**",
+      "obligation": "B24-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "tests/**",
+      "obligation": "B24-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "docs/runbooks/**",
+      "obligation": "B24-RUNBOOKS-01"
+    },
+    {
+      "path": "Dockerfile",
+      "obligation": "B24-DEPLOY-TEMPLATES-01"
+    },
+    {
+      "path": ".dockerignore",
+      "obligation": "B24-DEPLOY-TEMPLATES-01"
+    },
+    {
+      "path": "infrastructure/**",
+      "obligation": "B24-DEPLOY-TEMPLATES-01"
+    },
+    {
+      "path": "docs/residency.md",
+      "obligation": "B24-RESIDENCY-01"
+    },
+    {
+      "path": "packages/runtime/**",
+      "obligation": "B24-VENDOR-EGRESS-01"
+    },
+    {
+      "path": "tooling/**",
+      "obligation": "B24-WEB-SITE-01"
+    },
+    {
+      "path": "apps/web/**",
+      "obligation": "B24-WEB-SITE-01"
+    },
+    {
+      "path": "packages/domain/**",
+      "obligation": "B24-CIRCUIT-BREAKER-01"
+    },
+    {
+      "path": "packages/observability/**",
+      "obligation": "B24-OBSERVABILITY-01"
+    },
+    {
+      "path": "packages/db/**",
+      "obligation": "B24-RESTORE-DRILL-01"
+    },
+    {
+      "path": "packages/application/**",
+      "obligation": "B24-RESTORE-DRILL-01"
+    },
+    {
+      "path": "apps/api/**",
+      "obligation": "B24-READINESS-01"
+    },
+    {
+      "path": "apps/worker/**",
+      "obligation": "B24-AV-STARTUP-01"
+    },
+    {
+      "path": "apps/app/**",
+      "obligation": "B24-WEB-HEALTH-01"
+    },
+    {
+      "path": "package.json",
+      "obligation": "B24-VENDOR-PINS-01"
+    },
+    {
+      "path": "bun.lock",
+      "obligation": "B24-VENDOR-PINS-01"
+    },
+    {
+      "path": "NOTICE.md",
+      "obligation": "B24-VENDOR-PINS-01"
+    }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "packages/domain/src/operations.ts",
+      "symbol": "BreakerState"
+    },
+    "terms": [
+      "Workspace",
+      "Artefact",
+      "AI Usage Event",
+      "Workspace Export",
+      "Data Residency",
+      "Readiness Check",
+      "Drain",
+      "Circuit Breaker",
+      "Shared Rate Limit",
+      "Fallback Limiter",
+      "Live Scanner",
+      "Restore Drill",
+      "Orphan Blob",
+      "Session Affinity",
+      "Status Page",
+      "Release Smoke"
+    ],
+    "invariants": [
+      {
+        "name": "A 200 readiness answer needs every check up and no drain",
+        "modelRef": "ReadyOnlyWhenUp"
+      },
+      {
+        "name": "Every check up and no drain gives 200",
+        "modelRef": "ReadyWhenUp"
+      },
+      {
+        "name": "A request after `SIGTERM` starts no handler",
+        "modelRef": "DrainRefusesNew"
+      },
+      {
+        "name": "A request below capacity with no drain starts its handler",
+        "modelRef": "AdmitBelowCap"
+      },
+      {
+        "name": "Each completion step finishes exactly one request, and each other ready step finishes none",
+        "modelRef": "FinishOne"
+      },
+      {
+        "name": "The process exits only after a drain, with each accepted request completed or at the drain deadline",
+        "modelRef": "ExitAfterDrain"
+      },
+      {
+        "name": "`/health` answers 200 while any check fails",
+        "modelRef": "HealthIgnoresChecks"
+      },
+      {
+        "name": "An AI caller never sees an error",
+        "modelRef": "NeverErrors"
+      },
+      {
+        "name": "Each fallback records `provider_error`",
+        "modelRef": "FallbackCoded"
+      },
+      {
+        "name": "A success records no error code and called the provider",
+        "modelRef": "SuccessUncoded"
+      },
+      {
+        "name": "An open breaker, or a half-open breaker with a probe in flight, calls no provider",
+        "modelRef": "OpenSkipsProvider"
+      },
+      {
+        "name": "At most one probe runs",
+        "modelRef": "SingleProbe"
+      },
+      {
+        "name": "Half-open holds exactly when a probe runs",
+        "modelRef": "HalfOpenHasProbe"
+      },
+      {
+        "name": "A closed breaker has fewer failures than the threshold",
+        "modelRef": "OpensAtThreshold"
+      },
+      {
+        "name": "An open breaker has reached the threshold",
+        "modelRef": "OpenOnlyAtThreshold"
+      },
+      {
+        "name": "A success of the closed breaker resets the failure count, so failures count in a row",
+        "modelRef": "SuccessResets"
+      },
+      {
+        "name": "An open breaker moves only to half-open, and only a cooldown after the trip time of the ghost clock",
+        "modelRef": "CooldownKept"
+      },
+      {
+        "name": "Production never starts local-only",
+        "modelRef": "ProdNeedsScanner"
+      },
+      {
+        "name": "Local-only needs the opt-in flag",
+        "modelRef": "NoSilentLocal"
+      },
+      {
+        "name": "An EICAR file never leaves the process",
+        "modelRef": "PrescreenNoEgress"
+      },
+      {
+        "name": "A decided EICAR file is `quarantined`",
+        "modelRef": "PrescreenQuarantines"
+      },
+      {
+        "name": "With a remote scanner, `clean` needs a clean file",
+        "modelRef": "RemoteFailClosed"
+      },
+      {
+        "name": "An infected verdict gives `quarantined`",
+        "modelRef": "InfectedQuarantined"
+      },
+      {
+        "name": "A transient answer inside the budget requeues",
+        "modelRef": "TransientRetries"
+      },
+      {
+        "name": "A transient answer counts an attempt",
+        "modelRef": "TransientCounted"
+      },
+      {
+        "name": "A malformed answer gives `scan_failed`",
+        "modelRef": "MalformedFails"
+      },
+      {
+        "name": "A pending scan is inside the retry budget",
+        "modelRef": "RetryBounded"
+      },
+      {
+        "name": "A download needs `clean`",
+        "modelRef": "ServeOnlyClean"
+      },
+      {
+        "name": "The limiter never answers 503",
+        "modelRef": "NeverUnavailable"
+      },
+      {
+        "name": "Each 429 has `Retry-After`",
+        "modelRef": "RetryAfterSet"
+      },
+      {
+        "name": "The local path answers exactly while Redis is down",
+        "modelRef": "PathMatchesRedis"
+      },
+      {
+        "name": "A window with no outage admits at most the shared budget",
+        "modelRef": "SharedBound"
+      },
+      {
+        "name": "Each local count stays inside the local budget",
+        "modelRef": "LocalBound"
+      },
+      {
+        "name": "A window with an outage admits at most the shared budget plus the local budget of each machine",
+        "modelRef": "OutageBound"
+      },
+      {
+        "name": "A dry run changes no row, lease, object, or counter",
+        "modelRef": "DryRunNoWrites"
+      },
+      {
+        "name": "An apply right after an apply plans zero fixes and changes nothing",
+        "modelRef": "ApplyIdempotent"
+      },
+      {
+        "name": "A `clean` version stays `clean`",
+        "modelRef": "TerminalFrozen"
+      },
+      {
+        "name": "Only a pending row whose blob is missing ends as `scan_failed`",
+        "modelRef": "FailOnlyMissing"
+      },
+      {
+        "name": "An object that a row references stays",
+        "modelRef": "RefKept"
+      },
+      {
+        "name": "After an apply, a `pending` row with no blob is one that is not due",
+        "modelRef": "PendingResolved"
+      },
+      {
+        "name": "After an apply, the counter equals the truth",
+        "modelRef": "CounterMatches"
+      },
+      {
+        "name": "An orphan goes only at an age of at least the grace",
+        "modelRef": "OrphanGrace"
+      },
+      {
+        "name": "After an apply, no unreferenced object at or past the grace age stays, also at exactly the grace age",
+        "modelRef": "OrphanSwept"
+      },
+      {
+        "name": "Only an expired lease is cleared, for a scan, a handoff export, or a workspace export",
+        "modelRef": "LiveLeaseKept"
+      },
+      {
+        "name": "After an apply, an expired scan or handoff export lease is cleared",
+        "modelRef": "ExpiredLeaseCleared"
+      },
+      {
+        "name": "The drill never writes a delivery lease",
+        "modelRef": "DeliveryLeaseDeferred"
+      },
+      {
+        "name": "A scoped apply never claims a workspace export",
+        "modelRef": "ScopedExportKept"
+      },
+      {
+        "name": "After a cluster apply, an expired workspace export lease is reclaimed",
+        "modelRef": "ExportLeaseCleared"
+      },
+      {
+        "name": "An apply changes state exactly when it plans fixes",
+        "modelRef": "ReportMatchesWrites"
+      },
+      {
+        "name": "Each run reports as many orphan fixes as its planned orphan set holds, also on a dry run",
+        "modelRef": "ReportMatchesPlan"
+      },
+      {
+        "name": "Each run reports one deferred delivery entry exactly when the delivery lease is expired, on a dry run, an apply, and a repeated apply",
+        "modelRef": "DeferDeliveryReported"
+      },
+      {
+        "name": "Each scoped run reports one deferred workspace export entry exactly when that export lease is expired, and an unscoped run reports none",
+        "modelRef": "DeferScopeReported"
+      },
+      {
+        "name": "Each run reports one deferred entry for each pending row with no blob that is not due, also when a delivery or export lease is deferred",
+        "modelRef": "DeferOtherReported"
+      },
+      {
+        "name": "A bad MAC is rejected",
+        "modelRef": "ForgedRejected"
+      },
+      {
+        "name": "A replay needs `FLY_MACHINE_ID`",
+        "modelRef": "ReplayNeedsFly"
+      },
+      {
+        "name": "A replay names the owner, never this machine",
+        "modelRef": "ReplayToOwner"
+      },
+      {
+        "name": "With Fly routing on, a valid session on its first hop never answers 404",
+        "modelRef": "KnownSessionRouted"
+      },
+      {
+        "name": "A machine runs only a session that it holds",
+        "modelRef": "ExecHasSession"
+      },
+      {
+        "name": "The queued replay goes to the machine that the answer names",
+        "modelRef": "ReplayQueueTargetMatchesOwner"
+      },
+      {
+        "name": "A replayed request with a valid MAC at a machine that holds the session runs",
+        "modelRef": "ArrivalAtOwnerExecutesValid"
+      },
+      {
+        "name": "A replayed request arrives at the machine and with the token of the queued entry, and its result follows from that token and the sessions of that machine",
+        "modelRef": "ReplayDeliveredToQueuedTarget"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b24-s1-links.json",
+      "criteria": [
+        "B24-AI-GATEWAY-01",
+        "B24-AV-SCANNER-01",
+        "B24-AV-STARTUP-01",
+        "B24-CIRCUIT-BREAKER-01",
+        "B24-DEPLOY-TEMPLATES-01",
+        "B24-MCP-AFFINITY-01",
+        "B24-OBSERVABILITY-01",
+        "B24-PROOF-EXECUTION-01",
+        "B24-RATE-WINDOW-01",
+        "B24-READINESS-01",
+        "B24-RELEASE-SMOKE-01",
+        "B24-RESIDENCY-01",
+        "B24-RESTORE-DRILL-01",
+        "B24-RESTORE-PLAN-01",
+        "B24-ROLLOUT-ROLLBACK-01",
+        "B24-ROUTE-LIMITS-01",
+        "B24-RUNBOOKS-01",
+        "B24-SHARED-LIMIT-01",
+        "B24-STATUS-PAGE-01",
+        "B24-STORAGE-RECONCILE-01",
+        "B24-TEMPDB-CLEANUP-01",
+        "B24-VENDOR-EGRESS-01",
+        "B24-VENDOR-PINS-01",
+        "B24-WEB-E2E-01",
+        "B24-WEB-HEALTH-01",
+        "B24-WEB-REFERENCE-01",
+        "B24-WEB-SITE-01",
+        "B24-WORKER-LOGS-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+        "decision": "D7"
+      },
+      {
+        "file": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+        "decision": "D8"
+      },
+      {
+        "file": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+        "decision": "D9"
+      }
+    ]
+  },
+  "model": {
+    "module": "formal/B24OperationsResilience.tla",
+    "config": "formal/B24OperationsResilience.cfg",
+    "invariants": [
+      "TypeOK",
+      "ReadyOnlyWhenUp",
+      "ReadyWhenUp",
+      "DrainRefusesNew",
+      "AdmitBelowCap",
+      "FinishOne",
+      "ExitAfterDrain",
+      "HealthIgnoresChecks",
+      "NeverErrors",
+      "FallbackCoded",
+      "SuccessUncoded",
+      "OpenSkipsProvider",
+      "SingleProbe",
+      "HalfOpenHasProbe",
+      "OpensAtThreshold",
+      "OpenOnlyAtThreshold",
+      "SuccessResets",
+      "CooldownKept",
+      "ProdNeedsScanner",
+      "NoSilentLocal",
+      "PrescreenNoEgress",
+      "PrescreenQuarantines",
+      "RemoteFailClosed",
+      "InfectedQuarantined",
+      "TransientRetries",
+      "TransientCounted",
+      "MalformedFails",
+      "RetryBounded",
+      "ServeOnlyClean",
+      "NeverUnavailable",
+      "RetryAfterSet",
+      "PathMatchesRedis",
+      "SharedBound",
+      "LocalBound",
+      "OutageBound",
+      "DryRunNoWrites",
+      "ApplyIdempotent",
+      "TerminalFrozen",
+      "FailOnlyMissing",
+      "RefKept",
+      "PendingResolved",
+      "CounterMatches",
+      "OrphanGrace",
+      "OrphanSwept",
+      "LiveLeaseKept",
+      "ExpiredLeaseCleared",
+      "DeliveryLeaseDeferred",
+      "ScopedExportKept",
+      "ExportLeaseCleared",
+      "ReportMatchesWrites",
+      "ReportMatchesPlan",
+      "DeferDeliveryReported",
+      "DeferScopeReported",
+      "DeferOtherReported",
+      "ForgedRejected",
+      "ReplayNeedsFly",
+      "ReplayToOwner",
+      "KnownSessionRouted",
+      "ExecHasSession",
+      "ReplayQueueTargetMatchesOwner",
+      "ArrivalAtOwnerExecutesValid",
+      "ReplayDeliveredToQueuedTarget",
+      "WitnessReadyOk",
+      "WitnessReadyDown",
+      "WitnessReadyDraining",
+      "WitnessDrainRefused",
+      "WitnessDrainedExit",
+      "WitnessDrainDeadline",
+      "WitnessAiOpened",
+      "WitnessAiShortCircuit",
+      "WitnessAiProbeBusy",
+      "WitnessAiRecovered",
+      "WitnessAiReopened",
+      "WitnessAvRemoteClean",
+      "WitnessAvPrescreen",
+      "WitnessAvRemoteInfected",
+      "WitnessAvRetried",
+      "WitnessAvRetryExhausted",
+      "WitnessAvMalformed",
+      "WitnessAvBootRefused",
+      "WitnessAvLocalOptIn",
+      "WitnessLimCrossMachine",
+      "WitnessLimFallback",
+      "WitnessLimFallbackLimited",
+      "WitnessLimRecovered",
+      "WitnessLimSlowFallback",
+      "WitnessDryPlanned",
+      "WitnessApplyFixed",
+      "WitnessApplyRepeat",
+      "WitnessYoungKept",
+      "WitnessOldDeleted",
+      "WitnessLiveLeaseKept",
+      "WitnessUnrecoverableReported",
+      "WitnessDeferredKept",
+      "WitnessBoundaryDeleted",
+      "WitnessBoundaryDryKept",
+      "WitnessDeliveryDeferred",
+      "WitnessScopeDeferred",
+      "WitnessExportReclaimed",
+      "WitnessFlyLocal",
+      "WitnessFlyReplayed",
+      "WitnessFlyTampered",
+      "WitnessFlyLegacy",
+      "WitnessFlyMissing",
+      "WitnessFlyLoopRefused"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Init selects ready (3 checks, 2 capacity, drain timeout 2), ai (threshold 2, cooldown 2, 2 callers), av (2 environments, 2 scan modes, retry budget 2), limit (2 machines, budget 2, 2 windows), restore (3 versions, 6 blobs, grace 2, 2 scopes), or fly (2 machines, 3 session tokens, Fly routing on or off)."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "category": {
+    "carrier": {
+      "kind": "pure"
+    },
+    "objects": [
+      {
+        "name": "RestoreSnapshot",
+        "link": {
+          "path": "packages/domain/src/operations.ts",
+          "symbol": "RestoreSnapshot"
+        }
+      },
+      {
+        "name": "RestorePlan",
+        "link": {
+          "path": "packages/domain/src/operations.ts",
+          "symbol": "RestorePlan"
+        }
+      },
+      {
+        "name": "BreakerHistory",
+        "link": {
+          "path": "packages/domain/src/operations.ts",
+          "symbol": "BreakerHistory"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "planRestoreReconcile",
+        "link": {
+          "path": "packages/domain/src/operations.ts",
+          "symbol": "planRestoreReconcile"
+        },
+        "effects": [],
+        "from": "RestoreSnapshot",
+        "to": "RestorePlan"
+      },
+      {
+        "name": "settleSnapshot",
+        "link": {
+          "path": "packages/domain/src/operations.ts",
+          "symbol": "settleSnapshot"
+        },
+        "effects": [],
+        "from": "RestoreSnapshot",
+        "to": "RestoreSnapshot"
+      },
+      {
+        "name": "replayBreaker",
+        "link": {
+          "path": "packages/domain/src/operations.ts",
+          "symbol": "replayBreaker"
+        },
+        "effects": [],
+        "from": "BreakerHistory",
+        "to": "BreakerHistory"
+      }
+    ],
+    "composites": [
+      {
+        "arrows": ["settleSnapshot", "settleSnapshot"],
+        "op": "o"
+      },
+      {
+        "arrows": ["planRestoreReconcile", "settleSnapshot"],
+        "op": "o"
+      },
+      {
+        "arrows": ["replayBreaker", "replayBreaker"],
+        "op": "o"
+      }
+    ],
+    "equality": "Two runs of a pure arrow or composite are equal when deeply equal inputs give deeply equal outputs under `toEqual`.",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:b24-category-id-left"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:b24-category-id-right"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:b24-category-assoc"
+      }
+    ],
+    "typedWitness": "tests/b24-category.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "Pinned vendor egress fetch transport, readiness probe caching and drain tracking, circuit-breaker probe serialization, layered HTTP malware verdict mapping, Upstash Lua fixed-window fallback, row-by-row restore reconciliation, and HKDF-signed MCP session routing live in packages/runtime, packages/observability, packages/db, and apps/api rather than web pages or runbooks.",
+    "callersKnow": [
+      "GET /health answers 200 without reading dependencies, GET /ready checks database, realtime, storage, and drain state, and SIGTERM rejects new requests with 503 while waiting for admitted work to finish.",
+      "AI Gateway failures trip the circuit breaker after 5 consecutive failures for 30 s and fall back to deterministic output with provider_error without ever failing the caller.",
+      "Production refuses to start without a configured malware scanner, EICAR files quarantine locally with zero network calls, and transient remote scanner errors retry safely while downloads require clean.",
+      "Shared Upstash rate limits enforce fixed-window counts across machines and degrade to bounded local limits within 250 ms without answering 503.",
+      "Restore dry runs execute zero writes, terminal clean and ready rows with missing blobs report exit code 3, expired delivery leases defer to sweep-deliveries, scoped runs defer workspace exports, and a second apply plans zero fixes.",
+      "Signed MCP session IDs route cross-machine requests via Fly-Replay before body read or authentication and refuse any replayed hop to a non-owner machine."
+    ],
+    "deletionTest": "Removing createEgressFetch, nextBreakerState, SharedRateLimitPort, planRestoreReconcile, or routeMcpSession scatters SSRF pinning, failover semantics, restore fencing, and cross-machine routing across 13 routes and 5 worker tasks.",
+    "alternatives": [
+      {
+        "name": "Direct vendor SDK network calls bypassing egress.ts",
+        "rejectedBecause": "SDKs would bypass DNS IP pinning, redirect refusal, body size caps, and the single-egress import guard."
+      },
+      {
+        "name": "PostgreSQL-backed rate limits",
+        "rejectedBecause": "Unauthenticated flood traffic would saturate the primary database pool."
+      },
+      {
+        "name": "Returning 503 when Redis is unavailable",
+        "rejectedBecause": "A transient Redis outage would take down all public routes instead of falling back to bounded local limits."
+      },
+      {
+        "name": "Adding a SQL migration to unfreeze terminal rows during restore",
+        "rejectedBecause": "B24 adds zero migrations so rollback to B23 needs no down migration, and missing terminal blobs require operator recovery."
+      },
+      {
+        "name": "Unsigned Fly-Replay routing header",
+        "rejectedBecause": "Callers could forge arbitrary machine IDs or trigger replay loops."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/api/src/readiness.ts",
+          "symbol": "evaluateReadiness"
+        },
+        "modelAction": "Probe"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/readiness.ts",
+          "symbol": "healthResponse"
+        },
+        "modelAction": "Health"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/readiness.ts",
+          "symbol": "admitRequest"
+        },
+        "modelAction": "Begin"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/readiness.ts",
+          "symbol": "finishRequest"
+        },
+        "modelAction": "Finish"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/readiness.ts",
+          "symbol": "startDrain"
+        },
+        "modelAction": "Sigterm"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/readiness.ts",
+          "symbol": "startDrain"
+        },
+        "modelAction": "DrainLate"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/main.ts",
+          "symbol": "shutdownApiServer"
+        },
+        "modelAction": "Exit"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/operations.ts",
+          "symbol": "nextBreakerState"
+        },
+        "modelAction": "CallClosed"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/operations.ts",
+          "symbol": "nextBreakerState"
+        },
+        "modelAction": "CallOpen"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/operations.ts",
+          "symbol": "nextBreakerState"
+        },
+        "modelAction": "CallBusy"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/operations.ts",
+          "symbol": "nextBreakerState"
+        },
+        "modelAction": "ProbeDone"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/av-scanner.ts",
+          "symbol": "resolveMalwareScannerFromEnv"
+        },
+        "modelAction": "Boot"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/av-scanner.ts",
+          "symbol": "createLayeredMalwareScanner"
+        },
+        "modelAction": "Prescreen"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/av-scanner.ts",
+          "symbol": "createLayeredMalwareScanner"
+        },
+        "modelAction": "ScanLocal"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/av-scanner.ts",
+          "symbol": "createHttpMalwareScanner"
+        },
+        "modelAction": "ScanRemote"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/artefacts.ts",
+          "symbol": "isArtefactVersionDownloadable"
+        },
+        "modelAction": "Download"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/rate-limit.ts",
+          "symbol": "createUpstashRateLimiter"
+        },
+        "modelAction": "HitShared"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/rate-limit.ts",
+          "symbol": "createLocalRateLimiter"
+        },
+        "modelAction": "HitLocal"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/rate-limit.ts",
+          "symbol": "createFallbackRateLimiter"
+        },
+        "modelAction": "RedisFlip"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/rate-limit.ts",
+          "symbol": "createFallbackRateLimiter"
+        },
+        "modelAction": "HitSlow"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/operations.ts",
+          "symbol": "decideRateWindow"
+        },
+        "modelAction": "Window"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/operations.ts",
+          "symbol": "planRestoreReconcile"
+        },
+        "modelAction": "Run"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/restore-reconcile.ts",
+          "symbol": "applyRestorePlan"
+        },
+        "modelAction": "Run"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/mcp-session-id.ts",
+          "symbol": "routeMcpSession"
+        },
+        "modelAction": "Request"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/mcp-session-id.ts",
+          "symbol": "routeMcpSession"
+        },
+        "modelAction": "Inject"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/mcp-session-id.ts",
+          "symbol": "routeMcpSession"
+        },
+        "modelAction": "Arrive"
+      }
+    ],
+    "omitted": [
+      "Fault, ProvFlip, TickAi, and Age model dependency faults, AI provider availability, and monotonic clock advancement",
+      "RdyGhost, AiGhost, RunGhost, and Event record model witness observations without affecting guards",
+      "Arm enables one reachability witness probe per negative run",
+      "Idle prevents finite-bound deadlock once bounds are saturated",
+      "RdyAct, AiAct, AvAct, LimAct, ResAct, and FlyAct group mode actions only"
+    ]
+  },
+  "negative": [
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Probe",
+      "original": "ok    == allUp /\\ ~drain",
+      "replacement": "ok    == allUp",
+      "defect": "N01: readiness answers 200 while the process drains",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReadyOnlyWhenUp"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Probe",
+      "original": "ok    == allUp /\\ ~drain",
+      "replacement": "ok    == ~drain",
+      "defect": "N02: readiness answers 200 while a dependency check fails",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReadyOnlyWhenUp"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Probe",
+      "original": "ok    == allUp /\\ ~drain",
+      "replacement": "ok    == allUp /\\ ~drain /\\ acc = done",
+      "defect": "N03: readiness answers 503 on a healthy process that serves requests",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReadyWhenUp"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Begin",
+      "original": "LET ok == ~drain IN",
+      "replacement": "LET ok == TRUE IN",
+      "defect": "N04: the server accepts a new request after SIGTERM",
+      "expect": {
+        "kind": "invariant",
+        "name": "DrainRefusesNew"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Begin",
+      "original": "/\\ acc' = IF ok THEN acc + 1 ELSE acc",
+      "replacement": "/\\ acc' = acc + 1",
+      "defect": "N05: the server answers 503 but still starts the handler after SIGTERM",
+      "expect": {
+        "kind": "invariant",
+        "name": "DrainRefusesNew"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Exit",
+      "original": "/\\ drain /\\ (acc = done \\/ late) /\\ ~exited",
+      "replacement": "/\\ drain /\\ ~exited",
+      "defect": "N06: the process exits with requests in flight before the drain deadline",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExitAfterDrain"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Health",
+      "original": "/\\ lastH' = 200",
+      "replacement": "/\\ lastH' = IF \\A c \\in Checks : up[c] THEN 200 ELSE 503",
+      "defect": "N07: liveness fails on a dependency outage",
+      "expect": {
+        "kind": "invariant",
+        "name": "HealthIgnoresChecks"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "CallOpen",
+      "original": "\"fallback\", \"provider_error\">>",
+      "replacement": "\"error\", \"provider_error\">>",
+      "defect": "N08: the open breaker returns an error to the caller",
+      "expect": {
+        "kind": "invariant",
+        "name": "NeverErrors"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "CallOpen",
+      "original": "\"fallback\", \"provider_error\">>",
+      "replacement": "\"fallback\", \"none\">>",
+      "defect": "N09: an open-circuit fallback records no provider_error code",
+      "expect": {
+        "kind": "invariant",
+        "name": "FallbackCoded"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "CallClosed",
+      "original": "IF prov THEN \"none\" ELSE \"provider_error\"",
+      "replacement": "\"provider_error\"",
+      "defect": "N10: a successful provider call records provider_error",
+      "expect": {
+        "kind": "invariant",
+        "name": "SuccessUncoded"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "CallOpen",
+      "original": "<<\"open\", FALSE, FALSE,",
+      "replacement": "<<\"open\", FALSE, TRUE,",
+      "defect": "N11: the open breaker still calls the provider",
+      "expect": {
+        "kind": "invariant",
+        "name": "OpenSkipsProvider"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "CallBusy",
+      "original": "<<\"half_open\", FALSE, FALSE,",
+      "replacement": "<<\"half_open\", FALSE, TRUE,",
+      "defect": "N12: a second caller reaches the provider during the half-open probe",
+      "expect": {
+        "kind": "invariant",
+        "name": "OpenSkipsProvider"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "CallBusy",
+      "original": "/\\ probe' = probe",
+      "replacement": "/\\ probe' = [probe EXCEPT ![c] = TRUE]",
+      "defect": "N13: the half-open breaker admits two probes at once",
+      "expect": {
+        "kind": "invariant",
+        "name": "SingleProbe"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "ProbeDone",
+      "original": "/\\ cb' = IF prov THEN \"closed\" ELSE \"open\"",
+      "replacement": "/\\ cb' = IF prov THEN \"closed\" ELSE \"half_open\"",
+      "defect": "N14: a failed probe leaves the breaker half-open with no probe",
+      "expect": {
+        "kind": "invariant",
+        "name": "HalfOpenHasProbe"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "CallOpen",
+      "original": "/\\ cb' = IF cooled THEN \"half_open\" ELSE \"open\"",
+      "replacement": "/\\ cb' = IF cooled THEN \"closed\" ELSE \"open\"",
+      "defect": "N15: the breaker closes after the cooldown with no probe",
+      "expect": {
+        "kind": "invariant",
+        "name": "HalfOpenHasProbe"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "CallClosed",
+      "original": "LET trip == ~prov /\\ fails + 1 >= Thr IN",
+      "replacement": "LET trip == ~prov /\\ fails + 1 > Thr IN",
+      "defect": "N16: the breaker stays closed at the failure threshold",
+      "expect": {
+        "kind": "invariant",
+        "name": "OpensAtThreshold"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "CallClosed",
+      "original": "LET trip == ~prov /\\ fails + 1 >= Thr IN",
+      "replacement": "LET trip == ~prov IN",
+      "defect": "N17: the breaker opens on the first failure",
+      "expect": {
+        "kind": "invariant",
+        "name": "OpenOnlyAtThreshold"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "CallClosed",
+      "original": "/\\ fails' = IF prov THEN 0 ELSE",
+      "replacement": "/\\ fails' = IF prov THEN fails ELSE",
+      "defect": "N18: a success does not reset the failure count, so failures need not be in a row",
+      "expect": {
+        "kind": "invariant",
+        "name": "SuccessResets"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "CallOpen",
+      "original": "LET cooled == now - openAt >= Cool IN",
+      "replacement": "LET cooled == TRUE IN",
+      "defect": "N19: the breaker probes the provider before the cooldown ends",
+      "expect": {
+        "kind": "invariant",
+        "name": "CooldownKept"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "CallClosed",
+      "original": "/\\ openAt' = IF trip THEN now ELSE openAt",
+      "replacement": "/\\ openAt' = openAt",
+      "defect": "N20: an opening breaker keeps an old open time and probes early",
+      "expect": {
+        "kind": "invariant",
+        "name": "CooldownKept"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "ProbeDone",
+      "original": "/\\ openAt' = IF prov THEN openAt ELSE now",
+      "replacement": "/\\ openAt' = openAt",
+      "defect": "N21: a failed probe keeps the old open time and probes again at once",
+      "expect": {
+        "kind": "invariant",
+        "name": "CooldownKept"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Boot",
+      "original": "IF ~prod /\\ optIn THEN \"local\"",
+      "replacement": "IF optIn THEN \"local\"",
+      "defect": "N22: a production worker starts local-only with the opt-in flag",
+      "expect": {
+        "kind": "invariant",
+        "name": "ProdNeedsScanner"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Boot",
+      "original": "IF ~prod /\\ optIn THEN \"local\"",
+      "replacement": "IF ~prod THEN \"local\"",
+      "defect": "N23: a non-production worker starts local-only with no opt-in",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoSilentLocal"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "ScanRemote",
+      "original": "/\\ boot = \"remote\" /\\ vst = \"pending\" /\\ kind # \"eicar\" /\\ r \\in Remote(kind)",
+      "replacement": "/\\ boot = \"remote\" /\\ vst = \"pending\" /\\ r \\in Remote(kind)",
+      "defect": "N24: an EICAR file reaches the remote scanner before the pre-screen",
+      "expect": {
+        "kind": "invariant",
+        "name": "PrescreenNoEgress"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Prescreen",
+      "original": "/\\ vst' = \"quarantined\"",
+      "replacement": "/\\ vst' = \"scan_failed\"",
+      "defect": "N25: the pre-screen marks an EICAR file scan_failed",
+      "expect": {
+        "kind": "invariant",
+        "name": "PrescreenQuarantines"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "ScanRemote",
+      "original": "THEN \"scan_failed\" ELSE \"pending\")",
+      "replacement": "THEN \"clean\" ELSE \"pending\")",
+      "defect": "N26: an exhausted retry budget fails open to clean",
+      "expect": {
+        "kind": "invariant",
+        "name": "RemoteFailClosed"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "ScanRemote",
+      "original": "[] r = \"infected\"  -> \"quarantined\"",
+      "replacement": "[] r = \"infected\"  -> \"scan_failed\"",
+      "defect": "N27: an infected verdict maps to scan_failed",
+      "expect": {
+        "kind": "invariant",
+        "name": "InfectedQuarantined"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "ScanRemote",
+      "original": "ELSE \"pending\")",
+      "replacement": "ELSE \"scan_failed\")",
+      "defect": "N28: a transient vendor error fails the scan with no retry",
+      "expect": {
+        "kind": "invariant",
+        "name": "TransientRetries"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "ScanRemote",
+      "original": "/\\ att' = IF r = \"transient\" THEN att + 1 ELSE att",
+      "replacement": "/\\ att' = att",
+      "defect": "N29: a transient answer does not count an attempt",
+      "expect": {
+        "kind": "invariant",
+        "name": "TransientCounted"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "ScanRemote",
+      "original": "[] OTHER           -> \"scan_failed\"",
+      "replacement": "[] OTHER           -> \"pending\"",
+      "defect": "N30: a malformed verdict requeues the scan",
+      "expect": {
+        "kind": "invariant",
+        "name": "MalformedFails"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "ScanRemote",
+      "original": "IF att + 1 >= MaxAtt",
+      "replacement": "IF att + 1 > MaxAtt",
+      "defect": "N31: a scan stays pending after the retry budget",
+      "expect": {
+        "kind": "invariant",
+        "name": "RetryBounded"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Download",
+      "original": "/\\ lastDl' = <<vst, vst = \"clean\">>",
+      "replacement": "/\\ lastDl' = <<vst, vst # \"quarantined\">>",
+      "defect": "N32: a pending version downloads before its verdict",
+      "expect": {
+        "kind": "invariant",
+        "name": "ServeOnlyClean"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "HitLocal",
+      "original": "\"local\", IF ok THEN 200 ELSE 429",
+      "replacement": "\"local\", 503",
+      "defect": "N33: a Redis outage answers 503",
+      "expect": {
+        "kind": "invariant",
+        "name": "NeverUnavailable"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "HitShared",
+      "original": "~ok, IF rup THEN \"up\" ELSE \"down\">>",
+      "replacement": "FALSE, IF rup THEN \"up\" ELSE \"down\">>",
+      "defect": "N34: a shared 429 has no Retry-After header",
+      "expect": {
+        "kind": "invariant",
+        "name": "RetryAfterSet"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "HitLocal",
+      "original": "/\\ ~rup",
+      "replacement": "/\\ TRUE",
+      "defect": "N35: the local limiter answers while Redis is up",
+      "expect": {
+        "kind": "invariant",
+        "name": "PathMatchesRedis"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "HitShared",
+      "original": "LET ok == shared < Lim IN",
+      "replacement": "LET ok == shared <= Lim IN",
+      "defect": "N36: the shared limiter allows one request past the limit",
+      "expect": {
+        "kind": "invariant",
+        "name": "SharedBound"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "HitLocal",
+      "original": "LET ok == local[m] < LocLim IN",
+      "replacement": "LET ok == local[m] <= LocLim IN",
+      "defect": "N37: the fallback limiter allows one request past its limit",
+      "expect": {
+        "kind": "invariant",
+        "name": "LocalBound"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "RedisFlip",
+      "original": "/\\ UNCHANGED <<shared, local, allowW, per, lastL>>",
+      "replacement": "/\\ UNCHANGED <<local, allowW, per, lastL>> /\\ shared' = 0",
+      "defect": "N38: a Redis recovery resets the shared window count",
+      "expect": {
+        "kind": "invariant",
+        "name": "OutageBound"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "wr     == k = \"apply\"",
+      "replacement": "wr     == TRUE",
+      "defect": "N39: a dry run writes rows and deletes objects",
+      "expect": {
+        "kind": "invariant",
+        "name": "DryRunNoWrites"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "fixV   == {v \\in Vers : rst[v] = \"pending\" /\\ v \\notin store /\\ vdue}",
+      "replacement": "fixV   == {v \\in Vers : rst[v] # \"clean\" /\\ v \\notin store /\\ vdue}",
+      "defect": "N40: a second apply plans a failed row again",
+      "expect": {
+        "kind": "invariant",
+        "name": "ApplyIdempotent"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "fixV   == {v \\in Vers : rst[v] = \"pending\" /\\ v \\notin store /\\ vdue}",
+      "replacement": "fixV   == {v \\in Vers : v \\notin store /\\ vdue}",
+      "defect": "N41: apply rewrites a terminal clean row whose blob is missing",
+      "expect": {
+        "kind": "invariant",
+        "name": "TerminalFrozen"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "fixV   == {v \\in Vers : rst[v] = \"pending\" /\\ v \\notin store /\\ vdue}",
+      "replacement": "fixV   == {v \\in Vers : rst[v] = \"pending\" /\\ vdue}",
+      "defect": "N42: apply fails a pending row whose blob exists",
+      "expect": {
+        "kind": "invariant",
+        "name": "FailOnlyMissing"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "fixO   == {b \\in store \\ Ref : age[b] >= Grace}",
+      "replacement": "fixO   == {b \\in store : age[b] >= Grace}",
+      "defect": "N43: the orphan sweep deletes a blob that a row references",
+      "expect": {
+        "kind": "invariant",
+        "name": "RefKept"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "/\\ rst' = IF wr THEN [v \\in Vers |-> IF v \\in fixV THEN \"scan_failed\" ELSE rst[v]] ELSE rst",
+      "replacement": "/\\ rst' = rst",
+      "defect": "N44: apply leaves a pending row with a missing blob",
+      "expect": {
+        "kind": "invariant",
+        "name": "PendingResolved"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "/\\ cnt' = IF wr THEN Used ELSE cnt",
+      "replacement": "/\\ cnt' = cnt",
+      "defect": "N45: apply leaves the storage counter drifted",
+      "expect": {
+        "kind": "invariant",
+        "name": "CounterMatches"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "age[b] >= Grace}",
+      "replacement": "age[b] + 1 >= Grace}",
+      "defect": "N46: the orphan sweep deletes a blob one hour before the grace ends",
+      "expect": {
+        "kind": "invariant",
+        "name": "OrphanGrace"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "fixL   == lexp /\\ lst = \"held\"",
+      "replacement": "fixL   == lst = \"held\"",
+      "defect": "N47: apply clears a live lease",
+      "expect": {
+        "kind": "invariant",
+        "name": "LiveLeaseKept"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "/\\ lst' = IF wr /\\ fixL THEN \"cleared\" ELSE lst",
+      "replacement": "/\\ lst' = lst",
+      "defect": "N48: apply leaves an expired lease in place",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExpiredLeaseCleared"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "wr     == k = \"apply\"",
+      "replacement": "wr     == FALSE",
+      "defect": "N49: apply reports its plan but writes nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReportMatchesWrites"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Request",
+      "original": "IF ~MacOk[t] THEN \"reject\"",
+      "replacement": "IF FALSE THEN \"reject\"",
+      "defect": "N50: a session id with a bad HMAC is served",
+      "expect": {
+        "kind": "invariant",
+        "name": "ForgedRejected"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Request",
+      "original": "ELSE IF flyOn /\\ Owner[t] \\in Mach /\\ Owner[t] # m THEN \"replay\"",
+      "replacement": "ELSE IF Owner[t] \\in Mach /\\ Owner[t] # m THEN \"replay\"",
+      "defect": "N51: a machine sends Fly-Replay with FLY_MACHINE_ID unset",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReplayNeedsFly"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Request",
+      "original": "IF out = \"replay\" THEN Owner[t] ELSE m",
+      "replacement": "IF out = \"replay\" THEN m ELSE m",
+      "defect": "N52: a machine replays a session to itself",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReplayToOwner"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Request",
+      "original": "ELSE IF flyOn /\\ Owner[t] \\in Mach /\\ Owner[t] # m THEN \"replay\"",
+      "replacement": "ELSE IF FALSE THEN \"replay\"",
+      "defect": "N53: a non-owner answers 404 for a valid session",
+      "expect": {
+        "kind": "invariant",
+        "name": "KnownSessionRouted"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Request",
+      "original": "ELSE IF SessOf[t] \\in sess[m] THEN \"exec\"",
+      "replacement": "ELSE IF TRUE THEN \"exec\"",
+      "defect": "N54: a machine runs a request for a session it does not hold",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExecHasSession"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arrive",
+      "original": "out == IF MacOk[t] /\\ SessOf[t] \\in sess[m] THEN \"exec\" ELSE \"reject\"",
+      "replacement": "out == IF SessOf[t] \\in sess[m] THEN \"exec\" ELSE \"reject\"",
+      "defect": "N55: the owner machine runs a replayed request with a bad HMAC",
+      "expect": {
+        "kind": "invariant",
+        "name": "ForgedRejected"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Begin",
+      "original": "/\\ acc' = IF ok THEN acc + 1 ELSE acc",
+      "replacement": "/\\ acc' = acc",
+      "defect": "N56: the server refuses every request below capacity while it serves traffic",
+      "expect": {
+        "kind": "invariant",
+        "name": "AdmitBelowCap"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Finish",
+      "original": "/\\ done' = done + 1",
+      "replacement": "/\\ done' = acc",
+      "defect": "N57: one completion finishes every accepted request",
+      "expect": {
+        "kind": "invariant",
+        "name": "FinishOne"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "age[b] >= Grace}",
+      "replacement": "age[b] > Grace}",
+      "defect": "N58: apply keeps an orphan blob at exactly the grace age",
+      "expect": {
+        "kind": "invariant",
+        "name": "OrphanSwept"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Request",
+      "original": "IF out = \"replay\" THEN <<t, Owner[t]>> ELSE NoT",
+      "replacement": "IF out = \"replay\" THEN <<t, m>> ELSE NoT",
+      "defect": "N59: the replay queue names the requesting machine and not the owner",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReplayQueueTargetMatchesOwner"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arrive",
+      "original": "out == IF MacOk[t] /\\ SessOf[t] \\in sess[m] THEN \"exec\" ELSE \"reject\"",
+      "replacement": "out == \"reject\"",
+      "defect": "N60: the owner machine rejects every replayed request",
+      "expect": {
+        "kind": "invariant",
+        "name": "ArrivalAtOwnerExecutesValid"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "/\\ dst' = dst",
+      "replacement": "/\\ dst' = IF wr /\\ dexp THEN \"cleared\" ELSE dst",
+      "defect": "N61: apply clears an expired delivery lease that the delivery sweep owns",
+      "expect": {
+        "kind": "invariant",
+        "name": "DeliveryLeaseDeferred"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "+ (IF fixC THEN 1 ELSE 0)",
+      "replacement": "+ (IF fixC THEN 1 ELSE 0) + (IF dexp THEN 1 ELSE 0)",
+      "defect": "N62: apply counts an expired delivery lease as a fix, so each apply plans it again",
+      "expect": {
+        "kind": "invariant",
+        "name": "ApplyIdempotent"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "fixW   == scope = \"all\" /\\ wexp /\\ wst = \"held\"",
+      "replacement": "fixW   == wexp /\\ wst = \"held\"",
+      "defect": "N63: a scoped apply claims a workspace export of another workspace",
+      "expect": {
+        "kind": "invariant",
+        "name": "ScopedExportKept"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "/\\ wst' = IF wr /\\ fixW THEN \"cleared\" ELSE wst",
+      "replacement": "/\\ wst' = wst",
+      "defect": "N64: an unscoped apply leaves an expired workspace export lease",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExportLeaseCleared"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Finish",
+      "original": "/\\ done' = done + 1",
+      "replacement": "/\\ done' = done",
+      "defect": "N65: a completion step leaves the request in flight, so the drain waits for its deadline",
+      "expect": {
+        "kind": "invariant",
+        "name": "FinishOne"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Finish",
+      "original": "/\\ done' = done + 1",
+      "replacement": "/\\ done' = IF acc - done = 2 THEN done ELSE done + 1",
+      "defect": "N66: the first of two in-flight requests completes and is not counted",
+      "expect": {
+        "kind": "invariant",
+        "name": "FinishOne"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "orphN  == Cardinality(fixO)",
+      "replacement": "orphN  == IF k = \"apply\" THEN Cardinality(fixO) ELSE 0",
+      "defect": "N67: a dry run reports zero planned orphan fixes",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReportMatchesPlan"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "deferDeliv == IF dexp THEN 1 ELSE 0",
+      "replacement": "deferDeliv == 0",
+      "defect": "N68: the report omits an expired delivery lease that it defers",
+      "expect": {
+        "kind": "invariant",
+        "name": "DeferDeliveryReported"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "deferScope == IF scope = \"one\" /\\ wexp THEN 1 ELSE 0",
+      "replacement": "deferScope == 0",
+      "defect": "N69: a scoped report omits a workspace export that it defers",
+      "expect": {
+        "kind": "invariant",
+        "name": "DeferScopeReported"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arrive",
+      "original": "m   == pend[2]",
+      "replacement": "m   == CHOOSE x \\in Mach : x # pend[2]",
+      "defect": "N70: a replayed request reaches the other machine and not the queued target",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReplayDeliveredToQueuedTarget"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Run",
+      "original": "deferOther == Cardinality({v \\in Vers : rst[v] = \"pending\" /\\ v \\notin store /\\ ~vdue})",
+      "replacement": "deferOther == IF dexp THEN 0 ELSE Cardinality({v \\in Vers : rst[v] = \"pending\" /\\ v \\notin store /\\ ~vdue})",
+      "defect": "N71: the report omits a deferred pending row when a delivery lease is also expired",
+      "expect": {
+        "kind": "invariant",
+        "name": "DeferOtherReported"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"readyOk\"}",
+      "defect": "W01: readiness answers 200 with every check up",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReadyOk"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"readyDown\"}",
+      "defect": "W02: readiness answers 503 when one check fails",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReadyDown"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"readyDraining\"}",
+      "defect": "W03: readiness answers 503 while the process drains",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReadyDraining"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"drainRefused\"}",
+      "defect": "W04: the server refuses a new request after SIGTERM",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDrainRefused"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"drainedExit\"}",
+      "defect": "W05: the process exits after an in-flight request ends",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDrainedExit"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"drainDeadline\"}",
+      "defect": "W06: the process exits at the drain deadline with a request in flight",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDrainDeadline"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"aiOpened\"}",
+      "defect": "W07: consecutive provider failures open the breaker",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAiOpened"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"aiShortCircuit\"}",
+      "defect": "W08: the open breaker falls back with no provider call",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAiShortCircuit"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"aiProbeBusy\"}",
+      "defect": "W09: a second caller falls back during the half-open probe",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAiProbeBusy"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"aiRecovered\"}",
+      "defect": "W10: a good probe closes the breaker",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAiRecovered"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"aiReopened\"}",
+      "defect": "W11: a failed probe opens the breaker again",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAiReopened"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"avRemoteClean\"}",
+      "defect": "W12: the remote scanner marks a clean file clean",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAvRemoteClean"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"avPrescreen\"}",
+      "defect": "W13: the pre-screen quarantines an EICAR file with the remote scanner configured",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAvPrescreen"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"avRemoteInfected\"}",
+      "defect": "W14: the remote scanner quarantines an infected file",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAvRemoteInfected"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"avRetried\"}",
+      "defect": "W15: a transient vendor error requeues the scan",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAvRetried"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"avRetryExhausted\"}",
+      "defect": "W16: the retry budget ends in scan_failed",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAvRetryExhausted"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"avMalformed\"}",
+      "defect": "W17: a malformed verdict ends in scan_failed",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAvMalformed"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"avBootRefused\"}",
+      "defect": "W18: production refuses to start with no scanner URL and the opt-in flag set",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAvBootRefused"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"avLocalOptIn\"}",
+      "defect": "W19: a non-production worker starts local-only with the opt-in flag",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAvLocalOptIn"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"limCrossMachine\"}",
+      "defect": "W20: a machine gets 429 from counts that the other machine made",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessLimCrossMachine"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"limFallback\"}",
+      "defect": "W21: the local limiter allows a request during a Redis outage",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessLimFallback"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"limFallbackLimited\"}",
+      "defect": "W22: the local limiter answers 429 during a Redis outage",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessLimFallbackLimited"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"limRecovered\"}",
+      "defect": "W23: the shared limiter answers again after an outage in the same window",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessLimRecovered"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"limSlowFallback\"}",
+      "defect": "W24: a slow Redis call falls back to the local limiter and allows the request",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessLimSlowFallback"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"dryPlanned\"}",
+      "defect": "W25: a dry run reports planned fixes",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDryPlanned"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"applyFixed\"}",
+      "defect": "W26: a first apply fixes rows, leases, counters, and orphans",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessApplyFixed"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"applyRepeat\"}",
+      "defect": "W27: a second apply plans zero fixes",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessApplyRepeat"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"youngKept\"}",
+      "defect": "W28: apply keeps an orphan blob younger than the grace",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessYoungKept"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"oldDeleted\"}",
+      "defect": "W29: apply deletes an orphan blob after the grace",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessOldDeleted"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"liveLeaseKept\"}",
+      "defect": "W30: apply keeps a live lease",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessLiveLeaseKept"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"unrecoverableReported\"}",
+      "defect": "W31: apply reports a clean row and a ready export with missing blobs",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessUnrecoverableReported"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"deferredKept\"}",
+      "defect": "W32: apply defers a pending row with a missing blob that is not due",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDeferredKept"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"flyLocal\"}",
+      "defect": "W33: the owner machine runs a signed session locally",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessFlyLocal"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"flyReplayed\"}",
+      "defect": "W34: a non-owner replays a signed session and the owner runs it",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessFlyReplayed"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"flyTampered\"}",
+      "defect": "W35: a session id with a changed machine id is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessFlyTampered"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"flyLegacy\"}",
+      "defect": "W36: a legacy session id runs locally with Fly routing on",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessFlyLegacy"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"flyMissing\"}",
+      "defect": "W37: a valid session id on the wrong machine answers 404 with Fly routing off",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessFlyMissing"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"flyLoopRefused\"}",
+      "defect": "W38: a replayed request that reaches a machine that is not the owner is refused, so no loop starts",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessFlyLoopRefused"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"boundaryDeleted\"}",
+      "defect": "W39: apply deletes an orphan blob at exactly the grace age",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessBoundaryDeleted"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"boundaryDryKept\"}",
+      "defect": "W40: a dry run plans an orphan blob at exactly the grace age and keeps it",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessBoundaryDryKept"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"deliveryDeferred\"}",
+      "defect": "W41: a repeated apply with an expired delivery lease plans zero fixes and reports the lease as deferred",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDeliveryDeferred"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"scopeDeferred\"}",
+      "defect": "W42: a scoped apply defers an expired workspace export lease of another workspace",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessScopeDeferred"
+      }
+    },
+    {
+      "file": "formal/B24OperationsResilience.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"exportReclaimed\"}",
+      "defect": "W43: an unscoped apply reclaims an expired workspace export lease",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessExportReclaimed"
+      }
+    }
+  ],
+  "limits": [
+    "The six modes (ready, ai, av, limit, restore, fly) run apart so the state space stays bounded and fast while checking every safety invariant independently.",
+    "Expired delivery leases stay outside the restore drill and remain owned by sweep-deliveries.",
+    "Bounds use 3 readiness checks, 2 callers, threshold 2, cooldown 2, 2 machines, budget 2, 3 artefact versions, 6 blobs, and 3 session tokens, without modeling local limiter LRU eviction.",
+    "Age and TickAi share the single monotonic clock now, and a due row in the model maps to deferred in code when next_scan_at is in the future.",
+    "HTTP response status codes, body caps, and PostgreSQL lock order are verified at the code and database test seams rather than in TLC.",
+    "The model has no PROPERTIES, so it claims no liveness."
+  ]
+}
