@@ -33,7 +33,11 @@ create table if not exists public.billing_subscriptions (
     check (status in ('beta_active', 'trialing', 'active', 'past_due', 'expired', 'canceled')),
   constraint billing_subscriptions_beta_check check ((plan = 'beta') = (status = 'beta_active')),
   constraint billing_subscriptions_trial_check check (status <> 'trialing' or trial_ends_at is not null),
-  constraint billing_subscriptions_grace_check check ((status = 'past_due') = (grace_ends_at is not null)),
+  constraint billing_subscriptions_grace_check check (
+    (status = 'past_due' and grace_ends_at is not null)
+    or status = 'expired'
+    or (status not in ('past_due', 'expired') and grace_ends_at is null)
+  ),
   constraint billing_subscriptions_expired_check check ((status = 'expired') = (expired_at is not null)),
   constraint billing_subscriptions_canceled_check check ((status = 'canceled') = (canceled_at is not null)),
   constraint billing_subscriptions_seats_check check (seats between 1 and 10000),
@@ -45,6 +49,13 @@ create table if not exists public.billing_subscriptions (
     check ((last_event_created is null) = (last_event_id is null)),
   constraint billing_subscriptions_subscription_created_check
     check ((stripe_subscription_id is null) = (stripe_subscription_created is null))
+);
+
+alter table public.billing_subscriptions drop constraint if exists billing_subscriptions_grace_check;
+alter table public.billing_subscriptions add constraint billing_subscriptions_grace_check check (
+  (status = 'past_due' and grace_ends_at is not null)
+  or status = 'expired'
+  or (status not in ('past_due', 'expired') and grace_ends_at is null)
 );
 
 create unique index if not exists billing_subscriptions_customer_key
@@ -935,9 +946,14 @@ begin
 
   v_plan := coalesce(p_plan, v_sub.plan);
   v_seats := coalesce(p_seats, v_sub.seats);
-  v_grace := case when p_status <> 'past_due' then null
-    when v_sub.status = 'past_due' and not v_replaces then v_sub.grace_ends_at
-    else p_event_created + interval '7 days' end;
+  v_grace := case
+    when p_status = 'past_due' then
+      case when not v_replaces and v_sub.grace_ends_at is not null
+        then v_sub.grace_ends_at
+        else p_event_created + interval '7 days' end
+    when p_status = 'expired' and not v_replaces then v_sub.grace_ends_at
+    else null
+  end;
 
   begin
     update public.billing_subscriptions s set
@@ -993,7 +1009,7 @@ begin
      limit p_limit
      for update skip locked
   loop
-    update public.billing_subscriptions s set status = 'expired', expired_at = v_now, grace_ends_at = null,
+    update public.billing_subscriptions s set status = 'expired', expired_at = v_now,
       status_changed_at = v_now, updated_at = v_now where s.workspace_id = v_row.workspace_id;
     perform private.record_billing_audit(v_row.workspace_id, null, 'billing.subscription_expired',
       pg_catalog.jsonb_build_object('previousStatus', v_row.status));

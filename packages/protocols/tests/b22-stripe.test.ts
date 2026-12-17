@@ -354,3 +354,57 @@ test("price configuration rejects missing, duplicate and mismatched prices", () 
     reason: "unknown_price",
   });
 });
+test("payment grace deadline survives expiry until payment recovery or replacement", () => {
+  const base = parse(updated, subscription);
+  if (!prices.ok || !base.ok || base.value.kind !== "subscription_changed")
+    throw Error("invalid fixture");
+  const table = prices.value;
+  const fact = base.value;
+  const firstFail = nextBillingState(
+    prev,
+    { ...fact, eventId: "evt_1", createdSec: 210, stripeStatus: "past_due" },
+    table,
+  );
+  if (firstFail.kind !== "apply") throw Error("expected apply");
+  const originalGrace = 210 + 7 * 86400;
+  expect(firstFail.next.graceEndsAtSec).toBe(originalGrace);
+  const unpaid = nextBillingState(
+    firstFail.next,
+    { ...fact, eventId: "evt_2", createdSec: 220, stripeStatus: "unpaid" },
+    table,
+  );
+  if (unpaid.kind !== "apply") throw Error("expected apply");
+  expect(unpaid.next.status).toBe("expired");
+  expect(unpaid.next.graceEndsAtSec).toBe(originalGrace);
+  const retryFail = nextBillingState(
+    unpaid.next,
+    {
+      ...fact,
+      eventId: "evt_3",
+      createdSec: 900_000,
+      stripeStatus: "past_due",
+    },
+    table,
+  );
+  if (retryFail.kind !== "apply") throw Error("expected apply");
+  expect(retryFail.next.graceEndsAtSec).toBe(originalGrace);
+  const recovered = nextBillingState(
+    retryFail.next,
+    { ...fact, eventId: "evt_4", createdSec: 900_010, stripeStatus: "active" },
+    table,
+  );
+  if (recovered.kind !== "apply") throw Error("expected apply");
+  expect(recovered.next.graceEndsAtSec).toBeNull();
+  const nextFail = nextBillingState(
+    recovered.next,
+    {
+      ...fact,
+      eventId: "evt_5",
+      createdSec: 900_020,
+      stripeStatus: "past_due",
+    },
+    table,
+  );
+  if (nextFail.kind !== "apply") throw Error("expected apply");
+  expect(nextFail.next.graceEndsAtSec).toBe(900_020 + 7 * 86400);
+});

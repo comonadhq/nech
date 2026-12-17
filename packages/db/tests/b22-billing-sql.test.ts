@@ -27,6 +27,7 @@ import {
   getCheckoutContextInTx,
   attachBillingCustomerInTx,
   mapQuotaError,
+  applyBillingWebhookEvent,
   sweepBillingSubscriptions,
   reconcileUsageCounters,
 } from "../src";
@@ -523,4 +524,79 @@ test("paid bootstrap sets a fourteen day trial and the next default workspace st
       { plan: "beta", status: "beta_active", fortnight: null },
       { plan: "personal", status: "trialing", fortnight: true },
     ]);
+  }));
+
+test("sweeping an expired grace keeps the original payment-failure deadline across newer past_due webhooks", () =>
+  fixture(async (f) => {
+    const { admin, db, ws } = f;
+    const suffix = ws.replaceAll("-", "");
+    const customerId = "cus_" + suffix;
+    const subscriptionId = "sub_" + suffix;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const firstFailSec = nowSec - 8 * 86400;
+    const originalGraceSec = firstFailSec + 7 * 86400;
+    const subCreated = new Date((firstFailSec - 60) * 1000);
+    const send = (
+      eventId: string,
+      createdSec: number,
+      status: "past_due" | "active",
+    ) =>
+      applyBillingWebhookEvent(db, {
+        eventId,
+        eventType: "customer.subscription.updated",
+        eventCreated: new Date(createdSec * 1000),
+        payloadSha256: "b".repeat(64),
+        workspaceId: ws,
+        customerId,
+        subscriptionId,
+        subscriptionCreated: subCreated,
+        trialEndsAt: null,
+        currentPeriodEnd: null,
+        kind: "subscription",
+        plan: "team",
+        status,
+        seats: 5,
+      });
+    expect(
+      must(await send("evt_" + suffix + "1", firstFailSec, "past_due")),
+    ).toBe("applied");
+    const worker = createRlsDb({ connectionString: WORKER_RUNTIME_URL });
+    try {
+      expect(must(await sweepBillingSubscriptions(worker, 1000)).outcome).toBe(
+        "swept",
+      );
+    } finally {
+      await worker.close();
+    }
+    expect(
+      first(
+        await admin`select status,extract(epoch from grace_ends_at)::int as grace from public.billing_subscriptions where workspace_id=${ws}`,
+      ),
+    ).toEqual({ status: "expired", grace: originalGraceSec });
+    expect(must(await send("evt_" + suffix + "2", nowSec, "past_due"))).toBe(
+      "applied",
+    );
+    expect(
+      first(
+        await admin`select status,extract(epoch from grace_ends_at)::int as grace from public.billing_subscriptions where workspace_id=${ws}`,
+      ),
+    ).toEqual({ status: "past_due", grace: originalGraceSec });
+    await refused(f.post(), "workspace_read_only:expired");
+    expect(must(await send("evt_" + suffix + "3", nowSec + 1, "active"))).toBe(
+      "applied",
+    );
+    expect(
+      first(
+        await admin`select status,grace_ends_at from public.billing_subscriptions where workspace_id=${ws}`,
+      ),
+    ).toEqual({ status: "active", grace_ends_at: null });
+    await f.post();
+    expect(
+      must(await send("evt_" + suffix + "4", nowSec + 2, "past_due")),
+    ).toBe("applied");
+    expect(
+      first(
+        await admin`select extract(epoch from grace_ends_at)::int as grace from public.billing_subscriptions where workspace_id=${ws}`,
+      ),
+    ).toEqual({ grace: nowSec + 2 + 7 * 86400 });
   }));

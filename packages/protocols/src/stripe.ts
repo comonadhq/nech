@@ -610,11 +610,13 @@ export function nextBillingState(
   if (replacement && prev.subscriptionId !== null)
     retiredSubscriptionIds.add(prev.subscriptionId);
   const graceEndsAtSec =
-    status !== "past_due"
-      ? null
-      : !replacement && prev.status === "past_due"
+    status === "past_due"
+      ? !replacement && prev.graceEndsAtSec !== null
         ? prev.graceEndsAtSec
-        : fact.createdSec + PAST_DUE_GRACE_DAYS * 86400;
+        : fact.createdSec + PAST_DUE_GRACE_DAYS * 86400
+      : status === "expired" && !replacement
+        ? prev.graceEndsAtSec
+        : null;
   const terms =
     change.kind === "deletion"
       ? { trialEndsAtSec: null }
