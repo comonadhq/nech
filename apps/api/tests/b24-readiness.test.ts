@@ -286,3 +286,65 @@ test("NECH_AI_OFFLINE=1 selects the offline AI model even when AI_GATEWAY_API_KE
   });
   await handle.close();
 });
+
+test("unhandled route errors redact secrets, report to onUnhandledError, and emit spans", async () => {
+  const db = createRlsDb({ connectionString: "postgresql://localhost/test" });
+  const runtime = createProcessRuntime(createRlsProcessLayer(db));
+  const logs: string[] = [];
+  const errors: { message: string; traceId: string }[] = [];
+  const spans: { status: number; traceId: string }[] = [];
+  const originalConsoleError = console.error;
+  const consoleErrors: unknown[][] = [];
+  console.error = (...args: unknown[]) => {
+    consoleErrors.push(args);
+  };
+  const app = createApiApp({
+    runtime,
+    lookupStore: createPgCredentialLookupStore(db),
+    jwtVerifier: {
+      verify: async () => {
+        throw new Error("unused");
+      },
+    },
+    logger: {
+      info: (msg) => logs.push(msg),
+      warn: (msg) => logs.push(msg),
+      error: (msg) => logs.push(msg),
+      child: () => ({
+        info: (msg) => logs.push(msg),
+        warn: (msg) => logs.push(msg),
+        error: (msg, fields) => logs.push(msg + ":" + JSON.stringify(fields)),
+        child: () => {
+          throw new Error("unused");
+        },
+      }),
+    },
+    onUnhandledError: (error, context) => {
+      errors.push({ message: error.message, traceId: context.traceId });
+    },
+    onRequestSpan: (span) => {
+      spans.push({ status: span.status, traceId: span.context.traceId });
+    },
+  });
+  app.get("/boom", () => {
+    throw new Error("boom secret-token-123");
+  });
+  try {
+    const ok = await app.request("/openapi.json");
+    expect(ok.status).toBe(200);
+    const failed = await app.request("/boom");
+    expect(failed.status).toBe(500);
+    expect(failed.headers.get("x-request-id")).toBeTruthy();
+    expect(await failed.json()).toEqual({
+      error: { code: "INTERNAL_ERROR", message: "internal error" },
+    });
+    expect(consoleErrors).toHaveLength(0);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.traceId).toMatch(/^[0-9a-f]{32}$/u);
+    expect(spans.map((s) => s.status)).toEqual([200, 500]);
+  } finally {
+    console.error = originalConsoleError;
+    await runtime.dispose();
+    await db.close();
+  }
+});

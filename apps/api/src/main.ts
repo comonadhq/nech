@@ -1,13 +1,18 @@
 import { createLogger } from "@nech/observability/logger";
+import { createMetrics } from "@nech/observability/metrics";
+import { createOtlpExporter } from "@nech/observability/otlp";
+import { initSentry } from "@nech/observability/sentry";
 import { requestContextFromHeaders } from "@nech/observability/context";
 import { getInternalRlsClient } from "@nech/db/rls";
 import {
   createConfiguredRateLimiter,
+  createEgressFetch,
   createFallbackRateLimiter,
   createLocalRateLimiter,
   createVercelGatewayAiModel,
   DEFAULT_AI_GATEWAY_URL,
   operationalSecretSentinels,
+  redactSecrets,
   redactUnknown,
   type SharedRateLimitPort,
 } from "@nech/runtime";
@@ -170,6 +175,16 @@ export interface ApiAppDeps extends AdapterRouteDeps {
     keys: ReadonlyMap<string, Buffer>;
   };
   readonly logger?: ReturnType<typeof createLogger>;
+  readonly onUnhandledError?: (
+    error: Error,
+    context: ReturnType<typeof requestContextFromHeaders>,
+  ) => void;
+  readonly onRequestSpan?: (span: {
+    readonly context: ReturnType<typeof requestContextFromHeaders>;
+    readonly method: string;
+    readonly status: number;
+    readonly durationMs: number;
+  }) => void;
   readonly billingProvider?: BillingProviderConfig;
   readonly runtime: NechProcessRuntime;
   readonly lookupStore: CredentialLookupStore;
@@ -371,6 +386,20 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   }
   const canonicalMcpResource = `${publicApiOrigin}/mcp`;
   const app = new Hono();
+  app.onError((error, c) => {
+    const context = requestContextFromHeaders(c.req.raw.headers);
+    c.header("X-Request-Id", context.requestId);
+    c.header("Cache-Control", "no-store");
+    deps.logger?.child(context).error("Unhandled request error", {
+      method: c.req.method,
+      error: error.message,
+    });
+    deps.onUnhandledError?.(error, context);
+    return c.json(
+      { error: { code: "INTERNAL_ERROR", message: "internal error" } },
+      500,
+    );
+  });
 
   const drain = deps.drain ?? createDrainState();
   const probes = deps.probes ?? {
@@ -398,14 +427,24 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       finishRequest(admission);
     };
     let streaming = false;
+    const startMs = Date.now();
     try {
       await next();
-      if (deps.logger) {
-        const context = requestContextFromHeaders(c.req.raw.headers);
+      const context =
+        deps.logger || deps.onRequestSpan
+          ? requestContextFromHeaders(c.req.raw.headers)
+          : undefined;
+      if (context !== undefined) {
         c.header("X-Request-Id", context.requestId);
-        deps.logger.child(context).info("Request completed", {
+        deps.logger?.child(context).info("Request completed", {
           method: c.req.method,
           status: c.res.status,
+        });
+        deps.onRequestSpan?.({
+          context,
+          method: c.req.method,
+          status: c.res.status,
+          durationMs: Math.max(0, Date.now() - startMs),
         });
       }
       const response = c.res;
@@ -1291,6 +1330,78 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
     sink: console.log,
     scrub: (value) => redactUnknown(value, sentinels),
   });
+  const metrics = createMetrics();
+  const sentryDsn = env.SENTRY_DSN?.trim();
+  const parsedSentryDsn = sentryDsn ? URL.parse(sentryDsn) : null;
+  const sentryClient =
+    sentryDsn && parsedSentryDsn
+      ? (() => {
+          const send = createEgressFetch([
+            {
+              origin: parsedSentryDsn.origin,
+              methods: ["POST"],
+              maxRequestBytes: 1_048_576,
+              maxResponseBytes: 65_536,
+              socketTimeoutMs: 5000,
+              totalTimeoutMs: 5000,
+            },
+          ]);
+          return initSentry({
+            dsn: sentryDsn,
+            environment: env.NODE_ENV ?? "development",
+            release: env.FLY_IMAGE_REF ?? "api",
+            scrub: (value) => redactUnknown(value, sentinels),
+            transport: (req) =>
+              send(req.url, {
+                method: req.method,
+                headers: req.headers,
+                body:
+                  typeof req.body === "string"
+                    ? req.body
+                    : new Uint8Array(req.body),
+              }),
+          });
+        })()
+      : undefined;
+  const otlpEndpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim();
+  const parsedOtlpEndpoint = otlpEndpoint ? URL.parse(otlpEndpoint) : null;
+  const otlpHeaders: Record<string, string> = {};
+  for (const pair of (env.OTEL_EXPORTER_OTLP_HEADERS ?? "").split(",")) {
+    const index = pair.indexOf("=");
+    if (index > 0) {
+      const key = pair.slice(0, index).trim();
+      const val = pair.slice(index + 1).trim();
+      if (key && val) otlpHeaders[key] = val;
+    }
+  }
+  const otlpExporter =
+    otlpEndpoint && parsedOtlpEndpoint
+      ? (() => {
+          const send = createEgressFetch([
+            {
+              origin: parsedOtlpEndpoint.origin,
+              methods: ["POST"],
+              maxRequestBytes: 1_048_576,
+              maxResponseBytes: 65_536,
+              socketTimeoutMs: 5000,
+              totalTimeoutMs: 5000,
+            },
+          ]);
+          return createOtlpExporter({
+            endpoint: otlpEndpoint,
+            headers: otlpHeaders,
+            transport: (req) =>
+              send(req.url, {
+                method: req.method,
+                headers: req.headers,
+                body:
+                  typeof req.body === "string"
+                    ? req.body
+                    : new Uint8Array(req.body),
+              }),
+          });
+        })()
+      : undefined;
   const sharedLimiter = createConfiguredRateLimiter(env, (reason) =>
     logger.warn("Shared rate limiter unavailable", { reason }),
   );
@@ -1435,6 +1546,64 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
     drain,
     sharedLimiter,
     logger,
+    onUnhandledError: (error, context) => {
+      metrics.increment("http_errors_total", { service: "api" });
+      sentryClient?.captureEvent({
+        message: redactSecrets(error.message, sentinels),
+        level: "error",
+        tags: {
+          service: "api",
+          requestId: context.requestId,
+          traceId: context.traceId,
+        },
+      });
+    },
+    onRequestSpan: ({ context, method, status, durationMs }) => {
+      metrics.increment("http_requests_total", {
+        method,
+        status: String(status),
+      });
+      metrics.observe("http_request_duration_ms", durationMs, { method });
+      if (!otlpExporter) return;
+      void otlpExporter
+        .exportSpans([
+          {
+            resource: {
+              attributes: [
+                { key: "service.name", value: { stringValue: "api" } },
+              ],
+            },
+            scopeSpans: [
+              {
+                spans: [
+                  {
+                    traceId: context.traceId,
+                    spanId: context.spanId,
+                    name: method,
+                    attributes: [
+                      {
+                        key: "http.method",
+                        value: { stringValue: method },
+                      },
+                      {
+                        key: "http.status_code",
+                        value: { intValue: status },
+                      },
+                      {
+                        key: "request.id",
+                        value: { stringValue: context.requestId },
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ])
+        .catch(() => {
+          logger.child(context).warn("OTLP span export failed");
+        });
+    },
     ...(affinity ? { mcpAffinity: affinity } : {}),
     probes: {
       db: async () => {
@@ -1482,6 +1651,7 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
       }
     },
     close: async () => {
+      await sentryClient?.close(2000);
       await mcpSessions.shutdown();
       await realtimeBroker.shutdown();
       await runtime.dispose();

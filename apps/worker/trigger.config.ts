@@ -56,7 +56,7 @@ export async function reportWorkerFailure(
   const client = initSentry({
     dsn,
     environment: env.NODE_ENV ?? "development",
-    release: env.FLY_IMAGE_REF ?? "worker",
+    release: env.TRIGGER_DEPLOYMENT_VERSION ?? env.FLY_IMAGE_REF ?? "worker",
     scrub: (value) => redactUnknown(value, sentinels),
     transport: (req) =>
       send(req.url, {
