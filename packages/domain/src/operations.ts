@@ -72,6 +72,7 @@ interface Version extends Row {
     "pending" | "scanning" | "clean" | "quarantined" | "scan_failed";
   readonly key: string;
   readonly deleted: boolean;
+  readonly revoked?: boolean | undefined;
   readonly nextScanAtMs: number;
   readonly leaseExpiresAtMs: number | null;
 }
@@ -145,7 +146,11 @@ export function planRestoreReconcile(
       else if (version.nextScanAtMs > nowMs)
         deferred.push({ reason: "not_due", id, workspaceId });
       else fixes.push({ _tag: "fail_missing_version", id, workspaceId });
-    } else if (version.status === "clean" && !blobs.has(key))
+    } else if (
+      version.status === "clean" &&
+      version.revoked !== true &&
+      !blobs.has(key)
+    )
       unrecoverable.push({ kind: "clean_version", id, workspaceId });
   }
   for (const row of snapshot.exports.filter(inScope)) {

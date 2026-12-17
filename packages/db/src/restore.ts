@@ -55,11 +55,20 @@ export async function readRestoreSnapshot(
       if (session?.role !== "postgres")
         throw new Error("restore snapshot requires the postgres role");
       const versions =
-        await tx`select id, workspace_id, storage_object_key, scan_status, storage_deleted_at, scan_lease_expires_at, next_scan_at
-      from public.artefact_versions where (${workspace}::uuid is null or workspace_id = ${workspace}) order by workspace_id, id`;
+        await tx`select v.id, v.workspace_id, v.storage_object_key, v.scan_status, v.storage_deleted_at,
+        v.purge_claimed_at, v.revoked_at, a.revoked_at as artefact_revoked_at,
+        w.deletion_due_at, w.deletion_storage_purged_at,
+        v.scan_lease_expires_at, v.next_scan_at
+      from public.artefact_versions v
+      join public.artefacts a on a.workspace_id = v.workspace_id and a.id = v.artefact_id
+      join public.workspaces w on w.id = v.workspace_id
+      where (${workspace}::uuid is null or v.workspace_id = ${workspace}) order by v.workspace_id, v.id`;
       const exports =
-        await tx`select id, workspace_id, status, storage_object_key, lease_expires_at, blob_deleted_at
-      from public.workspace_exports where (${workspace}::uuid is null or workspace_id = ${workspace}) order by created_at, id`;
+        await tx`select e.id, e.workspace_id, e.status, e.storage_object_key, e.lease_expires_at,
+        e.expires_at, e.blob_deleted_at, w.deletion_due_at, w.deletion_storage_purged_at
+      from public.workspace_exports e
+      join public.workspaces w on w.id = e.workspace_id
+      where (${workspace}::uuid is null or e.workspace_id = ${workspace}) order by e.created_at, e.id`;
       const handoffs =
         await tx`select id, workspace_id, status, lease_expires_at from public.handoff_exports
       where status = 'exporting' and (${workspace}::uuid is null or workspace_id = ${workspace}) order by workspace_id, id`;
@@ -133,29 +142,51 @@ export async function readRestoreSnapshot(
         workspaceIds: usage.map((row) => text(row.id)),
         counters,
         leases,
-        versions: versions.map((row) => ({
-          id: text(row.id),
-          workspaceId: text(row.workspace_id),
-          key: "artefacts/" + text(row.storage_object_key),
-          status: scanStatus(row.scan_status),
-          deleted: row.storage_deleted_at !== null,
-          leaseExpiresAtMs: timestamp(row.scan_lease_expires_at),
-          nextScanAtMs: requiredTimestamp(row.next_scan_at),
-        })),
+        versions: versions.map((row) => {
+          const deletionDueAtMs = timestamp(row.deletion_due_at);
+          const workspacePurged =
+            row.deletion_storage_purged_at !== null ||
+            (deletionDueAtMs !== null && deletionDueAtMs <= nowMs);
+          return {
+            id: text(row.id),
+            workspaceId: text(row.workspace_id),
+            key: "artefacts/" + text(row.storage_object_key),
+            status: scanStatus(row.scan_status),
+            deleted:
+              row.storage_deleted_at !== null ||
+              row.purge_claimed_at !== null ||
+              workspacePurged,
+            revoked:
+              row.revoked_at !== null || row.artefact_revoked_at !== null,
+            leaseExpiresAtMs: timestamp(row.scan_lease_expires_at),
+            nextScanAtMs: requiredTimestamp(row.next_scan_at),
+          };
+        }),
         exports: exports
           .filter(
             (row) => row.storage_object_key !== null || row.status === "ready",
           )
-          .map((row) => ({
-            id: text(row.id),
-            workspaceId: text(row.workspace_id),
-            key:
-              row.storage_object_key === null
-                ? ""
-                : "workspace-exports/" + text(row.storage_object_key),
-            ready: row.status === "ready",
-            expired: row.status === "expired" || row.blob_deleted_at !== null,
-          })),
+          .map((row) => {
+            const expiresAtMs = timestamp(row.expires_at);
+            const deletionDueAtMs = timestamp(row.deletion_due_at);
+            const workspacePurged =
+              row.deletion_storage_purged_at !== null ||
+              (deletionDueAtMs !== null && deletionDueAtMs <= nowMs);
+            return {
+              id: text(row.id),
+              workspaceId: text(row.workspace_id),
+              key:
+                row.storage_object_key === null
+                  ? ""
+                  : "workspace-exports/" + text(row.storage_object_key),
+              ready: row.status === "ready",
+              expired:
+                row.status === "expired" ||
+                row.blob_deleted_at !== null ||
+                (expiresAtMs !== null && expiresAtMs <= nowMs) ||
+                workspacePurged,
+            };
+          }),
       };
     },
   );

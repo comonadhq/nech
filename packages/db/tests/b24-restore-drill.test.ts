@@ -952,3 +952,36 @@ test("apply with --plan deletes only reviewed orphans and preserves objects that
     }
   });
 }, 30000);
+
+test("restore snapshot ignores intentionally purged, revoked, expired, and workspace-deleted missing blobs while preserving retained revoked blobs", async () => {
+  await withMigrationDatabase(async (admin, name, files, apply) => {
+    for (const file of files) await apply(file);
+    const ws = await seedWorkspace(admin);
+    const deletedWs = await seedWorkspace(admin);
+    const purged = await version(admin, ws, "clean");
+    const revokedVersion = await version(admin, ws, "clean");
+    const revokedParent = await version(admin, ws, "clean");
+    const retainedRevoked = await version(admin, ws, "clean");
+    await version(admin, deletedWs, "clean");
+    const expiredExport = randomUUID();
+    await admin`update public.artefact_versions set revoked_at = now(), revoked_by_participant_id = ${ws.owner}, purge_claimed_at = now() where id = ${purged.id}`;
+    await admin`update public.artefact_versions set revoked_at = now(), revoked_by_participant_id = ${ws.owner} where id in (${revokedVersion.id}, ${retainedRevoked.id})`;
+    await admin`update public.artefacts set revoked_at = now(), revoked_by_participant_id = ${ws.owner} where id = (select artefact_id from public.artefact_versions where id = ${revokedParent.id})`;
+    await admin`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,idempotency_key,storage_bucket,storage_object_key,size_bytes,sha256,manifest_sha256,completed_at,expires_at)
+      values (${expiredExport},${ws.workspaceId},${ws.owner},'ready','expired-ready','workspace-exports',${ws.workspaceId + "/exports/" + expiredExport + "/0.zip"},42,${hash},${hash},now()-interval '8 days',now()-interval '1 day')`;
+    await admin`update public.workspaces set deletion_scheduled_at = now()-interval '8 days', deletion_due_at = now()-interval '1 day', deletion_requested_by_participant_id = ${deletedWs.owner}, deletion_storage_purged_at = now() where id = ${deletedWs.workspaceId}`;
+    const store = createMemoryArtefactObjectStore();
+    const now = Date.now();
+    const options = parseRestoreOptions(["--grace-hours", "1"]);
+    store.setRawObject(
+      "artefacts",
+      retainedRevoked.key,
+      bytes,
+      "text/plain",
+      now - options.graceMs - 60_000,
+    );
+    const plan = await planRestoreDrill(admin, store, options, now);
+    expect(plan.unrecoverable).toEqual([]);
+    expect(plan.fixes.filter((f) => f._tag === "delete_orphan")).toEqual([]);
+  });
+}, 30000);
