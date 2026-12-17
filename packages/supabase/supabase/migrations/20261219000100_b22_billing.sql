@@ -136,15 +136,24 @@ create index if not exists billing_webhook_events_workspace_idx
 create table if not exists private.billing_retired_subscriptions (
   stripe_subscription_id text primary key,
   workspace_id uuid not null,
-  replaced_by_subscription_id text not null,
+  replaced_by_subscription_id text,
   retired_by_event_id text not null,
   retired_at timestamptz not null default clock_timestamp(),
   constraint billing_retired_subscriptions_workspace_fkey foreign key (workspace_id) references public.workspaces (id) on delete cascade,
   constraint billing_retired_subscriptions_id_check check (stripe_subscription_id ~ '^sub_[A-Za-z0-9]{1,250}$'),
   constraint billing_retired_subscriptions_replacement_check
-    check (replaced_by_subscription_id ~ '^sub_[A-Za-z0-9]{1,250}$' and replaced_by_subscription_id <> stripe_subscription_id),
+    check (replaced_by_subscription_id is null
+      or (replaced_by_subscription_id ~ '^sub_[A-Za-z0-9]{1,250}$'
+          and replaced_by_subscription_id <> stripe_subscription_id)),
   constraint billing_retired_subscriptions_event_check check (retired_by_event_id ~ '^evt_[A-Za-z0-9]{1,250}$')
 );
+
+alter table private.billing_retired_subscriptions alter column replaced_by_subscription_id drop not null;
+alter table private.billing_retired_subscriptions drop constraint if exists billing_retired_subscriptions_replacement_check;
+alter table private.billing_retired_subscriptions add constraint billing_retired_subscriptions_replacement_check
+  check (replaced_by_subscription_id is null
+    or (replaced_by_subscription_id ~ '^sub_[A-Za-z0-9]{1,250}$'
+        and replaced_by_subscription_id <> stripe_subscription_id));
 
 create index if not exists billing_retired_subscriptions_workspace_idx
   on private.billing_retired_subscriptions (workspace_id);
@@ -911,8 +920,7 @@ begin
          and (p_subscription_created, p_stripe_subscription_id)
              < (v_sub.stripe_subscription_created, v_sub.stripe_subscription_id))
      or (v_sub.stripe_subscription_id is null and p_kind = 'deletion' and v_sub.plan = 'beta') then
-    if v_sub.stripe_subscription_id is distinct from p_stripe_subscription_id
-       and v_sub.stripe_subscription_id is not null then
+    if v_sub.stripe_subscription_id is distinct from p_stripe_subscription_id then
       insert into private.billing_retired_subscriptions (stripe_subscription_id, workspace_id,
           replaced_by_subscription_id, retired_by_event_id)
         values (p_stripe_subscription_id, v_ws, v_sub.stripe_subscription_id, p_event_id)

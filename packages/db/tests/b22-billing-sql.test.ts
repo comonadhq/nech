@@ -600,3 +600,99 @@ test("sweeping an expired grace keeps the original payment-failure deadline acro
       ),
     ).toEqual({ grace: nowSec + 2 + 7 * 86400 });
   }));
+
+test("pre-attachment beta deletion tombstones the subscription so delayed creation cannot resurrect it", () =>
+  fixture(async (f) => {
+    const { admin, db, ws } = f;
+    const suffix = ws.replaceAll("-", "");
+    const customerId = "cus_" + suffix;
+    const deadSub = "sub_" + suffix + "a";
+    const freshSub = "sub_" + suffix + "b";
+    const nowSec = Math.floor(Date.now() / 1000);
+    const delInput = {
+      eventId: "evt_" + suffix + "del",
+      eventType: "customer.subscription.deleted",
+      eventCreated: new Date(nowSec * 1000),
+      payloadSha256: "c".repeat(64),
+      workspaceId: ws,
+      customerId,
+      subscriptionId: deadSub,
+      subscriptionCreated: new Date((nowSec - 120) * 1000),
+      trialEndsAt: null,
+      currentPeriodEnd: null,
+      kind: "deletion" as const,
+      plan: null,
+      status: "canceled" as const,
+      seats: null,
+    };
+    expect(must(await applyBillingWebhookEvent(db, delInput))).toBe("ignored");
+    expect(
+      first(
+        await admin`select replaced_by_subscription_id,retired_by_event_id from private.billing_retired_subscriptions where stripe_subscription_id=${deadSub}`,
+      ),
+    ).toEqual({
+      replaced_by_subscription_id: null,
+      retired_by_event_id: delInput.eventId,
+    });
+    expect(
+      must(
+        await applyBillingWebhookEvent(db, {
+          eventId: "evt_" + suffix + "late",
+          eventType: "customer.subscription.created",
+          eventCreated: new Date((nowSec - 60) * 1000),
+          payloadSha256: "d".repeat(64),
+          workspaceId: ws,
+          customerId,
+          subscriptionId: deadSub,
+          subscriptionCreated: new Date((nowSec - 120) * 1000),
+          trialEndsAt: null,
+          currentPeriodEnd: null,
+          kind: "subscription",
+          plan: "team",
+          status: "active",
+          seats: 5,
+        }),
+      ),
+    ).toBe("ignored");
+    expect(
+      first(
+        await admin`select plan,status,stripe_subscription_id from public.billing_subscriptions where workspace_id=${ws}`,
+      ),
+    ).toEqual({
+      plan: "beta",
+      status: "beta_active",
+      stripe_subscription_id: null,
+    });
+    expect(must(await applyBillingWebhookEvent(db, delInput))).toBe(
+      "duplicate",
+    );
+    expect(
+      must(
+        await applyBillingWebhookEvent(db, {
+          eventId: "evt_" + suffix + "new",
+          eventType: "customer.subscription.created",
+          eventCreated: new Date((nowSec + 10) * 1000),
+          payloadSha256: "e".repeat(64),
+          workspaceId: ws,
+          customerId,
+          subscriptionId: freshSub,
+          subscriptionCreated: new Date((nowSec + 5) * 1000),
+          trialEndsAt: null,
+          currentPeriodEnd: null,
+          kind: "subscription",
+          plan: "team",
+          status: "active",
+          seats: 5,
+        }),
+      ),
+    ).toBe("applied");
+    expect(
+      first(
+        await admin`select plan,status,stripe_subscription_id from public.billing_subscriptions where workspace_id=${ws}`,
+      ),
+    ).toEqual({
+      plan: "team",
+      status: "active",
+      stripe_subscription_id: freshSub,
+    });
+  }));

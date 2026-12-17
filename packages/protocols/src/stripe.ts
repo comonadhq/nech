@@ -568,6 +568,7 @@ export type StripeTransition =
         | "older_subscription"
         | "foreign_subscription"
         | "ignored_event";
+      readonly next?: BillingSnapshot;
     };
 export function nextBillingState(
   prev: BillingSnapshot,
@@ -595,8 +596,15 @@ export function nextBillingState(
     prev.subscriptionId === null &&
     prev.plan === "beta" &&
     fact.kind === "subscription_deleted"
-  )
-    return { kind: "ignore", reason: "ignored_event" };
+  ) {
+    const retiredSubscriptionIds = new Set(prev.retiredSubscriptionIds);
+    retiredSubscriptionIds.add(fact.subscriptionId);
+    return {
+      kind: "ignore",
+      reason: "ignored_event",
+      next: { ...prev, retiredSubscriptionIds },
+    };
+  }
   const change = normalize(fact, prices);
   if (change.kind === "ignore") return change;
   const { status } = change;

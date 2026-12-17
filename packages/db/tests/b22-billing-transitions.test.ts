@@ -127,6 +127,12 @@ test("[control:b22-webhook-monotonic] 200 seeded event orders agree with the Str
             if (expected === "stale") stale.push(eventId);
             if (expected === "applied" && change.kind === "apply")
               state = change.next;
+            else if (
+              expected === "ignored" &&
+              change.kind === "ignore" &&
+              change.next !== undefined
+            )
+              state = change.next;
             seen.add(eventId);
           }
           expect(

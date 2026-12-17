@@ -408,3 +408,58 @@ test("payment grace deadline survives expiry until payment recovery or replaceme
   if (nextFail.kind !== "apply") throw Error("expected apply");
   expect(nextFail.next.graceEndsAtSec).toBe(900_020 + 7 * 86400);
 });
+test("pre-attachment beta deletion retires the subscription so delayed creation cannot resurrect it", () => {
+  const created = parse("customer.subscription.created", subscription);
+  const deletion = parse(deleted, { ...subscription, items: undefined });
+  if (
+    !prices.ok ||
+    !created.ok ||
+    created.value.kind !== "subscription_changed" ||
+    !deletion.ok
+  )
+    throw Error("invalid fixture");
+  const beta: BillingSnapshot = {
+    plan: "beta",
+    seats: 1,
+    status: "beta_active",
+    interval: null,
+    customerId: null,
+    subscriptionId: null,
+    subscriptionCreatedSec: null,
+    retiredSubscriptionIds: new Set(),
+    cursor: null,
+    graceEndsAtSec: null,
+    trialEndsAtSec: null,
+    currentPeriodEndSec: null,
+  };
+  const first = nextBillingState(beta, deletion.value, prices.value);
+  expect(first.kind).toBe("ignore");
+  if (first.kind !== "ignore" || first.next === undefined)
+    throw Error("expected pre-attachment deletion tombstone");
+  expect(first.next.plan).toBe("beta");
+  expect(first.next.status).toBe("beta_active");
+  expect(first.next.retiredSubscriptionIds.has("sub_A")).toBe(true);
+  expect(
+    nextBillingState(
+      first.next,
+      { ...created.value, eventId: "evt_B", createdSec: 200 },
+      prices.value,
+    ),
+  ).toEqual({ kind: "ignore", reason: "retired_subscription" });
+  expect(
+    nextBillingState(
+      first.next,
+      {
+        ...created.value,
+        eventId: "evt_C",
+        createdSec: 400,
+        subscriptionId: "sub_B",
+        subscriptionCreatedSec: 200,
+      },
+      prices.value,
+    ),
+  ).toMatchObject({
+    kind: "apply",
+    next: { subscriptionId: "sub_B", plan: "team", status: "active" },
+  });
+});
