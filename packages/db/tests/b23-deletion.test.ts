@@ -113,3 +113,141 @@ test("[control:b23-deletion-finalize] the owner can cancel during grace and the 
       ).deleted_rows,
     ).toBe(String(total));
   }));
+
+test("workspace deletion waits for active handoff exports and fences due handoff export claims and completion", () =>
+  fixture(async (f) => {
+    const recipient = await f.joinContact();
+    const handoff = first(
+      await f.tenant(
+        (tx) =>
+          tx<
+            { outcome: string; handoff_id: string }[]
+          >`select outcome,handoff_id from private.create_handoff_in_tx(${f.conv},${recipient.participantId},null,'Title','Objective','Summary','Result','[]','[]','[]','[]','[]','handoff-del')`,
+      ),
+    );
+    expect(handoff.outcome).toBe("ok");
+    const firstExport = first(
+      await f.tenant(
+        (tx) =>
+          tx<
+            { outcome: string; export_id: string }[]
+          >`select outcome,export_id from private.request_handoff_export_in_tx(${handoff.handoff_id},'handoff-exp-1')`,
+      ),
+    );
+    const secondExport = first(
+      await f.tenant(
+        (tx) =>
+          tx<
+            { outcome: string; export_id: string }[]
+          >`select outcome,export_id from private.request_handoff_export_in_tx(${handoff.handoff_id},'handoff-exp-2')`,
+      ),
+    );
+    expect(firstExport.outcome).toBe("ok");
+    expect(secondExport.outcome).toBe("ok");
+    const claim = first(
+      await f.worker(
+        "",
+        (tx) =>
+          tx<
+            { outcome: string; lease_token: string }[]
+          >`select outcome,lease_token from private.claim_handoff_export_in_tx(${firstExport.export_id},90)`,
+        firstExport.export_id,
+      ),
+    );
+    expect(claim.outcome).toBe("claimed");
+    expect(
+      first(
+        await f.tenant(
+          (tx) =>
+            tx`select outcome from private.request_workspace_deletion_in_tx()`,
+        ),
+      ).outcome,
+    ).toBe("scheduled");
+    await f.admin`update public.workspaces set deletion_scheduled_at=now()-interval '8 days',deletion_due_at=now()-interval '1 day' where id=${f.ws}`;
+    const dueDeletions = await f.worker(
+      "",
+      (tx) =>
+        tx<
+          { workspace_id: string }[]
+        >`select workspace_id from private.list_due_workspace_deletions_in_tx(100)`,
+    );
+    expect(dueDeletions.some((row) => row.workspace_id === f.ws)).toBe(false);
+    expect(
+      first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx`select outcome from private.mark_workspace_storage_purged_in_tx(${f.ws})`,
+        ),
+      ).outcome,
+    ).toBe("busy");
+    expect(
+      first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx`select outcome from private.finalize_workspace_deletion_in_tx(${f.ws})`,
+        ),
+      ).outcome,
+    ).toBe("busy");
+    const listedHandoffs =
+      await f.admin`select handoff_export_id from private.list_due_handoff_exports_for_worker(now(),null,200)`;
+    expect(
+      listedHandoffs.some(
+        (row) => row.handoff_export_id === secondExport.export_id,
+      ),
+    ).toBe(false);
+    expect(
+      first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx`select outcome from private.claim_handoff_export_in_tx(${secondExport.export_id},90)`,
+          secondExport.export_id,
+        ),
+      ).outcome,
+    ).toBe("already_terminal");
+    expect(
+      first(
+        await f.admin`select status,error_reason from public.handoff_exports where id=${secondExport.export_id}`,
+      ),
+    ).toEqual({ status: "failed", error_reason: "workspace_deletion_due" });
+    const completed = first(
+      await f.worker(
+        "",
+        (tx) =>
+          tx<
+            { outcome: string; status: string; artefact_id: string | null }[]
+          >`select outcome,status,artefact_id from private.complete_handoff_export_in_tx(${firstExport.export_id},${claim.lease_token},'ready',${crypto.randomUUID()},${crypto.randomUUID()},'Handoff export','handoff.zip',${"a".repeat(64)},${"b".repeat(64)},128,0,null,15,false,false,array[]::uuid[],array[]::uuid[])`,
+        firstExport.export_id,
+      ),
+    );
+    expect(completed).toEqual({
+      outcome: "committed",
+      status: "failed",
+      artefact_id: null,
+    });
+    expect(
+      first(
+        await f.admin`select status,error_reason from public.handoff_exports where id=${firstExport.export_id}`,
+      ),
+    ).toEqual({ status: "failed", error_reason: "workspace_deletion_due" });
+    expect(
+      first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx`select outcome from private.mark_workspace_storage_purged_in_tx(${f.ws})`,
+        ),
+      ).outcome,
+    ).toBe("marked");
+    expect(
+      first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx`select outcome from private.finalize_workspace_deletion_in_tx(${f.ws})`,
+        ),
+      ).outcome,
+    ).toBe("finalized");
+  }));

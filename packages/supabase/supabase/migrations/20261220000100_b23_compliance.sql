@@ -2096,6 +2096,13 @@ as $$
           and x.status = 'exporting'
           and x.lease_expires_at > pg_catalog.clock_timestamp()
      )
+     and not exists (
+       select 1
+         from public.handoff_exports he
+        where he.workspace_id = w.id
+          and he.status = 'exporting'
+          and he.lease_expires_at > pg_catalog.clock_timestamp()
+     )
    order by w.deletion_due_at asc, w.id asc
    limit least(greatest(coalesce(p_limit, 10), 1), 100)
 $$;
@@ -2131,6 +2138,12 @@ begin
      where x.workspace_id = p_workspace_id
        and x.status = 'exporting'
        and x.lease_expires_at > v_now
+  ) or exists (
+    select 1
+      from public.handoff_exports he
+     where he.workspace_id = p_workspace_id
+       and he.status = 'exporting'
+       and he.lease_expires_at > v_now
   ) then
     return query select 'busy'::text, null::timestamptz;
     return;
@@ -2196,6 +2209,12 @@ begin
      where x.workspace_id = p_workspace_id
        and x.status = 'exporting'
        and x.lease_expires_at > v_now
+  ) or exists (
+    select 1
+      from public.handoff_exports he
+     where he.workspace_id = p_workspace_id
+       and he.status = 'exporting'
+       and he.lease_expires_at > v_now
   ) then
     return query select 'busy'::text, null::bigint, null::timestamptz;
     return;
@@ -2987,6 +3006,804 @@ begin
   return query select case when v_rows > 0 then 'purged' else 'idle' end, v_rows;
 end;
 $$;
+
+create or replace function private.workspace_open_for_export_in_tx(
+  p_workspace_id uuid,
+  p_lock boolean
+)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_w public.workspaces%rowtype;
+  v_now timestamptz := pg_catalog.clock_timestamp();
+begin
+  if p_workspace_id is null then
+    return false;
+  end if;
+  if coalesce(p_lock, false) then
+    select * into v_w from public.workspaces w where w.id = p_workspace_id for share;
+  else
+    select * into v_w from public.workspaces w where w.id = p_workspace_id;
+  end if;
+  if not found then
+    return false;
+  end if;
+  return (v_w.deletion_due_at is null or v_w.deletion_due_at > v_now)
+    and v_w.deletion_storage_purged_at is null;
+end;
+$$;
+
+create or replace function private.list_due_handoff_exports_for_worker(
+  p_before timestamptz,
+  p_after_id uuid,
+  p_limit integer
+)
+returns table (
+  workspace_id uuid,
+  handoff_export_id uuid,
+  handoff_id uuid,
+  conversation_id uuid,
+  status text
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_before timestamptz := coalesce(p_before, pg_catalog.clock_timestamp());
+  v_limit integer := least(greatest(coalesce(p_limit, 50), 1), 200);
+begin
+  return query
+    select
+      he.workspace_id,
+      he.id,
+      he.handoff_id,
+      he.conversation_id,
+      he.status
+      from public.handoff_exports he
+     where (
+       (he.status = 'pending' and he.next_attempt_at <= v_before)
+       or (he.status = 'exporting' and he.lease_expires_at <= v_before)
+     )
+       and (p_after_id is null or he.id > p_after_id)
+       and private.workspace_open_for_export_in_tx(he.workspace_id, false)
+     order by he.id asc
+     limit v_limit;
+end;
+$$;
+
+create or replace function private.claim_handoff_export_in_tx(
+  p_handoff_export_id uuid,
+  p_lease_seconds integer
+)
+returns table (
+  outcome text,
+  export_id uuid,
+  handoff_id uuid,
+  conversation_id uuid,
+  requested_by_participant_id uuid,
+  lease_token uuid,
+  attempt integer
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_bound_export_id uuid := private.current_handoff_export_id();
+  v_ws_open boolean;
+  v_exp public.handoff_exports%rowtype;
+  v_now timestamptz;
+  v_lease_token uuid;
+begin
+  if private.current_principal_kind() is distinct from 'worker'
+     or v_workspace_id is null
+     or v_bound_export_id is null
+     or p_handoff_export_id is null
+     or v_bound_export_id is distinct from p_handoff_export_id
+     or p_lease_seconds is null
+     or p_lease_seconds < 30
+     or p_lease_seconds > 600 then
+    return query select 'forbidden'::text, null::uuid, null::uuid, null::uuid, null::uuid, null::uuid, null::integer;
+    return;
+  end if;
+
+  v_ws_open := private.workspace_open_for_export_in_tx(v_workspace_id, true);
+
+  select *
+    into v_exp
+    from public.handoff_exports he
+   where he.workspace_id = v_workspace_id
+     and he.id = p_handoff_export_id
+   for no key update of he skip locked;
+
+  if not found then
+    if exists (
+      select 1
+        from public.handoff_exports he
+       where he.workspace_id = v_workspace_id
+         and he.id = p_handoff_export_id
+    ) then
+      return query select 'busy'::text, null::uuid, null::uuid, null::uuid, null::uuid, null::uuid, null::integer;
+      return;
+    end if;
+    return query select 'not_found'::text, null::uuid, null::uuid, null::uuid, null::uuid, null::uuid, null::integer;
+    return;
+  end if;
+
+  if v_exp.status in ('ready', 'failed') then
+    return query select 'already_terminal'::text, v_exp.id, v_exp.handoff_id, v_exp.conversation_id, v_exp.requested_by_participant_id, null::uuid, v_exp.attempt;
+    return;
+  end if;
+
+  v_now := pg_catalog.clock_timestamp();
+
+  if v_exp.status = 'exporting' and v_exp.lease_expires_at > v_now then
+    return query select 'busy'::text, v_exp.id, v_exp.handoff_id, v_exp.conversation_id, v_exp.requested_by_participant_id, null::uuid, v_exp.attempt;
+    return;
+  end if;
+
+  if not v_ws_open then
+    update public.handoff_exports he
+       set status = 'failed',
+           error_reason = 'workspace_deletion_due',
+           lease_token = null,
+           lease_expires_at = null,
+           completed_at = v_now,
+           updated_at = v_now
+     where he.workspace_id = v_workspace_id
+       and he.id = v_exp.id;
+
+    return query select 'already_terminal'::text, v_exp.id, v_exp.handoff_id, v_exp.conversation_id, v_exp.requested_by_participant_id, null::uuid, v_exp.attempt;
+    return;
+  end if;
+
+  if v_exp.status = 'pending' and v_exp.next_attempt_at > v_now then
+    return query select 'not_due'::text, v_exp.id, v_exp.handoff_id, v_exp.conversation_id, v_exp.requested_by_participant_id, null::uuid, v_exp.attempt;
+    return;
+  end if;
+
+  if v_exp.attempt >= 5 then
+    update public.handoff_exports he
+       set status = 'failed',
+           error_reason = 'export lease retry budget exhausted',
+           lease_token = null,
+           lease_expires_at = null,
+           completed_at = v_now,
+           updated_at = v_now
+     where he.workspace_id = v_workspace_id
+       and he.id = v_exp.id;
+
+    return query select 'exhausted'::text, v_exp.id, v_exp.handoff_id, v_exp.conversation_id, v_exp.requested_by_participant_id, null::uuid, v_exp.attempt;
+    return;
+  end if;
+
+  v_lease_token := pg_catalog.gen_random_uuid();
+
+  update public.handoff_exports he
+     set status = 'exporting',
+         attempt = he.attempt + 1,
+         lease_token = v_lease_token,
+         lease_expires_at = v_now + pg_catalog.make_interval(secs => p_lease_seconds),
+         updated_at = v_now
+   where he.workspace_id = v_workspace_id
+     and he.id = v_exp.id
+  returning * into v_exp;
+
+  return query
+    select
+      'claimed'::text,
+      v_exp.id,
+      v_exp.handoff_id,
+      v_exp.conversation_id,
+      v_exp.requested_by_participant_id,
+      v_exp.lease_token,
+      v_exp.attempt;
+end;
+$$;
+
+create or replace function private.complete_handoff_export_in_tx(
+  p_handoff_export_id uuid,
+  p_lease_token uuid,
+  p_result_status text,
+  p_artefact_id uuid,
+  p_version_id uuid,
+  p_title text,
+  p_filename text,
+  p_manifest_sha256 text,
+  p_archive_sha256 text,
+  p_archive_size_bytes bigint,
+  p_redacted_item_count integer,
+  p_error_reason text,
+  p_retry_delay_seconds integer,
+  p_used_messages_read boolean default false,
+  p_used_artefacts_read boolean default false,
+  p_used_source_conversation_ids uuid[] default null,
+  p_visible_memory_item_ids uuid[] default null
+)
+returns table (
+  outcome text,
+  status text,
+  attempt integer,
+  artefact_id uuid,
+  artefact_version_id uuid
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_bound_export_id uuid := private.current_handoff_export_id();
+  v_ws_open boolean;
+  v_peek record;
+  v_exp public.handoff_exports%rowtype;
+  v_auth record;
+  v_auth2 record;
+  v_requester record;
+  v_contact_scopes text[] := null;
+  v_live_can_read_messages boolean := false;
+  v_live_can_read_artefacts boolean := false;
+  v_live_can_read_memories boolean := false;
+  v_check_source_conv_ids uuid[] := '{}'::uuid[];
+  v_pin_ids uuid[] := '{}'::uuid[];
+  v_pin_conv_ids uuid[] := '{}'::uuid[];
+  v_pin_count integer := 0;
+  v_worker_visible_ids uuid[] := '{}'::uuid[];
+  v_visible_ids uuid[] := '{}'::uuid[];
+  v_all_conv_ids uuid[] := '{}'::uuid[];
+  v_cid uuid;
+  v_title text := case when p_title is null then null else pg_catalog.btrim(p_title, E' \t\r\n') end;
+  v_filename text := case when p_filename is null then null else pg_catalog.btrim(p_filename, E' \t\r\n') end;
+  v_manifest_sha text := case when p_manifest_sha256 is null then null else pg_catalog.lower(pg_catalog.btrim(p_manifest_sha256, E' \t\r\n')) end;
+  v_archive_sha text := case when p_archive_sha256 is null then null else pg_catalog.lower(pg_catalog.btrim(p_archive_sha256, E' \t\r\n')) end;
+  v_error text := case when p_error_reason is null then null else pg_catalog.btrim(p_error_reason, E' \t\r\n') end;
+  v_delay integer := coalesce(p_retry_delay_seconds, 15);
+  v_redacted integer := coalesce(p_redacted_item_count, 0);
+  v_now timestamptz;
+  v_pub record;
+begin
+  if private.current_principal_kind() is distinct from 'worker'
+     or v_workspace_id is null
+     or v_bound_export_id is null
+     or p_handoff_export_id is null
+     or v_bound_export_id is distinct from p_handoff_export_id
+     or p_lease_token is null
+     or p_result_status is null
+     or p_result_status not in ('ready', 'failed', 'retry')
+     or v_redacted < 0
+     or v_delay < 1
+     or v_delay > 3600
+     or (v_error is not null and (pg_catalog.char_length(v_error) < 1 or pg_catalog.char_length(v_error) > 500))
+     or (
+       p_used_source_conversation_ids is not null
+       and (
+         coalesce(pg_catalog.array_length(p_used_source_conversation_ids, 1), 0) > 51
+         or exists (
+           select 1
+             from pg_catalog.unnest(p_used_source_conversation_ids) as cid
+            where cid is null
+         )
+       )
+     )
+     or (
+       p_visible_memory_item_ids is not null
+       and (
+         coalesce(pg_catalog.array_length(p_visible_memory_item_ids, 1), 0) > 20
+         or exists (
+           select 1
+             from pg_catalog.unnest(p_visible_memory_item_ids) as vid
+            where vid is null
+         )
+       )
+     ) then
+    return query select 'invalid_input'::text, null::text, null::integer, null::uuid, null::uuid;
+    return;
+  end if;
+
+  if p_result_status = 'ready' then
+    if p_used_source_conversation_ids is null
+       or p_artefact_id is null
+       or p_version_id is null
+       or v_title is null
+       or pg_catalog.char_length(v_title) < 1
+       or pg_catalog.char_length(v_title) > 200
+       or v_filename is null
+       or pg_catalog.char_length(v_filename) < 1
+       or pg_catalog.char_length(v_filename) > 255
+       or v_manifest_sha is null
+       or v_manifest_sha !~ '^[0-9a-f]{64}$'
+       or v_archive_sha is null
+       or v_archive_sha !~ '^[0-9a-f]{64}$'
+       or p_archive_size_bytes is null
+       or p_archive_size_bytes < 1
+       or p_archive_size_bytes > 104857600 then
+      return query select 'invalid_input'::text, null::text, null::integer, null::uuid, null::uuid;
+      return;
+    end if;
+
+    if p_visible_memory_item_ids is not null then
+      select coalesce(pg_catalog.array_agg(d.vid order by d.vid::text asc), '{}'::uuid[])
+        into v_worker_visible_ids
+        from (
+          select distinct vid
+            from pg_catalog.unnest(p_visible_memory_item_ids) as vid
+           where vid is not null
+        ) as d;
+
+      if pg_catalog.cardinality(v_worker_visible_ids) <> coalesce(pg_catalog.array_length(p_visible_memory_item_ids, 1), 0) then
+        return query select 'invalid_input'::text, null::text, null::integer, null::uuid, null::uuid;
+        return;
+      end if;
+    end if;
+  elsif v_error is null then
+    return query select 'invalid_input'::text, null::text, null::integer, null::uuid, null::uuid;
+    return;
+  end if;
+
+  select
+    he.conversation_id,
+    he.handoff_id,
+    he.requested_by_participant_id,
+    he.requested_by_credential_id,
+    he.requested_by_connection_id
+    into v_peek
+    from public.handoff_exports he
+   where he.workspace_id = v_workspace_id
+     and he.id = p_handoff_export_id;
+
+  if not found then
+    return query select 'not_found'::text, null::text, null::integer, null::uuid, null::uuid;
+    return;
+  end if;
+
+  if p_result_status = 'ready' then
+    select coalesce(pg_catalog.array_agg(distinct cid order by cid asc), '{}'::uuid[])
+      into v_check_source_conv_ids
+      from pg_catalog.unnest(p_used_source_conversation_ids) as cid;
+
+    select
+      coalesce(pg_catalog.array_agg(hm.id order by hm.id::text asc), '{}'::uuid[]),
+      coalesce(
+        pg_catalog.array_agg(distinct hm.memory_anchor_id)
+          filter (where hm.memory_scope = 'conversation'),
+        '{}'::uuid[]
+      )
+      into v_pin_ids, v_pin_conv_ids
+      from public.handoff_memories hm
+     where hm.workspace_id = v_workspace_id
+       and hm.handoff_id = v_peek.handoff_id;
+
+    v_pin_count := coalesce(pg_catalog.array_length(v_pin_ids, 1), 0);
+
+    if v_pin_count = 0 then
+      if pg_catalog.cardinality(v_worker_visible_ids) > 0 then
+        return query select 'invalid_input'::text, null::text, null::integer, null::uuid, null::uuid;
+        return;
+      end if;
+    elsif p_visible_memory_item_ids is not null then
+      if exists (
+        select 1
+          from pg_catalog.unnest(v_worker_visible_ids) as wid
+         where not (wid = any(v_pin_ids))
+      ) then
+        return query select 'invalid_input'::text, null::text, null::integer, null::uuid, null::uuid;
+        return;
+      end if;
+    end if;
+  end if;
+
+  select pg_catalog.array_agg(d.cid order by d.cid::text asc)
+    into v_all_conv_ids
+    from (
+      select distinct cid
+        from pg_catalog.unnest(array[v_peek.conversation_id] || v_check_source_conv_ids || v_pin_conv_ids) as cid
+    ) as d;
+
+  v_ws_open := private.workspace_open_for_export_in_tx(v_workspace_id, true);
+
+  select *
+    into v_auth
+    from private.check_handoff_export_requester_auth_in_tx(
+      v_workspace_id,
+      v_peek.requested_by_participant_id,
+      v_peek.requested_by_credential_id,
+      v_peek.requested_by_connection_id,
+      true
+    );
+
+  perform 1
+    from public.contacts ct
+   where ct.workspace_id = v_workspace_id
+     and ct.participant_id = v_peek.requested_by_participant_id
+   order by ct.id::text asc
+   for share;
+
+  select p.id, p.kind, p.revoked_at
+    into v_requester
+    from public.participants p
+   where p.workspace_id = v_workspace_id
+     and p.id = v_peek.requested_by_participant_id
+   for share;
+
+  foreach v_cid in array v_all_conv_ids
+  loop
+    perform 1
+      from public.conversations c
+     where c.workspace_id = v_workspace_id
+       and c.id = v_cid
+     for share;
+  end loop;
+
+  perform 1
+    from public.conversation_members cm
+   where cm.workspace_id = v_workspace_id
+     and cm.conversation_id = any(v_all_conv_ids)
+     and cm.participant_id = v_peek.requested_by_participant_id
+   order by cm.conversation_id::text asc, cm.participant_id::text asc
+   for share;
+
+  perform 1
+    from public.handoffs h
+   where h.workspace_id = v_workspace_id
+     and h.conversation_id = v_peek.conversation_id
+     and h.id = v_peek.handoff_id
+   for share;
+
+  select *
+    into v_exp
+    from public.handoff_exports he
+   where he.workspace_id = v_workspace_id
+     and he.id = p_handoff_export_id
+   for no key update of he;
+
+  if not found then
+    return query select 'not_found'::text, null::text, null::integer, null::uuid, null::uuid;
+    return;
+  end if;
+
+  if v_exp.status <> 'exporting' or v_exp.lease_token is distinct from p_lease_token then
+    return query select 'stale_lease'::text, v_exp.status, v_exp.attempt, v_exp.artefact_id, v_exp.artefact_version_id;
+    return;
+  end if;
+
+  v_now := pg_catalog.clock_timestamp();
+
+  if not v_ws_open then
+    update public.handoff_exports he
+       set status = 'failed',
+           error_reason = 'workspace_deletion_due',
+           lease_token = null,
+           lease_expires_at = null,
+           completed_at = v_now,
+           updated_at = v_now
+     where he.workspace_id = v_workspace_id
+       and he.id = v_exp.id
+    returning * into v_exp;
+
+    return query select 'committed'::text, v_exp.status, v_exp.attempt, null::uuid, null::uuid;
+    return;
+  end if;
+
+  if p_result_status = 'ready' then
+    select *
+      into v_auth2
+      from private.check_handoff_export_requester_auth_in_tx(
+        v_workspace_id,
+        v_exp.requested_by_participant_id,
+        v_exp.requested_by_credential_id,
+        v_exp.requested_by_connection_id,
+        false
+      );
+
+    if not coalesce(v_auth2.is_active, false)
+       or not coalesce(v_auth2.can_read_handoffs, false)
+       or v_requester.id is null
+       or v_requester.revoked_at is not null then
+      update public.handoff_exports he
+         set status = 'failed',
+             error_reason = 'requester_access_lost',
+             lease_token = null,
+             lease_expires_at = null,
+             completed_at = v_now,
+             updated_at = v_now
+       where he.workspace_id = v_workspace_id
+         and he.id = v_exp.id;
+
+      return query select 'requester_access_lost'::text, 'failed'::text, v_exp.attempt, null::uuid, null::uuid;
+      return;
+    end if;
+
+    if v_requester.kind = 'external_contact' then
+      select ct.scopes
+        into v_contact_scopes
+        from public.contacts ct
+       where ct.workspace_id = v_workspace_id
+         and ct.participant_id = v_requester.id
+         and ct.status = 'active' and ct.revoked_at is null
+       limit 1;
+
+      if not found or not ('handoffs:read' = any(v_contact_scopes)) then
+        update public.handoff_exports he
+           set status = 'failed',
+               error_reason = 'requester_access_lost',
+               lease_token = null,
+               lease_expires_at = null,
+               completed_at = v_now,
+               updated_at = v_now
+         where he.workspace_id = v_workspace_id
+           and he.id = v_exp.id;
+
+        return query select 'requester_access_lost'::text, 'failed'::text, v_exp.attempt, null::uuid, null::uuid;
+        return;
+      end if;
+    end if;
+
+    v_live_can_read_messages := v_exp.requester_can_read_messages
+      and coalesce(v_auth2.can_read_messages, false)
+      and (v_contact_scopes is null or 'messages:read' = any(v_contact_scopes));
+    v_live_can_read_artefacts := v_exp.requester_can_read_artefacts
+      and coalesce(v_auth2.can_read_artefacts, false)
+      and (v_contact_scopes is null or 'artefacts:read' = any(v_contact_scopes));
+    v_live_can_read_memories := v_exp.requester_can_read_memories
+      and coalesce(v_auth2.can_read_memories, false)
+      and v_requester.kind <> 'external_contact'
+      and v_requester.revoked_at is null;
+
+    if (coalesce(p_used_messages_read, false) and not v_live_can_read_messages)
+       or (coalesce(p_used_artefacts_read, false) and not v_live_can_read_artefacts) then
+      update public.handoff_exports he
+         set status = 'failed',
+             error_reason = 'requester_access_lost',
+             lease_token = null,
+             lease_expires_at = null,
+             completed_at = v_now,
+             updated_at = v_now
+       where he.workspace_id = v_workspace_id
+         and he.id = v_exp.id;
+
+      return query select 'requester_access_lost'::text, 'failed'::text, v_exp.attempt, null::uuid, null::uuid;
+      return;
+    end if;
+
+    if not exists (
+      select 1
+        from public.conversation_members cm
+       where cm.workspace_id = v_workspace_id
+         and cm.conversation_id = v_exp.conversation_id
+         and cm.participant_id = v_exp.requested_by_participant_id
+         and cm.revoked_at is null
+    ) then
+      update public.handoff_exports he
+         set status = 'failed',
+             error_reason = 'requester_access_lost',
+             lease_token = null,
+             lease_expires_at = null,
+             completed_at = v_now,
+             updated_at = v_now
+       where he.workspace_id = v_workspace_id
+         and he.id = v_exp.id;
+
+      return query select 'requester_access_lost'::text, 'failed'::text, v_exp.attempt, null::uuid, null::uuid;
+      return;
+    end if;
+
+    foreach v_cid in array v_check_source_conv_ids
+    loop
+      if not exists (
+        select 1
+          from public.conversation_members cm
+         where cm.workspace_id = v_workspace_id
+           and cm.conversation_id = v_cid
+           and cm.participant_id = v_exp.requested_by_participant_id
+           and cm.revoked_at is null
+      ) then
+        update public.handoff_exports he
+           set status = 'failed',
+               error_reason = 'requester_access_lost',
+               lease_token = null,
+               lease_expires_at = null,
+               completed_at = v_now,
+               updated_at = v_now
+         where he.workspace_id = v_workspace_id
+           and he.id = v_exp.id;
+
+        return query select 'requester_access_lost'::text, 'failed'::text, v_exp.attempt, null::uuid, null::uuid;
+        return;
+      end if;
+    end loop;
+
+    if v_pin_count > 0 then
+      if p_visible_memory_item_ids is null then
+        if v_exp.attempt < 5 then
+          update public.handoff_exports he
+             set status = 'pending',
+                 error_reason = 'memory_pins_need_current_worker',
+                 lease_token = null,
+                 lease_expires_at = null,
+                 next_attempt_at = v_now + pg_catalog.make_interval(secs => v_delay),
+                 updated_at = v_now
+           where he.workspace_id = v_workspace_id
+             and he.id = v_exp.id
+          returning * into v_exp;
+
+          return query select 'requeued'::text, v_exp.status, v_exp.attempt, null::uuid, null::uuid;
+          return;
+        end if;
+
+        update public.handoff_exports he
+           set status = 'failed',
+               error_reason = 'memory_pins_need_current_worker',
+               lease_token = null,
+               lease_expires_at = null,
+               completed_at = v_now,
+               updated_at = v_now
+         where he.workspace_id = v_workspace_id
+           and he.id = v_exp.id
+        returning * into v_exp;
+
+        return query select 'committed'::text, v_exp.status, v_exp.attempt, null::uuid, null::uuid;
+        return;
+      end if;
+
+      if v_live_can_read_memories then
+        select coalesce(pg_catalog.array_agg(hm.id order by hm.id::text asc), '{}'::uuid[])
+          into v_visible_ids
+          from public.handoff_memories hm
+         where hm.workspace_id = v_workspace_id
+           and hm.handoff_id = v_exp.handoff_id
+           and (
+             hm.memory_scope = 'workspace'
+             or (
+               hm.memory_scope = 'conversation'
+               and exists (
+                 select 1
+                   from public.conversation_members cm
+                  where cm.workspace_id = v_workspace_id
+                    and cm.conversation_id = hm.memory_anchor_id
+                    and cm.participant_id = v_exp.requested_by_participant_id
+                    and cm.revoked_at is null
+               )
+             )
+           );
+      else
+        v_visible_ids := '{}'::uuid[];
+      end if;
+
+      if exists (
+        select 1
+          from pg_catalog.unnest(v_worker_visible_ids) as wid
+         where not (wid = any(v_visible_ids))
+      ) then
+        update public.handoff_exports he
+           set status = 'failed',
+               error_reason = 'requester_access_lost',
+               lease_token = null,
+               lease_expires_at = null,
+               completed_at = v_now,
+               updated_at = v_now
+         where he.workspace_id = v_workspace_id
+           and he.id = v_exp.id;
+
+        return query select 'requester_access_lost'::text, 'failed'::text, v_exp.attempt, null::uuid, null::uuid;
+        return;
+      end if;
+
+      if exists (
+        select 1
+          from pg_catalog.unnest(v_visible_ids) as vid
+         where not (vid = any(v_worker_visible_ids))
+      ) then
+        if v_exp.attempt < 5 then
+          update public.handoff_exports he
+             set status = 'pending',
+                 error_reason = 'memory_visibility_changed',
+                 lease_token = null,
+                 lease_expires_at = null,
+                 next_attempt_at = v_now + pg_catalog.make_interval(secs => v_delay),
+                 updated_at = v_now
+           where he.workspace_id = v_workspace_id
+             and he.id = v_exp.id
+          returning * into v_exp;
+
+          return query select 'requeued'::text, v_exp.status, v_exp.attempt, null::uuid, null::uuid;
+          return;
+        end if;
+
+        update public.handoff_exports he
+           set status = 'failed',
+               error_reason = 'memory_visibility_changed',
+               lease_token = null,
+               lease_expires_at = null,
+               completed_at = v_now,
+               updated_at = v_now
+         where he.workspace_id = v_workspace_id
+           and he.id = v_exp.id
+        returning * into v_exp;
+
+        return query select 'committed'::text, v_exp.status, v_exp.attempt, null::uuid, null::uuid;
+        return;
+      end if;
+    end if;
+
+    select *
+      into v_pub
+      from private.publish_artefact_core_in_tx(
+        v_exp.conversation_id,
+        p_artefact_id,
+        p_version_id,
+        v_exp.requested_by_participant_id,
+        v_exp.requested_by_participant_id,
+        v_title,
+        'Portable Handoff ZIP export (' || v_exp.handoff_id::text || ')',
+        v_filename,
+        'application/zip',
+        'application/zip',
+        p_archive_size_bytes,
+        v_archive_sha,
+        'handoff-export:' || v_exp.id::text || ':a' || v_exp.attempt::text,
+        v_archive_sha
+      );
+
+    update public.handoff_exports he
+       set status = 'ready',
+           artefact_id = v_pub.artefact_id,
+           artefact_version_id = v_pub.version_id,
+           manifest_sha256 = v_manifest_sha,
+           archive_sha256 = v_archive_sha,
+           archive_size_bytes = p_archive_size_bytes,
+           redacted_item_count = v_redacted,
+           error_reason = null,
+           lease_token = null,
+           lease_expires_at = null,
+           completed_at = v_now,
+           updated_at = v_now
+     where he.workspace_id = v_workspace_id
+       and he.id = v_exp.id
+    returning * into v_exp;
+
+    return query select 'committed'::text, v_exp.status, v_exp.attempt, v_exp.artefact_id, v_exp.artefact_version_id;
+    return;
+  end if;
+
+  if p_result_status = 'retry' and v_exp.attempt < 5 then
+    update public.handoff_exports he
+       set status = 'pending',
+           error_reason = v_error,
+           lease_token = null,
+           lease_expires_at = null,
+           next_attempt_at = v_now + pg_catalog.make_interval(secs => v_delay),
+           updated_at = v_now
+     where he.workspace_id = v_workspace_id
+       and he.id = v_exp.id
+    returning * into v_exp;
+
+    return query select 'requeued'::text, v_exp.status, v_exp.attempt, null::uuid, null::uuid;
+    return;
+  end if;
+
+  update public.handoff_exports he
+     set status = 'failed',
+         error_reason = v_error,
+         lease_token = null,
+         lease_expires_at = null,
+         completed_at = v_now,
+         updated_at = v_now
+   where he.workspace_id = v_workspace_id
+     and he.id = v_exp.id
+  returning * into v_exp;
+
+  return query select 'committed'::text, v_exp.status, v_exp.attempt, null::uuid, null::uuid;
+end;
+$$;
 alter table public.workspace_retention_settings enable row level security;
 alter table public.workspace_retention_settings force row level security;
 alter table public.workspace_exports enable row level security;
@@ -3253,6 +4070,7 @@ alter function private.claim_retained_blob_purge_in_tx(uuid) owner to nech_compl
 alter function private.mark_retained_blob_purged_in_tx(uuid) owner to nech_compliance_writer;
 alter function private.purge_deleted_message_metadata_in_tx(uuid, integer) owner to nech_compliance_writer;
 alter function private.purge_ai_usage_events_in_tx(uuid, integer) owner to nech_compliance_writer;
+alter function private.workspace_open_for_export_in_tx(uuid, boolean) owner to nech_compliance_writer;
 alter function private.list_audit_events_in_tx(text, text, uuid, uuid, uuid, timestamptz, timestamptz, timestamptz, uuid, integer) owner to nech_audit_reader;
 alter function private.get_audit_event_in_tx(uuid) owner to nech_audit_reader;
 alter function private.record_compliance_audit(uuid, uuid, text, text, uuid, jsonb) owner to nech_audit_writer;
@@ -3290,6 +4108,7 @@ revoke all on function private.claim_retained_blob_purge_in_tx(uuid) from public
 revoke all on function private.mark_retained_blob_purged_in_tx(uuid) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer;
 revoke all on function private.purge_deleted_message_metadata_in_tx(uuid, integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer;
 revoke all on function private.purge_ai_usage_events_in_tx(uuid, integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer;
+revoke all on function private.workspace_open_for_export_in_tx(uuid, boolean) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer;
 revoke all on function private.list_audit_events_in_tx(text, text, uuid, uuid, uuid, timestamptz, timestamptz, timestamptz, uuid, integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer;
 revoke all on function private.get_audit_event_in_tx(uuid) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer;
 revoke all on function private.record_compliance_audit(uuid, uuid, text, text, uuid, jsonb) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer;
@@ -3306,6 +4125,7 @@ grant execute on function private.retention_bounds(text) to nech_compliance_writ
 grant execute on function private.export_key_excluded(text) to nech_compliance_writer;
 grant execute on function private.export_redact(jsonb) to nech_compliance_writer;
 grant execute on function private.record_compliance_audit(uuid, uuid, text, text, uuid, jsonb) to nech_compliance_writer;
+grant execute on function private.workspace_open_for_export_in_tx(uuid, boolean) to nech_handoff_writer;
 grant execute on function private.is_compliance_admin() to nech_audit_reader;
 grant execute on function private.list_audit_events_in_tx(text, text, uuid, uuid, uuid, timestamptz, timestamptz, timestamptz, uuid, integer) to nech_tenant;
 grant execute on function private.get_audit_event_in_tx(uuid) to nech_tenant;
