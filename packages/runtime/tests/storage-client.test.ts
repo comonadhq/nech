@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import * as http from "node:http";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   ARTEFACT_BUCKET,
@@ -536,6 +537,71 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
     expect(boundedSlowDelete.ok).toBe(false);
     if (!boundedSlowDelete.ok) {
       expect(boundedSlowDelete.error._tag).toBe("StorageUnavailable");
+    }
+  });
+
+  test("headObject succeeds when a HEAD response advertises Content-Length above 65,536 bytes while GET still enforces the cap", async () => {
+    const headServer = http.createServer((req, res) => {
+      if (req.url === "/storage/v1/object/artefacts/large-export.zip") {
+        if (req.method === "HEAD") {
+          res.writeHead(200, {
+            "content-type": "application/zip",
+            "content-length": "1048576",
+          });
+          res.end();
+          return;
+        }
+        res.writeHead(200, {
+          "content-type": "application/zip",
+          "content-length": "1048576",
+        });
+        res.end();
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise<void>((resolve) => {
+      headServer.listen(0, "127.0.0.1", () => resolve());
+    });
+    const address = headServer.address();
+    if (address === null || typeof address === "string") {
+      headServer.close();
+      throw new Error("failed to bind head test server");
+    }
+    try {
+      const origin = parseConfiguredStorageOrigin(
+        `http://127.0.0.1:${address.port}`,
+        { nodeEnv: "test" },
+      );
+      expect(origin.ok).toBe(true);
+      if (!origin.ok) return;
+      const store = createSupabaseArtefactObjectStore({
+        origin: origin.value,
+        serviceRoleKey: "test-key",
+      });
+      expect(
+        await store.headObject?.(ARTEFACT_BUCKET, "large-export.zip"),
+      ).toEqual({
+        ok: true,
+        value: true,
+      });
+      const getTooLarge = await runConfiguredStorageRequest(
+        origin.value,
+        {
+          method: "GET",
+          path: "/storage/v1/object/artefacts/large-export.zip",
+        },
+        { maxResponseBytes: 65_536 },
+      );
+      expect(getTooLarge.ok).toBe(false);
+      if (!getTooLarge.ok) {
+        expect(getTooLarge.error._tag).toBe("ResponseBodyTooLarge");
+      }
+    } finally {
+      await new Promise<void>((resolve) => {
+        headServer.close(() => resolve());
+      });
     }
   });
 });

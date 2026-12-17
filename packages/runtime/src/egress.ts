@@ -403,7 +403,10 @@ export function sendPinned(
           }
 
           const rawContentLength = res.headers["content-length"];
-          if (typeof rawContentLength === "string") {
+          if (
+            request.method !== "HEAD" &&
+            typeof rawContentLength === "string"
+          ) {
             const declared = Number.parseInt(rawContentLength, 10);
             if (Number.isFinite(declared) && declared > maxResponseBytes) {
               res.destroy();
@@ -959,7 +962,7 @@ export function sendConfiguredStorageRequest(
         }
 
         const rawContentLength = res.headers["content-length"];
-        if (typeof rawContentLength === "string") {
+        if (request.method !== "HEAD" && typeof rawContentLength === "string") {
           const declared = Number.parseInt(rawContentLength, 10);
           if (Number.isFinite(declared) && declared > maxResponseBytes) {
             res.destroy();
