@@ -1370,3 +1370,121 @@ export async function openConfiguredStorageStream(
     });
   });
 }
+
+export type EgressFetch = typeof globalThis.fetch;
+
+export interface EgressFetchOrigin {
+  readonly origin: string;
+  readonly methods: readonly PinnedHttpRequest["method"][];
+  readonly maxRequestBytes: number;
+  readonly maxResponseBytes: number;
+  readonly socketTimeoutMs: number;
+  readonly totalTimeoutMs: number;
+}
+
+export class EgressFetchError extends TypeError {
+  constructor(
+    readonly failure:
+      | EgressFailure
+      | { readonly _tag: "OriginRefused" | "MethodRefused" | "BodyRefused" },
+  ) {
+    super(failure._tag);
+  }
+}
+
+async function readVendorBody(
+  request: Request,
+  cap: number,
+  signal: AbortSignal,
+) {
+  if (
+    !Number.isSafeInteger(cap) ||
+    cap < 0 ||
+    Number(request.headers.get("content-length")) > cap ||
+    /^multipart\/form-data\b/i.test(request.headers.get("content-type") ?? "")
+  ) {
+    throw new EgressFetchError({ _tag: "BodyRefused" });
+  }
+  const reader = request.body?.getReader();
+  if (!reader) return undefined;
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  const cancel = () => {
+    void reader.cancel().catch(() => undefined);
+  };
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    for (;;) {
+      signal.throwIfAborted();
+      const part = await reader.read();
+      signal.throwIfAborted();
+      if (part.done) return Buffer.concat(chunks, length);
+      length += part.value.byteLength;
+      if (length > cap) {
+        cancel();
+        throw new EgressFetchError({ _tag: "BodyRefused" });
+      }
+      chunks.push(part.value);
+    }
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    reader.releaseLock();
+  }
+}
+
+export function createEgressFetch(
+  origins: readonly EgressFetchOrigin[],
+  options: ResolveDestinationOptions &
+    Pick<SendPinnedOptions, "ca"> & { readonly send?: typeof sendPinned } = {},
+): EgressFetch {
+  async function send(input: Parameters<EgressFetch>[0], init?: RequestInit) {
+    const request = new Request(input, init);
+    const signals = [request.signal];
+    if (input instanceof Request) signals.push(input.signal);
+    if (init?.signal) signals.push(init.signal);
+    const signal = AbortSignal.any(signals);
+    signal.throwIfAborted();
+    const requestOrigin = new URL(request.url).origin;
+    const origin = origins.find((entry) => entry.origin === requestOrigin);
+    if (!origin) throw new EgressFetchError({ _tag: "OriginRefused" });
+    const method = origin.methods.find((value) => value === request.method);
+    if (!method) throw new EgressFetchError({ _tag: "MethodRefused" });
+    const parsed = parseDestinationUrl(request.url, {
+      allowLoopback: options.allowLoopback,
+    });
+    if (!parsed.ok) throw new EgressFetchError(parsed.error);
+    const body = await readVendorBody(request, origin.maxRequestBytes, signal);
+    const headersToSend = new Headers(request.headers);
+    headersToSend.delete("content-length");
+    headersToSend.delete("transfer-encoding");
+    const effect = resolveDestination(parsed.value, options).pipe(
+      Effect.flatMap((pinned) =>
+        (options.send ?? sendPinned)(
+          pinned,
+          { method, headers: Object.fromEntries(headersToSend), body },
+          { ...origin, ca: options.ca },
+        ),
+      ),
+    );
+    const exit = await Effect.runPromiseExit(effect, { signal });
+    signal.throwIfAborted();
+    if (Exit.isFailure(exit)) {
+      const fail = Cause.findFail(exit.cause);
+      throw new EgressFetchError(
+        fail._tag === "Success"
+          ? fail.success.error
+          : new EgressTransportError({ reason: "vendor request interrupted" }),
+      );
+    }
+    const { status, headers, body: bytes } = exit.value;
+    if (status >= 300 && status < 400)
+      throw new EgressFetchError(new RedirectRefused({ status }));
+    return new Response(
+      method === "HEAD" || status === 204 || status === 205
+        ? null
+        : new Uint8Array(bytes),
+      { status, headers },
+    );
+  }
+  return Object.assign(send, { preconnect: () => undefined });
+}

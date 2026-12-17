@@ -1,0 +1,20 @@
+{
+  "name": "@nech/observability",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./context": "./src/context.ts",
+    "./logger": "./src/logger.ts",
+    "./metrics": "./src/metrics.ts",
+    "./otlp": "./src/otlp.ts",
+    "./sentry": "./src/sentry.ts"
+  },
+  "dependencies": {
+    "@sentry/node": "catalog:"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bunx --no-install tsc --noEmit"
+  }
+}

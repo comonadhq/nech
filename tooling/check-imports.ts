@@ -871,6 +871,7 @@ const NO_DIRECT_EFFECT_PACKAGES: readonly string[] = [
   "@nech/api",
   "@nech/worker",
   "@nech/protocols",
+  "@nech/observability",
 ];
 
 const SERVER_EGRESS_GUARDED_PACKAGES: readonly string[] = [
@@ -879,6 +880,7 @@ const SERVER_EGRESS_GUARDED_PACKAGES: readonly string[] = [
   "@nech/application",
   "@nech/db",
   "@nech/protocols",
+  "@nech/observability",
   "@nech/runtime",
   "@nech/api",
   "@nech/worker",

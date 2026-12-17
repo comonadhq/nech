@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./egress": "./src/egress.ts",
     "./rls": "./src/rls.ts",
     "./runtime": "./src/runtime.ts",
     "./contracts": "./src/contracts.ts",
@@ -15,6 +16,8 @@
     "@nech/auth": "workspace:*",
     "@nech/db": "workspace:*",
     "@nech/domain": "workspace:*",
+    "@upstash/redis": "catalog:",
+    "ai": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {

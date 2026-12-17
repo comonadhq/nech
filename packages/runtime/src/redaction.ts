@@ -14,6 +14,7 @@ const BASIC_PATTERN = /\bBasic\s+[A-Za-z0-9+/=]{4,}/gi;
 
 const SECRET_VALUE_PATTERNS: readonly RegExp[] = [
   /\b\d{6,12}:[A-Za-z0-9_-]{30,}(?![A-Za-z0-9_-])/g,
+  /\bvck_[A-Za-z0-9_-]+/g,
   /\bre_[A-Za-z0-9_]{16,}\b/g,
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,
   /((?:[?&]|^)(?:token|secret|key|api[_-]?key|sig|signature|cap|auth|access_token|refresh_token|code|code_verifier|client_secret)=)([^&\s"'#]+)/gi,
@@ -26,10 +27,10 @@ const SECRET_VALUE_PATTERNS: readonly RegExp[] = [
 ];
 
 const SENSITIVE_KEY_PATTERN =
-  /(?:authorization|token|secret|password|passwd|api[-_]?key|service[-_]?role[-_]?key|storage[-_]?service[-_]?key|signature|cookie|credential|code[-_]?verifier|pkce[-_]?verifier|auth[-_]?code|oauth[-_]?code)/i;
+  /(?:x-upstash-|otel[-_]exporter[-_]otlp[-_]headers|sentry[-_](?:key|dsn)|authorization|token|secret|password|passwd|api[-_]?key|service[-_]?role[-_]?key|storage[-_]?service[-_]?key|signature|cookie|credential|code[-_]?verifier|pkce[-_]?verifier|auth[-_]?code|oauth[-_]?code)/i;
 
 const SENSITIVE_ASSIGNMENT_KEY_PATTERN =
-  /(?:svix-signature|secret_token|secret|token|password|passwd|api[_-]?key|service[_-]?role[_-]?key|storage[_-]?service[_-]?key|authorization|code[_-]?verifier|pkce[_-]?verifier|auth[_-]?code|oauth[_-]?code)/i;
+  /(?:x-upstash-|otel[-_]exporter[-_]otlp[-_]headers|sentry[-_](?:key|dsn)|svix-signature|secret_token|secret|token|password|passwd|api[_-]?key|service[_-]?role[_-]?key|storage[_-]?service[_-]?key|authorization|code[_-]?verifier|pkce[_-]?verifier|auth[_-]?code|oauth[_-]?code)/i;
 
 function escapeRegExp(literal: string): string {
   return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -130,7 +131,9 @@ function redactSensitiveAssignments(input: string): string {
     }
 
     const stopPattern =
-      key.toUpperCase() === "NECH_SECRET_KEYS" ? /[\s"';}{]/ : /[\s"',;}{&#]/;
+      /^(?:NECH_SECRET_KEYS|OTEL[-_]EXPORTER[-_]OTLP[-_]HEADERS)$/i.test(key)
+        ? /[\s"';}{]/
+        : /[\s"',;}{&#]/;
     let j = valStart;
     while (j < input.length) {
       const ch = input[j];
