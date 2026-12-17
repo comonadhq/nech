@@ -307,10 +307,12 @@ test("unhandled route errors redact secrets, report to onUnhandledError, and emi
       },
     },
     logger: {
+      debug: (msg) => logs.push(msg),
       info: (msg) => logs.push(msg),
       warn: (msg) => logs.push(msg),
       error: (msg) => logs.push(msg),
       child: () => ({
+        debug: (msg) => logs.push(msg),
         info: (msg) => logs.push(msg),
         warn: (msg) => logs.push(msg),
         error: (msg, fields) => logs.push(msg + ":" + JSON.stringify(fields)),

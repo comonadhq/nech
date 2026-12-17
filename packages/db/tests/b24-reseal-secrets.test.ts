@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   authenticateHumanJwt,
   createSecretCipher,
+  parseAdapterId,
   parseConnectionId,
   parseSecretKeyRing,
   parseWorkspaceId,
@@ -111,7 +112,7 @@ test("reseal-secrets CLI lists and reseals connection signing secrets and adapte
       const envelope = must(
         cipherK1.sealAdapter(randomBytes(32), {
           workspaceId,
-          adapterId,
+          adapterId: must(parseAdapterId(adapterId)),
           purpose: "resend_api_key",
           secretId: adapterSecretId,
         }),

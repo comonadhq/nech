@@ -1547,7 +1547,7 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
     sharedLimiter,
     logger,
     onUnhandledError: (error, context) => {
-      metrics.increment("http_errors_total", { service: "api" });
+      metrics.increment("http_errors_total");
       sentryClient?.captureEvent({
         message: redactSecrets(error.message, sentinels),
         level: "error",
@@ -1559,11 +1559,8 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
       });
     },
     onRequestSpan: ({ context, method, status, durationMs }) => {
-      metrics.increment("http_requests_total", {
-        method,
-        status: String(status),
-      });
-      metrics.observe("http_request_duration_ms", durationMs, { method });
+      metrics.increment("http_requests_total");
+      metrics.observe("http_request_duration_ms", durationMs);
       if (!otlpExporter) return;
       void otlpExporter
         .exportSpans([

@@ -99,7 +99,10 @@ test("invite preview and redeem limits key on the authenticated user so shared w
         const userId = users[index];
         return userId
           ? { ok: true, value: { userId } }
-          : { ok: false, error: { _tag: "InvalidJwt", reason: "bad token" } };
+          : {
+              ok: false,
+              error: { _tag: "Unauthenticated", reason: "bad token" },
+            };
       },
     },
     sharedLimiter,
@@ -155,7 +158,7 @@ test("provider webhook rate limit caps one IP across random and space-padded con
     jwtVerifier: {
       verify: async () => ({
         ok: false,
-        error: { _tag: "InvalidJwt", reason: "unused" },
+        error: { _tag: "Unauthenticated", reason: "unused" },
       }),
     },
     sharedLimiter,
@@ -197,7 +200,7 @@ test("IPv6 addresses in the same /64 prefix share one rate-limit budget", async 
     jwtVerifier: {
       verify: async () => ({
         ok: false,
-        error: { _tag: "InvalidJwt", reason: "unused" },
+        error: { _tag: "Unauthenticated", reason: "unused" },
       }),
     },
     sharedLimiter,
@@ -251,7 +254,7 @@ test("two machines sharing Redis admit at most 120 concurrent adapter webhook bo
       jwtVerifier: {
         verify: async () => ({
           ok: false,
-          error: { _tag: "InvalidJwt", reason: "unused" },
+          error: { _tag: "Unauthenticated", reason: "unused" },
         }),
       },
       sharedLimiter: createUpstashRateLimiter(redis, { timeoutMs: 250 }),

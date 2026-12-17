@@ -89,17 +89,21 @@ interface StorageEntry extends ComplianceStorageEntry {
 }
 
 export interface RestoreObjectListing {
-  listObjectEntries(
+  readonly listObjectEntries: (
     bucket: string,
     prefix: string,
-  ): Promise<Result<readonly StorageEntry[], ArtefactObjectStoreError>>;
-  listRootFolders?(
-    bucket: string,
-  ): Promise<Result<readonly string[], ArtefactObjectStoreError>>;
-  headObject?(
-    bucket: string,
-    objectKey: string,
-  ): Promise<Result<boolean, ArtefactObjectStoreError>>;
+  ) => Promise<Result<readonly StorageEntry[], ArtefactObjectStoreError>>;
+  readonly listRootFolders?:
+    | ((
+        bucket: string,
+      ) => Promise<Result<readonly string[], ArtefactObjectStoreError>>)
+    | undefined;
+  readonly headObject?:
+    | ((
+        bucket: string,
+        objectKey: string,
+      ) => Promise<Result<boolean, ArtefactObjectStoreError>>)
+    | undefined;
 }
 
 function createListing(
