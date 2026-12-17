@@ -4,6 +4,7 @@ import {
   createOtlpExporter,
   type ObservabilityTransport,
   type OtlpMetric,
+  type OtlpSpan,
 } from "@nech/observability/otlp";
 import { initSentry } from "@nech/observability/sentry";
 import { requestContextFromHeaders } from "@nech/observability/context";
@@ -1450,6 +1451,44 @@ export function createApiServerFromEnv(
           });
         })()
       : undefined;
+  let flushingSpans: Promise<void> | undefined;
+  let closingOtlp = false;
+  const queuedSpans: OtlpSpan[] = [];
+  const MAX_QUEUED_SPANS = 256;
+  const SPAN_BATCH_SIZE = 32;
+  const drainSpans = (finalPass = false) => {
+    if (
+      !otlpExporter ||
+      flushingSpans !== undefined ||
+      queuedSpans.length === 0
+    )
+      return;
+    const batch = queuedSpans.splice(
+      0,
+      finalPass ? MAX_QUEUED_SPANS : SPAN_BATCH_SIZE,
+    );
+    const run = otlpExporter
+      .exportSpans([
+        {
+          resource: otlpResource,
+          scopeSpans: [{ spans: batch }],
+        },
+      ])
+      .catch(() => {
+        logger.warn("OTLP span export failed", { count: batch.length });
+      })
+      .finally(() => {
+        flushingSpans = undefined;
+        if (!closingOtlp && queuedSpans.length > 0) drainSpans(false);
+      });
+    flushingSpans = run;
+  };
+  const enqueueSpan = (span: OtlpSpan) => {
+    if (!otlpExporter || closingOtlp) return;
+    if (queuedSpans.length >= MAX_QUEUED_SPANS) queuedSpans.shift();
+    queuedSpans.push(span);
+    if (flushingSpans === undefined) drainSpans(false);
+  };
   let flushingMetrics: Promise<void> | undefined;
   const flushMetrics = async () => {
     if (!otlpExporter || flushingMetrics !== undefined) return;
@@ -1683,50 +1722,32 @@ export function createApiServerFromEnv(
       metrics.increment("http_requests_total");
       metrics.observe("http_request_duration_ms", durationMs);
       if (!otlpExporter) return;
-      void otlpExporter
-        .exportSpans([
+      enqueueSpan({
+        traceId: context.traceId,
+        spanId: context.spanId,
+        ...(context.parentSpanId !== undefined
+          ? { parentSpanId: context.parentSpanId }
+          : {}),
+        name: method,
+        startTimeUnixNano,
+        endTimeUnixNano,
+        attributes: [
           {
-            resource: otlpResource,
-            scopeSpans: [
-              {
-                spans: [
-                  {
-                    traceId: context.traceId,
-                    spanId: context.spanId,
-                    ...(context.parentSpanId !== undefined
-                      ? { parentSpanId: context.parentSpanId }
-                      : {}),
-                    name: method,
-                    startTimeUnixNano,
-                    endTimeUnixNano,
-                    attributes: [
-                      {
-                        key: "http.method",
-                        value: { stringValue: method },
-                      },
-                      {
-                        key: "http.status_code",
-                        value: { intValue: status },
-                      },
-                      {
-                        key: "request.id",
-                        value: {
-                          stringValue: redactSecrets(
-                            context.requestId,
-                            sentinels,
-                          ),
-                        },
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
+            key: "http.method",
+            value: { stringValue: method },
           },
-        ])
-        .catch(() => {
-          logger.child(context).warn("OTLP span export failed");
-        });
+          {
+            key: "http.status_code",
+            value: { intValue: status },
+          },
+          {
+            key: "request.id",
+            value: {
+              stringValue: redactSecrets(context.requestId, sentinels),
+            },
+          },
+        ],
+      });
     },
     ...(affinity ? { mcpAffinity: affinity } : {}),
     probes: {
@@ -1775,7 +1796,13 @@ export function createApiServerFromEnv(
       }
     },
     close: async () => {
+      closingOtlp = true;
       if (metricsTimer !== undefined) clearInterval(metricsTimer);
+      await flushingSpans;
+      if (queuedSpans.length > 0) {
+        drainSpans(true);
+        await flushingSpans;
+      }
       await flushingMetrics;
       await flushMetrics();
       await sentryClient?.close(2000);

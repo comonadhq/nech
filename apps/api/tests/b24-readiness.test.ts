@@ -692,3 +692,76 @@ test("OTLP spans redact secret-shaped X-Request-Id headers before export", async
     await handle.close();
   }
 });
+
+test("slow OTLP collector keeps trace export concurrency at 1 and bounds queued spans", async () => {
+  const gate = Promise.withResolvers<void>();
+  let inFlight = 0;
+  let maxInFlight = 0;
+  let exportedSpanCount = 0;
+  const handle = createApiServerFromEnv(
+    {
+      NODE_ENV: "test",
+      DATABASE_URL: RUNTIME_URL,
+      NECH_SECRET_ACTIVE_KEY_ID: "k1",
+      NECH_SECRET_KEYS: "k1:" + Buffer.alloc(32, 1).toString("base64"),
+      OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.eu.example",
+    },
+    {
+      otlpTransport: async (req) => {
+        if (req.url.endsWith("/v1/traces")) {
+          inFlight += 1;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          try {
+            await gate.promise;
+            const parsed: unknown = JSON.parse(
+              typeof req.body === "string"
+                ? req.body
+                : Buffer.from(req.body).toString("utf8"),
+            );
+            if (
+              parsed !== null &&
+              typeof parsed === "object" &&
+              "resourceSpans" in parsed &&
+              Array.isArray(parsed.resourceSpans)
+            ) {
+              for (const rs of parsed.resourceSpans) {
+                if (
+                  rs !== null &&
+                  typeof rs === "object" &&
+                  "scopeSpans" in rs &&
+                  Array.isArray(rs.scopeSpans)
+                ) {
+                  for (const ss of rs.scopeSpans) {
+                    if (
+                      ss !== null &&
+                      typeof ss === "object" &&
+                      "spans" in ss &&
+                      Array.isArray(ss.spans)
+                    ) {
+                      exportedSpanCount += ss.spans.length;
+                    }
+                  }
+                }
+              }
+            }
+          } finally {
+            inFlight -= 1;
+          }
+        }
+        return { status: 200 };
+      },
+    },
+  );
+  try {
+    for (let i = 0; i < 40; i++) {
+      expect((await handle.app.request("/openapi.json")).status).toBe(200);
+    }
+    expect(maxInFlight).toBe(1);
+    gate.resolve();
+  } finally {
+    gate.resolve();
+    await handle.close();
+  }
+  expect(maxInFlight).toBe(1);
+  expect(exportedSpanCount).toBe(40);
+});
