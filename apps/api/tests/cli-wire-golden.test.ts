@@ -32,6 +32,10 @@ import {
 } from "@nech/domain";
 import {
   isRecord,
+  createWorkspaceExportContract,
+  requestWorkspaceDeletionContract,
+  redactCorrelatedContract,
+  updateRetentionContract,
   requestApprovalContract,
   consumeApprovalContract,
   cancelApprovalContract,
@@ -59,6 +63,23 @@ function strict<A>(schema: Schema.Codec<A, A>) {
   return Schema.decodeUnknownSync(schema, { onExcessProperty: "error" });
 }
 const decoders = new Map<string, (raw: unknown) => unknown>([
+  [
+    "/v1/exports",
+    (raw) => Effect.runPromise(createWorkspaceExportContract.decodeInput(raw)),
+  ],
+  [
+    "/v1/workspace/deletion",
+    (raw) =>
+      Effect.runPromise(requestWorkspaceDeletionContract.decodeInput(raw)),
+  ],
+  [
+    "/v1/messages/{messageId}/redact",
+    (raw) => Effect.runPromise(redactCorrelatedContract.decodeInput(raw)),
+  ],
+  [
+    "/v1/retention",
+    (raw) => Effect.runPromise(updateRetentionContract.decodeInput(raw)),
+  ],
   [
     "/v1/contact/domain",
     (raw) => Effect.runPromise(setContactDomainContract.decodeInput(raw)),
@@ -181,6 +202,16 @@ const cases = [
   `policies effective ${conversation}`,
   "deliveries held",
   `deliveries release-held --connection-id ${second} ${conversation}`,
+  `audit list --event-type created --entity-type message --entity-id ${id} --actor-participant-id ${second} ${conversation} --from ${time} --to ${time} --after-id ${second} --after-occurred-at ${time} --limit 5`,
+  `audit get ${id}`,
+  "retention get",
+  "retention update --revoked-blob-retention-days 30 --deleted-message-retention-days 30 --ai-usage-retention-days 90 --audit-retention-days 365",
+  `messages redact ${id} --reason personal_data`,
+  write("exports create"),
+  "exports list --limit 10",
+  `exports get ${id}`,
+  "workspace delete",
+  "workspace undelete",
   "billing get",
   "billing plans",
   "adapters list",

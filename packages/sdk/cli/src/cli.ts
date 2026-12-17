@@ -76,6 +76,9 @@ function missing(message: string): never {
 
 const commandNames = new Map(
   Object.entries({
+    "messages.redactCorrelated": "messages redact",
+    "workspaces.requestDeletion": "workspace delete",
+    "workspaces.cancelDeletion": "workspace undelete",
     "policies.getEffective": "policies effective",
     "deliveries.listHeld": "deliveries held",
     "deliveries.releaseHeld": "deliveries release-held",
@@ -311,6 +314,9 @@ function positional(op: CliOperation) {
     op.id === "approvals.request"
   )
     return undefined;
+  if (op.id === "audit.get") return "auditEventId";
+  if (op.id === "messages.redactCorrelated") return "messageId";
+  if (op.id === "exports.get") return "exportId";
   if (op.id === "contact.setDomain") return "domain";
   if (op.id === "messages.listThread") return "threadRootMessageId";
   if (op.id === "messages.search") return "query";
@@ -427,6 +433,7 @@ function fileInput(path: string, json: boolean): unknown {
 function scalar(op: CliOperation, field: string, value: string): unknown {
   switch (field) {
     case "limit":
+      if (op.id === "audit.list") return integer(value, 1, 200);
       return integer(
         value,
         1,
@@ -440,6 +447,11 @@ function scalar(op: CliOperation, field: string, value: string): unknown {
           ? 50
           : 100,
       );
+    case "revokedBlobRetentionDays":
+    case "deletedMessageRetentionDays":
+    case "aiUsageRetentionDays":
+    case "auditRetentionDays":
+      return integer(value, 1, 2555);
     case "leaseToken":
       return resolveLeaseToken(integer(value, 1, 2147483647));
     case "leaseSeconds":

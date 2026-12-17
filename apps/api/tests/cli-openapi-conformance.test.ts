@@ -39,7 +39,7 @@ function jsonSchema(contentOwner: unknown) {
 }
 
 test("[control:b16-cli-openapi] every operation conforms to the door, including nested reads", () => {
-  expect(CLI_OPERATIONS).toHaveLength(71);
+  expect(CLI_OPERATIONS).toHaveLength(81);
   const { paths } = doc;
   expect(new Set(CLI_OPERATIONS.map((op) => op.id)).size).toBe(
     CLI_OPERATIONS.length,
@@ -53,7 +53,8 @@ test("[control:b16-cli-openapi] every operation conforms to the door, including 
     if (op.method === "POST" || op.method === "PATCH") {
       const branches = variants(jsonSchema(route.requestBody));
       for (const branch of branches) {
-        for (const k of Object.keys(object(branch.properties))) fields.add(k);
+        for (const k of Object.keys(object(branch.properties ?? {})))
+          fields.add(k);
         if (Array.isArray(branch.required))
           for (const k of branch.required) {
             if (typeof k !== "string")
@@ -120,9 +121,9 @@ test("[control:b21-cli-openapi-paths] served paths and required fields agree wit
           expect(params.filter((q) => q.name === p.name)).toHaveLength(1);
           if (op.requestBody)
             for (const branch of variants(jsonSchema(op.requestBody))) {
-              expect(Object.keys(object(branch.properties))).not.toContain(
-                p.name,
-              );
+              expect(
+                Object.keys(object(branch.properties ?? {})),
+              ).not.toContain(p.name);
               expect(branch.required ?? []).not.toContain(p.name);
             }
         }

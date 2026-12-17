@@ -1634,3 +1634,29 @@ export function parseInviteSummary(
     status: raw.status,
   };
 }
+
+export function canRedactCorrelatedMessage(
+  canManageWorkspace: boolean,
+  message: Pick<WebConversationMessage, "kind" | "blocks" | "status">,
+) {
+  return (
+    canManageWorkspace &&
+    message.status === "live" &&
+    message.kind !== "message" &&
+    message.kind !== "unknown" &&
+    !message.blocks.some((block) => block.type === "redacted")
+  );
+}
+
+export function channelAuditConversationId(
+  canManageWorkspace: boolean,
+  conversation: Pick<
+    NonNullable<WorkspaceShellView["activeConversation"]>,
+    "kind"
+  > | null,
+  channelId: string | undefined,
+) {
+  return canManageWorkspace && conversation?.kind === "channel"
+    ? channelId
+    : undefined;
+}
