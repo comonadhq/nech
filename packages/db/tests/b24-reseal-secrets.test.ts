@@ -1,0 +1,208 @@
+import { expect, test } from "bun:test";
+import { randomBytes, randomUUID } from "node:crypto";
+import {
+  authenticateHumanJwt,
+  createSecretCipher,
+  parseConnectionId,
+  parseSecretKeyRing,
+  parseWorkspaceId,
+  type Result,
+} from "@nech/auth";
+import {
+  createPgCredentialLookupStore,
+  createRlsDb,
+  setAdapter,
+  setAdapterCredential,
+  setConnectionSecret,
+  withRlsTransaction,
+} from "@nech/db";
+import { runResealSecrets } from "../../../tooling/reseal-secrets";
+import { databaseUrl, withMigrationDatabase } from "./support/temp-db";
+import {
+  ADMIN_URL,
+  RUNTIME_URL,
+  TEST_JWT_SECRET,
+  createTestHumanJwtVerifier,
+  signHumanTestJwt,
+} from "./test-env";
+
+function must<T>(
+  result: Result<
+    T,
+    { readonly _tag?: string; readonly reason?: string } | string
+  >,
+): T {
+  if (!result.ok) {
+    throw new Error(
+      typeof result.error === "string"
+        ? result.error
+        : (result.error._tag ?? result.error.reason ?? "unexpected error"),
+    );
+  }
+  return result.value;
+}
+
+test("reseal-secrets CLI lists and reseals connection signing secrets and adapter credentials from k1 to k2", async () => {
+  await withMigrationDatabase(async (admin, name, files, apply) => {
+    for (const file of files) await apply(file);
+    const workspaceId = must(parseWorkspaceId(randomUUID()));
+    const userId = randomUUID();
+    const ownerId = randomUUID();
+    const agentId = randomUUID();
+    const connectionId = must(parseConnectionId(randomUUID()));
+    await admin`insert into public.workspaces(id,slug,name) values (${workspaceId},${"reseal-" + workspaceId.slice(0, 8)},'Reseal')`;
+    await admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values
+      (${ownerId},${workspaceId},'human','owner',${userId},'Owner'),
+      (${agentId},${workspaceId},'agent','member',null,'Agent')`;
+    await admin`insert into public.connections(id,workspace_id,participant_id,transport,provider) values
+      (${connectionId},${workspaceId},${agentId},'mcp','chatgpt')`;
+
+    const k1 = randomBytes(32).toString("base64");
+    const k2 = randomBytes(32).toString("base64");
+    const cipherK1 = createSecretCipher(
+      must(
+        parseSecretKeyRing({
+          NECH_SECRET_ACTIVE_KEY_ID: "k1",
+          NECH_SECRET_KEYS: `k1:${k1}`,
+        }),
+      ),
+    );
+    const rlsDb = createRlsDb({
+      connectionString: databaseUrl(RUNTIME_URL, name),
+      max: 2,
+    });
+    const jwtVerifier = createTestHumanJwtVerifier();
+    const token = await signHumanTestJwt(userId);
+    try {
+      const owner = must(
+        await authenticateHumanJwt(
+          jwtVerifier,
+          createPgCredentialLookupStore(rlsDb),
+          token,
+          workspaceId,
+        ),
+      );
+      const connectionSecret = must(
+        await setConnectionSecret(rlsDb, owner, cipherK1, {
+          connectionId,
+          purpose: "inbound_verify",
+          secret: "whsec_" + randomBytes(24).toString("hex"),
+        }),
+      );
+      const adapterId = must(
+        await withRlsTransaction(rlsDb, owner, async (tx) => {
+          const created = await setAdapter(tx, {
+            adapterId: null,
+            kind: "email",
+            expectedVersion: 0,
+            settings: {
+              displayName: "Team",
+              emailFrom: "team@example.org",
+              emailReplyDomain: "example.org",
+            },
+          });
+          if (created.outcome !== "ok" || !created.adapterId) {
+            return { ok: false as const, error: "adapter creation failed" };
+          }
+          return { ok: true as const, value: created.adapterId };
+        }),
+      );
+      const adapterSecretId = randomUUID();
+      const envelope = must(
+        cipherK1.sealAdapter(randomBytes(32), {
+          workspaceId,
+          adapterId,
+          purpose: "resend_api_key",
+          secretId: adapterSecretId,
+        }),
+      );
+      await withRlsTransaction(rlsDb, owner, async (tx) => {
+        const res = await setAdapterCredential(
+          tx,
+          adapterId,
+          "resend_api_key",
+          adapterSecretId,
+          envelope,
+        );
+        if (res.outcome !== "ok") throw new Error("credential write failed");
+        return { ok: true as const, value: undefined };
+      });
+
+      const env: NodeJS.ProcessEnv = {
+        NODE_ENV: "test",
+        NECH_RESTORE_ADMIN_DATABASE_URL: databaseUrl(ADMIN_URL, name),
+        DATABASE_URL: databaseUrl(RUNTIME_URL, name),
+        SUPABASE_JWT_SECRET: TEST_JWT_SECRET,
+        NECH_TOKEN: token,
+        NECH_SECRET_ACTIVE_KEY_ID: "k2",
+        NECH_SECRET_KEYS: `k1:${k1},k2:${k2}`,
+      };
+
+      let dryReceipt: unknown;
+      expect(
+        await runResealSecrets(
+          ["--workspace", workspaceId],
+          env,
+          (r) => {
+            dryReceipt = r;
+          },
+          jwtVerifier,
+        ),
+      ).toBe(0);
+      expect(dryReceipt).toEqual({
+        activeKeyId: "k2",
+        workspaceId,
+        connectionSecretIds: [connectionSecret.secretId],
+        adapterCredentialIds: [adapterSecretId],
+        resealed: { connectionSecrets: 0, adapterCredentials: 0 },
+      });
+
+      let applyReceipt: unknown;
+      expect(
+        await runResealSecrets(
+          ["--workspace", workspaceId, "--apply"],
+          env,
+          (r) => {
+            applyReceipt = r;
+          },
+          jwtVerifier,
+        ),
+      ).toBe(0);
+      expect(applyReceipt).toEqual({
+        activeKeyId: "k2",
+        workspaceId,
+        connectionSecretIds: [connectionSecret.secretId],
+        adapterCredentialIds: [adapterSecretId],
+        resealed: { connectionSecrets: 1, adapterCredentials: 1 },
+      });
+
+      const connRows =
+        await admin`select key_id from private.connection_secrets where id = ${connectionSecret.secretId}::uuid`;
+      const adapterRows =
+        await admin`select key_id from private.adapter_credentials where id = ${adapterSecretId}::uuid`;
+      expect(connRows[0]?.key_id).toBe("k2");
+      expect(adapterRows[0]?.key_id).toBe("k2");
+
+      let secondReceipt: unknown;
+      expect(
+        await runResealSecrets(
+          ["--workspace", workspaceId, "--apply"],
+          env,
+          (r) => {
+            secondReceipt = r;
+          },
+          jwtVerifier,
+        ),
+      ).toBe(0);
+      expect(secondReceipt).toEqual({
+        activeKeyId: "k2",
+        workspaceId,
+        connectionSecretIds: [],
+        adapterCredentialIds: [],
+        resealed: { connectionSecrets: 0, adapterCredentials: 0 },
+      });
+    } finally {
+      await rlsDb.close();
+    }
+  });
+}, 30000);
