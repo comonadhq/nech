@@ -60,3 +60,21 @@ test("[control:b24-residency-vendors] keeps each regional host bound to its proc
     });
   }
 });
+
+test("validateResidency checks TRIGGER_API_URL alongside NECH_TRIGGER_API_URL", () => {
+  expect(
+    validateResidency({
+      NECH_RESIDENCY_ENFORCE: "true",
+      TRIGGER_API_URL: "https://api.eu.trigger.dev",
+    }).ok,
+  ).toBe(true);
+  expect(
+    validateResidency({
+      NECH_RESIDENCY_ENFORCE: "true",
+      TRIGGER_API_URL: "https://api.trigger.dev",
+    }),
+  ).toEqual({
+    ok: false,
+    error: { setting: "TRIGGER_API_URL", reason: "region_outside_allow_list" },
+  });
+});

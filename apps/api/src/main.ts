@@ -1162,9 +1162,16 @@ export interface ApiServerHandle {
 export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
   const apiKey = env.AI_GATEWAY_API_KEY?.trim();
   const baseURL = env.AI_GATEWAY_URL ?? DEFAULT_AI_GATEWAY_URL;
-  const residency = validateResidency(
-    apiKey ? { ...env, AI_GATEWAY_URL: baseURL } : env,
-  );
+  const triggerSecretKey = env.TRIGGER_SECRET_KEY?.trim();
+  const triggerBaseUrl =
+    env.TRIGGER_API_URL?.trim() || env.NECH_TRIGGER_API_URL?.trim();
+  const residency = validateResidency({
+    ...env,
+    ...(apiKey ? { AI_GATEWAY_URL: baseURL } : {}),
+    ...(triggerSecretKey
+      ? { TRIGGER_API_URL: triggerBaseUrl || "https://api.trigger.dev" }
+      : {}),
+  });
   if (!residency.ok) {
     throw new Error(
       `Residency violation for ${residency.error.setting}: ${residency.error.reason}`,
@@ -1295,12 +1302,14 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
       : undefined;
   const secretCipher = createSecretCipher(keyRingResult.value);
   const rlsDb = createRlsDb({ connectionString: databaseUrl });
-  const triggerSecretKey = env.TRIGGER_SECRET_KEY?.trim();
   let deliveryNotifier: DeliveryNotifier | undefined;
   let artefactScanNotifier: ArtefactScanNotifier | undefined;
   let handoffExportNotifier: HandoffExportNotifier | undefined;
   if (triggerSecretKey !== undefined && triggerSecretKey !== "") {
-    configureTriggerSdk({ secretKey: triggerSecretKey });
+    configureTriggerSdk({
+      secretKey: triggerSecretKey,
+      ...(triggerBaseUrl ? { baseURL: triggerBaseUrl } : {}),
+    });
     deliveryNotifier = async (notification) => {
       await triggerTasks.trigger(
         "deliver-message",

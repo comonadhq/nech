@@ -21,6 +21,7 @@ const originSettings = [
   "DATABASE_DIRECT_URL",
   "WORKER_DATABASE_URL",
   "NECH_RESTORE_ADMIN_DATABASE_URL",
+  "TRIGGER_API_URL",
   "NECH_TRIGGER_API_URL",
   "NECH_PUBLIC_APP_URL",
   ...processorHosts.keys(),
