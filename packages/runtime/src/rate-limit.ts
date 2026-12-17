@@ -16,6 +16,7 @@ export interface SharedRateLimitPort {
     nowMs: number,
     reserved: number,
   ): Promise<RateWindow>;
+  release?(key: string, budget: RateBudget, nowMs: number): Promise<void>;
 }
 function windowKey(key: string, budget: RateBudget, nowMs: number) {
   const digest = createHash("sha256").update(key).digest("hex").slice(0, 32);
@@ -28,7 +29,9 @@ function windowKey(key: string, budget: RateBudget, nowMs: number) {
   ].join(":");
 }
 const increment =
-  "local c = redis.call('INCR', KEYS[1]) if c == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end return {c, redis.call('PTTL', KEYS[1])}";
+  "local c = tonumber(redis.call('GET', KEYS[1]) or '0') if c >= tonumber(ARGV[2]) then local t = redis.call('PTTL', KEYS[1]) return {c + 1, t >= 0 and t or tonumber(ARGV[1])} end c = redis.call('INCR', KEYS[1]) if c == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end return {c, redis.call('PTTL', KEYS[1])}";
+const decrement =
+  "local c = tonumber(redis.call('GET', KEYS[1]) or '0') if c > 0 then return redis.call('DECR', KEYS[1]) end return 0";
 async function within<T>(operation: Promise<T>, timeoutMs: number) {
   const deadline = Promise.withResolvers<never>();
   const timer = setTimeout(
@@ -53,7 +56,11 @@ export function createUpstashRateLimiter(
     async hit(key, budget, nowMs) {
       const ttl = budget.windowMs - (nowMs % budget.windowMs);
       const result = await within(
-        redis.eval(increment, [windowKey(key, budget, nowMs)], [ttl]),
+        redis.eval(
+          increment,
+          [windowKey(key, budget, nowMs)],
+          [ttl, budget.maxRequests],
+        ),
         timeoutMs,
       );
       if (!Array.isArray(result) || result.length !== 2)
@@ -84,6 +91,12 @@ export function createUpstashRateLimiter(
         count + reserved + 1,
         budget.windowMs - (nowMs % budget.windowMs),
         budget,
+      );
+    },
+    async release(key, budget, nowMs) {
+      await within(
+        redis.eval(decrement, [windowKey(key, budget, nowMs)], []),
+        timeoutMs,
       );
     },
   };
@@ -144,6 +157,17 @@ export function createLocalRateLimiter({
     hit: async (key, budget, nowMs) => decide(key, budget, nowMs, 0, true),
     peek: async (key, budget, nowMs, reserved) =>
       decide(key, budget, nowMs, reserved, false),
+    release: async (key, budget, nowMs) => {
+      const hits = buckets.get(budget.name);
+      if (hits === undefined) return;
+      const id = createHash("sha256").update(key).digest("hex").slice(0, 32);
+      const recent = (hits.get(id) ?? []).filter(
+        (time) => time > nowMs - budget.windowMs,
+      );
+      if (recent.length > 0) recent.pop();
+      if (recent.length === 0) hits.delete(id);
+      else hits.set(id, recent);
+    },
   };
 }
 
@@ -171,6 +195,21 @@ export function createFallbackRateLimiter(
   return {
     hit: (...args) => decide((port) => port.hit(...args)),
     peek: (...args) => decide((port) => port.peek(...args)),
+    release: async (...args) => {
+      if (primary?.release) {
+        try {
+          await within(primary.release(...args), 250);
+          return;
+        } catch (error) {
+          onFallback(
+            error instanceof Error && error.message === "timeout"
+              ? "timeout"
+              : "unavailable",
+          );
+        }
+      }
+      await local.release?.(...args);
+    },
   };
 }
 export function createConfiguredRateLimiter(

@@ -5,6 +5,7 @@ import {
   createLocalRateLimiter,
   createProcessRuntime,
   createRlsProcessLayer,
+  createUpstashRateLimiter,
   type SharedRateLimitPort,
 } from "@nech/runtime";
 import { createApiApp } from "../src/main";
@@ -220,6 +221,77 @@ test("IPv6 addresses in the same /64 prefix share one rate-limit budget", async 
     expect(limited.status).toBe(429);
     expect(limited.headers.get("retry-after")).toBeTruthy();
   } finally {
+    await runtime.dispose();
+    await db.close();
+  }
+});
+
+test("two machines sharing Redis admit at most 120 concurrent adapter webhook body reads", async () => {
+  const db = createRlsDb({ connectionString: "postgres://localhost/test" });
+  const runtime = createProcessRuntime(createRlsProcessLayer(db));
+  const counts = new Map<string, number>();
+  const redis = {
+    eval: async (script: string, keys: string[]) => {
+      const key = keys[0] ?? "";
+      if (script.includes("DECR")) {
+        const next = Math.max(0, (counts.get(key) ?? 0) - 1);
+        counts.set(key, next);
+        return next;
+      }
+      const next = (counts.get(key) ?? 0) + 1;
+      counts.set(key, next);
+      return [next, 60000];
+    },
+    get: async (key: string) => counts.get(key) ?? null,
+  };
+  const makeApp = () =>
+    createApiApp({
+      runtime,
+      lookupStore: createPgCredentialLookupStore(db),
+      jwtVerifier: {
+        verify: async () => ({
+          ok: false,
+          error: { _tag: "InvalidJwt", reason: "unused" },
+        }),
+      },
+      sharedLimiter: createUpstashRateLimiter(redis, { timeoutMs: 250 }),
+      trustProxy: true,
+      now: () => new Date(1000),
+    });
+  const appA = makeApp();
+  const appB = makeApp();
+  const adapterId = crypto.randomUUID();
+  const gate = Promise.withResolvers<void>();
+  let bodyReadsStarted = 0;
+  const makeRequest = (app: typeof appA) =>
+    app.request(`/adapters/telegram/${adapterId}`, {
+      method: "POST",
+      headers: { "fly-client-ip": "203.0.113.10" },
+      body: new ReadableStream<Uint8Array>(
+        {
+          async pull(controller) {
+            bodyReadsStarted++;
+            await gate.promise;
+            controller.enqueue(new TextEncoder().encode("{}"));
+            controller.close();
+          },
+        },
+        { highWaterMark: 0 },
+      ),
+    });
+  try {
+    const pending = [
+      ...Array.from({ length: 150 }, () => makeRequest(appA)),
+      ...Array.from({ length: 150 }, () => makeRequest(appB)),
+    ];
+    await Bun.sleep(40);
+    expect(bodyReadsStarted).toBe(120);
+    gate.resolve();
+    const responses = await Promise.all(pending);
+    expect(responses.filter((r) => r.status === 404)).toHaveLength(120);
+    expect(responses.filter((r) => r.status === 429)).toHaveLength(180);
+  } finally {
+    gate.resolve();
     await runtime.dispose();
     await db.close();
   }

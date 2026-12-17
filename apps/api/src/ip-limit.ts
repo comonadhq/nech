@@ -19,13 +19,18 @@ export function routeLimit(
   const limiter =
     shared ?? createLocalRateLimiter({ maxEntries: config.maxEntries ?? 4096 });
   const budget = { ...config, name };
-  return async (key: string, now: number, reserved?: number) => {
+  const check = async (key: string, now: number, reserved?: number) => {
     const decision =
       reserved === undefined
         ? await limiter.hit(key, budget, now)
         : await limiter.peek(key, budget, now, reserved);
     return decision._tag === "limited" ? decision.retryAfterSeconds : 0;
   };
+  return Object.assign(check, {
+    release: async (key: string, now: number) => {
+      await limiter.release?.(key, budget, now);
+    },
+  });
 }
 
 function parseIpv6Groups(address: string): number[] | undefined {
