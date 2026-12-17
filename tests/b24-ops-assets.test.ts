@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { isRecord } from "@nech/runtime";
 
 test("[control:b24-runbooks] operators can find the trigger, procedure and recovery check", () => {
@@ -74,10 +75,18 @@ test("[control:b24-deploy-templates] the API image and Fly checks allow time to 
     primary_region: "lhr",
     kill_signal: "SIGTERM",
     kill_timeout: 30,
+    build: {
+      dockerfile: "../../Dockerfile",
+    },
     http_service: {
       internal_port: 3701,
       force_https: true,
       min_machines_running: 2,
+      concurrency: {
+        type: "connections",
+        soft_limit: 800,
+        hard_limit: 1000,
+      },
       checks: [
         { method: "GET", path: "/ready", interval: "10s", timeout: "2s" },
       ],
@@ -86,6 +95,14 @@ test("[control:b24-deploy-templates] the API image and Fly checks allow time to 
       health: { type: "http", port: 3701, method: "GET", path: "/health" },
     },
   });
+  if (!isRecord(config.build) || typeof config.build.dockerfile !== "string")
+    throw new Error("Invalid Fly build configuration");
+  const resolvedDockerfile = resolve(
+    "infrastructure/fly",
+    config.build.dockerfile,
+  );
+  expect(existsSync(resolvedDockerfile)).toBe(true);
+  expect(resolvedDockerfile).toBe(resolve("Dockerfile"));
   expect(config.kill_timeout).toBeGreaterThan(
     Number(config.env.NECH_DRAIN_SECONDS) + 12,
   );

@@ -3,7 +3,7 @@ kill_signal = "SIGTERM"
 kill_timeout = 30
 
 [build]
-dockerfile = "Dockerfile"
+dockerfile = "../../Dockerfile"
 
 [env]
 NODE_ENV = "production"
@@ -16,6 +16,11 @@ NECH_DRAIN_SECONDS = "10"
 internal_port = 3701
 force_https = true
 min_machines_running = 2
+
+[http_service.concurrency]
+type = "connections"
+soft_limit = 800
+hard_limit = 1000
 
 [[http_service.checks]]
 method = "GET"
