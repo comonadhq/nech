@@ -1,0 +1,1817 @@
+{
+  "version": 1,
+  "change": "b22-s1",
+  "base": "db0e026294c6ba907b071235d57bfb7f89574f5d",
+  "scope": [
+    {
+      "path": ".astack/**",
+      "obligation": "B22-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "docs/**",
+      "obligation": "B22-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "B22-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "formal/**",
+      "obligation": "B22-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "tests/**",
+      "obligation": "B22-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "tooling/**",
+      "obligation": "B22-BILLING-DOORS-01"
+    },
+    {
+      "path": "packages/domain/**",
+      "obligation": "B22-PLAN-CATALOG-01"
+    },
+    {
+      "path": "packages/protocols/**",
+      "obligation": "B22-STRIPE-SIGNATURE-01"
+    },
+    {
+      "path": "packages/supabase/**",
+      "obligation": "B22-SQL-QUOTAS-01"
+    },
+    {
+      "path": "packages/db/**",
+      "obligation": "B22-SQL-QUOTAS-01"
+    },
+    {
+      "path": "packages/application/**",
+      "obligation": "B22-BILLING-PORT-01"
+    },
+    {
+      "path": "packages/runtime/**",
+      "obligation": "B22-BILLING-PORT-01"
+    },
+    {
+      "path": "packages/contracts/**",
+      "obligation": "B22-BILLING-DOORS-01"
+    },
+    {
+      "path": "packages/sdk/**",
+      "obligation": "B22-CLI-BILLING-01"
+    },
+    {
+      "path": "apps/api/**",
+      "obligation": "B22-BILLING-DOORS-01"
+    },
+    {
+      "path": "apps/worker/**",
+      "obligation": "B22-BILLING-SWEEP-01"
+    },
+    {
+      "path": "apps/app/src/**",
+      "obligation": "B22-WEB-BILLING-01"
+    },
+    {
+      "path": "apps/app/tests/**",
+      "obligation": "B22-WEB-NAV-01"
+    },
+    {
+      "path": "apps/app/e2e/**",
+      "obligation": "B22-E2E-BILLING-01"
+    }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "packages/protocols/src/stripe.ts",
+      "symbol": "BillingSnapshot"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Message",
+      "Invitation",
+      "External Contact",
+      "Artefact",
+      "Handoff",
+      "AI Usage Event",
+      "Billing Mode",
+      "Plan",
+      "Subscription",
+      "Quota",
+      "Usage Counter",
+      "Read-Only Lock",
+      "Grace Period",
+      "Billing Webhook Event",
+      "Billing Portal"
+    ],
+    "invariants": [
+      {
+        "name": "A locked workspace refuses every mutating write, including lazy expiry past trial or grace end",
+        "modelRef": "LockedRefusesMutation"
+      },
+      {
+        "name": "An unlocked workspace admits mutating writes, including past_due inside the 7-day grace window",
+        "modelRef": "UnlockedAdmitsMutation"
+      },
+      {
+        "name": "The Read-Only Lock allows reads, revocations, and audit appends",
+        "modelRef": "LockAllowsNonMutating"
+      },
+      {
+        "name": "A workspace expires at most once per Stripe event",
+        "modelRef": "ExpiryOnce"
+      },
+      {
+        "name": "An expired status has a past trial end, a past grace end, or a Stripe expiry event",
+        "modelRef": "ExpiryHasCause"
+      },
+      {
+        "name": "Each sweep expiry appends exactly one audit event",
+        "modelRef": "ExpiryAudited"
+      },
+      {
+        "name": "Only a past_due Subscription holds an active grace end",
+        "modelRef": "GraceOnlyPastDue"
+      },
+      {
+        "name": "Every applied ledger entry matches the set of applied events",
+        "modelRef": "LedgerOutcomeAccurate"
+      },
+      {
+        "name": "The live Stripe Subscription ID is never in the retired set",
+        "modelRef": "RetiredNeverCurrent"
+      },
+      {
+        "name": "The live Stripe Subscription is always the newest seen Subscription by creation time",
+        "modelRef": "CurrentIsNewestSub"
+      },
+      {
+        "name": "Every seen Stripe Subscription superseded by a newer one is retired",
+        "modelRef": "SupersededRetired"
+      },
+      {
+        "name": "The stored status follows the newest event of the current Subscription or sweep expiry",
+        "modelRef": "StatusFollowsNewest"
+      },
+      {
+        "name": "The applied event timestamp equals the newest seen timestamp of the current Subscription",
+        "modelRef": "NewestWins"
+      },
+      {
+        "name": "Equal-timestamp events of the current Subscription keep the highest status rank",
+        "modelRef": "TieKeepsHighest"
+      },
+      {
+        "name": "Each Stripe webhook event appends at most one audit event even across duplicate deliveries",
+        "modelRef": "WebhookAuditOnce"
+      },
+      {
+        "name": "Every stored webhook event row appends an audit event",
+        "modelRef": "WebhookAudited"
+      },
+      {
+        "name": "The Read-Only Lock never refuses a Stripe webhook delivery",
+        "modelRef": "WebhookIgnoresLock"
+      },
+      {
+        "name": "Every admitted metered write starts strictly below its quota limit",
+        "modelRef": "AdmitBelowLimit"
+      },
+      {
+        "name": "Every admitted metered write executes only on a writable workspace",
+        "modelRef": "AdmitOnlyWritable"
+      },
+      {
+        "name": "A metered write is refused only when locked or at or above its quota limit",
+        "modelRef": "RefuseOnlyForCause"
+      },
+      {
+        "name": "Revocations, agent revocations, replays, cancels, token metering, purges, and worker exports are never refused",
+        "modelRef": "AllowedNeverRefused"
+      },
+      {
+        "name": "Each admitted write charges its quota counter exactly once",
+        "modelRef": "AdmitChargesOnce"
+      },
+      {
+        "name": "Redeeming an Invitation consumes that live Invitation slot atomically",
+        "modelRef": "InvitationConsumedOnRedeem"
+      },
+      {
+        "name": "A revoked agent participant never appears in the live agent set",
+        "modelRef": "RevokedNeverLive"
+      },
+      {
+        "name": "The active agent count equals the cardinality of live agent participants",
+        "modelRef": "AgentCountMatchesLive"
+      },
+      {
+        "name": "Each revoked agent participant appends exactly one audit event across repeated calls",
+        "modelRef": "RevokeAuditOnce"
+      },
+      {
+        "name": "Each connect limit ceiling equals the active plan cap",
+        "modelRef": "CeilingIsPlanCap"
+      },
+      {
+        "name": "Each admin connect maximum stays at or below its plan ceiling",
+        "modelRef": "MaxWithinCeiling"
+      },
+      {
+        "name": "A plan change preserves any stricter admin maximum and clamps only maxima above the new ceiling",
+        "modelRef": "PlanChangePreservesLowerMax"
+      },
+      {
+        "name": "Metered storage bytes equal the sum of artefacts not yet purged from Storage",
+        "modelRef": "StorageMatchesUndeleted"
+      },
+      {
+        "name": "Monthly message count equals the number of distinct messages in the current UTC month",
+        "modelRef": "MessagesCountMonth"
+      },
+      {
+        "name": "Rolling to a new UTC month resets both message and AI token counters to zero",
+        "modelRef": "UsageResetsOnUtcMonthRoll"
+      },
+      {
+        "name": "Metered AI token usage equals the total recorded spend in the current UTC month",
+        "modelRef": "TokenCounterMatchesSpend"
+      },
+      {
+        "name": "Concurrent in-flight AI extractions overshoot the token limit by at most MaxFly times MaxSpend",
+        "modelRef": "TokensOvershootBounded"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b22-s1-links.json",
+      "criteria": [
+        "B22-AGENT-REVOKE-01",
+        "B22-BILLING-DOORS-01",
+        "B22-BILLING-PORT-01",
+        "B22-BILLING-SWEEP-01",
+        "B22-CLI-BILLING-01",
+        "B22-CONNECT-SYNC-01",
+        "B22-E2E-BILLING-01",
+        "B22-E2E-QUOTA-01",
+        "B22-LOCK-ORDER-01",
+        "B22-PLAN-CATALOG-01",
+        "B22-PROOF-EXECUTION-01",
+        "B22-QUOTA-402-01",
+        "B22-READ-ONLY-LOCK-01",
+        "B22-SQL-QUOTAS-01",
+        "B22-STRIPE-SIGNATURE-01",
+        "B22-STRIPE-TRANSITIONS-01",
+        "B22-STRIPE-WEBHOOK-01",
+        "B22-USAGE-COUNTERS-01",
+        "B22-WEB-BILLING-01",
+        "B22-WEB-NAV-01",
+        "B22-WEBHOOK-MONOTONIC-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0022-billing-free-beta-quotas-and-stripe-ports.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0022-billing-free-beta-quotas-and-stripe-ports.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0022-billing-free-beta-quotas-and-stripe-ports.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0022-billing-free-beta-quotas-and-stripe-ports.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0022-billing-free-beta-quotas-and-stripe-ports.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0022-billing-free-beta-quotas-and-stripe-ports.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0022-billing-free-beta-quotas-and-stripe-ports.md",
+        "decision": "D7"
+      }
+    ]
+  },
+  "model": {
+    "module": "formal/B22BillingQuotas.tla",
+    "config": "formal/B22BillingQuotas.cfg",
+    "invariants": [
+      "TypeOK",
+      "LockedRefusesMutation",
+      "UnlockedAdmitsMutation",
+      "LockAllowsNonMutating",
+      "ExpiryOnce",
+      "ExpiryHasCause",
+      "ExpiryAudited",
+      "GraceOnlyPastDue",
+      "LedgerOutcomeAccurate",
+      "RetiredNeverCurrent",
+      "CurrentIsNewestSub",
+      "SupersededRetired",
+      "StatusFollowsNewest",
+      "NewestWins",
+      "TieKeepsHighest",
+      "WebhookAuditOnce",
+      "WebhookAudited",
+      "WebhookIgnoresLock",
+      "AdmitBelowLimit",
+      "AdmitOnlyWritable",
+      "RefuseOnlyForCause",
+      "AllowedNeverRefused",
+      "AdmitChargesOnce",
+      "InvitationConsumedOnRedeem",
+      "RevokedNeverLive",
+      "AgentCountMatchesLive",
+      "RevokeAuditOnce",
+      "CeilingIsPlanCap",
+      "MaxWithinCeiling",
+      "PlanChangePreservesLowerMax",
+      "StorageMatchesUndeleted",
+      "MessagesCountMonth",
+      "UsageResetsOnUtcMonthRoll",
+      "TokenCounterMatchesSpend",
+      "TokensOvershootBounded",
+      "WitnessLazyExpired",
+      "WitnessSweptExpired",
+      "WitnessGraceSwept",
+      "WitnessWebhookExpired",
+      "WitnessStaleDropped",
+      "WitnessTieStale",
+      "WitnessDuplicateIgnored",
+      "WitnessRecovered",
+      "WitnessGraceLocked",
+      "WitnessCanceledLocked",
+      "WitnessReadWhileLocked",
+      "WitnessRevokeWhileLocked",
+      "WitnessAuditWhileLocked",
+      "WitnessReplaced",
+      "WitnessLateDeleteIgnored",
+      "WitnessDupAfterReplace",
+      "WitnessInviteCapped",
+      "WitnessContactCapped",
+      "WitnessGuestFullRedeemed",
+      "WitnessAgentCapped",
+      "WitnessDowngradeClamped",
+      "WitnessOverCapKept",
+      "WitnessConnectRevokeLocked",
+      "WitnessAgentRevokeLocked",
+      "WitnessAgentRevokeRepeat",
+      "WitnessSlotReused",
+      "WitnessRaceRefused",
+      "WitnessExportCharged",
+      "WitnessRevokedCounted",
+      "WitnessPurgeReleased",
+      "WitnessMessageCapped",
+      "WitnessReplayWhileLocked",
+      "WitnessCancelWhileLocked",
+      "WitnessTokensOvershoot",
+      "WitnessTokensRefused",
+      "WitnessMonthReset"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Init selects life (2 billing modes, 2 subscriptions, 6 webhook events, 1 trial and 1 grace tick), connect (CapBeta = 1, CapTeam = 2, 2 invitation sessions, 2 guest counts), agents (CapBeta = 1, CapTeam = 2, 3 agent ids), store (CapBeta = 1, CapTeam = 2, 3 storage keys), or usage (CapBeta = 1, CapTeam = 2, 3 message keys, MaxSpend = 2, MaxFly = 2, 1 UTC month roll)."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "category": {
+    "carrier": {
+      "kind": "pure"
+    },
+    "objects": [
+      {
+        "name": "RawBillingMode",
+        "link": {
+          "path": "tests/b22-category.test-d.ts",
+          "symbol": "RawBillingMode"
+        }
+      },
+      {
+        "name": "BillingModeResult",
+        "link": {
+          "path": "tests/b22-category.test-d.ts",
+          "symbol": "BillingModeResult"
+        }
+      },
+      {
+        "name": "BillingClock",
+        "link": {
+          "path": "packages/domain/src/billing.ts",
+          "symbol": "BillingClock"
+        }
+      },
+      {
+        "name": "SubscriptionStatus",
+        "link": {
+          "path": "packages/domain/src/billing.ts",
+          "symbol": "SubscriptionStatus"
+        }
+      },
+      {
+        "name": "Writability",
+        "link": {
+          "path": "packages/domain/src/billing.ts",
+          "symbol": "Writability"
+        }
+      },
+      {
+        "name": "ConnectCeilings",
+        "link": {
+          "path": "packages/domain/src/billing.ts",
+          "symbol": "ConnectCeilings"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "parseBillingMode",
+        "link": {
+          "path": "packages/domain/src/billing.ts",
+          "symbol": "parseBillingMode"
+        },
+        "effects": [],
+        "from": "RawBillingMode",
+        "to": "BillingModeResult"
+      },
+      {
+        "name": "effectiveStatus",
+        "link": {
+          "path": "packages/domain/src/billing.ts",
+          "symbol": "effectiveStatus"
+        },
+        "effects": [],
+        "from": "BillingClock",
+        "to": "SubscriptionStatus"
+      },
+      {
+        "name": "writability",
+        "link": {
+          "path": "packages/domain/src/billing.ts",
+          "symbol": "writability"
+        },
+        "effects": [],
+        "from": "SubscriptionStatus",
+        "to": "Writability"
+      },
+      {
+        "name": "clampConnectLimits",
+        "link": {
+          "path": "packages/domain/src/billing.ts",
+          "symbol": "clampConnectLimits"
+        },
+        "effects": [],
+        "from": "ConnectCeilings",
+        "to": "ConnectCeilings"
+      }
+    ],
+    "composites": [
+      {
+        "arrows": ["writability", "effectiveStatus"],
+        "op": "o"
+      },
+      {
+        "arrows": ["clampConnectLimits", "clampConnectLimits"],
+        "op": "o"
+      }
+    ],
+    "equality": "Two runs of a pure arrow or composite are equal when deeply equal inputs give deeply equal outputs under `toEqual`.",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:b22-category-id-left"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:b22-category-id-right"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:b22-category-assoc"
+      }
+    ],
+    "typedWitness": "tests/b22-category.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "The SQL write-guard trigger, monotonic Stripe webhook ledger, retired subscription tracking, UTC month counters, and pinned Stripe HTTPS egress live in packages/supabase, packages/protocols, packages/db, and packages/runtime, not in pages or CLI commands.",
+    "callersKnow": [
+      "Every mutating write past a quota or under the Read-Only Lock receives HTTP 402 QUOTA_EXCEEDED.",
+      "Reads, revocations, agent revocations, cancels, audit appends, and billing doors succeed under the Read-Only Lock.",
+      "Duplicate, older, and retired-subscription Stripe webhooks never regress a newer Subscription.",
+      "Beta workspaces need no card and keep starter limits while declared GBP prices appear on every plan card."
+    ],
+    "deletionTest": "Deleting billing_guard_write, applyBillingWebhookEvent, or nextBillingState scatters quota checks, lock enforcement, and monotonic webhook rules across ~40 RPCs and Drizzle callers.",
+    "alternatives": [
+      {
+        "name": "guard line in each RPC body",
+        "rejectedBecause": "copies ~15,000 lines across RPCs and misses direct Drizzle DML in conversations and workspace invites"
+      },
+      {
+        "name": "409 for B17 caps and a new code for 402",
+        "rejectedBecause": "splits one quota concept across two HTTP statuses and error codes"
+      },
+      {
+        "name": "stripe npm package",
+        "rejectedBecause": "breaks the 378-package zero-new-dependency constraint and bypasses pinned HTTPS egress"
+      },
+      {
+        "name": "raw webhook body hash",
+        "rejectedBecause": "Stripe mutates pending_webhooks across retries of the same event ID"
+      },
+      {
+        "name": "permanent unlimited free tier",
+        "rejectedBecause": "contradicts R29 and exposes unbounded storage and AI token usage during beta"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/domain/src/billing.ts",
+          "symbol": "writability"
+        },
+        "modelAction": "Write"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/billing.ts",
+          "symbol": "effectiveStatus"
+        },
+        "modelAction": "TrialTick"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/billing.ts",
+          "symbol": "effectiveStatus"
+        },
+        "modelAction": "GraceTick"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/billing.ts",
+          "symbol": "sweepBillingSubscriptions"
+        },
+        "modelAction": "Sweep"
+      },
+      {
+        "concrete": {
+          "path": "apps/worker/src/billing.ts",
+          "symbol": "sweepBillingSubscriptionsTask"
+        },
+        "modelAction": "Sweep"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/billing.ts",
+          "symbol": "applyBillingWebhookEvent"
+        },
+        "modelAction": "Webhook"
+      },
+      {
+        "concrete": {
+          "path": "packages/protocols/src/stripe.ts",
+          "symbol": "nextBillingState"
+        },
+        "modelAction": "Webhook"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/billing.ts",
+          "symbol": "mountStripeWebhook"
+        },
+        "modelAction": "Webhook"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/agent-connect.ts",
+          "symbol": "createInvitationInTx"
+        },
+        "modelAction": "InviteCheck"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/agent-connect.ts",
+          "symbol": "createInvitationInTx"
+        },
+        "modelAction": "InviteCommit"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/agent-connect.ts",
+          "symbol": "redeemInvitation"
+        },
+        "modelAction": "Redeem"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "createConnectionInTx"
+        },
+        "modelAction": "CreateAgent"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/participants.ts",
+          "symbol": "revokeAgentParticipantInTx"
+        },
+        "modelAction": "RevokeAgent"
+      },
+      {
+        "concrete": {
+          "path": "packages/application/src/participants.ts",
+          "symbol": "revokeAgent"
+        },
+        "modelAction": "RevokeAgent"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/agent-connect.ts",
+          "symbol": "revokeContactInTx"
+        },
+        "modelAction": "Revoke"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/agent-connect.ts",
+          "symbol": "revokeInvitationInTx"
+        },
+        "modelAction": "Revoke"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/billing.ts",
+          "symbol": "clampConnectLimits"
+        },
+        "modelAction": "ChangePlan"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/agent-connect.ts",
+          "symbol": "setConnectLimitsInTx"
+        },
+        "modelAction": "SetMax"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/artefacts.ts",
+          "symbol": "preflightPublishArtefactInTx"
+        },
+        "modelAction": "Preflight"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/artefacts.ts",
+          "symbol": "publishArtefactVersionInTx"
+        },
+        "modelAction": "Publish"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/handoffs.ts",
+          "symbol": "requestHandoffExportInTx"
+        },
+        "modelAction": "ExportRequest"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/handoffs.ts",
+          "symbol": "completeHandoffExportInTx"
+        },
+        "modelAction": "ExportPublish"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/artefacts.ts",
+          "symbol": "publishArtefactVersionInTx"
+        },
+        "modelAction": "StoreReplay"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/artefacts.ts",
+          "symbol": "revokeArtefactInTx"
+        },
+        "modelAction": "RevokeArt"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/artefacts.ts",
+          "symbol": "markArtefactStorageDeletedInTx"
+        },
+        "modelAction": "Purge"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendMessageInTx"
+        },
+        "modelAction": "PostMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/requests.ts",
+          "symbol": "adminCancelRequestInTx"
+        },
+        "modelAction": "Cancel"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/memory.ts",
+          "symbol": "findMemoryExtractionAndLoadMessagesInTx"
+        },
+        "modelAction": "Find"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/memory.ts",
+          "symbol": "recordMemoryExtractionInTx"
+        },
+        "modelAction": "Record"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/billing.ts",
+          "symbol": "reconcileUsageCounters"
+        },
+        "modelAction": "MonthRoll"
+      }
+    ],
+    "omitted": [
+      "Flip toggles the abstract read-only lock flag in non-life modes without calling Stripe",
+      "Arm enables one reachability witness probe per negative run",
+      "Idle prevents finite-bound deadlock once bounds are saturated",
+      "Trace records model witness hits only",
+      "Event dispatches one mode step without altering concrete behavior",
+      "LifeAct, ConAct, AgtAct, StoAct, and UseAct group mode actions only"
+    ]
+  },
+  "negative": [
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Write",
+      "original": "\\/ (st = \"past_due\" /\\ graceOver))",
+      "replacement": "\\/ FALSE)",
+      "defect": "N01: past_due past grace_ends_at admits mutating writes",
+      "expect": {
+        "kind": "invariant",
+        "name": "LockedRefusesMutation"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Write",
+      "original": "st \\in {\"expired\", \"canceled\"}",
+      "replacement": "st \\in {\"expired\", \"canceled\", \"past_due\"}",
+      "defect": "N02: past_due inside the 7-day grace window locks writes",
+      "expect": {
+        "kind": "invariant",
+        "name": "UnlockedAdmitsMutation"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Write",
+      "original": "blocked == k = \"mutate\" /\\",
+      "replacement": "blocked == k # \"read\" /\\",
+      "defect": "N03: read-only lock also refuses revokes and audit appends",
+      "expect": {
+        "kind": "invariant",
+        "name": "LockAllowsNonMutating"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Sweep",
+      "original": "\\/ st = \"trialing\" /\\ trialOver",
+      "replacement": "\\/ st = \"trialing\"",
+      "defect": "N04: sweep expires a trial before trial_ends_at",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExpiryHasCause"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Sweep",
+      "original": "\\/ st = \"past_due\" /\\ graceOver",
+      "replacement": "\\/ st = \"past_due\" /\\ graceOver\n     \\/ st = \"expired\" /\\ expBy = \"sweep\"",
+      "defect": "N05: sweep does not filter on status and expires an expired row again",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExpiryOnce"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Sweep",
+      "original": "/\\ expAud' = expAud + 1",
+      "replacement": "/\\ expAud' = expAud",
+      "defect": "N06: sweep expiry appends no audit event",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExpiryAudited"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Webhook",
+      "original": "/\\ graceOver' = IF out = \"applied\" THEN FALSE ELSE graceOver",
+      "replacement": "/\\ graceOver' = graceOver",
+      "defect": "N07: recovery webhook keeps the elapsed grace flag",
+      "expect": {
+        "kind": "invariant",
+        "name": "GraceOnlyPastDue"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Webhook",
+      "original": "/\\ st' = IF out = \"applied\" THEN EvSt[e] ELSE st",
+      "replacement": "/\\ st' = IF out # \"duplicate\" THEN EvSt[e] ELSE st",
+      "defect": "N08: stale or ignored webhook overwrites status",
+      "expect": {
+        "kind": "invariant",
+        "name": "StatusFollowsNewest"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Webhook",
+      "original": "newer == repl \\/ lastE = None \\/ Ts[e] > Ts[lastE] \\/ (tie /\\ Rank[EvSt[e]] > Rank[st])",
+      "replacement": "newer == TRUE",
+      "defect": "N09: no monotonic event timestamp guard, an older event regresses state",
+      "expect": {
+        "kind": "invariant",
+        "name": "NewestWins"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Webhook",
+      "original": "/\\ aud' = IF out \\in {\"applied\", \"stale\", \"ignored\"} THEN [aud EXCEPT ![e] = @ + 1] ELSE aud",
+      "replacement": "/\\ aud' = [aud EXCEPT ![e] = @ + 1]",
+      "defect": "N10: duplicate webhook delivery appends a second audit event",
+      "expect": {
+        "kind": "invariant",
+        "name": "WebhookAuditOnce"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Webhook",
+      "original": "/\\ aud' = IF out \\in {\"applied\", \"stale\", \"ignored\"}",
+      "replacement": "/\\ aud' = IF out = \"applied\"",
+      "defect": "N11: stored stale or ignored webhook row has no audit event",
+      "expect": {
+        "kind": "invariant",
+        "name": "WebhookAudited"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Webhook",
+      "original": "out   == IF dup THEN \"duplicate\"",
+      "replacement": "out   == IF Locked THEN \"refused\" ELSE IF dup THEN \"duplicate\"",
+      "defect": "N12: read-only lock refuses Stripe webhooks, so billing cannot recover",
+      "expect": {
+        "kind": "invariant",
+        "name": "WebhookIgnoresLock"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "InviteCheck",
+      "original": "cnt[\"invites\"] < cmax[\"invites\"]",
+      "replacement": "cnt[\"invites\"] <= cmax[\"invites\"]",
+      "defect": "N13: live invitation cap off by one",
+      "expect": {
+        "kind": "invariant",
+        "name": "AdmitBelowLimit"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Redeem",
+      "original": "cnt[\"contacts\"] < cmax[\"contacts\"]",
+      "replacement": "gCnt < cmax[\"contacts\"]",
+      "defect": "N14: guest contact counted in the guest workspace, inviter with room is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "RefuseOnlyForCause"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "CreateAgent",
+      "original": "cnt[\"agents\"] < Cap(plan)",
+      "replacement": "cnt[\"agents\"] <= Cap(plan)",
+      "defect": "N15: active agent cap off by one",
+      "expect": {
+        "kind": "invariant",
+        "name": "AdmitBelowLimit"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Publish",
+      "original": "ok == ~locked /\\ scnt + 1 <= Cap(plan)",
+      "replacement": "ok == ~locked /\\ (k \\in pre \\/ scnt + 1 <= Cap(plan))",
+      "defect": "N16: publish trusts the earlier preflight, two uploads race past the storage cap",
+      "expect": {
+        "kind": "invariant",
+        "name": "AdmitBelowLimit"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "PostMessage",
+      "original": "ok  == dup \\/ (~locked /\\ mcnt < Cap(plan))",
+      "replacement": "ok  == dup \\/ ~locked",
+      "defect": "N17: message core appends with no monthly message check",
+      "expect": {
+        "kind": "invariant",
+        "name": "AdmitBelowLimit"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Find",
+      "original": "ok == ~locked /\\ tcnt < Cap(plan)",
+      "replacement": "ok == ~locked",
+      "defect": "N18: token preflight starts extraction over the monthly token cap",
+      "expect": {
+        "kind": "invariant",
+        "name": "AdmitBelowLimit"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "InviteCheck",
+      "original": "ok == ~locked /\\ cnt[\"invites\"]",
+      "replacement": "ok == cnt[\"invites\"]",
+      "defect": "N19: invitation create skips the writability check",
+      "expect": {
+        "kind": "invariant",
+        "name": "AdmitOnlyWritable"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "CreateAgent",
+      "original": "ok == ~locked /\\ cnt[\"agents\"]",
+      "replacement": "ok == cnt[\"agents\"]",
+      "defect": "N20: agent create skips the writability check",
+      "expect": {
+        "kind": "invariant",
+        "name": "AdmitOnlyWritable"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "PostMessage",
+      "original": "(~locked /\\ mcnt < Cap(plan))",
+      "replacement": "(mcnt < Cap(plan))",
+      "defect": "N21: new message append bypasses the read-only lock",
+      "expect": {
+        "kind": "invariant",
+        "name": "AdmitOnlyWritable"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Publish",
+      "original": "ok == ~locked /\\ scnt",
+      "replacement": "ok == scnt",
+      "defect": "N22: artefact upload publish bypasses the read-only lock",
+      "expect": {
+        "kind": "invariant",
+        "name": "AdmitOnlyWritable"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "CreateAgent",
+      "original": "cnt[\"agents\"] < Cap(plan)",
+      "replacement": "cnt[\"agents\"] + 1 < Cap(plan)",
+      "defect": "N23: agent count refuses one below the cap",
+      "expect": {
+        "kind": "invariant",
+        "name": "RefuseOnlyForCause"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Cancel",
+      "original": "LET ok == TRUE",
+      "replacement": "LET ok == ~locked",
+      "defect": "N24: cancel event message refused under the read-only lock",
+      "expect": {
+        "kind": "invariant",
+        "name": "AllowedNeverRefused"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Revoke",
+      "original": "LET ok == TRUE",
+      "replacement": "LET ok == ~locked",
+      "defect": "N25: contact or invitation revoke refused under the lock",
+      "expect": {
+        "kind": "invariant",
+        "name": "AllowedNeverRefused"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Record",
+      "original": "LET ok == TRUE",
+      "replacement": "LET ok == tcnt + n <= Cap(plan)",
+      "defect": "N26: metering refuses tokens already spent at the provider when they pass the cap",
+      "expect": {
+        "kind": "invariant",
+        "name": "AllowedNeverRefused"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "InviteCommit",
+      "original": "/\\ cnt' = [cnt EXCEPT ![\"invites\"] = @ + 1]",
+      "replacement": "/\\ cnt' = cnt",
+      "defect": "N27: an admitted invitation does not raise the live invitation count",
+      "expect": {
+        "kind": "invariant",
+        "name": "AdmitChargesOnce"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "ChangePlan",
+      "original": "/\\ ceil' = [d \\in CDims |-> Cap(p)]",
+      "replacement": "/\\ ceil' = ceil",
+      "defect": "N28: plan change leaves connect ceilings at the old plan",
+      "expect": {
+        "kind": "invariant",
+        "name": "CeilingIsPlanCap"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "ChangePlan",
+      "original": "IF cmax[d] = ceil[d] THEN Cap(p) ELSE Min(cmax[d], Cap(p))",
+      "replacement": "cmax[d]",
+      "defect": "N29: downgrade does not clamp max_contacts and max_pending_invitations",
+      "expect": {
+        "kind": "invariant",
+        "name": "MaxWithinCeiling"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "SetMax",
+      "original": "/\\ v <= ceil[d]",
+      "replacement": "/\\ v <= CapTeam",
+      "defect": "N30: connect writer raises a max above the plan ceiling",
+      "expect": {
+        "kind": "invariant",
+        "name": "MaxWithinCeiling"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "RevokeArt",
+      "original": "/\\ scnt' = scnt",
+      "replacement": "/\\ scnt' = scnt - 1",
+      "defect": "N31: revoked clean blob released while it still has storage",
+      "expect": {
+        "kind": "invariant",
+        "name": "StorageMatchesUndeleted"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "StoreReplay",
+      "original": "/\\ scnt' = scnt",
+      "replacement": "/\\ scnt' = scnt + 1",
+      "defect": "N32: replayed publish counts its bytes twice",
+      "expect": {
+        "kind": "invariant",
+        "name": "StorageMatchesUndeleted"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Purge",
+      "original": "/\\ scnt' = scnt - 1",
+      "replacement": "/\\ scnt' = scnt",
+      "defect": "N33: storage_deleted_at purge does not release bytes",
+      "expect": {
+        "kind": "invariant",
+        "name": "StorageMatchesUndeleted"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "PostMessage",
+      "original": "/\\ mcnt' = IF ok /\\ ~dup THEN mcnt + 1 ELSE mcnt",
+      "replacement": "/\\ mcnt' = IF ok THEN mcnt + 1 ELSE mcnt",
+      "defect": "N34: idempotent message replay counts again",
+      "expect": {
+        "kind": "invariant",
+        "name": "MessagesCountMonth"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "MonthRoll",
+      "original": "/\\ mcnt' = 0",
+      "replacement": "/\\ mcnt' = mcnt",
+      "defect": "N35: month roll keeps last month's message count",
+      "expect": {
+        "kind": "invariant",
+        "name": "MessagesCountMonth"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Record",
+      "original": "/\\ inflight' = inflight - 1",
+      "replacement": "/\\ inflight' = inflight",
+      "defect": "N36: a metered extraction keeps its preflight slot, so one preflight admits many records",
+      "expect": {
+        "kind": "invariant",
+        "name": "TokensOvershootBounded"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Write",
+      "original": "blocked == k = \"mutate\" /\\ ((st = \"trialing\" /\\ trialOver) \\/",
+      "replacement": "blocked == k = \"mutate\" /\\ (FALSE \\/",
+      "defect": "N37: write path reads the stored status and skips lazy trial expiry",
+      "expect": {
+        "kind": "invariant",
+        "name": "LockedRefusesMutation"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Sweep",
+      "original": "\\/ st = \"past_due\" /\\ graceOver",
+      "replacement": "\\/ st = \"past_due\"",
+      "defect": "N38: sweep expires past_due before grace_ends_at",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExpiryHasCause"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Webhook",
+      "original": "(tie /\\ Rank[EvSt[e]] > Rank[st])",
+      "replacement": "tie",
+      "defect": "N39: equal event timestamps apply in arrival order, so the final status depends on delivery order",
+      "expect": {
+        "kind": "invariant",
+        "name": "TieKeepsHighest"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "InviteCheck",
+      "original": "/\\ held = None",
+      "replacement": "/\\ TRUE",
+      "defect": "N40: invitation create counts without advisory lock 9170, so two creates pass the cap",
+      "expect": {
+        "kind": "invariant",
+        "name": "AdmitBelowLimit"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "ExportRequest",
+      "original": "ok == ~locked /\\ scnt",
+      "replacement": "ok == scnt",
+      "defect": "N41: handoff export request bypasses the read-only lock",
+      "expect": {
+        "kind": "invariant",
+        "name": "AdmitOnlyWritable"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "ExportPublish",
+      "original": "LET ok == TRUE",
+      "replacement": "LET ok == ~locked /\\ scnt < Cap(plan)",
+      "defect": "N42: worker export publish refused at the cap or under the lock, so the export retries forever",
+      "expect": {
+        "kind": "invariant",
+        "name": "AllowedNeverRefused"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Webhook",
+      "original": "ELSE IF out = \"ignored\" THEN retired \\cup {s} ELSE retired",
+      "replacement": "ELSE IF out = \"ignored\" THEN retired \\cup {cur} ELSE retired",
+      "defect": "N43: an ignored event retires the live subscription",
+      "expect": {
+        "kind": "invariant",
+        "name": "RetiredNeverCurrent"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Webhook",
+      "original": "old   == s \\in retired \\/ (cur # None /\\ s # cur /\\ SubC[s] < SubC[cur])",
+      "replacement": "old   == s \\in retired",
+      "defect": "N44: an older subscription seen first after a replacement takes the workspace back",
+      "expect": {
+        "kind": "invariant",
+        "name": "CurrentIsNewestSub"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Webhook",
+      "original": "retired' = IF out = \"applied\" /\\ repl THEN retired \\cup {cur}",
+      "replacement": "retired' = IF FALSE THEN retired \\cup {cur}",
+      "defect": "N45: a replacement does not record the superseded subscription as retired",
+      "expect": {
+        "kind": "invariant",
+        "name": "SupersededRetired"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Webhook",
+      "original": "repl  == cur # None /\\ s # cur /\\ ~old",
+      "replacement": "repl  == FALSE",
+      "defect": "N46: a newer subscription is judged by event time only, so the superseded subscription is never retired",
+      "expect": {
+        "kind": "invariant",
+        "name": "SupersededRetired"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Webhook",
+      "original": "![e] = out]",
+      "replacement": "![e] = IF out = \"stale\" THEN \"applied\" ELSE out]",
+      "defect": "N47: S6 mutation 1: the ledger labels a stale event applied",
+      "expect": {
+        "kind": "invariant",
+        "name": "LedgerOutcomeAccurate"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Redeem",
+      "original": "![\"contacts\"] = @ + 1, ![\"invites\"] = @ - 1]",
+      "replacement": "![\"contacts\"] = @ + 1]",
+      "defect": "N48: S6 mutation 2: a redeemed invitation stays live",
+      "expect": {
+        "kind": "invariant",
+        "name": "InvitationConsumedOnRedeem"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "ChangePlan",
+      "original": "IF cmax[d] = ceil[d] THEN Cap(p) ELSE Min(cmax[d], Cap(p))",
+      "replacement": "Cap(p)",
+      "defect": "N49: S6 mutation 3: a plan change resets every admin max to plan capacity",
+      "expect": {
+        "kind": "invariant",
+        "name": "PlanChangePreservesLowerMax"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Record",
+      "original": "tcnt' = IF ok THEN tcnt + n ELSE tcnt",
+      "replacement": "tcnt' = IF ok THEN tcnt + 1 ELSE tcnt",
+      "defect": "N50: S6 mutation 4: the meter charges one token whatever the spend",
+      "expect": {
+        "kind": "invariant",
+        "name": "TokenCounterMatchesSpend"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "MonthRoll",
+      "original": "/\\ tcnt' = 0",
+      "replacement": "/\\ tcnt' = tcnt",
+      "defect": "N51: S6 mutation 5: AI token usage carries into the next UTC month",
+      "expect": {
+        "kind": "invariant",
+        "name": "UsageResetsOnUtcMonthRoll"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "RevokeAgent",
+      "original": "/\\ cnt' = IF ok /\\ first THEN [cnt EXCEPT ![\"agents\"] = @ - 1] ELSE cnt",
+      "replacement": "/\\ cnt' = cnt",
+      "defect": "N52: a revoked agent keeps its active-agent slot",
+      "expect": {
+        "kind": "invariant",
+        "name": "AgentCountMatchesLive"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "RevokeAgent",
+      "original": "/\\ revAud' = IF ok /\\ first THEN",
+      "replacement": "/\\ revAud' = IF ok THEN",
+      "defect": "N53: a repeated revoke appends a second audit event",
+      "expect": {
+        "kind": "invariant",
+        "name": "RevokeAuditOnce"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "RevokeAgent",
+      "original": "ok    == TRUE",
+      "replacement": "ok    == ~locked",
+      "defect": "N54: agent revoke refused under the Read-Only Lock",
+      "expect": {
+        "kind": "invariant",
+        "name": "AllowedNeverRefused"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "RevokeAgent",
+      "original": "/\\ agl' = IF ok THEN agl \\ {g} ELSE agl",
+      "replacement": "/\\ agl' = agl",
+      "defect": "N55: a revoked agent stays live",
+      "expect": {
+        "kind": "invariant",
+        "name": "RevokedNeverLive"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "CreateAgent",
+      "original": "cnt[\"agents\"] < Cap(plan)",
+      "replacement": "Cardinality(agl \\cup agr) < Cap(plan)",
+      "defect": "N56: agent create counts revoked agents, so a freed slot is never reused",
+      "expect": {
+        "kind": "invariant",
+        "name": "RefuseOnlyForCause"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "MonthRoll",
+      "original": "/\\ tspent' = 0",
+      "replacement": "/\\ tspent' = tspent",
+      "defect": "N57: the spend ledger carries into the next UTC month",
+      "expect": {
+        "kind": "invariant",
+        "name": "TokenCounterMatchesSpend"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Webhook",
+      "original": "/\\ appl' = IF out = \"applied\" THEN appl \\cup {e} ELSE appl",
+      "replacement": "/\\ appl' = appl",
+      "defect": "N58: an applied event is not recorded as applied",
+      "expect": {
+        "kind": "invariant",
+        "name": "LedgerOutcomeAccurate"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Webhook",
+      "original": "old   == s \\in retired \\/ (cur # None /\\ s # cur /\\ SubC[s] < SubC[cur])",
+      "replacement": "old   == FALSE",
+      "defect": "N59: a late event of an older subscription replaces the live replacement",
+      "expect": {
+        "kind": "invariant",
+        "name": "CurrentIsNewestSub"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"lazyExpired\"}",
+      "defect": "W01: a past trial end blocks a mutating write before any sweep runs",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessLazyExpired"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"sweptExpired\"}",
+      "defect": "W02: the billing sweep transitions an expired trial to expired",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessSweptExpired"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"graceSwept\"}",
+      "defect": "W03: the billing sweep transitions past_due past grace end to expired",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessGraceSwept"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"webhookExpired\"}",
+      "defect": "W04: a Stripe expiry webhook transitions a Subscription to expired",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessWebhookExpired"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"staleDropped\"}",
+      "defect": "W05: an older Stripe event is stored as stale without changing state",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessStaleDropped"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"tieStale\"}",
+      "defect": "W06: an equal-timestamp lower-ranked Stripe event is stored as stale",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessTieStale"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"duplicateIgnored\"}",
+      "defect": "W07: a duplicate Stripe event delivery returns duplicate with no extra audit",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDuplicateIgnored"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"recovered\"}",
+      "defect": "W08: a Stripe active webhook recovers a locked workspace",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRecovered"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"graceLocked\"}",
+      "defect": "W09: a past_due workspace past grace end blocks mutating writes",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessGraceLocked"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"canceledLocked\"}",
+      "defect": "W10: a canceled workspace blocks mutating writes",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessCanceledLocked"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"readWhileLocked\"}",
+      "defect": "W11: a locked workspace still permits reads",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReadWhileLocked"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"revokeWhileLocked\"}",
+      "defect": "W12: a locked workspace still permits revocations",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRevokeWhileLocked"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"auditWhileLocked\"}",
+      "defect": "W13: a locked workspace still permits audit appends",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAuditWhileLocked"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"replaced\"}",
+      "defect": "W14: a newer Stripe Subscription replaces the current Subscription and retires the old ID",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReplaced"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"lateDeleteIgnored\"}",
+      "defect": "W15: a late deletion for a retired Subscription is ignored and preserves the replacement",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessLateDeleteIgnored"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"dupAfterReplace\"}",
+      "defect": "W16: a duplicate delivery after replacement returns duplicate with no state change",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDupAfterReplace"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"inviteCapped\"}",
+      "defect": "W17: invitation creation refuses at the live invitation limit",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessInviteCapped"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"contactCapped\"}",
+      "defect": "W18: invitation redemption refuses at the inviter contact limit",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessContactCapped"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"guestFullRedeemed\"}",
+      "defect": "W19: an external contact whose own workspace is full still redeems into an inviter workspace with room",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessGuestFullRedeemed"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"agentCapped\"}",
+      "defect": "W20: agent creation refuses at the active agent limit",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAgentCapped"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"downgradeClamped\"}",
+      "defect": "W21: downgrading a plan clamps admin connect maxima down to the new ceiling",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDowngradeClamped"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"overCapKept\"}",
+      "defect": "W22: existing contacts above a downgraded ceiling stay active while new creations fail",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessOverCapKept"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"connectRevokeLocked\"}",
+      "defect": "W23: revoking a contact or invitation succeeds under the Read-Only Lock",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessConnectRevokeLocked"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"agentRevokeLocked\"}",
+      "defect": "W24: revoking an agent participant succeeds under the Read-Only Lock",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAgentRevokeLocked"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"agentRevokeRepeat\"}",
+      "defect": "W25: repeating an agent participant revoke is idempotent with one audit",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAgentRevokeRepeat"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"slotReused\"}",
+      "defect": "W26: revoking an agent participant frees its slot for a new agent creation",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessSlotReused"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"raceRefused\"}",
+      "defect": "W27: two concurrent uploads racing for the last storage slot admit one and refuse one",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRaceRefused"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"exportCharged\"}",
+      "defect": "W28: a worker handoff export publish succeeds and charges storage bytes",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessExportCharged"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"revokedCounted\"}",
+      "defect": "W29: a revoked clean artefact stays in storage usage until purged",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRevokedCounted"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"purgeReleased\"}",
+      "defect": "W30: purging a deleted artefact blob releases its metered storage bytes",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessPurgeReleased"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"messageCapped\"}",
+      "defect": "W31: a new message append refuses at the monthly message limit",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessMessageCapped"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"replayWhileLocked\"}",
+      "defect": "W32: an idempotent message replay succeeds under the Read-Only Lock without double-counting",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReplayWhileLocked"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"cancelWhileLocked\"}",
+      "defect": "W33: a follow-up cancel message succeeds under the Read-Only Lock and counts toward monthly messages",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessCancelWhileLocked"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"tokensOvershoot\"}",
+      "defect": "W34: concurrent in-flight AI extractions stay within the bounded overshoot",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessTokensOvershoot"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"tokensRefused\"}",
+      "defect": "W35: AI extraction preflight refuses once monthly token usage reaches the limit",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessTokensRefused"
+      }
+    },
+    {
+      "file": "formal/B22BillingQuotas.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"monthReset\"}",
+      "defect": "W36: rolling to a new UTC month resets both message and AI token counters to zero",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessMonthReset"
+      }
+    }
+  ],
+  "limits": [
+    "The five modes (life, connect, agents, store, usage) run apart so the state space stays bounded and fast (~11 s) while covering every invariant independently.",
+    "Bounds use 1 beta and 2 team slots, 2 token units per record, 2 concurrent extractions, 6 webhook events across 2 subscriptions, 2 invitation sessions, 3 upload keys, 3 message keys, and one UTC month roll.",
+    "Lazy expiry changes no stored row; only the Sweep action persists expired.",
+    "Clean-blob retention purge belongs to B23; Purge models storage_deleted_at byte release as already executed for quarantined blobs.",
+    "SQL lock ordering beyond 9170 and 9092 is proven at the database seam by b22-lock-order.test.ts and the two-session concurrency suite.",
+    "Ghost variables (lastW, expN, expAud, appl, lastWh, last, rdm, agl, agr, revAud, chg, tspent, atRoll, armed, hit) record observations only and never appear in guards.",
+    "The model has no PROPERTIES, so it claims no liveness, and Idle prevents finite-bound deadlock."
+  ]
+}
