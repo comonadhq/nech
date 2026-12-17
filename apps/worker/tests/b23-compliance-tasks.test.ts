@@ -741,3 +741,61 @@ test("retention sweep continues to later blobs, message purges, and AI usage pur
       await db.close();
     }
   }));
+
+test("export expiry sweep continues to later expired exports when an earlier export fails", () =>
+  fixture(async (f) => {
+    const db = createWorkerDb(WORKER_RUNTIME_URL);
+    const storage = createMemoryArtefactObjectStore();
+    try {
+      const firstId = crypto.randomUUID();
+      const secondId = crypto.randomUUID();
+      await f.admin`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,idempotency_key,status,error_code,updated_at)
+        values
+          (${firstId},${f.ws},${f.owner},'expiry-fail-1','failed','internal_error',now()-interval '2 hours'),
+          (${secondId},${f.ws},${f.owner},'expiry-fail-2','failed','internal_error',now()-interval '1 hour')`;
+      const firstPrefix = f.ws + "/exports/" + firstId + "/";
+      const secondPrefix = f.ws + "/exports/" + secondId + "/";
+      storage.setRawObject(
+        "workspace-exports",
+        firstPrefix + "1.zip",
+        new Uint8Array([1]),
+      );
+      storage.setRawObject(
+        "workspace-exports",
+        secondPrefix + "1.zip",
+        new Uint8Array([2]),
+      );
+      await expect(
+        runExportExpirySweep(db, {
+          ...storage,
+          listObjects: async (bucket, prefix, options) => {
+            if (prefix.startsWith(f.ws + "/exports/" + firstId)) {
+              return {
+                ok: false,
+                error: {
+                  _tag: "StorageUnavailable",
+                  reason: "first export expiry list failed",
+                },
+              };
+            }
+            return storage.listObjects(bucket, prefix, options);
+          },
+        }),
+      ).rejects.toThrow("StorageUnavailable");
+      expect(
+        first(
+          await f.admin`select blob_deleted_at is null as pending from public.workspace_exports where id=${firstId}`,
+        ),
+      ).toEqual({ pending: true });
+      expect(
+        first(
+          await f.admin`select blob_deleted_at is not null as swept from public.workspace_exports where id=${secondId}`,
+        ),
+      ).toEqual({ swept: true });
+      expect(storage.listKeys("workspace-exports")).toEqual([
+        firstPrefix + "1.zip",
+      ]);
+    } finally {
+      await db.close();
+    }
+  }));

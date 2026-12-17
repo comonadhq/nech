@@ -92,24 +92,34 @@ export async function runExportExpirySweep(
   const rows = await transact((tx) =>
     listExpiredWorkspaceExportsInTx(tx, { limit: 100 }),
   );
+  let firstError: unknown;
+  let hasError = false;
   for (const row of rows) {
-    if (
-      row.workspaceId === null ||
-      row.exportId === null ||
-      row.storageBucket !== "workspace-exports" ||
-      row.storagePrefix !== row.workspaceId + "/exports/" + row.exportId + "/"
-    )
-      throw new Error("invalid export storage prefix");
-    const purge = await purgeStoragePrefix(
-      storage,
-      row.storageBucket,
-      row.storagePrefix,
-    );
-    if (!purge.ok) throw new Error(purge.error._tag);
-    await transact((tx) =>
-      markWorkspaceExportExpiredInTx(tx, { exportId: row.exportId }),
-    );
+    try {
+      if (
+        row.workspaceId === null ||
+        row.exportId === null ||
+        row.storageBucket !== "workspace-exports" ||
+        row.storagePrefix !== row.workspaceId + "/exports/" + row.exportId + "/"
+      )
+        throw new Error("invalid export storage prefix");
+      const purge = await purgeStoragePrefix(
+        storage,
+        row.storageBucket,
+        row.storagePrefix,
+      );
+      if (!purge.ok) throw new Error(purge.error._tag);
+      await transact((tx) =>
+        markWorkspaceExportExpiredInTx(tx, { exportId: row.exportId }),
+      );
+    } catch (error) {
+      if (!hasError) {
+        firstError = error;
+        hasError = true;
+      }
+    }
   }
+  if (hasError) throw firstError;
 }
 
 export async function runRetentionSweep(
