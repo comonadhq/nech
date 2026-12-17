@@ -1029,3 +1029,150 @@ test("restore drill probes physical object presence with headObject so rolled-ba
     ]);
   });
 }, 30000);
+
+test("apply with --plan uses fresh unrecoverable diagnostics after blob restoration or loss", async () => {
+  await withMigrationDatabase(async (admin, name, files, apply) => {
+    for (const file of files) await apply(file);
+    const ws = await seedWorkspace(admin);
+    const clean = await version(admin, ws, "clean");
+    const memory = createMemoryArtefactObjectStore();
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(request) {
+        const path = new URL(request.url).pathname;
+        const listMatch = /^\/storage\/v1\/object\/list\/([^/]+)$/u.exec(path);
+        if (request.method === "POST" && listMatch?.[1] !== undefined) {
+          const body: unknown = await request.json();
+          if (
+            typeof body !== "object" ||
+            body === null ||
+            !("prefix" in body) ||
+            typeof body.prefix !== "string" ||
+            !("limit" in body) ||
+            typeof body.limit !== "number" ||
+            !("offset" in body) ||
+            typeof body.offset !== "number"
+          )
+            return new Response(null, { status: 400 });
+          const bucket = listMatch[1];
+          const prefix = body.prefix.replace(/\/$/u, "");
+          const entries = value(await memory.listObjectEntries(bucket, prefix));
+          const direct: {
+            id: string | null;
+            name: string;
+            created_at?: string | null;
+          }[] = [];
+          const seenFolders = new Set<string>();
+          const expectedPrefix = prefix + "/";
+          for (const entry of entries) {
+            if (!entry.name.startsWith(expectedPrefix)) continue;
+            const rest = entry.name.slice(expectedPrefix.length);
+            const slash = rest.indexOf("/");
+            if (slash >= 0) {
+              const folder = rest.slice(0, slash);
+              if (!seenFolders.has(folder)) {
+                seenFolders.add(folder);
+                direct.push({ id: null, name: folder });
+              }
+            } else if (!entry.folder) {
+              direct.push({
+                id: entry.name,
+                name: rest,
+                created_at: entry.created_at,
+              });
+            }
+          }
+          return Response.json(
+            direct.slice(body.offset, body.offset + body.limit),
+          );
+        }
+        const objMatch = /^\/storage\/v1\/object\/([^/]+)\/(.+)$/u.exec(path);
+        if (objMatch?.[1] !== undefined && objMatch[2] !== undefined) {
+          const [, bucket, key] = objMatch;
+          if (request.method === "GET" || request.method === "HEAD") {
+            const res = await memory.getObject(bucket, key);
+            if (!res.ok) return new Response(null, { status: 404 });
+            return new Response(
+              request.method === "HEAD"
+                ? null
+                : new Uint8Array(res.value.bytes),
+              { status: 200 },
+            );
+          }
+        }
+        return new Response(null, { status: 404 });
+      },
+    });
+    const planWithMissing = join(tmpdir(), `b24-missing-${randomUUID()}.json`);
+    const planClean = join(tmpdir(), `b24-clean-${randomUUID()}.json`);
+    try {
+      const env = drillEnv(name, server.url.origin);
+      const dryMissing = await invoke(env, "--workspace", ws.workspaceId);
+      expect(dryMissing.code).toBe(3);
+      writeFileSync(planWithMissing, JSON.stringify(dryMissing.receipt));
+
+      memory.setRawObject(
+        "artefacts",
+        clean.key,
+        bytes,
+        "text/plain",
+        Date.now(),
+      );
+      const appliedRestored = await invoke(
+        env,
+        "--apply",
+        "--workspace",
+        ws.workspaceId,
+        "--plan",
+        planWithMissing,
+      );
+      expect(appliedRestored.code).toBe(0);
+      expect(appliedRestored.receipt).toEqual({
+        fixes: [
+          {
+            _tag: "reconcile_storage",
+            workspaceId: ws.workspaceId,
+            id: ws.workspaceId,
+            status: "applied",
+            outcome: "reconciled",
+          },
+        ],
+        deferred: [],
+        unrecoverable: [],
+      });
+
+      const dryPresent = await invoke(env, "--workspace", ws.workspaceId);
+      expect(dryPresent.code).toBe(0);
+      writeFileSync(planClean, JSON.stringify(dryPresent.receipt));
+
+      await memory.deleteObject("artefacts", clean.key);
+      const appliedLost = await invoke(
+        env,
+        "--apply",
+        "--workspace",
+        ws.workspaceId,
+        "--plan",
+        planClean,
+      );
+      expect(appliedLost).toEqual({
+        code: 3,
+        receipt: {
+          fixes: [],
+          deferred: [],
+          unrecoverable: [
+            {
+              kind: "clean_version",
+              workspaceId: ws.workspaceId,
+              id: clean.id,
+            },
+          ],
+        },
+      });
+    } finally {
+      await server.stop(true);
+      rmSync(planWithMissing, { force: true });
+      rmSync(planClean, { force: true });
+    }
+  });
+}, 30000);

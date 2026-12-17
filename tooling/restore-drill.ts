@@ -271,11 +271,13 @@ export async function runRestoreDrill(
           .map((fix) => fix.workspaceId + ":" + fix.id),
       );
       plan = {
-        ...reviewed,
+        ...currentPlan,
         fixes: reviewed.fixes.filter(
           (fix) =>
-            fix._tag !== "delete_orphan" ||
-            currentOrphans.has(fix.workspaceId + ":" + fix.id),
+            (options.scope._tag === "cluster" ||
+              fix.workspaceId === options.scope.workspaceId) &&
+            (fix._tag !== "delete_orphan" ||
+              currentOrphans.has(fix.workspaceId + ":" + fix.id)),
         ),
       };
     }
