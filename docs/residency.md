@@ -43,5 +43,6 @@ Enforcement rejects an invalid URL or a host outside the list. The report omits 
 | `AI_GATEWAY_URL`              | No approved host                                   |
 
 The Sentry report shows only the origin. It omits the DSN key.
+Trigger.dev sets `OTEL_EXPORTER_OTLP_ENDPOINT` for its managed worker telemetry, so worker startup skips that variable.
 
 `B25` must make sure that AI Gateway has a UK or EEA endpoint. Until then, use the offline model with `NECH_AI_OFFLINE=1`.

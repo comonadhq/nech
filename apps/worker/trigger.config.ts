@@ -20,6 +20,9 @@ export function createWorkerLogger(
     scrub: (value) => redactUnknown(value, sentinels),
   });
 }
+export function validateWorkerResidency(env: WorkerEnv) {
+  return validateResidency({ ...env, OTEL_EXPORTER_OTLP_ENDPOINT: undefined });
+}
 export async function reportWorkerFailure(
   task: string,
   error: unknown,
@@ -38,7 +41,7 @@ export async function reportWorkerFailure(
   createWorkerLogger(env, sink).error("Task failed", { task, error: message });
   const dsn = env.SENTRY_DSN?.trim();
   const parsedDsn = dsn ? URL.parse(dsn) : null;
-  if (!dsn || !parsedDsn || !validateResidency(env).ok) return;
+  if (!dsn || !parsedDsn || !validateWorkerResidency(env).ok) return;
   const send = createEgressFetch([
     {
       origin: parsedDsn.origin,

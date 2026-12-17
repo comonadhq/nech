@@ -1,6 +1,7 @@
 import { test, expect } from "bun:test";
 import { createMemoryArtefactObjectStore } from "@nech/runtime";
 import { createConfiguredArtefactScanRuntime } from "../src/artefacts";
+import { assertWorkerResidency } from "../src/delivery";
 import { createConfiguredHandoffExportRuntime } from "../src/handoffs";
 import { reportWorkerFailure } from "../trigger.config";
 
@@ -39,4 +40,42 @@ test("[control:b24-worker-logs] scrubs task failures before writing JSON", async
     entry.fields.task,
     entry.fields.error,
   ]).toEqual(["worker", "error", "scan-artefact-version", "failed [REDACTED]"]);
+});
+
+test("worker residency accepts Trigger.dev managed OTEL_EXPORTER_OTLP_ENDPOINT while enforcing EU worker endpoints", () => {
+  const delivery = new URL("../src/delivery.ts", import.meta.url);
+  for (const otel of [
+    "https://api.eu.trigger.dev/otel",
+    "http://otel-collector.trigger.svc:4318",
+  ]) {
+    const env = {
+      NODE_ENV: "production",
+      NECH_RESIDENCY_ENFORCE: "true",
+      WORKER_DATABASE_URL:
+        "postgresql://worker:secret@aws-0-eu-west-2.pooler.supabase.com:5432/postgres",
+      NECH_STORAGE_URL: "https://eu-west-2.supabase.co",
+      NECH_AV_SCANNER_URL: "https://scan.lhr.fly.dev",
+      SENTRY_DSN: "https://key@o7.ingest.de.sentry.io/42",
+      OTEL_EXPORTER_OTLP_ENDPOINT: otel,
+    };
+    expect(() => assertWorkerResidency(env)).not.toThrow();
+    const proc = Bun.spawnSync(
+      [
+        process.execPath,
+        "-e",
+        "await import(" + JSON.stringify(delivery.href) + ")",
+      ],
+      { env },
+    );
+    expect(proc.exitCode).toBe(0);
+  }
+  expect(() =>
+    assertWorkerResidency({
+      NODE_ENV: "production",
+      NECH_RESIDENCY_ENFORCE: "true",
+      WORKER_DATABASE_URL:
+        "postgresql://worker:secret@aws-0-us-east-1.pooler.supabase.com:5432/postgres",
+      OTEL_EXPORTER_OTLP_ENDPOINT: "https://api.eu.trigger.dev/otel",
+    }),
+  ).toThrow("WORKER_DATABASE_URL: region_outside_allow_list");
 });
