@@ -94,9 +94,15 @@ describe("[control:b24-release-smoke] release journeys", () => {
   test("stops at the first incorrect response", async () => {
     for (const [path, response] of new Map<string, Response>([
       ["/health", Response.json({ ok: false })],
-      ["/ready", Response.json({ ok: true }, { status: 503 })],
+      ["/ready", Response.json({ ok: false }, { status: 200 })],
       ["/openapi.json", Response.json({ openapi: "3.0.0" })],
-      ["/docs", new Response("wrong page")],
+      [
+        "/docs",
+        new Response("wrong page", {
+          headers: { "content-type": "text/html" },
+        }),
+      ],
+      ["/api/ready", Response.json({ ok: false }, { status: 200 })],
       ["/mcp", Response.json({})],
       [
         rateProbe,
@@ -235,5 +241,159 @@ describe("[control:b24-release-smoke] release journeys", () => {
       },
     });
     expect(seen).toEqual([...replies.keys()]);
+  });
+
+  test("rejects target smoke when Connect never returns 429 or returns non-404 inside the probe loop", async () => {
+    let attempts = 0;
+    await expect(
+      runReleaseSmoke(parseSmokeOptions(["--target", target]), {
+        fetch: async (request) => {
+          const path = new URL(request.url).pathname;
+          if (path === rateProbe) {
+            attempts++;
+            return new Response(null, { status: 404 });
+          }
+          return targetReply(path);
+        },
+      }),
+    ).rejects.toThrow("Connect rate limit did not return HTTP 429");
+    expect(attempts).toBe(21);
+
+    await expect(
+      runReleaseSmoke(parseSmokeOptions(["--target", target]), {
+        fetch: async (request) => {
+          const path = new URL(request.url).pathname;
+          if (path === rateProbe) return new Response(null, { status: 200 });
+          return targetReply(path);
+        },
+      }),
+    ).rejects.toThrow("Unavailable invitation: expected HTTP 404");
+  });
+
+  test("rejects local smoke on missing membership, missing inbox item, failed export, and inactive contact", async () => {
+    const invite = "nech_inv_" + "x".repeat(43);
+    const redeem = "/v1/connect/" + invite + "/redeem";
+    const baseReplies = () =>
+      new Map<string, [number, unknown]>([
+        [
+          "/v1/me/workspaces",
+          [201, { workspaceId: "workspace", defaultConversationId: "channel" }],
+        ],
+        [
+          "/v1/connections",
+          [201, { connectionId: "connection", participantId: "agent" }],
+        ],
+        [
+          "/v1/channel-members",
+          [200, { conversationId: "channel", memberParticipantIds: ["agent"] }],
+        ],
+        ["/v1/connection-credentials", [201, { rawToken: "agent-bearer" }]],
+        ["/v1/messages", [201, { id: "message", conversationId: "channel" }]],
+        [
+          "/mcp",
+          [
+            200,
+            {
+              jsonrpc: "2.0",
+              id: 1,
+              result: {
+                structuredContent: { items: [{ message: { id: "message" } }] },
+              },
+            },
+          ],
+        ],
+        ["/v1/handoffs", [201, { handoff: { id: "handoff" } }]],
+        [
+          "/v1/handoffs/export",
+          [
+            201,
+            { export: { id: "zip", status: "pending", handoffId: "handoff" } },
+          ],
+        ],
+        [
+          "/v1/handoffs/export?handoffId=handoff&exportId=zip",
+          [
+            200,
+            { export: { id: "zip", handoffId: "handoff", status: "ready" } },
+          ],
+        ],
+        ["/v1/invitations", [201, { token: invite }]],
+        [
+          redeem,
+          [
+            201,
+            {
+              status: "redeemed",
+              contact: {
+                conversationId: "channel",
+                workspaceId: "workspace",
+                status: "active",
+              },
+            },
+          ],
+        ],
+        ["/v1/exports", [201, { exportId: "archive", status: "pending" }]],
+        [
+          "/v1/exports/archive",
+          [200, { exportId: "archive", status: "ready" }],
+        ],
+        ["/ready", [200, { ok: true }]],
+      ]);
+    for (const [overridePath, overrideReply, expectedError] of [
+      [
+        "/v1/channel-members",
+        [200, { conversationId: "channel", memberParticipantIds: [] }],
+        "Missing agent membership",
+      ],
+      [
+        "/mcp",
+        [
+          200,
+          {
+            jsonrpc: "2.0",
+            id: 1,
+            result: { structuredContent: { items: [] } },
+          },
+        ],
+        "MCP inbox did not return the channel message",
+      ],
+      [
+        "/v1/handoffs/export?handoffId=handoff&exportId=zip",
+        [
+          200,
+          { export: { id: "zip", handoffId: "handoff", status: "failed" } },
+        ],
+        "unexpected export status failed",
+      ],
+      [
+        redeem,
+        [
+          201,
+          {
+            status: "redeemed",
+            contact: {
+              conversationId: "channel",
+              workspaceId: "workspace",
+              status: "pending",
+            },
+          },
+        ],
+        "Contact did not join the channel",
+      ],
+    ] as const) {
+      const replies = baseReplies();
+      replies.set(overridePath, [overrideReply[0], overrideReply[1]]);
+      await expect(
+        runReleaseSmoke(parseSmokeOptions([]), {
+          token: "owner",
+          fetch: async (request) => {
+            const url = new URL(request.url);
+            const reply = replies.get(url.pathname + url.search);
+            if (!reply) throw new Error("Unexpected smoke request");
+            return Response.json(reply[1], { status: reply[0] });
+          },
+        }),
+      ).rejects.toThrow(expectedError);
+    }
   });
 });
