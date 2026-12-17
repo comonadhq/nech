@@ -57,6 +57,7 @@ export function createVercelGatewayAiModel(options: {
               reason: "circuit_open",
             }),
           );
+        const isProbe = state._tag === "half_open";
         state = nextBreakerState(state, { _tag: "probe_start" });
         const admitted = generation;
         function settle(event: BreakerEvent) {
@@ -92,7 +93,7 @@ export function createVercelGatewayAiModel(options: {
         }).pipe(
           Effect.tap(() => Effect.sync(() => settle({ _tag: "success" }))),
           Effect.tapError(failure),
-          Effect.onInterrupt(failure),
+          Effect.onInterrupt(() => (isProbe ? failure() : Effect.void)),
         );
       }),
   };

@@ -110,3 +110,59 @@ test("AI Gateway egress rule aligns socketTimeoutMs and totalTimeoutMs with time
     spy.mockRestore();
   }
 });
+
+test("caller disconnects while closed do not trip the circuit breaker", async () => {
+  let calls = 0;
+  const model = createVercelGatewayAiModel({
+    apiKey: "test",
+    model: "openai/test",
+    fetch: Object.assign(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        calls++;
+        if (calls <= 5) {
+          await new Promise<void>((resolve) =>
+            init?.signal?.addEventListener("abort", () => resolve(), {
+              once: true,
+            }),
+          );
+          throw init?.signal?.reason ?? new Error("aborted");
+        }
+        return Response.json({
+          content: [{ type: "text", text: '{"ok":true}' }],
+          finishReason: { unified: "stop" },
+          usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+          warnings: [],
+        });
+      },
+      { preconnect: () => {} },
+    ),
+  });
+  const req = {
+    promptId: "memory.extract_candidates" as const,
+    promptVersion: 1,
+    system: "s",
+    prompt: "p",
+    input: {},
+    outputJsonSchema: {
+      type: "object",
+      properties: { ok: { type: "boolean" } },
+      required: ["ok"],
+    },
+  };
+  for (let i = 0; i < 5; i++) {
+    const controller = new AbortController();
+    const pending = Effect.runPromiseExit(model.generate(req), {
+      signal: controller.signal,
+    });
+    await Bun.sleep(5);
+    controller.abort();
+    await pending;
+  }
+  const result = await Effect.runPromise(model.generate(req));
+  expect(result).toEqual({
+    output: { ok: true },
+    inputTokens: 1,
+    outputTokens: 1,
+  });
+  expect(calls).toBe(6);
+});
