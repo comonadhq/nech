@@ -28,6 +28,8 @@ interface RestoreDependencies {
   readonly resolveScanner: () => MalwareScannerService;
 }
 
+const MAX_WORKSPACE_EXPORT_CLAIMS = 50;
+
 const order = {
   fail_missing_version: 0,
   reclaim_scan: 1,
@@ -94,6 +96,7 @@ export async function applyRestorePlan(
   });
   const scan = createArtefactScanRuntime(db, { objectStore, scanner });
   const handoff = createHandoffExportRuntime(db, { objectStore });
+  const claimedExports = new Map<string, Disposition>();
   async function apply(fix: RestoreFix): Promise<Disposition> {
     const { workspaceId, id } = fix;
     const workspace = parseWorkspaceId(workspaceId);
@@ -120,24 +123,31 @@ export async function applyRestorePlan(
       case "reclaim_workspace_export": {
         if (scope._tag === "workspace")
           return { status: "deferred", reason: "unscoped_claim" };
+        const existing = claimedExports.get(id);
+        if (existing !== undefined) return existing;
         const transact = createComplianceWorkerTransaction(db);
-        let exportId: string | undefined;
-        const outcome = await runWorkspaceExport(db, objectStore, {
-          transaction: async (run) => {
-            const result = await transact(run);
-            if (isRecord(result) && typeof result.exportId === "string")
-              exportId = result.exportId;
-            return result;
-          },
-        });
-        if (outcome === "invalid_input")
-          throw new Error("invalid workspace export claim");
-        return {
-          status:
-            outcome === "idle" || outcome === "stale" ? "skipped" : "applied",
-          outcome,
-          ...(exportId === undefined ? {} : { exportId }),
-        };
+        for (let step = 0; step < MAX_WORKSPACE_EXPORT_CLAIMS; step++) {
+          let exportId: string | undefined;
+          const outcome = await runWorkspaceExport(db, objectStore, {
+            transaction: async (run) => {
+              const result = await transact(run);
+              if (isRecord(result) && typeof result.exportId === "string")
+                exportId = result.exportId;
+              return result;
+            },
+          });
+          if (outcome === "invalid_input")
+            throw new Error("invalid workspace export claim");
+          if (outcome === "idle") return { status: "skipped", outcome: "idle" };
+          const disposition: Disposition = {
+            status: outcome === "stale" ? "skipped" : "applied",
+            outcome,
+            ...(exportId === undefined ? {} : { exportId }),
+          };
+          if (exportId !== undefined) claimedExports.set(exportId, disposition);
+          if (exportId === id) return disposition;
+        }
+        return { status: "deferred", reason: "unscoped_claim" };
       }
       case "reconcile_storage":
       case "reconcile_counters": {

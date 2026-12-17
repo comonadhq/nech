@@ -513,3 +513,65 @@ test("restore drill enforces UK or EEA residency before opening database, storag
     ).rejects.toThrow(`Residency violation for ${setting}`);
   }
 });
+
+test("cluster apply drains an older pending workspace export to reclaim the planned expired export", async () => {
+  await withMigrationDatabase(async (db, name, files, apply) => {
+    for (const file of files) await apply(file);
+    const pendingWs = await seedWorkspace(db);
+    const expiredWs = await seedWorkspace(db);
+    const pendingId = randomUUID();
+    const expiredId = randomUUID();
+    await db`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,idempotency_key,created_at)
+      values (${pendingId},${pendingWs.workspaceId},${pendingWs.owner},'pending',0,0,'pending-older',now()-interval '2 hours')`;
+    await db`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
+      values (${pendingWs.workspaceId},${pendingWs.owner},'workspace.export_requested','workspace_export',${pendingId})`;
+    await db`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,lease_expires_at,idempotency_key,created_at)
+      values (${expiredId},${expiredWs.workspaceId},${expiredWs.owner},'exporting',1,1,now()-interval '30 minutes','expired-newer',now()-interval '1 hour')`;
+    await db`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
+      values (${expiredWs.workspaceId},${expiredWs.owner},'workspace.export_requested','workspace_export',${expiredId})`;
+    const env = drillEnv(name);
+    const store = createSupabaseArtefactObjectStore(
+      value(resolveSupabaseStorageConfigFromEnv(env)),
+    );
+    try {
+      for (const bucket of ["artefacts", "workspace-exports"])
+        value(await store.ensurePrivateBucket(bucket));
+      const first = await invoke(env, "--apply");
+      expect(first).toEqual({
+        code: 0,
+        receipt: {
+          fixes: [
+            {
+              _tag: "reclaim_workspace_export",
+              workspaceId: expiredWs.workspaceId,
+              id: expiredId,
+              status: "applied",
+              outcome: "ready",
+              exportId: expiredId,
+            },
+          ],
+          deferred: [],
+          unrecoverable: [],
+        },
+      });
+      expect([
+        ...(await db`select id, status from public.workspace_exports where id in (${pendingId}, ${expiredId}) order by created_at asc`),
+      ]).toEqual([
+        { id: pendingId, status: "ready" },
+        { id: expiredId, status: "ready" },
+      ]);
+      const second = await invoke(env, "--apply");
+      expect(second).toEqual({
+        code: 0,
+        receipt: { fixes: [], deferred: [], unrecoverable: [] },
+      });
+    } finally {
+      for (const ws of [pendingWs, expiredWs])
+        for (const entry of value(
+          await store.listObjectEntries("workspace-exports", ws.workspaceId),
+        ))
+          if (!entry.folder)
+            value(await store.deleteObject("workspace-exports", entry.name));
+    }
+  });
+}, 30000);
