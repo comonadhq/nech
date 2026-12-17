@@ -203,3 +203,78 @@ test("validateResidency enforces DATABASE_DIRECT_URL and verified Supabase proje
   expect(doc).toContain("DATABASE_DIRECT_URL");
   expect(doc).toContain("<project-ref>.supabase.co");
 });
+
+test("validateResidency rejects database host query overrides and URL parser bypasses", () => {
+  for (const setting of [
+    "DATABASE_URL",
+    "DATABASE_DIRECT_URL",
+    "WORKER_DATABASE_URL",
+  ] as const) {
+    for (const bypass of [
+      "postgresql://postgres:secret@aws-0-eu-central-1.pooler.supabase.com:6543/postgres?host=db.us-attacker.example.com",
+      "postgresql://postgres:secret@aws-0-eu-central-1.pooler.supabase.com:6543?host=db.us-attacker.example.com",
+      "postgresql://postgres:secret@aws-0-eu-central-1.pooler.supabase.com:6543/postgres?HOST=db.us-attacker.example.com",
+      "postgresql://postgres:secret@aws-0-eu-central-1.pooler.supabase.com:6543/postgres?hostaddr=198.51.100.10",
+      "postgresql://postgres:secret@aws-0-eu-central-1.pooler.supabase.com:6543/postgres?service=us-prod",
+      "postgresql://postgres:secret@aws-0-eu-central-1.pooler.supabase.com#@db.us-attacker.example.com/postgres",
+      "postgresql://postgres:secret@aws-0-eu-central-1.pooler.supabase.com,db.us-attacker.example.com/postgres",
+      "postgresql:///postgres",
+    ]) {
+      expect(
+        validateResidency({
+          NECH_RESIDENCY_ENFORCE: "true",
+          [setting]: bypass,
+        }),
+      ).toEqual({
+        ok: false,
+        error: {
+          setting,
+          reason: "invalid_url",
+        },
+      });
+    }
+    expect(
+      validateResidency({
+        NECH_RESIDENCY_ENFORCE: "true",
+        [setting]:
+          "postgresql://postgres:secret@aws-0-eu-central-1.pooler.supabase.com:6543/postgres?sslmode=require",
+      }).ok,
+    ).toBe(true);
+  }
+  expect(
+    validateResidency({
+      NECH_RESIDENCY_ENFORCE: "true",
+      NODE_ENV: "test",
+      DATABASE_URL:
+        "postgresql://postgres:secret@127.0.0.1:55322/postgres?host=db.us-attacker.example.com",
+    }),
+  ).toEqual({
+    ok: false,
+    error: {
+      setting: "DATABASE_URL",
+      reason: "invalid_url",
+    },
+  });
+  expect(
+    validateResidency({
+      NECH_RESIDENCY_ENFORCE: "true",
+      NODE_ENV: "test",
+      DATABASE_URL:
+        "postgresql://postgres:secret@db.us-attacker.example.com,local.test/postgres",
+    }),
+  ).toEqual({
+    ok: false,
+    error: {
+      setting: "DATABASE_URL",
+      reason: "invalid_url",
+    },
+  });
+  expect(
+    validateResidency({
+      NECH_RESIDENCY_ENFORCE: "true",
+      DATABASE_URL:
+        "postgresql://nech_runtime.abcdefghijklmnopqrst:secret@aws-0-eu-central-1.pooler.supabase.com:6543/postgres?host=db.us-attacker.example.com",
+      SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co",
+    }).ok,
+  ).toBe(false);
+});

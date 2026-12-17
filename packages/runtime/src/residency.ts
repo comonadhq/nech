@@ -26,6 +26,27 @@ const allowedSupabaseRegions = new Set([
 const poolerHostPattern =
   /^aws-[0-9]+-(eu-(?:west-[123]|central-1|north-1|south-[12]))\.pooler\.supabase\.com$/u;
 const supabaseProjectRefPattern = /^[a-z0-9]{6,32}$/u;
+const forbiddenDatabaseQueryKeys = new Set([
+  "host",
+  "hostaddr",
+  "hostname",
+  "service",
+]);
+
+function isValidDatabaseUrl(raw: string, url: URL): boolean {
+  if (
+    raw !== raw.trim() ||
+    !["postgres:", "postgresql:"].includes(url.protocol) ||
+    raw.includes("#") ||
+    url.hostname.length === 0 ||
+    /[,%\\/\s]/u.test(url.hostname)
+  )
+    return false;
+  for (const key of url.searchParams.keys()) {
+    if (forbiddenDatabaseQueryKeys.has(key.toLowerCase())) return false;
+  }
+  return true;
+}
 
 export interface ResidencyReport {
   readonly enforced: boolean;
@@ -61,7 +82,7 @@ function collectVerifiedSupabaseRefs(
     const url = URL.parse(raw);
     if (
       url === null ||
-      !["postgres:", "postgresql:"].includes(url.protocol) ||
+      !isValidDatabaseUrl(raw, url) ||
       !poolerHostPattern.test(url.hostname.toLowerCase())
     )
       continue;
@@ -114,15 +135,19 @@ export function validateResidency(
     const raw = env[setting];
     if (raw === undefined) continue;
     const url = URL.parse(raw);
+    const isDatabase = databaseSettings.has(setting);
+    const databaseValid =
+      url !== null && isDatabase && isValidDatabaseUrl(raw, url);
     const testHost =
       env.NODE_ENV === "test" &&
       url !== null &&
+      (!isDatabase || databaseValid) &&
       (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
         url.hostname.endsWith(".test"));
     const valid =
       url !== null &&
-      (databaseSettings.has(setting)
-        ? ["postgres:", "postgresql:"].includes(url.protocol)
+      (isDatabase
+        ? databaseValid
         : url.protocol === "https:" || (testHost && url.protocol === "http:"));
     origins.push({
       setting,
