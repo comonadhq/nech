@@ -147,6 +147,9 @@ export async function runRetentionSweep(
   }
 }
 
+const EXPORT_ENTITY_PAGE_LIMIT = 1000;
+const EXPORT_ARTEFACT_PAGE_LIMIT = 500;
+
 function digest(bytes: Uint8Array) {
   return createHash("sha256").update(bytes).digest("hex");
 }
@@ -212,7 +215,7 @@ export async function runWorkspaceExport(
           ...lease,
           entity,
           afterKey,
-          limit: 1000,
+          limit: EXPORT_ENTITY_PAGE_LIMIT,
         };
         const rows = await transact((tx) =>
           readWorkspaceExportRowsInTx(tx, input),
@@ -234,7 +237,7 @@ export async function runWorkspaceExport(
           )
             createdAt = new Date(row.rowJson.occurred_at).toISOString();
         }
-        if (rows.length < 1000) break;
+        if (rows.length < EXPORT_ENTITY_PAGE_LIMIT) break;
       }
       const bytes = Buffer.from(lines.join(""));
       add("data/" + entity + ".jsonl", bytes);
@@ -250,7 +253,7 @@ export async function runWorkspaceExport(
       const input: Parameters<typeof listWorkspaceExportArtefactsInTx>[1] = {
         ...lease,
         afterId,
-        limit: 1000,
+        limit: EXPORT_ARTEFACT_PAGE_LIMIT,
       };
       const rows = await transact((tx) =>
         listWorkspaceExportArtefactsInTx(tx, input),
@@ -299,7 +302,7 @@ export async function runWorkspaceExport(
         );
         binaryBytes += sizeBytes;
       }
-      if (rows.length < 1000) break;
+      if (rows.length < EXPORT_ARTEFACT_PAGE_LIMIT) break;
     }
     const manifest = Buffer.from(
       JSON.stringify(

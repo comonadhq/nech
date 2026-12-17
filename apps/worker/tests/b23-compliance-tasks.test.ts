@@ -300,7 +300,10 @@ test("the first binary beyond 100 MiB truncates all later versions in ID order",
         ),
       ).bytes;
       const files = must(
-        readDeterministicZip(zip, { maxTotalUncompressedBytes: 268435456 }),
+        readDeterministicZip(zip, {
+          maxTotalUncompressedBytes: 268435456,
+          maxEntries: 65535,
+        }),
       );
       const manifest = files.find((file) => file.path === "manifest.json");
       if (manifest === undefined) throw new Error("missing manifest");
@@ -338,3 +341,59 @@ test("worker startup rejects an out-of-region origin", () => {
     "SUPABASE_URL: region_outside_allow_list",
   );
 });
+
+test("workspace export paginates beyond the 500-row SQL artefact page cap", () =>
+  fixture(async (f) => {
+    const db = createWorkerDb(WORKER_RUNTIME_URL);
+    const storage = createMemoryArtefactObjectStore();
+    try {
+      const source = await f.post();
+      const artefactId = crypto.randomUUID();
+      const payload = new Uint8Array([42]);
+      const sha = createHash("sha256").update(payload).digest("hex");
+      await f.admin`insert into public.artefacts(id,workspace_id,conversation_id,created_by_participant_id,title,latest_version_number,source_message_id) values(${artefactId},${f.ws},${f.conv},${f.owner},'Batch',501,${source.id})`;
+      const versions = Array.from({ length: 501 }, () => crypto.randomUUID());
+      for (const version of versions) {
+        storage.setRawObject(
+          "artefacts",
+          [f.ws, artefactId, version].join("/"),
+          payload,
+        );
+      }
+      await f.admin`insert into public.artefact_versions(id,workspace_id,conversation_id,artefact_id,version_number,uploaded_by_participant_id,filename,declared_mime_type,detected_mime_type,size_bytes,sha256,storage_bucket,storage_object_key,scan_status,scanned_at,idempotency_key,payload_hash)
+        select v.id, ${f.ws}, ${f.conv}, ${artefactId}, v.ord, ${f.owner}, 'part.bin', 'application/octet-stream', 'application/octet-stream', 1, ${sha}, 'artefacts', ${f.ws} || '/' || ${artefactId} || '/' || v.id::text, 'clean', now(), v.id::text, repeat('b', 64)
+        from unnest(${versions}::uuid[]) with ordinality as v(id, ord)`;
+      const { export_id: id } = first(
+        await f.tenant(
+          (tx) =>
+            tx<
+              { export_id: string }[]
+            >`select export_id from private.create_workspace_export_in_tx('artefact-page-501')`,
+        ),
+      );
+      await f.admin`update public.workspace_exports set created_at='-infinity' where id=${id}`;
+      expect(await runWorkspaceExport(db, storage)).toBe("ready");
+      const zip = must(
+        await storage.getObject(
+          "workspace-exports",
+          f.ws + "/exports/" + id + "/1.zip",
+        ),
+      ).bytes;
+      const files = must(
+        readDeterministicZip(zip, {
+          maxTotalUncompressedBytes: 268435456,
+          maxEntries: 65535,
+        }),
+      );
+      const manifest = files.find((file) => file.path === "manifest.json");
+      if (manifest === undefined) throw new Error("missing manifest");
+      expect(
+        JSON.parse(Buffer.from(manifest.bytes).toString()).artefacts,
+      ).toHaveLength(501);
+      expect(
+        files.filter((file) => file.path.startsWith("artefacts/")),
+      ).toHaveLength(501);
+    } finally {
+      await db.close();
+    }
+  }));
