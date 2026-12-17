@@ -192,7 +192,7 @@ export async function planRestoreDrill(
     }
   }
   let verifiedBlobs = blobs;
-  if (store.headObject !== undefined) {
+  if (store.probeObject !== undefined) {
     const referencedKeys = new Set<string>();
     for (const version of snapshot.versions) {
       if (version.deleted) continue;
@@ -218,7 +218,7 @@ export async function planRestoreDrill(
       const separator = blob.id.indexOf("/");
       const bucket = blob.id.slice(0, separator);
       const key = blob.id.slice(separator + 1);
-      const present = await store.headObject(bucket, key);
+      const present = await store.probeObject(bucket, key);
       if (!present.ok)
         throw new Error("restore head failed: " + present.error._tag);
       if (present.value) kept.push(blob);
@@ -256,7 +256,7 @@ export async function runRestoreDrill(
       {
         listObjectEntries: storageStore.listObjectEntries,
         listRootFolders: storageStore.listRootFolders,
-        headObject: storageStore.headObject,
+        probeObject: storageStore.probeObject,
       },
       options,
     );

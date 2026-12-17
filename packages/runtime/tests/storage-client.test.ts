@@ -540,17 +540,9 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
     }
   });
 
-  test("headObject succeeds when a HEAD response advertises Content-Length above 65,536 bytes while GET still enforces the cap", async () => {
+  test("HEAD responses advertising Content-Length above 65,536 bytes succeed while GET still enforces the cap", async () => {
     const headServer = http.createServer((req, res) => {
       if (req.url === "/storage/v1/object/artefacts/large-export.zip") {
-        if (req.method === "HEAD") {
-          res.writeHead(200, {
-            "content-type": "application/zip",
-            "content-length": "1048576",
-          });
-          res.end();
-          return;
-        }
         res.writeHead(200, {
           "content-type": "application/zip",
           "content-length": "1048576",
@@ -576,16 +568,19 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
       );
       expect(origin.ok).toBe(true);
       if (!origin.ok) return;
-      const store = createSupabaseArtefactObjectStore({
-        origin: origin.value,
-        serviceRoleKey: "test-key",
-      });
-      expect(
-        await store.headObject?.(ARTEFACT_BUCKET, "large-export.zip"),
-      ).toEqual({
-        ok: true,
-        value: true,
-      });
+      const headOk = await runConfiguredStorageRequest(
+        origin.value,
+        {
+          method: "HEAD",
+          path: "/storage/v1/object/artefacts/large-export.zip",
+        },
+        { maxResponseBytes: 65_536 },
+      );
+      expect(headOk.ok).toBe(true);
+      if (headOk.ok) {
+        expect(headOk.value.status).toBe(200);
+        expect(headOk.value.headers["content-length"]).toBe("1048576");
+      }
       const getTooLarge = await runConfiguredStorageRequest(
         origin.value,
         {
@@ -678,5 +673,117 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
         bucketServer.close(() => resolve());
       });
     }
+  });
+
+  test("physical object probe detects a missing blob even when metadata-only HEAD returns 200", async () => {
+    const ghostServer = http.createServer((req, res) => {
+      if (req.url === "/storage/v1/object/artefacts/ghost-blob") {
+        if (req.method === "HEAD") {
+          res.writeHead(200, {
+            "content-type": "application/octet-stream",
+            "content-length": "42",
+          });
+          res.end();
+          return;
+        }
+        res.writeHead(400, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            statusCode: "404",
+            error: "not_found",
+            message: "Object not found",
+            code: "NoSuchKey",
+          }),
+        );
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise<void>((resolve) => {
+      ghostServer.listen(0, "127.0.0.1", () => resolve());
+    });
+    const address = ghostServer.address();
+    if (address === null || typeof address === "string") {
+      ghostServer.close();
+      throw new Error("failed to bind ghost blob server");
+    }
+    try {
+      const origin = parseConfiguredStorageOrigin(
+        `http://127.0.0.1:${address.port}`,
+        { nodeEnv: "test" },
+      );
+      expect(origin.ok).toBe(true);
+      if (!origin.ok) return;
+      const store = createSupabaseArtefactObjectStore({
+        origin: origin.value,
+        serviceRoleKey: "test-key",
+      });
+      expect(await store.probeObject?.(ARTEFACT_BUCKET, "ghost-blob")).toEqual({
+        ok: true,
+        value: false,
+      });
+    } finally {
+      await new Promise<void>((resolve) => {
+        ghostServer.close(() => resolve());
+      });
+    }
+
+    const localEnv = readLocalSupabaseStorageEnv();
+    const liveOrigin = parseConfiguredStorageOrigin(localEnv.url, {
+      nodeEnv: "test",
+    });
+    expect(liveOrigin.ok).toBe(true);
+    if (!liveOrigin.ok) return;
+    const liveStore = createSupabaseArtefactObjectStore({
+      origin: liveOrigin.value,
+      serviceRoleKey: localEnv.serviceRoleKey,
+    });
+    expect((await liveStore.ensurePrivateBucket(ARTEFACT_BUCKET)).ok).toBe(
+      true,
+    );
+    const largeKey = `${randomUUID()}/${randomUUID()}/large.bin`;
+    const emptyKey = `${randomUUID()}/${randomUUID()}/empty.bin`;
+    try {
+      expect(
+        (
+          await liveStore.putObject({
+            bucket: ARTEFACT_BUCKET,
+            objectKey: largeKey,
+            bytes: Buffer.alloc(100_000, 0x42),
+            contentType: "application/octet-stream",
+          })
+        ).ok,
+      ).toBe(true);
+      expect(
+        (
+          await liveStore.putObject({
+            bucket: ARTEFACT_BUCKET,
+            objectKey: emptyKey,
+            bytes: Buffer.alloc(0),
+            contentType: "application/octet-stream",
+          })
+        ).ok,
+      ).toBe(true);
+      expect(await liveStore.probeObject?.(ARTEFACT_BUCKET, largeKey)).toEqual({
+        ok: true,
+        value: true,
+      });
+      expect(await liveStore.probeObject?.(ARTEFACT_BUCKET, emptyKey)).toEqual({
+        ok: true,
+        value: true,
+      });
+    } finally {
+      await liveStore.deleteObject(ARTEFACT_BUCKET, largeKey);
+      await liveStore.deleteObject(ARTEFACT_BUCKET, emptyKey);
+    }
+    expect(await liveStore.probeObject?.(ARTEFACT_BUCKET, largeKey)).toEqual({
+      ok: true,
+      value: false,
+    });
+    expect(await liveStore.probeObject?.(ARTEFACT_BUCKET, emptyKey)).toEqual({
+      ok: true,
+      value: false,
+    });
   });
 });

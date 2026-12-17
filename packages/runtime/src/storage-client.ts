@@ -98,7 +98,7 @@ export interface RestoreObjectListing {
         bucket: string,
       ) => Promise<Result<readonly string[], ArtefactObjectStoreError>>)
     | undefined;
-  readonly headObject?:
+  readonly probeObject?:
     | ((
         bucket: string,
         objectKey: string,
@@ -764,7 +764,7 @@ export function createSupabaseArtefactObjectStore(
       return { ok: true, value: entries };
     }),
 
-    async headObject(
+    async probeObject(
       bucket: string,
       objectKey: string,
     ): Promise<Result<boolean, ArtefactObjectStoreError>> {
@@ -772,34 +772,83 @@ export function createSupabaseArtefactObjectStore(
       if (!checkedBucket.ok) return checkedBucket;
       const checkedKey = validateObjectKey(objectKey);
       if (!checkedKey.ok) return checkedKey;
+      const path = `/storage/v1/object/${checkedBucket.value}/${checkedKey.value}`;
       const res = await runConfiguredStorageRequest(
         config.origin,
         {
-          method: "HEAD",
-          path: `/storage/v1/object/${checkedBucket.value}/${checkedKey.value}`,
-          headers: baseHeaders,
+          method: "GET",
+          path,
+          headers: { ...baseHeaders, Range: "bytes=0-0" },
           secretSentinels: sentinels,
         },
         { maxResponseBytes: 65_536, ca: config.ca },
       );
       if (!res.ok) {
+        if (
+          res.error._tag === "ResponseBodyTooLarge" &&
+          res.error.status === 200
+        ) {
+          return { ok: true, value: true };
+        }
         return { ok: false, error: mapEgressFailure(res.error, sentinels) };
       }
-      if (res.value.status === 200) {
+      if (res.value.status === 200 || res.value.status === 206) {
         return { ok: true, value: true };
       }
       const effectiveStatus = readEffectiveStorageStatus(
         res.value.status,
         res.value.body,
       );
-      if (effectiveStatus === 404 || res.value.status === 400) {
+      if (effectiveStatus === 404) {
         return { ok: true, value: false };
+      }
+      if (effectiveStatus === 416) {
+        const emptyRes = await runConfiguredStorageRequest(
+          config.origin,
+          {
+            method: "GET",
+            path,
+            headers: baseHeaders,
+            secretSentinels: sentinels,
+          },
+          { maxResponseBytes: 1, ca: config.ca },
+        );
+        if (!emptyRes.ok) {
+          if (
+            emptyRes.error._tag === "ResponseBodyTooLarge" &&
+            emptyRes.error.status === 200
+          ) {
+            return { ok: true, value: true };
+          }
+          return {
+            ok: false,
+            error: mapEgressFailure(emptyRes.error, sentinels),
+          };
+        }
+        if (emptyRes.value.status === 200) {
+          return { ok: true, value: true };
+        }
+        if (
+          readEffectiveStorageStatus(
+            emptyRes.value.status,
+            emptyRes.value.body,
+          ) === 404
+        ) {
+          return { ok: true, value: false };
+        }
+        return {
+          ok: false,
+          error: {
+            _tag: "StorageUnavailable",
+            reason: `storage object probe failed with status ${emptyRes.value.status}`,
+          },
+        };
       }
       return {
         ok: false,
         error: {
           _tag: "StorageUnavailable",
-          reason: `storage head failed with status ${res.value.status}`,
+          reason: `storage object probe failed with status ${res.value.status}`,
         },
       };
     },
@@ -994,7 +1043,7 @@ export function createMemoryArtefactObjectStore(): MemoryArtefactObjectStore {
       };
     }),
 
-    async headObject(
+    async probeObject(
       bucket: string,
       objectKey: string,
     ): Promise<Result<boolean, ArtefactObjectStoreError>> {

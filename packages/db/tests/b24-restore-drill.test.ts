@@ -986,7 +986,7 @@ test("restore snapshot ignores intentionally purged, revoked, expired, and works
   });
 }, 30000);
 
-test("restore drill probes physical object presence with headObject so rolled-back storage.objects rows cannot mask missing blobs", async () => {
+test("restore drill probes physical object presence with probeObject so rolled-back storage.objects rows cannot mask missing blobs", async () => {
   await withMigrationDatabase(async (admin, name, files, apply) => {
     for (const file of files) await apply(file);
     const ws = await seedWorkspace(admin);
@@ -1009,7 +1009,7 @@ test("restore drill probes physical object presence with headObject so rolled-ba
     const ghostListing = {
       listObjectEntries: memory.listObjectEntries,
       listRootFolders: memory.listRootFolders,
-      headObject: async (bucket: string, key: string) => {
+      probeObject: async (bucket: string, key: string) => {
         headed.push(bucket + "/" + key);
         return { ok: true as const, value: false };
       },
