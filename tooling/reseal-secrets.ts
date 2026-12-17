@@ -104,6 +104,7 @@ export async function runResealSecrets(
         const connections = await tx`select id from private.connection_secrets
           where workspace_id = ${options.workspaceId}::uuid
             and revoked_at is null
+            and (not_after is null or not_after > now())
             and key_id <> ${cipher.activeKeyId}
           order by created_at asc, id asc`;
         const adapters = await tx`select id from private.adapter_credentials
@@ -156,7 +157,12 @@ export async function runResealSecrets(
         secretId: secretId.value,
       });
       if (!result.ok) {
-        if (result.error._tag === "Conflict") continue;
+        if (
+          result.error._tag === "Conflict" ||
+          result.error._tag === "SecretUnavailable"
+        ) {
+          continue;
+        }
         throw new Error(
           `connection secret reseal failed: ${result.error._tag}`,
         );
@@ -169,7 +175,12 @@ export async function runResealSecrets(
         secretId,
       });
       if (!result.ok) {
-        if (result.error._tag === "Conflict") continue;
+        if (
+          result.error._tag === "Conflict" ||
+          result.error._tag === "SecretUnavailable"
+        ) {
+          continue;
+        }
         throw new Error(
           `adapter credential reseal failed: ${result.error._tag}`,
         );

@@ -207,3 +207,136 @@ test("reseal-secrets CLI lists and reseals connection signing secrets and adapte
     }
   });
 }, 30000);
+
+test("reseal-secrets excludes expired connection secrets from listing and skips secrets that expire mid-run", async () => {
+  await withMigrationDatabase(async (admin, name, files, apply) => {
+    for (const file of files) await apply(file);
+    const workspaceId = must(parseWorkspaceId(randomUUID()));
+    const userId = randomUUID();
+    const ownerId = randomUUID();
+    const agentId = randomUUID();
+    const connectionId = must(parseConnectionId(randomUUID()));
+    const connectionId2 = must(parseConnectionId(randomUUID()));
+    await admin`insert into public.workspaces(id,slug,name) values (${workspaceId},${"reseal-exp-" + workspaceId.slice(0, 8)},'Reseal Exp')`;
+    await admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values
+      (${ownerId},${workspaceId},'human','owner',${userId},'Owner'),
+      (${agentId},${workspaceId},'agent','member',null,'Agent')`;
+    await admin`insert into public.connections(id,workspace_id,participant_id,transport,provider) values
+      (${connectionId},${workspaceId},${agentId},'mcp','chatgpt'),
+      (${connectionId2},${workspaceId},${agentId},'mcp','chatgpt')`;
+
+    const k1 = randomBytes(32).toString("base64");
+    const k2 = randomBytes(32).toString("base64");
+    const cipherK1 = createSecretCipher(
+      must(
+        parseSecretKeyRing({
+          NECH_SECRET_ACTIVE_KEY_ID: "k1",
+          NECH_SECRET_KEYS: `k1:${k1}`,
+        }),
+      ),
+    );
+    const rlsDb = createRlsDb({
+      connectionString: databaseUrl(RUNTIME_URL, name),
+      max: 2,
+    });
+    const baseVerifier = createTestHumanJwtVerifier();
+    const token = await signHumanTestJwt(userId);
+    try {
+      const owner = must(
+        await authenticateHumanJwt(
+          baseVerifier,
+          createPgCredentialLookupStore(rlsDb),
+          token,
+          workspaceId,
+        ),
+      );
+      const alreadyExpired = must(
+        await setConnectionSecret(rlsDb, owner, cipherK1, {
+          connectionId,
+          purpose: "inbound_verify",
+          secret: "whsec_" + randomBytes(24).toString("hex"),
+        }),
+      );
+      const expiresMidRun = must(
+        await setConnectionSecret(rlsDb, owner, cipherK1, {
+          connectionId: connectionId2,
+          purpose: "inbound_verify",
+          secret: "whsec_" + randomBytes(24).toString("hex"),
+        }),
+      );
+      const liveSecret = must(
+        await setConnectionSecret(rlsDb, owner, cipherK1, {
+          connectionId,
+          purpose: "outbound_sign",
+        }),
+      );
+      await admin`update private.connection_secrets
+        set not_after = now() - interval '5 minutes', revoked_at = null
+        where id = ${alreadyExpired.secretId}::uuid`;
+      await admin`update private.connection_secrets
+        set not_after = now() + interval '10 minutes', revoked_at = null
+        where id = ${expiresMidRun.secretId}::uuid`;
+
+      const env: NodeJS.ProcessEnv = {
+        NODE_ENV: "test",
+        NECH_RESTORE_ADMIN_DATABASE_URL: databaseUrl(ADMIN_URL, name),
+        DATABASE_URL: databaseUrl(RUNTIME_URL, name),
+        SUPABASE_JWT_SECRET: TEST_JWT_SECRET,
+        NECH_TOKEN: token,
+        NECH_SECRET_ACTIVE_KEY_ID: "k2",
+        NECH_SECRET_KEYS: `k1:${k1},k2:${k2}`,
+      };
+
+      let dryReceipt: unknown;
+      expect(
+        await runResealSecrets(
+          ["--workspace", workspaceId],
+          env,
+          (r) => {
+            dryReceipt = r;
+          },
+          baseVerifier,
+        ),
+      ).toBe(0);
+      expect(dryReceipt).toEqual({
+        activeKeyId: "k2",
+        workspaceId,
+        connectionSecretIds: [expiresMidRun.secretId, liveSecret.secretId],
+        adapterCredentialIds: [],
+        resealed: { connectionSecrets: 0, adapterCredentials: 0 },
+      });
+
+      const expiringVerifier = {
+        verify: async (jwt: string, now: Date) => {
+          await admin`update private.connection_secrets
+            set not_after = now() - interval '1 second'
+            where id = ${expiresMidRun.secretId}::uuid`;
+          return baseVerifier.verify(jwt, now);
+        },
+      };
+      let applyReceipt: unknown;
+      expect(
+        await runResealSecrets(
+          ["--workspace", workspaceId, "--apply"],
+          env,
+          (r) => {
+            applyReceipt = r;
+          },
+          expiringVerifier,
+        ),
+      ).toBe(0);
+      expect(applyReceipt).toEqual({
+        activeKeyId: "k2",
+        workspaceId,
+        connectionSecretIds: [expiresMidRun.secretId, liveSecret.secretId],
+        adapterCredentialIds: [],
+        resealed: { connectionSecrets: 1, adapterCredentials: 0 },
+      });
+      const liveRows =
+        await admin`select key_id from private.connection_secrets where id = ${liveSecret.secretId}::uuid`;
+      expect(liveRows[0]?.key_id).toBe("k2");
+    } finally {
+      await rlsDb.close();
+    }
+  });
+}, 30000);
