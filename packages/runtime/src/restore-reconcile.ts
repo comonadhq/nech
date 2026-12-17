@@ -1,0 +1,187 @@
+import { parseWorkspaceId, type Result } from "@nech/auth";
+import type { MalwareScannerService } from "@nech/application";
+import {
+  createComplianceWorkerTransaction,
+  reconcileStorageUsage,
+  reconcileUsageCounters,
+  type RlsDb,
+} from "@nech/db";
+import type {
+  RestoreFix,
+  RestorePlan,
+  RestoreSnapshot,
+  ScanArtefactVersionResult,
+  ExportHandoffZipResult,
+} from "@nech/domain";
+import { runWorkspaceExport } from "./compliance-worker";
+import { isRecord } from "./redaction";
+import type { ArtefactObjectStoreClient } from "./storage-client";
+import {
+  createArtefactScanRuntime,
+  createHandoffExportRuntime,
+} from "./worker";
+
+interface RestoreDependencies {
+  readonly db: RlsDb;
+  readonly objectStore: ArtefactObjectStoreClient;
+  readonly scope: RestoreSnapshot["scope"];
+  readonly resolveScanner: () => MalwareScannerService;
+}
+
+const order = {
+  fail_missing_version: 0,
+  reclaim_scan: 1,
+  reclaim_handoff_export: 2,
+  reclaim_workspace_export: 3,
+  reconcile_storage: 4,
+  reconcile_counters: 5,
+  delete_orphan: 6,
+} satisfies Record<RestoreFix["_tag"], number>;
+
+type Disposition =
+  | { status: "applied" | "skipped"; outcome: string; exportId?: string }
+  | { status: "deferred"; reason: RestorePlan["deferred"][number]["reason"] };
+
+function workerDisposition(
+  outcome:
+    ScanArtefactVersionResult["outcome"] | ExportHandoffZipResult["outcome"],
+): Disposition {
+  switch (outcome) {
+    case "not_due":
+    case "requeued":
+      return { status: "deferred", reason: "not_due" };
+    case "busy":
+    case "stale_lease":
+      return { status: "deferred", reason: "leased" };
+    case "not_found":
+    case "exhausted":
+    case "already_terminal":
+      return { status: "skipped", outcome };
+    case "committed":
+    case "ready":
+    case "failed":
+    case "requester_access_lost":
+      return { status: "applied", outcome };
+    default:
+      return outcome satisfies never;
+  }
+}
+
+function value<T>(result: Result<T, { readonly _tag: string }>) {
+  if (!result.ok) throw new Error(result.error._tag);
+  return result.value;
+}
+
+export async function applyRestorePlan(
+  plan: RestorePlan,
+  { db, objectStore, scope, resolveScanner }: RestoreDependencies,
+) {
+  const ordered = plan.fixes.toSorted((a, b) => order[a._tag] - order[b._tag]);
+  if (
+    scope._tag === "workspace" &&
+    ordered.some((fix) => fix.workspaceId !== scope.workspaceId)
+  )
+    throw new Error("fix outside restore scope");
+  const scanner = ordered.some(
+    (fix) => fix._tag === "fail_missing_version" || fix._tag === "reclaim_scan",
+  )
+    ? resolveScanner()
+    : undefined;
+  const missing = createArtefactScanRuntime(db, {
+    objectStore,
+    scanner,
+    missingObject: "fail",
+  });
+  const scan = createArtefactScanRuntime(db, { objectStore, scanner });
+  const handoff = createHandoffExportRuntime(db, { objectStore });
+  async function apply(fix: RestoreFix): Promise<Disposition> {
+    const { workspaceId, id } = fix;
+    const workspace = parseWorkspaceId(workspaceId);
+    if (!workspace.ok) throw new Error("invalid restore workspace");
+    switch (fix._tag) {
+      case "fail_missing_version":
+      case "reclaim_scan": {
+        const runtime = fix._tag === "fail_missing_version" ? missing : scan;
+        return workerDisposition(
+          value(
+            await runtime.runScanVersion({
+              workspaceId,
+              artefactVersionId: id,
+            }),
+          ).outcome,
+        );
+      }
+      case "reclaim_handoff_export":
+        return workerDisposition(
+          value(
+            await handoff.runExportZip({ workspaceId, handoffExportId: id }),
+          ).outcome,
+        );
+      case "reclaim_workspace_export": {
+        if (scope._tag === "workspace")
+          return { status: "deferred", reason: "unscoped_claim" };
+        const transact = createComplianceWorkerTransaction(db);
+        let exportId: string | undefined;
+        const outcome = await runWorkspaceExport(db, objectStore, {
+          transaction: async (run) => {
+            const result = await transact(run);
+            if (isRecord(result) && typeof result.exportId === "string")
+              exportId = result.exportId;
+            return result;
+          },
+        });
+        if (outcome === "invalid_input")
+          throw new Error("invalid workspace export claim");
+        return {
+          status:
+            outcome === "idle" || outcome === "stale" ? "skipped" : "applied",
+          outcome,
+          ...(exportId === undefined ? {} : { exportId }),
+        };
+      }
+      case "reconcile_storage":
+      case "reconcile_counters": {
+        const outcome =
+          fix._tag === "reconcile_storage"
+            ? value(await reconcileStorageUsage(db, workspace.value)).outcome
+            : value(await reconcileUsageCounters(db, workspace.value, id))
+                .outcome;
+        if (outcome !== "reconciled")
+          throw new Error("invalid reconciliation input");
+        return { status: "applied", outcome };
+      }
+      case "delete_orphan": {
+        const separator = id.indexOf("/");
+        const bucket = id.slice(0, separator);
+        const key = id.slice(separator + 1);
+        if (!(
+          (bucket === "artefacts" && key.startsWith(workspaceId + "/")) ||
+          (bucket === "workspace-exports" &&
+            key.startsWith(workspaceId + "/exports/"))
+        ))
+          throw new Error("orphan outside restore scope");
+        value(await objectStore.deleteObject(bucket, key));
+        return { status: "applied", outcome: "deleted" };
+      }
+      default:
+        return fix._tag satisfies never;
+    }
+  }
+  try {
+    const fixes = [];
+    const deferred = [...plan.deferred];
+    for (const fix of ordered) {
+      const disposition = await apply(fix);
+      fixes.push({ ...fix, ...disposition });
+      if (disposition.status === "deferred")
+        deferred.push({
+          workspaceId: fix.workspaceId,
+          id: fix.id,
+          reason: disposition.reason,
+        });
+    }
+    return { fixes, deferred, unrecoverable: plan.unrecoverable };
+  } finally {
+    await Promise.all([missing.dispose(), scan.dispose(), handoff.dispose()]);
+  }
+}

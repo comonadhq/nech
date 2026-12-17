@@ -1,0 +1,56 @@
+import { expect, test } from "bun:test";
+import postgres, { type Sql } from "postgres";
+import { withMigrationDatabase } from "./support/temp-db";
+import { ADMIN_URL } from "./test-env";
+
+async function catalog(db: Sql) {
+  const schemas = ["public", "private", "util"];
+  const tables =
+    await db`select schemaname,tablename,rowsecurity from pg_tables where schemaname in ${db(schemas)} order by 1,2`;
+  const columns =
+    await db`select table_schema,table_name,column_name,data_type,udt_name,is_nullable,column_default
+    from information_schema.columns c where table_schema in ${db(schemas)} and exists
+    (select 1 from pg_tables t where t.schemaname=c.table_schema and t.tablename=c.table_name) order by 1,2,3`;
+  const functions =
+    await db`select n.nspname, p.proname,pg_get_function_identity_arguments(p.oid) as signature,pg_get_functiondef(p.oid) as definition
+    from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ${db(schemas)}
+    and not exists (select 1 from pg_depend d where d.classid='pg_proc'::regclass and d.objid=p.oid and d.deptype='e') order by 1,2,3`;
+  const policies =
+    await db`select schemaname,tablename,policyname,permissive,roles::text,cmd,qual,with_check from pg_policies
+    where schemaname in ${db(schemas)} order by 1,2,3`;
+  return {
+    tables: [...tables],
+    columns: [...columns],
+    functions: [...functions],
+    policies: [...policies],
+  };
+}
+
+test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
+  await withMigrationDatabase(async (db, _name, files, apply) => {
+    expect(files).toHaveLength(19);
+    const last = files.at(-1);
+    if (last !== "20261220000100_b23_compliance.sql")
+      throw new Error("expected B23 as migration 19");
+    for (const file of files.slice(0, -1)) await apply(file);
+    const workspaceId = crypto.randomUUID();
+    const owner = crypto.randomUUID();
+    await db`insert into public.workspaces(id,slug,name) values (${workspaceId},'old-workspace','Old Workspace')`;
+    await db`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values (${owner},${workspaceId},'human','owner',gen_random_uuid(),'Owner')`;
+    await apply(last);
+    expect([
+      ...(await db`select id,display_name from public.participants where workspace_id=${workspaceId}`),
+    ]).toEqual([{ id: owner, display_name: "Owner" }]);
+    const live = postgres(ADMIN_URL, { max: 1 });
+    try {
+      const expected = await catalog(live);
+      const actual = await catalog(db);
+      expect(actual.tables).toEqual(expected.tables);
+      expect(actual.columns).toEqual(expected.columns);
+      expect(actual.functions).toEqual(expected.functions);
+      expect(actual.policies).toEqual(expected.policies);
+    } finally {
+      await live.end();
+    }
+  });
+}, 30000);

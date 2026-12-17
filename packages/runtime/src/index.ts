@@ -399,6 +399,7 @@ export {
   type ArtefactObjectStoreError,
   type GetArtefactObjectResult,
   type MemoryArtefactObjectStore,
+  type RestoreObjectListing,
   type PutArtefactObjectInput,
   type SupabaseStorageConfig,
 } from "./storage-client";
@@ -555,3 +556,4 @@ export function operationalSecretSentinels(
     env.OTEL_EXPORTER_OTLP_HEADERS,
   ].filter((value): value is string => Boolean(value));
 }
+export { applyRestorePlan } from "./restore-reconcile";

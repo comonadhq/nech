@@ -1058,6 +1058,7 @@ export function makeArtefactScanUnitOfWorkLayer(
 }
 
 export interface CreateArtefactScanRuntimeOptions {
+  readonly missingObject?: "retry" | "fail";
   readonly objectStore: ArtefactObjectStoreClient;
   readonly scanner?: MalwareScannerService | undefined;
   readonly nowMs?: (() => number) | undefined;
@@ -1079,6 +1080,7 @@ export function createArtefactScanLayer(
   options: CreateArtefactScanRuntimeOptions,
 ): Layer.Layer<ArtefactScanProcessServices> {
   const envService: ArtefactScanEnvironmentService = {
+    missingObject: options.missingObject ?? "retry",
     nowMs: options.nowMs ?? (() => Date.now()),
     leaseSeconds: options.leaseSeconds ?? ARTEFACT_SCAN_LEASE_SECONDS,
     defaultPageSize: options.pageSize ?? ARTEFACT_SCAN_SWEEP_PAGE_SIZE,

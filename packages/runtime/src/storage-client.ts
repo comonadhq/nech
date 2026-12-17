@@ -84,13 +84,74 @@ export interface ArtefactObjectStoreClient extends ComplianceStorage<ArtefactObj
   ): Promise<Result<void, ArtefactObjectStoreError>>;
 }
 
-export interface MemoryArtefactObjectStore extends ArtefactObjectStoreClient {
+interface StorageEntry extends ComplianceStorageEntry {
+  readonly created_at: string | null;
+}
+
+export interface RestoreObjectListing {
+  listObjectEntries(
+    bucket: string,
+    prefix: string,
+  ): Promise<Result<readonly StorageEntry[], ArtefactObjectStoreError>>;
+}
+
+function createListing(
+  page: (
+    bucket: string,
+    directory: string,
+    options: { limit: number; offset: number },
+  ) => Promise<Result<readonly StorageEntry[], ArtefactObjectStoreError>>,
+): RestoreObjectListing & Pick<ArtefactObjectStoreClient, "listObjects"> {
+  return {
+    async listObjects(bucket, prefix, options) {
+      const result = await page(bucket, prefix, options);
+      if (!result.ok) return result;
+      return {
+        ok: true,
+        value: result.value.map(({ name, folder }) => ({ name, folder })),
+      };
+    },
+    async listObjectEntries(bucket, prefix) {
+      const entries: StorageEntry[] = [];
+      const directories = [prefix.replace(/\/$/u, "")];
+      const limit = 100;
+      for (const directory of directories) {
+        for (let offset = 0; ; offset += limit) {
+          const result = await page(bucket, directory, { offset, limit });
+          if (!result.ok) return result;
+          for (const entry of result.value) {
+            const name = directory + "/" + entry.name;
+            if (entry.folder) directories.push(name);
+            else if (
+              entry.created_at === null ||
+              !Number.isFinite(Date.parse(entry.created_at))
+            )
+              return {
+                ok: false,
+                error: {
+                  _tag: "StorageUnavailable",
+                  reason: "missing object creation timestamp",
+                },
+              };
+            entries.push({ ...entry, name });
+          }
+          if (result.value.length < limit) break;
+        }
+      }
+      return { ok: true, value: entries };
+    },
+  };
+}
+
+export interface MemoryArtefactObjectStore
+  extends ArtefactObjectStoreClient, RestoreObjectListing {
   hasObject(bucket: string, objectKey: string): boolean;
   setRawObject(
     bucket: string,
     objectKey: string,
     bytes: Uint8Array,
     contentType?: string,
+    createdAtMs?: number,
   ): void;
   listKeys(bucket?: string): readonly string[];
 }
@@ -283,7 +344,8 @@ export function resolveSupabaseStorageConfigFromEnv(
 
 export function createSupabaseArtefactObjectStore(
   config: SupabaseStorageConfig,
-): ArtefactObjectStoreClient & { probeBucket(): Promise<boolean> } {
+): ArtefactObjectStoreClient &
+  RestoreObjectListing & { probeBucket(): Promise<boolean> } {
   const sentinels = [config.serviceRoleKey];
   const baseHeaders = {
     apikey: config.serviceRoleKey,
@@ -618,7 +680,7 @@ export function createSupabaseArtefactObjectStore(
         : { ok: false, error: mapEgressFailure(result.error, sentinels) };
     },
 
-    async listObjects(bucket, prefix, options) {
+    ...createListing(async (bucket, prefix, options) => {
       const checkedBucket = validateBucketName(bucket);
       if (!checkedBucket.ok) return checkedBucket;
       const directory = validateListDirectory(prefix, options);
@@ -647,7 +709,7 @@ export function createSupabaseArtefactObjectStore(
           ok: false,
           error: { _tag: "StorageUnavailable", reason: "storage list failed" },
         };
-      const entries: ComplianceStorageEntry[] = [];
+      const entries: StorageEntry[] = [];
       for (const row of rows) {
         if (
           !isRecord(row) ||
@@ -663,10 +725,15 @@ export function createSupabaseArtefactObjectStore(
               reason: "invalid storage entry",
             },
           };
-        entries.push({ name: row.name, folder: row.id === null });
+        entries.push({
+          name: row.name,
+          folder: row.id === null,
+          created_at:
+            typeof row.created_at === "string" ? row.created_at : null,
+        });
       }
       return { ok: true, value: entries };
-    },
+    }),
 
     async deleteObject(
       bucket: string,
@@ -718,7 +785,11 @@ export function createMemoryArtefactObjectStore(): MemoryArtefactObjectStore {
   const buckets = new Set<string>([ARTEFACT_BUCKET]);
   const objects = new Map<
     string,
-    { readonly bytes: Uint8Array; readonly contentType: string }
+    {
+      readonly bytes: Uint8Array;
+      readonly contentType: string;
+      readonly createdAt: string;
+    }
   >();
 
   const compoundKey = (bucket: string, objectKey: string): string =>
@@ -756,6 +827,7 @@ export function createMemoryArtefactObjectStore(): MemoryArtefactObjectStore {
       objects.set(key, {
         bytes: new Uint8Array(input.bytes),
         contentType: input.contentType,
+        createdAt: new Date().toISOString(),
       });
       return { ok: true, value: undefined };
     },
@@ -816,30 +888,39 @@ export function createMemoryArtefactObjectStore(): MemoryArtefactObjectStore {
       };
     },
 
-    async listObjects(bucket, prefix, options) {
+    ...createListing(async (bucket, prefix, options) => {
       const directory = validateListDirectory(prefix, options);
       if (!directory.ok) return directory;
       const checkedBucket = validateBucketName(bucket);
       if (!checkedBucket.ok) return checkedBucket;
       const start = compoundKey(bucket, directory.value + "/");
       const folders = new Set<string>();
-      const files: string[] = [];
-      for (const key of objects.keys()) {
+      const files: StorageEntry[] = [];
+      for (const [key, object] of objects) {
         if (!key.startsWith(start)) continue;
         const relative = key.slice(start.length);
         const slash = relative.indexOf("/");
-        if (slash < 0) files.push(relative);
+        if (slash < 0)
+          files.push({
+            name: relative,
+            folder: false,
+            created_at: object.createdAt,
+          });
         else folders.add(relative.slice(0, slash));
       }
       const entries = [
-        ...[...folders].sort().map((name) => ({ name, folder: true })),
-        ...files.sort().map((name) => ({ name, folder: false })),
+        ...[...folders]
+          .sort()
+          .map((name) => ({ name, folder: true, created_at: null })),
+        ...files.sort((a, b) =>
+          a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+        ),
       ];
       return {
         ok: true,
         value: entries.slice(options.offset, options.offset + options.limit),
       };
-    },
+    }),
 
     async deleteObject(
       bucket: string,
@@ -862,11 +943,13 @@ export function createMemoryArtefactObjectStore(): MemoryArtefactObjectStore {
       objectKey: string,
       bytes: Uint8Array,
       contentType: string = "application/octet-stream",
+      createdAtMs = Date.now(),
     ): void {
       buckets.add(bucket);
       objects.set(compoundKey(bucket, objectKey), {
         bytes: new Uint8Array(bytes),
         contentType,
+        createdAt: new Date(createdAtMs).toISOString(),
       });
     },
 

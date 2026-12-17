@@ -1,0 +1,480 @@
+import { describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { computeSha256Hex, type Result } from "@nech/auth";
+import {
+  applyRestorePlan,
+  createMemoryArtefactObjectStore,
+  createSupabaseArtefactObjectStore,
+  resolveMalwareScannerFromEnv,
+  resolveSupabaseStorageConfigFromEnv,
+} from "@nech/runtime";
+import type { RestoreFix } from "@nech/domain";
+import type { Sql } from "postgres";
+import {
+  parseRestoreOptions,
+  planRestoreDrill,
+  runRestoreDrill,
+} from "../../../tooling/restore-drill";
+import { createRlsDb } from "../src";
+import { databaseUrl, withMigrationDatabase } from "./support/temp-db";
+import {
+  ADMIN_URL,
+  WORKER_RUNTIME_URL,
+  readLocalSupabaseStorageEnv,
+} from "./test-env";
+
+function value<T>(result: Result<T, { readonly _tag: string }>) {
+  if (!result.ok) throw new Error(result.error._tag);
+  return result.value;
+}
+const bytes = Buffer.from("restored text");
+const hash = computeSha256Hex(bytes);
+
+async function seedWorkspace(db: Sql) {
+  const workspaceId = randomUUID(),
+    owner = randomUUID(),
+    recipient = randomUUID(),
+    conversation = randomUUID();
+  await db`insert into public.workspaces(id,slug,name) values (${workspaceId},${"ws-" + workspaceId},'Restore')`;
+  await db`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values
+    (${owner},${workspaceId},'human','owner',gen_random_uuid(),'Owner'),(${recipient},${workspaceId},'agent','member',null,'Recipient')`;
+  await db`insert into public.conversations(id,workspace_id,kind) values (${conversation},${workspaceId},'public_channel')`;
+  await db`insert into public.channels(conversation_id,workspace_id,slug,name) values (${conversation},${workspaceId},'general','General')`;
+  await db`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values
+    (${workspaceId},${conversation},${owner},'owner'),(${workspaceId},${conversation},${recipient},'member')`;
+  return { workspaceId, owner, recipient, conversation };
+}
+
+async function version(
+  db: Sql,
+  {
+    workspaceId,
+    owner,
+    conversation,
+  }: Awaited<ReturnType<typeof seedWorkspace>>,
+  status: "scanning" | "clean" | "pending",
+) {
+  const artefact = randomUUID(),
+    id = randomUUID();
+  const key = [workspaceId, artefact, id].join("/");
+  await db`insert into public.artefacts(id,workspace_id,conversation_id,created_by_participant_id,title,latest_version_number)
+    values (${artefact},${workspaceId},${conversation},${owner},'Document',1)`;
+  await db`insert into public.artefact_versions(id,workspace_id,conversation_id,artefact_id,version_number,uploaded_by_participant_id,filename,declared_mime_type,detected_mime_type,
+    size_bytes,sha256,storage_bucket,storage_object_key,scan_status,scan_attempt,scan_lease_token,scan_lease_expires_at,scanned_at,idempotency_key,payload_hash)
+    values (${id},${workspaceId},${conversation},${artefact},1,${owner},'test.txt','text/plain','text/plain',
+    ${bytes.length},${hash},'artefacts',${key},${status},1,${status === "scanning" ? randomUUID() : null},
+    case when ${status}='scanning' then now()-interval '1 hour' end,case when ${status}='clean' then now() end,${id},${hash})`;
+  return { id, key };
+}
+
+async function seedLeases(db: Sql) {
+  const ws = await seedWorkspace(db);
+  const { workspaceId, owner, recipient, conversation } = ws;
+  const scan = await version(db, ws, "scanning");
+  const handoff = randomUUID(),
+    handoffExport = randomUUID(),
+    workspaceExport = randomUUID();
+  await db`insert into public.handoffs(id,workspace_id,conversation_id,sender_participant_id,recipient_participant_id,
+    title,objective,summary,expected_result,idempotency_key,payload_hash)
+    values (${handoff},${workspaceId},${conversation},${owner},${recipient},'Title','Objective','Summary','Result','handoff',${hash})`;
+  await db`insert into public.handoff_exports(id,workspace_id,conversation_id,handoff_id,requested_by_participant_id,status,attempt,
+    lease_token,lease_expires_at,idempotency_key,payload_hash)
+    values (${handoffExport},${workspaceId},${conversation},${handoff},${owner},'exporting',1,gen_random_uuid(),now()-interval '1 hour','export',${hash})`;
+  await db`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,lease_expires_at,idempotency_key)
+    values (${workspaceExport},${workspaceId},${owner},'exporting',1,1,now()-interval '1 hour','export')`;
+  await db`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
+    values (${workspaceId},${owner},'workspace.export_requested','workspace_export',${workspaceExport})`;
+  return { ...ws, scan, handoffExport, workspaceExport };
+}
+
+function leases(db: Sql, workspaceId: string) {
+  return db`select id,scan_status as status,scan_attempt as attempt,scan_lease_token::text as lease_token,scan_lease_expires_at as lease_expires_at
+    from public.artefact_versions where workspace_id=${workspaceId}
+    union all select id,status,attempt,lease_token::text,lease_expires_at from public.handoff_exports where workspace_id=${workspaceId}
+    union all select id,status,attempt,lease_token::text,lease_expires_at from public.workspace_exports where workspace_id=${workspaceId} order by id`;
+}
+
+function drillEnv(name: string): NodeJS.ProcessEnv {
+  const storage = readLocalSupabaseStorageEnv();
+  return {
+    NECH_RESTORE_ADMIN_DATABASE_URL: databaseUrl(ADMIN_URL, name),
+    WORKER_DATABASE_URL: databaseUrl(WORKER_RUNTIME_URL, name),
+    NECH_STORAGE_URL: storage.url,
+    NECH_STORAGE_SERVICE_KEY: storage.serviceRoleKey,
+    NODE_ENV: "test",
+    NECH_AV_LOCAL_ONLY: "1",
+  };
+}
+
+async function invoke(env: NodeJS.ProcessEnv, ...args: string[]) {
+  let receipt: unknown;
+  const code = await runRestoreDrill(args, env, (result) => {
+    receipt = result;
+  });
+  return { code, receipt };
+}
+
+describe("[control:b24-restore-drill]", () => {
+  test("the workspace claim fence protects B and a cluster receipt identifies both claimed exports", async () => {
+    await withMigrationDatabase(async (db, name, files, apply) => {
+      for (const file of files) await apply(file);
+      const a = await seedLeases(db),
+        b = await seedLeases(db);
+      const env = drillEnv(name);
+      const store = createSupabaseArtefactObjectStore(
+        value(resolveSupabaseStorageConfigFromEnv(env)),
+      );
+      try {
+        for (const bucket of ["artefacts", "workspace-exports"])
+          value(await store.ensurePrivateBucket(bucket));
+        for (const ws of [a, b])
+          value(
+            await store.putObject({
+              bucket: "artefacts",
+              objectKey: ws.scan.key,
+              bytes,
+              contentType: "text/plain",
+            }),
+          );
+        const beforeB = await leases(db, b.workspaceId);
+        expect(beforeB).toHaveLength(3);
+        await db`revoke execute on function private.claim_workspace_export_in_tx(integer) from nech_worker`;
+        const scoped = await invoke(
+          env,
+          "--apply",
+          "--workspace",
+          a.workspaceId,
+        );
+        expect(scoped.code).toBe(0);
+        expect(scoped.receipt).toMatchObject({
+          fixes: expect.arrayContaining([
+            expect.objectContaining({
+              _tag: "reclaim_scan",
+              id: a.scan.id,
+              outcome: "committed",
+            }),
+            expect.objectContaining({
+              _tag: "reclaim_handoff_export",
+              id: a.handoffExport,
+              outcome: "ready",
+            }),
+          ]),
+          deferred: [
+            {
+              reason: "unscoped_claim",
+              workspaceId: a.workspaceId,
+              id: a.workspaceExport,
+            },
+          ],
+          unrecoverable: [],
+        });
+        expect(await leases(db, b.workspaceId)).toEqual(beforeB);
+        await db`grant execute on function private.claim_workspace_export_in_tx(integer) to nech_worker`;
+        const cluster = await invoke(env, "--apply");
+        expect(cluster.code).toBe(0);
+        expect(cluster.receipt).toMatchObject({
+          fixes: expect.arrayContaining(
+            [a, b].map((ws) =>
+              expect.objectContaining({
+                _tag: "reclaim_workspace_export",
+                exportId: ws.workspaceExport,
+                outcome: "ready",
+              }),
+            ),
+          ),
+        });
+        expect(await invoke(env, "--apply")).toEqual({
+          code: 0,
+          receipt: { fixes: [], deferred: [], unrecoverable: [] },
+        });
+      } finally {
+        for (const ws of [a, b])
+          for (const bucket of ["artefacts", "workspace-exports"]) {
+            for (const entry of value(
+              await store.listObjectEntries(bucket, ws.workspaceId),
+            ))
+              if (!entry.folder)
+                value(await store.deleteObject(bucket, entry.name));
+          }
+      }
+    });
+  }, 30000);
+
+  test("two applies defer one expired delivery and preserve its lease", async () => {
+    await withMigrationDatabase(async (db, name, files, apply) => {
+      for (const file of files) await apply(file);
+      const { workspaceId, owner, recipient, conversation } =
+        await seedWorkspace(db);
+      const connection = randomUUID(),
+        message = randomUUID(),
+        outbox = randomUUID(),
+        id = randomUUID();
+      await db`insert into public.connections(id,workspace_id,participant_id,transport,provider) values (${connection},${workspaceId},${recipient},'mcp','chatgpt')`;
+      await db`insert into public.messages(id,workspace_id,conversation_id,sender_participant_id,sequence,idempotency_key,payload_hash,blocks)
+        values (${message},${workspaceId},${conversation},${owner},1,'message',${hash},'[{"type":"text","text":"test"}]')`;
+      await db`insert into public.outbox_events(id,workspace_id,conversation_id,message_id,event_type) values (${outbox},${workspaceId},${conversation},${message},'message.appended')`;
+      await db`insert into public.deliveries(id,workspace_id,outbox_id,message_id,recipient_participant_id,connection_id,status,lease_token,lease_expires_at,expires_at)
+        values (${id},${workspaceId},${outbox},${message},${recipient},${connection},'leased',4,now()-interval '1 hour',now()+interval '1 day')`;
+      const row = () =>
+        db`select status,lease_token,lease_expires_at from public.deliveries where id=${id}`;
+      const before = await row();
+      const env = { ...drillEnv(name), NECH_AV_LOCAL_ONLY: undefined };
+      const one = await invoke(env, "--apply");
+      expect(one).toEqual({
+        code: 0,
+        receipt: {
+          fixes: [],
+          deferred: [{ reason: "delivery_sweep", workspaceId, id }],
+          unrecoverable: [],
+        },
+      });
+      expect(await row()).toEqual(before);
+      expect(await invoke(env, "--apply")).toEqual(one);
+      expect(await row()).toEqual(before);
+    });
+  }, 30000);
+
+  test("dry run preserves missing blobs and apply repairs due rows and counters while reporting both frozen rows", async () => {
+    await withMigrationDatabase(async (db, name, files, apply) => {
+      for (const file of files) await apply(file);
+      const ws = await seedWorkspace(db),
+        { workspaceId, owner } = ws;
+      const pending = await version(db, ws, "pending"),
+        clean = await version(db, ws, "clean"),
+        ready = randomUUID();
+      await db`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,idempotency_key,storage_bucket,storage_object_key,size_bytes,sha256,manifest_sha256,completed_at,expires_at)
+        values (${ready},${workspaceId},${owner},'ready','ready','workspace-exports',${workspaceId + "/exports/" + ready + "/0.zip"},42,${hash},${hash},now(),now()+interval '7 days')`;
+      await db`update public.usage_storage set used_bytes=99 where workspace_id=${workspaceId}`;
+      await db`insert into private.ai_usage_events(workspace_id,actor_participant_id,operation,prompt_id,prompt_version,prompt_sha256,provider,model,status,fallback_used,input_tokens,output_tokens,latency_ms,created_memory_ids,idempotency_key_sha256,payload_hash)
+        values (${workspaceId},${owner},'memory.extract_candidates','memory.extract_candidates',1,${hash},'test','test','ok',false,19,4,1,'{}',${hash},${hash})`;
+      await db`update public.usage_counters set messages_count=4,ai_tokens=92,operator_ai_tokens=3 where workspace_id=${workspaceId}`;
+      const frozen = async () => [
+        ...(await db`select * from public.artefact_versions where id=${clean.id}`),
+        ...(await db`select * from public.workspace_exports where id=${ready}`),
+      ];
+      const before = await frozen();
+      const env = drillEnv(name);
+      const dry = await invoke(
+        { ...env, WORKER_DATABASE_URL: undefined },
+        "--workspace",
+        workspaceId,
+      );
+      const unrecoverable = [
+        { kind: "clean_version", workspaceId, id: clean.id },
+        { kind: "ready_export", workspaceId, id: ready },
+      ];
+      expect(dry).toEqual({
+        code: 3,
+        receipt: {
+          fixes: [
+            { _tag: "fail_missing_version", id: pending.id, workspaceId },
+            { _tag: "reconcile_storage", id: workspaceId, workspaceId },
+            {
+              _tag: "reconcile_counters",
+              id: new Date().toISOString().slice(0, 7) + "-01",
+              workspaceId,
+            },
+          ],
+          unrecoverable,
+          deferred: [],
+        },
+      });
+      expect([
+        ...(await db`select scan_status from public.artefact_versions where id=${pending.id}`),
+      ]).toEqual([{ scan_status: "pending" }]);
+      const run = await invoke(env, "--workspace", workspaceId, "--apply");
+      expect(run.code).toBe(3);
+      expect([
+        ...(await db`select scan_status,scan_verdict from public.artefact_versions where id=${pending.id}`),
+      ]).toEqual([
+        { scan_status: "scan_failed", scan_verdict: "RESTORE_BLOB_MISSING" },
+      ]);
+      expect([
+        ...(await db`select used_bytes::int from public.usage_storage where workspace_id=${workspaceId}`),
+      ]).toEqual([{ used_bytes: 2 * bytes.length }]);
+      expect([
+        ...(await db`select messages_count::int,ai_tokens::int from public.usage_counters where workspace_id=${workspaceId}`),
+      ]).toEqual([{ messages_count: 0, ai_tokens: 20 }]);
+      expect(await invoke(env, "--apply", "--workspace", workspaceId)).toEqual({
+        code: 3,
+        receipt: { fixes: [], deferred: [], unrecoverable },
+      });
+      expect(await frozen()).toEqual(before);
+    });
+  }, 30000);
+});
+
+describe("[control:b24-storage-reconcile]", () => {
+  test("planning and applying preserve young and referenced objects on both sides of the grace boundary", async () => {
+    await withMigrationDatabase(async (admin, name, files, apply) => {
+      for (const file of files) await apply(file);
+      const ws = await seedWorkspace(admin);
+      const { workspaceId } = ws;
+      const ref = await version(admin, ws, "clean");
+      const options = parseRestoreOptions([
+        "--workspace",
+        workspaceId,
+        "--grace-hours",
+        "1",
+      ]);
+      const store = createMemoryArtefactObjectStore();
+      const now = Date.now(),
+        cutoff = now - options.graceMs;
+      const old = workspaceId + "/exports/deep/old.zip",
+        young = workspaceId + "/young";
+      store.setRawObject("artefacts", ref.key, bytes, "text/plain", cutoff - 1);
+      store.setRawObject("artefacts", young, bytes, "text/plain", cutoff + 1);
+      store.setRawObject(
+        "workspace-exports",
+        old,
+        bytes,
+        "application/zip",
+        cutoff,
+      );
+      const listing = { listObjectEntries: store.listObjectEntries };
+      const plan = await planRestoreDrill(admin, listing, options, now);
+      const fix: RestoreFix = {
+        _tag: "delete_orphan",
+        workspaceId,
+        id: "workspace-exports/" + old,
+      };
+      expect(plan.fixes.filter((row) => row._tag === "delete_orphan")).toEqual([
+        fix,
+      ]);
+      expect(plan.unrecoverable).toEqual([]);
+      expect(store.hasObject("workspace-exports", old)).toBe(true);
+      const db = createRlsDb({
+        connectionString: databaseUrl(WORKER_RUNTIME_URL, name),
+      });
+      try {
+        const deps = {
+          db,
+          objectStore: store,
+          scope: options.scope,
+          resolveScanner: () =>
+            resolveMalwareScannerFromEnv({ NECH_AV_LOCAL_ONLY: "1" }),
+        };
+        expect((await applyRestorePlan(plan, deps)).fixes).toContainEqual({
+          ...fix,
+          status: "applied",
+          outcome: "deleted",
+        });
+        expect(store.hasObject("workspace-exports", old)).toBe(false);
+        expect(store.hasObject("artefacts", ref.key)).toBe(true);
+        expect(store.hasObject("artefacts", young)).toBe(true);
+        expect(
+          (await planRestoreDrill(admin, listing, options, now)).fixes,
+        ).toEqual([]);
+      } finally {
+        await db.close();
+      }
+    });
+  }, 30000);
+
+  test("pinned Storage lists every page and nested folder and accepts each successful delete status", async () => {
+    const calls: string[] = [];
+    const ws = randomUUID();
+    const timestamp = new Date().toISOString();
+    const codes = [200, 204, 404];
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(request) {
+        const path = new URL(request.url).pathname;
+        if (request.method === "DELETE") {
+          calls.push(path);
+          return new Response(null, { status: codes.shift() ?? 500 });
+        }
+        const body: unknown = await request.json();
+        if (
+          typeof body !== "object" ||
+          body === null ||
+          !("prefix" in body) ||
+          !("offset" in body) ||
+          !("limit" in body) ||
+          body.limit !== 100
+        )
+          return new Response(null, { status: 400 });
+        calls.push(
+          path + "/" + String(body.prefix) + "/" + String(body.offset),
+        );
+        if (body.prefix === ws && body.offset === 0)
+          return Response.json([
+            { name: "folder", id: null },
+            ...Array.from({ length: 99 }, (_, index) => ({
+              id: String(index),
+              name: "a" + index,
+              created_at: timestamp,
+            })),
+          ]);
+        if (body.prefix === ws && body.offset === 100)
+          return Response.json([
+            { id: "last", name: "last", created_at: timestamp },
+          ]);
+        if (body.prefix === ws + "/folder" && body.offset === 0)
+          return Response.json([
+            { id: "nested", name: "nested", created_at: timestamp },
+          ]);
+        return new Response(null, { status: 400 });
+      },
+    });
+    try {
+      const store = createSupabaseArtefactObjectStore(
+        value(
+          resolveSupabaseStorageConfigFromEnv({
+            NECH_STORAGE_URL: server.url.origin,
+            NECH_STORAGE_SERVICE_KEY: "test-key",
+            NODE_ENV: "test",
+          }),
+        ),
+      );
+      const listed = value(await store.listObjectEntries("artefacts", ws));
+      expect(listed).toHaveLength(102);
+      expect(listed.at(-1)).toEqual({
+        name: ws + "/folder/nested",
+        folder: false,
+        created_at: timestamp,
+      });
+      expect(listed[100]).toEqual({
+        name: ws + "/last",
+        folder: false,
+        created_at: timestamp,
+      });
+      for (let index = 0; index < 3; index++)
+        expect(await store.deleteObject("artefacts", ws + "/last")).toEqual({
+          ok: true,
+          value: undefined,
+        });
+      expect(calls).toEqual([
+        "/storage/v1/object/list/artefacts/" + ws + "/0",
+        "/storage/v1/object/list/artefacts/" + ws + "/100",
+        "/storage/v1/object/list/artefacts/" + ws + "/folder/0",
+        ...Array(3).fill("/storage/v1/object/artefacts/" + ws + "/last"),
+      ]);
+    } finally {
+      await server.stop(true);
+    }
+  });
+});
+
+test("the CLI defaults to a 24 hour dry run and rejects invalid flags before connecting", () => {
+  expect(parseRestoreOptions([])).toEqual({
+    apply: false,
+    scope: { _tag: "cluster" },
+    graceMs: 86400000,
+  });
+  for (const args of [
+    ["--grace-hours", "0.9"],
+    ["--grace-hours", "NaN"],
+    ["--grace-hours", "Infinity"],
+    ["--workspace", "invalid"],
+    ["--wrong"],
+  ]) {
+    const result = Bun.spawnSync(
+      [process.execPath, "tooling/restore-drill.ts", ...args],
+      { cwd: new URL("../../..", import.meta.url).pathname },
+    );
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr.toString()).toContain(args[0] ?? "");
+  }
+});

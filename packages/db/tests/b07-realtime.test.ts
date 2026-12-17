@@ -1,3 +1,4 @@
+import { dropTempDatabase } from "./support/temp-db";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -1248,13 +1249,7 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
       }
     } finally {
       await upgAdmin.end({ timeout: 5 });
-      await admin`
-        select pg_terminate_backend(pid)
-          from pg_stat_activity
-         where datname = ${upgradeDbName}
-           and pid <> pg_backend_pid()
-      `;
-      await admin.unsafe(`drop database if exists ${upgradeDbName}`);
+      await dropTempDatabase(admin, upgradeDbName);
     }
   });
 });
