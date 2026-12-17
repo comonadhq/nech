@@ -42,6 +42,7 @@ export default async function Page({
   return (
     <ActivityClient
       workspaceSlug={workspaceSlug}
+      viewerParticipantId={view.viewer.participantId}
       retention={retention.data}
       initialExports={exports.data}
       initialTab={tab}

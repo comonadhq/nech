@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { fixture, first, type Fixture } from "./b17-schema-counts.test";
+import { authenticateHumanJwt } from "@nech/auth";
+import { createPgCredentialLookupStore } from "@nech/db";
+import { fixture, first, must, type Fixture } from "./b17-schema-counts.test";
+import { createTestHumanJwtVerifier, signHumanTestJwt } from "./test-env";
 
 test("[control:b23-export-fence] only the winning attempt publishes an export", () =>
   fixture(async (f) => {
@@ -608,4 +611,84 @@ test("retention listing uses dedicated retention indexes without per-row effecti
     expect(mineAfterDowngrade).toEqual([
       { work_kind: "ai_usage", workspace_id: f.ws, target_id: null },
     ]);
+  }));
+
+test("workspace export download rejects another admin in the same workspace without recording a download audit", () =>
+  fixture(async (f) => {
+    const otherAdminId = crypto.randomUUID();
+    const otherAdminUserId = crypto.randomUUID();
+    await f.admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values(${otherAdminId},${f.ws},'human','admin',${otherAdminUserId},'Second Admin')`;
+    const created = first(
+      await f.tenant(
+        (tx) =>
+          tx<
+            { outcome: string; export_id: string }[]
+          >`select outcome,export_id from private.create_workspace_export_in_tx('requester-only-download')`,
+      ),
+    );
+    expect(created.outcome).toBe("created");
+    const id = created.export_id;
+    await f.admin`update public.workspace_exports set created_at='-infinity' where id=${id}`;
+    expect(
+      first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx`select outcome from private.claim_workspace_export_in_tx(120)`,
+        ),
+      ).outcome,
+    ).toBe("claimed");
+    expect(
+      first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx`select outcome from private.complete_workspace_export_in_tx(${id},1,22,${"a".repeat(64)},${"b".repeat(64)},0,false)`,
+        ),
+      ).outcome,
+    ).toBe("ready");
+    const otherAdminPrincipal = must(
+      await authenticateHumanJwt(
+        createTestHumanJwtVerifier(),
+        createPgCredentialLookupStore(f.db),
+        signHumanTestJwt(otherAdminUserId, 3600),
+        f.ws,
+      ),
+    );
+    expect(
+      first(
+        await f.tenant(
+          (tx) =>
+            tx<
+              { outcome: string }[]
+            >`select outcome from private.list_workspace_exports_in_tx(${id},1)`,
+          otherAdminPrincipal,
+        ),
+      ).outcome,
+    ).toBe("ok");
+    expect(
+      first(
+        await f.tenant(
+          (tx) =>
+            tx<
+              { outcome: string; storage_object_key: string | null }[]
+            >`select outcome,storage_object_key from private.resolve_workspace_export_download_in_tx(${id})`,
+          otherAdminPrincipal,
+        ),
+      ),
+    ).toEqual({ outcome: "forbidden", storage_object_key: null });
+    expect(
+      await f.admin`select id from public.audit_events where workspace_id=${f.ws} and event_type='workspace.export_downloaded' and entity_id=${id}`,
+    ).toHaveLength(0);
+    expect(
+      first(
+        await f.tenant(
+          (tx) =>
+            tx`select outcome from private.resolve_workspace_export_download_in_tx(${id})`,
+        ),
+      ).outcome,
+    ).toBe("ready");
+    expect(
+      await f.admin`select id from public.audit_events where workspace_id=${f.ws} and event_type='workspace.export_downloaded' and entity_id=${id}`,
+    ).toHaveLength(1);
   }));

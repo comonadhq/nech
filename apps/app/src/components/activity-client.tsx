@@ -37,12 +37,14 @@ const windows: readonly (keyof Pick<
 ];
 export function ActivityClient({
   workspaceSlug,
+  viewerParticipantId,
   retention,
   initialExports,
   initialTab,
   auditQuery,
 }: {
   workspaceSlug: string;
+  viewerParticipantId: string;
   retention: GetRetentionResponseDto;
   initialExports: ListWorkspaceExportsResponseDto;
   initialTab: string;
@@ -175,18 +177,21 @@ export function ActivityClient({
               </p>
               <p>SHA-256 {row.sha256 ?? "pending"}</p>
               <p>Binaries truncated: {String(row.binariesTruncated)}</p>
-              {row.status === "ready" && (
-                <Button
-                  render={
-                    <a
-                      href={base + "/exports/" + row.exportId + "/download"}
-                      download
-                    />
-                  }
-                >
-                  Download ZIP
-                </Button>
-              )}
+              {row.status === "ready" &&
+                (row.requestedByParticipantId === viewerParticipantId ? (
+                  <Button
+                    render={
+                      <a
+                        href={base + "/exports/" + row.exportId + "/download"}
+                        download
+                      />
+                    }
+                  >
+                    Download ZIP
+                  </Button>
+                ) : (
+                  <p>Only the requesting admin can download this archive.</p>
+                ))}
             </section>
           ))}
         </TabsPanel>

@@ -2862,6 +2862,10 @@ begin
     return query select 'not_found'::text, null::text, null::text, null::bigint, null::text, null::text;
     return;
   end if;
+  if v_x.requested_by_participant_id is distinct from private.current_participant_id() then
+    return query select 'forbidden'::text, null::text, null::text, null::bigint, null::text, null::text;
+    return;
+  end if;
   if v_x.status = 'expired' or (v_x.status = 'ready' and v_x.expires_at <= pg_catalog.clock_timestamp()) then
     return query select 'expired'::text, null::text, null::text, null::bigint, null::text, null::text;
     return;
