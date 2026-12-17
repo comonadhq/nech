@@ -656,3 +656,39 @@ test("createApiServerFromEnv exports collected request, error, and latency metri
     value: { stringValue: "flymachine01" },
   });
 });
+
+test("OTLP spans redact secret-shaped X-Request-Id headers before export", async () => {
+  const exported = Promise.withResolvers<string>();
+  const handle = createApiServerFromEnv(
+    {
+      NODE_ENV: "test",
+      DATABASE_URL: RUNTIME_URL,
+      NECH_SECRET_ACTIVE_KEY_ID: "k1",
+      NECH_SECRET_KEYS: "k1:" + Buffer.alloc(32, 1).toString("base64"),
+      OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.eu.example",
+    },
+    {
+      otlpTransport: async (req) => {
+        if (req.url.endsWith("/v1/traces")) {
+          exported.resolve(
+            typeof req.body === "string"
+              ? req.body
+              : Buffer.from(req.body).toString("utf8"),
+          );
+        }
+        return { status: 200 };
+      },
+    },
+  );
+  try {
+    const response = await handle.app.request("/openapi.json", {
+      headers: { "x-request-id": "nech_pat_secretvalue12345" },
+    });
+    expect(response.status).toBe(200);
+    const body = await exported.promise;
+    expect(body).not.toContain("nech_pat_secretvalue12345");
+    expect(body).toContain("[REDACTED]");
+  } finally {
+    await handle.close();
+  }
+});

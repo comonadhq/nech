@@ -1667,7 +1667,7 @@ export function createApiServerFromEnv(
         level: "error",
         tags: {
           service: "api",
-          requestId: context.requestId,
+          requestId: redactSecrets(context.requestId, sentinels),
           traceId: context.traceId,
         },
       });
@@ -1710,7 +1710,12 @@ export function createApiServerFromEnv(
                       },
                       {
                         key: "request.id",
-                        value: { stringValue: context.requestId },
+                        value: {
+                          stringValue: redactSecrets(
+                            context.requestId,
+                            sentinels,
+                          ),
+                        },
                       },
                     ],
                   },
