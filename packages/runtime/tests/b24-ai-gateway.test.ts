@@ -166,3 +166,45 @@ test("caller disconnects while closed do not trip the circuit breaker", async ()
   });
   expect(calls).toBe(6);
 });
+
+test("HTTP 200 empty or unparseable model output preserves token usage and does not open the breaker", async () => {
+  let calls = 0;
+  const model = createVercelGatewayAiModel({
+    apiKey: "test",
+    model: "openai/test",
+    fetch: Object.assign(
+      async () => {
+        calls++;
+        const text = calls % 2 === 1 ? "" : "{bad json";
+        return Response.json({
+          content: text ? [{ type: "text", text }] : [],
+          finishReason: { unified: "stop" },
+          usage: { inputTokens: { total: 11 }, outputTokens: { total: 7 } },
+          warnings: [],
+        });
+      },
+      { preconnect: () => {} },
+    ),
+  });
+  const req = {
+    promptId: "memory.extract_candidates" as const,
+    promptVersion: 1,
+    system: "s",
+    prompt: "p",
+    input: {},
+    outputJsonSchema: {
+      type: "object",
+      properties: { ok: { type: "boolean" } },
+      required: ["ok"],
+    },
+  };
+  for (let i = 0; i < 6; i++) {
+    const response = await Effect.runPromise(model.generate(req));
+    expect(response).toEqual({
+      output: null,
+      inputTokens: 11,
+      outputTokens: 7,
+    });
+  }
+  expect(calls).toBe(6);
+});

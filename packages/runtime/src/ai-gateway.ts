@@ -1,4 +1,11 @@
-import { createGateway, generateText, Output, jsonSchema } from "ai";
+import {
+  createGateway,
+  generateText,
+  NoObjectGeneratedError,
+  NoOutputGeneratedError,
+  Output,
+  jsonSchema,
+} from "ai";
 import { Effect } from "effect";
 import { AiModelFailure, type AiModelService } from "@nech/application";
 import {
@@ -69,18 +76,40 @@ export function createVercelGatewayAiModel(options: {
           Effect.sync(() => settle({ _tag: "failure", nowMs: now() }));
         return Effect.tryPromise({
           try: async (signal) => {
-            const response = await generateText({
-              model: gateway(options.model),
-              system: request.system,
-              prompt: request.prompt,
-              output: Output.object({
-                schema: jsonSchema(request.outputJsonSchema),
-              }),
-              abortSignal: signal,
-              maxRetries: 0,
-            });
+            let response: Awaited<ReturnType<typeof generateText>>;
+            try {
+              response = await generateText({
+                model: gateway(options.model),
+                system: request.system,
+                prompt: request.prompt,
+                output: Output.object({
+                  schema: jsonSchema(request.outputJsonSchema),
+                }),
+                abortSignal: signal,
+                maxRetries: 0,
+              });
+            } catch (error) {
+              if (NoObjectGeneratedError.isInstance(error)) {
+                return {
+                  output: null,
+                  inputTokens: error.usage?.inputTokens ?? 0,
+                  outputTokens: error.usage?.outputTokens ?? 0,
+                };
+              }
+              throw error;
+            }
+            let output: unknown = null;
+            try {
+              output = response.output;
+            } catch (error) {
+              if (
+                !NoOutputGeneratedError.isInstance(error) &&
+                !NoObjectGeneratedError.isInstance(error)
+              )
+                throw error;
+            }
             return {
-              output: response.output,
+              output,
               inputTokens: response.usage.inputTokens ?? 0,
               outputTokens: response.usage.outputTokens ?? 0,
             };
