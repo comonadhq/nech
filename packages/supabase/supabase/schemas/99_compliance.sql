@@ -235,9 +235,23 @@ create index if not exists audit_events_workspace_conversation_idx
 create index if not exists artefact_versions_retention_purge_idx
   on public.artefact_versions (workspace_id, artefact_id, id)
   where scan_status = 'clean' and storage_deleted_at is null;
+create index if not exists artefact_versions_purge_claimed_idx
+  on public.artefact_versions (workspace_id, id)
+  where scan_status = 'clean' and storage_deleted_at is null and purge_claimed_at is not null;
+create index if not exists artefact_versions_revoked_clean_idx
+  on public.artefact_versions (revoked_at asc, workspace_id, id)
+  where scan_status = 'clean' and storage_deleted_at is null and revoked_at is not null;
+create index if not exists artefacts_revoked_at_idx
+  on public.artefacts (revoked_at asc, workspace_id, id)
+  where revoked_at is not null;
 create index if not exists messages_retention_purge_idx
   on public.messages (workspace_id, deleted_at asc, id asc)
   where deleted_at is not null and metadata_purged_at is null;
+create index if not exists messages_retention_deleted_at_idx
+  on public.messages (deleted_at asc, workspace_id, id asc)
+  where deleted_at is not null and metadata_purged_at is null;
+create index if not exists ai_usage_events_retention_created_idx
+  on private.ai_usage_events (created_at asc, workspace_id, id asc);
 create index if not exists workspaces_deletion_due_idx
   on public.workspaces (deletion_due_at asc, id asc)
   where deletion_due_at is not null;
@@ -2806,46 +2820,117 @@ $$;
 
 create or replace function private.list_due_retention_work_in_tx(p_limit integer)
 returns table (work_kind text, workspace_id uuid, target_id uuid)
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  (
-    select 'blob'::text, av.workspace_id, av.id
-      from public.artefact_versions av
-      join public.artefacts a on a.workspace_id = av.workspace_id and a.id = av.artefact_id
-      cross join lateral private.effective_retention(av.workspace_id) e
-     where av.scan_status = 'clean'
-       and av.storage_deleted_at is null
-       and (av.purge_claimed_at is not null
-            or least(av.revoked_at, a.revoked_at)
-               <= pg_catalog.clock_timestamp() - pg_catalog.make_interval(days => e.revoked_blob_days))
-     order by av.workspace_id, av.id
-     limit least(greatest(coalesce(p_limit, 100), 1), 500)
-  )
-  union all
-  (
-    select 'messages'::text, m.workspace_id, null::uuid
-      from public.messages m
-      cross join lateral private.effective_retention(m.workspace_id) e
-     where m.deleted_at is not null
-       and m.metadata_purged_at is null
-       and m.deleted_at <= pg_catalog.clock_timestamp() - pg_catalog.make_interval(days => e.deleted_message_days)
-     group by m.workspace_id
-     limit 100
-  )
-  union all
-  (
-    select 'ai_usage'::text, u.workspace_id, null::uuid
-      from private.ai_usage_events u
-      cross join lateral private.effective_retention(u.workspace_id) e
-     where u.created_at < least(
-             pg_catalog.clock_timestamp() - pg_catalog.make_interval(days => e.ai_usage_days),
-             pg_catalog.date_trunc('month', pg_catalog.clock_timestamp() at time zone 'UTC') at time zone 'UTC')
-     group by u.workspace_id
-     limit 100
-  )
+declare
+  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_min_day_cutoff timestamptz := v_now - interval '1 day';
+  v_month_start timestamptz := pg_catalog.date_trunc('month', v_now at time zone 'UTC') at time zone 'UTC';
+  v_min_ai_cutoff timestamptz := least(v_now - interval '30 days', v_month_start);
+  v_blob_limit integer := least(greatest(coalesce(p_limit, 100), 1), 500);
+begin
+  return query
+    with blob_candidates as (
+      select av.workspace_id, av.id, av.purge_claimed_at, av.revoked_at as ver_revoked_at, a.revoked_at as art_revoked_at
+        from public.artefact_versions av
+        join public.artefacts a on a.workspace_id = av.workspace_id and a.id = av.artefact_id
+       where av.scan_status = 'clean'
+         and av.storage_deleted_at is null
+         and av.purge_claimed_at is not null
+      union
+      select av.workspace_id, av.id, av.purge_claimed_at, av.revoked_at as ver_revoked_at, a.revoked_at as art_revoked_at
+        from public.artefact_versions av
+        join public.artefacts a on a.workspace_id = av.workspace_id and a.id = av.artefact_id
+       where av.scan_status = 'clean'
+         and av.storage_deleted_at is null
+         and av.revoked_at is not null
+         and av.revoked_at <= v_min_day_cutoff
+      union
+      select av.workspace_id, av.id, av.purge_claimed_at, av.revoked_at as ver_revoked_at, a.revoked_at as art_revoked_at
+        from public.artefacts a
+        join public.artefact_versions av
+          on av.workspace_id = a.workspace_id
+         and av.artefact_id = a.id
+         and av.scan_status = 'clean'
+         and av.storage_deleted_at is null
+       where a.revoked_at is not null
+         and a.revoked_at <= v_min_day_cutoff
+    ),
+    blob_due as (
+      select 'blob'::text as work_kind, bc.workspace_id, bc.id as target_id
+        from blob_candidates bc
+        left join public.billing_subscriptions bs on bs.workspace_id = bc.workspace_id
+        left join public.workspace_retention_settings rs on rs.workspace_id = bc.workspace_id
+       where bc.purge_claimed_at is not null
+          or least(bc.ver_revoked_at, bc.art_revoked_at) <= v_now - pg_catalog.make_interval(
+               days => least(
+                 greatest(
+                   coalesce(rs.revoked_blob_retention_days, 30),
+                   case when coalesce(bs.plan, 'beta') in ('team', 'business') then 1 else 7 end
+                 ),
+                 case when coalesce(bs.plan, 'beta') in ('team', 'business') then 365 else 90 end
+               )
+             )
+       order by bc.workspace_id, bc.id
+       limit v_blob_limit
+    ),
+    msg_workspaces as (
+      select m.workspace_id, min(m.deleted_at) as oldest_deleted_at
+        from public.messages m
+       where m.deleted_at is not null
+         and m.metadata_purged_at is null
+         and m.deleted_at <= v_min_day_cutoff
+       group by m.workspace_id
+    ),
+    msg_due as (
+      select 'messages'::text as work_kind, mw.workspace_id, null::uuid as target_id
+        from msg_workspaces mw
+        left join public.billing_subscriptions bs on bs.workspace_id = mw.workspace_id
+        left join public.workspace_retention_settings rs on rs.workspace_id = mw.workspace_id
+       where mw.oldest_deleted_at <= v_now - pg_catalog.make_interval(
+               days => least(
+                 greatest(
+                   coalesce(rs.deleted_message_retention_days, 30),
+                   case when coalesce(bs.plan, 'beta') in ('team', 'business') then 1 else 7 end
+                 ),
+                 case when coalesce(bs.plan, 'beta') in ('team', 'business') then 365 else 90 end
+               )
+             )
+       order by mw.workspace_id
+       limit 100
+    ),
+    ai_workspaces as (
+      select u.workspace_id, min(u.created_at) as oldest_created_at
+        from private.ai_usage_events u
+       where u.created_at < v_min_ai_cutoff
+       group by u.workspace_id
+    ),
+    ai_due as (
+      select 'ai_usage'::text as work_kind, aw.workspace_id, null::uuid as target_id
+        from ai_workspaces aw
+        left join public.billing_subscriptions bs on bs.workspace_id = aw.workspace_id
+        left join public.workspace_retention_settings rs on rs.workspace_id = aw.workspace_id
+       where aw.oldest_created_at < least(
+               v_now - pg_catalog.make_interval(
+                 days => least(
+                   greatest(coalesce(rs.ai_usage_retention_days, 90), 30),
+                   case when coalesce(bs.plan, 'beta') in ('team', 'business') then 365 else 90 end
+                 )
+               ),
+               v_month_start
+             )
+       order by aw.workspace_id
+       limit 100
+    )
+    select bd.work_kind, bd.workspace_id, bd.target_id from blob_due bd
+    union all
+    select md.work_kind, md.workspace_id, md.target_id from msg_due md
+    union all
+    select ad.work_kind, ad.workspace_id, ad.target_id from ai_due ad;
+end;
 $$;
 
 create or replace function private.claim_retained_blob_purge_in_tx(p_artefact_version_id uuid)

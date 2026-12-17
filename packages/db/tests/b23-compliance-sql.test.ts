@@ -521,3 +521,91 @@ test("redacting a handoff fails pending and in-flight handoff exports and fences
       await f.admin`select id from public.artefacts where workspace_id=${f.ws}`,
     ).toHaveLength(0);
   }));
+
+test("retention listing uses dedicated retention indexes without per-row effective_retention calls and honors plan bounds", () =>
+  fixture(async (f) => {
+    const indexes = await f.admin<{ indexname: string }[]>`
+      select indexname
+        from pg_indexes
+       where (schemaname = 'private' and tablename = 'ai_usage_events' and indexname = 'ai_usage_events_retention_created_idx')
+          or (schemaname = 'public' and tablename = 'messages' and indexname = 'messages_retention_deleted_at_idx')
+          or (schemaname = 'public' and tablename = 'artefact_versions' and indexname in ('artefact_versions_purge_claimed_idx', 'artefact_versions_revoked_clean_idx'))
+          or (schemaname = 'public' and tablename = 'artefacts' and indexname = 'artefacts_revoked_at_idx')
+       order by indexname
+    `;
+    expect(indexes.map((row) => row.indexname)).toEqual([
+      "ai_usage_events_retention_created_idx",
+      "artefact_versions_purge_claimed_idx",
+      "artefact_versions_revoked_clean_idx",
+      "artefacts_revoked_at_idx",
+      "messages_retention_deleted_at_idx",
+    ]);
+    const def = first(
+      await f.admin<
+        { def: string }[]
+      >`select pg_get_functiondef('private.list_due_retention_work_in_tx(integer)'::regprocedure) as def`,
+    ).def;
+    expect(def).not.toContain("effective_retention(");
+    await f.admin`update public.billing_subscriptions set plan='team',status='active' where workspace_id=${f.ws}`;
+    expect(
+      first(
+        await f.tenant(
+          (tx) =>
+            tx`select outcome from private.update_retention_settings_in_tx(1,1,30,365)`,
+        ),
+      ).outcome,
+    ).toBe("updated");
+    const blob = await storedBlob(f);
+    await f.admin`update public.artefact_versions set revoked_at=now()-interval '2 days',revoked_by_participant_id=${f.owner} where id=${blob.version}`;
+    const msg = await f.post();
+    expect(
+      first(
+        await f.tenant(
+          (tx) =>
+            tx`select outcome from private.delete_message_in_tx(${f.conv},${msg.id})`,
+        ),
+      ).outcome,
+    ).toBe("ok");
+    await f.admin`update public.messages set deleted_at=now()-interval '2 days' where id=${msg.id}`;
+    await f.admin`insert into private.ai_usage_events(workspace_id,actor_participant_id,operation,prompt_id,prompt_version,prompt_sha256,provider,model,status,fallback_used,latency_ms,created_memory_ids,idempotency_key_sha256,payload_hash,created_at)
+      values(${f.ws},${f.owner},'memory.extract_candidates','memory.extract_candidates',1,repeat('a',64),'test','test','ok',false,0,'{}'::uuid[],repeat('9',64),repeat('a',64),least(now()-interval '32 days', date_trunc('month', now() at time zone 'UTC') at time zone 'UTC' - interval '1 day'))`;
+    const started = performance.now();
+    const due = await f.worker(
+      "",
+      (tx) =>
+        tx<
+          {
+            work_kind: string;
+            workspace_id: string;
+            target_id: string | null;
+          }[]
+        >`select work_kind,workspace_id,target_id from private.list_due_retention_work_in_tx(500)`,
+    );
+    expect(performance.now() - started).toBeLessThan(250);
+    const mine = due.filter((row) => row.workspace_id === f.ws);
+    expect(mine).toEqual(
+      expect.arrayContaining([
+        { work_kind: "blob", workspace_id: f.ws, target_id: blob.version },
+        { work_kind: "messages", workspace_id: f.ws, target_id: null },
+        { work_kind: "ai_usage", workspace_id: f.ws, target_id: null },
+      ]),
+    );
+    await f.admin`update public.billing_subscriptions set plan='personal' where workspace_id=${f.ws}`;
+    const afterDowngrade = await f.worker(
+      "",
+      (tx) =>
+        tx<
+          {
+            work_kind: string;
+            workspace_id: string;
+            target_id: string | null;
+          }[]
+        >`select work_kind,workspace_id,target_id from private.list_due_retention_work_in_tx(500)`,
+    );
+    const mineAfterDowngrade = afterDowngrade.filter(
+      (row) => row.workspace_id === f.ws,
+    );
+    expect(mineAfterDowngrade).toEqual([
+      { work_kind: "ai_usage", workspace_id: f.ws, target_id: null },
+    ]);
+  }));
