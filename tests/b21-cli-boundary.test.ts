@@ -32,8 +32,8 @@ test("[control:b21-cli-mit-boundary] the MIT package has no private imports or d
     expect(manifest.license).toBe("MIT");
     expect(manifest.dependencies ?? {}).toEqual({});
     expect(manifest.files).toEqual(["dist", "LICENSE", "README.md"]);
-    expect(CLI_OPERATIONS).toHaveLength(69);
-    expect(new Set(CLI_OPERATIONS.map((op) => op.id)).size).toBe(69);
+    expect(CLI_OPERATIONS).toHaveLength(71);
+    expect(new Set(CLI_OPERATIONS.map((op) => op.id)).size).toBe(71);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

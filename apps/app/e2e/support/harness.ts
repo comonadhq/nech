@@ -92,7 +92,7 @@ export async function assertZeroAxeViolations(
   ).toEqual([]);
 }
 
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { hashBearerToken } from "@nech/auth";
 import postgres from "postgres";
 import { test as base } from "@playwright/test";
@@ -295,4 +295,61 @@ export function pauseChannel(board: Board, conversationId: string) {
     expectedVersion: 0,
     rules: { paused: true },
   });
+}
+
+import type { GetBillingResponseDto } from "@nech/contracts/schemas";
+export function signStripeEvent(
+  payload: Readonly<Record<string, unknown>>,
+  nowSec: number,
+) {
+  const secret = process.env.NECH_E2E_STRIPE_WEBHOOK_SECRET;
+  if (!secret) throw new Error("Missing NECH_E2E_STRIPE_WEBHOOK_SECRET");
+  const body = JSON.stringify(payload);
+  const signature = createHmac("sha256", secret)
+    .update(nowSec + "." + body)
+    .digest("hex");
+  return {
+    body,
+    header:
+      "t=" +
+      nowSec +
+      ",v1=" +
+      signature +
+      ",v0=" +
+      randomBytes(32).toString("hex"),
+  };
+}
+export async function postStripeEvent(
+  payload: Readonly<Record<string, unknown>>,
+) {
+  const { body, header } = signStripeEvent(
+    payload,
+    Math.floor(Date.now() / 1000),
+  );
+  const response = await fetch(apiOrigin + "/webhooks/stripe", {
+    method: "POST",
+    headers: { "content-type": "application/json", "stripe-signature": header },
+    body,
+  });
+  const data: unknown = await response.json();
+  return { status: response.status, outcome: field(data, "outcome") };
+}
+export async function seedBilling(
+  { sql, id }: Board,
+  row: Pick<GetBillingResponseDto, "plan" | "status"> & {
+    customerId: string;
+    subscriptionId: string;
+    subscriptionCreatedSec: number;
+  },
+) {
+  await sql`update public.billing_subscriptions set plan=${row.plan},status=${row.status},stripe_customer_id=${row.customerId},stripe_subscription_id=${row.subscriptionId},stripe_subscription_created=to_timestamp(${row.subscriptionCreatedSec}),trial_ends_at=case when ${row.status}='trialing' then now()-interval '1 minute' end where workspace_id=${id}`;
+  await sql`select private.sync_workspace_plan_limits(${id})`;
+}
+export async function seedUsage(
+  { sql, id }: Board,
+  usage: Partial<Record<"monthly_messages" | "ai_tokens" | "storage", number>>,
+) {
+  await sql`insert into public.usage_counters(workspace_id,period_start,messages_count,ai_tokens) values (${id},private.billing_period_start(),${usage.monthly_messages ?? 0},${usage.ai_tokens ?? 0}) on conflict(workspace_id,period_start) do update set messages_count=coalesce(${usage.monthly_messages ?? null},usage_counters.messages_count),ai_tokens=coalesce(${usage.ai_tokens ?? null},usage_counters.ai_tokens)`;
+  if (usage.storage !== undefined)
+    await sql`update public.usage_storage set used_bytes=${usage.storage} where workspace_id=${id}`;
 }

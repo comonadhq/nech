@@ -3119,3 +3119,76 @@ export function revokeMyAdapterBinding(
     malformedMessage: "Invalid RevokeMyAdapterBinding response",
   });
 }
+
+import {
+  parseBillingView,
+  parseBillingPlans,
+  parseBillingRedirect,
+} from "./billing-model";
+export function getBilling({
+  ctx,
+  signal,
+}: {
+  ctx: WorkspaceRouteContext;
+  signal: AbortSignal;
+}) {
+  return callApi<BillingContract.GetBillingResponseDto>({
+    method: "GET",
+    path: "/v1/billing",
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    parse: parseBillingView,
+    malformedMessage: "Invalid GetBilling response",
+  });
+}
+export function listBillingPlans({
+  ctx,
+  signal,
+}: {
+  ctx: WorkspaceRouteContext;
+  signal: AbortSignal;
+}) {
+  return callApi<BillingContract.ListBillingPlansResponseDto>({
+    method: "GET",
+    path: "/v1/billing/plans",
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    parse: parseBillingPlans,
+    malformedMessage: "Invalid ListBillingPlans response",
+  });
+}
+export function createBillingCheckout({
+  ctx,
+  signal,
+  input,
+}: GovernanceCall<BillingContract.CreateBillingCheckoutInputDto>) {
+  return callApi<BillingContract.CreateBillingCheckoutResponseDto>({
+    method: "POST",
+    path: "/v1/billing/checkout",
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    body: input,
+    parse: parseBillingRedirect,
+    malformedMessage: "Invalid CreateBillingCheckout response",
+  });
+}
+export function createBillingPortal({
+  ctx,
+  signal,
+  input,
+}: GovernanceCall<BillingContract.CreateBillingPortalInputDto>) {
+  return callApi<BillingContract.CreateBillingPortalResponseDto>({
+    method: "POST",
+    path: "/v1/billing/portal",
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    body: input,
+    parse: parseBillingRedirect,
+    malformedMessage: "Invalid CreateBillingPortal response",
+  });
+}
+import type * as BillingContract from "@nech/contracts/schemas";

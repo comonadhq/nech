@@ -134,6 +134,7 @@ describe("[control:b16-cli-exit-codes] exit and output contract", () => {
     for (const [status, exit] of [
       [400, 2],
       [401, 3],
+      [402, 5],
       [403, 3],
       [404, 4],
       [409, 5],

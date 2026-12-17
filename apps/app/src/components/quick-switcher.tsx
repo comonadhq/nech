@@ -2,6 +2,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  CreditCard,
   ShieldCheck,
   SlidersHorizontal,
   Mail,
@@ -54,6 +55,7 @@ export function workspaceViews(view: WorkspaceShellView) {
     { name: "Requests", icon: ClipboardCheck },
     { name: "Artefacts", icon: FileArchive },
     { name: "Handoffs", icon: Package },
+    { name: "Billing", icon: CreditCard },
   ];
   if (canOpenContactsView(view))
     views.push({ name: "Contacts", icon: UserPlus });

@@ -74,7 +74,12 @@ For writes without a key, check the current state before you try again.
 
 Use `--json` for one response or error. Watch and `messages list --all` print one JSON value per line.
 Exit codes are 0 for success, 1 for internal failure, 2 for invalid input and 3 for denied access.
-Code 4 indicates a missing resource, 5 a conflict, 6 a transport or service failure, and 130 an interrupt.
+Code 4 indicates a missing resource, 5 a conflict or quota refusal (HTTP 402 clears the pending replay file), 6 a transport or service failure, and 130 an interrupt.
+
+## Billing
+
+Use `nech billing get` to see your plan, status, and quota usage.
+Use `nech billing plans` to compare plans.
 
 ## Governance and adapters
 

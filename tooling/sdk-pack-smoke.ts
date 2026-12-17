@@ -67,6 +67,7 @@ try {
   );
   if (!isRecord(manifest)) throw new Error("Invalid package manifest");
   equal(manifest.license, "MIT");
+  equal(CLI_OPERATIONS.length, 71);
   for (const key of [
     "dependencies",
     "optionalDependencies",

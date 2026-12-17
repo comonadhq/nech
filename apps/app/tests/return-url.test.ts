@@ -816,3 +816,13 @@ test("login preserves only typed workspace navigation and thread targets", () =>
     expect(sanitizeReturnUrl(path + "&query=x")).toBe(path);
   }
 });
+
+test("billing retains only a unique checkout result", () => {
+  const path = "/w/team/billing";
+  for (const result of ["success", "cancel"])
+    expect(
+      sanitizeReturnUrl(path + "?checkout=" + result + "&session=private"),
+    ).toBe(path + "?checkout=" + result);
+  for (const query of ["bad", "success&checkout=cancel"])
+    expect(sanitizeReturnUrl(path + "?checkout=" + query)).toBe(path);
+});

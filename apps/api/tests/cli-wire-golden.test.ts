@@ -181,6 +181,8 @@ const cases = [
   `policies effective ${conversation}`,
   "deliveries held",
   `deliveries release-held --connection-id ${second} ${conversation}`,
+  "billing get",
+  "billing plans",
   "adapters list",
   "adapters available",
   "adapters set --kind telegram --expected-version 0 --settings-json SETTINGS",

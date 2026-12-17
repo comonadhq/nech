@@ -18,6 +18,7 @@ const detailFields = {
   requests: "requestId",
   artefacts: "artefactId",
   handoffs: "handoffId",
+  billing: "",
   agents: "participantId",
   knowledge: "knowledgeRequestId",
   memory: "memoryId",
@@ -119,6 +120,7 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
     ) {
       if (view === "memory")
         keepEnum("scope", ["personal", "conversation", "workspace"]);
+      if (view === "billing") keepEnum("checkout", ["success", "cancel"]);
       if (key) keepId(key);
       if (view === "approvals") {
         keepId("conversationId");

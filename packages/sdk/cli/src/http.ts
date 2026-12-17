@@ -188,7 +188,7 @@ export function exitCodeFor(failure: CliFailure): ExitCode {
       if ((status >= 300 && status < 400) || status === 401 || status === 403)
         return 3;
       if (status === 404) return 4;
-      if (status === 409) return 5;
+      if (status === 402 || status === 409) return 5;
       if (status === 408 || status === 429 || status >= 500) return 6;
       return 2;
     }
@@ -683,7 +683,7 @@ async function request(
       });
       if (
         record &&
-        ((!hadAmbiguousAttempt && [400, 404, 409].includes(status)) ||
+        ((!hadAmbiguousAttempt && [400, 402, 404, 409].includes(status)) ||
           (status === 409 &&
             failure.kind === "api" &&
             failure.error.code === "IDEMPOTENCY_CONFLICT"))
