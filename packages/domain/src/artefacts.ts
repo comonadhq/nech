@@ -340,7 +340,7 @@ export function isArtefactVersionDownloadable(
         version.storageDeletedAt !== undefined &&
         version.storageDeletedAt !== null
       ) {
-        return { downloadable: false, code: "ARTEFACT_QUARANTINED" };
+        return { downloadable: false, code: "ARTEFACT_REVOKED" };
       }
       return { downloadable: true };
     default: {

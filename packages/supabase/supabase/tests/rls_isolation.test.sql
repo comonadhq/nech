@@ -1,6 +1,6 @@
 begin;
 
-select plan(798);
+select plan(858);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  64,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 64 tables enable and force RLS'
+  68,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 68 tables enable and force RLS'
 );
 
 select is(
@@ -32,13 +32,13 @@ select is(
   (
     select count(*)::integer
     from pg_roles
-    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer')
+    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer', 'nech_compliance_writer')
       and rolsuper = false
       and rolbypassrls = false
       and rolinherit = false
   ),
-  22,
-  'all 22 restricted roles lack superuser, bypassrls, and inherit'
+  23,
+  'all 23 restricted roles lack superuser, bypassrls, and inherit'
 );
 
 select is(
@@ -136,7 +136,7 @@ select is(
     select count(*)::integer
     from pg_tables
     where schemaname in ('public', 'private')
-      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer')
+      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer', 'nech_compliance_writer')
   ),
   0,
   'restricted roles own zero tables'
@@ -149,7 +149,7 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private'
       and p.prosecdef = true
-      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer')
+      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer', 'nech_compliance_writer', 'nech_audit_reader')
   ),
   0,
   'every private SECURITY DEFINER function is owned by an allowed nech writer/helper role'
@@ -6730,7 +6730,7 @@ select private.publish_artefact_version_in_tx(
   'spec.md',
   'text/markdown',
   'text/markdown',
-  64,
+  68,
   repeat('d', 64),
   'pgtap-b15-art-1'
 );
@@ -7807,8 +7807,8 @@ select ok((select not rolcanlogin and not rolcreatedb and not rolcreaterole
   and not pg_has_role('nech_runtime',oid,'member') and not pg_has_role('nech_worker_runtime',oid,'member')
   from pg_roles where rolname='nech_adapter_writer'),'adapter writer has no login, creation rights or runtime membership');
 grant usage on schema extensions to nech_governance_writer;
-select is((select count(distinct proowner)::integer from pg_proc where pronamespace = 'private'::regnamespace and prosecdef),17,
-  'exactly 17 roles own private definer functions');
+select is((select count(distinct proowner)::integer from pg_proc where pronamespace = 'private'::regnamespace and prosecdef),19,
+  'exactly 19 roles own private definer functions');
 select ok((select not rolcanlogin and not rolcreatedb and not rolcreaterole
   and not pg_has_role('nech_runtime',oid,'member') and not pg_has_role('nech_worker_runtime',oid,'member')
   from pg_roles where rolname='nech_governance_writer'),'governance writer has no login, creation rights or runtime membership');
@@ -7834,7 +7834,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.consume_adapter_link_code(uuid,text,bigint,bigint,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_runtime}'::text[]),
     ('private.create_adapter_link_code_in_tx(uuid,text,integer)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.current_adapter_delivery_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_adapter_writer}'::text[]),
-    ('private.current_auth_mode()'::regprocedure, 'postgres', false, '{postgres,nech_ticket_writer,nech_message_writer,nech_governance_writer,nech_tenant,nech_worker,nech_auth_helper,nech_adapter_writer,nech_knowledge_writer}'::text[]),
+    ('private.current_auth_mode()'::regprocedure, 'postgres', false, '{postgres,nech_ticket_writer,nech_message_writer,nech_governance_writer,nech_tenant,nech_worker,nech_auth_helper,nech_adapter_writer,nech_knowledge_writer,nech_compliance_writer,nech_audit_reader}'::text[]),
     ('private.expand_adapter_outbox_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
     ('private.freeze_adapter_email_payload_in_tx(uuid,bigint,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
     ('private.has_idempotent_message_in_tx(uuid,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
@@ -8046,6 +8046,102 @@ select ok(private.is_workspace_writable('90000000-0000-4000-8000-00000000b220'),
 update public.billing_subscriptions set plan='personal',status='trialing',trial_ends_at=now()-interval '1 second' where workspace_id='90000000-0000-4000-8000-00000000b220';
 select ok(not private.is_workspace_writable('90000000-0000-4000-8000-00000000b220'),'trial expiry locks writes before sweep');
 select is((select status from public.billing_subscriptions where workspace_id='90000000-0000-4000-8000-00000000b220'),'trialing','lazy expiry does not write');
+
+select set_config('nech.workspace_id','10000000-0000-4000-8000-000000000001',true);
+select set_config('nech.participant_id','20000000-0000-4000-8000-000000000001',true);
+select set_config('nech.user_id','30000000-0000-4000-8000-000000000001',true);
+select set_config('nech.principal_kind','human',true);
+select set_config('nech.auth_mode','human-jwt',true);
+set local role nech_tenant;
+select is((select outcome from private.list_audit_events_in_tx(null,null,null,null,null,null,null,null,null,1)), 'ok', '[control:b23-audit-read-sql] owner reads audit history');
+select is((select outcome from private.list_audit_events_in_tx(null,null,null,null,null,null,null,null,null,201)), 'invalid_input', 'audit limit has an upper bound');
+select is((select outcome from private.get_audit_event_in_tx(null)), 'invalid_input', 'audit lookup requires an id');
+select is((select outcome from private.get_audit_event_in_tx(gen_random_uuid())), 'not_found', 'audit lookup hides absent events');
+select is((select outcome from private.get_audit_event_in_tx((select audit_event_id from private.list_audit_events_in_tx(null,null,null,null,null,null,null,null,null,1)))), 'ok', 'audit lookup accepts the listed event');
+select is((select outcome from private.list_audit_events_in_tx(null,null,null,null,null,null,null,now(),null,1)), 'invalid_input', 'audit cursor requires both fields');
+select set_config('nech.auth_mode','adapter',true);
+select is((select outcome from private.get_audit_event_in_tx(gen_random_uuid())), 'forbidden', 'adapter cannot read an audit event');
+select is((select outcome from private.list_audit_events_in_tx(null,null,null,null,null,null,null,null,null,1)), 'forbidden', 'adapter cannot list audit events');
+select ok((not has_table_privilege(current_user,'public.audit_events','select')), 'tenant cannot select the audit table');
+select set_config('nech.auth_mode','human-jwt',true);
+select is((select outcome from private.get_compliance_settings_in_tx()), 'ok', 'owner reads effective retention');
+select is((select outcome from private.update_retention_settings_in_tx(0,30,90,365)), 'out_of_bounds', 'zero blob window is refused');
+select is((select outcome from private.update_retention_settings_in_tx(30,30,90,365)), 'updated', 'valid retention settings persist');
+reset role;
+update public.billing_subscriptions set plan='team',status='active' where workspace_id=private.current_workspace_id();
+set local role nech_tenant;
+select * from private.update_retention_settings_in_tx(1,1,365,2555);
+reset role;
+update public.billing_subscriptions set plan='personal' where workspace_id=private.current_workspace_id();
+select is((select array[revoked_blob_retention_days,deleted_message_retention_days,ai_usage_retention_days,audit_retention_days]
+  from private.get_compliance_settings_in_tx()),array[7,7,90,365],'personal plan clamps all four team settings');
+select set_config('pgtap.b23_request_message',(select id::text from public.messages where request_id=current_setting('pgtap.b11_req_id')::uuid order by id limit 1),true);
+select set_config('pgtap.b23_handoff_message',(select origin_message_id::text from public.handoffs where id=current_setting('pgtap.b13_hf_id')::uuid),true);
+set local role nech_tenant;
+select is((select outcome from private.redact_correlated_message_in_tx(null,'other')), 'invalid_input', 'redaction requires an id');
+select is((select outcome from private.redact_correlated_message_in_tx(gen_random_uuid(),'other')), 'not_found', 'redaction hides absent messages');
+select is((select outcome from private.redact_correlated_message_in_tx(current_setting('pgtap.b23_request_message')::uuid,'bad')), 'invalid_input', 'redaction checks the reason');
+select is((select outcome from private.redact_correlated_message_in_tx(current_setting('pgtap.b23_request_message')::uuid,'personal_data')), 'redacted', '[control:b23-redaction-scrub] owner redacts a request');
+select is((select outcome from private.redact_correlated_message_in_tx(current_setting('pgtap.b23_request_message')::uuid,'other')), 'already_redacted', 'redaction repeats without another event');
+reset role;
+select ok((select count(*)>1 and bool_and(redacted_at is not null and blocks->0->>'type'='redacted') from public.messages where request_id=current_setting('pgtap.b11_req_id')::uuid), 'redaction scrubs every sibling message');
+select ok((select bool_and(search_vector=''::tsvector and cardinality(search_vector_overflow)=0) from public.messages where request_id=current_setting('pgtap.b11_req_id')::uuid), 'redaction clears the sibling search index');
+select ok((select title='[redacted]' and body='[redacted]' and input='{}' from public.requests where id=current_setting('pgtap.b11_req_id')::uuid), 'redaction scrubs request content');
+select ok((select bool_and(text='[redacted]' and data='{}') from public.request_responses where request_id=current_setting('pgtap.b11_req_id')::uuid), 'redaction scrubs response content');
+select ok((select bool_and(note is null) from public.request_transitions where request_id=current_setting('pgtap.b11_req_id')::uuid), 'redaction clears transition notes');
+select is((select count(*)::int from public.audit_events where event_type='message.correlated_redacted' and entity_id=current_setting('pgtap.b23_request_message')::uuid), 1, 'redaction records one audit event');
+select is((select outcome from private.redact_correlated_message_in_tx(current_setting('pgtap.b23_handoff_message')::uuid,'confidential')), 'redacted', 'handoff redaction succeeds');
+select ok((select title='[redacted]' and objective='[redacted]' from public.handoffs where id=current_setting('pgtap.b13_hf_id')::uuid), 'handoff text is scrubbed');
+select ok((select count(*)>0 and bool_and(a.revoked_at is not null) from public.handoff_exports x join public.artefacts a on x.artefact_id=a.id where x.handoff_id=current_setting('pgtap.b13_hf_id')::uuid), 'redaction leaves no live handoff archive');
+select set_config('nech.compliance_op','redact',true);
+select throws_ok($$update public.handoff_items set note='forged' where handoff_id=current_setting('pgtap.b13_hf_id')::uuid$$,'42501',null,'a session setting cannot open the scrub guard');
+select is((select outcome from private.mark_retained_blob_purged_in_tx(current_setting('pgtap.b12_ver_id')::uuid)), 'not_claimed', 'unclaimed clean storage stays intact');
+select is((select outcome from private.claim_retained_blob_purge_in_tx(current_setting('pgtap.b12_ver_id')::uuid)), 'not_due', 'recent clean revocation stays intact');
+update public.artefact_versions set revoked_at=now()-interval '31 days', revoked_by_participant_id=private.current_participant_id(), revoke_reason='retention test' where id=current_setting('pgtap.b12_ver_id')::uuid;
+select is((select outcome from private.claim_retained_blob_purge_in_tx(current_setting('pgtap.b12_ver_id')::uuid)), 'claimed', 'old revoked storage gets a durable claim');
+select is((select outcome from private.mark_retained_blob_purged_in_tx(current_setting('pgtap.b12_ver_id')::uuid)), 'marked', 'claimed storage gets a deletion time');
+select is((select outcome from private.mark_retained_blob_purged_in_tx(current_setting('pgtap.b12_ver_id')::uuid)), 'already_deleted', 'storage purge repeats without a second mark');
+update public.messages set deleted_at=now()-interval '31 days' where id=(select id from public.messages where workspace_id=private.current_workspace_id() and deleted_at is not null order by id limit 1);
+select is((select outcome from private.purge_deleted_message_metadata_in_tx(private.current_workspace_id(),100)), 'purged', 'old deleted message metadata is purged');
+select ok((exists(select 1 from public.messages where workspace_id=private.current_workspace_id() and metadata_purged_at is not null and idempotency_key='purged:'||id)), 'purged metadata has a stable key');
+select is((select outcome from private.purge_deleted_message_metadata_in_tx(private.current_workspace_id(),100)), 'idle', 'metadata purge repeats without changes');
+insert into private.ai_usage_events(workspace_id,actor_participant_id,operation,prompt_id,prompt_version,prompt_sha256,provider,model,status,
+  fallback_used,latency_ms,created_memory_ids,idempotency_key_sha256,payload_hash,created_at)
+values(private.current_workspace_id(),private.current_participant_id(),'memory.extract_candidates','memory.extract_candidates',1,repeat('a',64),
+  'fixture','fixture','ok',false,0,'{}',repeat('d',64),repeat('e',64),now()-interval '91 days');
+select is((select purged_rows from private.purge_ai_usage_events_in_tx(private.current_workspace_id(),100)),1,'usage purge removes the old receipt');
+select is((select outcome from private.create_workspace_export_in_tx('b23-export')), 'created', 'owner creates a workspace export');
+select is((select outcome from private.create_workspace_export_in_tx('b23-export')), 'replayed', 'export creation replays');
+select is((select outcome from private.create_workspace_export_in_tx('b23-second')), 'busy', 'only one export can run');
+select set_config('pgtap.b23_export',(select export_id::text from private.list_workspace_exports_in_tx(null,1)),true);
+select is((select outcome from private.resolve_workspace_export_download_in_tx(current_setting('pgtap.b23_export')::uuid)), 'not_ready', 'pending export has no download');
+select is((select outcome from private.fail_workspace_export_in_tx(current_setting('pgtap.b23_export')::uuid,null,'internal_error')), 'stale', 'null token cannot fail an export');
+select is((select outcome from private.complete_workspace_export_in_tx(current_setting('pgtap.b23_export')::uuid,null,22,repeat('a',64),repeat('b',64),0,false)), 'stale', 'null token cannot publish an export');
+select is((select private.export_redact('{"token":"hidden","name":"retained"}')), '{"name":"retained"}'::jsonb, 'export removes secret fields');
+update public.workspace_exports set status='exporting',attempt=1,lease_token=1,lease_expires_at=now()+interval '1 hour'
+where id=current_setting('pgtap.b23_export')::uuid;
+select count(*) from private.create_memory_in_tx('personal',null,'fact','active','B23 requester memory',null,null,'{}','{}','[]',null,'b23-private');
+select ok((select count(*) filter(where row_json->>'title'='B23 requester memory')=1
+  and bool_and(row_json->>'owner_participant_id'=private.current_participant_id()::text)
+  from private.read_workspace_export_rows_in_tx(current_setting('pgtap.b23_export')::uuid,1,'memory_records',null,500)
+  where row_json->>'scope'='personal'),'export includes only the requester personal memory');
+select is((select outcome from private.finalize_workspace_deletion_in_tx(private.current_workspace_id())), 'not_scheduled', 'unscheduled workspace survives finalization');
+select is((select outcome from private.request_workspace_deletion_in_tx()), 'scheduled', 'owner schedules workspace deletion');
+select is((select outcome from private.request_workspace_deletion_in_tx()), 'already_scheduled', 'deletion scheduling replays');
+select ok((not private.is_workspace_writable(private.current_workspace_id())), 'deletion grace locks writes');
+select is((select outcome from private.mark_workspace_storage_purged_in_tx(private.current_workspace_id())), 'not_due', 'storage mark waits for grace');
+select is((select outcome from private.cancel_workspace_deletion_in_tx()), 'canceled', 'owner cancels during grace');
+select is((select outcome from private.request_workspace_deletion_in_tx()), 'scheduled', 'owner schedules deletion again');
+update public.workspaces set deletion_scheduled_at=now()-interval '8 days',deletion_due_at=now()-interval '1 day' where id=private.current_workspace_id();
+select is((select outcome from private.cancel_workspace_deletion_in_tx()), 'too_late', 'late cancellation leaves deletion scheduled');
+select is((select outcome from private.mark_workspace_storage_purged_in_tx(private.current_workspace_id())), 'busy', 'storage mark waits for active workspace exports');
+select is((select outcome from private.finalize_workspace_deletion_in_tx(private.current_workspace_id())), 'busy', 'row deletion waits for active workspace exports');
+select is((select outcome from private.complete_workspace_export_in_tx(current_setting('pgtap.b23_export')::uuid,1,22,repeat('a',64),repeat('b',64),0,false)), 'stale', 'due deletion fences late workspace export completion');
+select is((select outcome from private.finalize_workspace_deletion_in_tx(private.current_workspace_id())), 'storage_pending', 'row deletion waits for storage');
+select is((select outcome from private.mark_workspace_storage_purged_in_tx(private.current_workspace_id())), 'marked', 'worker marks storage after grace');
+select set_config('nech.compliance_op','finalize',true);
+select throws_ok($$delete from public.audit_events where workspace_id=private.current_workspace_id()$$,'42501','audit_events is append-only','a session setting cannot permit audit deletion');
+select is((select outcome from private.finalize_workspace_deletion_in_tx(private.current_workspace_id())), 'finalized', 'worker finalizes a populated workspace');
 
 select * from finish();
 

@@ -32,6 +32,8 @@ import {
   toRetrySendInput,
   type PendingSubmission,
 } from "../lib/pending-send";
+import { channelAuditConversationId } from "../lib/workspace-shell-model";
+import { ChannelAuditPanel } from "./channel-audit-panel";
 import { conversationViews, UUID_PATTERN } from "../lib/return-url";
 import { RequestsPanel } from "./m4-requests-client";
 import { KnowledgePanel } from "./knowledge-client";
@@ -146,6 +148,11 @@ export function WorkspaceShellClient({
     activeConversation?.kind === "channel"
       ? activeConversation.channel
       : view.activeChannel;
+  const auditConversationId = channelAuditConversationId(
+    view.viewer.canManageWorkspace,
+    activeConversation,
+    activeChannel?.conversationId,
+  );
   const activeDm =
     activeConversation?.kind === "direct_message"
       ? activeConversation.directMessage
@@ -319,8 +326,11 @@ export function WorkspaceShellClient({
     setMarkReadError(null);
     if (typeof window !== "undefined") {
       setActiveTab(
-        conversationViews.find((item) => item === searchParams.get("view")) ??
-          "threads",
+        conversationViews.find(
+          (item) =>
+            item === searchParams.get("view") &&
+            (item !== "audit" || auditConversationId !== undefined),
+        ) ?? "threads",
       );
       const threadParam = searchParams.get("thread");
       const messageParam = searchParams.get("message");
@@ -335,7 +345,7 @@ export function WorkspaceShellClient({
       markReadSeqRef.current += 1;
       markReadAbortRef.current?.abort();
     };
-  }, [activeConvId, searchParams]);
+  }, [activeConvId, searchParams, auditConversationId]);
 
   async function refreshShell(): Promise<void> {
     setThreadRefreshTick((tick) => tick + 1);
@@ -717,9 +727,15 @@ export function WorkspaceShellClient({
               nextVal === "knowledge" ||
               nextVal === "memory" ||
               nextVal === "members" ||
-              nextVal === "instructions"
+              nextVal === "instructions" ||
+              (nextVal === "audit" && auditConversationId !== undefined)
             ) {
               setActiveTab(nextVal);
+              if (nextVal === "audit" || activeTab === "audit") {
+                const url = new URL(window.location.href);
+                url.searchParams.set("view", nextVal);
+                window.history.replaceState(window.history.state, "", url);
+              }
             }
           }}
           className="flex min-h-0 flex-1 flex-col"
@@ -749,6 +765,9 @@ export function WorkspaceShellClient({
                     : ""}
                 </TabsTab>
               ) : null}
+              {auditConversationId && (
+                <TabsTab value="audit">Channel Audit</TabsTab>
+              )}
             </TabsList>
           </div>
 
@@ -1007,6 +1026,15 @@ export function WorkspaceShellClient({
               />
             </TabsPanel>
           ) : null}
+          {auditConversationId && (
+            <TabsPanel value="audit">
+              <ChannelAuditPanel
+                key={auditConversationId}
+                workspaceSlug={workspaceSlug}
+                conversationId={auditConversationId}
+              />
+            </TabsPanel>
+          )}
         </Tabs>
       ) : (
         <div className="flex flex-1 flex-col justify-between">

@@ -2088,11 +2088,36 @@ export async function downloadArtefactBinary(
   versionNumber?: number,
   options?: { readonly signal?: AbortSignal | undefined },
 ): Promise<ApiCallResult<DownloadedArtefactBinary>> {
+  return downloadBinary(
+    accessToken,
+    workspaceId,
+    `/v1/artefacts/${encodeURIComponent(artefactId)}/download`,
+    versionNumber,
+    options?.signal,
+  );
+}
+export function downloadWorkspaceExport(
+  ctx: WorkspaceRouteContext,
+  exportId: string,
+  signal: AbortSignal,
+) {
+  return downloadBinary(
+    ctx.accessToken,
+    ctx.workspaceId,
+    `/v1/exports/${encodeURIComponent(exportId)}/download`,
+    undefined,
+    signal,
+  );
+}
+async function downloadBinary(
+  accessToken: string,
+  workspaceId: string,
+  path: string,
+  versionNumber: number | undefined,
+  signal: AbortSignal | undefined,
+): Promise<ApiCallResult<DownloadedArtefactBinary>> {
   try {
-    const url = new URL(
-      `/v1/artefacts/${encodeURIComponent(artefactId)}/download`,
-      getApiBaseUrl(),
-    );
+    const url = new URL(path, getApiBaseUrl());
     if (versionNumber !== undefined) {
       url.searchParams.set("version", String(versionNumber));
     }
@@ -2104,7 +2129,7 @@ export async function downloadArtefactBinary(
       },
       cache: "no-store",
       redirect: "manual",
-      ...(options?.signal !== undefined ? { signal: options.signal } : {}),
+      ...(signal !== undefined ? { signal } : {}),
     });
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel().catch(() => undefined);
@@ -3192,3 +3217,147 @@ export function createBillingPortal({
   });
 }
 import type * as BillingContract from "@nech/contracts/schemas";
+
+import * as compliance from "./compliance-model";
+export function listAudit(
+  ctx: WorkspaceRouteContext,
+  signal: AbortSignal,
+  query: Readonly<Record<string, string>>,
+) {
+  return callApi({
+    ...ctx,
+    signal,
+    method: "GET",
+    path: `/v1/audit`,
+    query,
+    parse: compliance.parseAuditPage,
+    malformedMessage: "Invalid listAudit response",
+  });
+}
+export function getAudit(
+  ctx: WorkspaceRouteContext,
+  signal: AbortSignal,
+  auditEventId: string,
+) {
+  return callApi({
+    ...ctx,
+    signal,
+    method: "GET",
+    path: `/v1/audit/${auditEventId}`,
+    parse: compliance.parseAuditEvent,
+    malformedMessage: "Invalid getAudit response",
+  });
+}
+export function getRetention(ctx: WorkspaceRouteContext, signal: AbortSignal) {
+  return callApi({
+    ...ctx,
+    signal,
+    method: "GET",
+    path: `/v1/retention`,
+    parse: compliance.parseRetention,
+    malformedMessage: "Invalid getRetention response",
+  });
+}
+export function updateRetention(
+  ctx: WorkspaceRouteContext,
+  signal: AbortSignal,
+  body: Readonly<Record<string, unknown>>,
+) {
+  return callApi({
+    ...ctx,
+    signal,
+    method: "PATCH",
+    path: `/v1/retention`,
+    body,
+    parse: compliance.parseRetentionUpdate,
+    malformedMessage: "Invalid updateRetention response",
+  });
+}
+export function redactMessage(
+  ctx: WorkspaceRouteContext,
+  signal: AbortSignal,
+  messageId: string,
+  body: Readonly<Record<string, unknown>>,
+) {
+  return callApi({
+    ...ctx,
+    signal,
+    method: "POST",
+    path: `/v1/messages/${messageId}/redact`,
+    body,
+    parse: compliance.parseRedaction,
+    malformedMessage: "Invalid redactMessage response",
+  });
+}
+export function listExports(
+  ctx: WorkspaceRouteContext,
+  signal: AbortSignal,
+  query: Readonly<Record<string, string>>,
+) {
+  return callApi({
+    ...ctx,
+    signal,
+    method: "GET",
+    path: `/v1/exports`,
+    query,
+    parse: compliance.parseExports,
+    malformedMessage: "Invalid listExports response",
+  });
+}
+export function createExport(
+  ctx: WorkspaceRouteContext,
+  signal: AbortSignal,
+  body: Readonly<Record<string, unknown>>,
+) {
+  return callApi({
+    ...ctx,
+    signal,
+    method: "POST",
+    path: `/v1/exports`,
+    body,
+    parse: compliance.parseExportReceipt,
+    malformedMessage: "Invalid createExport response",
+  });
+}
+export function getExport(
+  ctx: WorkspaceRouteContext,
+  signal: AbortSignal,
+  exportId: string,
+) {
+  return callApi({
+    ...ctx,
+    signal,
+    method: "GET",
+    path: `/v1/exports/${exportId}`,
+    parse: compliance.parseExport,
+    malformedMessage: "Invalid getExport response",
+  });
+}
+export function scheduleDeletion(
+  ctx: WorkspaceRouteContext,
+  signal: AbortSignal,
+  body: Readonly<Record<string, unknown>>,
+) {
+  return callApi({
+    ...ctx,
+    signal,
+    method: "POST",
+    path: `/v1/workspace/deletion`,
+    body,
+    parse: compliance.parseDeletion,
+    malformedMessage: "Invalid scheduleDeletion response",
+  });
+}
+export function cancelDeletion(
+  ctx: WorkspaceRouteContext,
+  signal: AbortSignal,
+) {
+  return callApi({
+    ...ctx,
+    signal,
+    method: "DELETE",
+    path: `/v1/workspace/deletion`,
+    parse: compliance.parseDeletion,
+    malformedMessage: "Invalid cancelDeletion response",
+  });
+}

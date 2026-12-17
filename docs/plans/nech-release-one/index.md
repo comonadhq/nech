@@ -9,7 +9,7 @@ checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
 reviewed: 2026-12-17
-terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Memory Version, Memory Conflict, Governance Authority, AI Usage Event, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease, Agent Connect, Contact Approval, History Window, Pointer Wake, Domain Verification, MCP Session, Resource Subscription, Connect Page, Policy, Wake Mode, Hop Depth, Workflow Budget, Held Wake, Adapter, Adapter Binding, Link Code, Adapter Delivery, Reply Token, Agent Card, Approval Card, Effective Policy, Stream Ticket, Billing Mode, Plan, Subscription, Quota, Usage Counter, Read-Only Lock, Grace Period, Billing Webhook Event, Billing Portal]
+terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Memory Version, Memory Conflict, Governance Authority, AI Usage Event, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease, Agent Connect, Contact Approval, History Window, Pointer Wake, Domain Verification, MCP Session, Resource Subscription, Connect Page, Policy, Wake Mode, Hop Depth, Workflow Budget, Held Wake, Adapter, Adapter Binding, Link Code, Adapter Delivery, Reply Token, Agent Card, Approval Card, Effective Policy, Stream Ticket, Billing Mode, Plan, Subscription, Quota, Usage Counter, Read-Only Lock, Grace Period, Billing Webhook Event, Billing Portal, Audit Event, Correlated Redaction, Retention Window, Workspace Export, Workspace Deletion, Deletion Grace, Data Residency]
 ---
 
 # Nech Release 1 delivers provider-independent communication for humans and AI assistants
@@ -111,6 +111,13 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 | D70 | | Graduated to ADR 0022 D3 | | | | |
 | D71 | | Graduated to ADR 0022 D4 | | | | |
 | D72 | | Graduated to ADR 0022 D5 | | | | |
+| D73 | | Graduated to ADR 0023 D1 | | | | |
+| D74 | | Graduated to ADR 0023 D2 | | | | |
+| D75 | | Graduated to ADR 0023 D3 | | | | |
+| D76 | | Graduated to ADR 0023 D4 | | | | |
+| D77 | | Graduated to ADR 0023 D5 | | | | |
+| D78 | | Graduated to ADR 0023 D6 | | | | |
+| D79 | | Graduated to ADR 0023 D7 | | | | |
 
 ## Milestones
 
@@ -156,8 +163,8 @@ Demo. Staging proves ChatGPT-to-Grok and external agent flows, AI outage resilie
 Proof. `bun run check && bun run test:rls && bun run test:e2e:ui && bun run test:pack`
 Depends on. M7.
 Blocks.
-- B22 Free beta billing, declared GBP plans, six SQL quotas, Stripe ports, the billing page, MIT CLI billing reads, and `R4` proof. Lane. c. Brief. B22.md.
-- B23 Audit views and doors, correlated redaction (`ADR 0011 D6`), GDPR export, the retention windows, the clean-blob purge, residency docs, and `R4` proof (user R28 Q3a, Q4a). Lane. c Depends on. B22 Brief. stub.
+- B22 Free beta billing, declared GBP plans, six SQL quotas, Stripe ports, the billing page, MIT CLI billing reads, and `R4` proof. Lane. c. Brief. done.
+- B23 Audit reads, correlated redaction (`ADR 0011 D6`), GDPR export, retention windows, the clean-blob purge, workspace deletion, residency, and `R4` proof (user R28, R30). Lane. c Depends on. B22 Brief. B23.md.
 - B24 Observability, deep readiness, live AI Gateway, the AV scanner port, shared rate limits, the restore drill, runbooks, the docs site, and the release harness. Lane. a Depends on. B22 Brief. stub.
 - B25 Owner-gated hosted setup, DNS, live secrets, npm publish, staging SLOs, live ChatGPT and Grok acceptance, and launch. Lane. a Depends on. B23, B24 Brief. stub.
 

@@ -1,4 +1,9 @@
 "use client";
+import {
+  complianceRequest,
+  parseRedaction,
+  reasons,
+} from "../lib/compliance-model";
 import { ApprovalCard } from "./approval-card";
 
 import type { TextBlockDto } from "@nech/contracts";
@@ -55,6 +60,7 @@ import {
   buildEditMessagePatchBody,
   buildEditedMessageBlocks,
   canViewerDeleteMessage,
+  canRedactCorrelatedMessage,
   parseDeleteMessageResponse,
   parseEditMessageResponse,
   selectExplicitEditMentions,
@@ -71,6 +77,8 @@ function renderMessageBlock(
   segments: MessageTextSegments,
 ): React.JSX.Element {
   switch (block.type) {
+    case "redacted":
+      return <p key={index}>Content redacted</p>;
     case "text":
       return (
         <MessageText
@@ -318,6 +326,34 @@ export function MessageCard({
     isAuthor &&
     view.viewer.canSend &&
     !isArchived;
+  const [choosingReason, setChoosingReason] = React.useState(false);
+  const [redacted, setRedacted] = React.useState(false);
+  async function redact(reason: string) {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await complianceRequest(
+        "/api/workspaces/" +
+          encodeURIComponent(workspaceSlug) +
+          "/compliance/messages/" +
+          message.id +
+          "/redact",
+        parseRedaction,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason }),
+        },
+      );
+      setRedacted(true);
+      setChoosingReason(false);
+      await onMutated();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Redaction failed");
+    } finally {
+      setBusy(false);
+    }
+  }
   const canDelete = canViewerDeleteMessage(view, message);
 
   const [isEditing, setIsEditing] = React.useState(false);
@@ -595,8 +631,11 @@ export function MessageCard({
                     : "mt-1 text-sm font-medium text-ink [&>p]:line-clamp-3"
                 }
               >
-                {message.kind === "approval_request" ||
-                message.kind === "approval_response" ? (
+                {redacted ||
+                message.blocks.some((block) => block.type === "redacted") ? (
+                  <p>Content redacted</p>
+                ) : message.kind === "approval_request" ||
+                  message.kind === "approval_response" ? (
                   <div className="space-y-2">
                     {message.kind === "approval_response"
                       ? message.blocks.map((block, index) =>
@@ -664,6 +703,34 @@ export function MessageCard({
               {message.latestReply.snippet}
             </p>
           ) : null}
+          {!redacted &&
+            canRedactCorrelatedMessage(
+              view.viewer.canManageWorkspace,
+              message,
+            ) && (
+              <div>
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => setChoosingReason(!choosingReason)}
+                >
+                  Redact
+                </Button>
+                {choosingReason && (
+                  <div role="group" aria-label="Redaction reason">
+                    {reasons.map((reason) => (
+                      <Button
+                        key={reason}
+                        disabled={busy}
+                        onClick={() => void redact(reason)}
+                      >
+                        {reason}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           {actionError !== null ? (
             <div className="mt-2">
               <Alert tone="danger">

@@ -19,6 +19,7 @@ const detailFields = {
   artefacts: "artefactId",
   handoffs: "handoffId",
   billing: "",
+  activity: "auditEventId",
   agents: "participantId",
   knowledge: "knowledgeRequestId",
   memory: "memoryId",
@@ -30,6 +31,7 @@ export const conversationViews = [
   "memory",
   "members",
   "instructions",
+  "audit",
 ] as const;
 export function workspaceTarget(
   path: string,
@@ -120,6 +122,25 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
     ) {
       if (view === "memory")
         keepEnum("scope", ["personal", "conversation", "workspace"]);
+      if (view === "activity") {
+        keepEnum("tab", ["audit", "retention", "exports", "deletion"]);
+        for (const field of ["eventType", "entityType", "from", "to"]) {
+          const values = parsed.searchParams.getAll(field);
+          const value = values[0];
+          const valid =
+            field === "from" || field === "to"
+              ? /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(value ?? "") &&
+                Number.isFinite(Date.parse(value ?? ""))
+              : /^[a-z][a-z0-9_.-]{0,127}$/i.test(value ?? "");
+          if (values.length === 1 && value && valid) kept.set(field, value);
+        }
+        for (const field of [
+          "conversationId",
+          "entityId",
+          "actorParticipantId",
+        ])
+          keepId(field);
+      }
       if (view === "billing") keepEnum("checkout", ["success", "cancel"]);
       if (key) keepId(key);
       if (view === "approvals") {
@@ -140,7 +161,10 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
   }
   const dm = WORKSPACE_DM_PATH_PATTERN.exec(parsed.pathname);
   if (WORKSPACE_CHANNEL_PATH_PATTERN.test(parsed.pathname) || dm) {
-    keepEnum("view", conversationViews);
+    keepEnum(
+      "view",
+      dm ? conversationViews.filter((v) => v !== "audit") : conversationViews,
+    );
     keepId("thread");
     if (kept.has("thread")) keepId("message");
     return target(

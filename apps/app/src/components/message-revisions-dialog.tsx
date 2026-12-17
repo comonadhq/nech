@@ -160,13 +160,15 @@ export function MessageRevisionsDialog({
                       >
                         {block.type === "text"
                           ? block.text
-                          : block.type === "artefact_ref"
-                            ? `[Artefact: ${block.filename} v${block.versionNumber}]`
-                            : block.type === "handoff_ref"
-                              ? `[Handoff: ${block.status}]`
-                              : block.type === "knowledge_ref"
-                                ? `[Knowledge: ${block.status}]`
-                                : `[Request: ${block.status}]`}
+                          : block.type === "redacted"
+                            ? "Content redacted"
+                            : block.type === "artefact_ref"
+                              ? `[Artefact: ${block.filename} v${block.versionNumber}]`
+                              : block.type === "handoff_ref"
+                                ? `[Handoff: ${block.status}]`
+                                : block.type === "knowledge_ref"
+                                  ? `[Knowledge: ${block.status}]`
+                                  : `[Request: ${block.status}]`}
                       </p>
                     ))}
                   </div>
@@ -207,13 +209,15 @@ export function MessageRevisionsDialog({
                             >
                               {block.type === "text"
                                 ? block.text
-                                : block.type === "artefact_ref"
-                                  ? `[Artefact: ${block.filename} v${block.versionNumber}]`
-                                  : block.type === "handoff_ref"
-                                    ? `[Handoff: ${block.status}]`
-                                    : block.type === "knowledge_ref"
-                                      ? `[Knowledge: ${block.status}]`
-                                      : `[Request: ${block.status}]`}
+                                : block.type === "redacted"
+                                  ? "Content redacted"
+                                  : block.type === "artefact_ref"
+                                    ? `[Artefact: ${block.filename} v${block.versionNumber}]`
+                                    : block.type === "handoff_ref"
+                                      ? `[Handoff: ${block.status}]`
+                                      : block.type === "knowledge_ref"
+                                        ? `[Knowledge: ${block.status}]`
+                                        : `[Request: ${block.status}]`}
                             </p>
                           ))}
                         </div>

@@ -1,10 +1,19 @@
+import type {
+  ComplianceStorage,
+  ComplianceStorageEntry,
+} from "@nech/application";
 import type { Result } from "@nech/auth";
-import { ARTEFACT_BUCKET, MAX_ARTEFACT_STORAGE_BYTES } from "@nech/domain";
+import {
+  ARTEFACT_BUCKET,
+  MAX_EXPORT_ARCHIVE_BYTES,
+  MAX_ARTEFACT_STORAGE_BYTES,
+} from "@nech/domain";
 import {
   DEFAULT_STORAGE_SOCKET_TIMEOUT_MS,
   DEFAULT_STORAGE_TOTAL_TIMEOUT_MS,
   parseConfiguredStorageOrigin,
   runConfiguredStorageRequest,
+  openConfiguredStorageStream,
   type ConfiguredStorageOrigin,
   type EgressConfigError,
   type EgressFailure,
@@ -48,7 +57,13 @@ export type ArtefactObjectStoreError =
   | { readonly _tag: "ObjectTooLarge"; readonly maxBytes: number }
   | { readonly _tag: "StorageUnavailable"; readonly reason: string };
 
-export interface ArtefactObjectStoreClient {
+export interface ArtefactObjectStoreClient extends ComplianceStorage<ArtefactObjectStoreError> {
+  openObjectStream(
+    bucket: string,
+    key: string,
+    sizeBytes: number,
+    signal?: AbortSignal,
+  ): Promise<Result<ReadableStream<Uint8Array>, ArtefactObjectStoreError>>;
   ensurePrivateBucket(
     bucket?: string,
     options?: ArtefactObjectStoreRequestOptions,
@@ -126,6 +141,24 @@ function validateObjectKey(
     }
   }
   return { ok: true, value: objectKey };
+}
+
+function validateListDirectory(
+  prefix: string,
+  options: { readonly limit: number; readonly offset: number },
+): Result<string, ArtefactObjectStoreError> {
+  if (
+    !Number.isSafeInteger(options.limit) ||
+    options.limit < 1 ||
+    options.limit > 1000 ||
+    !Number.isSafeInteger(options.offset) ||
+    options.offset < 0
+  )
+    return {
+      ok: false,
+      error: { _tag: "StorageUnavailable", reason: "invalid storage page" },
+    };
+  return validateObjectKey(prefix.replace(/\/$/u, ""));
 }
 
 function parseJsonBody(body: Buffer): unknown {
@@ -405,7 +438,10 @@ export function createSupabaseArtefactObjectStore(
             id: checkedBucket.value,
             name: checkedBucket.value,
             public: false,
-            file_size_limit: MAX_ARTEFACT_STORAGE_BYTES,
+            file_size_limit:
+              checkedBucket.value === "workspace-exports"
+                ? MAX_EXPORT_ARCHIVE_BYTES
+                : MAX_ARTEFACT_STORAGE_BYTES,
           }),
           secretSentinels: sentinels,
         },
@@ -562,6 +598,74 @@ export function createSupabaseArtefactObjectStore(
       };
     },
 
+    async openObjectStream(bucket, key, sizeBytes, signal) {
+      const checkedBucket = validateBucketName(bucket);
+      if (!checkedBucket.ok) return checkedBucket;
+      const checkedKey = validateObjectKey(key);
+      if (!checkedKey.ok) return checkedKey;
+      const result = await openConfiguredStorageStream(
+        config.origin,
+        "/storage/v1/object/" + checkedBucket.value + "/" + checkedKey.value,
+        baseHeaders,
+        sizeBytes,
+        { ca: config.ca },
+        signal,
+      );
+      return result.ok
+        ? result
+        : { ok: false, error: mapEgressFailure(result.error, sentinels) };
+    },
+
+    async listObjects(bucket, prefix, options) {
+      const checkedBucket = validateBucketName(bucket);
+      if (!checkedBucket.ok) return checkedBucket;
+      const directory = validateListDirectory(prefix, options);
+      if (!directory.ok) return directory;
+      const res = await runConfiguredStorageRequest(
+        config.origin,
+        {
+          method: "POST",
+          path: "/storage/v1/object/list/" + checkedBucket.value,
+          headers: { ...baseHeaders, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prefix: directory.value,
+            limit: options.limit,
+            offset: options.offset,
+            sortBy: { column: "name", order: "asc" },
+          }),
+          secretSentinels: sentinels,
+        },
+        { maxResponseBytes: 4_194_304, ca: config.ca },
+      );
+      if (!res.ok)
+        return { ok: false, error: mapEgressFailure(res.error, sentinels) };
+      const rows = parseJsonBody(res.value.body);
+      if (res.value.status !== 200 || !Array.isArray(rows))
+        return {
+          ok: false,
+          error: { _tag: "StorageUnavailable", reason: "storage list failed" },
+        };
+      const entries: ComplianceStorageEntry[] = [];
+      for (const row of rows) {
+        if (
+          !isRecord(row) ||
+          typeof row.name !== "string" ||
+          row.name.includes("/") ||
+          !validateObjectKey(row.name).ok ||
+          (row.id !== null && typeof row.id !== "string")
+        )
+          return {
+            ok: false,
+            error: {
+              _tag: "StorageUnavailable",
+              reason: "invalid storage entry",
+            },
+          };
+        entries.push({ name: row.name, folder: row.id === null });
+      }
+      return { ok: true, value: entries };
+    },
+
     async deleteObject(
       bucket: string,
       objectKey: string,
@@ -688,6 +792,50 @@ export function createMemoryArtefactObjectStore(): MemoryArtefactObjectStore {
           bytes: new Uint8Array(stored.bytes),
           contentType: stored.contentType,
         },
+      };
+    },
+
+    async openObjectStream(bucket, key, sizeBytes) {
+      const object = await this.getObject(bucket, key, sizeBytes);
+      if (!object.ok) return object;
+      if (object.value.bytes.length !== sizeBytes)
+        return {
+          ok: false,
+          error: { _tag: "StorageUnavailable", reason: "incomplete export" },
+        };
+      return {
+        ok: true,
+        value: new ReadableStream({
+          start(controller) {
+            controller.enqueue(object.value.bytes);
+            controller.close();
+          },
+        }),
+      };
+    },
+
+    async listObjects(bucket, prefix, options) {
+      const directory = validateListDirectory(prefix, options);
+      if (!directory.ok) return directory;
+      const checkedBucket = validateBucketName(bucket);
+      if (!checkedBucket.ok) return checkedBucket;
+      const start = compoundKey(bucket, directory.value + "/");
+      const folders = new Set<string>();
+      const files: string[] = [];
+      for (const key of objects.keys()) {
+        if (!key.startsWith(start)) continue;
+        const relative = key.slice(start.length);
+        const slash = relative.indexOf("/");
+        if (slash < 0) files.push(relative);
+        else folders.add(relative.slice(0, slash));
+      }
+      const entries = [
+        ...[...folders].sort().map((name) => ({ name, folder: true })),
+        ...files.sort().map((name) => ({ name, folder: false })),
+      ];
+      return {
+        ok: true,
+        value: entries.slice(options.offset, options.offset + options.limit),
       };
     },
 

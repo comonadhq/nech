@@ -17,6 +17,18 @@ const doors = listProjectedDoors(createAppRouter());
 test("[control:b21-door-counts] the pre-billing doors retain their access and MCP projections", () => {
   const legacy = doors.filter(
     (d) =>
+      ![
+        "audit.list",
+        "audit.get",
+        "retention.get",
+        "retention.update",
+        "messages.redactCorrelated",
+        "exports.create",
+        "exports.list",
+        "exports.get",
+        "workspaces.requestDeletion",
+        "workspaces.cancelDeletion",
+      ].includes(d.procedurePath) &&
       !d.procedurePath.startsWith("billing.") &&
       d.procedurePath !== "participants.revokeAgent",
   );

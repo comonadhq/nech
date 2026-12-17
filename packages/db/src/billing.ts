@@ -28,7 +28,10 @@ export interface QuotaDbFailure {
   readonly _tag: "QuotaExceeded";
   readonly reason: string;
   readonly refusal:
-    | { readonly kind: "read_only"; readonly status: "expired" | "canceled" }
+    | {
+        readonly kind: "read_only";
+        readonly status: "expired" | "canceled" | "deletion_scheduled";
+      }
     | {
         readonly kind: "dimension";
         readonly dimension: Dimension;
@@ -45,8 +48,15 @@ export function mapQuotaError(error: unknown): QuotaDbFailure | undefined {
   if (!isRecord(pg)) return undefined;
   const reason = pg.message;
   if (typeof reason !== "string") return undefined;
-  const status = /^workspace_read_only:(expired|canceled)$/.exec(reason)?.[1];
-  if (status === "expired" || status === "canceled")
+  const status =
+    /^workspace_read_only:(expired|canceled|deletion_scheduled)$/.exec(
+      reason,
+    )?.[1];
+  if (
+    status === "expired" ||
+    status === "canceled" ||
+    status === "deletion_scheduled"
+  )
     return {
       _tag: "QuotaExceeded",
       reason,

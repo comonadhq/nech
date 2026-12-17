@@ -309,3 +309,38 @@ _Code_: `private.billing_webhook_events`
 The hosted Stripe page where an admin changes payment details or cancels.
 _Avoid_: Customer portal
 _Code_: `billing.portal`
+
+**Audit Event**:
+An append-only row that records who changed what in a workspace. Only the gated workspace finalizer deletes it.
+_Avoid_: Activity log entry, event log row
+_Code_: `public.audit_events`
+
+**Correlated Redaction**:
+The admin action that replaces the text of the correlated messages of one entity with a typed redacted block and scrubs the entity text.
+_Avoid_: Message scrub, hard redact
+_Code_: `messages.redactCorrelated`
+
+**Retention Window**:
+The number of days a workspace keeps one class of data before a worker purge, inside the bounds of its tier.
+_Avoid_: Data lifetime, TTL policy
+_Code_: `public.workspace_retention_settings`
+
+**Workspace Export**:
+A fenced, deterministic ZIP of all workspace data for a data controller, which an admin downloads for 7 days.
+_Avoid_: Data dump, takeout
+_Code_: `public.workspace_exports`
+
+**Workspace Deletion**:
+The owner request that deletes all storage objects, rows, and Audit Events of a workspace after the Deletion Grace, and nothing before it.
+_Avoid_: Workspace wipe, tenant teardown
+_Code_: `private.finalize_workspace_deletion_in_tx`
+
+**Deletion Grace**:
+The 7 days after a deletion request when the workspace is read-only and the owner can cancel.
+_Avoid_: Cooling-off window
+_Code_: `deletion_due_at`
+
+**Data Residency**:
+The rule that hosting, database, and worker origins stay in the UK or the EEA, checked at start.
+_Avoid_: Data locality, region lock
+_Code_: `NECH_RESIDENCY_ENFORCE`

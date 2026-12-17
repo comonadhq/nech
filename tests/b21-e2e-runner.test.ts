@@ -9,6 +9,9 @@ test("[control:b21-e2e-sweeps] ticks serialize steps and isolate failures", asyn
     "outbox-expansion",
     "held-wake-release",
     "billing-expiry",
+    "retention",
+    "export-expiry",
+    "workspace-deletion",
   ];
   const seen: string[] = [];
   const gate = Promise.withResolvers<void>();
@@ -49,7 +52,12 @@ test("[control:b21-e2e-sweeps] ticks serialize steps and isolate failures", asyn
     "listDueOutboxForWorker",
     "runHeldWakeRelease",
     "runBillingSweep",
+    "runRetentionSweep",
+    "runWorkspaceExportSweep",
+    "runExportExpirySweep",
+    "runWorkspaceDeletionSweep",
   ])
     expect(runner).toContain(call + "(");
+  expect(runner).toContain("listDueOutboxForWorker(workerDb, 500)");
   expect(runner).not.toContain("runDeliveryJob(");
 });

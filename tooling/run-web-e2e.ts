@@ -16,13 +16,24 @@ import {
   listDueOutboxForWorker,
   type DueOutboxTarget,
 } from "@nech/db";
-import { createWorkerDb } from "@nech/runtime";
+import {
+  createWorkerDb,
+  createSupabaseArtefactObjectStore,
+  resolveSupabaseStorageConfigFromEnv,
+  runRetentionSweep,
+  runWorkspaceExportSweep,
+  runExportExpirySweep,
+  runWorkspaceDeletionSweep,
+} from "@nech/runtime";
 export interface E2eSweepStep {
   readonly name:
     | "export"
     | "artefact-scan"
     | "approval-expiry"
     | "billing-expiry"
+    | "retention"
+    | "export-expiry"
+    | "workspace-deletion"
     | "outbox-expansion"
     | "held-wake-release";
   readonly run: () => Promise<unknown>;
@@ -367,6 +378,9 @@ async function main(): Promise<number> {
       NECH_STORAGE_URL: supa.apiUrl,
       NECH_STORAGE_SERVICE_KEY: supa.serviceRoleKey,
     };
+    const storageConfig = resolveSupabaseStorageConfigFromEnv(workerEnv);
+    if (!storageConfig.ok) throw Error(storageConfig.error.reason);
+    const storage = createSupabaseArtefactObjectStore(storageConfig.value);
     const scanWorker = createConfiguredArtefactScanRuntime(workerEnv);
     const exportWorker = createConfiguredHandoffExportRuntime(workerEnv);
     const billingWorker = createConfiguredBillingSweepRuntime(workerEnv);
@@ -401,7 +415,7 @@ async function main(): Promise<number> {
       {
         name: "outbox-expansion",
         run: async () => {
-          const due = await listDueOutboxForWorker(workerDb, 50);
+          const due = await listDueOutboxForWorker(workerDb, 500);
           if (!due.ok) throw Error(due.error._tag);
           for (const target of due.value) await deliveryNotifier(target);
         },
@@ -413,6 +427,21 @@ async function main(): Promise<number> {
       {
         name: "billing-expiry",
         run: () => billingWorker.runtime.runBillingSweep(),
+      },
+      {
+        name: "retention",
+        run: () => runRetentionSweep(workerDb, storage),
+      },
+      {
+        name: "export-expiry",
+        run: async () => {
+          await runWorkspaceExportSweep(workerDb, storage);
+          await runExportExpirySweep(workerDb, storage);
+        },
+      },
+      {
+        name: "workspace-deletion",
+        run: () => runWorkspaceDeletionSweep(workerDb, storage),
       },
     ]);
     let workerStopped = false;

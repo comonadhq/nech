@@ -107,3 +107,15 @@ Use only one secret source, either `--secret-stdin` or `NECH_ADAPTER_SECRET`.
 Keep the output of `adapters link-code` private.
 Each receipt prints the code and expiration once.
 Only approval requests, decisions, and consumption support replay among these commands.
+
+### Compliance
+
+Use `nech audit list` to filter events and `nech audit get <auditEventId>` to read an event.
+Use `nech retention get` to see the current windows and plan bounds.
+Use `nech retention update --deleted-message-retention-days 30` to change a window.
+Use `nech messages redact <messageId> --reason personal_data` to redact correlated content.
+
+Use `nech exports create --idempotency-key <key>` to request a ZIP.
+Use `nech exports list` and `nech exports get <exportId>` to read its status.
+Download a ready ZIP from Activity or the REST download route.
+Workspace owners can use `nech workspace delete` to schedule deletion and `nech workspace undelete` to cancel during the grace period.

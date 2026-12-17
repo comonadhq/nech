@@ -62,7 +62,7 @@ describe("SQL and Drizzle schema:drift gate", () => {
     const clean = await checkSchemaDrift();
     expect(clean).toEqual({
       ok: true,
-      value: { sqlTables: 64, drizzleTables: 42, liveChecked: false },
+      value: { sqlTables: 68, drizzleTables: 44, liveChecked: false },
     });
 
     const schema = stripSqlComments(
@@ -83,13 +83,16 @@ describe("SQL and Drizzle schema:drift gate", () => {
         .filter((fn) => fn.schema === "private" && fn.securityDefiner)
         .map((fn) => fn.owner),
     );
-    expect(roles.size).toBe(22);
-    expect(owners.size).toBe(17);
+    expect(roles.size).toBe(23);
+    expect(owners.size).toBe(19);
     expect(roles.has("nech_adapter_writer")).toBe(true);
     expect(owners.has("nech_adapter_writer")).toBe(true);
 
     expect(roles.has("nech_billing_writer")).toBe(true);
     expect(owners.has("nech_billing_writer")).toBe(true);
+    expect(roles.has("nech_compliance_writer")).toBe(true);
+    expect(owners.has("nech_compliance_writer")).toBe(true);
+    expect(owners.has("nech_audit_reader")).toBe(true);
     const commentedForce = cloneSqlDirs();
     writeFileSync(
       commentedForce.schemaPath,

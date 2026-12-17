@@ -826,3 +826,12 @@ test("billing retains only a unique checkout result", () => {
   for (const query of ["bad", "success&checkout=cancel"])
     expect(sanitizeReturnUrl(path + "?checkout=" + query)).toBe(path);
 });
+
+test("keeps Activity tabs and channel audit return paths", () => {
+  expect(sanitizeReturnUrl("/w/team/activity?tab=exports&token=test")).toBe(
+    "/w/team/activity?tab=exports",
+  );
+  expect(sanitizeReturnUrl("/w/team/channels/general?view=audit")).toBe(
+    "/w/team/channels/general?view=audit",
+  );
+});

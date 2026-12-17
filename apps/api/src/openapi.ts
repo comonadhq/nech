@@ -534,6 +534,51 @@ export function buildOpenApiDocument(
         },
       },
     },
+    "/v1/exports/{exportId}/download": {
+      get: {
+        operationId: "exports.download",
+        description: "Download the published workspace ZIP",
+        security: [{ humanJwtAuth: [] }],
+        "x-nech-access": "workspace-admin",
+        "x-nech-roles": ["owner", "admin"],
+        parameters: [
+          {
+            name: "x-nech-workspace-id",
+            in: "header",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+          {
+            name: "exportId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Workspace export",
+            content: {
+              "application/zip": {
+                schema: { type: "string", format: "binary" },
+              },
+            },
+            headers: {
+              "X-Nech-Sha256": {
+                schema: { type: "string", pattern: "^[a-f0-9]{64}$" },
+              },
+            },
+          },
+          "400": { description: "Invalid export identifier" },
+          "401": { description: "Missing JWT or query authentication" },
+          "403": { description: "Workspace owner or admin required" },
+          "404": { description: "Export unavailable" },
+          "405": { description: "Download requires GET" },
+          "409": { description: "Export is pending, failed, or expired" },
+          "503": { description: "Storage unavailable" },
+        },
+      },
+    },
     "/v1/artefacts/{artefactId}/download": {
       get: {
         operationId: "artefacts.download",
@@ -806,12 +851,21 @@ export function buildOpenApiDocument(
       door.meta.rest.method !== "GET" &&
       door.meta.access !== "self" &&
       !door.procedurePath.startsWith("billing.") &&
+      ![
+        "retention.update",
+        "messages.redactCorrelated",
+        "exports.create",
+        "workspaces.requestDeletion",
+        "workspaces.cancelDeletion",
+      ].includes(door.procedurePath) &&
       door.procedurePath !== "participants.revokeAgent"
     )
       responses["402"] = apiErrorResponse(
         "Workspace quota exceeded or read-only",
         false,
       );
+    if (door.procedurePath === "exports.create")
+      responses["200"] = responses["201"];
     if (door.procedurePath === "participants.revokeAgent") {
       delete responses["409"];
       delete responses["413"];

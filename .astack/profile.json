@@ -144,7 +144,13 @@
       "Billing Webhook Event",
       "Billing Portal",
       "Checkout",
-      "GBP"
+      "GBP",
+      "Correlated Redaction",
+      "Retention Window",
+      "Workspace Export",
+      "Workspace Deletion",
+      "Deletion Grace",
+      "Data Residency"
     ],
     "headerFields": ["docs/adr/*.md"]
   },

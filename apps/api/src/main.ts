@@ -1,3 +1,4 @@
+import { mountComplianceDownload } from "./compliance";
 import {
   parseBillingConfig,
   mountStripeWebhook,
@@ -25,6 +26,7 @@ import {
   type WebhookReplayStore,
 } from "@nech/protocols";
 import {
+  validateResidency,
   createProcessRuntime,
   createRlsProcessLayer,
   createSupabaseArtefactObjectStore,
@@ -363,6 +365,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   mountAdapterRoutes(app, deps);
   mountConnectRoutes(app, { ...deps, publicApiOrigin });
   mountArtefactRoutes(app, deps);
+  mountComplianceDownload(app, deps);
 
   app.get("/v1/me/workspaces", async (c) => {
     c.header("Cache-Control", "no-store");
@@ -850,7 +853,14 @@ export function createApiApp(deps: ApiAppDeps): Hono {
           }
         }
         const result = await door.invoke(ctx, rawBody);
-        return c.json(result, door.meta.rest.status);
+        return c.json(
+          result,
+          door.procedurePath === "exports.create" &&
+            isRecord(result) &&
+            result.replayed === true
+            ? 200
+            : door.meta.rest.status,
+        );
       } catch (error) {
         return jsonApiError(c, extractApiErrorSpec(error));
       }
@@ -986,6 +996,12 @@ export interface ApiServerHandle {
 }
 
 export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
+  const residency = validateResidency(env);
+  if (!residency.ok) {
+    throw new Error(
+      `Residency violation for ${residency.error.setting}: ${residency.error.reason}`,
+    );
+  }
   const databaseUrl = env.DATABASE_URL;
   if (databaseUrl === undefined || databaseUrl.trim() === "") {
     throw new Error("DATABASE_URL is required for apps/api (nech_runtime)");

@@ -1,4 +1,5 @@
 export {
+  assertWorkerResidency,
   createConfiguredWorkerRuntime,
   createWorkerDb,
   createWorkerRuntime,
@@ -66,3 +67,4 @@ export {
 } from "./approvals";
 export { deliverAdapterTask, sweepAdapterDeliveriesTask } from "./adapters";
 export * from "./billing";
+export * from "./compliance";

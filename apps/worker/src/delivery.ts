@@ -15,6 +15,7 @@ import {
   createWorkerRuntime,
   redactSecrets,
   resolveEgressPolicyFromEnv,
+  validateResidency,
   type CreateWorkerRuntimeOptions,
   type EgressPolicy,
   type WorkerProcessRuntime,
@@ -33,9 +34,23 @@ export interface ParsedWorkerDatabaseEnv {
   readonly workerDatabaseUrl: string;
 }
 
+export function assertWorkerResidency(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): void {
+  const residency = validateResidency(env);
+  if (!residency.ok) {
+    throw new Error(
+      `Residency violation for ${residency.error.setting}: ${residency.error.reason}`,
+    );
+  }
+}
+
+assertWorkerResidency(process.env);
+
 export function parseWorkerDatabaseEnv(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): ParsedWorkerDatabaseEnv {
+  assertWorkerResidency(env);
   const workerDbUrl = env.WORKER_DATABASE_URL?.trim();
   if (workerDbUrl === undefined || workerDbUrl === "") {
     throw new Error(

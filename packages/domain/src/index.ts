@@ -301,6 +301,8 @@ export {
   SequenceStringSchema,
   StorageUnavailable,
   StoredBlockSchema,
+  RedactedBlockSchema,
+  type RedactedBlock,
   StoredBlocksSchema,
   TextBlockSchema,
   ThreadReplyPreviewSchema,
@@ -1690,3 +1692,5 @@ export {
 } from "./approvals";
 export * from "./adapters";
 export * from "./billing";
+
+export * from "./compliance";

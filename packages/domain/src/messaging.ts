@@ -272,7 +272,14 @@ export const KnowledgeRefBlockSchema = Schema.Struct({
   outcome: Schema.NullOr(KnowledgeOutcomeSchema),
 });
 
+export const RedactedBlockSchema = Schema.Struct({
+  type: Schema.Literal("redacted"),
+  reason: Schema.Literal("correlated_redaction"),
+});
+export type RedactedBlock = Schema.Schema.Type<typeof RedactedBlockSchema>;
+
 export const StoredBlockSchema = Schema.Union([
+  RedactedBlockSchema,
   TextBlockSchema,
   RequestRefBlockSchema,
   ArtefactRefBlockSchema,
@@ -304,7 +311,7 @@ export const MessageMentionSchema = Schema.Struct({
 });
 
 const LIVE_MESSAGE_CORE_FIELDS = {
-  status: Schema.Literal("live"),
+  status: Schema.Literals(["live", "redacted"]),
   id: UuidStringSchema,
   conversationId: UuidStringSchema,
   senderParticipantId: UuidStringSchema,
@@ -821,7 +828,7 @@ export interface MessageMentionSnapshot {
 }
 
 export interface LiveDeliveryMessageSnapshot {
-  readonly status: "live";
+  readonly status: "live" | "redacted";
   readonly id: MessageId;
   readonly conversationId: ConversationId;
   readonly senderParticipantId: ParticipantId;
@@ -1594,9 +1601,13 @@ export function toDeliveryMessageWireRecord(
   message: DeliveryMessageSnapshot,
 ): DeliveryMessage {
   switch (message.status) {
+    case "redacted":
     case "live":
       return {
-        status: "live",
+        status:
+          message.kind !== "message" && message.blocks[0].type === "redacted"
+            ? "redacted"
+            : "live",
         id: message.id,
         conversationId: message.conversationId,
         senderParticipantId: message.senderParticipantId,

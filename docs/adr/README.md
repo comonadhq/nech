@@ -24,3 +24,4 @@
 | [0020](./0020-a2a-email-and-telegram-adapters-and-auth.md)             | A2A, email, and Telegram adapters reach Nech only through canonical commands with a database auth mode  | Accepted |
 | [0021](./0021-m7-governance-ui-cli-and-acceptance.md)                  | Governance web views, MIT CLI governance and adapter commands, and acceptance close M7                  | Accepted |
 | [0022](./0022-billing-free-beta-quotas-and-stripe-ports.md)            | Free beta billing, declared GBP plans, SQL-enforced quotas, and Stripe ports start M8                   | Accepted |
+| [0023](./0023-audit-redaction-gdpr-export-retention-and-residency.md)  | Audit reads, correlated redaction, retention windows, GDPR export, and workspace deletion continue M8   | Accepted |
