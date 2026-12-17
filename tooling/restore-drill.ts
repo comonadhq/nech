@@ -265,10 +265,10 @@ export async function runRestoreDrill(
       const reviewed = parseReviewedRestorePlan(
         readFileSync(options.planPath, "utf8"),
       );
-      const currentOrphans = new Set(
-        currentPlan.fixes
-          .filter((fix) => fix._tag === "delete_orphan")
-          .map((fix) => fix.workspaceId + ":" + fix.id),
+      const currentFixes = new Set(
+        currentPlan.fixes.map(
+          (fix) => fix._tag + ":" + fix.workspaceId + ":" + fix.id,
+        ),
       );
       plan = {
         ...currentPlan,
@@ -276,8 +276,7 @@ export async function runRestoreDrill(
           (fix) =>
             (options.scope._tag === "cluster" ||
               fix.workspaceId === options.scope.workspaceId) &&
-            (fix._tag !== "delete_orphan" ||
-              currentOrphans.has(fix.workspaceId + ":" + fix.id)),
+            currentFixes.has(fix._tag + ":" + fix.workspaceId + ":" + fix.id),
         ),
       };
     }

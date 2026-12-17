@@ -1176,3 +1176,62 @@ test("apply with --plan uses fresh unrecoverable diagnostics after blob restorat
     }
   });
 }, 30000);
+
+test("apply with --plan skips already-completed reviewed export repairs without claiming unrelated pending exports", async () => {
+  await withIsolatedStorageServer(async (storageUrl) => {
+    await withMigrationDatabase(async (admin, name, files, apply) => {
+      for (const file of files) await apply(file);
+      const wsReviewed = await seedWorkspace(admin);
+      const wsUnrelated = await seedWorkspace(admin);
+      const reviewedExportId = randomUUID();
+      const unrelatedExportId = randomUUID();
+      await admin`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,lease_expires_at,idempotency_key,created_at)
+        values (${reviewedExportId},${wsReviewed.workspaceId},${wsReviewed.owner},'exporting',1,1,now()-interval '30 minutes','reviewed-expired',now()-interval '2 hours')`;
+      await admin`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
+        values (${wsReviewed.workspaceId},${wsReviewed.owner},'workspace.export_requested','workspace_export',${reviewedExportId})`;
+      const env = drillEnv(name, storageUrl);
+      const store = createSupabaseArtefactObjectStore(
+        value(resolveSupabaseStorageConfigFromEnv(env)),
+      );
+      for (const bucket of ["artefacts", "workspace-exports"])
+        value(await store.ensurePrivateBucket(bucket));
+
+      const dry = await invoke(env);
+      expect(dry.code).toBe(0);
+      const planFile = join(tmpdir(), `b24-stale-export-${randomUUID()}.json`);
+      writeFileSync(planFile, JSON.stringify(dry.receipt));
+      try {
+        const completedKey = `${wsReviewed.workspaceId}/exports/${reviewedExportId}/1.zip`;
+        const zipBytes = Buffer.alloc(42, 0x50);
+        value(
+          await store.putObject({
+            bucket: "workspace-exports",
+            objectKey: completedKey,
+            bytes: zipBytes,
+            contentType: "application/zip",
+          }),
+        );
+        await admin`update public.workspace_exports
+          set status = 'ready', storage_bucket = 'workspace-exports', storage_object_key = ${completedKey},
+              size_bytes = ${zipBytes.byteLength}, sha256 = ${hash}, manifest_sha256 = ${hash},
+              completed_at = now(), expires_at = now() + interval '7 days', lease_expires_at = null
+          where id = ${reviewedExportId}::uuid`;
+        await admin`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,idempotency_key,created_at)
+          values (${unrelatedExportId},${wsUnrelated.workspaceId},${wsUnrelated.owner},'pending',0,0,'unrelated-pending',now())`;
+        await admin`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
+          values (${wsUnrelated.workspaceId},${wsUnrelated.owner},'workspace.export_requested','workspace_export',${unrelatedExportId})`;
+
+        const applied = await invoke(env, "--apply", "--plan", planFile);
+        expect(applied).toEqual({
+          code: 0,
+          receipt: { fixes: [], deferred: [], unrecoverable: [] },
+        });
+        const rows =
+          await admin`select status from public.workspace_exports where id = ${unrelatedExportId}::uuid`;
+        expect(rows[0]?.status).toBe("pending");
+      } finally {
+        rmSync(planFile, { force: true });
+      }
+    });
+  });
+}, 30000);
