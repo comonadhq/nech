@@ -1672,19 +1672,21 @@ function validateDesignTokenClassesFromProgram(
     });
   };
 
-  const inspectExpr = (
-    node: unknown,
-    objectMode: "clsx" | "values",
-    visitedNodes: ReadonlySet<unknown> = new Set(),
-  ): void => {
+  const inspectedValues = new WeakSet<object>();
+  const inspectedClsx = new WeakSet<object>();
+  const inspectedBindingsValues = new WeakSet<LexicalBinding>();
+  const inspectedBindingsClsx = new WeakSet<LexicalBinding>();
+
+  const inspectExpr = (node: unknown, objectMode: "clsx" | "values"): void => {
     if (Array.isArray(node)) {
-      for (const item of node) inspectExpr(item, objectMode, visitedNodes);
+      for (const item of node) inspectExpr(item, objectMode);
       return;
     }
     const target = unwrapExpression(node);
-    if (!isRecord(target) || visitedNodes.has(target)) return;
-    const nextNodes = new Set(visitedNodes);
-    nextNodes.add(target);
+    if (!isRecord(target)) return;
+    const nodeMemo = objectMode === "clsx" ? inspectedClsx : inspectedValues;
+    if (nodeMemo.has(target)) return;
+    nodeMemo.add(target);
     if (target.type === "Literal" && typeof target.value === "string") {
       for (const token of splitClassTokens(target.value)) inspectToken(token);
       return;
@@ -1694,35 +1696,40 @@ function validateDesignTokenClassesFromProgram(
         inspectToken(token);
       if (Array.isArray(target.expressions)) {
         for (const expr of target.expressions) {
-          inspectExpr(expr, "values", nextNodes);
+          inspectExpr(expr, "values");
         }
       }
       return;
     }
     if (target.type === "BinaryExpression" && target.operator === "+") {
-      inspectExpr(target.left, "values", nextNodes);
-      inspectExpr(target.right, "values", nextNodes);
+      inspectExpr(target.left, "values");
+      inspectExpr(target.right, "values");
       return;
     }
     if (target.type === "SpreadElement") {
-      inspectExpr(target.argument, objectMode, nextNodes);
+      inspectExpr(target.argument, objectMode);
       return;
     }
     if (target.type === "Identifier" && typeof target.name === "string") {
       const binding = scopeIndex.resolveNameAt(target, target.name);
       if (binding !== undefined) {
+        const bindingMemo =
+          objectMode === "clsx"
+            ? inspectedBindingsClsx
+            : inspectedBindingsValues;
+        if (bindingMemo.has(binding)) return;
+        bindingMemo.add(binding);
         for (const source of binding.sources) {
           if (source.kind === "expr") {
-            inspectExpr(source.node, objectMode, nextNodes);
+            inspectExpr(source.node, objectMode);
           } else {
             const matched = resolveObjectPropertyInScope(
               source.object,
               source.key,
               scopeIndex,
-              nextNodes,
             );
             for (const valueNode of matched) {
-              inspectExpr(valueNode, objectMode, nextNodes);
+              inspectExpr(valueNode, objectMode);
             }
           }
         }
@@ -1736,33 +1743,32 @@ function validateDesignTokenClassesFromProgram(
           target.object,
           propKey,
           scopeIndex,
-          nextNodes,
         );
         for (const valueNode of matched) {
-          inspectExpr(valueNode, objectMode, nextNodes);
+          inspectExpr(valueNode, objectMode);
         }
       } else {
-        inspectExpr(target.object, "values", nextNodes);
+        inspectExpr(target.object, "values");
       }
       return;
     }
     if (target.type === "ConditionalExpression") {
-      inspectExpr(target.consequent, objectMode, nextNodes);
-      inspectExpr(target.alternate, objectMode, nextNodes);
+      inspectExpr(target.consequent, objectMode);
+      inspectExpr(target.alternate, objectMode);
       return;
     }
     if (target.type === "LogicalExpression") {
       if (target.operator === "&&") {
-        inspectExpr(target.right, objectMode, nextNodes);
+        inspectExpr(target.right, objectMode);
       } else {
-        inspectExpr(target.left, objectMode, nextNodes);
-        inspectExpr(target.right, objectMode, nextNodes);
+        inspectExpr(target.left, objectMode);
+        inspectExpr(target.right, objectMode);
       }
       return;
     }
     if (target.type === "ArrayExpression" && Array.isArray(target.elements)) {
       for (const el of target.elements) {
-        inspectExpr(el, objectMode, nextNodes);
+        inspectExpr(el, objectMode);
       }
       return;
     }
@@ -1772,7 +1778,7 @@ function validateDesignTokenClassesFromProgram(
     ) {
       for (const prop of target.properties) {
         if (isRecord(prop) && prop.type === "SpreadElement") {
-          inspectExpr(prop.argument, objectMode, nextNodes);
+          inspectExpr(prop.argument, objectMode);
           continue;
         }
         if (isRecord(prop) && prop.type === "Property") {
@@ -1782,7 +1788,7 @@ function validateDesignTokenClassesFromProgram(
               for (const token of splitClassTokens(key)) inspectToken(token);
             }
           } else {
-            inspectExpr(prop.value, "values", nextNodes);
+            inspectExpr(prop.value, "values");
           }
         }
       }
@@ -1797,25 +1803,25 @@ function validateDesignTokenClassesFromProgram(
       ) {
         const nextMode = target.callee.name === "cva" ? "values" : "clsx";
         for (const arg of target.arguments) {
-          inspectExpr(arg, nextMode, nextNodes);
+          inspectExpr(arg, nextMode);
         }
         return;
       }
       if (target.callee.type === "MemberExpression") {
         const methodName = resolveMemberProperty(target.callee);
         if (methodName === "join" || methodName === "trim") {
-          inspectExpr(target.callee.object, "values", nextNodes);
+          inspectExpr(target.callee.object, "values");
         } else if (
           methodName === "filter" ||
           methodName === "flat" ||
           methodName === "slice"
         ) {
-          inspectExpr(target.callee.object, objectMode, nextNodes);
+          inspectExpr(target.callee.object, objectMode);
         } else if (methodName === "concat") {
-          inspectExpr(target.callee.object, objectMode, nextNodes);
+          inspectExpr(target.callee.object, objectMode);
           if (Array.isArray(target.arguments)) {
             for (const arg of target.arguments) {
-              inspectExpr(arg, objectMode, nextNodes);
+              inspectExpr(arg, objectMode);
             }
           }
         }

@@ -212,6 +212,26 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
     expect(dynamicBadClasses).toContain("bg-bad-join");
     expect(dynamicBadClasses).toContain("bg-bad-filter");
     expect(dynamicBadClasses).toContain("bg-bad-concat");
+
+    const repeatedAssignLines = [
+      "export function Chain(flags: boolean[]) {",
+      '  let cls = "bg-surface";',
+    ];
+    for (let i = 0; i < 24; i += 1) {
+      repeatedAssignLines.push(`  if (flags[${i}]) cls = cls + " p-1";`);
+    }
+    repeatedAssignLines.push(
+      '  if (flags[24]) cls = cls + " bg-bad-chain-end";',
+      "  return <div className={cls} />;",
+      "}",
+    );
+    const chainResult = validateDesignTokenClasses(
+      "apps/app/src/components/chain-tokens.tsx",
+      repeatedAssignLines.join("\n"),
+    );
+    expect(chainResult.map((item) => item.tokenClass)).toEqual([
+      "bg-bad-chain-end",
+    ]);
   });
 
   test("[control:ui-sdk-negative] rejects bare controls, createElement/jsx bypasses, asChild, interactive ARIA roles, parse errors, CSS cascade inversions, and token drift", () => {
