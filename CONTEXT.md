@@ -404,3 +404,23 @@ _Code_: `/status`
 The scripted Release 1 round trip that runs against a local stack or a staging URL.
 _Avoid_: Sanity run
 _Code_: `tooling/release-smoke.ts`
+
+**Agent Owner**:
+The human Participant recorded in `participants.owner_participant_id` who owns a workspace `agent` or `service` Participant and can inspect all active Conversations and DMs of that agent.
+_Avoid_: Bot admin, agent creator
+_Code_: `participants.owner_participant_id`
+
+**Agent Oversight**:
+The read-only inspection path where an Agent Owner reads non-member Conversations of their active owned agents through `nech_oversight_reader` and logs an Audit Event without joining `conversation_members`.
+_Avoid_: God mode, admin bypass, shadow view
+_Code_: `nech_oversight_reader`
+
+**Agent DM**:
+A direct message or group direct message where an owned `agent` or `service` Participant is an active member and the Agent Owner is not a direct member.
+_Avoid_: Bot DM, autonomous chat
+_Code_: `oversight.listConversations`
+
+**UI SDK Gate**:
+The static AST, CSS, manifest, token, and pre-commit check that enforces `@ui-sdk/core` and `@ui-sdk/react` through `@nech/ui` across all web apps.
+_Avoid_: UI linter, component check
+_Code_: `tooling/ui-sdk.ts`
