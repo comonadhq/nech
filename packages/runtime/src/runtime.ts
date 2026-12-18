@@ -30,7 +30,12 @@ class BillingEvents extends Context.Service<
     ) => ReturnType<typeof store.applyBillingWebhookEvent>;
   }
 >()("BillingEvents") {}
-import { randomUUID } from "node:crypto";
+import {
+  createHmac,
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+} from "node:crypto";
 import {
   adapterActor,
   adapterOutcome,
@@ -141,6 +146,19 @@ import {
   type RlsDb,
 } from "@nech/db";
 import {
+  CallbackEndpointError,
+  computeMcpRefreshBeforeMs,
+  ConversationUnavailable,
+  deriveMcpEventSubscriptionId,
+  listMcpEventDefinitions,
+  MCP_EVENT_VERIFICATION_CACHE_MAX_ENTRIES,
+  MCP_EVENT_VERIFICATION_CACHE_TTL_MS,
+  MCP_EVENT_VERIFICATION_MAX_RESPONSE_BYTES,
+  MCP_EVENT_VERIFICATION_TIMEOUT_MS,
+  parseMcpEventSubscribeParams,
+  parseMcpEventUnsubscribeParams,
+  requiredScopeForMcpEvent,
+  type McpEventCatalogItem,
   type OutputEncodingFailure,
   buildPublishArtefactCommand,
   InvalidInput,
@@ -480,11 +498,25 @@ import {
   listWorkspaceInvitesContract,
 } from "./contracts";
 import { makeInternalAiLayer } from "./ai-adapter";
+import type {
+  OutboundWebhookSignedHeaders,
+  OutboundWebhookSigner,
+  PinnedDeliveryTransport,
+} from "./delivery-sender";
 import {
+  deliverToStoredDestination,
   makeDestinationResolverLayer,
   type DnsLookupFn,
+  type EgressFailure,
   type EgressPolicy,
+  type ResolveDestinationOptions,
+  type SendPinnedOptions,
 } from "./egress";
+import {
+  createLocalRateLimiter,
+  type RateBudget,
+  type SharedRateLimitPort,
+} from "./rate-limit";
 import { redactSecrets } from "./redaction";
 import {
   makeAgentConnectStoreLayer,
@@ -546,6 +578,108 @@ class AdapterStore extends Context.Service<
   AdapterStore,
   { db?: RlsDb; cipher?: SecretCipher | undefined }
 >()("AdapterStore") {}
+class McpEventsStore extends Context.Service<
+  McpEventsStore,
+  {
+    readonly db?: RlsDb | undefined;
+    readonly cipher?: SecretCipher | undefined;
+    readonly egressPolicy?: EgressPolicy | undefined;
+    readonly dnsLookup?: DnsLookupFn | undefined;
+  }
+>()("@nech/runtime/McpEventsStore") {}
+
+export interface McpEventsRuntimeOptions {
+  readonly deliver?: PinnedDeliveryTransport | undefined;
+  readonly sign?: OutboundWebhookSigner | undefined;
+  readonly egressOptions?:
+    (ResolveDestinationOptions & SendPinnedOptions) | undefined;
+  readonly rateLimiter?: SharedRateLimitPort | undefined;
+  readonly nowMs?: (() => number) | undefined;
+  readonly verifyTimeoutMs?: number | undefined;
+  readonly verifyMaxResponseBytes?: number | undefined;
+  readonly verifyCacheTtlMs?: number | undefined;
+  readonly verifyCacheMaxEntries?: number | undefined;
+  readonly verifyOwnerRateLimit?: RateBudget | undefined;
+  readonly verifyHostRateLimit?: RateBudget | undefined;
+}
+
+export type McpEventsListResponse = {
+  readonly events: readonly McpEventCatalogItem[];
+};
+
+export type McpEventsSubscribeResponse = {
+  readonly id: string;
+  readonly refreshBefore: string;
+  readonly cursor: null;
+  readonly truncated: false;
+};
+
+export type McpEventsUnsubscribeResponse = Readonly<Record<string, never>>;
+
+export type McpEventsFailure =
+  | InvalidInput
+  | Forbidden
+  | Unauthenticated
+  | ConversationUnavailable
+  | QuotaExceeded
+  | RateLimited
+  | CallbackEndpointError
+  | StorageUnavailable
+  | { readonly _tag: "McpSubscriptionCapReached"; readonly reason: string };
+
+const DEFAULT_MCP_VERIFY_OWNER_BUDGET: RateBudget = {
+  name: "mcp-events-verify-owner",
+  maxRequests: 12,
+  windowMs: 60_000,
+};
+
+const DEFAULT_MCP_VERIFY_HOST_BUDGET: RateBudget = {
+  name: "mcp-events-verify-host",
+  maxRequests: 30,
+  windowMs: 60_000,
+};
+
+function defaultSignMcpWebhook(
+  keys: readonly [Buffer, ...Buffer[]],
+  webhookId: string,
+  timestampSec: number,
+  rawBody: string,
+): OutboundWebhookSignedHeaders {
+  const payload = `${webhookId}.${timestampSec}.${rawBody}`;
+  const sigs = keys.map(
+    (key) =>
+      `v1,${createHmac("sha256", key).update(payload, "utf8").digest("base64")}`,
+  );
+  return {
+    "webhook-id": webhookId,
+    "webhook-timestamp": String(timestampSec),
+    "webhook-signature": sigs.join(" "),
+  };
+}
+
+function mapVerificationEgressFailure(
+  error: EgressFailure,
+): CallbackEndpointError {
+  switch (error._tag) {
+    case "RedirectRefused":
+      return new CallbackEndpointError({ reason: "redirect_refused" });
+    case "ResponseBodyTooLarge":
+      return new CallbackEndpointError({ reason: "response_too_large" });
+    case "DestinationRejected":
+      return new CallbackEndpointError({ reason: "destination_rejected" });
+    case "EgressTimeout":
+      return new CallbackEndpointError({ reason: "timeout" });
+    case "EgressDnsError":
+      return new CallbackEndpointError({ reason: "dns_failure" });
+    case "EgressTransportError":
+      return new CallbackEndpointError({ reason: "transport_error" });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
 export type ProcessRuntimeServices =
   | ComplianceStore
   | BillingStore
@@ -554,6 +688,7 @@ export type ProcessRuntimeServices =
   | ParticipantAdminStore
   | BillingEvents
   | AdapterStore
+  | McpEventsStore
   | ApprovalStore
   | GovernanceStore
   | PublicConnect
@@ -880,6 +1015,10 @@ export function createProcessLayer(
     webOrigin: "http://localhost:3700",
   },
   billingDb?: RlsDb,
+  mcpEventsStore: Layer.Layer<McpEventsStore> = Layer.succeed(
+    McpEventsStore,
+    {},
+  ),
 ): Layer.Layer<ProcessRuntimeServices> {
   const connectServices = Layer.provide(
     Layer.mergeAll(
@@ -943,6 +1082,7 @@ export function createProcessLayer(
     governanceStore,
     approvalStore,
     adapterStore,
+    mcpEventsStore,
     makeComplianceStore(billingDb),
     makeBillingStores(billingDb, billing.mode),
     makeBillingLayer(billing),
@@ -1009,6 +1149,12 @@ export function createRlsProcessLayer(
     Layer.succeed(AdapterStore, { db: rlsDb, cipher: options?.secretCipher }),
     options?.billing,
     rlsDb,
+    Layer.succeed(McpEventsStore, {
+      db: rlsDb,
+      cipher: options?.secretCipher,
+      egressPolicy: options?.egressPolicy,
+      dnsLookup: options?.dnsLookup,
+    }),
   );
 }
 
@@ -1861,6 +2007,21 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<ExtractMemoriesResponse, MemoryOperationFailure>>;
+  readonly runMcpEventsList: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<McpEventsListResponse, McpEventsFailure>>;
+  readonly runMcpEventsSubscribe: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<McpEventsSubscribeResponse, McpEventsFailure>>;
+  readonly runMcpEventsUnsubscribe: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<McpEventsUnsubscribeResponse, McpEventsFailure>>;
   readonly dispose: () => Promise<void>;
 }
 
@@ -1929,6 +2090,7 @@ export interface CreateProcessRuntimeOptions {
   readonly onDeliveryNotifyError?: ((reason: string) => void) | undefined;
   readonly onArtefactScanNotifyError?: ((reason: string) => void) | undefined;
   readonly onHandoffExportNotifyError?: ((reason: string) => void) | undefined;
+  readonly mcpEvents?: McpEventsRuntimeOptions | undefined;
 }
 
 export function createProcessRuntime(
@@ -1957,6 +2119,26 @@ export function createProcessRuntime(
     runtimeOptions?.onArtefactScanNotifyError ?? onDeliveryNotifyError;
   const onHandoffExportNotifyError =
     runtimeOptions?.onHandoffExportNotifyError ?? onDeliveryNotifyError;
+  const mcpEventsOpts = runtimeOptions?.mcpEvents;
+  const mcpEventsNowMs = mcpEventsOpts?.nowMs ?? (() => Date.now());
+  const mcpEventsVerifyCache = new Map<string, number>();
+  const mcpEventsVerifyCacheTtlMs =
+    mcpEventsOpts?.verifyCacheTtlMs ?? MCP_EVENT_VERIFICATION_CACHE_TTL_MS;
+  const mcpEventsVerifyCacheMaxEntries =
+    mcpEventsOpts?.verifyCacheMaxEntries ??
+    MCP_EVENT_VERIFICATION_CACHE_MAX_ENTRIES;
+  const mcpEventsVerifyTimeoutMs =
+    mcpEventsOpts?.verifyTimeoutMs ?? MCP_EVENT_VERIFICATION_TIMEOUT_MS;
+  const mcpEventsVerifyMaxResponseBytes =
+    mcpEventsOpts?.verifyMaxResponseBytes ??
+    MCP_EVENT_VERIFICATION_MAX_RESPONSE_BYTES;
+  const mcpEventsRateLimiter: SharedRateLimitPort =
+    mcpEventsOpts?.rateLimiter ?? createLocalRateLimiter({ maxEntries: 4_096 });
+  const mcpEventsOwnerBudget =
+    mcpEventsOpts?.verifyOwnerRateLimit ?? DEFAULT_MCP_VERIFY_OWNER_BUDGET;
+  const mcpEventsHostBudget =
+    mcpEventsOpts?.verifyHostRateLimit ?? DEFAULT_MCP_VERIFY_HOST_BUDGET;
+  const mcpEventsSign = mcpEventsOpts?.sign ?? defaultSignMcpWebhook;
   const activeNotifyControllers = new Set<AbortController>();
 
   const runEffect = async <A, E>(
@@ -4607,6 +4789,539 @@ export function createProcessRuntime(
         program,
         "memory extraction interrupted or failed",
         options,
+      );
+    },
+
+    runMcpEventsList: (principal, rawInput, options) => {
+      const program = Effect.gen(function* () {
+        if (!isVerifiedPrincipal(principal)) {
+          return yield* Effect.fail(
+            new Unauthenticated({
+              reason: "unverified principal rejected at runtime boundary",
+            }),
+          );
+        }
+        if ("authMode" in principal && principal.authMode === "adapter") {
+          return yield* Effect.fail(
+            new Forbidden({
+              reason: "adapter sessions cannot access MCP Events",
+            }),
+          );
+        }
+        if (rawInput !== undefined && rawInput !== null) {
+          if (!isRecord(rawInput)) {
+            return yield* Effect.fail(
+              new InvalidInput({
+                reason: "events/list params must be an object",
+                issues: ["events/list params must be an object"],
+              }),
+            );
+          }
+          for (const key of Object.keys(rawInput)) {
+            if (key !== "cursor" && key !== "_meta") {
+              return yield* Effect.fail(
+                new InvalidInput({
+                  reason: `unsupported events/list parameter: ${key}`,
+                  issues: [`unsupported events/list parameter: ${key}`],
+                }),
+              );
+            }
+          }
+          if (
+            rawInput.cursor !== undefined &&
+            rawInput.cursor !== null &&
+            typeof rawInput.cursor !== "string"
+          ) {
+            return yield* Effect.fail(
+              new InvalidInput({
+                reason: "cursor must be a string or null",
+                issues: ["cursor must be a string or null"],
+              }),
+            );
+          }
+        }
+        const env = yield* McpEventsStore;
+        if (env.db === undefined) {
+          return yield* Effect.fail(
+            new StorageUnavailable({
+              reason: "MCP Events storage unavailable",
+            }),
+          );
+        }
+        const db = env.db;
+        const modeRes = yield* Effect.tryPromise({
+          try: () => store.getCallerMcpEventPayloadMode(db, principal),
+          catch: (error) =>
+            new StorageUnavailable({
+              reason: redactSecrets(
+                error instanceof Error ? error.message : String(error),
+              ),
+            }),
+        });
+        if (!modeRes.ok) {
+          return yield* Effect.fail(
+            new StorageUnavailable({
+              reason: redactSecrets(modeRes.error.reason),
+            }),
+          );
+        }
+        if (modeRes.value.kind === "forbidden") {
+          return yield* Effect.fail(
+            new Forbidden({ reason: "caller cannot access MCP Events" }),
+          );
+        }
+        return {
+          events: listMcpEventDefinitions(
+            principal.scopes,
+            modeRes.value.payloadMode,
+          ),
+        };
+      });
+      return runEffect(program, options).then((exit) =>
+        exitToResult(exit, "MCP events list failed"),
+      );
+    },
+
+    runMcpEventsSubscribe: (principal, rawInput, options) => {
+      const program = Effect.gen(function* () {
+        if (!isVerifiedPrincipal(principal)) {
+          return yield* Effect.fail(
+            new Unauthenticated({
+              reason: "unverified principal rejected at runtime boundary",
+            }),
+          );
+        }
+        if ("authMode" in principal && principal.authMode === "adapter") {
+          return yield* Effect.fail(
+            new Forbidden({
+              reason: "adapter sessions cannot subscribe to MCP Events",
+            }),
+          );
+        }
+        const env = yield* McpEventsStore;
+        const effectiveDestinationPolicy =
+          destinationPolicy ??
+          (env.egressPolicy !== undefined
+            ? { allowLoopback: env.egressPolicy.allowLoopback }
+            : undefined);
+        const parsed = parseMcpEventSubscribeParams(
+          rawInput,
+          effectiveDestinationPolicy,
+        );
+        if (!parsed.ok) {
+          if (parsed.error === "destination address rejected") {
+            return yield* Effect.fail(
+              new CallbackEndpointError({ reason: "destination_rejected" }),
+            );
+          }
+          return yield* Effect.fail(
+            new InvalidInput({
+              reason: parsed.error,
+              issues: [parsed.error],
+            }),
+          );
+        }
+        const reqScope = requiredScopeForMcpEvent(parsed.value.name);
+        if (!principal.scopes.includes(reqScope)) {
+          return yield* Effect.fail(
+            new Forbidden({
+              reason: `missing required scope ${reqScope} for ${parsed.value.name}`,
+            }),
+          );
+        }
+        if (env.db === undefined || env.cipher === undefined) {
+          return yield* Effect.fail(
+            new StorageUnavailable({
+              reason: "MCP Events storage or secret cipher unavailable",
+            }),
+          );
+        }
+        const db = env.db;
+        const cipher = env.cipher;
+        const ownerKey = store.ownerKeyForMcpPrincipal(principal);
+        const subscriptionId = deriveMcpEventSubscriptionId({
+          workspaceId: principal.workspaceId,
+          ownerKey,
+          canonicalUrl: parsed.value.destination.canonicalUrl,
+          name: parsed.value.name,
+          canonicalArgumentsJson: parsed.value.canonicalArgumentsJson,
+        });
+
+        const preflight = yield* Effect.tryPromise({
+          try: () =>
+            store.preflightMcpEventSubscription(db, principal, {
+              id: subscriptionId,
+              eventName: parsed.value.name,
+              conversationId: parsed.value.arguments.conversationId ?? null,
+              boundScopes: principal.scopes,
+            }),
+          catch: (error) =>
+            new StorageUnavailable({
+              reason: redactSecrets(
+                error instanceof Error ? error.message : String(error),
+              ),
+            }),
+        });
+        if (!preflight.ok) {
+          return yield* Effect.fail(
+            new StorageUnavailable({
+              reason: redactSecrets(preflight.error.reason),
+            }),
+          );
+        }
+        switch (preflight.value.kind) {
+          case "ok":
+            break;
+          case "forbidden":
+            return yield* Effect.fail(
+              new Forbidden({
+                reason: "caller cannot subscribe to MCP Events",
+              }),
+            );
+          case "workspace_read_only":
+            return yield* Effect.fail(
+              new QuotaExceeded({
+                refusal: { kind: "read_only", status: "deletion_scheduled" },
+              }),
+            );
+          case "conversation_unavailable":
+            return yield* Effect.fail(
+              new ConversationUnavailable({
+                reason: "conversation unavailable",
+              }),
+            );
+          case "cap_reached":
+            return yield* Effect.fail({
+              _tag: "McpSubscriptionCapReached" as const,
+              reason: "maximum active MCP event subscriptions reached",
+            });
+          default: {
+            const unhandled: never = preflight.value.kind;
+            return unhandled;
+          }
+        }
+
+        const nowMs = mcpEventsNowMs();
+        const cacheKey = `${principal.workspaceId}:${ownerKey}:${parsed.value.destination.canonicalUrl}:${parsed.value.secretSha256}`;
+        const cachedExpiry = mcpEventsVerifyCache.get(cacheKey);
+        const cacheHit = cachedExpiry !== undefined && cachedExpiry > nowMs;
+        if (!cacheHit) {
+          if (cachedExpiry !== undefined) {
+            mcpEventsVerifyCache.delete(cacheKey);
+          }
+          const ownerWindow = yield* Effect.tryPromise({
+            try: () =>
+              mcpEventsRateLimiter.hit(
+                `${principal.workspaceId}:${ownerKey}`,
+                mcpEventsOwnerBudget,
+                nowMs,
+              ),
+            catch: (error) =>
+              new StorageUnavailable({
+                reason: redactSecrets(
+                  error instanceof Error ? error.message : String(error),
+                ),
+              }),
+          });
+          if (ownerWindow._tag === "limited") {
+            return yield* Effect.fail(
+              new RateLimited({
+                retryAfterMs: Math.max(
+                  1000,
+                  ownerWindow.retryAfterSeconds * 1000,
+                ),
+              }),
+            );
+          }
+          const hostWindow = yield* Effect.tryPromise({
+            try: () =>
+              mcpEventsRateLimiter.hit(
+                `${principal.workspaceId}:${parsed.value.destination.hostname}`,
+                mcpEventsHostBudget,
+                nowMs,
+              ),
+            catch: (error) =>
+              new StorageUnavailable({
+                reason: redactSecrets(
+                  error instanceof Error ? error.message : String(error),
+                ),
+              }),
+          });
+          if (hostWindow._tag === "limited") {
+            return yield* Effect.fail(
+              new RateLimited({
+                retryAfterMs: Math.max(
+                  1000,
+                  hostWindow.retryAfterSeconds * 1000,
+                ),
+              }),
+            );
+          }
+
+          if (options?.signal?.aborted) {
+            return yield* Effect.interrupt;
+          }
+
+          const challenge = randomBytes(24).toString("base64url");
+          const challengeBody = JSON.stringify({
+            type: "verification",
+            challenge,
+          });
+          const timestampSec = Math.max(1, Math.floor(nowMs / 1000));
+          const signedHeaders = mcpEventsSign(
+            [Buffer.from(parsed.value.secretBytes)],
+            `ver_${randomUUID()}`,
+            timestampSec,
+            challengeBody,
+          );
+          const transport =
+            mcpEventsOpts?.deliver ?? deliverToStoredDestination;
+          const response = yield* transport(
+            parsed.value.destination.canonicalUrl,
+            {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "webhook-id": signedHeaders["webhook-id"],
+                "webhook-timestamp": signedHeaders["webhook-timestamp"],
+                "webhook-signature": signedHeaders["webhook-signature"],
+                "X-MCP-Subscription-Id": subscriptionId,
+              },
+              body: challengeBody,
+            },
+            {
+              allowLoopback:
+                mcpEventsOpts?.egressOptions?.allowLoopback ??
+                env.egressPolicy?.allowLoopback,
+              ca: mcpEventsOpts?.egressOptions?.ca ?? env.egressPolicy?.ca,
+              lookup: mcpEventsOpts?.egressOptions?.lookup ?? env.dnsLookup,
+              ...mcpEventsOpts?.egressOptions,
+              totalTimeoutMs: mcpEventsVerifyTimeoutMs,
+              socketTimeoutMs: mcpEventsVerifyTimeoutMs,
+              maxResponseBytes: mcpEventsVerifyMaxResponseBytes,
+            },
+          ).pipe(Effect.mapError(mapVerificationEgressFailure));
+
+          if (response.status < 200 || response.status >= 300) {
+            return yield* Effect.fail(
+              new CallbackEndpointError({
+                reason: `http_${response.status}`,
+              }),
+            );
+          }
+          let parsedResponse: unknown;
+          try {
+            parsedResponse = JSON.parse(response.body.toString("utf8"));
+          } catch {
+            return yield* Effect.fail(
+              new CallbackEndpointError({ reason: "invalid_json" }),
+            );
+          }
+          if (
+            !isRecord(parsedResponse) ||
+            typeof parsedResponse.challenge !== "string"
+          ) {
+            return yield* Effect.fail(
+              new CallbackEndpointError({ reason: "challenge_mismatch" }),
+            );
+          }
+          const expectedBuf = Buffer.from(challenge, "utf8");
+          const actualBuf = Buffer.from(parsedResponse.challenge, "utf8");
+          if (
+            expectedBuf.length !== actualBuf.length ||
+            !timingSafeEqual(expectedBuf, actualBuf)
+          ) {
+            return yield* Effect.fail(
+              new CallbackEndpointError({ reason: "challenge_mismatch" }),
+            );
+          }
+
+          if (options?.signal?.aborted) {
+            return yield* Effect.interrupt;
+          }
+
+          const cacheNow = mcpEventsNowMs();
+          if (mcpEventsVerifyCache.size >= mcpEventsVerifyCacheMaxEntries) {
+            for (const [k, exp] of mcpEventsVerifyCache) {
+              if (exp <= cacheNow) {
+                mcpEventsVerifyCache.delete(k);
+              }
+            }
+            while (
+              mcpEventsVerifyCache.size >= mcpEventsVerifyCacheMaxEntries
+            ) {
+              const oldest = mcpEventsVerifyCache.keys().next().value;
+              if (oldest === undefined) break;
+              mcpEventsVerifyCache.delete(oldest);
+            }
+          }
+          mcpEventsVerifyCache.set(
+            cacheKey,
+            cacheNow + mcpEventsVerifyCacheTtlMs,
+          );
+        }
+
+        if (options?.signal?.aborted) {
+          return yield* Effect.interrupt;
+        }
+
+        const commitNowMs = mcpEventsNowMs();
+        const expiresAt = new Date(commitNowMs + parsed.value.grantedTtlMs);
+        const refreshBefore = new Date(
+          computeMcpRefreshBeforeMs(commitNowMs, parsed.value.grantedTtlMs),
+        );
+        const upserted = yield* Effect.tryPromise({
+          try: () =>
+            store.upsertMcpEventSubscription(db, principal, cipher, {
+              id: subscriptionId,
+              eventName: parsed.value.name,
+              conversationId: parsed.value.arguments.conversationId ?? null,
+              canonicalArgumentsJson: parsed.value.canonicalArgumentsJson,
+              callbackUrl: parsed.value.destination.canonicalUrl,
+              callbackHost: parsed.value.destination.hostname,
+              secretBytes: parsed.value.secretBytes,
+              secretSha256: parsed.value.secretSha256,
+              boundScopes: principal.scopes,
+              refreshBefore,
+              expiresAt,
+              nowMs: commitNowMs,
+            }),
+          catch: (error) =>
+            new StorageUnavailable({
+              reason: redactSecrets(
+                error instanceof Error ? error.message : String(error),
+              ),
+            }),
+        });
+        if (!upserted.ok) {
+          return yield* Effect.fail(
+            new StorageUnavailable({
+              reason: redactSecrets(upserted.error.reason),
+            }),
+          );
+        }
+        const outcome = upserted.value;
+        switch (outcome.kind) {
+          case "ok":
+            return {
+              id: outcome.id,
+              refreshBefore: outcome.refreshBefore.toISOString(),
+              cursor: null,
+              truncated: false as const,
+            };
+          case "forbidden":
+            return yield* Effect.fail(
+              new Forbidden({
+                reason: "caller cannot subscribe to MCP Events",
+              }),
+            );
+          case "workspace_read_only":
+            return yield* Effect.fail(
+              new QuotaExceeded({
+                refusal: { kind: "read_only", status: "deletion_scheduled" },
+              }),
+            );
+          case "conversation_unavailable":
+            return yield* Effect.fail(
+              new ConversationUnavailable({
+                reason: "conversation unavailable",
+              }),
+            );
+          case "cap_reached":
+            return yield* Effect.fail({
+              _tag: "McpSubscriptionCapReached" as const,
+              reason: "maximum active MCP event subscriptions reached",
+            });
+          default: {
+            const unhandled: never = outcome;
+            return unhandled;
+          }
+        }
+      });
+      return runEffect(program, options).then((exit) =>
+        exitToResult(exit, "MCP events subscribe failed"),
+      );
+    },
+
+    runMcpEventsUnsubscribe: (principal, rawInput, options) => {
+      const program = Effect.gen(function* () {
+        if (!isVerifiedPrincipal(principal)) {
+          return yield* Effect.fail(
+            new Unauthenticated({
+              reason: "unverified principal rejected at runtime boundary",
+            }),
+          );
+        }
+        if ("authMode" in principal && principal.authMode === "adapter") {
+          return yield* Effect.fail(
+            new Forbidden({
+              reason: "adapter sessions cannot unsubscribe from MCP Events",
+            }),
+          );
+        }
+        const env = yield* McpEventsStore;
+        const effectiveDestinationPolicy =
+          destinationPolicy ??
+          (env.egressPolicy !== undefined
+            ? { allowLoopback: env.egressPolicy.allowLoopback }
+            : undefined);
+        const parsed = parseMcpEventUnsubscribeParams(
+          rawInput,
+          effectiveDestinationPolicy,
+        );
+        if (!parsed.ok) {
+          return yield* Effect.fail(
+            new InvalidInput({
+              reason: parsed.error,
+              issues: [parsed.error],
+            }),
+          );
+        }
+        if (env.db === undefined) {
+          return yield* Effect.fail(
+            new StorageUnavailable({
+              reason: "MCP Events storage unavailable",
+            }),
+          );
+        }
+        const db = env.db;
+        const subscriptionId =
+          parsed.value.kind === "by_id"
+            ? parsed.value.subscriptionId
+            : deriveMcpEventSubscriptionId({
+                workspaceId: principal.workspaceId,
+                ownerKey: store.ownerKeyForMcpPrincipal(principal),
+                canonicalUrl: parsed.value.destination.canonicalUrl,
+                name: parsed.value.name,
+                canonicalArgumentsJson: parsed.value.canonicalArgumentsJson,
+              });
+        const unsub = yield* Effect.tryPromise({
+          try: () => store.unsubscribeMcpEvent(db, principal, subscriptionId),
+          catch: (error) =>
+            new StorageUnavailable({
+              reason: redactSecrets(
+                error instanceof Error ? error.message : String(error),
+              ),
+            }),
+        });
+        if (!unsub.ok) {
+          return yield* Effect.fail(
+            new StorageUnavailable({
+              reason: redactSecrets(unsub.error.reason),
+            }),
+          );
+        }
+        if (unsub.value.kind === "forbidden") {
+          return yield* Effect.fail(
+            new Forbidden({
+              reason: "caller cannot unsubscribe from MCP Events",
+            }),
+          );
+        }
+        return {};
+      });
+      return runEffect(program, options).then((exit) =>
+        exitToResult(exit, "MCP events unsubscribe failed"),
       );
     },
 

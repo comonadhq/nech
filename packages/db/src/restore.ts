@@ -75,6 +75,9 @@ export async function readRestoreSnapshot(
       const deliveries =
         await tx`select id, workspace_id, outbox_id, status, lease_expires_at from public.deliveries
       where status = 'leased' and (${workspace}::uuid is null or workspace_id = ${workspace}) order by workspace_id, id`;
+      const mcpDeliveries =
+        await tx`select id, workspace_id, outbox_event_id as outbox_id, status, lease_expires_at from private.mcp_event_deliveries
+      where status = 'leased' and (${workspace}::uuid is null or workspace_id = ${workspace}) order by workspace_id, id`;
       const usage = await tx`with period as (select ${month}::date as month)
       select w.id, coalesce(s.used_bytes,0)::text as stored_bytes,
         (select coalesce(sum(v.size_bytes),0) from public.artefact_versions v where v.workspace_id=w.id and v.storage_deleted_at is null)::text as actual_bytes,
@@ -95,6 +98,7 @@ export async function readRestoreSnapshot(
       > = [
         [handoffs, "handoff_export"],
         [deliveries, "delivery"],
+        [mcpDeliveries, "delivery"],
         [
           exports.filter((row) => row.status === "exporting"),
           "workspace_export",

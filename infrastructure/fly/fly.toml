@@ -5,6 +5,11 @@ kill_timeout = 30
 [build]
 dockerfile = "../../Dockerfile"
 
+[[vm]]
+cpu_kind = "shared"
+cpus = 2
+memory = "1gb"
+
 [env]
 NODE_ENV = "production"
 PORT = "3701"

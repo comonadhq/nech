@@ -45,6 +45,7 @@ const RESTRICTED_ROLES = [
   "nech_adapter_writer",
   "nech_billing_writer",
   "nech_compliance_writer",
+  "nech_mcp_events_writer",
 ] as const;
 
 const LOGIN_RESTRICTED_ROLES = new Set<string>([
@@ -74,6 +75,7 @@ const POLICY_CHECKED_ROLES = new Set<string>([
   "nech_adapter_writer",
   "nech_billing_writer",
   "nech_compliance_writer",
+  "nech_mcp_events_writer",
 ]);
 
 const AUDITED_ROLES = [
@@ -103,6 +105,7 @@ const AUDITED_ROLES = [
   "nech_adapter_writer",
   "nech_billing_writer",
   "nech_compliance_writer",
+  "nech_mcp_events_writer",
 ] as const;
 
 const AUDITED_ROLE_SET = new Set<string>(AUDITED_ROLES);
@@ -2380,6 +2383,7 @@ async function checkLiveDatabase(
         live.owner !== "nech_adapter_writer" &&
         live.owner !== "nech_billing_writer" &&
         live.owner !== "nech_compliance_writer" &&
+        live.owner !== "nech_mcp_events_writer" &&
         live.owner !== "nech_audit_reader"
       ) {
         errors.push(
@@ -2521,6 +2525,7 @@ async function checkLiveDatabase(
           ('nech_runtime', 'nech_governance_writer'),
           ('nech_runtime', 'nech_adapter_writer'),
           ('nech_runtime', 'nech_billing_writer'),
+          ('nech_runtime', 'nech_mcp_events_writer'),
           ('nech_worker_runtime', 'nech_tenant'),
           ('nech_worker_runtime', 'nech_audit_reader'),
           ('nech_worker_runtime', 'nech_compliance_writer'),
@@ -2540,7 +2545,8 @@ async function checkLiveDatabase(
           ('nech_worker_runtime', 'nech_connect_writer'),
           ('nech_worker_runtime', 'nech_governance_writer'),
           ('nech_worker_runtime', 'nech_adapter_writer'),
-          ('nech_worker_runtime', 'nech_billing_writer')
+          ('nech_worker_runtime', 'nech_billing_writer'),
+          ('nech_worker_runtime', 'nech_mcp_events_writer')
       ) as checks(login_role, target_role)`;
     for (const membership of forbiddenMemberships) {
       if (membership.is_member) {

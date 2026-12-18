@@ -1,0 +1,455 @@
+{
+  "version": 1,
+  "change": "mcp-events-push-s1",
+  "base": "9c01d1d6429e5c0afa73177f1e3e39ef148d28e8",
+  "scope": [
+    { "path": ".astack/**", "obligation": "MCP-PROOF-01" },
+    { "path": "CONTEXT.md", "obligation": "MCP-PROOF-01" },
+    { "path": "docs/adr/**", "obligation": "MCP-PROOF-01" },
+    { "path": "docs/plans/**", "obligation": "MCP-PROOF-01" },
+    { "path": "formal/**", "obligation": "MCP-PROOF-01" },
+    { "path": "tests/**", "obligation": "MCP-PROOF-01" },
+    { "path": "infrastructure/fly/fly.toml", "obligation": "MCP-FLY-VM-01" },
+    { "path": "tooling/schema-drift.ts", "obligation": "MCP-AUTH-01" },
+    { "path": "packages/domain/**", "obligation": "MCP-WIRE-05" },
+    { "path": "packages/auth/**", "obligation": "MCP-ROT-01" },
+    { "path": "packages/supabase/**", "obligation": "MCP-AUTH-01" },
+    { "path": "packages/db/**", "obligation": "MCP-LOCK-01" },
+    { "path": "packages/runtime/**", "obligation": "MCP-DELIV-01" },
+    { "path": "apps/api/**", "obligation": "MCP-WIRE-01" },
+    { "path": "apps/worker/**", "obligation": "MCP-OUTBOX-02" },
+    { "path": "apps/app/**", "obligation": "MCP-ROT-02" }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "packages/domain/src/mcp-events.ts",
+      "symbol": "SubscriptionState"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Message",
+      "Delivery",
+      "Request",
+      "Handoff",
+      "External Contact",
+      "History Window",
+      "Pointer Wake",
+      "MCP Session",
+      "MCP Event Subscription",
+      "Policy",
+      "Wake Mode",
+      "Hop Depth",
+      "Workflow Budget",
+      "Held Wake",
+      "Workspace Deletion",
+      "Restore Drill"
+    ],
+    "invariants": [
+      {
+        "name": "Only verified callbacks persist in subscription state",
+        "modelRef": "OnlyVerifiedPersists"
+      },
+      {
+        "name": "Every persisted subscription has a finite TTL with refreshBefore strictly before expiresAt",
+        "modelRef": "FiniteTtlAndRefresh"
+      },
+      {
+        "name": "Active non-expired subscriptions per owner never exceed the serialized cap",
+        "modelRef": "ActiveCapRespected"
+      },
+      {
+        "name": "Overlap previous secrets rotate only when the signing secret changes",
+        "modelRef": "OverlapOnlyOnSecretChange"
+      },
+      {
+        "name": "Outbox rows with payload_mode_override create zero MCP event deliveries",
+        "modelRef": "OverrideSkipsMcpExpansion"
+      },
+      {
+        "name": "Deleted, redacted, and pointer-only deliveries never leak message text",
+        "modelRef": "NoLeakedRedactedOrPointerText"
+      },
+      {
+        "name": "Deleted or policy-blocked wakes never reach sent status",
+        "modelRef": "NoBlockedWakeSent"
+      },
+      {
+        "name": "Delivered MCP event envelopes always stay within the 256 KiB UTF-8 byte cap",
+        "modelRef": "PayloadWithin256KiB"
+      },
+      {
+        "name": "Transient retries stay strictly within MaxAttempts and dead-letter when exhausted",
+        "modelRef": "RetryAttemptsBounded"
+      },
+      {
+        "name": "HTTP 410 revokes a subscription only when delivery generation matches current generation",
+        "modelRef": "Fenced410MatchesGeneration"
+      },
+      {
+        "name": "Dual-signing activates only when a previous overlap secret exists",
+        "modelRef": "DualSignMatchesOverlap"
+      },
+      {
+        "name": "MCP event outbox expansion preserves the global lock order",
+        "modelRef": "LockOrderPreserved"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/mcp-events-push-s1-links.json",
+      "criteria": [
+        "MCP-AUTH-01",
+        "MCP-AUTH-02",
+        "MCP-AUTH-03",
+        "MCP-COMP-01",
+        "MCP-COMP-02",
+        "MCP-COMP-03",
+        "MCP-DELIV-01",
+        "MCP-DELIV-02",
+        "MCP-DELIV-03",
+        "MCP-FLY-VM-01",
+        "MCP-LOCK-01",
+        "MCP-OUTBOX-01",
+        "MCP-OUTBOX-02",
+        "MCP-OUTBOX-03",
+        "MCP-PROOF-01",
+        "MCP-ROT-01",
+        "MCP-ROT-02",
+        "MCP-WIRE-01",
+        "MCP-WIRE-02",
+        "MCP-WIRE-03",
+        "MCP-WIRE-04",
+        "MCP-WIRE-05"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0025-mcp-events-and-imported-outbound-secrets.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0025-mcp-events-and-imported-outbound-secrets.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0025-mcp-events-and-imported-outbound-secrets.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0025-mcp-events-and-imported-outbound-secrets.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0025-mcp-events-and-imported-outbound-secrets.md",
+        "decision": "D5"
+      }
+    ]
+  },
+  "model": {
+    "module": "formal/McpEventsPush.tla",
+    "config": "formal/McpEventsPush.cfg",
+    "invariants": [
+      "TypeOK",
+      "OnlyVerifiedPersists",
+      "FiniteTtlAndRefresh",
+      "ActiveCapRespected",
+      "OverlapOnlyOnSecretChange",
+      "OverrideSkipsMcpExpansion",
+      "NoLeakedRedactedOrPointerText",
+      "NoBlockedWakeSent",
+      "PayloadWithin256KiB",
+      "RetryAttemptsBounded",
+      "Fenced410MatchesGeneration",
+      "DualSignMatchesOverlap",
+      "LockOrderPreserved"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Init selects mode cap (3 subscription IDs s1..s3, cap 2, secret k1, max gen 1, clock 0..1), rot (subscription s1, 2 secrets k1..k2, max gen 2, clock 0..2), or deliv (subscription s1, 2 secrets, 6 outbox kinds, max gen 2, clock 0..2, max attempts 2)."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "category": {
+    "carrier": {
+      "kind": "pure"
+    },
+    "objects": [
+      {
+        "name": "SubscriptionHistory",
+        "link": {
+          "path": "packages/domain/src/mcp-events.ts",
+          "symbol": "SubscriptionHistory"
+        }
+      },
+      {
+        "name": "McpEventEnvelopeInput",
+        "link": {
+          "path": "packages/domain/src/mcp-events.ts",
+          "symbol": "McpEventEnvelopeInput"
+        }
+      },
+      {
+        "name": "SerializedMcpEventEnvelope",
+        "link": {
+          "path": "packages/domain/src/mcp-events.ts",
+          "symbol": "SerializedMcpEventEnvelope"
+        }
+      },
+      {
+        "name": "McpDeliveryClassification",
+        "link": {
+          "path": "packages/domain/src/mcp-events.ts",
+          "symbol": "McpDeliveryClassification"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "replaySubscriptionHistory",
+        "link": {
+          "path": "packages/domain/src/mcp-events.ts",
+          "symbol": "replaySubscriptionHistory"
+        },
+        "effects": [],
+        "from": "SubscriptionHistory",
+        "to": "SubscriptionHistory"
+      },
+      {
+        "name": "serializeMcpEventEnvelope",
+        "link": {
+          "path": "packages/domain/src/mcp-events.ts",
+          "symbol": "serializeMcpEventEnvelope"
+        },
+        "effects": [],
+        "from": "McpEventEnvelopeInput",
+        "to": "SerializedMcpEventEnvelope"
+      },
+      {
+        "name": "classifyMcpDeliveryOutcome",
+        "link": {
+          "path": "packages/domain/src/mcp-events.ts",
+          "symbol": "classifyMcpDeliveryOutcome"
+        },
+        "effects": [],
+        "from": "McpEventEnvelopeInput",
+        "to": "McpDeliveryClassification"
+      }
+    ],
+    "composites": [
+      {
+        "arrows": ["replaySubscriptionHistory", "replaySubscriptionHistory"],
+        "op": "o"
+      }
+    ],
+    "equality": "Two runs of a pure arrow or composite are equal when deeply equal inputs produce deeply equal outputs under `toEqual` with zero I/O or clock reads.",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:mcp-category-id-left"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:mcp-category-id-right"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:mcp-category-assoc"
+      }
+    ],
+    "typedWitness": "tests/mcp-events-category.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "Slot-bound AES-256-GCM sealing of current and previous subscription secrets, PostgreSQL advisory locking under nech_mcp_events_writer, separate-transaction outbox expansion, pinned TLS verification challenges with 15-minute cache and SharedRateLimitPort limits, and dynamic send-time payload assembly stay inside packages/auth, packages/db, packages/runtime, and apps/api.",
+    "callersKnow": [
+      "Stateful and stateless /mcp initialize responses advertise capabilities.events and extensions['io.modelcontextprotocol/events'] and serve events/list, events/subscribe, and events/unsubscribe.",
+      "events/subscribe verifies callbacks over pinned HTTPS within 8 s using timingSafeEqual and persists zero rows on challenge failure or client abort.",
+      "Active subscriptions cap at 32 per owner with finite TTL clamped to [5 m, 24 h], refreshBefore strictly before expiresAt, and 5-minute dual-signing overlap on secret change.",
+      "MCP event deliveries enforce Policy brakes, soft-delete and redaction dead-lettering, pointer-only stripping, 256 KiB UTF-8 truncation, and generation-fenced 410 revocation.",
+      "Outbound webhook connections accept strict whsec_ receiver secrets with zero echo in API and Connections UI, and infrastructure/fly/fly.toml pins nech-api to 2 shared CPUs and 1 GB RAM."
+    ],
+    "deletionTest": "Removing packages/domain/src/mcp-events.ts or packages/runtime/src/mcp-events-worker.ts would scatter TTL clamping, 256 KiB UTF-8 truncation, overlap slot selection, verification caching, and generation-fenced 410 handling across HTTP routes, SQL callers, and Trigger.dev tasks.",
+    "alternatives": [
+      {
+        "name": "Adding MCP Events tables to nech_connection_writer",
+        "rejectedBecause": "ADR 0008 D1 pins nech_connection_writer strictly to its 4 tables; a dedicated nech_mcp_events_writer preserves least privilege."
+      },
+      {
+        "name": "Caching message text in private.mcp_event_deliveries",
+        "rejectedBecause": "Delayed deliveries could leak soft-deleted or GDPR-redacted text."
+      },
+      {
+        "name": "Adding outbound_bearer authentication for Grok Bot",
+        "rejectedBecause": "Grok Bot webhook automations natively verify Standard Webhooks whsec_ signatures."
+      },
+      {
+        "name": "Dead-lettering MCP event envelopes larger than 256 KiB",
+        "rejectedBecause": "Truncating data.text with data.truncated=true wakes the agent to read the full record."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/domain/src/mcp-events.ts",
+          "symbol": "planMcpSubscription"
+        },
+        "modelAction": "Subscribe"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/mcp-events.ts",
+          "symbol": "unsubscribeMcpEvent"
+        },
+        "modelAction": "Unsubscribe"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/mcp-events.ts",
+          "symbol": "expandMcpEventsOutbox"
+        },
+        "modelAction": "ExpandOutbox"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/mcp-events.ts",
+          "symbol": "claimMcpEventDelivery"
+        },
+        "modelAction": "ClaimDelivery"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/mcp-events-worker.ts",
+          "symbol": "deliverMcpEvent"
+        },
+        "modelAction": "DeliverSuccess"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/mcp-events.ts",
+          "symbol": "classifyMcpDeliveryOutcome"
+        },
+        "modelAction": "DeliverTransient"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/mcp-events.ts",
+          "symbol": "completeMcpEventDelivery"
+        },
+        "modelAction": "DeliverGone410"
+      }
+    ],
+    "omitted": [
+      "HTTP transport framing, TLS certificate verification, DNS lookup timeouts, AES-256-GCM cryptographic primitives, and PostgreSQL WAL durability are verified in integration and RLS tests rather than in TLC."
+    ]
+  },
+  "negative": [
+    {
+      "file": "formal/McpEventsPush.tla",
+      "action": "Subscribe",
+      "original": "/\\ <<s, k>> \\in verifiedCache",
+      "replacement": "/\\ TRUE",
+      "defect": "N01: persisting a subscription without a verified callback violates OnlyVerifiedPersists",
+      "expect": { "kind": "invariant", "name": "OnlyVerifiedPersists" }
+    },
+    {
+      "file": "formal/McpEventsPush.tla",
+      "action": "Subscribe",
+      "original": "nextRefresh == now + ttl - 1",
+      "replacement": "nextRefresh == now + ttl",
+      "defect": "N02: setting refreshBefore equal to expiresAt violates FiniteTtlAndRefresh",
+      "expect": { "kind": "invariant", "name": "FiniteTtlAndRefresh" }
+    },
+    {
+      "file": "formal/McpEventsPush.tla",
+      "action": "Subscribe",
+      "original": "/\\ Cardinality(ActiveSubIds \\ {s}) < Cap",
+      "replacement": "/\\ TRUE",
+      "defect": "N03: skipping the active subscription cap allows more than Cap active rows",
+      "expect": { "kind": "invariant", "name": "ActiveCapRespected" }
+    },
+    {
+      "file": "formal/McpEventsPush.tla",
+      "action": "Subscribe",
+      "original": "secretChanged == cur.gen > 0 /\\ cur.sec # k",
+      "replacement": "secretChanged == cur.gen > 0",
+      "defect": "N04: rotating prevSec on a same-secret refresh violates OverlapOnlyOnSecretChange",
+      "expect": { "kind": "invariant", "name": "OverlapOnlyOnSecretChange" }
+    },
+    {
+      "file": "formal/McpEventsPush.tla",
+      "action": "ExpandOutbox",
+      "original": "/\\ IF outbox.kind = \"override\" \\/ outbox.kind = \"deleted\"",
+      "replacement": "/\\ IF outbox.kind = \"deleted\"",
+      "defect": "N05: expanding outbox rows with payload_mode_override violates OverrideSkipsMcpExpansion",
+      "expect": { "kind": "invariant", "name": "OverrideSkipsMcpExpansion" }
+    },
+    {
+      "file": "formal/McpEventsPush.tla",
+      "action": "DeliverSuccess",
+      "original": "leaked == FALSE",
+      "replacement": "leaked == outbox.kind = \"pointer\"",
+      "defect": "N06: sending text on a pointer-only delivery violates NoLeakedRedactedOrPointerText",
+      "expect": { "kind": "invariant", "name": "NoLeakedRedactedOrPointerText" }
+    },
+    {
+      "file": "formal/McpEventsPush.tla",
+      "action": "ClaimDelivery",
+      "original": "/\\ IF outbox.kind = \"deleted\" \\/ outbox.kind = \"policy_blocked\" \\/ subs[s].revoked \\/ subs[s].exp <= now",
+      "replacement": "/\\ IF outbox.kind = \"deleted\" \\/ subs[s].revoked \\/ subs[s].exp <= now",
+      "defect": "N07: leasing a policy-blocked delivery allows it to reach sent and violates NoBlockedWakeSent",
+      "expect": { "kind": "invariant", "name": "NoBlockedWakeSent" }
+    },
+    {
+      "file": "formal/McpEventsPush.tla",
+      "action": "DeliverSuccess",
+      "original": "oversized == FALSE",
+      "replacement": "oversized == outbox.kind = \"over_limit\"",
+      "defect": "N08: skipping 256 KiB truncation violates PayloadWithin256KiB",
+      "expect": { "kind": "invariant", "name": "PayloadWithin256KiB" }
+    },
+    {
+      "file": "formal/McpEventsPush.tla",
+      "action": "DeliverTransient",
+      "original": "LET nextStatus == IF deliveries[s].attempts < MaxAttempts THEN \"pending\" ELSE \"dead_letter\"",
+      "replacement": "LET nextStatus == \"pending\"",
+      "defect": "N09: requeuing after MaxAttempts violates RetryAttemptsBounded",
+      "expect": { "kind": "invariant", "name": "RetryAttemptsBounded" }
+    },
+    {
+      "file": "formal/McpEventsPush.tla",
+      "action": "DeliverGone410",
+      "original": "LET genMatch == subs[s].gen = deliveries[s].gen",
+      "replacement": "LET genMatch == TRUE",
+      "defect": "N10: revoking a newer generation on stale HTTP 410 violates Fenced410MatchesGeneration",
+      "expect": { "kind": "invariant", "name": "Fenced410MatchesGeneration" }
+    },
+    {
+      "file": "formal/McpEventsPush.tla",
+      "action": "DeliverSuccess",
+      "original": "LET useDual == subs[s].prevSec # \"none\" /\\ now < subs[s].prevUntil",
+      "replacement": "LET useDual == TRUE",
+      "defect": "N11: dual-signing when no overlap previous secret exists violates DualSignMatchesOverlap",
+      "expect": { "kind": "invariant", "name": "DualSignMatchesOverlap" }
+    },
+    {
+      "file": "formal/McpEventsPush.tla",
+      "action": "ExpandOutbox",
+      "original": "/\\ lockOrderOk' = TRUE",
+      "replacement": "/\\ lockOrderOk' = FALSE",
+      "defect": "N12: acquiring MCP expansion locks out of order violates LockOrderPreserved",
+      "expect": { "kind": "invariant", "name": "LockOrderPreserved" }
+    }
+  ],
+  "limits": [
+    "Bounded to three modes: cap (3 subscription IDs with cap 2, clock 0..1), rot (1 subscription with 2 secrets, max generation 2, clock 0..2), and deliv (1 subscription across 6 outbox kinds, max generation 2, clock 0..2, max attempts 2) to keep exhaustive TLC model checking fast.",
+    "HTTP response body caps, TLS SNI pinning, AES-256-GCM AAD tags, and PostgreSQL lock-order contention are checked by integration and RLS tests rather than in TLC.",
+    "The model specifies no PROPERTIES and therefore claims safety invariants only, not liveness."
+  ]
+}

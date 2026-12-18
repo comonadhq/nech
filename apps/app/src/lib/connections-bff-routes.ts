@@ -1,6 +1,7 @@
 import type {
   RevokeCredentialInputDto,
   RotateCredentialInputDto,
+  SetSigningSecretInputDto,
 } from "@nech/contracts";
 import type { NextRequest, NextResponse } from "next/server";
 import {
@@ -9,11 +10,13 @@ import {
   revokeConnectionCredential,
   revokeConnectionSigningSecret,
   rotateConnectionCredential,
+  setConnectionSigningSecret,
   type ApiCallResult,
 } from "./api-client";
 import { UUID_PATTERN } from "./return-url";
 import {
   jsonError,
+  readJsonBody,
   readOptionalJsonBody,
   relayApiResult,
   requireSameOrigin,
@@ -65,6 +68,12 @@ export interface ConnectionsBffDeps {
     secretId: string,
     options?: { readonly signal?: AbortSignal },
   ) => Promise<ApiCallResult<unknown>>;
+  readonly setSigningSecret?: (
+    accessToken: string,
+    workspaceId: string,
+    input: SetSigningSecretInputDto,
+    options?: { readonly signal?: AbortSignal },
+  ) => Promise<ApiCallResult<unknown>>;
 }
 
 const DEFAULT_DEPS: ConnectionsBffDeps = {
@@ -74,6 +83,7 @@ const DEFAULT_DEPS: ConnectionsBffDeps = {
   rotateCredential: rotateConnectionCredential,
   revokeCredential: revokeConnectionCredential,
   revokeSigningSecret: revokeConnectionSigningSecret,
+  setSigningSecret: setConnectionSigningSecret,
 };
 
 export async function handleRotateCredentialPost(
@@ -285,4 +295,110 @@ export async function handleRevokeSigningSecretPost(
     { signal: request.signal },
   );
   return relayApiResult(result);
+}
+
+export async function handleSetSigningSecretPost(
+  request: NextRequest,
+  params: {
+    readonly workspaceSlug: string;
+    readonly connectionId: string;
+  },
+  deps: ConnectionsBffDeps = DEFAULT_DEPS,
+): Promise<NextResponse> {
+  const originDenied = requireSameOrigin(request, SECRET_RESPONSE_HEADERS);
+  if (originDenied !== null) return originDenied;
+
+  const { workspaceSlug, connectionId } = params;
+  if (!UUID_PATTERN.test(connectionId)) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "invalid connectionId",
+      SECRET_RESPONSE_HEADERS,
+    );
+  }
+
+  const resolved = await deps.resolveAdmin(
+    workspaceSlug,
+    request.signal,
+    SECRET_RESPONSE_HEADERS,
+  );
+  if (!resolved.ok) return resolved.response;
+
+  const parsed = await readJsonBody(request, SECRET_RESPONSE_HEADERS);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.body;
+  if (
+    !isRecord(body) ||
+    (body.purpose !== "inbound_verify" && body.purpose !== "outbound_sign")
+  ) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      'purpose must be "inbound_verify" or "outbound_sign"',
+      SECRET_RESPONSE_HEADERS,
+    );
+  }
+
+  let overlapSeconds: number | undefined;
+  if (body.overlapSeconds !== undefined) {
+    if (
+      typeof body.overlapSeconds !== "number" ||
+      !Number.isSafeInteger(body.overlapSeconds)
+    ) {
+      return jsonError(
+        400,
+        "INVALID_INPUT",
+        "overlapSeconds must be an integer",
+        SECRET_RESPONSE_HEADERS,
+      );
+    }
+    overlapSeconds = body.overlapSeconds;
+  }
+
+  let secret: string | undefined;
+  if (body.purpose === "inbound_verify") {
+    if (typeof body.secret !== "string" || body.secret.trim() === "") {
+      return jsonError(
+        400,
+        "INVALID_INPUT",
+        "secret is required for inbound_verify signing secrets",
+        SECRET_RESPONSE_HEADERS,
+      );
+    }
+    secret = body.secret.trim();
+  } else if (body.secret !== undefined) {
+    if (typeof body.secret !== "string") {
+      return jsonError(
+        400,
+        "INVALID_INPUT",
+        "outbound_sign secret must be a whsec_ string",
+        SECRET_RESPONSE_HEADERS,
+      );
+    }
+    const trimmed = body.secret.trim();
+    if (trimmed === "" || !trimmed.startsWith("whsec_") || /\s/.test(trimmed)) {
+      return jsonError(
+        400,
+        "INVALID_INPUT",
+        "outbound_sign secret must start with whsec_",
+        SECRET_RESPONSE_HEADERS,
+      );
+    }
+    secret = trimmed;
+  }
+
+  const submit = deps.setSigningSecret ?? setConnectionSigningSecret;
+  const result = await submit(
+    resolved.accessToken,
+    resolved.workspaceId,
+    {
+      connectionId,
+      purpose: body.purpose,
+      ...(secret !== undefined ? { secret } : {}),
+      ...(overlapSeconds !== undefined ? { overlapSeconds } : {}),
+    },
+    { signal: request.signal },
+  );
+  return relayApiResult(result, SECRET_RESPONSE_HEADERS);
 }

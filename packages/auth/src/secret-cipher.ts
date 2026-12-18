@@ -17,6 +17,8 @@ export const MIN_SECRET_KEY_RING_SIZE = 1;
 export const MAX_SECRET_KEY_RING_SIZE = 8;
 export const MIN_SIGNING_SECRET_BYTES = 16;
 export const MAX_SIGNING_SECRET_BYTES = 512;
+export const MIN_OUTBOUND_WHSEC_BYTES = 24;
+export const MAX_OUTBOUND_WHSEC_BYTES = 64;
 export const WEBHOOK_SECRET_PREFIX = "whsec_";
 
 const STRICT_BASE64_PATTERN =
@@ -86,8 +88,33 @@ function adapterAad(context: AdapterSecretAadContext): Buffer {
     `nech/adapter-secret/v1|${context.workspaceId}|${context.adapterId}|${context.purpose}|${context.secretId}|${context.keyId}`,
   );
 }
+export type McpEventSecretSlot = "current" | "previous";
+
+export interface McpEventSecretAadContext {
+  readonly workspaceId: WorkspaceId;
+  readonly subscriptionId: string;
+  readonly slot: McpEventSecretSlot;
+  readonly keyId: string;
+}
+
+export function mcpEventSecretAad(context: McpEventSecretAadContext): Buffer {
+  return Buffer.from(
+    `nech/mcp-event-secret/v1|${context.workspaceId}|${context.subscriptionId}|${context.slot}|${context.keyId}`,
+  );
+}
+
 export interface SecretCipher {
   readonly activeKeyId: string;
+  sealMcpEventSecret(
+    plaintext: Buffer | Uint8Array,
+    context: Omit<McpEventSecretAadContext, "keyId"> & {
+      readonly keyId?: string;
+    },
+  ): Result<SecretEnvelope, SecretSealError>;
+  openMcpEventSecret(
+    envelope: SecretEnvelope,
+    context: Omit<McpEventSecretAadContext, "keyId">,
+  ): Result<Buffer, SecretOpenError>;
   sealAdapter(
     plaintext: Buffer | Uint8Array,
     context: Omit<AdapterSecretAadContext, "keyId"> & {
@@ -384,6 +411,16 @@ export function createSecretCipher(ring: SecretKeyRing): SecretCipher {
   }
   return {
     activeKeyId: ring.activeKeyId,
+    sealMcpEventSecret(plaintext, context) {
+      const keyId = context.keyId ?? ring.activeKeyId;
+      return seal(plaintext, keyId, mcpEventSecretAad({ ...context, keyId }));
+    },
+    openMcpEventSecret(envelope, context) {
+      return open(
+        envelope,
+        mcpEventSecretAad({ ...context, keyId: envelope.keyId }),
+      );
+    },
     seal(plaintext, context) {
       const keyId = context.keyId ?? ring.activeKeyId;
       return seal(plaintext, keyId, secretAad({ ...context, keyId }));
@@ -467,6 +504,51 @@ export function parseInboundSigningSecret(
     };
   }
   return { ok: true, value: rawBytes };
+}
+
+export function parseOutboundSigningSecret(
+  rawSecret: string,
+): Result<Buffer, string> {
+  if (rawSecret.length === 0) {
+    return { ok: false, error: "signing secret cannot be empty" };
+  }
+  if (rawSecret !== rawSecret.trim()) {
+    return {
+      ok: false,
+      error: "signing secret must not have leading or trailing whitespace",
+    };
+  }
+  if (hasControlChar(rawSecret)) {
+    return {
+      ok: false,
+      error: "signing secret must not contain control characters",
+    };
+  }
+  if (!rawSecret.startsWith(WEBHOOK_SECRET_PREFIX)) {
+    return {
+      ok: false,
+      error: "signing secret must start with whsec_",
+    };
+  }
+  const decoded = decodeBase64Strict(
+    rawSecret.slice(WEBHOOK_SECRET_PREFIX.length),
+  );
+  if (decoded === undefined) {
+    return {
+      ok: false,
+      error: "whsec_ signing secret has invalid standard base64 payload",
+    };
+  }
+  if (
+    decoded.length < MIN_OUTBOUND_WHSEC_BYTES ||
+    decoded.length > MAX_OUTBOUND_WHSEC_BYTES
+  ) {
+    return {
+      ok: false,
+      error: `decoded whsec_ signing secret must be between ${MIN_OUTBOUND_WHSEC_BYTES} and ${MAX_OUTBOUND_WHSEC_BYTES} bytes`,
+    };
+  }
+  return { ok: true, value: decoded };
 }
 
 export function formatSigningSecret(keyBytes: Buffer | Uint8Array): string {

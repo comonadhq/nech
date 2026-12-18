@@ -142,8 +142,13 @@ _Code_: `Mcp-Session-Id`
 
 **Resource Subscription**:
 A request on one MCP Session to get a URI-only update pointer each time one readable Nech resource changes.
-_Avoid_: Event subscription, watch
+_Avoid_: Resource watch, stream subscription
 _Code_: `resources/subscribe`
+
+**MCP Event Subscription**:
+A durable webhook subscription created through `events/subscribe` on `/mcp` that pushes signed Nech events to a verified callback URL until unsubscribe, revocation, `410`, or expiry.
+_Avoid_: Push hook, agent callback
+_Code_: `private.mcp_event_subscriptions`
 
 **Connect Page**:
 The web page at `/connect/{token}` that shows an Invitation manifest to a person and redeems the Invitation only on an explicit POST.

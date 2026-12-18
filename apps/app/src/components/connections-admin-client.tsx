@@ -59,6 +59,8 @@ import * as React from "react";
 import {
   ALL_PARTICIPANT_SCOPES,
   areDeliveryFiltersEqual,
+  buildOutboundSecretPayload,
+  extractOutboundEphemeralSecret,
   isSelectedConnectionCurrent,
   parseListConnectionsResponse,
   parseListCredentialsResponse,
@@ -69,6 +71,7 @@ import {
   runRedriveWithLiveFilterReload,
   type DeliveryFilterState,
   type DeliveryStatusFilter,
+  type OutboundSecretMode,
   type ParticipantScopeDto,
 } from "../lib/connections-model";
 import { useCopyOnce } from "./copy-once-dialog";
@@ -221,6 +224,12 @@ export function ConnectionsAdminClient({
   >([]);
   const [loadingSecrets, setLoadingSecrets] = React.useState(false);
   const [secretsError, setSecretsError] = React.useState<string | null>(null);
+  const [outboundSecretMode, setOutboundSecretMode] =
+    React.useState<OutboundSecretMode>("generate");
+  const [outboundSecretInput, setOutboundSecretInput] = React.useState("");
+  const [outboundSecretStatus, setOutboundSecretStatus] = React.useState<
+    string | null
+  >(null);
   const [inboundSecretInput, setInboundSecretInput] = React.useState("");
   const [submittingSecretTarget, setSubmittingSecretTarget] = React.useState<{
     readonly connectionId: string;
@@ -292,6 +301,9 @@ export function ConnectionsAdminClient({
   React.useEffect(() => {
     setEditDestinationUrl(selectedConnection?.destinationUrl ?? "");
     setDestinationError(null);
+    setOutboundSecretMode("generate");
+    setOutboundSecretInput("");
+    setOutboundSecretStatus(null);
   }, [selectedConnection?.connectionId, selectedConnection?.destinationUrl]);
 
   const encodedSlug = encodeURIComponent(workspaceSlug);
@@ -1027,12 +1039,19 @@ export function ConnectionsAdminClient({
     }
   }
 
-  async function handleGenerateOutboundSecret(): Promise<void> {
+  async function handleSubmitOutboundSecret(
+    mode: OutboundSecretMode,
+  ): Promise<void> {
     if (
       selectedConnection === null ||
       submittingSecretTarget !== null ||
       secretMintPendingRef.current
     ) {
+      return;
+    }
+    const built = buildOutboundSecretPayload(mode, outboundSecretInput);
+    if (!built.ok) {
+      setSecretsError(built.error);
       return;
     }
     const targetConnectionId = selectedConnection.connectionId;
@@ -1044,6 +1063,7 @@ export function ConnectionsAdminClient({
       action: "outbound",
     });
     setSecretsError(null);
+    setOutboundSecretStatus(null);
     try {
       const res = await fetch(
         `/api/workspaces/${encodedSlug}/connections/${encodeURIComponent(targetConnectionId)}/secrets`,
@@ -1053,14 +1073,16 @@ export function ConnectionsAdminClient({
             "content-type": "application/json",
             accept: "application/json",
           },
-          body: JSON.stringify({ purpose: "outbound_sign" }),
+          body: JSON.stringify(built.body),
         },
       );
       const data = await readJsonSafe(res);
       if (!res.ok) {
         const message = readApiError(
           data,
-          "Unable to generate outbound signing secret.",
+          mode === "import"
+            ? "Unable to import outbound signing secret."
+            : "Unable to generate outbound signing secret.",
         );
         if (
           isSelectedConnectionCurrent(
@@ -1074,25 +1096,33 @@ export function ConnectionsAdminClient({
         }
         return;
       }
+      const ephemeral = extractOutboundEphemeralSecret(data);
       await runGuardedConnectionEffect({
         targetConnectionId,
         getSelectedConnectionId: () => selectedConnectionIdRef.current,
         refreshList: () => refreshConnections(),
         onAlways: () => {
-          if (isRecord(data) && typeof data.signingSecret === "string") {
+          if (ephemeral !== undefined) {
             enqueueEphemeralSecretItem({
               title: `Copy your outbound webhook signing secret (${targetConnectionName})`,
               description: `Store this Standard Webhooks secret for ${targetConnectionName} on your receiver. It is displayed once and never persisted in browser storage.`,
-              value: data.signingSecret,
+              value: ephemeral,
             });
           }
         },
         onCurrentSelected: async () => {
+          if (mode === "import") {
+            setOutboundSecretInput("");
+            setOutboundSecretStatus("Imported receiver signing secret saved.");
+          }
           await loadSelectedConnectionDetails(targetConnectionId);
         },
       });
     } catch {
-      const message = "Network error while generating outbound secret.";
+      const message =
+        mode === "import"
+          ? "Network error while importing outbound secret."
+          : "Network error while generating outbound secret.";
       if (
         isSelectedConnectionCurrent(
           selectedConnectionIdRef.current,
@@ -1923,36 +1953,128 @@ export function ConnectionsAdminClient({
 
                         {selectedConnection.status === "active" ? (
                           <div className="grid gap-4 sm:grid-cols-2">
-                            <div className="space-y-2 rounded-lg border border-edge bg-surface-subtle p-3">
+                            <div className="space-y-3 rounded-lg border border-edge bg-surface-subtle p-3">
                               <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                                 Outbound webhook signing
                               </p>
-                              <p className="text-xs text-ink-muted">
-                                Generate a server-minted{" "}
-                                <span className="font-mono">whsec_</span> key
-                                for Standard Webhooks signatures.
-                              </p>
-                              <Button
-                                type="button"
-                                variant="primary"
-                                size="sm"
-                                disabled={isSecretMintBusy}
-                                onClick={() =>
-                                  void handleGenerateOutboundSecret()
-                                }
-                              >
-                                <KeyRound
-                                  className="h-4 w-4"
-                                  aria-hidden="true"
-                                />
-                                <span>
-                                  {submittingSecretTarget?.connectionId ===
-                                    selectedConnection.connectionId &&
-                                  submittingSecretTarget.action === "outbound"
-                                    ? "Generating..."
-                                    : "Generate outbound secret"}
-                                </span>
-                              </Button>
+                              <div className="flex flex-wrap gap-2">
+                                <Button
+                                  type="button"
+                                  variant={
+                                    outboundSecretMode === "generate"
+                                      ? "primary"
+                                      : "secondary"
+                                  }
+                                  size="sm"
+                                  disabled={isSecretMintBusy}
+                                  onClick={() => {
+                                    setOutboundSecretMode("generate");
+                                    setSecretsError(null);
+                                    setOutboundSecretStatus(null);
+                                  }}
+                                >
+                                  <span>Generate secret</span>
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant={
+                                    outboundSecretMode === "import"
+                                      ? "primary"
+                                      : "secondary"
+                                  }
+                                  size="sm"
+                                  disabled={isSecretMintBusy}
+                                  onClick={() => {
+                                    setOutboundSecretMode("import");
+                                    setSecretsError(null);
+                                    setOutboundSecretStatus(null);
+                                  }}
+                                >
+                                  <span>Import receiver secret</span>
+                                </Button>
+                              </div>
+                              {outboundSecretStatus !== null ? (
+                                <p className="text-xs text-ink-secondary">
+                                  {outboundSecretStatus}
+                                </p>
+                              ) : null}
+                              {outboundSecretMode === "generate" ? (
+                                <>
+                                  <p className="text-xs text-ink-muted">
+                                    Generate a server-minted{" "}
+                                    <span className="font-mono">whsec_</span>{" "}
+                                    key for Standard Webhooks signatures.
+                                  </p>
+                                  <Button
+                                    type="button"
+                                    variant="primary"
+                                    size="sm"
+                                    disabled={isSecretMintBusy}
+                                    onClick={() =>
+                                      void handleSubmitOutboundSecret(
+                                        "generate",
+                                      )
+                                    }
+                                  >
+                                    <KeyRound
+                                      className="h-4 w-4"
+                                      aria-hidden="true"
+                                    />
+                                    <span>
+                                      {submittingSecretTarget?.connectionId ===
+                                        selectedConnection.connectionId &&
+                                      submittingSecretTarget.action ===
+                                        "outbound"
+                                        ? "Generating..."
+                                        : "Generate outbound secret"}
+                                    </span>
+                                  </Button>
+                                </>
+                              ) : (
+                                <form
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    void handleSubmitOutboundSecret("import");
+                                  }}
+                                  className="space-y-2"
+                                >
+                                  <Field name="outbound-import-secret">
+                                    <FieldLabel htmlFor="outbound-import-secret">
+                                      Receiver signing secret
+                                    </FieldLabel>
+                                    <Input
+                                      id="outbound-import-secret"
+                                      type="password"
+                                      autoComplete="off"
+                                      value={outboundSecretInput}
+                                      onChange={(e) =>
+                                        setOutboundSecretInput(e.target.value)
+                                      }
+                                      placeholder="whsec_..."
+                                      disabled={isSecretMintBusy}
+                                    />
+                                  </Field>
+                                  <Button
+                                    type="submit"
+                                    variant="primary"
+                                    size="sm"
+                                    disabled={isSecretMintBusy}
+                                  >
+                                    <KeyRound
+                                      className="h-4 w-4"
+                                      aria-hidden="true"
+                                    />
+                                    <span>
+                                      {submittingSecretTarget?.connectionId ===
+                                        selectedConnection.connectionId &&
+                                      submittingSecretTarget.action ===
+                                        "outbound"
+                                        ? "Saving..."
+                                        : "Import outbound secret"}
+                                    </span>
+                                  </Button>
+                                </form>
+                              )}
                             </div>
 
                             <form

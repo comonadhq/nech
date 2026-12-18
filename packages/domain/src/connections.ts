@@ -28,6 +28,7 @@ import {
   type CanonicalDestinationUrl,
   type DestinationPolicyOptions,
 } from "./egress";
+import { parseStandardWebhookSecret } from "./mcp-events";
 import {
   Conflict,
   Forbidden,
@@ -503,6 +504,7 @@ export type SetSigningSecretCommand =
   | {
       readonly connectionId: ConnectionId;
       readonly purpose: "outbound_sign";
+      readonly secret?: string | undefined;
       readonly overlapSeconds: number;
     };
 
@@ -973,13 +975,21 @@ export function parseSetSigningSecretCommand(
       }
       case "outbound_sign": {
         if (input.secret !== undefined) {
-          return Effect.fail(
-            new InvalidInput({
-              reason:
-                "secret must be omitted when purpose is outbound_sign; Nech generates it",
-              issues: ["unexpected secret for outbound_sign"],
-            }),
-          );
+          const checked = parseStandardWebhookSecret(input.secret);
+          if (!checked.ok) {
+            return Effect.fail(
+              new InvalidInput({
+                reason: checked.error,
+                issues: [checked.error],
+              }),
+            );
+          }
+          return Effect.succeed({
+            connectionId: parsedConn.value,
+            purpose: "outbound_sign" as const,
+            secret: input.secret,
+            overlapSeconds,
+          });
         }
         return Effect.succeed({
           connectionId: parsedConn.value,

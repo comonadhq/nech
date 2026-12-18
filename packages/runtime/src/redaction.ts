@@ -30,7 +30,7 @@ const SENSITIVE_KEY_PATTERN =
   /(?:x-upstash-|otel[-_]exporter[-_]otlp[-_]headers|sentry[-_](?:key|dsn)|authorization|token|secret|password|passwd|api[-_]?key|service[-_]?role[-_]?key|storage[-_]?service[-_]?key|signature|cookie|credential|code[-_]?verifier|pkce[-_]?verifier|auth[-_]?code|oauth[-_]?code)/i;
 
 const SENSITIVE_ASSIGNMENT_KEY_PATTERN =
-  /(?:x-upstash-|otel[-_]exporter[-_]otlp[-_]headers|sentry[-_](?:key|dsn)|svix-signature|secret_token|secret|token|password|passwd|api[_-]?key|service[_-]?role[_-]?key|storage[_-]?service[_-]?key|authorization|code[_-]?verifier|pkce[_-]?verifier|auth[_-]?code|oauth[_-]?code)/i;
+  /(?:x-upstash-|otel[-_]exporter[-_]otlp[-_]headers|sentry[-_](?:key|dsn)|svix-signature|webhook-signature|secret_token|secret|token|password|passwd|api[_-]?key|service[_-]?role[_-]?key|storage[_-]?service[_-]?key|authorization|code[_-]?verifier|pkce[_-]?verifier|auth[_-]?code|oauth[_-]?code)/i;
 
 function escapeRegExp(literal: string): string {
   return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -131,7 +131,9 @@ function redactSensitiveAssignments(input: string): string {
     }
 
     const stopPattern =
-      /^(?:NECH_SECRET_KEYS|OTEL[-_]EXPORTER[-_]OTLP[-_]HEADERS)$/i.test(key)
+      /^(?:NECH_SECRET_KEYS|OTEL[-_]EXPORTER[-_]OTLP[-_]HEADERS|SVIX[-_]SIGNATURE|WEBHOOK[-_]SIGNATURE)$/i.test(
+        key,
+      )
         ? /[\s"';}{]/
         : /[\s"',;}{&#]/;
     let j = valStart;

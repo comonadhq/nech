@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { isRecord } from "@nech/runtime";
+import { isRecord, redactSecrets } from "@nech/runtime";
 
 test("[control:b24-runbooks] operators can find the trigger, procedure and recovery check", () => {
   for (const name of [
@@ -86,6 +86,13 @@ test("[control:b24-deploy-templates] the API image and Fly checks allow time to 
     build: {
       dockerfile: "../../Dockerfile",
     },
+    vm: [
+      {
+        cpu_kind: "shared",
+        cpus: 2,
+        memory: "1gb",
+      },
+    ],
     http_service: {
       internal_port: 3701,
       force_https: true,
@@ -114,4 +121,26 @@ test("[control:b24-deploy-templates] the API image and Fly checks allow time to 
   expect(config.kill_timeout).toBeGreaterThan(
     Number(config.env.NECH_DRAIN_SECONDS) + 12,
   );
+});
+
+test("Fly template pins 2 shared CPUs and 1 GB RAM and redaction hides webhook-signature", () => {
+  const config: unknown = Bun.TOML.parse(
+    readFileSync("infrastructure/fly/fly.toml", "utf8"),
+  );
+  if (!isRecord(config) || !Array.isArray(config.vm)) {
+    throw new Error("Missing Fly vm configuration");
+  }
+  expect(config.vm).toEqual([
+    {
+      cpu_kind: "shared",
+      cpus: 2,
+      memory: "1gb",
+    },
+  ]);
+  const redacted = redactSecrets(
+    "webhook-signature: v1,abc123def456ghi789== v1,second1234567890ab== webhook-signature=v1,othersecretvalue==",
+  );
+  expect(redacted).not.toContain("abc123def456ghi789");
+  expect(redacted).not.toContain("second1234567890ab");
+  expect(redacted).not.toContain("othersecretvalue");
 });
