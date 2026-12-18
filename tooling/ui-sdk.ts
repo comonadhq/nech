@@ -143,6 +143,22 @@ const NON_COLOR_BG_VALUES: ReadonlySet<string> = new Set([
   "clip-text",
   "radial",
   "conic",
+  "blend-normal",
+  "blend-multiply",
+  "blend-screen",
+  "blend-overlay",
+  "blend-darken",
+  "blend-lighten",
+  "blend-color-dodge",
+  "blend-color-burn",
+  "blend-hard-light",
+  "blend-soft-light",
+  "blend-difference",
+  "blend-exclusion",
+  "blend-hue",
+  "blend-saturation",
+  "blend-color",
+  "blend-luminosity",
 ]);
 
 const GRADIENT_INTERPOLATION_MOD =
@@ -152,6 +168,7 @@ const NON_COLOR_BG_PATTERNS: readonly RegExp[] = [
   new RegExp(
     `^linear-(?:to-(?:t|tr|r|br|b|bl|l|tl)|-?[0-9]+|\\[[^\\]]+\\])${GRADIENT_INTERPOLATION_MOD}$`,
   ),
+  /^gradient-to-(?:t|tr|r|br|b|bl|l|tl)$/,
   new RegExp(`^radial(?:-\\[[^\\]]+\\])?${GRADIENT_INTERPOLATION_MOD}$`),
   new RegExp(
     `^conic(?:--?[0-9]+|-\\[[^\\]]+\\])?${GRADIENT_INTERPOLATION_MOD}$`,
@@ -162,14 +179,16 @@ const NON_COLOR_BG_PATTERNS: readonly RegExp[] = [
 const NON_COLOR_TEXT_SIZE_RE =
   /^(?:xs|sm|base|lg|xl|[2-9]xl)(?:\/(?:none|tight|snug|normal|relaxed|loose|[0-9]+(?:\.[0-9]+)?|\[[^\]]+\]))?$/;
 
-const NON_COLOR_TEXT_SHADOW_RE = /^shadow-(?:2xs|xs|sm|md|lg|none|\[[^\]]+\])$/;
+const NON_COLOR_TEXT_SHADOW_RE =
+  /^shadow-(?:2xs|xs|sm|md|lg|none|initial|\[[^\]]+\]|\(--[^)]+\))$/;
 
 const NON_NEGATIVE_INT_RE = /^[0-9]+$/;
 
 const NON_COLOR_BORDER_SPACING_RE =
-  /^spacing-(?:[xy]-)?(?:[0-9]+(?:\.[0-9]+)?|px|\[[^\]]+\])$/;
+  /^spacing-(?:[xy]-)?(?:[0-9]+(?:\.[0-9]+)?|px|\[[^\]]+\]|\(--[^)]+\))$/;
 
-const NON_COLOR_OUTLINE_OFFSET_RE = /^offset-(?:[0-9]+|\[[^\]]+\])$/;
+const NON_COLOR_OUTLINE_OFFSET_RE =
+  /^offset-(?:[0-9]+|\[[^\]]+\]|\(--[^)]+\))$/;
 
 type ColorUtilityPrefix = "bg" | "text" | "border" | "outline";
 
@@ -179,7 +198,7 @@ interface ParsedColorUtility {
   readonly rawValue: string;
 }
 
-const DIRECTIONAL_BORDER_RE = /^border-(?:t|r|b|l|x|y|s|e)-(.+)$/;
+const DIRECTIONAL_BORDER_RE = /^border-(?:t|r|b|l|x|y|s|e|bs|be)-(.+)$/;
 const PLAIN_COLOR_UTILITY_RE = /^(bg|text|border|outline)-(.+)$/;
 
 function parseColorUtility(cleaned: string): ParsedColorUtility | undefined {
@@ -258,6 +277,8 @@ const NON_COLOR_BORDER_VALUES: ReadonlySet<string> = new Set([
   "y",
   "s",
   "e",
+  "bs",
+  "be",
 ]);
 
 const NON_COLOR_OUTLINE_VALUES: ReadonlySet<string> = new Set([
@@ -1242,6 +1263,15 @@ function isAllowedColorUtility(
         NON_COLOR_BG_PATTERNS.some((pattern) => pattern.test(rawValue))
       );
     case "text":
+      if (value.startsWith("shadow-")) {
+        const shadowArg = value.slice("shadow-".length);
+        if (
+          CSS_COLOR_KEYWORDS.has(shadowArg) ||
+          allowedColorTokens.has(shadowArg)
+        ) {
+          return true;
+        }
+      }
       return (
         NON_COLOR_TEXT_VALUES.has(value) || NON_COLOR_TEXT_SHADOW_RE.test(value)
       );
