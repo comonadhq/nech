@@ -731,6 +731,58 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       ),
     ).toBe(true);
 
+    const memberPropsAndConditionalSpread = scanUiSdkSourceFile(
+      "apps/app/src/bad-member-spread.tsx",
+      [
+        'import { Input } from "@nech/ui";',
+        "export function Bad(enabled: boolean, fn: () => void) {",
+        '  const p = { type: "file", role: "status", tabIndex: 0 };',
+        "  const props = enabled ? { onClick: fn } : {};",
+        "  const bag = { danger: { onKeyDown: fn } };",
+        "  return (",
+        "    <>",
+        "      <Input type={p.type} />",
+        "      <div role={p.role} tabIndex={p.tabIndex} />",
+        "      <div {...props} />",
+        "      <div {...bag.danger} />",
+        "      <div {...(enabled && { onDoubleClick: fn })} />",
+        "    </>",
+        "  );",
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      memberPropsAndConditionalSpread.violations.some((v) =>
+        v.includes('type="file"'),
+      ),
+    ).toBe(true);
+    expect(
+      memberPropsAndConditionalSpread.violations.some((v) =>
+        v.includes('role="status"'),
+      ),
+    ).toBe(true);
+    expect(
+      memberPropsAndConditionalSpread.violations.some((v) =>
+        v.includes("tabIndex"),
+      ),
+    ).toBe(true);
+    expect(
+      memberPropsAndConditionalSpread.violations.some((v) =>
+        v.includes("onClick"),
+      ),
+    ).toBe(true);
+    expect(
+      memberPropsAndConditionalSpread.violations.some((v) =>
+        v.includes("onKeyDown"),
+      ),
+    ).toBe(true);
+    expect(
+      memberPropsAndConditionalSpread.violations.some((v) =>
+        v.includes("onDoubleClick"),
+      ),
+    ).toBe(true);
+
     const directOutsideUi = scanUiSdkSourceFile(
       "apps/app/src/direct.tsx",
       'import { Button } from "@ui-sdk/react/button"; export const X = Button;',

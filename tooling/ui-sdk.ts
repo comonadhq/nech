@@ -966,6 +966,46 @@ function resolveObjectPropertyInScope(
     }
     return matches;
   }
+  if (target.type === "ConditionalExpression") {
+    return [
+      ...resolveObjectPropertyInScope(
+        target.consequent,
+        propKey,
+        scopeIndex,
+        nextNodes,
+      ),
+      ...resolveObjectPropertyInScope(
+        target.alternate,
+        propKey,
+        scopeIndex,
+        nextNodes,
+      ),
+    ];
+  }
+  if (target.type === "LogicalExpression") {
+    if (target.operator === "&&") {
+      return resolveObjectPropertyInScope(
+        target.right,
+        propKey,
+        scopeIndex,
+        nextNodes,
+      );
+    }
+    return [
+      ...resolveObjectPropertyInScope(
+        target.left,
+        propKey,
+        scopeIndex,
+        nextNodes,
+      ),
+      ...resolveObjectPropertyInScope(
+        target.right,
+        propKey,
+        scopeIndex,
+        nextNodes,
+      ),
+    ];
+  }
   if (target.type === "MemberExpression") {
     const parentKey = resolveMemberProperty(target);
     if (parentKey === undefined) return [];
@@ -1008,6 +1048,21 @@ function collectStaticStrings(
       ...collectStaticStrings(target.left, scopeIndex, nextNodes),
       ...collectStaticStrings(target.right, scopeIndex, nextNodes),
     ];
+  }
+  if (scopeIndex !== undefined && target.type === "MemberExpression") {
+    const propKey = resolveMemberProperty(target);
+    if (propKey === undefined) return [];
+    const matched = resolveObjectPropertyInScope(
+      target.object,
+      propKey,
+      scopeIndex,
+      nextNodes,
+    );
+    const results: string[] = [];
+    for (const val of matched) {
+      results.push(...collectStaticStrings(val, scopeIndex, nextNodes));
+    }
+    return results;
   }
   if (
     scopeIndex !== undefined &&
@@ -1069,6 +1124,46 @@ function collectStaticNumbers(
       return inner;
     }
     return [undefined];
+  }
+  if (target.type === "ConditionalExpression") {
+    return [
+      ...collectStaticNumbers(target.consequent, scopeIndex, nextNodes),
+      ...collectStaticNumbers(target.alternate, scopeIndex, nextNodes),
+    ];
+  }
+  if (target.type === "LogicalExpression") {
+    return [
+      ...collectStaticNumbers(target.left, scopeIndex, nextNodes),
+      ...collectStaticNumbers(target.right, scopeIndex, nextNodes),
+    ];
+  }
+  if (scopeIndex !== undefined && target.type === "MemberExpression") {
+    let rootObj: unknown = target.object;
+    while (isRecord(rootObj) && rootObj.type === "MemberExpression") {
+      rootObj = rootObj.object;
+    }
+    if (
+      isRecord(rootObj) &&
+      rootObj.type === "Identifier" &&
+      typeof rootObj.name === "string"
+    ) {
+      const rootBinding = scopeIndex.resolveNameAt(rootObj, rootObj.name);
+      if (rootBinding?.propMutated === true) return [undefined];
+    }
+    const propKey = resolveMemberProperty(target);
+    if (propKey === undefined) return [undefined];
+    const matched = resolveObjectPropertyInScope(
+      target.object,
+      propKey,
+      scopeIndex,
+      nextNodes,
+    );
+    if (matched.length === 0) return [undefined];
+    const results: (number | undefined)[] = [];
+    for (const val of matched) {
+      results.push(...collectStaticNumbers(val, scopeIndex, nextNodes));
+    }
+    return results;
   }
   if (
     scopeIndex !== undefined &&
@@ -1972,6 +2067,64 @@ export function scanUiSdkSourceFile(
           isFactory,
           nextNodes,
         );
+      }
+      return;
+    }
+    if (target.type === "ConditionalExpression") {
+      inspectObjectProps(
+        target.consequent,
+        contextTags,
+        uiInputName,
+        isFactory,
+        nextNodes,
+      );
+      inspectObjectProps(
+        target.alternate,
+        contextTags,
+        uiInputName,
+        isFactory,
+        nextNodes,
+      );
+      return;
+    }
+    if (target.type === "LogicalExpression") {
+      if (target.operator === "&&") {
+        inspectObjectProps(
+          target.right,
+          contextTags,
+          uiInputName,
+          isFactory,
+          nextNodes,
+        );
+      } else {
+        inspectObjectProps(
+          target.left,
+          contextTags,
+          uiInputName,
+          isFactory,
+          nextNodes,
+        );
+        inspectObjectProps(
+          target.right,
+          contextTags,
+          uiInputName,
+          isFactory,
+          nextNodes,
+        );
+      }
+      return;
+    }
+    if (target.type === "MemberExpression") {
+      const propKey = resolveMemberProperty(target);
+      if (propKey === undefined) return;
+      const matched = resolveObjectPropertyInScope(
+        target.object,
+        propKey,
+        scopeIndex,
+        nextNodes,
+      );
+      for (const val of matched) {
+        inspectObjectProps(val, contextTags, uiInputName, isFactory, nextNodes);
       }
       return;
     }
