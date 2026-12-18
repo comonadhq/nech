@@ -460,9 +460,8 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
       escapeEvent,
     );
     expect(escapeEvent.defaultPrevented).toBe(true);
-    regionInstance.destroy();
-    localToaster.dismiss(toastId);
     expect(localToaster.toasts()).toHaveLength(0);
+    regionInstance.destroy();
 
     const localOverlays = createOverlays();
     expect(localOverlays.hasHost()).toBe(false);
