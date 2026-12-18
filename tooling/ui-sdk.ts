@@ -630,9 +630,12 @@ function validateDesignTokenClassesFromProgram(
     objNode: unknown,
     propKey: string,
     visitedBindings: ReadonlySet<string>,
+    visitedNodes: ReadonlySet<unknown>,
   ): readonly unknown[] => {
     const target = unwrapExpression(objNode);
-    if (!isRecord(target)) return [];
+    if (!isRecord(target) || visitedNodes.has(target)) return [];
+    const nextNodes = new Set(visitedNodes);
+    nextNodes.add(target);
     if (
       target.type === "ObjectExpression" &&
       Array.isArray(target.properties)
@@ -641,7 +644,12 @@ function validateDesignTokenClassesFromProgram(
       for (const prop of target.properties) {
         if (isRecord(prop) && prop.type === "SpreadElement") {
           matches.push(
-            ...resolveObjectProperty(prop.argument, propKey, visitedBindings),
+            ...resolveObjectProperty(
+              prop.argument,
+              propKey,
+              visitedBindings,
+              nextNodes,
+            ),
           );
         } else if (
           isRecord(prop) &&
@@ -661,7 +669,9 @@ function validateDesignTokenClassesFromProgram(
       nextVisited.add(target.name);
       const matches: unknown[] = [];
       for (const init of boundInits) {
-        matches.push(...resolveObjectProperty(init, propKey, nextVisited));
+        matches.push(
+          ...resolveObjectProperty(init, propKey, nextVisited, nextNodes),
+        );
       }
       return matches;
     }
@@ -672,10 +682,13 @@ function validateDesignTokenClassesFromProgram(
         target.object,
         parentKey,
         visitedBindings,
+        nextNodes,
       );
       const matches: unknown[] = [];
       for (const val of parentValues) {
-        matches.push(...resolveObjectProperty(val, propKey, visitedBindings));
+        matches.push(
+          ...resolveObjectProperty(val, propKey, visitedBindings, nextNodes),
+        );
       }
       return matches;
     }
@@ -686,13 +699,17 @@ function validateDesignTokenClassesFromProgram(
     node: unknown,
     visitedBindings: ReadonlySet<string>,
     objectMode: "clsx" | "values",
+    visitedNodes: ReadonlySet<unknown> = new Set(),
   ): void => {
     if (Array.isArray(node)) {
-      for (const item of node) inspectExpr(item, visitedBindings, objectMode);
+      for (const item of node)
+        inspectExpr(item, visitedBindings, objectMode, visitedNodes);
       return;
     }
     const target = unwrapExpression(node);
-    if (!isRecord(target)) return;
+    if (!isRecord(target) || visitedNodes.has(target)) return;
+    const nextNodes = new Set(visitedNodes);
+    nextNodes.add(target);
     if (target.type === "Literal" && typeof target.value === "string") {
       for (const token of splitClassTokens(target.value)) inspectToken(token);
       return;
@@ -702,18 +719,18 @@ function validateDesignTokenClassesFromProgram(
         inspectToken(token);
       if (Array.isArray(target.expressions)) {
         for (const expr of target.expressions) {
-          inspectExpr(expr, visitedBindings, "values");
+          inspectExpr(expr, visitedBindings, "values", nextNodes);
         }
       }
       return;
     }
     if (target.type === "BinaryExpression" && target.operator === "+") {
-      inspectExpr(target.left, visitedBindings, "values");
-      inspectExpr(target.right, visitedBindings, "values");
+      inspectExpr(target.left, visitedBindings, "values", nextNodes);
+      inspectExpr(target.right, visitedBindings, "values", nextNodes);
       return;
     }
     if (target.type === "SpreadElement") {
-      inspectExpr(target.argument, visitedBindings, objectMode);
+      inspectExpr(target.argument, visitedBindings, objectMode, nextNodes);
       return;
     }
     if (target.type === "Identifier" && typeof target.name === "string") {
@@ -723,7 +740,7 @@ function validateDesignTokenClassesFromProgram(
         const nextVisited = new Set(visitedBindings);
         nextVisited.add(target.name);
         for (const init of boundInits) {
-          inspectExpr(init, nextVisited, objectMode);
+          inspectExpr(init, nextVisited, objectMode, nextNodes);
         }
       }
       return;
@@ -735,32 +752,33 @@ function validateDesignTokenClassesFromProgram(
           target.object,
           propKey,
           visitedBindings,
+          nextNodes,
         );
         for (const valueNode of matched) {
-          inspectExpr(valueNode, visitedBindings, "values");
+          inspectExpr(valueNode, visitedBindings, "values", nextNodes);
         }
       } else {
-        inspectExpr(target.object, visitedBindings, "values");
+        inspectExpr(target.object, visitedBindings, "values", nextNodes);
       }
       return;
     }
     if (target.type === "ConditionalExpression") {
-      inspectExpr(target.consequent, visitedBindings, objectMode);
-      inspectExpr(target.alternate, visitedBindings, objectMode);
+      inspectExpr(target.consequent, visitedBindings, objectMode, nextNodes);
+      inspectExpr(target.alternate, visitedBindings, objectMode, nextNodes);
       return;
     }
     if (target.type === "LogicalExpression") {
       if (target.operator === "&&") {
-        inspectExpr(target.right, visitedBindings, objectMode);
+        inspectExpr(target.right, visitedBindings, objectMode, nextNodes);
       } else {
-        inspectExpr(target.left, visitedBindings, objectMode);
-        inspectExpr(target.right, visitedBindings, objectMode);
+        inspectExpr(target.left, visitedBindings, objectMode, nextNodes);
+        inspectExpr(target.right, visitedBindings, objectMode, nextNodes);
       }
       return;
     }
     if (target.type === "ArrayExpression" && Array.isArray(target.elements)) {
       for (const el of target.elements) {
-        inspectExpr(el, visitedBindings, objectMode);
+        inspectExpr(el, visitedBindings, objectMode, nextNodes);
       }
       return;
     }
@@ -770,7 +788,7 @@ function validateDesignTokenClassesFromProgram(
     ) {
       for (const prop of target.properties) {
         if (isRecord(prop) && prop.type === "SpreadElement") {
-          inspectExpr(prop.argument, visitedBindings, objectMode);
+          inspectExpr(prop.argument, visitedBindings, objectMode, nextNodes);
           continue;
         }
         if (isRecord(prop) && prop.type === "Property") {
@@ -780,7 +798,7 @@ function validateDesignTokenClassesFromProgram(
               for (const token of splitClassTokens(key)) inspectToken(token);
             }
           } else {
-            inspectExpr(prop.value, visitedBindings, "values");
+            inspectExpr(prop.value, visitedBindings, "values", nextNodes);
           }
         }
       }
@@ -796,7 +814,7 @@ function validateDesignTokenClassesFromProgram(
     ) {
       const nextMode = target.callee.name === "cva" ? "values" : "clsx";
       for (const arg of target.arguments) {
-        inspectExpr(arg, visitedBindings, nextMode);
+        inspectExpr(arg, visitedBindings, nextMode, nextNodes);
       }
     }
   };

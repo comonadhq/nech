@@ -131,10 +131,12 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       [
         'const validBase = "bg-surface text-ink border border-edge border-b-2 border-dashed bg-transparent border-transparent";',
         'const item = { id: "text-item-1", title: "border-review", className: "bg-surface text-ink" };',
+        'function ScopeA() { const s = { x: "text-ink" }, t = { x: s.x }; return <div className={t.x} />; }',
+        'function ScopeB() { const t = { x: "text-ink" }, s = { x: t.x }; return s.x; }',
         "export function Ok(size: string) {",
         "  return (",
         "    <div className={cn(validBase, item.className, `text-${size} hover:bg-accent/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring outline-none text-xs text-sm text-sm/relaxed text-base/tight text-base text-lg text-xl text-2xl text-left text-center bg-linear-to-r border-t border-l-2 bg-[var(--custom)]`)}>",
-        "      Ok",
+        "      {ScopeA()}{ScopeB()}",
         "    </div>",
         "  );",
         "}",
