@@ -1414,6 +1414,9 @@ function createConnectionAdminScope(
               : {
                   connectionId: command.connectionId,
                   purpose: "outbound_sign",
+                  ...(command.secret !== undefined
+                    ? { secret: command.secret }
+                    : {}),
                   overlapSeconds: command.overlapSeconds,
                 },
           ),

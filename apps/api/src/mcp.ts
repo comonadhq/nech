@@ -2,16 +2,29 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import {
   CallToolRequestSchema,
+  InitializeRequestSchema,
+  LATEST_PROTOCOL_VERSION,
   ListToolsRequestSchema,
   ListResourcesRequestSchema,
   ListResourceTemplatesRequestSchema,
   ReadResourceRequestSchema,
+  SUPPORTED_PROTOCOL_VERSIONS,
   SubscribeRequestSchema,
   UnsubscribeRequestSchema,
   isInitializeRequest,
   isJSONRPCRequest,
+  type ServerCapabilities,
+  type ServerNotification,
+  type ServerRequest,
+  type ServerResult,
 } from "@modelcontextprotocol/sdk/types.js";
-import { isRecord } from "@nech/runtime";
+import {
+  isRecord,
+  type McpEventsFailure,
+  type McpEventsListResponse,
+  type McpEventsSubscribeResponse,
+  type McpEventsUnsubscribeResponse,
+} from "@nech/runtime";
 import {
   extractApiErrorSpec,
   mapDomainFailureToApiError,
@@ -25,6 +38,8 @@ import {
 } from "@modelcontextprotocol/sdk/server/requestBody.js";
 import type { ParticipantPrincipal } from "@nech/auth";
 import {
+  MCP_EVENT_CALLBACK_ERROR_CODE,
+  MCP_EVENTS_EXTENSION_URI,
   parseResourceUri,
   planResourceRead,
   type SubscribeDecision,
@@ -176,8 +191,93 @@ export async function prepareMcpRequest(
   }
 }
 
+type NechMcpCapabilities = ServerCapabilities & {
+  readonly events: Readonly<Record<string, never>>;
+};
+
+type NechInitializeResult = {
+  readonly protocolVersion: string;
+  readonly capabilities: NechMcpCapabilities;
+  readonly serverInfo: {
+    readonly name: string;
+    readonly version: string;
+  };
+};
+
+type NechServerResult =
+  | ServerResult
+  | NechInitializeResult
+  | McpEventsListResponse
+  | McpEventsSubscribeResponse
+  | McpEventsUnsubscribeResponse;
+
+type NechMcpServer = Server<
+  ServerRequest,
+  ServerNotification,
+  NechServerResult
+>;
+
 function rpcError(code: number, message: string, data?: unknown) {
   return Object.assign(new Error(message), { code, data });
+}
+
+function throwMcpEventsFailure(
+  context: McpRequestContext,
+  error: McpEventsFailure,
+): never {
+  switch (error._tag) {
+    case "InvalidInput":
+      throw rpcError(-32602, error.reason);
+    case "CallbackEndpointError":
+      throw rpcError(MCP_EVENT_CALLBACK_ERROR_CODE, error.reason, {
+        code: "CALLBACK_ENDPOINT_ERROR",
+        reason: error.reason,
+      });
+    case "ConversationUnavailable":
+      throw rpcError(-32002, "Conversation not found", {
+        code: "CONVERSATION_UNAVAILABLE",
+      });
+    case "RateLimited": {
+      const retryAfterSeconds = Math.max(
+        1,
+        Math.ceil(error.retryAfterMs / 1000),
+      );
+      context.retryAfter.seconds ??= retryAfterSeconds;
+      throw rpcError(-32000, "rate limit exceeded", {
+        code: "RATE_LIMITED",
+        message: "rate limit exceeded",
+        retryAfterSeconds,
+      });
+    }
+    case "McpSubscriptionCapReached":
+      throw rpcError(-32000, error.reason, {
+        code: "QUOTA_EXCEEDED",
+        message: error.reason,
+      });
+    case "QuotaExceeded": {
+      const spec = mapDomainFailureToApiError(error);
+      throw rpcError(-32000, spec.message, toApiErrorDto(spec));
+    }
+    case "Forbidden":
+      throw rpcError(-32000, error.reason, {
+        code: "FORBIDDEN",
+        message: error.reason,
+      });
+    case "Unauthenticated":
+      throw rpcError(-32000, error.reason, {
+        code: "UNAUTHENTICATED",
+        message: error.reason,
+      });
+    case "StorageUnavailable":
+      throw rpcError(-32603, "storage temporarily unavailable", {
+        code: "STORAGE_UNAVAILABLE",
+        message: "storage temporarily unavailable",
+      });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
 }
 
 async function readResource(
@@ -229,11 +329,68 @@ async function readResource(
 }
 
 function registerNechMcpHandlers(
-  server: Server,
+  server: NechMcpServer,
+  baseCapabilities: ServerCapabilities,
   { doors }: McpHandlerDeps,
   context: (info: AuthInfo | undefined) => McpRequestContext,
   subscriptions?: McpSubscriptions,
 ) {
+  server.setRequestHandler(InitializeRequestSchema, async (request) => {
+    const requestedVersion = request.params.protocolVersion;
+    const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(
+      requestedVersion,
+    )
+      ? requestedVersion
+      : LATEST_PROTOCOL_VERSION;
+    return {
+      protocolVersion,
+      capabilities: {
+        ...baseCapabilities,
+        events: {},
+      },
+      serverInfo: { name: "nech-api", version: "0.1.0" },
+    };
+  });
+  server.fallbackRequestHandler = async (request, extra) => {
+    const current = context(extra.authInfo);
+    const {
+      principal,
+      procedureContext: { runtime, signal: requestSignal },
+    } = current;
+    const signal =
+      requestSignal !== undefined
+        ? AbortSignal.any([requestSignal, extra.signal])
+        : extra.signal;
+    switch (request.method) {
+      case "events/list": {
+        const res = await runtime.runMcpEventsList(principal, request.params, {
+          signal,
+        });
+        if (!res.ok) throwMcpEventsFailure(current, res.error);
+        return res.value;
+      }
+      case "events/subscribe": {
+        const res = await runtime.runMcpEventsSubscribe(
+          principal,
+          request.params,
+          { signal },
+        );
+        if (!res.ok) throwMcpEventsFailure(current, res.error);
+        return res.value;
+      }
+      case "events/unsubscribe": {
+        const res = await runtime.runMcpEventsUnsubscribe(
+          principal,
+          request.params,
+          { signal },
+        );
+        if (!res.ok) throwMcpEventsFailure(current, res.error);
+        return res.value;
+      }
+      default:
+        throw rpcError(-32601, "Method not found");
+    }
+  };
   const mcpDoors = doors.filter(isMcpDoor);
   const doorsByToolName = new Map<string, McpDoor>();
   for (const door of mcpDoors) {
@@ -398,16 +555,30 @@ export function createMcpEndpoint(
     if (!current) throw rpcError(-32603, "Missing request context");
     return current;
   }
-  const server = new Server(
+  const baseCapabilities: ServerCapabilities = {
+    tools: {},
+    resources: subscriptions ? { subscribe: true } : {},
+    extensions: {
+      [MCP_EVENTS_EXTENSION_URI]: {},
+    },
+  };
+  const server: NechMcpServer = new Server<
+    ServerRequest,
+    ServerNotification,
+    NechServerResult
+  >(
     { name: "nech-api", version: "0.1.0" },
     {
-      capabilities: {
-        tools: {},
-        resources: subscriptions ? { subscribe: true } : {},
-      },
+      capabilities: baseCapabilities,
     },
   );
-  registerNechMcpHandlers(server, handlers, context, subscriptions);
+  registerNechMcpHandlers(
+    server,
+    baseCapabilities,
+    handlers,
+    context,
+    subscriptions,
+  );
   async function connect() {
     await server.connect(transport);
     const dispatch = transport.onmessage;

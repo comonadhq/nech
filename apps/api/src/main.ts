@@ -62,6 +62,7 @@ import {
 import { parseCanonicalPublicOrigin } from "@nech/domain";
 import {
   createInMemoryReplayStore,
+  signOutboundWebhook,
   type WebhookReplayStore,
 } from "@nech/protocols";
 import {
@@ -1691,6 +1692,10 @@ export function createApiServerFromEnv(
       handoffExportNotifier,
       onHandoffExportNotifyError: (reason) => {
         logger.error("handoff export notification failed", { reason });
+      },
+      mcpEvents: {
+        sign: signOutboundWebhook,
+        rateLimiter: sharedLimiter,
       },
     },
   );

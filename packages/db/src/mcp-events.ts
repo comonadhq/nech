@@ -264,6 +264,67 @@ export async function getCallerMcpEventPayloadMode(
   );
 }
 
+export type PreflightMcpEventSubscriptionOutcome = {
+  readonly kind:
+    | "ok"
+    | "forbidden"
+    | "workspace_read_only"
+    | "conversation_unavailable"
+    | "cap_reached";
+};
+
+export async function preflightMcpEventSubscription(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  input: {
+    readonly id: string;
+    readonly eventName: McpEventNameDb;
+    readonly conversationId: ConversationId | null;
+    readonly boundScopes: readonly ParticipantScope[];
+  },
+): Promise<Result<PreflightMcpEventSubscriptionOutcome, DbFailure>> {
+  return withRlsTransaction(
+    rlsDb,
+    principal,
+    async (
+      tx,
+    ): Promise<
+      Result<PreflightMcpEventSubscriptionOutcome, StorageFailure>
+    > => {
+      const ownerKey = ownerKeyForMcpPrincipal(principal);
+      const scopeLiteral = `{${input.boundScopes.join(",")}}`;
+      const rows = await tx.execute(
+        sql`select outcome
+            from private.prepare_mcp_event_subscription_in_tx(
+              ${input.id}::text,
+              ${ownerKey}::text,
+              ${input.eventName}::text,
+              ${input.conversationId}::uuid,
+              ${scopeLiteral}::text[]
+            )`,
+      );
+      const first = rows[0];
+      if (!isRecord(first) || typeof first.outcome !== "string") {
+        return storageError(
+          "prepare_mcp_event_subscription_in_tx returned no row",
+        );
+      }
+      if (
+        first.outcome === "ok" ||
+        first.outcome === "forbidden" ||
+        first.outcome === "workspace_read_only" ||
+        first.outcome === "conversation_unavailable" ||
+        first.outcome === "cap_reached"
+      ) {
+        return { ok: true, value: { kind: first.outcome } };
+      }
+      return storageError(
+        "corrupt prepare_mcp_event_subscription_in_tx outcome",
+      );
+    },
+  );
+}
+
 export async function upsertMcpEventSubscriptionInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
