@@ -2480,17 +2480,87 @@ export function scanUiSdkSourceFile(
     return true;
   };
 
-  const isDefinedPropValue = (valueNode: unknown): boolean => {
+  const isDefinedPropValue = (
+    valueNode: unknown,
+    visitedNodes: ReadonlySet<unknown> = new Set(),
+  ): boolean => {
     const target = unwrapExpression(valueNode);
-    if (!isRecord(target)) return false;
-    if (target.type === "Literal" && target.value === null) return false;
-    if (target.type === "Identifier" && target.name === "undefined") {
+    if (!isRecord(target) || visitedNodes.has(target)) return false;
+    const nextNodes = new Set(visitedNodes);
+    nextNodes.add(target);
+    if (target.type === "Literal") {
+      return typeof target.value === "string";
+    }
+    if (target.type === "TemplateLiteral") {
+      return true;
+    }
+    if (target.type === "BinaryExpression" && target.operator === "+") {
+      return true;
+    }
+    if (target.type === "ConditionalExpression") {
+      return (
+        isDefinedPropValue(target.consequent, nextNodes) &&
+        isDefinedPropValue(target.alternate, nextNodes)
+      );
+    }
+    if (target.type === "LogicalExpression") {
+      if (target.operator === "??") {
+        return (
+          isDefinedPropValue(target.left, nextNodes) ||
+          isDefinedPropValue(target.right, nextNodes)
+        );
+      }
+      if (target.operator === "||") {
+        return isDefinedPropValue(target.right, nextNodes);
+      }
       return false;
     }
-    if (target.type === "UnaryExpression" && target.operator === "void") {
-      return false;
+    if (target.type === "Identifier" && typeof target.name === "string") {
+      const binding = scopeIndex.resolveNameAt(target, target.name);
+      if (
+        binding === undefined ||
+        binding.mutated ||
+        binding.sources.length === 0
+      ) {
+        return false;
+      }
+      return binding.sources.every((source) => {
+        if (source.kind === "expr") {
+          return isDefinedPropValue(source.node, nextNodes);
+        }
+        const lookup = resolveStrictObjectProperty(
+          source.object,
+          source.key,
+          scopeIndex,
+          nextNodes,
+          isUnescapedBinding,
+        );
+        return (
+          lookup.complete &&
+          lookup.definite &&
+          lookup.values.length > 0 &&
+          lookup.values.every((val) => isDefinedPropValue(val, nextNodes))
+        );
+      });
     }
-    return true;
+    if (target.type === "MemberExpression") {
+      const propKey = resolveMemberProperty(target);
+      if (propKey === undefined) return false;
+      const lookup = resolveStrictObjectProperty(
+        target.object,
+        propKey,
+        scopeIndex,
+        nextNodes,
+        isUnescapedBinding,
+      );
+      return (
+        lookup.complete &&
+        lookup.definite &&
+        lookup.values.length > 0 &&
+        lookup.values.every((val) => isDefinedPropValue(val, nextNodes))
+      );
+    }
+    return false;
   };
 
   const resolveHrefSpreadEffect = (
@@ -2505,12 +2575,15 @@ export function scanUiSdkSourceFile(
     );
     if (!lookup.complete) return "cleared";
     if (lookup.definite) {
-      return lookup.values.length > 0 && lookup.values.every(isDefinedPropValue)
+      return lookup.values.length > 0 &&
+        lookup.values.every((val) => isDefinedPropValue(val))
         ? "defined"
         : "cleared";
     }
     if (lookup.values.length > 0) {
-      return lookup.values.every(isDefinedPropValue) ? "absent" : "cleared";
+      return lookup.values.every((val) => isDefinedPropValue(val))
+        ? "absent"
+        : "cleared";
     }
     return "absent";
   };

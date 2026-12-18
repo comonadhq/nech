@@ -927,6 +927,29 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       anchorHrefSpreadCleared.violations.some((v) => v.includes("<a>")),
     ).toBe(true);
 
+    const anchorNullableHref = scanUiSdkSourceFile(
+      "apps/app/src/bad-anchor-nullable-href.tsx",
+      [
+        'import * as React from "react";',
+        "export function Bad(enabled: boolean, maybeHref: string | undefined, f: () => void) {",
+        '  const condHref = enabled ? "/docs" : undefined;',
+        "  const props = { href: condHref, onClick: f };",
+        "  return (",
+        "    <>",
+        '      <a href={enabled ? "/docs" : undefined} onClick={f}>Cond</a>',
+        "      <a href={maybeHref} onClick={f}>Nullable</a>",
+        '      <a href={enabled && "/docs"} onClick={f}>And</a>',
+        '      {React.createElement("a", props)}',
+        "    </>",
+        "  );",
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      anchorNullableHref.violations.filter((v) => v.includes("<a>")).length,
+    ).toBe(4);
+
     const anchorHrefNestedMember = scanUiSdkSourceFile(
       "apps/app/src/ok-anchor-nested.tsx",
       [
