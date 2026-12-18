@@ -1,6 +1,6 @@
 begin;
 
-select plan(900);
+select plan(904);
 
 select is(
   (
@@ -8285,12 +8285,15 @@ select throws_ok(
 
 insert into public.conversations (id, workspace_id, kind, dm_pair_key) values
   ('70000000-0000-4000-8000-00000000b021', '10000000-0000-4000-8000-00000000b021', 'dm', '20000000-0000-4000-8000-00000000b023:20000000-0000-4000-8000-00000000b024'),
-  ('70000000-0000-4000-8000-00000000b022', '10000000-0000-4000-8000-00000000b022', 'public_channel', null);
+  ('70000000-0000-4000-8000-00000000b022', '10000000-0000-4000-8000-00000000b022', 'public_channel', null),
+  ('70000000-0000-4000-8000-00000000b023', '10000000-0000-4000-8000-00000000b021', 'public_channel', null);
 
 insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
   ('10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b021', '20000000-0000-4000-8000-00000000b023', 'member'),
   ('10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b021', '20000000-0000-4000-8000-00000000b024', 'member'),
-  ('10000000-0000-4000-8000-00000000b022', '70000000-0000-4000-8000-00000000b022', '20000000-0000-4000-8000-00000000b025', 'owner');
+  ('10000000-0000-4000-8000-00000000b022', '70000000-0000-4000-8000-00000000b022', '20000000-0000-4000-8000-00000000b025', 'owner'),
+  ('10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b023', '20000000-0000-4000-8000-00000000b021', 'owner'),
+  ('10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b023', '20000000-0000-4000-8000-00000000b022', 'member');
 
 insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, search_vector, search_vector_overflow, deleted_at, deleted_by_participant_id) values
   ('80000000-0000-4000-8000-00000000b021', '10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b021', '20000000-0000-4000-8000-00000000b023', 1, 'b02-m1', repeat('a', 64), '[{"type":"text","text":"agent dm live oversight message"}]'::jsonb, to_tsvector('english', 'agent dm live oversight message'), '{}'::tsvector[], null, null),
@@ -8304,10 +8307,17 @@ insert into public.memory_records (id, workspace_id, scope, conversation_id, own
   ('82000000-0000-4000-8000-00000000b022', '10000000-0000-4000-8000-00000000b021', 'conversation', '70000000-0000-4000-8000-00000000b021', null, '70000000-0000-4000-8000-00000000b021', 'decision', 'active', 'Shared agent decision', 'Visible', 'In conv', '20000000-0000-4000-8000-00000000b023', now());
 
 insert into public.artefacts (id, workspace_id, conversation_id, created_by_participant_id, title, latest_version_number, restricted_to_participant_id) values
-  ('83000000-0000-4000-8000-00000000b021', '10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b021', '20000000-0000-4000-8000-00000000b023', 'Restricted file', 1, '20000000-0000-4000-8000-00000000b021');
+  ('83000000-0000-4000-8000-00000000b021', '10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b021', '20000000-0000-4000-8000-00000000b023', 'Restricted file', 1, '20000000-0000-4000-8000-00000000b021'),
+  ('83000000-0000-4000-8000-00000000b022', '10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b023', '20000000-0000-4000-8000-00000000b021', 'Owner-only member channel file', 1, '20000000-0000-4000-8000-00000000b021');
 
 insert into public.artefact_versions (id, workspace_id, conversation_id, artefact_id, version_number, uploaded_by_participant_id, filename, declared_mime_type, detected_mime_type, size_bytes, sha256, storage_bucket, storage_object_key, scan_status, scanned_at, idempotency_key, payload_hash) values
-  ('84000000-0000-4000-8000-00000000b021', '10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b021', '83000000-0000-4000-8000-00000000b021', 1, '20000000-0000-4000-8000-00000000b023', 'secret.txt', 'text/plain', 'text/plain', 10, repeat('c', 64), 'artefacts', '10000000-0000-4000-8000-00000000b021/83000000-0000-4000-8000-00000000b021/84000000-0000-4000-8000-00000000b021', 'clean', now(), 'b02-av1', repeat('d', 64));
+  ('84000000-0000-4000-8000-00000000b021', '10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b021', '83000000-0000-4000-8000-00000000b021', 1, '20000000-0000-4000-8000-00000000b023', 'secret.txt', 'text/plain', 'text/plain', 10, repeat('c', 64), 'artefacts', '10000000-0000-4000-8000-00000000b021/83000000-0000-4000-8000-00000000b021/84000000-0000-4000-8000-00000000b021', 'clean', now(), 'b02-av1', repeat('d', 64)),
+  ('84000000-0000-4000-8000-00000000b022', '10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b023', '83000000-0000-4000-8000-00000000b022', 1, '20000000-0000-4000-8000-00000000b021', 'member-hidden.txt', 'text/plain', 'text/plain', 10, repeat('e', 64), 'artefacts', '10000000-0000-4000-8000-00000000b021/83000000-0000-4000-8000-00000000b022/84000000-0000-4000-8000-00000000b022', 'clean', now(), 'b02-av2', repeat('f', 64));
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-00000000b021', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b024', true);
+insert into public.approvals (id, workspace_id, conversation_id, requester_participant_id, required_approver_participant_id, action, parameters, parameters_sha256, artefact_version_id, artefact_sha256, reason, consequences, status, expires_at, create_idempotency_key, create_payload_hash) values
+  ('85000000-0000-4000-8000-00000000b022', '10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b023', '20000000-0000-4000-8000-00000000b024', '20000000-0000-4000-8000-00000000b021', 'export.restricted', '{}'::jsonb, repeat('a', 64), '84000000-0000-4000-8000-00000000b022', repeat('e', 64), 'Restricted export', 'Sends file', 'pending', now() + interval '1 hour', 'b02-app-res', repeat('b', 64));
 
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-00000000b021', true);
 select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b022', true);
@@ -8367,6 +8377,26 @@ select is(
   (select outcome from private.resolve_oversight_artefact_download_in_tx('83000000-0000-4000-8000-00000000b021', null)),
   'forbidden_restricted',
   'resolve_oversight_artefact_download_in_tx returns forbidden_restricted for restricted artefact'
+);
+select is(
+  (select pg_catalog.jsonb_array_length(payload -> 'artefacts') from private.oversight_list_entities_in_tx('70000000-0000-4000-8000-00000000b023', 50)),
+  0,
+  'member-scoped oversight_list_entities_in_tx hides another participants restricted artefacts'
+);
+select is(
+  (select pg_catalog.jsonb_array_length(payload -> 'approvals') from private.oversight_list_entities_in_tx('70000000-0000-4000-8000-00000000b023', 50)),
+  0,
+  'member-scoped oversight_list_entities_in_tx hides approvals referencing another participants restricted artefacts'
+);
+select is(
+  (select outcome from private.resolve_oversight_artefact_download_in_tx('83000000-0000-4000-8000-00000000b022', null)),
+  'artefact_unavailable',
+  'member-scoped resolve_oversight_artefact_download_in_tx returns opaque artefact_unavailable on another participants restricted artefact'
+);
+select is(
+  (select pg_catalog.cardinality(visible_approval_ids) from private.verify_oversight_realtime_access_in_tx('{}'::uuid[], array['85000000-0000-4000-8000-00000000b022']::uuid[])),
+  0,
+  'verify_oversight_realtime_access_in_tx hides member-only restricted-artefact approvals'
 );
 select is(
   (select outcome from private.oversight_search_messages_in_tx('oversight', null, null, null, 20)),

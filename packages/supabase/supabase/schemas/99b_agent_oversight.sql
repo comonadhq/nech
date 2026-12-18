@@ -3888,6 +3888,24 @@ begin
         from public.approvals a
         where a.workspace_id = v_workspace_id
           and a.conversation_id = p_conversation_id
+          and (
+            v_access_scope = 'agent_owner'
+            or a.artefact_version_id is null
+            or exists (
+              select 1
+                from public.artefact_versions av
+                join public.artefacts ar
+                  on ar.workspace_id = av.workspace_id
+                 and ar.id = av.artefact_id
+               where av.workspace_id = a.workspace_id
+                 and av.id = a.artefact_version_id
+                 and ar.conversation_id = a.conversation_id
+                 and (
+                   ar.restricted_to_participant_id is null
+                   or ar.restricted_to_participant_id = v_viewer_id
+                 )
+            )
+          )
         order by a.created_at desc, a.id asc
         limit v_limit
       ) sub;
@@ -4031,6 +4049,11 @@ begin
          and av.version_number = a.latest_version_number
         where a.workspace_id = v_workspace_id
           and a.conversation_id = p_conversation_id
+          and (
+            v_access_scope = 'agent_owner'
+            or a.restricted_to_participant_id is null
+            or a.restricted_to_participant_id = v_viewer_id
+          )
         order by a.created_at desc, a.id asc
         limit v_limit
       ) sub;
@@ -4401,7 +4424,11 @@ begin
     if v_art.restricted_to_participant_id is not null
        and v_art.restricted_to_participant_id <> v_viewer_id then
       perform pg_catalog.set_config('nech.principal_kind', coalesce(v_prior_kind, ''), true);
-      return query select 'forbidden_restricted'::text, v_art.id, null::uuid, null::integer, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text;
+      if v_is_member then
+        return query select 'artefact_unavailable'::text, null::uuid, null::uuid, null::integer, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text;
+      else
+        return query select 'forbidden_restricted'::text, v_art.id, null::uuid, null::integer, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text;
+      end if;
       return;
     end if;
 
@@ -4541,28 +4568,26 @@ begin
         from public.approvals a
        where a.workspace_id = v_workspace_id
          and a.id = any(p_approval_ids)
-         and (
-           exists (
-             select 1
-               from public.conversation_members vm
-              where vm.workspace_id = v_workspace_id
-                and vm.conversation_id = a.conversation_id
-                and vm.participant_id = v_viewer_id
-                and vm.revoked_at is null
-           )
-           or exists (
-             select 1
-               from public.conversation_members cm
-               join public.participants ag
-                 on ag.workspace_id = cm.workspace_id
-                and ag.id = cm.participant_id
-              where cm.workspace_id = v_workspace_id
-                and cm.conversation_id = a.conversation_id
-                and cm.revoked_at is null
-                and ag.kind in ('agent', 'service')
-                and ag.owner_participant_id = v_viewer_id
-                and ag.revoked_at is null
-           )
+         and not exists (
+           select 1
+             from public.conversation_members vm
+            where vm.workspace_id = v_workspace_id
+              and vm.conversation_id = a.conversation_id
+              and vm.participant_id = v_viewer_id
+              and vm.revoked_at is null
+         )
+         and exists (
+           select 1
+             from public.conversation_members cm
+             join public.participants ag
+               on ag.workspace_id = cm.workspace_id
+              and ag.id = cm.participant_id
+            where cm.workspace_id = v_workspace_id
+              and cm.conversation_id = a.conversation_id
+              and cm.revoked_at is null
+              and ag.kind in ('agent', 'service')
+              and ag.owner_participant_id = v_viewer_id
+              and ag.revoked_at is null
          );
     end if;
 
