@@ -829,7 +829,7 @@ function validateDesignTokenClassesFromProgram(
           nextNodes,
         );
         for (const valueNode of matched) {
-          inspectExpr(valueNode, visitedBindings, "values", nextNodes);
+          inspectExpr(valueNode, visitedBindings, objectMode, nextNodes);
         }
       } else {
         inspectExpr(target.object, visitedBindings, "values", nextNodes);
