@@ -16,6 +16,9 @@ import { cn } from "../lib/cn";
 
 export { createToaster, toast };
 
+export const TOAST_REGION_CLASS =
+  "fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2 outline-none";
+
 type UiToastRegionProps = React.ComponentProps<typeof UiToastRegion>;
 export interface ToastRegionProps extends Omit<
   UiToastRegionProps,
@@ -29,13 +32,7 @@ export function ToastRegion({
   ...props
 }: ToastRegionProps): React.JSX.Element {
   return (
-    <UiToastRegion
-      className={cn(
-        "fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2 outline-none",
-        className,
-      )}
-      {...props}
-    />
+    <UiToastRegion className={cn(TOAST_REGION_CLASS, className)} {...props} />
   );
 }
 

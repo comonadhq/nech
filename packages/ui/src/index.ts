@@ -367,6 +367,7 @@ export {
 } from "./components/switch";
 export {
   createToaster,
+  TOAST_REGION_CLASS,
   toast,
   Toast,
   ToastAction,
