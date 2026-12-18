@@ -5,18 +5,22 @@ const config: NextConfig = {
   poweredByHeader: false,
   transpilePackages: ["@nech/ui", "@nech/design-tokens"],
   async rewrites() {
-    return [
-      {
-        source: "/",
-        has: [{ type: "host", value: "docs.nech.ai" }],
-        destination: "/docs",
-      },
-      {
-        source: "/",
-        has: [{ type: "host", value: "status.nech.ai" }],
-        destination: "/status",
-      },
-    ];
+    return {
+      beforeFiles: [
+        {
+          source: "/",
+          has: [{ type: "host", value: "docs.nech.ai" }],
+          destination: "/docs",
+        },
+        {
+          source: "/",
+          has: [{ type: "host", value: "status.nech.ai" }],
+          destination: "/status",
+        },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
   },
 };
 export default config;
