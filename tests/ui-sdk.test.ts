@@ -964,6 +964,38 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       ),
     ).toBe(true);
 
+    const conditionalPartialSpread = scanUiSdkSourceFile(
+      "apps/app/src/bad-conditional-partial-spread.tsx",
+      [
+        'import * as React from "react";',
+        "export function Bad(enabled: boolean, f: () => void) {",
+        '  const inputProps = { type: "file", ...(enabled ? { type: "hidden" } : {}) };',
+        "  const tabProps = { tabIndex: 0, ...(enabled ? { tabIndex: -1 } : {}) };",
+        "  return (",
+        "    <>",
+        '      {React.createElement("input", inputProps)}',
+        "      <div tabIndex={tabProps.tabIndex} />",
+        '      <a {...(enabled ? { href: "/docs" } : {})} onClick={f}>Maybe</a>',
+        '      <a href="/docs" {...(enabled ? { href: undefined } : {})} onClick={f}>Cleared</a>',
+        "    </>",
+        "  );",
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      conditionalPartialSpread.violations.some((v) => v.includes("<input>")),
+    ).toBe(true);
+    expect(
+      conditionalPartialSpread.violations.some(
+        (v) => v.includes("tabIndex") && v.includes("<div>"),
+      ),
+    ).toBe(true);
+    expect(
+      conditionalPartialSpread.violations.filter((v) => v.includes("<a>"))
+        .length,
+    ).toBe(2);
+
     const directOutsideUi = scanUiSdkSourceFile(
       "apps/app/src/direct.tsx",
       'import { Button } from "@ui-sdk/react/button"; export const X = Button;',

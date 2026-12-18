@@ -1191,6 +1191,7 @@ function resolveObjectPropertyInScope(
 
 interface StrictPropLookup {
   readonly complete: boolean;
+  readonly definite: boolean;
   readonly values: readonly unknown[];
 }
 
@@ -1203,13 +1204,14 @@ function resolveStrictObjectProperty(
 ): StrictPropLookup {
   const target = unwrapExpression(objNode);
   if (!isRecord(target) || visitedNodes.has(target)) {
-    return { complete: false, values: [] };
+    return { complete: false, definite: false, values: [] };
   }
   const nextNodes = new Set(visitedNodes);
   nextNodes.add(target);
 
   if (target.type === "ObjectExpression" && Array.isArray(target.properties)) {
     let complete = true;
+    let definite = false;
     let values: unknown[] = [];
     for (const prop of target.properties) {
       if (isRecord(prop) && prop.type === "SpreadElement") {
@@ -1222,26 +1224,32 @@ function resolveStrictObjectProperty(
         );
         if (!sub.complete) {
           complete = false;
-        }
-        if (sub.values.length > 0) {
+          definite = false;
+        } else if (sub.definite) {
           values = [...sub.values];
-          complete = sub.complete;
+          complete = true;
+          definite = true;
+        } else if (sub.values.length > 0) {
+          values = [...values, ...sub.values];
         }
         continue;
       }
       if (!isRecord(prop) || prop.type !== "Property") {
         complete = false;
+        definite = false;
         continue;
       }
       const key = readObjectPropKey(prop);
       if (key === undefined) {
         complete = false;
+        definite = false;
       } else if (key === propKey) {
         values = [prop.value];
         complete = true;
+        definite = true;
       }
     }
-    return { complete, values };
+    return { complete, definite, values };
   }
 
   if (target.type === "Identifier" && typeof target.name === "string") {
@@ -1253,9 +1261,10 @@ function resolveStrictObjectProperty(
       binding.sources.length === 0 ||
       (isBindingTrusted !== undefined && !isBindingTrusted(binding))
     ) {
-      return { complete: false, values: [] };
+      return { complete: false, definite: false, values: [] };
     }
     let complete = true;
+    let definite = true;
     const values: unknown[] = [];
     for (const source of binding.sources) {
       if (source.kind === "expr") {
@@ -1267,6 +1276,7 @@ function resolveStrictObjectProperty(
           isBindingTrusted,
         );
         if (!sub.complete) complete = false;
+        if (!sub.definite) definite = false;
         values.push(...sub.values);
       } else {
         const parent = resolveStrictObjectProperty(
@@ -1276,8 +1286,13 @@ function resolveStrictObjectProperty(
           nextNodes,
           isBindingTrusted,
         );
-        if (!parent.complete || parent.values.length === 0) {
+        if (
+          !parent.complete ||
+          !parent.definite ||
+          parent.values.length === 0
+        ) {
           complete = false;
+          definite = false;
         }
         for (const val of parent.values) {
           const sub = resolveStrictObjectProperty(
@@ -1288,16 +1303,19 @@ function resolveStrictObjectProperty(
             isBindingTrusted,
           );
           if (!sub.complete) complete = false;
+          if (!sub.definite) definite = false;
           values.push(...sub.values);
         }
       }
     }
-    return { complete, values };
+    return { complete, definite, values };
   }
 
   if (target.type === "MemberExpression") {
     const parentKey = resolveMemberProperty(target);
-    if (parentKey === undefined) return { complete: false, values: [] };
+    if (parentKey === undefined) {
+      return { complete: false, definite: false, values: [] };
+    }
     const parent = resolveStrictObjectProperty(
       target.object,
       parentKey,
@@ -1305,10 +1323,11 @@ function resolveStrictObjectProperty(
       nextNodes,
       isBindingTrusted,
     );
-    if (!parent.complete || parent.values.length === 0) {
-      return { complete: false, values: [] };
+    if (!parent.complete || !parent.definite || parent.values.length === 0) {
+      return { complete: false, definite: false, values: [] };
     }
     let complete = true;
+    let definite = true;
     const values: unknown[] = [];
     for (const val of parent.values) {
       const sub = resolveStrictObjectProperty(
@@ -1319,9 +1338,10 @@ function resolveStrictObjectProperty(
         isBindingTrusted,
       );
       if (!sub.complete) complete = false;
+      if (!sub.definite) definite = false;
       values.push(...sub.values);
     }
-    return { complete, values };
+    return { complete, definite, values };
   }
 
   if (target.type === "ConditionalExpression") {
@@ -1341,11 +1361,27 @@ function resolveStrictObjectProperty(
     );
     return {
       complete: left.complete && right.complete,
+      definite: left.definite && right.definite,
       values: [...left.values, ...right.values],
     };
   }
 
-  return { complete: false, values: [] };
+  if (target.type === "LogicalExpression" && target.operator === "&&") {
+    const right = resolveStrictObjectProperty(
+      target.right,
+      propKey,
+      scopeIndex,
+      nextNodes,
+      isBindingTrusted,
+    );
+    return {
+      complete: right.complete,
+      definite: false,
+      values: right.values,
+    };
+  }
+
+  return { complete: false, definite: false, values: [] };
 }
 
 function collectStaticStrings(
@@ -1468,7 +1504,9 @@ function collectStaticNumbers(
       scopeIndex,
       nextNodes,
     );
-    if (!lookup.complete || lookup.values.length === 0) return [undefined];
+    if (!lookup.complete || !lookup.definite || lookup.values.length === 0) {
+      return [undefined];
+    }
     const results: (number | undefined)[] = [];
     for (const val of lookup.values) {
       results.push(...collectStaticNumbers(val, scopeIndex, nextNodes));
@@ -1501,7 +1539,11 @@ function collectStaticNumbers(
           scopeIndex,
           nextNodes,
         );
-        if (!lookup.complete || lookup.values.length === 0) {
+        if (
+          !lookup.complete ||
+          !lookup.definite ||
+          lookup.values.length === 0
+        ) {
           results.push(undefined);
         } else {
           for (const val of lookup.values) {
@@ -2299,8 +2341,15 @@ export function scanUiSdkSourceFile(
       isUnescapedBinding,
     );
     if (!lookup.complete) return "cleared";
-    if (lookup.values.length === 0) return "absent";
-    return lookup.values.every(isDefinedPropValue) ? "defined" : "cleared";
+    if (lookup.definite) {
+      return lookup.values.length > 0 && lookup.values.every(isDefinedPropValue)
+        ? "defined"
+        : "cleared";
+    }
+    if (lookup.values.length > 0) {
+      return lookup.values.every(isDefinedPropValue) ? "absent" : "cleared";
+    }
+    return "absent";
   };
 
   const checkPropEntry = (
@@ -2374,6 +2423,7 @@ export function scanUiSdkSourceFile(
     );
     return (
       lookup.complete &&
+      lookup.definite &&
       lookup.values.length > 0 &&
       lookup.values.every((val) => readStaticString(val) === "hidden")
     );
