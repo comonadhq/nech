@@ -917,6 +917,30 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
     );
     expect(anchorHrefNestedMember.violations).toEqual([]);
 
+    const spreadUpdatedProp = scanUiSdkSourceFile(
+      "apps/app/src/bad-spread-update.tsx",
+      [
+        "export function Bad() {",
+        "  const p = { tabIndex: -1 };",
+        "  p.tabIndex++;",
+        "  const q = { tabIndex: -1 };",
+        "  q.tabIndex += 1;",
+        "  return <><div {...p} /><span {...q} /></>;",
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      spreadUpdatedProp.violations.some(
+        (v) => v.includes("tabIndex") && v.includes("<div>"),
+      ),
+    ).toBe(true);
+    expect(
+      spreadUpdatedProp.violations.some(
+        (v) => v.includes("tabIndex") && v.includes("<span>"),
+      ),
+    ).toBe(true);
+
     const directOutsideUi = scanUiSdkSourceFile(
       "apps/app/src/direct.tsx",
       'import { Button } from "@ui-sdk/react/button"; export const X = Button;',

@@ -478,6 +478,7 @@ interface LexicalBinding {
   readonly sources: BindingSource[];
   mutated: boolean;
   propMutated: boolean;
+  readonly mutatedPropKeys: Set<string>;
   readonly propMutations: Map<string, unknown[]>;
   readonly assignedObjects: unknown[];
   readonly callArgNodes: Set<Readonly<Record<string, unknown>>>;
@@ -523,6 +524,7 @@ function ensureLexicalBinding(
     sources: [],
     mutated: false,
     propMutated: false,
+    mutatedPropKeys: new Set(),
     propMutations: new Map(),
     assignedObjects: [],
     callArgNodes: new Set(),
@@ -824,14 +826,17 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
           const binding = resolveNameAt(rootIdent, rootIdent.name);
           if (binding !== undefined) {
             binding.propMutated = true;
-            if (node.left.object === rootIdent && node.operator === "=") {
+            if (node.left.object === rootIdent) {
               const propKey = resolveMemberProperty(node.left);
               if (propKey !== undefined) {
-                const existing = binding.propMutations.get(propKey);
-                if (existing !== undefined) {
-                  existing.push(node.right);
-                } else {
-                  binding.propMutations.set(propKey, [node.right]);
+                binding.mutatedPropKeys.add(propKey);
+                if (node.operator === "=") {
+                  const existing = binding.propMutations.get(propKey);
+                  if (existing !== undefined) {
+                    existing.push(node.right);
+                  } else {
+                    binding.propMutations.set(propKey, [node.right]);
+                  }
                 }
               }
             }
@@ -854,7 +859,15 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
         const rootIdent = resolveMemberRootIdentifier(node.argument);
         if (rootIdent !== undefined && typeof rootIdent.name === "string") {
           const binding = resolveNameAt(rootIdent, rootIdent.name);
-          if (binding !== undefined) binding.propMutated = true;
+          if (binding !== undefined) {
+            binding.propMutated = true;
+            if (node.argument.object === rootIdent) {
+              const propKey = resolveMemberProperty(node.argument);
+              if (propKey !== undefined) {
+                binding.mutatedPropKeys.add(propKey);
+              }
+            }
+          }
         }
       }
       return;
@@ -982,10 +995,12 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
       }
     }
     const anyPropMutated = component.some((item) => item.propMutated);
+    const mergedMutatedKeys = new Set<string>();
     const mergedProps = new Map<string, Set<unknown>>();
     const mergedAssigned = new Set<unknown>();
     const mergedCalls = new Set<Readonly<Record<string, unknown>>>();
     for (const item of component) {
+      for (const k of item.mutatedPropKeys) mergedMutatedKeys.add(k);
       for (const [key, vals] of item.propMutations) {
         let bucket = mergedProps.get(key);
         if (bucket === undefined) {
@@ -999,6 +1014,7 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
     }
     if (
       !anyPropMutated &&
+      mergedMutatedKeys.size === 0 &&
       mergedProps.size === 0 &&
       mergedAssigned.size === 0 &&
       mergedCalls.size === 0
@@ -1007,6 +1023,7 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
     }
     for (const item of component) {
       if (anyPropMutated) item.propMutated = true;
+      for (const k of mergedMutatedKeys) item.mutatedPropKeys.add(k);
       for (const [key, vals] of mergedProps) {
         const existing = item.propMutations.get(key);
         const existingSet = new Set(existing ?? []);
@@ -2399,6 +2416,9 @@ export function scanUiSdkSourceFile(
           }
         }
       }
+      if (binding.mutatedPropKeys.has("tabIndex")) {
+        checkPropEntry("tabIndex", undefined, contextTags, isFactory, hasHref);
+      }
       for (const [mutatedKey, mutatedValues] of binding.propMutations) {
         for (const mutatedVal of mutatedValues) {
           if (mutatedKey === "type") {
@@ -2406,6 +2426,16 @@ export function scanUiSdkSourceFile(
               const suffix = isFactory ? " in element factory call" : "";
               violations.push(
                 `${filePath}: <${uiInputName} type="file">${suffix} forbidden outside packages/ui; use @nech/ui FileInput`,
+              );
+            }
+          } else if (mutatedKey === "tabIndex") {
+            if (!binding.mutatedPropKeys.has("tabIndex")) {
+              checkPropEntry(
+                mutatedKey,
+                mutatedVal,
+                contextTags,
+                isFactory,
+                hasHref,
               );
             }
           } else {
