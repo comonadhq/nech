@@ -22,7 +22,7 @@ export function Checkbox({
   return (
     <UiCheckbox
       className={cn(
-        "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border border-edge-strong bg-surface text-accent-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus data-[checked]:border-accent data-[checked]:bg-accent disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
+        "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border border-edge-strong bg-surface text-accent-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring data-[checked]:border-accent data-[checked]:bg-accent disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
         className,
       )}
       {...props}

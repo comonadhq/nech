@@ -49,16 +49,16 @@ a {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
-details {
+[data-slot="collapsible"] {
   border-block-end: 1px solid var(--nech-color-edge);
   padding: 0.85rem 0;
 }
-summary {
+[data-slot="collapsible-trigger"] {
   cursor: pointer;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-details[open] > summary {
+[data-slot="collapsible"][data-open] > [data-slot="collapsible-trigger"] {
   margin-bottom: 0.85rem;
 }
 pre {

@@ -24,7 +24,7 @@ Ownership, license policy, and third-party dependency inventory for Nech (`comon
 
 <!-- licenses:start -->
 
-Inventory digest: `sha256:5c2a5c2affc146197f49c316949f0083f007e6facbb65d9c26be98f65ede822c` (403 resolved packages)
+Inventory digest: `sha256:b7904999a6ff7ae1179ed7a18a613a55c2bbd331394a6bdac2e6ced0fb43d912` (403 resolved packages)
 
 ### License counts
 
@@ -102,8 +102,8 @@ Inventory digest: `sha256:5c2a5c2affc146197f49c316949f0083f007e6facbb65d9c26be98
 | `@typescript/typescript-sunos-x64@7.0.2`            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
 | `@typescript/typescript-win32-arm64@7.0.2`          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
 | `@typescript/typescript-win32-x64@7.0.2`            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
-| `@ui-sdk/core@0.1.0-beta.23`                        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
-| `@ui-sdk/react@0.1.0-beta.23`                       | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@ui-sdk/core@0.1.0-beta.26`                        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@ui-sdk/react@0.1.0-beta.26`                       | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
 | `@vercel/oidc@3.2.0`                                | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
 | `@workflow/serde@4.1.0`                             | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
 | `ai@7.0.187`                                        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |

@@ -1042,7 +1042,7 @@ export function MessageFeed({
 
   return (
     <>
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? <Alert tone="danger">{error}</Alert> : null}
       {cursor ? (
         <Button
           size="sm"

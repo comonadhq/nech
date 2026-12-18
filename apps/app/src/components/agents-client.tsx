@@ -1,7 +1,15 @@
 "use client";
 import * as React from "react";
 import type { ParticipantProfileDto } from "@nech/contracts";
-import { Button, Badge, Tabs, TabsList, TabsTab, TabsPanel } from "@nech/ui";
+import {
+  Alert,
+  Button,
+  Badge,
+  Tabs,
+  TabsList,
+  TabsTab,
+  TabsPanel,
+} from "@nech/ui";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { UUID_PATTERN } from "../lib/return-url";
@@ -180,7 +188,9 @@ export function AgentsClient({ view }: { readonly view: WorkspaceShellView }) {
               />
             ))}
           </div>
-          {directory.error ? <p role="alert">{directory.error}</p> : null}
+          {directory.error ? (
+            <Alert tone="danger">{directory.error}</Alert>
+          ) : null}
           <ul className="divide-y divide-edge">
             {directory.rows.map((item) => (
               <li key={item.participantId}>
@@ -326,7 +336,7 @@ export function AgentsClient({ view }: { readonly view: WorkspaceShellView }) {
             </p>
           )}
           {write.error ? (
-            <div role="alert">
+            <Alert tone="danger">
               {write.error}{" "}
               <Button
                 onClick={async () => {
@@ -337,7 +347,7 @@ export function AgentsClient({ view }: { readonly view: WorkspaceShellView }) {
               >
                 Reload profile
               </Button>
-            </div>
+            </Alert>
           ) : null}
         </section>
       </div>

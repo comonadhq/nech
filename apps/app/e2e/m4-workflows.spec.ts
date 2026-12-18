@@ -224,11 +224,13 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
     await assertZeroAxeViolations(page, "M4 /artefacts view");
 
     const fileContents = "M4 Release Notes\nAll checks verified.\n";
-    await page.locator("#artefact-file-input").setInputFiles({
-      name: "release-notes.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from(fileContents, "utf8"),
-    });
+    await page
+      .locator('#artefact-file-input input[type="file"]')
+      .setInputFiles({
+        name: "release-notes.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from(fileContents, "utf8"),
+      });
     await page.getByLabel("Title (optional)").fill("M4 Release Notes");
     await page.getByRole("button", { name: "Upload artefact" }).click();
 

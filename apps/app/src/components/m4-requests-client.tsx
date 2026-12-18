@@ -1108,16 +1108,16 @@ export function RequestsPanel({
                     </p>
 
                     {req.status === "expired" ? (
-                      <p role="alert">This request expired.</p>
+                      <Alert tone="danger">This request expired.</Alert>
                     ) : null}
                     {req.claimable && changed ? (
-                      <div role="alert">
+                      <Alert tone="danger">
                         This claim changed. Reload the request before you
                         continue.{" "}
                         <Button onClick={() => void loadDetail(req.id, true)}>
                           Reload
                         </Button>
-                      </div>
+                      </Alert>
                     ) : null}
                     {req.claimable &&
                     !reqTerminal &&

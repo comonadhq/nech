@@ -162,7 +162,11 @@
       "Orphan Blob",
       "Session Affinity",
       "Status Page",
-      "Release Smoke"
+      "Release Smoke",
+      "Agent Owner",
+      "Agent Oversight",
+      "Agent DM",
+      "UI SDK Gate"
     ],
     "headerFields": ["docs/adr/*.md"]
   },

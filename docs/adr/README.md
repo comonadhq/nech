@@ -27,3 +27,5 @@
 | [0023](./0023-audit-redaction-gdpr-export-retention-and-residency.md)  | Audit reads, correlated redaction, retention windows, GDPR export, and workspace deletion continue M8   | Accepted |
 | [0024](./0024-vendor-egress-limits-scanners-restore-and-docs.md)       | Vendor egress, shared limits, live scanners, restore, Fly routing, and the docs site continue M8        | Accepted |
 | [0025](./0025-mcp-events-and-imported-outbound-secrets.md)             | MCP Events push signed wakes and outbound connections import receiver secrets                           | Accepted |
+| [0026](./0026-agent-oversight-ownership-and-member-mcp-oauth.md)       | Agent Oversight scopes non-member reads to Agent Owners and opens MCP OAuth to members                  | Accepted |
+| [0027](./0027-ui-sdk-hard-gate-and-beta-26-primitives.md)              | UI SDK Gate enforces @ui-sdk/react 0.1.0-beta.26 across all web apps with zero exemptions               | Accepted |

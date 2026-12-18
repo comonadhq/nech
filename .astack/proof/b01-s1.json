@@ -1,0 +1,174 @@
+{
+  "version": 1,
+  "change": "b01-s1",
+  "base": "52c2de6e699096fb83de8efee2298d0a8c2b8843",
+  "scope": [
+    { "path": ".astack/**", "obligation": "B01-GATE-01" },
+    { "path": "AGENTS.md", "obligation": "B01-GATE-01" },
+    { "path": "CONTEXT.md", "obligation": "B01-GATE-01" },
+    { "path": "NOTICE.md", "obligation": "B01-UPGRADE-01" },
+    { "path": "package.json", "obligation": "B01-UPGRADE-01" },
+    { "path": "bun.lock", "obligation": "B01-UPGRADE-01" },
+    { "path": "lefthook.yml", "obligation": "UI-HOOK-SSR" },
+    { "path": "docs/**", "obligation": "B01-GATE-01" },
+    { "path": "formal/**", "obligation": "B01-GATE-01" },
+    { "path": "tooling/ui-sdk.ts", "obligation": "B01-GATE-01" },
+    { "path": "packages/ui/**", "obligation": "B01-PRIMITIVES-01" },
+    { "path": "apps/app/**", "obligation": "B01-MIGRATE-APP-01" },
+    { "path": "apps/web/**", "obligation": "B01-MIGRATE-WEB-01" },
+    { "path": "tests/**", "obligation": "B01-GATE-01" }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/admin-dms-ui-sdk/B01.md",
+    "aggregate": {
+      "path": "tooling/ui-sdk.ts",
+      "symbol": "UiSdkGateReport"
+    },
+    "terms": ["Workspace", "Conversation", "Artefact", "UI SDK Gate"],
+    "invariants": [
+      {
+        "name": "No UI source, CSS, manifest, or token violation can pass the UI SDK Gate",
+        "modelRef": "NoViolationPasses"
+      },
+      {
+        "name": "A syntax parse error fails closed with a non-zero violation count",
+        "modelRef": "FailClosedOnParseError"
+      },
+      {
+        "name": "Manifest, source, token, and CSS checks all complete before the gate passes",
+        "modelRef": "AllChecksRunBeforePass"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b01-s1-links.json",
+      "criteria": [
+        "B01-UPGRADE-01",
+        "B01-PRIMITIVES-01",
+        "B01-TOKEN-FIX-01",
+        "B01-GATE-01",
+        "UI-TOKEN-FP",
+        "UI-HOOK-SSR",
+        "B01-MIGRATE-APP-01",
+        "B01-MIGRATE-WEB-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D2"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "AST traversal of JSX, React element factories, static string bindings, Tailwind variant stripping, and @nech/design-tokens color derivation stay inside tooling/ui-sdk.ts; @ui-sdk/react state machines stay inside packages/ui.",
+    "callersKnow": [
+      "checkUiSdkGate scans manifests, source files, CSS cascade order, and generated token freshness across packages/ui, packages/design-tokens, apps/app, and apps/web.",
+      "Apps import interactive controls exclusively from @nech/ui pinned to @ui-sdk 0.1.0-beta.26.",
+      "Pre-commit hooks in lefthook.yml run check:ui-sdk whenever staged files touch UI sources, tokens, or gate manifests."
+    ],
+    "deletionTest": "Removing tooling/ui-sdk.ts or packages/ui wrappers would allow bare HTML controls, raw ARIA roles, direct @ui-sdk imports, and undefined token classes such as focus-visible:outline-focus to reach production web apps.",
+    "alternatives": [
+      {
+        "name": "Splitting UI checks across custom oxlint rules and tooling/ui-sdk.ts",
+        "rejectedBecause": "Keeping one AST, CSS, manifest, and token gate in tooling/ui-sdk.ts prevents drift between local hooks and CI."
+      },
+      {
+        "name": "Exempting apps/web or grandfathering current violations",
+        "rejectedBecause": "ADR 0027 requires zero-exemption enforcement across both web apps."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "tooling/ui-sdk.ts",
+          "symbol": "checkUiSdkManifests"
+        },
+        "modelAction": "CheckManifests"
+      },
+      {
+        "concrete": {
+          "path": "tooling/ui-sdk.ts",
+          "symbol": "scanUiSdkSourceFile"
+        },
+        "modelAction": "ScanSource"
+      },
+      {
+        "concrete": {
+          "path": "tooling/ui-sdk.ts",
+          "symbol": "validateDesignTokenClasses"
+        },
+        "modelAction": "ValidateTokens"
+      },
+      {
+        "concrete": {
+          "path": "tooling/ui-sdk.ts",
+          "symbol": "scanUiCssFile"
+        },
+        "modelAction": "ScanCss"
+      },
+      {
+        "concrete": {
+          "path": "tooling/ui-sdk.ts",
+          "symbol": "checkUiSdkGate"
+        },
+        "modelAction": "FinishGate"
+      }
+    ],
+    "omitted": [
+      "Runtime browser focus traps and computed WCAG contrast are verified in Playwright axe-core E2E checks rather than in TLC."
+    ]
+  },
+  "model": {
+    "module": "formal/B01UiSdkGate.tla",
+    "config": "formal/B01UiSdkGate.cfg",
+    "invariants": [
+      "TypeOK",
+      "AllChecksRunBeforePass",
+      "NoViolationPasses",
+      "FailClosedOnParseError"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Eleven mutually exclusive input fixture kinds (clean plus ten defect classes) evaluated across four independent check legs (manifests, source AST, design tokens, CSS order) before final gate admission."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/B01UiSdkGate.tla",
+      "action": "ValidateTokens",
+      "original": "/\\ violations' = IF kind = \"undefined_token\" \\/ kind = \"token_drift\" THEN violations + 1 ELSE violations",
+      "replacement": "/\\ violations' = IF kind = \"token_drift\" THEN violations + 1 ELSE violations",
+      "defect": "N01: skipping undefined token validation lets an undefined token class pass and violates NoViolationPasses",
+      "expect": { "kind": "invariant", "name": "NoViolationPasses" }
+    },
+    {
+      "file": "formal/B01UiSdkGate.tla",
+      "action": "ScanSource",
+      "original": "/\\ violations' = IF kind = \"parse_error\" \\/ kind \\in SourceViolationKinds THEN violations + 1 ELSE violations",
+      "replacement": "/\\ violations' = IF kind \\in SourceViolationKinds THEN violations + 1 ELSE violations",
+      "defect": "N02: ignoring syntax parse errors violates FailClosedOnParseError",
+      "expect": { "kind": "invariant", "name": "FailClosedOnParseError" }
+    },
+    {
+      "file": "formal/B01UiSdkGate.tla",
+      "action": "FinishGate",
+      "original": "/\\ manifestChecked /\\ sourceChecked /\\ tokensChecked /\\ cssChecked",
+      "replacement": "/\\ manifestChecked /\\ sourceChecked /\\ cssChecked",
+      "defect": "N03: finishing the gate before token validation runs violates AllChecksRunBeforePass",
+      "expect": { "kind": "invariant", "name": "AllChecksRunBeforePass" }
+    }
+  ],
+  "limits": [
+    "Bounded to eleven input classes across four single-pass gate legs to keep exhaustive TLC model checking fast.",
+    "AST node matching, Tailwind variant stripping, React SSR rendering, and axe-core checks are verified by unit and Playwright tests rather than in TLC.",
+    "The model specifies no PROPERTIES and therefore claims safety invariants only, not liveness."
+  ]
+}

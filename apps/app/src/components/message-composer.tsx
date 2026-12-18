@@ -4,6 +4,7 @@ import {
   type WorkspaceShellActiveConversationDto,
 } from "@nech/contracts";
 import {
+  Alert,
   Badge,
   TriggerMenu,
   TriggerMenuInput,
@@ -102,7 +103,7 @@ export function MessageComposer({
         </div>
       ) : null}
       {distinct.size > 50 ? (
-        <p role="status">Only the first 50 mentions notify</p>
+        <Alert tone="warning">Only the first 50 mentions notify</Alert>
       ) : null}
     </>
   );

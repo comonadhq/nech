@@ -13,3 +13,14 @@ pre-commit:
     - name: oxlint
       glob: "*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}"
       run: bunx --no-install oxlint --deny-warnings -- {staged_files}
+    - name: ui-sdk
+      glob:
+        - "apps/app/src/**.{ts,tsx,js,jsx,mts,cts,mjs,cjs,css}"
+        - "apps/web/src/**.{ts,tsx,js,jsx,mts,cts,mjs,cjs,css}"
+        - "packages/ui/src/**.{ts,tsx,js,jsx,mts,cts,mjs,cjs,css}"
+        - "packages/design-tokens/src/**.{ts,tsx,js,jsx,mts,cts,mjs,cjs,css}"
+        - "tooling/ui-sdk.ts"
+        - "package.json"
+        - "apps/*/package.json"
+        - "packages/*/package.json"
+      run: bun run check:ui-sdk

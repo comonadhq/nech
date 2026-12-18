@@ -1,3 +1,4 @@
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@nech/ui";
 import { REFERENCE } from "../../../lib/reference.generated";
 
 export const metadata = { title: "MCP tools" };
@@ -11,15 +12,17 @@ export default function McpReference() {
         requirements and input schema.
       </p>
       {REFERENCE.mcpTools.map((tool) => (
-        <details key={tool.name}>
-          <summary>
+        <Collapsible key={tool.name} defaultOpen={false}>
+          <CollapsibleTrigger>
             <code>{tool.name}</code>
-          </summary>
-          <p>{tool.description}</p>
-          <p>Required access: {tool.scope.join(", ")}</p>
-          <h2>Input schema</h2>
-          <pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
-        </details>
+          </CollapsibleTrigger>
+          <CollapsiblePanel keepMounted>
+            <p>{tool.description}</p>
+            <p>Required access: {tool.scope.join(", ")}</p>
+            <h2>Input schema</h2>
+            <pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
+          </CollapsiblePanel>
+        </Collapsible>
       ))}
     </>
   );
