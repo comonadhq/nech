@@ -335,6 +335,64 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       ),
     ).toBe(true);
 
+    const astWrappersAndSpreads = scanUiSdkSourceFile(
+      "apps/app/src/bad-ast-bypasses.tsx",
+      [
+        'import { default as R } from "react";',
+        'import { Input } from "@nech/ui";',
+        "export function Bad(cond: boolean, fn: () => void, props: Record<string, unknown>) {",
+        "  return (",
+        '    <div role={"alert" as const}>',
+        '      <div role={"dialog" as const} />',
+        '      <Input type={"file" as const} />',
+        '      <div {...{ role: "alert", onClick: fn }} />',
+        "      <section tabIndex={-1 as const} />",
+        '      {R.createElement("details" as const, null)}',
+        '      {R.createElement(("button"), null)}',
+        '      {R.createElement(cond ? "details" : "div", null)}',
+        '      {R.createElement("input", { type: "hidden", ...props })}',
+        '      {R.createElement("input", { type: "hidden", type: "file" })}',
+        '      {R.createElement("div", { ["role"]: "alert", ["onClick"]: fn })}',
+        '      {h("summary", null)}',
+        "    </div>",
+        "  );",
+        "}",
+        "const h = R.createElement;",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      astWrappersAndSpreads.violations.some((v) => v.includes('role="dialog"')),
+    ).toBe(true);
+    expect(
+      astWrappersAndSpreads.violations.some((v) => v.includes('type="file"')),
+    ).toBe(true);
+    expect(
+      astWrappersAndSpreads.violations.filter((v) => v.includes('role="alert"'))
+        .length,
+    ).toBe(3);
+    expect(
+      astWrappersAndSpreads.violations.filter((v) => v.includes("onClick"))
+        .length,
+    ).toBe(2);
+    expect(
+      astWrappersAndSpreads.violations.filter((v) => v.includes("<details>"))
+        .length,
+    ).toBe(2);
+    expect(
+      astWrappersAndSpreads.violations.some((v) => v.includes("<button>")),
+    ).toBe(true);
+    expect(
+      astWrappersAndSpreads.violations.filter((v) => v.includes("<input>"))
+        .length,
+    ).toBe(2);
+    expect(
+      astWrappersAndSpreads.violations.some((v) => v.includes("<summary>")),
+    ).toBe(true);
+    expect(
+      astWrappersAndSpreads.violations.some((v) => v.includes("<section>")),
+    ).toBe(false);
+
     const directOutsideUi = scanUiSdkSourceFile(
       "apps/app/src/direct.tsx",
       'import { Button } from "@ui-sdk/react/button"; export const X = Button;',

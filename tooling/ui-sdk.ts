@@ -297,19 +297,39 @@ function listFilesByExtension(dir: string, pattern: RegExp): readonly string[] {
   return results;
 }
 
+function unwrapExpression(node: unknown): unknown {
+  let current = node;
+  while (isRecord(current)) {
+    if (
+      current.type === "JSXExpressionContainer" ||
+      current.type === "ParenthesizedExpression" ||
+      current.type === "TSAsExpression" ||
+      current.type === "TSSatisfiesExpression" ||
+      current.type === "TSNonNullExpression" ||
+      current.type === "TSTypeAssertion"
+    ) {
+      current = current.expression;
+      continue;
+    }
+    break;
+  }
+  return current;
+}
+
 function readStaticString(node: unknown): string | undefined {
-  if (!isRecord(node)) return undefined;
-  if (node.type === "Literal" && typeof node.value === "string") {
-    return node.value;
+  const target = unwrapExpression(node);
+  if (!isRecord(target)) return undefined;
+  if (target.type === "Literal" && typeof target.value === "string") {
+    return target.value;
   }
   if (
-    node.type === "TemplateLiteral" &&
-    Array.isArray(node.expressions) &&
-    node.expressions.length === 0 &&
-    Array.isArray(node.quasis) &&
-    node.quasis.length === 1
+    target.type === "TemplateLiteral" &&
+    Array.isArray(target.expressions) &&
+    target.expressions.length === 0 &&
+    Array.isArray(target.quasis) &&
+    target.quasis.length === 1
   ) {
-    const first = node.quasis[0];
+    const first = target.quasis[0];
     if (
       isRecord(first) &&
       isRecord(first.value) &&
@@ -318,55 +338,48 @@ function readStaticString(node: unknown): string | undefined {
       return first.value.cooked;
     }
   }
-  if (node.type === "JSXExpressionContainer") {
-    return readStaticString(node.expression);
-  }
   return undefined;
 }
 
 function collectStaticStrings(node: unknown): readonly string[] {
   const direct = readStaticString(node);
   if (direct !== undefined) return [direct];
-  if (!isRecord(node)) return [];
-  if (node.type === "JSXExpressionContainer") {
-    return collectStaticStrings(node.expression);
-  }
-  if (node.type === "ConditionalExpression") {
+  const target = unwrapExpression(node);
+  if (!isRecord(target)) return [];
+  if (target.type === "ConditionalExpression") {
     return [
-      ...collectStaticStrings(node.consequent),
-      ...collectStaticStrings(node.alternate),
+      ...collectStaticStrings(target.consequent),
+      ...collectStaticStrings(target.alternate),
     ];
   }
-  if (node.type === "LogicalExpression") {
+  if (target.type === "LogicalExpression") {
     return [
-      ...collectStaticStrings(node.left),
-      ...collectStaticStrings(node.right),
+      ...collectStaticStrings(target.left),
+      ...collectStaticStrings(target.right),
     ];
-  }
-  if (node.type === "ParenthesizedExpression") {
-    return collectStaticStrings(node.expression);
   }
   return [];
 }
 
 function readStaticNumber(node: unknown): number | undefined {
-  if (!isRecord(node)) return undefined;
-  if (node.type === "JSXExpressionContainer") {
-    return readStaticNumber(node.expression);
-  }
-  if (node.type === "Literal") {
-    if (typeof node.value === "number" && Number.isFinite(node.value)) {
-      return node.value;
+  const target = unwrapExpression(node);
+  if (!isRecord(target)) return undefined;
+  if (target.type === "Literal") {
+    if (typeof target.value === "number" && Number.isFinite(target.value)) {
+      return target.value;
     }
-    if (typeof node.value === "string" && /^-?\d+$/.test(node.value.trim())) {
-      return Number(node.value.trim());
+    if (
+      typeof target.value === "string" &&
+      /^-?\d+$/.test(target.value.trim())
+    ) {
+      return Number(target.value.trim());
     }
   }
-  if (node.type === "UnaryExpression") {
-    const inner = readStaticNumber(node.argument);
+  if (target.type === "UnaryExpression") {
+    const inner = readStaticNumber(target.argument);
     if (inner === undefined) return undefined;
-    if (node.operator === "-") return -inner;
-    if (node.operator === "+") return inner;
+    if (target.operator === "-") return -inner;
+    if (target.operator === "+") return inner;
   }
   return undefined;
 }
@@ -664,8 +677,11 @@ function readJsxAttrName(attr: unknown): string | undefined {
 }
 
 function readObjectPropKey(prop: unknown): string | undefined {
-  if (!isRecord(prop) || prop.type !== "Property" || prop.computed === true) {
+  if (!isRecord(prop) || prop.type !== "Property") {
     return undefined;
+  }
+  if (prop.computed === true) {
+    return readStaticString(prop.key);
   }
   if (isRecord(prop.key)) {
     if (prop.key.type === "Identifier" && typeof prop.key.name === "string") {
@@ -762,27 +778,30 @@ export function scanUiSdkSourceFile(
   };
 
   const isUiInputRuntimeNode = (argNode: unknown): string | undefined => {
-    if (!isRecord(argNode)) return undefined;
-    if (argNode.type === "Identifier" && typeof argNode.name === "string") {
-      return uiInputIdentifiers.has(argNode.name) ? argNode.name : undefined;
+    const unwrapped = unwrapExpression(argNode);
+    if (!isRecord(unwrapped)) return undefined;
+    if (unwrapped.type === "Identifier" && typeof unwrapped.name === "string") {
+      return uiInputIdentifiers.has(unwrapped.name)
+        ? unwrapped.name
+        : undefined;
     }
     if (
-      argNode.type === "MemberExpression" &&
-      isRecord(argNode.object) &&
-      argNode.object.type === "Identifier" &&
-      typeof argNode.object.name === "string" &&
-      uiNamespaces.has(argNode.object.name)
+      unwrapped.type === "MemberExpression" &&
+      isRecord(unwrapped.object) &&
+      unwrapped.object.type === "Identifier" &&
+      typeof unwrapped.object.name === "string" &&
+      uiNamespaces.has(unwrapped.object.name)
     ) {
       const propName =
-        argNode.computed === true
-          ? readStaticString(argNode.property)
-          : isRecord(argNode.property) &&
-              argNode.property.type === "Identifier" &&
-              typeof argNode.property.name === "string"
-            ? argNode.property.name
+        unwrapped.computed === true
+          ? readStaticString(unwrapped.property)
+          : isRecord(unwrapped.property) &&
+              unwrapped.property.type === "Identifier" &&
+              typeof unwrapped.property.name === "string"
+            ? unwrapped.property.name
             : undefined;
       if (propName === "Input") {
-        return `${argNode.object.name}.Input`;
+        return `${unwrapped.object.name}.Input`;
       }
     }
     return undefined;
@@ -869,16 +888,249 @@ export function scanUiSdkSourceFile(
           } else if (
             spec.type === "ImportSpecifier" &&
             isRecord(spec.imported) &&
-            typeof spec.imported.name === "string" &&
-            REACT_FACTORY_NAMES.has(spec.imported.name)
+            typeof spec.imported.name === "string"
           ) {
-            reactFactoryIdentifiers.add(localName);
+            if (spec.imported.name === "default") {
+              reactNamespaces.add(localName);
+            } else if (REACT_FACTORY_NAMES.has(spec.imported.name)) {
+              reactFactoryIdentifiers.add(localName);
+            }
           }
+        }
+      }
+    }
+  });
+
+  const collectVariableAliases = (): boolean => {
+    const before =
+      reactFactoryIdentifiers.size +
+      reactNamespaces.size +
+      uiInputIdentifiers.size +
+      uiNamespaces.size;
+    walkAst(parsed.program, (node) => {
+      if (node.type !== "VariableDeclarator") return;
+      const init = unwrapExpression(node.init);
+      if (!isRecord(init)) return;
+      const isUiNamespaceInit =
+        (init.type === "Identifier" &&
+          typeof init.name === "string" &&
+          uiNamespaces.has(init.name)) ||
+        (init.type === "CallExpression" &&
+          isRecord(init.callee) &&
+          init.callee.type === "Identifier" &&
+          init.callee.name === "require" &&
+          Array.isArray(init.arguments) &&
+          init.arguments.length > 0 &&
+          readStaticString(init.arguments[0]) === "@nech/ui");
+
+      if (isUiNamespaceInit && isRecord(node.id)) {
+        if (node.id.type === "Identifier" && typeof node.id.name === "string") {
+          uiNamespaces.add(node.id.name);
+        } else if (
+          node.id.type === "ObjectPattern" &&
+          Array.isArray(node.id.properties)
+        ) {
+          for (const prop of node.id.properties) {
+            if (!isRecord(prop) || prop.type !== "Property") continue;
+            if (
+              readObjectPropKey(prop) === "Input" &&
+              isRecord(prop.value) &&
+              prop.value.type === "Identifier" &&
+              typeof prop.value.name === "string"
+            ) {
+              uiInputIdentifiers.add(prop.value.name);
+            }
+          }
+        }
+      } else if (
+        init.type === "MemberExpression" &&
+        isRecord(init.object) &&
+        init.object.type === "Identifier" &&
+        typeof init.object.name === "string" &&
+        uiNamespaces.has(init.object.name) &&
+        isRecord(node.id) &&
+        node.id.type === "Identifier" &&
+        typeof node.id.name === "string"
+      ) {
+        const propName =
+          init.computed === true
+            ? readStaticString(init.property)
+            : isRecord(init.property) &&
+                init.property.type === "Identifier" &&
+                typeof init.property.name === "string"
+              ? init.property.name
+              : undefined;
+        if (propName === "Input") {
+          uiInputIdentifiers.add(node.id.name);
+        }
+      }
+
+      const isReactNamespaceInit =
+        (init.type === "Identifier" &&
+          typeof init.name === "string" &&
+          reactNamespaces.has(init.name)) ||
+        (init.type === "CallExpression" &&
+          isRecord(init.callee) &&
+          init.callee.type === "Identifier" &&
+          init.callee.name === "require" &&
+          Array.isArray(init.arguments) &&
+          init.arguments.length > 0 &&
+          (readStaticString(init.arguments[0]) === "react" ||
+            readStaticString(init.arguments[0]) === "react/jsx-runtime" ||
+            readStaticString(init.arguments[0]) === "react/jsx-dev-runtime"));
+
+      if (isReactNamespaceInit && isRecord(node.id)) {
+        if (node.id.type === "Identifier" && typeof node.id.name === "string") {
+          reactNamespaces.add(node.id.name);
+        } else if (
+          node.id.type === "ObjectPattern" &&
+          Array.isArray(node.id.properties)
+        ) {
+          for (const prop of node.id.properties) {
+            if (!isRecord(prop) || prop.type !== "Property") continue;
+            const keyName = readObjectPropKey(prop);
+            if (
+              keyName !== undefined &&
+              REACT_FACTORY_NAMES.has(keyName) &&
+              isRecord(prop.value) &&
+              prop.value.type === "Identifier" &&
+              typeof prop.value.name === "string"
+            ) {
+              reactFactoryIdentifiers.add(prop.value.name);
+            }
+          }
+        }
+      } else if (
+        init.type === "MemberExpression" &&
+        isRecord(init.object) &&
+        init.object.type === "Identifier" &&
+        typeof init.object.name === "string" &&
+        reactNamespaces.has(init.object.name) &&
+        isRecord(node.id) &&
+        node.id.type === "Identifier" &&
+        typeof node.id.name === "string"
+      ) {
+        const propName =
+          init.computed === true
+            ? readStaticString(init.property)
+            : isRecord(init.property) &&
+                init.property.type === "Identifier" &&
+                typeof init.property.name === "string"
+              ? init.property.name
+              : undefined;
+        if (propName !== undefined && REACT_FACTORY_NAMES.has(propName)) {
+          reactFactoryIdentifiers.add(node.id.name);
+        }
+      }
+    });
+    const after =
+      reactFactoryIdentifiers.size +
+      reactNamespaces.size +
+      uiInputIdentifiers.size +
+      uiNamespaces.size;
+    return after > before;
+  };
+  while (collectVariableAliases()) {
+    continue;
+  }
+
+  const checkPropEntry = (
+    propName: string,
+    propValue: unknown,
+    contextTags: readonly string[],
+    isFactory: boolean,
+  ): void => {
+    const suffix = isFactory ? " in element factory call" : "";
+    if (propName === "asChild") {
+      violations.push(
+        isFactory
+          ? `${filePath}: forbidden asChild prop in element factory call`
+          : `${filePath}: forbidden Radix-style asChild prop; use UI SDK render prop`,
+      );
+      return;
+    }
+    if (propName === "role") {
+      for (const roleVal of collectStaticStrings(propValue)) {
+        if (FORBIDDEN_INTERACTIVE_ROLES.has(roleVal)) {
+          violations.push(
+            isFactory
+              ? `${filePath}: hand-rolled interactive ARIA role="${roleVal}" in element factory call`
+              : `${filePath}: hand-rolled interactive ARIA role="${roleVal}" forbidden; use @nech/ui primitive`,
+          );
+        } else if (
+          !options.allowDirectUiSdkImports &&
+          FORBIDDEN_APP_STATUS_ROLES.has(roleVal)
+        ) {
+          violations.push(
+            `${filePath}: raw ARIA role="${roleVal}"${suffix} forbidden outside packages/ui; use @nech/ui Alert or Toast`,
+          );
         }
       }
       return;
     }
+    if (!options.allowDirectUiSdkImports) {
+      for (const tag of contextTags) {
+        if (!NON_INTERACTIVE_HTML_TAGS.has(tag)) continue;
+        if (FORBIDDEN_STATIC_TAG_HANDLERS.has(propName)) {
+          violations.push(
+            `${filePath}: interactive handler ${propName} on non-interactive <${tag}>${suffix} forbidden outside packages/ui; use @nech/ui interactive primitive`,
+          );
+        } else if (propName === "tabIndex") {
+          const tabIndexValue = readStaticNumber(propValue);
+          if (tabIndexValue === undefined || tabIndexValue >= 0) {
+            violations.push(
+              `${filePath}: non-negative tabIndex on non-interactive <${tag}>${suffix} forbidden outside packages/ui; use @nech/ui interactive primitive`,
+            );
+          }
+        }
+      }
+    }
+  };
 
+  const inspectObjectProps = (
+    objNode: unknown,
+    contextTags: readonly string[],
+    uiInputName: string | undefined,
+    isFactory: boolean,
+    onHiddenState?: (next: boolean) => void,
+  ): void => {
+    const target = unwrapExpression(objNode);
+    if (
+      !isRecord(target) ||
+      target.type !== "ObjectExpression" ||
+      !Array.isArray(target.properties)
+    ) {
+      return;
+    }
+    for (const prop of target.properties) {
+      if (isRecord(prop) && prop.type === "SpreadElement") {
+        onHiddenState?.(false);
+        inspectObjectProps(
+          prop.argument,
+          contextTags,
+          uiInputName,
+          isFactory,
+          onHiddenState,
+        );
+        continue;
+      }
+      const key = readObjectPropKey(prop);
+      if (key === undefined || !isRecord(prop)) continue;
+      if (key === "type") {
+        onHiddenState?.(readStaticString(prop.value) === "hidden");
+        if (uiInputName !== undefined && hasFileTypeValue(prop.value)) {
+          const suffix = isFactory ? " in element factory call" : "";
+          violations.push(
+            `${filePath}: <${uiInputName} type="file">${suffix} forbidden outside packages/ui; use @nech/ui FileInput`,
+          );
+        }
+      } else {
+        checkPropEntry(key, prop.value, contextTags, isFactory);
+      }
+    }
+  };
+
+  walkAst(parsed.program, (node) => {
     if (
       (node.type === "ExportNamedDeclaration" ||
         node.type === "ExportAllDeclaration") &&
@@ -919,121 +1171,6 @@ export function scanUiSdkSourceFile(
         checkImportSpecifier(specifier, "dynamic import");
       }
       return;
-    }
-
-    if (node.type === "VariableDeclarator" && isRecord(node.init)) {
-      const isUiNamespaceInit =
-        (node.init.type === "Identifier" &&
-          typeof node.init.name === "string" &&
-          uiNamespaces.has(node.init.name)) ||
-        (node.init.type === "CallExpression" &&
-          isRecord(node.init.callee) &&
-          node.init.callee.type === "Identifier" &&
-          node.init.callee.name === "require" &&
-          Array.isArray(node.init.arguments) &&
-          node.init.arguments.length > 0 &&
-          readStaticString(node.init.arguments[0]) === "@nech/ui");
-
-      if (isUiNamespaceInit && isRecord(node.id)) {
-        if (node.id.type === "Identifier" && typeof node.id.name === "string") {
-          uiNamespaces.add(node.id.name);
-        } else if (
-          node.id.type === "ObjectPattern" &&
-          Array.isArray(node.id.properties)
-        ) {
-          for (const prop of node.id.properties) {
-            if (!isRecord(prop) || prop.type !== "Property") continue;
-            if (
-              readObjectPropKey(prop) === "Input" &&
-              isRecord(prop.value) &&
-              prop.value.type === "Identifier" &&
-              typeof prop.value.name === "string"
-            ) {
-              uiInputIdentifiers.add(prop.value.name);
-            }
-          }
-        }
-      } else if (
-        node.init.type === "MemberExpression" &&
-        isRecord(node.init.object) &&
-        node.init.object.type === "Identifier" &&
-        typeof node.init.object.name === "string" &&
-        uiNamespaces.has(node.init.object.name) &&
-        isRecord(node.id) &&
-        node.id.type === "Identifier" &&
-        typeof node.id.name === "string"
-      ) {
-        const propName =
-          node.init.computed === true
-            ? readStaticString(node.init.property)
-            : isRecord(node.init.property) &&
-                node.init.property.type === "Identifier" &&
-                typeof node.init.property.name === "string"
-              ? node.init.property.name
-              : undefined;
-        if (propName === "Input") {
-          uiInputIdentifiers.add(node.id.name);
-        }
-      }
-
-      const isReactNamespaceInit =
-        (node.init.type === "Identifier" &&
-          typeof node.init.name === "string" &&
-          reactNamespaces.has(node.init.name)) ||
-        (node.init.type === "CallExpression" &&
-          isRecord(node.init.callee) &&
-          node.init.callee.type === "Identifier" &&
-          node.init.callee.name === "require" &&
-          Array.isArray(node.init.arguments) &&
-          node.init.arguments.length > 0 &&
-          (readStaticString(node.init.arguments[0]) === "react" ||
-            readStaticString(node.init.arguments[0]) === "react/jsx-runtime" ||
-            readStaticString(node.init.arguments[0]) ===
-              "react/jsx-dev-runtime"));
-
-      if (isReactNamespaceInit && isRecord(node.id)) {
-        if (node.id.type === "Identifier" && typeof node.id.name === "string") {
-          reactNamespaces.add(node.id.name);
-        } else if (
-          node.id.type === "ObjectPattern" &&
-          Array.isArray(node.id.properties)
-        ) {
-          for (const prop of node.id.properties) {
-            if (!isRecord(prop) || prop.type !== "Property") continue;
-            const keyName = readObjectPropKey(prop);
-            if (
-              keyName !== undefined &&
-              REACT_FACTORY_NAMES.has(keyName) &&
-              isRecord(prop.value) &&
-              prop.value.type === "Identifier" &&
-              typeof prop.value.name === "string"
-            ) {
-              reactFactoryIdentifiers.add(prop.value.name);
-            }
-          }
-        }
-      } else if (
-        node.init.type === "MemberExpression" &&
-        isRecord(node.init.object) &&
-        node.init.object.type === "Identifier" &&
-        typeof node.init.object.name === "string" &&
-        reactNamespaces.has(node.init.object.name) &&
-        isRecord(node.id) &&
-        node.id.type === "Identifier" &&
-        typeof node.id.name === "string"
-      ) {
-        const propName =
-          node.init.computed === true
-            ? readStaticString(node.init.property)
-            : isRecord(node.init.property) &&
-                node.init.property.type === "Identifier" &&
-                typeof node.init.property.name === "string"
-              ? node.init.property.name
-              : undefined;
-        if (propName !== undefined && REACT_FACTORY_NAMES.has(propName)) {
-          reactFactoryIdentifiers.add(node.id.name);
-        }
-      }
     }
 
     if (
@@ -1084,82 +1221,23 @@ export function scanUiSdkSourceFile(
       const uiInputName = !options.allowDirectUiSdkImports
         ? isUiInputJsxName(node.name)
         : undefined;
-      if (uiInputName !== undefined) {
-        const checkObjectForFileType = (obj: unknown): void => {
-          if (
-            !isRecord(obj) ||
-            obj.type !== "ObjectExpression" ||
-            !Array.isArray(obj.properties)
-          ) {
-            return;
-          }
-          for (const prop of obj.properties) {
-            if (
-              isRecord(prop) &&
-              prop.type === "Property" &&
-              readObjectPropKey(prop) === "type" &&
-              hasFileTypeValue(prop.value)
-            ) {
-              violations.push(
-                `${filePath}: <${uiInputName} type="file"> forbidden outside packages/ui; use @nech/ui FileInput`,
-              );
-            }
-          }
-        };
-        for (const attr of attrs) {
-          if (isRecord(attr) && attr.type === "JSXSpreadAttribute") {
-            checkObjectForFileType(attr.argument);
-          } else if (readJsxAttrName(attr) === "type" && isRecord(attr)) {
-            if (hasFileTypeValue(attr.value)) {
-              violations.push(
-                `${filePath}: <${uiInputName} type="file"> forbidden outside packages/ui; use @nech/ui FileInput`,
-              );
-            }
-          }
-        }
-      }
+      const contextTags = tag !== undefined ? [tag] : [];
 
       for (const attr of attrs) {
+        if (isRecord(attr) && attr.type === "JSXSpreadAttribute") {
+          inspectObjectProps(attr.argument, contextTags, uiInputName, false);
+          continue;
+        }
         const attrName = readJsxAttrName(attr);
-        if (attrName === "asChild") {
-          violations.push(
-            `${filePath}: forbidden Radix-style asChild prop; use UI SDK render prop`,
-          );
-        } else if (attrName === "role" && isRecord(attr)) {
-          for (const roleVal of collectStaticStrings(attr.value)) {
-            if (FORBIDDEN_INTERACTIVE_ROLES.has(roleVal)) {
-              violations.push(
-                `${filePath}: hand-rolled interactive ARIA role="${roleVal}" forbidden; use @nech/ui primitive`,
-              );
-            } else if (
-              !options.allowDirectUiSdkImports &&
-              FORBIDDEN_APP_STATUS_ROLES.has(roleVal)
-            ) {
-              violations.push(
-                `${filePath}: raw ARIA role="${roleVal}" forbidden outside packages/ui; use @nech/ui Alert or Toast`,
-              );
-            }
-          }
-        } else if (
-          !options.allowDirectUiSdkImports &&
-          tag !== undefined &&
-          NON_INTERACTIVE_HTML_TAGS.has(tag)
-        ) {
-          if (
-            attrName !== undefined &&
-            FORBIDDEN_STATIC_TAG_HANDLERS.has(attrName)
-          ) {
+        if (attrName === undefined || !isRecord(attr)) continue;
+        if (attrName === "type") {
+          if (uiInputName !== undefined && hasFileTypeValue(attr.value)) {
             violations.push(
-              `${filePath}: interactive handler ${attrName} on non-interactive <${tag}> forbidden outside packages/ui; use @nech/ui interactive primitive`,
+              `${filePath}: <${uiInputName} type="file"> forbidden outside packages/ui; use @nech/ui FileInput`,
             );
-          } else if (attrName === "tabIndex" && isRecord(attr)) {
-            const tabIndexValue = readStaticNumber(attr.value);
-            if (tabIndexValue === undefined || tabIndexValue >= 0) {
-              violations.push(
-                `${filePath}: non-negative tabIndex on non-interactive <${tag}> forbidden outside packages/ui; use @nech/ui interactive primitive`,
-              );
-            }
           }
+        } else {
+          checkPropEntry(attrName, attr.value, contextTags, false);
         }
       }
       return;
@@ -1208,74 +1286,24 @@ export function scanUiSdkSourceFile(
 
       if (!isElementFactory || args.length === 0) return;
 
-      const tagArg = readStaticString(args[0]);
+      const tagArgs = collectStaticStrings(args[0]);
       const uiInputFactoryName = !options.allowDirectUiSdkImports
         ? isUiInputRuntimeNode(args[0])
         : undefined;
       const propsArg = args[1];
       let hasHiddenType = false;
 
-      if (
-        isRecord(propsArg) &&
-        propsArg.type === "ObjectExpression" &&
-        Array.isArray(propsArg.properties)
-      ) {
-        for (const prop of propsArg.properties) {
-          const key = readObjectPropKey(prop);
-          if (key === undefined || !isRecord(prop)) continue;
-          if (key === "asChild") {
-            violations.push(
-              `${filePath}: forbidden asChild prop in element factory call`,
-            );
-          } else if (key === "role") {
-            for (const roleVal of collectStaticStrings(prop.value)) {
-              if (FORBIDDEN_INTERACTIVE_ROLES.has(roleVal)) {
-                violations.push(
-                  `${filePath}: hand-rolled interactive ARIA role="${roleVal}" in element factory call`,
-                );
-              } else if (
-                !options.allowDirectUiSdkImports &&
-                FORBIDDEN_APP_STATUS_ROLES.has(roleVal)
-              ) {
-                violations.push(
-                  `${filePath}: raw ARIA role="${roleVal}" in element factory call forbidden outside packages/ui; use @nech/ui Alert or Toast`,
-                );
-              }
-            }
-          } else if (key === "type") {
-            if (readStaticString(prop.value) === "hidden") {
-              hasHiddenType = true;
-            }
-            if (
-              uiInputFactoryName !== undefined &&
-              hasFileTypeValue(prop.value)
-            ) {
-              violations.push(
-                `${filePath}: <${uiInputFactoryName} type="file"> in element factory call forbidden outside packages/ui; use @nech/ui FileInput`,
-              );
-            }
-          } else if (
-            !options.allowDirectUiSdkImports &&
-            tagArg !== undefined &&
-            NON_INTERACTIVE_HTML_TAGS.has(tagArg)
-          ) {
-            if (FORBIDDEN_STATIC_TAG_HANDLERS.has(key)) {
-              violations.push(
-                `${filePath}: interactive handler ${key} on non-interactive <${tagArg}> in element factory call forbidden outside packages/ui; use @nech/ui interactive primitive`,
-              );
-            } else if (key === "tabIndex") {
-              const tabIndexValue = readStaticNumber(prop.value);
-              if (tabIndexValue === undefined || tabIndexValue >= 0) {
-                violations.push(
-                  `${filePath}: non-negative tabIndex on non-interactive <${tagArg}> in element factory call forbidden outside packages/ui; use @nech/ui interactive primitive`,
-                );
-              }
-            }
-          }
-        }
-      }
+      inspectObjectProps(
+        propsArg,
+        tagArgs,
+        uiInputFactoryName,
+        true,
+        (next) => {
+          hasHiddenType = next;
+        },
+      );
 
-      if (tagArg !== undefined) {
+      for (const tagArg of tagArgs) {
         if (FORBIDDEN_BARE_TAGS.has(tagArg)) {
           violations.push(
             `${filePath}: element factory bypass for <${tagArg}> forbidden; use @nech/ui primitive`,
