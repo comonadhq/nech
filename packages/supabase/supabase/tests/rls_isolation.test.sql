@@ -1,6 +1,6 @@
 begin;
 
-select plan(906);
+select plan(907);
 
 select is(
   (
@@ -8259,6 +8259,8 @@ insert into public.participants (id, workspace_id, kind, role, user_id, display_
   ('20000000-0000-4000-8000-00000000b023', '10000000-0000-4000-8000-00000000b021', 'agent', 'member', null, 'B02 Owned Agent'),
   ('20000000-0000-4000-8000-00000000b024', '10000000-0000-4000-8000-00000000b021', 'agent', 'member', null, 'B02 Peer Agent'),
   ('20000000-0000-4000-8000-00000000b025', '10000000-0000-4000-8000-00000000b022', 'human', 'owner', '30000000-0000-4000-8000-00000000b025', 'B02 Foreign Owner');
+insert into public.participants (id, workspace_id, kind, role, user_id, display_name, revoked_at) values
+  ('20000000-0000-4000-8000-00000000b026', '10000000-0000-4000-8000-00000000b021', 'human', 'member', '30000000-0000-4000-8000-00000000b026', 'B02 Revoked Human', now());
 
 update public.participants
    set owner_participant_id = '20000000-0000-4000-8000-00000000b022'
@@ -8275,6 +8277,12 @@ select throws_ok(
   '23514',
   null,
   'rejects cross-workspace owner_participant_id'
+);
+select throws_ok(
+  $$update public.participants set owner_participant_id = '20000000-0000-4000-8000-00000000b026' where id = '20000000-0000-4000-8000-00000000b023'$$,
+  '23514',
+  null,
+  'rejects revoked human owner_participant_id via trigger'
 );
 select throws_ok(
   $$delete from public.participants where id = '20000000-0000-4000-8000-00000000b022'$$,

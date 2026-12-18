@@ -38,6 +38,7 @@ set search_path = ''
 as $$
 declare
   v_owner_kind text;
+  v_owner_revoked_at timestamptz;
 begin
   if new.owner_participant_id is null then
     return new;
@@ -46,13 +47,18 @@ begin
     raise exception 'owner_participant_id requires an agent or service owned by a distinct human'
       using errcode = '23514';
   end if;
-  select p.kind
-    into v_owner_kind
+  select p.kind, p.revoked_at
+    into v_owner_kind, v_owner_revoked_at
     from public.participants p
    where p.workspace_id = new.workspace_id
      and p.id = new.owner_participant_id;
   if v_owner_kind is distinct from 'human' then
     raise exception 'owner_participant_id must reference a same-workspace human participant'
+      using errcode = '23514';
+  end if;
+  if (tg_op = 'INSERT' or new.owner_participant_id is distinct from old.owner_participant_id)
+     and v_owner_revoked_at is not null then
+    raise exception 'owner_participant_id must reference an active same-workspace human participant'
       using errcode = '23514';
   end if;
   return new;
@@ -76,6 +82,7 @@ update public.participants p
            on owner_p.workspace_id = ac.workspace_id
           and owner_p.id = ac.approved_by_participant_id
           and owner_p.kind = 'human'
+          and owner_p.revoked_at is null
         where ac.workspace_id = p.workspace_id
           and c.participant_id = p.id
         order by ac.created_at desc, ac.code_hash asc
@@ -88,6 +95,7 @@ update public.participants p
            on owner_p.workspace_id = c.workspace_id
           and owner_p.id = c.created_by_participant_id
           and owner_p.kind = 'human'
+          and owner_p.revoked_at is null
         where c.workspace_id = p.workspace_id
           and c.participant_id = p.id
           and c.created_by_participant_id is not null
