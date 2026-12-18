@@ -815,6 +815,38 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       aliasedMutation.violations.some((v) => v.includes('type="file"')),
     ).toBe(true);
 
+    const unknownPropertyOverride = scanUiSdkSourceFile(
+      "apps/app/src/bad-prop-override.tsx",
+      [
+        "export function Bad(extra: { tabIndex?: number }, dynKey: string) {",
+        "  const p = { tabIndex: -1, ...extra };",
+        "  const q = { tabIndex: -1, [dynKey]: 0 };",
+        "  const ok = { ...extra, tabIndex: -1 };",
+        "  return (",
+        "    <>",
+        "      <div tabIndex={p.tabIndex} />",
+        "      <span tabIndex={q.tabIndex} />",
+        "      <section tabIndex={ok.tabIndex} />",
+        "    </>",
+        "  );",
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      unknownPropertyOverride.violations.some(
+        (v) => v.includes("tabIndex") && v.includes("<div>"),
+      ),
+    ).toBe(true);
+    expect(
+      unknownPropertyOverride.violations.some(
+        (v) => v.includes("tabIndex") && v.includes("<span>"),
+      ),
+    ).toBe(true);
+    expect(
+      unknownPropertyOverride.violations.some((v) => v.includes("<section>")),
+    ).toBe(false);
+
     const directOutsideUi = scanUiSdkSourceFile(
       "apps/app/src/direct.tsx",
       'import { Button } from "@ui-sdk/react/button"; export const X = Button;',

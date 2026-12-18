@@ -1148,6 +1148,155 @@ function resolveObjectPropertyInScope(
   return [];
 }
 
+interface StrictPropLookup {
+  readonly complete: boolean;
+  readonly values: readonly unknown[];
+}
+
+function resolveStrictObjectProperty(
+  objNode: unknown,
+  propKey: string,
+  scopeIndex: LexicalScopeIndex,
+  visitedNodes: ReadonlySet<unknown> = new Set(),
+): StrictPropLookup {
+  const target = unwrapExpression(objNode);
+  if (!isRecord(target) || visitedNodes.has(target)) {
+    return { complete: false, values: [] };
+  }
+  const nextNodes = new Set(visitedNodes);
+  nextNodes.add(target);
+
+  if (target.type === "ObjectExpression" && Array.isArray(target.properties)) {
+    let complete = true;
+    let values: unknown[] = [];
+    for (const prop of target.properties) {
+      if (isRecord(prop) && prop.type === "SpreadElement") {
+        const sub = resolveStrictObjectProperty(
+          prop.argument,
+          propKey,
+          scopeIndex,
+          nextNodes,
+        );
+        if (!sub.complete) {
+          complete = false;
+        }
+        if (sub.values.length > 0) {
+          values = [...sub.values];
+          complete = sub.complete;
+        }
+        continue;
+      }
+      if (!isRecord(prop) || prop.type !== "Property") {
+        complete = false;
+        continue;
+      }
+      const key = readObjectPropKey(prop);
+      if (key === undefined) {
+        complete = false;
+      } else if (key === propKey) {
+        values = [prop.value];
+        complete = true;
+      }
+    }
+    return { complete, values };
+  }
+
+  if (target.type === "Identifier" && typeof target.name === "string") {
+    const binding = scopeIndex.resolveNameAt(target, target.name);
+    if (
+      binding === undefined ||
+      binding.mutated ||
+      binding.propMutated ||
+      binding.sources.length === 0
+    ) {
+      return { complete: false, values: [] };
+    }
+    let complete = true;
+    const values: unknown[] = [];
+    for (const source of binding.sources) {
+      if (source.kind === "expr") {
+        const sub = resolveStrictObjectProperty(
+          source.node,
+          propKey,
+          scopeIndex,
+          nextNodes,
+        );
+        if (!sub.complete) complete = false;
+        values.push(...sub.values);
+      } else {
+        const parent = resolveStrictObjectProperty(
+          source.object,
+          source.key,
+          scopeIndex,
+          nextNodes,
+        );
+        if (!parent.complete || parent.values.length === 0) {
+          complete = false;
+        }
+        for (const val of parent.values) {
+          const sub = resolveStrictObjectProperty(
+            val,
+            propKey,
+            scopeIndex,
+            nextNodes,
+          );
+          if (!sub.complete) complete = false;
+          values.push(...sub.values);
+        }
+      }
+    }
+    return { complete, values };
+  }
+
+  if (target.type === "MemberExpression") {
+    const parentKey = resolveMemberProperty(target);
+    if (parentKey === undefined) return { complete: false, values: [] };
+    const parent = resolveStrictObjectProperty(
+      target.object,
+      parentKey,
+      scopeIndex,
+      nextNodes,
+    );
+    if (!parent.complete || parent.values.length === 0) {
+      return { complete: false, values: [] };
+    }
+    let complete = true;
+    const values: unknown[] = [];
+    for (const val of parent.values) {
+      const sub = resolveStrictObjectProperty(
+        val,
+        propKey,
+        scopeIndex,
+        nextNodes,
+      );
+      if (!sub.complete) complete = false;
+      values.push(...sub.values);
+    }
+    return { complete, values };
+  }
+
+  if (target.type === "ConditionalExpression") {
+    const left = resolveStrictObjectProperty(
+      target.consequent,
+      propKey,
+      scopeIndex,
+      nextNodes,
+    );
+    const right = resolveStrictObjectProperty(
+      target.alternate,
+      propKey,
+      scopeIndex,
+      nextNodes,
+    );
+    return {
+      complete: left.complete && right.complete,
+      values: [...left.values, ...right.values],
+    };
+  }
+
+  return { complete: false, values: [] };
+}
+
 function collectStaticStrings(
   node: unknown,
   scopeIndex?: LexicalScopeIndex,
@@ -1260,29 +1409,17 @@ function collectStaticNumbers(
     ];
   }
   if (scopeIndex !== undefined && target.type === "MemberExpression") {
-    let rootObj: unknown = target.object;
-    while (isRecord(rootObj) && rootObj.type === "MemberExpression") {
-      rootObj = rootObj.object;
-    }
-    if (
-      isRecord(rootObj) &&
-      rootObj.type === "Identifier" &&
-      typeof rootObj.name === "string"
-    ) {
-      const rootBinding = scopeIndex.resolveNameAt(rootObj, rootObj.name);
-      if (rootBinding?.propMutated === true) return [undefined];
-    }
     const propKey = resolveMemberProperty(target);
     if (propKey === undefined) return [undefined];
-    const matched = resolveObjectPropertyInScope(
+    const lookup = resolveStrictObjectProperty(
       target.object,
       propKey,
       scopeIndex,
       nextNodes,
     );
-    if (matched.length === 0) return [undefined];
+    if (!lookup.complete || lookup.values.length === 0) return [undefined];
     const results: (number | undefined)[] = [];
-    for (const val of matched) {
+    for (const val of lookup.values) {
       results.push(...collectStaticNumbers(val, scopeIndex, nextNodes));
     }
     return results;
@@ -1307,16 +1444,16 @@ function collectStaticNumbers(
           ...collectStaticNumbers(source.node, scopeIndex, nextNodes),
         );
       } else {
-        const propValues = resolveObjectPropertyInScope(
+        const lookup = resolveStrictObjectProperty(
           source.object,
           source.key,
           scopeIndex,
           nextNodes,
         );
-        if (propValues.length === 0) {
+        if (!lookup.complete || lookup.values.length === 0) {
           results.push(undefined);
         } else {
-          for (const val of propValues) {
+          for (const val of lookup.values) {
             results.push(...collectStaticNumbers(val, scopeIndex, nextNodes));
           }
         }
