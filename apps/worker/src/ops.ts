@@ -22,7 +22,11 @@ export function createWorkerLogger(
 }
 
 export function validateWorkerResidency(env: WorkerEnv) {
-  return validateResidency({ ...env, OTEL_EXPORTER_OTLP_ENDPOINT: undefined });
+  return validateResidency({
+    ...env,
+    OTEL_EXPORTER_OTLP_ENDPOINT: undefined,
+    TRIGGER_API_URL: undefined,
+  });
 }
 
 export async function reportWorkerFailure(
