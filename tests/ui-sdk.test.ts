@@ -798,6 +798,23 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       ),
     ).toBe(true);
 
+    const aliasedMutation = scanUiSdkSourceFile(
+      "apps/app/src/bad-alias-mutation.tsx",
+      [
+        'import { Input } from "@nech/ui";',
+        "export function Bad() {",
+        '  const p = { type: "text" };',
+        "  const q = p;",
+        '  q.type = "file";',
+        "  return <Input {...p} />;",
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      aliasedMutation.violations.some((v) => v.includes('type="file"')),
+    ).toBe(true);
+
     const directOutsideUi = scanUiSdkSourceFile(
       "apps/app/src/direct.tsx",
       'import { Button } from "@ui-sdk/react/button"; export const X = Button;',

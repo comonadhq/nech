@@ -529,68 +529,80 @@ function ensureLexicalBinding(
   return created;
 }
 
-function bindPatternInScope(
-  pattern: unknown,
-  scope: LexicalScope,
-  initNode: unknown,
-): void {
-  if (!isRecord(pattern)) return;
-  if (pattern.type === "Identifier" && typeof pattern.name === "string") {
-    const binding = ensureLexicalBinding(scope, pattern.name);
-    if (initNode !== undefined && initNode !== null) {
-      binding.sources.push({ kind: "expr", node: initNode });
-    }
-    return;
-  }
-  if (pattern.type === "ObjectPattern" && Array.isArray(pattern.properties)) {
-    for (const prop of pattern.properties) {
-      if (!isRecord(prop)) continue;
-      if (prop.type === "RestElement") {
-        bindPatternInScope(prop.argument, scope, undefined);
-      } else if (prop.type === "Property") {
-        const key = readObjectPropKey(prop);
-        if (
-          initNode !== undefined &&
-          initNode !== null &&
-          key !== undefined &&
-          isRecord(prop.value) &&
-          prop.value.type === "Identifier" &&
-          typeof prop.value.name === "string"
-        ) {
-          ensureLexicalBinding(scope, prop.value.name).sources.push({
-            kind: "prop",
-            object: initNode,
-            key,
-          });
-        } else {
-          bindPatternInScope(prop.value, scope, undefined);
-        }
-      }
-    }
-    return;
-  }
-  if (pattern.type === "ArrayPattern" && Array.isArray(pattern.elements)) {
-    for (const el of pattern.elements) {
-      bindPatternInScope(el, scope, undefined);
-    }
-    return;
-  }
-  if (pattern.type === "RestElement") {
-    bindPatternInScope(pattern.argument, scope, undefined);
-    return;
-  }
-  if (pattern.type === "AssignmentPattern") {
-    bindPatternInScope(pattern.left, scope, undefined);
-    return;
-  }
-  if (pattern.type === "TSParameterProperty") {
-    bindPatternInScope(pattern.parameter, scope, undefined);
-  }
-}
-
 function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
   const programScope = createLexicalScope(undefined, true);
   const nodeScopes = new WeakMap<object, LexicalScope>();
+  const allBindings: LexicalBinding[] = [];
+
+  const ensureTrackedBinding = (
+    scope: LexicalScope,
+    name: string,
+  ): LexicalBinding => {
+    const existing = scope.bindings.get(name);
+    if (existing !== undefined) return existing;
+    const created = ensureLexicalBinding(scope, name);
+    allBindings.push(created);
+    return created;
+  };
+
+  const bindPattern = (
+    pattern: unknown,
+    scope: LexicalScope,
+    initNode: unknown,
+  ): void => {
+    if (!isRecord(pattern)) return;
+    if (pattern.type === "Identifier" && typeof pattern.name === "string") {
+      const binding = ensureTrackedBinding(scope, pattern.name);
+      if (initNode !== undefined && initNode !== null) {
+        binding.sources.push({ kind: "expr", node: initNode });
+      }
+      return;
+    }
+    if (pattern.type === "ObjectPattern" && Array.isArray(pattern.properties)) {
+      for (const prop of pattern.properties) {
+        if (!isRecord(prop)) continue;
+        if (prop.type === "RestElement") {
+          bindPattern(prop.argument, scope, undefined);
+        } else if (prop.type === "Property") {
+          const key = readObjectPropKey(prop);
+          if (
+            initNode !== undefined &&
+            initNode !== null &&
+            key !== undefined &&
+            isRecord(prop.value) &&
+            prop.value.type === "Identifier" &&
+            typeof prop.value.name === "string"
+          ) {
+            ensureTrackedBinding(scope, prop.value.name).sources.push({
+              kind: "prop",
+              object: initNode,
+              key,
+            });
+          } else {
+            bindPattern(prop.value, scope, undefined);
+          }
+        }
+      }
+      return;
+    }
+    if (pattern.type === "ArrayPattern" && Array.isArray(pattern.elements)) {
+      for (const el of pattern.elements) {
+        bindPattern(el, scope, undefined);
+      }
+      return;
+    }
+    if (pattern.type === "RestElement") {
+      bindPattern(pattern.argument, scope, undefined);
+      return;
+    }
+    if (pattern.type === "AssignmentPattern") {
+      bindPattern(pattern.left, scope, undefined);
+      return;
+    }
+    if (pattern.type === "TSParameterProperty") {
+      bindPattern(pattern.parameter, scope, undefined);
+    }
+  };
 
   const indexChildren = (
     node: Readonly<Record<string, unknown>>,
@@ -624,7 +636,7 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
           spec.local.type === "Identifier" &&
           typeof spec.local.name === "string"
         ) {
-          ensureLexicalBinding(programScope, spec.local.name);
+          ensureTrackedBinding(programScope, spec.local.name);
         }
       }
       indexChildren(node, currentScope);
@@ -639,7 +651,7 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
         node.kind === "var" ? nearestVarScope(currentScope) : currentScope;
       for (const decl of node.declarations) {
         if (isRecord(decl) && decl.type === "VariableDeclarator") {
-          bindPatternInScope(decl.id, declScope, decl.init);
+          bindPattern(decl.id, declScope, decl.init);
         }
       }
       indexChildren(node, currentScope);
@@ -652,13 +664,13 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
         node.id.type === "Identifier" &&
         typeof node.id.name === "string"
       ) {
-        ensureLexicalBinding(currentScope, node.id.name);
+        ensureTrackedBinding(currentScope, node.id.name);
         indexNode(node.id, currentScope);
       }
       const fnScope = createLexicalScope(currentScope, true);
       if (Array.isArray(node.params)) {
         for (const param of node.params) {
-          bindPatternInScope(param, fnScope, undefined);
+          bindPattern(param, fnScope, undefined);
         }
       }
       indexChildren(node, fnScope, new Set(["id"]));
@@ -676,11 +688,11 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
         node.id.type === "Identifier" &&
         typeof node.id.name === "string"
       ) {
-        ensureLexicalBinding(fnScope, node.id.name);
+        ensureTrackedBinding(fnScope, node.id.name);
       }
       if (Array.isArray(node.params)) {
         for (const param of node.params) {
-          bindPatternInScope(param, fnScope, undefined);
+          bindPattern(param, fnScope, undefined);
         }
       }
       indexChildren(node, fnScope);
@@ -693,7 +705,7 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
         node.id.type === "Identifier" &&
         typeof node.id.name === "string"
       ) {
-        ensureLexicalBinding(currentScope, node.id.name);
+        ensureTrackedBinding(currentScope, node.id.name);
       }
       indexChildren(node, currentScope);
       return;
@@ -706,7 +718,7 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
 
     if (node.type === "CatchClause") {
       const catchScope = createLexicalScope(currentScope, false);
-      bindPatternInScope(node.param, catchScope, undefined);
+      bindPattern(node.param, catchScope, undefined);
       indexChildren(node, catchScope);
       return;
     }
@@ -897,6 +909,97 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
       }
     }
   });
+
+  const aliasPeers = new Map<LexicalBinding, Set<LexicalBinding>>();
+  const linkAlias = (a: LexicalBinding, b: LexicalBinding): void => {
+    if (a === b) return;
+    let peersA = aliasPeers.get(a);
+    if (peersA === undefined) {
+      peersA = new Set();
+      aliasPeers.set(a, peersA);
+    }
+    peersA.add(b);
+    let peersB = aliasPeers.get(b);
+    if (peersB === undefined) {
+      peersB = new Set();
+      aliasPeers.set(b, peersB);
+    }
+    peersB.add(a);
+  };
+
+  for (const binding of allBindings) {
+    for (const source of binding.sources) {
+      if (source.kind !== "expr") continue;
+      const unwrapped = unwrapExpression(source.node);
+      if (
+        isRecord(unwrapped) &&
+        unwrapped.type === "Identifier" &&
+        typeof unwrapped.name === "string"
+      ) {
+        const targetBinding = resolveNameAt(unwrapped, unwrapped.name);
+        if (targetBinding !== undefined) {
+          linkAlias(binding, targetBinding);
+        }
+      }
+    }
+  }
+
+  const visitedAlias = new Set<LexicalBinding>();
+  for (const start of aliasPeers.keys()) {
+    if (visitedAlias.has(start)) continue;
+    const component: LexicalBinding[] = [];
+    const queue: LexicalBinding[] = [start];
+    visitedAlias.add(start);
+    while (queue.length > 0) {
+      const current = queue.pop();
+      if (current === undefined) break;
+      component.push(current);
+      const neighbors = aliasPeers.get(current);
+      if (neighbors === undefined) continue;
+      for (const peer of neighbors) {
+        if (!visitedAlias.has(peer)) {
+          visitedAlias.add(peer);
+          queue.push(peer);
+        }
+      }
+    }
+    const anyPropMutated = component.some((item) => item.propMutated);
+    const mergedProps = new Map<string, Set<unknown>>();
+    const mergedAssigned = new Set<unknown>();
+    for (const item of component) {
+      for (const [key, vals] of item.propMutations) {
+        let bucket = mergedProps.get(key);
+        if (bucket === undefined) {
+          bucket = new Set();
+          mergedProps.set(key, bucket);
+        }
+        for (const val of vals) bucket.add(val);
+      }
+      for (const obj of item.assignedObjects) mergedAssigned.add(obj);
+    }
+    if (
+      !anyPropMutated &&
+      mergedProps.size === 0 &&
+      mergedAssigned.size === 0
+    ) {
+      continue;
+    }
+    for (const item of component) {
+      if (anyPropMutated) item.propMutated = true;
+      for (const [key, vals] of mergedProps) {
+        const existing = item.propMutations.get(key);
+        const existingSet = new Set(existing ?? []);
+        for (const val of vals) existingSet.add(val);
+        item.propMutations.set(key, [...existingSet]);
+      }
+      const existingAssigned = new Set(item.assignedObjects);
+      for (const obj of mergedAssigned) {
+        if (!existingAssigned.has(obj)) {
+          item.assignedObjects.push(obj);
+        }
+      }
+    }
+  }
 
   return {
     programScope,
