@@ -13,6 +13,7 @@ import {
   Field,
   FieldLabel,
   Input,
+  Separator,
   Tabs,
   TabsList,
   TabsPanel,
@@ -39,6 +40,47 @@ export function LoginForm({
   const [password, setPassword] = React.useState("");
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = React.useState(false);
+
+  async function handleGoogleSignIn(): Promise<void> {
+    setErrorMessage(null);
+    setGoogleSubmitting(true);
+    try {
+      const response = await fetch("/api/auth/google", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify({ next: nextPath }),
+      });
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = undefined;
+      }
+      if (!response.ok) {
+        setErrorMessage(
+          readApiError(payload, "Unable to start Google sign-in."),
+        );
+        return;
+      }
+      if (
+        !isRecord(payload) ||
+        typeof payload.authorizeUrl !== "string" ||
+        !/^https?:\/\//i.test(payload.authorizeUrl)
+      ) {
+        setErrorMessage("Unable to start Google sign-in.");
+        return;
+      }
+      window.location.assign(payload.authorizeUrl);
+    } catch {
+      setErrorMessage("Network error while contacting authentication service.");
+    } finally {
+      setGoogleSubmitting(false);
+    }
+  }
 
   async function handleSubmit(
     event: React.FormEvent<HTMLFormElement>,
@@ -138,6 +180,45 @@ export function LoginForm({
                 <AlertDescription>{errorMessage}</AlertDescription>
               </Alert>
             ) : null}
+
+            <Button
+              type="button"
+              variant="secondary"
+              size="lg"
+              className="w-full"
+              disabled={submitting || googleSubmitting}
+              onClick={handleGoogleSignIn}
+            >
+              <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3.02h3.88c2.27-2.09 3.54-5.17 3.54-8.89Z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.02c-1.08.72-2.45 1.15-4.05 1.15-3.12 0-5.76-2.11-6.7-4.94H1.29v3.11A12 12 0 0 0 12 24Z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.3 14.28A7.18 7.18 0 0 1 4.92 12c0-.79.14-1.56.38-2.28V6.61H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.39l4.01-3.11Z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.78c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.61l4.01 3.11c.94-2.83 3.58-4.94 6.7-4.94Z"
+                />
+              </svg>
+              {googleSubmitting
+                ? "Connecting to Google..."
+                : "Continue with Google"}
+            </Button>
+
+            <div className="flex items-center gap-3">
+              <Separator className="flex-1" />
+              <span className="text-xs uppercase tracking-wider text-ink-muted">
+                or
+              </span>
+              <Separator className="flex-1" />
+            </div>
 
             <Tabs
               value={mode}

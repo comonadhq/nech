@@ -1,4 +1,5 @@
 import { LoginForm } from "../../components/login-form";
+import { resolveLoginNotice } from "../../lib/google-auth";
 import { sanitizeReturnUrl } from "../../lib/return-url";
 import { readFirst } from "../../lib/shared";
 
@@ -18,10 +19,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const errorParam = readFirst(params.error);
   const modeParam = readFirst(params.mode);
   const initialMode = modeParam === "signup" ? "signup" : "signin";
-  const initialNotice =
-    errorParam === "auth_unavailable"
-      ? "Authentication service is temporarily unavailable. Try again shortly."
-      : null;
+  const initialNotice = resolveLoginNotice(errorParam);
 
   return (
     <LoginForm
