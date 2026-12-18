@@ -10,6 +10,7 @@ import { pagination } from "@ui-sdk/core/pagination";
 import { passwordInput } from "@ui-sdk/core/password-input";
 import { popover } from "@ui-sdk/core/popover";
 import { progress } from "@ui-sdk/core/progress";
+import { handlers } from "@ui-sdk/core/renderer";
 import { resizable } from "@ui-sdk/core/resizable";
 import { segmentedControl } from "@ui-sdk/core/segmented-control";
 import { switchPrimitive } from "@ui-sdk/core/switch";
@@ -146,6 +147,44 @@ import {
   TriggerMenuList,
 } from "../src/index";
 
+function dispatchButtonKeyboard(
+  part: Parameters<typeof handlers>[0],
+  key: "Enter" | " ",
+): boolean {
+  const partHandlers = handlers(part);
+  const targetElement = {
+    tagName: "DIV",
+    isContentEditable: false,
+    matches: () => false,
+    getAttribute: (name: string) => (name === "role" ? "button" : null),
+    click: () => {
+      partHandlers.click?.(new Event("click", { cancelable: true }));
+    },
+  };
+  Object.defineProperty(part, "el", {
+    value: targetElement,
+    configurable: true,
+    writable: true,
+  });
+  const down = new Event("keydown", { cancelable: true });
+  Object.defineProperties(down, {
+    key: { value: key },
+    target: { value: targetElement },
+    currentTarget: { value: targetElement },
+  });
+  partHandlers.keydown?.(down);
+  if (key === " ") {
+    const up = new Event("keyup", { cancelable: true });
+    Object.defineProperties(up, {
+      key: { value: key },
+      target: { value: targetElement },
+      currentTarget: { value: targetElement },
+    });
+    partHandlers.keyup?.(up);
+  }
+  return down.defaultPrevented;
+}
+
 describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
   test("[control:b01-token-fix] Checkbox uses focus-visible:outline-focus-ring and never outline-focus", () => {
     const html = renderToStaticMarkup(<Checkbox aria-label="Accept terms" />);
@@ -164,13 +203,19 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
       partAttrs(collapsibleInstance.part("trigger"))["aria-expanded"],
     ).toBe("false");
     expect(partPresent(collapsibleInstance.part("panel"))).toBe(false);
-    collapsibleInstance.api.open();
+    expect(
+      dispatchButtonKeyboard(collapsibleInstance.part("trigger"), "Enter"),
+    ).toBe(true);
     expect(collapsibleInstance.get().open).toBe(true);
     expect(
       partAttrs(collapsibleInstance.part("trigger"))["aria-expanded"],
     ).toBe("true");
     expect(partPresent(collapsibleInstance.part("panel"))).toBe(true);
     expect(partState(collapsibleInstance.part("root")).open).toBe(true);
+    expect(
+      dispatchButtonKeyboard(collapsibleInstance.part("trigger"), " "),
+    ).toBe(true);
+    expect(collapsibleInstance.get().open).toBe(false);
     collapsibleInstance.destroy();
 
     const accordionInstance = accordion({
@@ -187,7 +232,12 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
         "aria-expanded"
       ],
     ).toBe("false");
-    accordionInstance.api.toggle("two");
+    expect(
+      dispatchButtonKeyboard(
+        accordionInstance.part("trigger", { value: "two" }),
+        "Enter",
+      ),
+    ).toBe(true);
     expect(accordionInstance.get().value).toEqual(["two"]);
     expect(
       partAttrs(accordionInstance.part("trigger", { value: "two" }))[
@@ -205,7 +255,9 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
       "dialog",
     );
     expect(partPresent(drawerInstance.part("content"))).toBe(false);
-    drawerInstance.api.open();
+    expect(
+      dispatchButtonKeyboard(drawerInstance.part("trigger"), "Enter"),
+    ).toBe(true);
     expect(drawerInstance.get().open).toBe(true);
     expect(partPresent(drawerInstance.part("content"))).toBe(true);
     drawerInstance.api.close();
@@ -236,11 +288,17 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     expect(partAttrs(popoverInstance.part("trigger"))["aria-expanded"]).toBe(
       "false",
     );
-    popoverInstance.api.open();
+    expect(
+      dispatchButtonKeyboard(popoverInstance.part("trigger"), "Enter"),
+    ).toBe(true);
     expect(popoverInstance.get().open).toBe(true);
     expect(partAttrs(popoverInstance.part("trigger"))["aria-expanded"]).toBe(
       "true",
     );
+    expect(dispatchButtonKeyboard(popoverInstance.part("trigger"), " ")).toBe(
+      true,
+    );
+    expect(popoverInstance.get().open).toBe(false);
     popoverInstance.destroy();
 
     const tooltipInstance = tooltip({ id: "t-tip", defaultOpen: false });
@@ -275,7 +333,12 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     expect(partAttrs(switchInstance.part("root"))["aria-checked"]).toBe(
       "false",
     );
-    switchInstance.api.toggle();
+    expect(typeof handlers(switchInstance.part("root")).keydown).toBe(
+      "function",
+    );
+    handlers(switchInstance.part("root")).click?.(
+      new Event("click", { cancelable: true }),
+    );
     expect(switchInstance.get().checked).toBe(true);
     expect(partAttrs(switchInstance.part("root"))["aria-checked"]).toBe("true");
     switchInstance.destroy();
@@ -347,7 +410,9 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
         "aria-checked"
       ],
     ).toBe("true");
-    segmentedInstance.api.setValue("dms");
+    handlers(segmentedInstance.part("item", { value: "dms" })).click?.(
+      new Event("click", { cancelable: true }),
+    );
     expect(segmentedInstance.get().value).toBe("dms");
     expect(
       partAttrs(segmentedInstance.part("item", { value: "dms" }))[
@@ -389,6 +454,12 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
       partAttrs(regionInstance.part("close", { id: toastId }))["data-slot"],
     ).toBe("toast-close");
     expect(regionInstance.get().side).toBe("bottom");
+    const escapeEvent = new Event("keydown", { cancelable: true });
+    Object.defineProperty(escapeEvent, "key", { value: "Escape" });
+    handlers(regionInstance.part("root", { id: toastId })).keydown?.(
+      escapeEvent,
+    );
+    expect(escapeEvent.defaultPrevented).toBe(true);
     regionInstance.destroy();
     localToaster.dismiss(toastId);
     expect(localToaster.toasts()).toHaveLength(0);
