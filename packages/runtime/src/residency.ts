@@ -7,10 +7,17 @@ const databaseSettings = new Set([
   "NECH_RESTORE_ADMIN_DATABASE_URL",
 ]);
 const londonHost = /^[a-z0-9-]+\.(?:lhr\.fly\.dev|lhr1\.vercel\.app)$/u;
+const nechHost = /^(?:(?:app|api|docs|status)\.)?nech\.ai$/u;
+const scannerHost =
+  /^(?:[a-z0-9-]+\.(?:lhr\.fly\.dev|lhr1\.vercel\.app)|scanner\.nech\.ai|nech-scanner\.fly\.dev)$/u;
+const otlpHost =
+  /^(?:[a-z0-9-]+\.(?:lhr\.fly\.dev|lhr1\.vercel\.app)|otlp-gateway-prod-eu-(?:west-[123]|central-1|north-1|south-[12])\.grafana\.net)$/u;
+const aiGatewayHost = /^(?:eu\.)?ai-gateway\.vercel\.sh$/u;
+const upstashRegionalHostPattern = /^[a-z0-9-]+\.upstash\.io$/u;
 const processorHosts = new Map<string, RegExp | null>([
-  ["AI_GATEWAY_URL", null],
-  ["NECH_AV_SCANNER_URL", londonHost],
-  ["OTEL_EXPORTER_OTLP_ENDPOINT", londonHost],
+  ["AI_GATEWAY_URL", aiGatewayHost],
+  ["NECH_AV_SCANNER_URL", scannerHost],
+  ["OTEL_EXPORTER_OTLP_ENDPOINT", otlpHost],
   ["UPSTASH_REDIS_REST_URL", /^eu[12]-[a-z0-9-]+\.upstash\.io$/u],
   ["SENTRY_DSN", /^o\d+\.ingest\.de\.sentry\.io$/u],
 ]);
@@ -148,12 +155,36 @@ function collectVerifiedSupabaseRefs(
   return refs;
 }
 
+function resolveVerifiedUpstashHost(
+  env: Readonly<Record<string, string | undefined>>,
+): string | null {
+  const host = env.NECH_RESIDENCY_UPSTASH_HOST?.trim().toLowerCase();
+  const region = env.NECH_RESIDENCY_UPSTASH_REGION?.trim().toLowerCase();
+  if (
+    host !== undefined &&
+    region !== undefined &&
+    upstashRegionalHostPattern.test(host) &&
+    allowedSupabaseRegions.has(region)
+  ) {
+    return host;
+  }
+  return null;
+}
+
 function regionalHost(
   setting: string,
   host: string,
   verifiedSupabaseRefs: ReadonlySet<string>,
+  verifiedUpstashHost: string | null,
 ): boolean {
   const normalized = host.toLowerCase();
+  if (
+    setting === "UPSTASH_REDIS_REST_URL" &&
+    verifiedUpstashHost !== null &&
+    normalized === verifiedUpstashHost
+  ) {
+    return true;
+  }
   const processor = processorHosts.get(setting);
   if (processor !== undefined) return processor?.test(normalized) ?? false;
   if (
@@ -162,8 +193,9 @@ function regionalHost(
     ) ||
     poolerHostPattern.test(normalized) ||
     normalized === "api.eu.trigger.dev" ||
-    /^[a-z0-9-]+\.lhr\.fly\.dev$/u.test(normalized) ||
-    /^[a-z0-9-]+\.lhr1\.vercel\.app$/u.test(normalized)
+    normalized === "api.trigger.dev" ||
+    londonHost.test(normalized) ||
+    (setting === "NECH_PUBLIC_APP_URL" && nechHost.test(normalized))
   )
     return true;
   if (setting === "SUPABASE_URL" || setting === "NECH_STORAGE_URL") {
@@ -182,6 +214,7 @@ export function validateResidency(
 ): Result<ResidencyReport, ResidencyViolation> {
   const enforced = env.NECH_RESIDENCY_ENFORCE?.toLowerCase() === "true";
   const verifiedSupabaseRefs = collectVerifiedSupabaseRefs(env);
+  const verifiedUpstashHost = resolveVerifiedUpstashHost(env);
   const origins = [];
   for (const setting of originSettings) {
     const raw = env[setting];
@@ -230,7 +263,12 @@ export function validateResidency(
         return { ok: false, error: { setting, reason: "invalid_url" } };
       if (
         !testHost &&
-        !regionalHost(setting, url.hostname, verifiedSupabaseRefs)
+        !regionalHost(
+          setting,
+          url.hostname,
+          verifiedSupabaseRefs,
+          verifiedUpstashHost,
+        )
       )
         return {
           ok: false,
