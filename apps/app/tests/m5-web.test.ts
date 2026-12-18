@@ -405,6 +405,7 @@ const profile = {
   displayName: "Alice",
   kind: "human",
   role: "member",
+  ownerParticipantId: null,
   handle: "alice",
   active: true,
   profileRevision: 0,

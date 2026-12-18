@@ -170,6 +170,7 @@ const profileFields = {
   handle,
   kind: oneOf("human", "agent", "service", "external_contact"),
   role: oneOf("owner", "admin", "member", "contact"),
+  ownerParticipantId: nullable(id),
   profileRevision: nonNegative,
   description: nullable(string),
   capabilities: array(tag, 32),
@@ -261,13 +262,25 @@ export function buildProfilePatch(
   });
 }
 
+const adminProfilePatchFields = {
+  ...profilePatchFields,
+  ownerParticipantId: optional(nullable(id)),
+};
+const isAdminProfilePatch = exact<
+  Omit<Dto.AdminUpdateParticipantProfileInputDto, "participantId"> & {
+    readonly expectedRevision: number;
+  }
+>(adminProfilePatchFields);
+
 export function parseAdminUpdateParticipantProfileInput(
   raw: unknown,
 ): Dto.AdminUpdateParticipantProfileInputDto | undefined {
   if (!isRecord(raw) || !id(raw.participantId)) return undefined;
   const { participantId, ...fields } = raw;
-  const patch = parseProfilePatch(fields);
-  return patch && { ...patch, participantId };
+  if (!isAdminProfilePatch(fields) || Object.keys(fields).length <= 1) {
+    return undefined;
+  }
+  return { ...fields, participantId };
 }
 export {
   parseProfilePatch as parseUpdateParticipantProfileInput,

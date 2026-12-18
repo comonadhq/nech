@@ -182,6 +182,7 @@ export const ParticipantProfileSchema = Schema.Struct({
   displayName: Schema.String,
   kind: ParticipantKindSchema,
   role: ParticipantRoleSchema,
+  ownerParticipantId: Schema.NullOr(UuidStringSchema),
   description: Schema.NullOr(Schema.String),
   capabilities: Schema.Array(TagSchema).check(
     Schema.isMaxLength(MAX_PROFILE_CAPABILITIES),
@@ -199,6 +200,7 @@ export const KnowledgeSourceProfileSchema = Schema.Struct({
   displayName: Schema.String,
   kind: ParticipantKindSchema,
   role: ParticipantRoleSchema,
+  ownerParticipantId: Schema.NullOr(UuidStringSchema),
   description: Schema.NullOr(Schema.String),
   capabilities: Schema.Array(TagSchema).check(
     Schema.isMaxLength(MAX_PROFILE_CAPABILITIES),
@@ -333,6 +335,7 @@ export const AdminUpdateParticipantProfileInputSchema = Schema.Struct({
       Schema.isMaxLength(MAX_PROFILE_KNOWLEDGE_DOMAINS * 2),
     ),
   ),
+  ownerParticipantId: Schema.optionalKey(Schema.NullOr(UuidStringSchema)),
   expectedRevision: Schema.optionalKey(NonNegativeIntSchema),
 });
 
@@ -435,6 +438,7 @@ export interface ParticipantProfileSnapshot {
   readonly displayName: string;
   readonly kind: ParticipantKind;
   readonly role: ParticipantRole;
+  readonly ownerParticipantId?: ParticipantId | null | undefined;
   readonly description: string | null;
   readonly capabilities: readonly string[];
   readonly knowledgeDomains: readonly string[];
@@ -507,6 +511,8 @@ export interface UpdateParticipantProfileCommand extends ProfilePatchFields {
 export interface AdminUpdateParticipantProfileCommand extends ProfilePatchFields {
   readonly _tag: "AdminUpdateParticipantProfileCommand";
   readonly participantId: ParticipantId;
+  readonly setOwnerParticipantId: boolean;
+  readonly ownerParticipantId: ParticipantId | null;
 }
 
 function failInvalid(reason: string): Effect.Effect<never, InvalidInput> {
@@ -631,19 +637,23 @@ export function parseFindKnowledgeSourcesQuery(
   });
 }
 
-function parseProfilePatchFields(input: {
-  readonly handle?: string | undefined;
-  readonly description?: string | null | undefined;
-  readonly capabilities?: readonly string[] | undefined;
-  readonly knowledgeDomains?: readonly string[] | undefined;
-  readonly expectedRevision?: number | undefined;
-}): Effect.Effect<ProfilePatchFields, InvalidInput> {
+function parseProfilePatchFields(
+  input: {
+    readonly handle?: string | undefined;
+    readonly description?: string | null | undefined;
+    readonly capabilities?: readonly string[] | undefined;
+    readonly knowledgeDomains?: readonly string[] | undefined;
+    readonly expectedRevision?: number | undefined;
+  },
+  allowEmptyPatch = false,
+): Effect.Effect<ProfilePatchFields, InvalidInput> {
   const setHandle = input.handle !== undefined;
   const setDescription = input.description !== undefined;
   const setCapabilities = input.capabilities !== undefined;
   const setKnowledgeDomains = input.knowledgeDomains !== undefined;
 
   if (
+    !allowEmptyPatch &&
     !setHandle &&
     !setDescription &&
     !setCapabilities &&
@@ -738,10 +748,24 @@ export function parseAdminUpdateParticipantProfileCommand(
   if (!participantId.ok) {
     return failInvalid("invalid participantId");
   }
-  return parseProfilePatchFields(input).pipe(
+  const setOwnerParticipantId = input.ownerParticipantId !== undefined;
+  let ownerParticipantId: ParticipantId | null = null;
+  if (
+    input.ownerParticipantId !== undefined &&
+    input.ownerParticipantId !== null
+  ) {
+    const parsedOwner = parseParticipantId(input.ownerParticipantId);
+    if (!parsedOwner.ok) {
+      return failInvalid("invalid ownerParticipantId");
+    }
+    ownerParticipantId = parsedOwner.value;
+  }
+  return parseProfilePatchFields(input, setOwnerParticipantId).pipe(
     Effect.map((fields) => ({
       _tag: "AdminUpdateParticipantProfileCommand" as const,
       participantId: participantId.value,
+      setOwnerParticipantId,
+      ownerParticipantId,
       ...fields,
     })),
   );
@@ -756,6 +780,7 @@ export function toParticipantProfileWireRecord(
     displayName: snapshot.displayName,
     kind: snapshot.kind,
     role: snapshot.role,
+    ownerParticipantId: snapshot.ownerParticipantId ?? null,
     description: snapshot.description,
     capabilities: [...snapshot.capabilities],
     knowledgeDomains: [...snapshot.knowledgeDomains],

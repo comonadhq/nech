@@ -1696,3 +1696,4 @@ export * from "./billing";
 export * from "./compliance";
 export * from "./operations";
 export * from "./mcp-events";
+export * from "./oversight";

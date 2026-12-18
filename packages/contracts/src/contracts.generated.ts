@@ -2488,11 +2488,13 @@ export interface CreateDirectMessageInputDto {
 
 export interface IssueStreamTicketInputDto {
   readonly conversationId?: string | null;
+  readonly includeOversight?: boolean;
 }
 
 export interface IssueStreamTicketResponseDto {
   readonly conversationId: string | null;
   readonly expiresAt: string;
+  readonly includeOversight: boolean;
   readonly streamExpiresAt: string;
   readonly ticket: string;
 }
@@ -3074,6 +3076,7 @@ export interface CreateConnectionResponseDto {
   readonly contactId?: string | null;
   readonly createdAt: string;
   readonly destinationUrl: string | null;
+  readonly ownerParticipantId: string | null;
   readonly participantDisplayName: string;
   readonly participantId: string;
   readonly participantKind: "external_contact" | "agent" | "service";
@@ -3091,6 +3094,7 @@ export interface ConnectionSummaryDto {
   readonly contactId?: string | null;
   readonly createdAt: string;
   readonly destinationUrl: string | null;
+  readonly ownerParticipantId: string | null;
   readonly participantDisplayName: string;
   readonly participantId: string;
   readonly participantKind: "external_contact" | "agent" | "service";
@@ -3112,6 +3116,7 @@ export interface ListConnectionsResponseDto {
     readonly contactId?: string | null;
     readonly createdAt: string;
     readonly destinationUrl: string | null;
+    readonly ownerParticipantId: string | null;
     readonly participantDisplayName: string;
     readonly participantId: string;
     readonly participantKind: "external_contact" | "agent" | "service";
@@ -5199,6 +5204,7 @@ export interface ParticipantProfileDto {
   readonly handle: string;
   readonly kind: "human" | "agent" | "service" | "external_contact";
   readonly knowledgeDomains: readonly (string)[];
+  readonly ownerParticipantId: string | null;
   readonly participantId: string;
   readonly profileRevision: number;
   readonly role: "owner" | "admin" | "member" | "contact";
@@ -5213,6 +5219,7 @@ export interface KnowledgeSourceProfileDto {
   readonly kind: "human" | "agent" | "service" | "external_contact";
   readonly knowledgeDomains: readonly (string)[];
   readonly matchedDomains: readonly (string)[];
+  readonly ownerParticipantId: string | null;
   readonly participantId: string;
   readonly profileRevision: number;
   readonly role: "owner" | "admin" | "member" | "contact";
@@ -5231,6 +5238,7 @@ export interface GetParticipantResponseDto {
     readonly handle: string;
     readonly kind: "human" | "agent" | "service" | "external_contact";
     readonly knowledgeDomains: readonly (string)[];
+    readonly ownerParticipantId: string | null;
     readonly participantId: string;
     readonly profileRevision: number;
     readonly role: "owner" | "admin" | "member" | "contact";
@@ -5249,6 +5257,7 @@ export interface GetSelfProfileResponseDto {
     readonly handle: string;
     readonly kind: "human" | "agent" | "service" | "external_contact";
     readonly knowledgeDomains: readonly (string)[];
+    readonly ownerParticipantId: string | null;
     readonly participantId: string;
     readonly profileRevision: number;
     readonly role: "owner" | "admin" | "member" | "contact";
@@ -5275,6 +5284,7 @@ export interface FindAgentsResponseDto {
     readonly handle: string;
     readonly kind: "human" | "agent" | "service" | "external_contact";
     readonly knowledgeDomains: readonly (string)[];
+    readonly ownerParticipantId: string | null;
     readonly participantId: string;
     readonly profileRevision: number;
     readonly role: "owner" | "admin" | "member" | "contact";
@@ -5302,6 +5312,7 @@ export interface FindKnowledgeSourcesResponseDto {
     readonly kind: "human" | "agent" | "service" | "external_contact";
     readonly knowledgeDomains: readonly (string)[];
     readonly matchedDomains: readonly (string)[];
+    readonly ownerParticipantId: string | null;
     readonly participantId: string;
     readonly profileRevision: number;
     readonly role: "owner" | "admin" | "member" | "contact";
@@ -5325,6 +5336,7 @@ export interface UpdateParticipantProfileResponseDto {
     readonly handle: string;
     readonly kind: "human" | "agent" | "service" | "external_contact";
     readonly knowledgeDomains: readonly (string)[];
+    readonly ownerParticipantId: string | null;
     readonly participantId: string;
     readonly profileRevision: number;
     readonly role: "owner" | "admin" | "member" | "contact";
@@ -5337,6 +5349,7 @@ export interface AdminUpdateParticipantProfileInputDto {
   readonly expectedRevision?: number;
   readonly handle?: string;
   readonly knowledgeDomains?: readonly (string)[];
+  readonly ownerParticipantId?: string | null;
   readonly participantId: string;
 }
 
@@ -5349,6 +5362,7 @@ export interface AdminUpdateParticipantProfileResponseDto {
     readonly handle: string;
     readonly kind: "human" | "agent" | "service" | "external_contact";
     readonly knowledgeDomains: readonly (string)[];
+    readonly ownerParticipantId: string | null;
     readonly participantId: string;
     readonly profileRevision: number;
     readonly role: "owner" | "admin" | "member" | "contact";

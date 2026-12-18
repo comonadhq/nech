@@ -1079,6 +1079,7 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
             expiresAt: "2026-12-07T13:01:00.000Z",
             streamExpiresAt: "2026-12-07T13:15:00.000Z",
             conversationId: null,
+            includeOversight: false,
           },
         }) as const,
       rateLimiter: limiter,

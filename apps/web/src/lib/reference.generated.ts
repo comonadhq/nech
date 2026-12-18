@@ -1915,6 +1915,9 @@ export const REFERENCE = {
                           "type": "null"
                         }
                       ]
+                    },
+                    "includeOversight": {
+                      "type": "boolean"
                     }
                   },
                   "additionalProperties": false
@@ -1955,13 +1958,17 @@ export const REFERENCE = {
                             "type": "null"
                           }
                         ]
+                      },
+                      "includeOversight": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
                       "ticket",
                       "expiresAt",
                       "streamExpiresAt",
-                      "conversationId"
+                      "conversationId",
+                      "includeOversight"
                     ],
                     "additionalProperties": false
                   }
@@ -18847,6 +18854,18 @@ export const REFERENCE = {
                           "service"
                         ]
                       },
+                      "ownerParticipantId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "contactId": {
                         "anyOf": [
                           {
@@ -18910,6 +18929,7 @@ export const REFERENCE = {
                       "participantId",
                       "participantDisplayName",
                       "participantKind",
+                      "ownerParticipantId",
                       "transport",
                       "provider",
                       "status",
@@ -19130,6 +19150,18 @@ export const REFERENCE = {
                                 "service"
                               ]
                             },
+                            "ownerParticipantId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "contactId": {
                               "anyOf": [
                                 {
@@ -19229,6 +19261,7 @@ export const REFERENCE = {
                             "participantId",
                             "participantDisplayName",
                             "participantKind",
+                            "ownerParticipantId",
                             "transport",
                             "provider",
                             "status",
@@ -42097,6 +42130,18 @@ export const REFERENCE = {
                                 "contact"
                               ]
                             },
+                            "ownerParticipantId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "description": {
                               "anyOf": [
                                 {
@@ -42142,6 +42187,7 @@ export const REFERENCE = {
                             "displayName",
                             "kind",
                             "role",
+                            "ownerParticipantId",
                             "description",
                             "capabilities",
                             "knowledgeDomains",
@@ -42273,6 +42319,18 @@ export const REFERENCE = {
                               "contact"
                             ]
                           },
+                          "ownerParticipantId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "description": {
                             "anyOf": [
                               {
@@ -42318,6 +42376,7 @@ export const REFERENCE = {
                           "displayName",
                           "kind",
                           "role",
+                          "ownerParticipantId",
                           "description",
                           "capabilities",
                           "knowledgeDomains",
@@ -42479,6 +42538,18 @@ export const REFERENCE = {
                               "contact"
                             ]
                           },
+                          "ownerParticipantId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "description": {
                             "anyOf": [
                               {
@@ -42524,6 +42595,7 @@ export const REFERENCE = {
                           "displayName",
                           "kind",
                           "role",
+                          "ownerParticipantId",
                           "description",
                           "capabilities",
                           "knowledgeDomains",
@@ -42692,6 +42764,18 @@ export const REFERENCE = {
                                 "contact"
                               ]
                             },
+                            "ownerParticipantId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "description": {
                               "anyOf": [
                                 {
@@ -42747,6 +42831,7 @@ export const REFERENCE = {
                             "displayName",
                             "kind",
                             "role",
+                            "ownerParticipantId",
                             "description",
                             "capabilities",
                             "knowledgeDomains",
@@ -42874,6 +42959,18 @@ export const REFERENCE = {
                               "contact"
                             ]
                           },
+                          "ownerParticipantId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "description": {
                             "anyOf": [
                               {
@@ -42919,6 +43016,7 @@ export const REFERENCE = {
                           "displayName",
                           "kind",
                           "role",
+                          "ownerParticipantId",
                           "description",
                           "capabilities",
                           "knowledgeDomains",
@@ -43085,6 +43183,18 @@ export const REFERENCE = {
                               "contact"
                             ]
                           },
+                          "ownerParticipantId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "description": {
                             "anyOf": [
                               {
@@ -43130,6 +43240,7 @@ export const REFERENCE = {
                           "displayName",
                           "kind",
                           "role",
+                          "ownerParticipantId",
                           "description",
                           "capabilities",
                           "knowledgeDomains",
@@ -43258,6 +43369,18 @@ export const REFERENCE = {
                         "type": "string"
                       },
                       "maxItems": 64
+                    },
+                    "ownerParticipantId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                          "format": "uuid"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "expectedRevision": {
                       "type": "integer",

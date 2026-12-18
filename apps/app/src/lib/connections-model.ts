@@ -172,6 +172,9 @@ function parseConnectionSummary(
     (raw.participantKind !== "agent" &&
       raw.participantKind !== "service" &&
       raw.participantKind !== "external_contact") ||
+    (raw.ownerParticipantId !== undefined &&
+      raw.ownerParticipantId !== null &&
+      typeof raw.ownerParticipantId !== "string") ||
     (raw.contactId !== undefined &&
       raw.contactId !== null &&
       typeof raw.contactId !== "string") ||
@@ -197,6 +200,7 @@ function parseConnectionSummary(
     participantId: raw.participantId,
     participantDisplayName: raw.participantDisplayName,
     participantKind: raw.participantKind,
+    ownerParticipantId: raw.ownerParticipantId ?? null,
     ...(raw.contactId === undefined ? {} : { contactId: raw.contactId }),
     ...(raw.payloadMode === undefined ? {} : { payloadMode: raw.payloadMode }),
     transport: raw.transport,
