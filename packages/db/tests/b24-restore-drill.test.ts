@@ -10,6 +10,7 @@ import {
   createLayeredMalwareScanner,
   createMemoryArtefactObjectStore,
   createSupabaseArtefactObjectStore,
+  isRecord,
   resolveMalwareScannerFromEnv,
   resolveSupabaseStorageConfigFromEnv,
 } from "@nech/runtime";
@@ -1347,6 +1348,96 @@ test("apply with --plan defers a reviewed export instead of claiming an older un
           { id: expiredId, status: "ready" },
           { id: newerPendingId, status: "pending" },
         ]);
+      } finally {
+        rmSync(planFile, { force: true });
+      }
+    });
+  });
+}, 30000);
+
+test("apply with --plan preserves a pre-existing archive at the next lease token when delete_orphan is excluded", async () => {
+  await withIsolatedStorageServer(async (storageUrl) => {
+    await withMigrationDatabase(async (admin, name, files, apply) => {
+      for (const file of files) await apply(file);
+      const ws = await seedWorkspace(admin);
+      const exportId = randomUUID();
+      await admin`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,lease_expires_at,idempotency_key,created_at)
+        values (${exportId},${ws.workspaceId},${ws.owner},'exporting',1,1,now()-interval '30 minutes','pitr-collision',now()-interval '2 hours')`;
+      await admin`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
+        values (${ws.workspaceId},${ws.owner},'workspace.export_requested','workspace_export',${exportId})`;
+      const env = drillEnv(name, storageUrl);
+      const store = createSupabaseArtefactObjectStore(
+        value(resolveSupabaseStorageConfigFromEnv(env)),
+      );
+      for (const bucket of ["artefacts", "workspace-exports"])
+        value(await store.ensurePrivateBucket(bucket));
+
+      const nextAttemptKey = `${ws.workspaceId}/exports/${exportId}/2.zip`;
+      const preservedBytes = Buffer.from(
+        "newer-backup-archive-must-survive",
+        "utf8",
+      );
+      value(
+        await store.putObject({
+          bucket: "workspace-exports",
+          objectKey: nextAttemptKey,
+          bytes: preservedBytes,
+          contentType: "application/zip",
+        }),
+      );
+
+      const dry = await invoke(env);
+      expect(dry.code).toBe(0);
+      if (!isRecord(dry.receipt) || !Array.isArray(dry.receipt.fixes))
+        throw new Error("expected restore plan receipt");
+      const planFile = join(tmpdir(), `b24-pitr-export-${randomUUID()}.json`);
+      const reviewedOnlyExport = {
+        ...dry.receipt,
+        fixes: dry.receipt.fixes.filter(
+          (fix: unknown) =>
+            isRecord(fix) && fix._tag === "reclaim_workspace_export",
+        ),
+      };
+      expect(reviewedOnlyExport.fixes).toEqual([
+        {
+          _tag: "reclaim_workspace_export",
+          workspaceId: ws.workspaceId,
+          id: exportId,
+        },
+      ]);
+      writeFileSync(planFile, JSON.stringify(reviewedOnlyExport));
+      try {
+        const applied = await invoke(env, "--apply", "--plan", planFile);
+        expect(applied).toEqual({
+          code: 0,
+          receipt: {
+            fixes: [
+              {
+                _tag: "reclaim_workspace_export",
+                workspaceId: ws.workspaceId,
+                id: exportId,
+                status: "applied",
+                outcome: "failed",
+                exportId,
+              },
+            ],
+            deferred: [],
+            unrecoverable: [],
+          },
+        });
+        const [row] =
+          await admin`select status, error_code from public.workspace_exports where id = ${exportId}::uuid`;
+        expect(row).toEqual({
+          status: "failed",
+          error_code: "storage_unavailable",
+        });
+        const kept = await store.getObject("workspace-exports", nextAttemptKey);
+        expect(kept.ok).toBe(true);
+        if (kept.ok) {
+          expect(Buffer.from(kept.value.bytes).equals(preservedBytes)).toBe(
+            true,
+          );
+        }
       } finally {
         rmSync(planFile, { force: true });
       }

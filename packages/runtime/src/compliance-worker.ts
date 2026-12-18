@@ -415,6 +415,7 @@ export async function runWorkspaceExport(
       45000,
       Math.max(1000, leaseSeconds * 1000 - (nowMs() - lastRenewedAtMs) - 5000),
     );
+    let deleteAttemptObject = true;
     publication = publishWorkspaceExport({
       put: async () => {
         const put = await storage.putObject({
@@ -424,7 +425,11 @@ export async function runWorkspaceExport(
           contentType: "application/zip",
           timeoutMs: putTimeoutMs,
         });
-        if (!put.ok) throw new Error("storage_unavailable");
+        if (!put.ok) {
+          if (put.error._tag === "ObjectAlreadyExists")
+            deleteAttemptObject = false;
+          throw new Error("storage_unavailable");
+        }
       },
       complete: async () =>
         (await transact((tx) => completeWorkspaceExportInTx(tx, complete)))
@@ -439,6 +444,7 @@ export async function runWorkspaceExport(
           )
         ).outcome,
       remove: async () => {
+        if (!deleteAttemptObject) return;
         const result = await storage.deleteObject(bucket, storageObjectKey);
         if (!result.ok) throw new Error(result.error._tag);
       },
