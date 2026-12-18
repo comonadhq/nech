@@ -1289,20 +1289,24 @@ export function scanUiSdkSourceFile(
       return;
     }
     if (propName === "role") {
-      for (const roleVal of collectStaticStrings(propValue, varInits)) {
-        if (FORBIDDEN_INTERACTIVE_ROLES.has(roleVal)) {
-          violations.push(
-            isFactory
-              ? `${filePath}: hand-rolled interactive ARIA role="${roleVal}" in element factory call`
-              : `${filePath}: hand-rolled interactive ARIA role="${roleVal}" forbidden; use @nech/ui primitive`,
-          );
-        } else if (
-          !options.allowDirectUiSdkImports &&
-          FORBIDDEN_APP_STATUS_ROLES.has(roleVal)
-        ) {
-          violations.push(
-            `${filePath}: raw ARIA role="${roleVal}"${suffix} forbidden outside packages/ui; use @nech/ui Alert or Toast`,
-          );
+      for (const rawRole of collectStaticStrings(propValue, varInits)) {
+        for (const roleToken of rawRole.trim().split(/\s+/)) {
+          const roleVal = roleToken.toLowerCase();
+          if (roleVal === "") continue;
+          if (FORBIDDEN_INTERACTIVE_ROLES.has(roleVal)) {
+            violations.push(
+              isFactory
+                ? `${filePath}: hand-rolled interactive ARIA role="${roleVal}" in element factory call`
+                : `${filePath}: hand-rolled interactive ARIA role="${roleVal}" forbidden; use @nech/ui primitive`,
+            );
+          } else if (
+            !options.allowDirectUiSdkImports &&
+            FORBIDDEN_APP_STATUS_ROLES.has(roleVal)
+          ) {
+            violations.push(
+              `${filePath}: raw ARIA role="${roleVal}"${suffix} forbidden outside packages/ui; use @nech/ui Alert or Toast`,
+            );
+          }
         }
       }
       return;

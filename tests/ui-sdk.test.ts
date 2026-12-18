@@ -330,17 +330,19 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       [
         'import { createElement as h } from "react";',
         "export function Bad(err: boolean) {",
-        '  return <div role="alert"><span role={err ? "alert" : "status"} />{h("div", { role: "status" })}</div>;',
+        '  return <div role="alert"><span role={err ? "alert" : "status"} /><p role=" status " /><p role="alert status" />{h("div", { role: "status" })}</div>;',
         "}",
       ].join("\n"),
       { allowDirectUiSdkImports: false },
     );
     expect(
-      rawAlertStatus.violations.some((v) => v.includes('role="alert"')),
-    ).toBe(true);
+      rawAlertStatus.violations.filter((v) => v.includes('role="alert"'))
+        .length,
+    ).toBe(3);
     expect(
-      rawAlertStatus.violations.some((v) => v.includes('role="status"')),
-    ).toBe(true);
+      rawAlertStatus.violations.filter((v) => v.includes('role="status"'))
+        .length,
+    ).toBe(4);
 
     const allowedAlertInUi = scanUiSdkSourceFile(
       "packages/ui/src/components/custom-alert.tsx",
