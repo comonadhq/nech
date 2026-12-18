@@ -5,6 +5,8 @@ const MAX_SCAN_BYTES = 100 * 1024 * 1024;
 const STREAM_CHUNK_BYTES = 64 * 1024;
 const DEFAULT_CLAMD_SOCKET = "/run/clamav/clamd.ctl";
 const NO_STORE = { "cache-control": "no-store" } as const;
+export const CLAMD_SCAN_TIMEOUT_MS = 180_000;
+export const SCANNER_IDLE_TIMEOUT_SECONDS = 210;
 
 export type ClamdParseResult =
   | { readonly verdict: "clean" }
@@ -213,7 +215,7 @@ function clamdScan(socketPath: string, bytes: Uint8Array): Promise<string> {
     const timer = setTimeout(() => {
       socket.destroy();
       reject(new Error("clamd timeout"));
-    }, 180_000);
+    }, CLAMD_SCAN_TIMEOUT_MS);
     socket.on("connect", () => {
       socket.write("zINSTREAM\0");
       for (
@@ -265,7 +267,7 @@ if (import.meta.main) {
     port,
     hostname: "0.0.0.0",
     maxRequestBodySize: MAX_SCAN_BYTES + 65_536,
-    idleTimeout: 120,
+    idleTimeout: SCANNER_IDLE_TIMEOUT_SECONDS,
     fetch: handler,
   });
   console.log(`nech-scanner listening on :${server.port}`);

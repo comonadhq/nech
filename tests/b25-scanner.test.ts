@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import {
+  CLAMD_SCAN_TIMEOUT_MS,
+  SCANNER_IDLE_TIMEOUT_SECONDS,
   createScannerHandler,
   parseClamdResponse,
 } from "../infrastructure/scanner/server";
@@ -110,4 +112,11 @@ test("infrastructure/scanner assets stay pinned to lhr with no baked secrets", (
   expect(flyToml).toContain('app = "nech-scanner"');
   expect(flyToml).toContain('primary_region = "lhr"');
   expect(flyToml).not.toContain("NECH_AV_SCANNER_TOKEN");
+});
+
+test("scanner HTTP idle timeout exceeds the ClamAV scan timeout within Bun bounds", () => {
+  expect(SCANNER_IDLE_TIMEOUT_SECONDS * 1000).toBeGreaterThan(
+    CLAMD_SCAN_TIMEOUT_MS,
+  );
+  expect(SCANNER_IDLE_TIMEOUT_SECONDS).toBeLessThanOrEqual(255);
 });
