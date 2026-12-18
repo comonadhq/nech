@@ -450,9 +450,360 @@ function readStaticString(node: unknown): string | undefined {
   return undefined;
 }
 
+type BindingSource =
+  | { readonly kind: "expr"; readonly node: unknown }
+  | { readonly kind: "prop"; readonly object: unknown; readonly key: string };
+
+interface LexicalBinding {
+  readonly scope: LexicalScope;
+  readonly sources: BindingSource[];
+}
+
+interface LexicalScope {
+  readonly parent: LexicalScope | undefined;
+  readonly isVarScope: boolean;
+  readonly bindings: Map<string, LexicalBinding>;
+}
+
+interface LexicalScopeIndex {
+  readonly programScope: LexicalScope;
+  readonly resolveNameAt: (
+    contextNode: unknown,
+    name: string,
+  ) => LexicalBinding | undefined;
+}
+
+function createLexicalScope(
+  parent: LexicalScope | undefined,
+  isVarScope: boolean,
+): LexicalScope {
+  return { parent, isVarScope, bindings: new Map() };
+}
+
+function nearestVarScope(scope: LexicalScope): LexicalScope {
+  let current: LexicalScope = scope;
+  while (!current.isVarScope && current.parent !== undefined) {
+    current = current.parent;
+  }
+  return current;
+}
+
+function ensureLexicalBinding(
+  scope: LexicalScope,
+  name: string,
+): LexicalBinding {
+  const existing = scope.bindings.get(name);
+  if (existing !== undefined) return existing;
+  const created: LexicalBinding = { scope, sources: [] };
+  scope.bindings.set(name, created);
+  return created;
+}
+
+function bindPatternInScope(
+  pattern: unknown,
+  scope: LexicalScope,
+  initNode: unknown,
+): void {
+  if (!isRecord(pattern)) return;
+  if (pattern.type === "Identifier" && typeof pattern.name === "string") {
+    const binding = ensureLexicalBinding(scope, pattern.name);
+    if (initNode !== undefined && initNode !== null) {
+      binding.sources.push({ kind: "expr", node: initNode });
+    }
+    return;
+  }
+  if (pattern.type === "ObjectPattern" && Array.isArray(pattern.properties)) {
+    for (const prop of pattern.properties) {
+      if (!isRecord(prop)) continue;
+      if (prop.type === "RestElement") {
+        bindPatternInScope(prop.argument, scope, undefined);
+      } else if (prop.type === "Property") {
+        const key = readObjectPropKey(prop);
+        if (
+          initNode !== undefined &&
+          initNode !== null &&
+          key !== undefined &&
+          isRecord(prop.value) &&
+          prop.value.type === "Identifier" &&
+          typeof prop.value.name === "string"
+        ) {
+          ensureLexicalBinding(scope, prop.value.name).sources.push({
+            kind: "prop",
+            object: initNode,
+            key,
+          });
+        } else {
+          bindPatternInScope(prop.value, scope, undefined);
+        }
+      }
+    }
+    return;
+  }
+  if (pattern.type === "ArrayPattern" && Array.isArray(pattern.elements)) {
+    for (const el of pattern.elements) {
+      bindPatternInScope(el, scope, undefined);
+    }
+    return;
+  }
+  if (pattern.type === "RestElement") {
+    bindPatternInScope(pattern.argument, scope, undefined);
+    return;
+  }
+  if (pattern.type === "AssignmentPattern") {
+    bindPatternInScope(pattern.left, scope, undefined);
+    return;
+  }
+  if (pattern.type === "TSParameterProperty") {
+    bindPatternInScope(pattern.parameter, scope, undefined);
+  }
+}
+
+function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
+  const programScope = createLexicalScope(undefined, true);
+  const nodeScopes = new WeakMap<object, LexicalScope>();
+
+  const indexChildren = (
+    node: Readonly<Record<string, unknown>>,
+    scope: LexicalScope,
+    skipKeys?: ReadonlySet<string>,
+  ): void => {
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "start" || key === "end" || key === "loc") continue;
+      if (skipKeys !== undefined && skipKeys.has(key)) continue;
+      if (typeof value === "object" && value !== null) {
+        indexNode(value, scope);
+      }
+    }
+  };
+
+  const indexNode = (node: unknown, currentScope: LexicalScope): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        indexNode(item, currentScope);
+      }
+      return;
+    }
+    if (!isRecord(node)) return;
+    nodeScopes.set(node, currentScope);
+
+    if (node.type === "ImportDeclaration" && Array.isArray(node.specifiers)) {
+      for (const spec of node.specifiers) {
+        if (
+          isRecord(spec) &&
+          isRecord(spec.local) &&
+          spec.local.type === "Identifier" &&
+          typeof spec.local.name === "string"
+        ) {
+          ensureLexicalBinding(programScope, spec.local.name);
+        }
+      }
+      indexChildren(node, currentScope);
+      return;
+    }
+
+    if (
+      node.type === "VariableDeclaration" &&
+      Array.isArray(node.declarations)
+    ) {
+      const declScope =
+        node.kind === "var" ? nearestVarScope(currentScope) : currentScope;
+      for (const decl of node.declarations) {
+        if (isRecord(decl) && decl.type === "VariableDeclarator") {
+          bindPatternInScope(decl.id, declScope, decl.init);
+        }
+      }
+      indexChildren(node, currentScope);
+      return;
+    }
+
+    if (node.type === "FunctionDeclaration") {
+      if (
+        isRecord(node.id) &&
+        node.id.type === "Identifier" &&
+        typeof node.id.name === "string"
+      ) {
+        ensureLexicalBinding(currentScope, node.id.name);
+        indexNode(node.id, currentScope);
+      }
+      const fnScope = createLexicalScope(currentScope, true);
+      if (Array.isArray(node.params)) {
+        for (const param of node.params) {
+          bindPatternInScope(param, fnScope, undefined);
+        }
+      }
+      indexChildren(node, fnScope, new Set(["id"]));
+      return;
+    }
+
+    if (
+      node.type === "FunctionExpression" ||
+      node.type === "ArrowFunctionExpression"
+    ) {
+      const fnScope = createLexicalScope(currentScope, true);
+      if (
+        node.type === "FunctionExpression" &&
+        isRecord(node.id) &&
+        node.id.type === "Identifier" &&
+        typeof node.id.name === "string"
+      ) {
+        ensureLexicalBinding(fnScope, node.id.name);
+      }
+      if (Array.isArray(node.params)) {
+        for (const param of node.params) {
+          bindPatternInScope(param, fnScope, undefined);
+        }
+      }
+      indexChildren(node, fnScope);
+      return;
+    }
+
+    if (node.type === "ClassDeclaration") {
+      if (
+        isRecord(node.id) &&
+        node.id.type === "Identifier" &&
+        typeof node.id.name === "string"
+      ) {
+        ensureLexicalBinding(currentScope, node.id.name);
+      }
+      indexChildren(node, currentScope);
+      return;
+    }
+
+    if (node.type === "StaticBlock") {
+      indexChildren(node, createLexicalScope(currentScope, true));
+      return;
+    }
+
+    if (node.type === "CatchClause") {
+      const catchScope = createLexicalScope(currentScope, false);
+      bindPatternInScope(node.param, catchScope, undefined);
+      indexChildren(node, catchScope);
+      return;
+    }
+
+    if (
+      node.type === "BlockStatement" ||
+      node.type === "ForStatement" ||
+      node.type === "ForInStatement" ||
+      node.type === "ForOfStatement" ||
+      node.type === "SwitchStatement"
+    ) {
+      indexChildren(node, createLexicalScope(currentScope, false));
+      return;
+    }
+
+    indexChildren(node, currentScope);
+  };
+
+  indexNode(program, programScope);
+
+  return {
+    programScope,
+    resolveNameAt: (contextNode: unknown, name: string) => {
+      if (typeof contextNode !== "object" || contextNode === null) {
+        return undefined;
+      }
+      let scope = nodeScopes.get(contextNode);
+      while (scope !== undefined) {
+        const found = scope.bindings.get(name);
+        if (found !== undefined) return found;
+        scope = scope.parent;
+      }
+      return undefined;
+    },
+  };
+}
+
+function resolveObjectPropertyInScope(
+  objNode: unknown,
+  propKey: string,
+  scopeIndex: LexicalScopeIndex,
+  visitedNodes: ReadonlySet<unknown> = new Set(),
+): readonly unknown[] {
+  const target = unwrapExpression(objNode);
+  if (!isRecord(target) || visitedNodes.has(target)) return [];
+  const nextNodes = new Set(visitedNodes);
+  nextNodes.add(target);
+  if (target.type === "ObjectExpression" && Array.isArray(target.properties)) {
+    const matches: unknown[] = [];
+    for (const prop of target.properties) {
+      if (isRecord(prop) && prop.type === "SpreadElement") {
+        matches.push(
+          ...resolveObjectPropertyInScope(
+            prop.argument,
+            propKey,
+            scopeIndex,
+            nextNodes,
+          ),
+        );
+      } else if (
+        isRecord(prop) &&
+        prop.type === "Property" &&
+        readObjectPropKey(prop) === propKey
+      ) {
+        matches.push(prop.value);
+      }
+    }
+    return matches;
+  }
+  if (target.type === "Identifier" && typeof target.name === "string") {
+    const binding = scopeIndex.resolveNameAt(target, target.name);
+    if (binding === undefined) return [];
+    const matches: unknown[] = [];
+    for (const source of binding.sources) {
+      if (source.kind === "expr") {
+        matches.push(
+          ...resolveObjectPropertyInScope(
+            source.node,
+            propKey,
+            scopeIndex,
+            nextNodes,
+          ),
+        );
+      } else {
+        const parentVals = resolveObjectPropertyInScope(
+          source.object,
+          source.key,
+          scopeIndex,
+          nextNodes,
+        );
+        for (const val of parentVals) {
+          matches.push(
+            ...resolveObjectPropertyInScope(
+              val,
+              propKey,
+              scopeIndex,
+              nextNodes,
+            ),
+          );
+        }
+      }
+    }
+    return matches;
+  }
+  if (target.type === "MemberExpression") {
+    const parentKey = resolveMemberProperty(target);
+    if (parentKey === undefined) return [];
+    const parentValues = resolveObjectPropertyInScope(
+      target.object,
+      parentKey,
+      scopeIndex,
+      nextNodes,
+    );
+    const matches: unknown[] = [];
+    for (const val of parentValues) {
+      matches.push(
+        ...resolveObjectPropertyInScope(val, propKey, scopeIndex, nextNodes),
+      );
+    }
+    return matches;
+  }
+  return [];
+}
+
 function collectStaticStrings(
   node: unknown,
-  varInits?: ReadonlyMap<string, readonly unknown[]>,
+  scopeIndex?: LexicalScopeIndex,
   visitedNodes: ReadonlySet<unknown> = new Set(),
 ): readonly string[] {
   const direct = readStaticString(node);
@@ -463,26 +814,40 @@ function collectStaticStrings(
   nextNodes.add(target);
   if (target.type === "ConditionalExpression") {
     return [
-      ...collectStaticStrings(target.consequent, varInits, nextNodes),
-      ...collectStaticStrings(target.alternate, varInits, nextNodes),
+      ...collectStaticStrings(target.consequent, scopeIndex, nextNodes),
+      ...collectStaticStrings(target.alternate, scopeIndex, nextNodes),
     ];
   }
   if (target.type === "LogicalExpression") {
     return [
-      ...collectStaticStrings(target.left, varInits, nextNodes),
-      ...collectStaticStrings(target.right, varInits, nextNodes),
+      ...collectStaticStrings(target.left, scopeIndex, nextNodes),
+      ...collectStaticStrings(target.right, scopeIndex, nextNodes),
     ];
   }
   if (
-    varInits !== undefined &&
+    scopeIndex !== undefined &&
     target.type === "Identifier" &&
     typeof target.name === "string"
   ) {
-    const inits = varInits.get(target.name);
-    if (inits === undefined) return [];
+    const binding = scopeIndex.resolveNameAt(target, target.name);
+    if (binding === undefined) return [];
     const results: string[] = [];
-    for (const init of inits) {
-      results.push(...collectStaticStrings(init, varInits, nextNodes));
+    for (const source of binding.sources) {
+      if (source.kind === "expr") {
+        results.push(
+          ...collectStaticStrings(source.node, scopeIndex, nextNodes),
+        );
+      } else {
+        const propValues = resolveObjectPropertyInScope(
+          source.object,
+          source.key,
+          scopeIndex,
+          nextNodes,
+        );
+        for (const val of propValues) {
+          results.push(...collectStaticStrings(val, scopeIndex, nextNodes));
+        }
+      }
     }
     return results;
   }
@@ -491,7 +856,7 @@ function collectStaticStrings(
 
 function collectStaticNumbers(
   node: unknown,
-  varInits?: ReadonlyMap<string, readonly unknown[]>,
+  scopeIndex?: LexicalScopeIndex,
   visitedNodes: ReadonlySet<unknown> = new Set(),
 ): readonly (number | undefined)[] {
   const target = unwrapExpression(node);
@@ -511,7 +876,7 @@ function collectStaticNumbers(
     return [undefined];
   }
   if (target.type === "UnaryExpression") {
-    const inner = collectStaticNumbers(target.argument, varInits, nextNodes);
+    const inner = collectStaticNumbers(target.argument, scopeIndex, nextNodes);
     if (target.operator === "-") {
       return inner.map((val) => (val === undefined ? undefined : -val));
     }
@@ -521,15 +886,35 @@ function collectStaticNumbers(
     return [undefined];
   }
   if (
-    varInits !== undefined &&
+    scopeIndex !== undefined &&
     target.type === "Identifier" &&
     typeof target.name === "string"
   ) {
-    const inits = varInits.get(target.name);
-    if (inits === undefined || inits.length === 0) return [undefined];
+    const binding = scopeIndex.resolveNameAt(target, target.name);
+    if (binding === undefined || binding.sources.length === 0) {
+      return [undefined];
+    }
     const results: (number | undefined)[] = [];
-    for (const init of inits) {
-      results.push(...collectStaticNumbers(init, varInits, nextNodes));
+    for (const source of binding.sources) {
+      if (source.kind === "expr") {
+        results.push(
+          ...collectStaticNumbers(source.node, scopeIndex, nextNodes),
+        );
+      } else {
+        const propValues = resolveObjectPropertyInScope(
+          source.object,
+          source.key,
+          scopeIndex,
+          nextNodes,
+        );
+        if (propValues.length === 0) {
+          results.push(undefined);
+        } else {
+          for (const val of propValues) {
+            results.push(...collectStaticNumbers(val, scopeIndex, nextNodes));
+          }
+        }
+      }
     }
     return results;
   }
@@ -643,30 +1028,6 @@ function extractSafeTemplateTokens(
   return tokens;
 }
 
-function collectVariableInits(
-  program: unknown,
-): ReadonlyMap<string, readonly unknown[]> {
-  const inits = new Map<string, unknown[]>();
-  walkAst(program, (node) => {
-    if (
-      node.type === "VariableDeclarator" &&
-      isRecord(node.id) &&
-      node.id.type === "Identifier" &&
-      typeof node.id.name === "string" &&
-      node.init !== undefined &&
-      node.init !== null
-    ) {
-      const existing = inits.get(node.id.name);
-      if (existing !== undefined) {
-        existing.push(node.init);
-      } else {
-        inits.set(node.id.name, [node.init]);
-      }
-    }
-  });
-  return inits;
-}
-
 function resolveMemberProperty(
   node: Readonly<Record<string, unknown>>,
 ): string | undefined {
@@ -687,8 +1048,8 @@ function validateDesignTokenClassesFromProgram(
   filePath: string,
   program: unknown,
   allowedColorTokens: TokenCatalog,
+  scopeIndex: LexicalScopeIndex,
 ): readonly TokenViolation[] {
-  const varInits = collectVariableInits(program);
   const violations: TokenViolation[] = [];
   const seen = new Set<string>();
 
@@ -707,84 +1068,13 @@ function validateDesignTokenClassesFromProgram(
     });
   };
 
-  const resolveObjectProperty = (
-    objNode: unknown,
-    propKey: string,
-    visitedBindings: ReadonlySet<string>,
-    visitedNodes: ReadonlySet<unknown>,
-  ): readonly unknown[] => {
-    const target = unwrapExpression(objNode);
-    if (!isRecord(target) || visitedNodes.has(target)) return [];
-    const nextNodes = new Set(visitedNodes);
-    nextNodes.add(target);
-    if (
-      target.type === "ObjectExpression" &&
-      Array.isArray(target.properties)
-    ) {
-      const matches: unknown[] = [];
-      for (const prop of target.properties) {
-        if (isRecord(prop) && prop.type === "SpreadElement") {
-          matches.push(
-            ...resolveObjectProperty(
-              prop.argument,
-              propKey,
-              visitedBindings,
-              nextNodes,
-            ),
-          );
-        } else if (
-          isRecord(prop) &&
-          prop.type === "Property" &&
-          readObjectPropKey(prop) === propKey
-        ) {
-          matches.push(prop.value);
-        }
-      }
-      return matches;
-    }
-    if (target.type === "Identifier" && typeof target.name === "string") {
-      if (visitedBindings.has(target.name)) return [];
-      const boundInits = varInits.get(target.name);
-      if (boundInits === undefined) return [];
-      const nextVisited = new Set(visitedBindings);
-      nextVisited.add(target.name);
-      const matches: unknown[] = [];
-      for (const init of boundInits) {
-        matches.push(
-          ...resolveObjectProperty(init, propKey, nextVisited, nextNodes),
-        );
-      }
-      return matches;
-    }
-    if (target.type === "MemberExpression") {
-      const parentKey = resolveMemberProperty(target);
-      if (parentKey === undefined) return [];
-      const parentValues = resolveObjectProperty(
-        target.object,
-        parentKey,
-        visitedBindings,
-        nextNodes,
-      );
-      const matches: unknown[] = [];
-      for (const val of parentValues) {
-        matches.push(
-          ...resolveObjectProperty(val, propKey, visitedBindings, nextNodes),
-        );
-      }
-      return matches;
-    }
-    return [];
-  };
-
   const inspectExpr = (
     node: unknown,
-    visitedBindings: ReadonlySet<string>,
     objectMode: "clsx" | "values",
     visitedNodes: ReadonlySet<unknown> = new Set(),
   ): void => {
     if (Array.isArray(node)) {
-      for (const item of node)
-        inspectExpr(item, visitedBindings, objectMode, visitedNodes);
+      for (const item of node) inspectExpr(item, objectMode, visitedNodes);
       return;
     }
     const target = unwrapExpression(node);
@@ -800,28 +1090,37 @@ function validateDesignTokenClassesFromProgram(
         inspectToken(token);
       if (Array.isArray(target.expressions)) {
         for (const expr of target.expressions) {
-          inspectExpr(expr, visitedBindings, "values", nextNodes);
+          inspectExpr(expr, "values", nextNodes);
         }
       }
       return;
     }
     if (target.type === "BinaryExpression" && target.operator === "+") {
-      inspectExpr(target.left, visitedBindings, "values", nextNodes);
-      inspectExpr(target.right, visitedBindings, "values", nextNodes);
+      inspectExpr(target.left, "values", nextNodes);
+      inspectExpr(target.right, "values", nextNodes);
       return;
     }
     if (target.type === "SpreadElement") {
-      inspectExpr(target.argument, visitedBindings, objectMode, nextNodes);
+      inspectExpr(target.argument, objectMode, nextNodes);
       return;
     }
     if (target.type === "Identifier" && typeof target.name === "string") {
-      if (visitedBindings.has(target.name)) return;
-      const boundInits = varInits.get(target.name);
-      if (boundInits !== undefined) {
-        const nextVisited = new Set(visitedBindings);
-        nextVisited.add(target.name);
-        for (const init of boundInits) {
-          inspectExpr(init, nextVisited, objectMode, nextNodes);
+      const binding = scopeIndex.resolveNameAt(target, target.name);
+      if (binding !== undefined) {
+        for (const source of binding.sources) {
+          if (source.kind === "expr") {
+            inspectExpr(source.node, objectMode, nextNodes);
+          } else {
+            const matched = resolveObjectPropertyInScope(
+              source.object,
+              source.key,
+              scopeIndex,
+              nextNodes,
+            );
+            for (const valueNode of matched) {
+              inspectExpr(valueNode, objectMode, nextNodes);
+            }
+          }
         }
       }
       return;
@@ -829,37 +1128,37 @@ function validateDesignTokenClassesFromProgram(
     if (target.type === "MemberExpression") {
       const propKey = resolveMemberProperty(target);
       if (propKey !== undefined) {
-        const matched = resolveObjectProperty(
+        const matched = resolveObjectPropertyInScope(
           target.object,
           propKey,
-          visitedBindings,
+          scopeIndex,
           nextNodes,
         );
         for (const valueNode of matched) {
-          inspectExpr(valueNode, visitedBindings, objectMode, nextNodes);
+          inspectExpr(valueNode, objectMode, nextNodes);
         }
       } else {
-        inspectExpr(target.object, visitedBindings, "values", nextNodes);
+        inspectExpr(target.object, "values", nextNodes);
       }
       return;
     }
     if (target.type === "ConditionalExpression") {
-      inspectExpr(target.consequent, visitedBindings, objectMode, nextNodes);
-      inspectExpr(target.alternate, visitedBindings, objectMode, nextNodes);
+      inspectExpr(target.consequent, objectMode, nextNodes);
+      inspectExpr(target.alternate, objectMode, nextNodes);
       return;
     }
     if (target.type === "LogicalExpression") {
       if (target.operator === "&&") {
-        inspectExpr(target.right, visitedBindings, objectMode, nextNodes);
+        inspectExpr(target.right, objectMode, nextNodes);
       } else {
-        inspectExpr(target.left, visitedBindings, objectMode, nextNodes);
-        inspectExpr(target.right, visitedBindings, objectMode, nextNodes);
+        inspectExpr(target.left, objectMode, nextNodes);
+        inspectExpr(target.right, objectMode, nextNodes);
       }
       return;
     }
     if (target.type === "ArrayExpression" && Array.isArray(target.elements)) {
       for (const el of target.elements) {
-        inspectExpr(el, visitedBindings, objectMode, nextNodes);
+        inspectExpr(el, objectMode, nextNodes);
       }
       return;
     }
@@ -869,7 +1168,7 @@ function validateDesignTokenClassesFromProgram(
     ) {
       for (const prop of target.properties) {
         if (isRecord(prop) && prop.type === "SpreadElement") {
-          inspectExpr(prop.argument, visitedBindings, objectMode, nextNodes);
+          inspectExpr(prop.argument, objectMode, nextNodes);
           continue;
         }
         if (isRecord(prop) && prop.type === "Property") {
@@ -879,7 +1178,7 @@ function validateDesignTokenClassesFromProgram(
               for (const token of splitClassTokens(key)) inspectToken(token);
             }
           } else {
-            inspectExpr(prop.value, visitedBindings, "values", nextNodes);
+            inspectExpr(prop.value, "values", nextNodes);
           }
         }
       }
@@ -894,7 +1193,7 @@ function validateDesignTokenClassesFromProgram(
       ) {
         const nextMode = target.callee.name === "cva" ? "values" : "clsx";
         for (const arg of target.arguments) {
-          inspectExpr(arg, visitedBindings, nextMode, nextNodes);
+          inspectExpr(arg, nextMode, nextNodes);
         }
         return;
       }
@@ -906,22 +1205,12 @@ function validateDesignTokenClassesFromProgram(
           methodName === "trim" ||
           methodName === "flat"
         ) {
-          inspectExpr(
-            target.callee.object,
-            visitedBindings,
-            "values",
-            nextNodes,
-          );
+          inspectExpr(target.callee.object, "values", nextNodes);
         } else if (methodName === "concat") {
-          inspectExpr(
-            target.callee.object,
-            visitedBindings,
-            "values",
-            nextNodes,
-          );
+          inspectExpr(target.callee.object, "values", nextNodes);
           if (Array.isArray(target.arguments)) {
             for (const arg of target.arguments) {
-              inspectExpr(arg, visitedBindings, "values", nextNodes);
+              inspectExpr(arg, "values", nextNodes);
             }
           }
         }
@@ -931,11 +1220,11 @@ function validateDesignTokenClassesFromProgram(
 
   walkAst(program, (node) => {
     if (node.type === "JSXAttribute" && readJsxAttrName(node) === "className") {
-      inspectExpr(normalizeJsxAttrValue(node.value), new Set(), "values");
+      inspectExpr(normalizeJsxAttrValue(node.value), "values");
       return;
     }
     if (node.type === "Property" && readObjectPropKey(node) === "className") {
-      inspectExpr(node.value, new Set(), "values");
+      inspectExpr(node.value, "values");
       return;
     }
     if (
@@ -948,7 +1237,7 @@ function validateDesignTokenClassesFromProgram(
     ) {
       const mode = node.callee.name === "cva" ? "values" : "clsx";
       for (const arg of node.arguments) {
-        inspectExpr(arg, new Set(), mode);
+        inspectExpr(arg, mode);
       }
     }
   });
@@ -972,10 +1261,12 @@ export function validateDesignTokenClasses(
       },
     ];
   }
+  const scopeIndex = buildLexicalScopeIndex(parsed.program);
   return validateDesignTokenClassesFromProgram(
     filePath,
     parsed.program,
     allowedColorTokens ?? ALLOWED_DESIGN_COLOR_TOKENS,
+    scopeIndex,
   );
 }
 
@@ -1054,69 +1345,202 @@ export function scanUiSdkSourceFile(
     return { violations, uiSdkImportCount };
   }
 
-  const varInits = collectVariableInits(parsed.program);
-  const reactFactoryIdentifiers = new Set<string>(REACT_FACTORY_NAMES);
-  const reactNamespaces = new Set<string>(["React"]);
-  const uiInputIdentifiers = new Set<string>(["Input"]);
-  const uiNamespaces = new Set<string>();
+  const scopeIndex = buildLexicalScopeIndex(parsed.program);
+  const importedReactFactories = new Set<string>();
+  const importedReactNamespaces = new Set<string>();
+  const importedUiInputs = new Set<string>();
+  const importedUiNamespaces = new Set<string>();
 
   const hasFileTypeValue = (valueNode: unknown): boolean =>
-    collectStaticStrings(valueNode, varInits).some(
+    collectStaticStrings(valueNode, scopeIndex).some(
       (value) => value.toLowerCase() === "file",
     );
 
-  const isUiInputJsxName = (
-    nameNode: Readonly<Record<string, unknown>>,
-  ): string | undefined => {
+  const isRequireOf = (
+    node: Readonly<Record<string, unknown>>,
+    match: (spec: string) => boolean,
+  ): boolean => {
     if (
-      nameNode.type === "JSXIdentifier" &&
-      typeof nameNode.name === "string"
+      node.type !== "CallExpression" ||
+      !isRecord(node.callee) ||
+      node.callee.type !== "Identifier" ||
+      node.callee.name !== "require" ||
+      !Array.isArray(node.arguments) ||
+      node.arguments.length === 0
     ) {
-      return uiInputIdentifiers.has(nameNode.name) ? nameNode.name : undefined;
+      return false;
+    }
+    const spec = readStaticString(node.arguments[0]);
+    return spec !== undefined && match(spec);
+  };
+
+  const isUiNamespaceNode = (
+    node: unknown,
+    visitedNodes: ReadonlySet<unknown> = new Set(),
+  ): boolean => {
+    const target = unwrapExpression(node);
+    if (!isRecord(target) || visitedNodes.has(target)) return false;
+    const nextNodes = new Set(visitedNodes);
+    nextNodes.add(target);
+    if (isRequireOf(target, (spec) => spec === "@nech/ui")) return true;
+    if (
+      (target.type === "Identifier" || target.type === "JSXIdentifier") &&
+      typeof target.name === "string"
+    ) {
+      const binding = scopeIndex.resolveNameAt(target, target.name);
+      if (binding === undefined) return false;
+      if (
+        binding.scope === scopeIndex.programScope &&
+        importedUiNamespaces.has(target.name)
+      ) {
+        return true;
+      }
+      return binding.sources.some(
+        (source) =>
+          source.kind === "expr" && isUiNamespaceNode(source.node, nextNodes),
+      );
+    }
+    return false;
+  };
+
+  const isUiInputNode = (
+    node: unknown,
+    visitedNodes: ReadonlySet<unknown> = new Set(),
+  ): string | undefined => {
+    const target = unwrapExpression(node);
+    if (!isRecord(target) || visitedNodes.has(target)) return undefined;
+    const nextNodes = new Set(visitedNodes);
+    nextNodes.add(target);
+    if (
+      (target.type === "JSXIdentifier" || target.type === "Identifier") &&
+      typeof target.name === "string"
+    ) {
+      const binding = scopeIndex.resolveNameAt(target, target.name);
+      if (binding === undefined) {
+        return target.name === "Input" ? target.name : undefined;
+      }
+      if (
+        binding.scope === scopeIndex.programScope &&
+        importedUiInputs.has(target.name)
+      ) {
+        return target.name;
+      }
+      for (const source of binding.sources) {
+        if (source.kind === "expr") {
+          if (isUiInputNode(source.node, nextNodes) !== undefined) {
+            return target.name;
+          }
+        } else if (
+          source.key === "Input" &&
+          isUiNamespaceNode(source.object, nextNodes)
+        ) {
+          return target.name;
+        }
+      }
+      return undefined;
     }
     if (
-      nameNode.type === "JSXMemberExpression" &&
-      isRecord(nameNode.object) &&
-      nameNode.object.type === "JSXIdentifier" &&
-      typeof nameNode.object.name === "string" &&
-      uiNamespaces.has(nameNode.object.name) &&
-      isRecord(nameNode.property) &&
-      nameNode.property.type === "JSXIdentifier" &&
-      nameNode.property.name === "Input"
+      target.type === "JSXMemberExpression" &&
+      isRecord(target.object) &&
+      target.object.type === "JSXIdentifier" &&
+      typeof target.object.name === "string" &&
+      isRecord(target.property) &&
+      target.property.type === "JSXIdentifier" &&
+      target.property.name === "Input" &&
+      isUiNamespaceNode(target.object, nextNodes)
     ) {
-      return `${nameNode.object.name}.Input`;
+      return `${target.object.name}.Input`;
+    }
+    if (target.type === "MemberExpression") {
+      const propName = resolveMemberProperty(target);
+      if (propName === "Input" && isUiNamespaceNode(target.object, nextNodes)) {
+        const objName =
+          isRecord(target.object) &&
+          target.object.type === "Identifier" &&
+          typeof target.object.name === "string"
+            ? target.object.name
+            : "Ui";
+        return `${objName}.Input`;
+      }
     }
     return undefined;
   };
 
-  const isUiInputRuntimeNode = (argNode: unknown): string | undefined => {
-    const unwrapped = unwrapExpression(argNode);
-    if (!isRecord(unwrapped)) return undefined;
-    if (unwrapped.type === "Identifier" && typeof unwrapped.name === "string") {
-      return uiInputIdentifiers.has(unwrapped.name)
-        ? unwrapped.name
-        : undefined;
-    }
+  const isReactNamespaceNode = (
+    node: unknown,
+    visitedNodes: ReadonlySet<unknown> = new Set(),
+  ): boolean => {
+    const target = unwrapExpression(node);
+    if (!isRecord(target) || visitedNodes.has(target)) return false;
+    const nextNodes = new Set(visitedNodes);
+    nextNodes.add(target);
     if (
-      unwrapped.type === "MemberExpression" &&
-      isRecord(unwrapped.object) &&
-      unwrapped.object.type === "Identifier" &&
-      typeof unwrapped.object.name === "string" &&
-      uiNamespaces.has(unwrapped.object.name)
+      isRequireOf(
+        target,
+        (spec) =>
+          spec === "react" ||
+          spec === "react/jsx-runtime" ||
+          spec === "react/jsx-dev-runtime",
+      )
     ) {
-      const propName =
-        unwrapped.computed === true
-          ? readStaticString(unwrapped.property)
-          : isRecord(unwrapped.property) &&
-              unwrapped.property.type === "Identifier" &&
-              typeof unwrapped.property.name === "string"
-            ? unwrapped.property.name
-            : undefined;
-      if (propName === "Input") {
-        return `${unwrapped.object.name}.Input`;
-      }
+      return true;
     }
-    return undefined;
+    if (target.type === "Identifier" && typeof target.name === "string") {
+      const binding = scopeIndex.resolveNameAt(target, target.name);
+      if (binding === undefined) return target.name === "React";
+      if (
+        binding.scope === scopeIndex.programScope &&
+        importedReactNamespaces.has(target.name)
+      ) {
+        return true;
+      }
+      return binding.sources.some(
+        (source) =>
+          source.kind === "expr" &&
+          isReactNamespaceNode(source.node, nextNodes),
+      );
+    }
+    return false;
+  };
+
+  const isReactFactoryNode = (
+    node: unknown,
+    visitedNodes: ReadonlySet<unknown> = new Set(),
+  ): boolean => {
+    const target = unwrapExpression(node);
+    if (!isRecord(target) || visitedNodes.has(target)) return false;
+    const nextNodes = new Set(visitedNodes);
+    nextNodes.add(target);
+    if (target.type === "Identifier" && typeof target.name === "string") {
+      const binding = scopeIndex.resolveNameAt(target, target.name);
+      if (binding === undefined) return REACT_FACTORY_NAMES.has(target.name);
+      if (
+        binding.scope === scopeIndex.programScope &&
+        importedReactFactories.has(target.name)
+      ) {
+        return true;
+      }
+      for (const source of binding.sources) {
+        if (source.kind === "expr") {
+          if (isReactFactoryNode(source.node, nextNodes)) return true;
+        } else if (
+          REACT_FACTORY_NAMES.has(source.key) &&
+          isReactNamespaceNode(source.object, nextNodes)
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+    if (target.type === "MemberExpression") {
+      const propName = resolveMemberProperty(target);
+      return (
+        propName !== undefined &&
+        REACT_FACTORY_NAMES.has(propName) &&
+        isReactNamespaceNode(target.object, nextNodes)
+      );
+    }
+    return false;
   };
 
   const checkImportSpecifier = (specifier: string, context: string): void => {
@@ -1171,13 +1595,13 @@ export function scanUiSdkSourceFile(
             typeof spec.local.name === "string" ? spec.local.name : undefined;
           if (localName === undefined) continue;
           if (spec.type === "ImportNamespaceSpecifier") {
-            uiNamespaces.add(localName);
+            importedUiNamespaces.add(localName);
           } else if (
             spec.type === "ImportSpecifier" &&
             isRecord(spec.imported) &&
             spec.imported.name === "Input"
           ) {
-            uiInputIdentifiers.add(localName);
+            importedUiInputs.add(localName);
           }
         }
       }
@@ -1196,169 +1620,22 @@ export function scanUiSdkSourceFile(
             spec.type === "ImportNamespaceSpecifier" ||
             spec.type === "ImportDefaultSpecifier"
           ) {
-            reactNamespaces.add(localName);
+            importedReactNamespaces.add(localName);
           } else if (
             spec.type === "ImportSpecifier" &&
             isRecord(spec.imported) &&
             typeof spec.imported.name === "string"
           ) {
             if (spec.imported.name === "default") {
-              reactNamespaces.add(localName);
+              importedReactNamespaces.add(localName);
             } else if (REACT_FACTORY_NAMES.has(spec.imported.name)) {
-              reactFactoryIdentifiers.add(localName);
+              importedReactFactories.add(localName);
             }
           }
         }
       }
     }
   });
-
-  const collectVariableAliases = (): boolean => {
-    const before =
-      reactFactoryIdentifiers.size +
-      reactNamespaces.size +
-      uiInputIdentifiers.size +
-      uiNamespaces.size;
-    walkAst(parsed.program, (node) => {
-      if (node.type !== "VariableDeclarator") return;
-      const init = unwrapExpression(node.init);
-      if (!isRecord(init)) return;
-      if (
-        init.type === "Identifier" &&
-        typeof init.name === "string" &&
-        isRecord(node.id) &&
-        node.id.type === "Identifier" &&
-        typeof node.id.name === "string"
-      ) {
-        if (uiInputIdentifiers.has(init.name)) {
-          uiInputIdentifiers.add(node.id.name);
-        }
-        if (reactFactoryIdentifiers.has(init.name)) {
-          reactFactoryIdentifiers.add(node.id.name);
-        }
-      }
-      const isUiNamespaceInit =
-        (init.type === "Identifier" &&
-          typeof init.name === "string" &&
-          uiNamespaces.has(init.name)) ||
-        (init.type === "CallExpression" &&
-          isRecord(init.callee) &&
-          init.callee.type === "Identifier" &&
-          init.callee.name === "require" &&
-          Array.isArray(init.arguments) &&
-          init.arguments.length > 0 &&
-          readStaticString(init.arguments[0]) === "@nech/ui");
-
-      if (isUiNamespaceInit && isRecord(node.id)) {
-        if (node.id.type === "Identifier" && typeof node.id.name === "string") {
-          uiNamespaces.add(node.id.name);
-        } else if (
-          node.id.type === "ObjectPattern" &&
-          Array.isArray(node.id.properties)
-        ) {
-          for (const prop of node.id.properties) {
-            if (!isRecord(prop) || prop.type !== "Property") continue;
-            if (
-              readObjectPropKey(prop) === "Input" &&
-              isRecord(prop.value) &&
-              prop.value.type === "Identifier" &&
-              typeof prop.value.name === "string"
-            ) {
-              uiInputIdentifiers.add(prop.value.name);
-            }
-          }
-        }
-      } else if (
-        init.type === "MemberExpression" &&
-        isRecord(init.object) &&
-        init.object.type === "Identifier" &&
-        typeof init.object.name === "string" &&
-        uiNamespaces.has(init.object.name) &&
-        isRecord(node.id) &&
-        node.id.type === "Identifier" &&
-        typeof node.id.name === "string"
-      ) {
-        const propName =
-          init.computed === true
-            ? readStaticString(init.property)
-            : isRecord(init.property) &&
-                init.property.type === "Identifier" &&
-                typeof init.property.name === "string"
-              ? init.property.name
-              : undefined;
-        if (propName === "Input") {
-          uiInputIdentifiers.add(node.id.name);
-        }
-      }
-
-      const isReactNamespaceInit =
-        (init.type === "Identifier" &&
-          typeof init.name === "string" &&
-          reactNamespaces.has(init.name)) ||
-        (init.type === "CallExpression" &&
-          isRecord(init.callee) &&
-          init.callee.type === "Identifier" &&
-          init.callee.name === "require" &&
-          Array.isArray(init.arguments) &&
-          init.arguments.length > 0 &&
-          (readStaticString(init.arguments[0]) === "react" ||
-            readStaticString(init.arguments[0]) === "react/jsx-runtime" ||
-            readStaticString(init.arguments[0]) === "react/jsx-dev-runtime"));
-
-      if (isReactNamespaceInit && isRecord(node.id)) {
-        if (node.id.type === "Identifier" && typeof node.id.name === "string") {
-          reactNamespaces.add(node.id.name);
-        } else if (
-          node.id.type === "ObjectPattern" &&
-          Array.isArray(node.id.properties)
-        ) {
-          for (const prop of node.id.properties) {
-            if (!isRecord(prop) || prop.type !== "Property") continue;
-            const keyName = readObjectPropKey(prop);
-            if (
-              keyName !== undefined &&
-              REACT_FACTORY_NAMES.has(keyName) &&
-              isRecord(prop.value) &&
-              prop.value.type === "Identifier" &&
-              typeof prop.value.name === "string"
-            ) {
-              reactFactoryIdentifiers.add(prop.value.name);
-            }
-          }
-        }
-      } else if (
-        init.type === "MemberExpression" &&
-        isRecord(init.object) &&
-        init.object.type === "Identifier" &&
-        typeof init.object.name === "string" &&
-        reactNamespaces.has(init.object.name) &&
-        isRecord(node.id) &&
-        node.id.type === "Identifier" &&
-        typeof node.id.name === "string"
-      ) {
-        const propName =
-          init.computed === true
-            ? readStaticString(init.property)
-            : isRecord(init.property) &&
-                init.property.type === "Identifier" &&
-                typeof init.property.name === "string"
-              ? init.property.name
-              : undefined;
-        if (propName !== undefined && REACT_FACTORY_NAMES.has(propName)) {
-          reactFactoryIdentifiers.add(node.id.name);
-        }
-      }
-    });
-    const after =
-      reactFactoryIdentifiers.size +
-      reactNamespaces.size +
-      uiInputIdentifiers.size +
-      uiNamespaces.size;
-    return after > before;
-  };
-  while (collectVariableAliases()) {
-    continue;
-  }
 
   const checkPropEntry = (
     propName: string,
@@ -1376,7 +1653,7 @@ export function scanUiSdkSourceFile(
       return;
     }
     if (propName === "role") {
-      for (const rawRole of collectStaticStrings(propValue, varInits)) {
+      for (const rawRole of collectStaticStrings(propValue, scopeIndex)) {
         for (const roleToken of rawRole.trim().split(/\s+/)) {
           const roleVal = roleToken.toLowerCase();
           if (roleVal === "") continue;
@@ -1406,7 +1683,7 @@ export function scanUiSdkSourceFile(
             `${filePath}: interactive handler ${propName} on non-interactive <${tag}>${suffix} forbidden outside packages/ui; use @nech/ui interactive primitive`,
           );
         } else if (propName === "tabIndex") {
-          const tabIndexValues = collectStaticNumbers(propValue, varInits);
+          const tabIndexValues = collectStaticNumbers(propValue, scopeIndex);
           const allNegative =
             tabIndexValues.length > 0 &&
             tabIndexValues.every((value) => value !== undefined && value < 0);
@@ -1420,12 +1697,46 @@ export function scanUiSdkSourceFile(
     }
   };
 
+  const isProvenHiddenInputProps = (
+    objNode: unknown,
+    visitedNodes: ReadonlySet<unknown> = new Set(),
+  ): boolean => {
+    const target = unwrapExpression(objNode);
+    if (!isRecord(target) || visitedNodes.has(target)) return false;
+    const nextNodes = new Set(visitedNodes);
+    nextNodes.add(target);
+    if (target.type === "Identifier" && typeof target.name === "string") {
+      const binding = scopeIndex.resolveNameAt(target, target.name);
+      if (binding === undefined || binding.sources.length !== 1) return false;
+      const onlySource = binding.sources[0];
+      if (onlySource === undefined || onlySource.kind !== "expr") return false;
+      return isProvenHiddenInputProps(onlySource.node, nextNodes);
+    }
+    if (
+      target.type !== "ObjectExpression" ||
+      !Array.isArray(target.properties)
+    ) {
+      return false;
+    }
+    let hidden = false;
+    for (const prop of target.properties) {
+      if (isRecord(prop) && prop.type === "SpreadElement") {
+        hidden = false;
+        continue;
+      }
+      const key = readObjectPropKey(prop);
+      if (key === "type" && isRecord(prop)) {
+        hidden = readStaticString(prop.value) === "hidden";
+      }
+    }
+    return hidden;
+  };
+
   const inspectObjectProps = (
     objNode: unknown,
     contextTags: readonly string[],
     uiInputName: string | undefined,
     isFactory: boolean,
-    onHiddenState?: (next: boolean) => void,
     visitedNodes: ReadonlySet<unknown> = new Set(),
   ): void => {
     const target = unwrapExpression(objNode);
@@ -1433,17 +1744,34 @@ export function scanUiSdkSourceFile(
     const nextNodes = new Set(visitedNodes);
     nextNodes.add(target);
     if (target.type === "Identifier" && typeof target.name === "string") {
-      const inits = varInits.get(target.name);
-      if (inits === undefined) return;
-      for (const init of inits) {
-        inspectObjectProps(
-          init,
-          contextTags,
-          uiInputName,
-          isFactory,
-          onHiddenState,
-          nextNodes,
-        );
+      const binding = scopeIndex.resolveNameAt(target, target.name);
+      if (binding === undefined) return;
+      for (const source of binding.sources) {
+        if (source.kind === "expr") {
+          inspectObjectProps(
+            source.node,
+            contextTags,
+            uiInputName,
+            isFactory,
+            nextNodes,
+          );
+        } else {
+          const matched = resolveObjectPropertyInScope(
+            source.object,
+            source.key,
+            scopeIndex,
+            nextNodes,
+          );
+          for (const val of matched) {
+            inspectObjectProps(
+              val,
+              contextTags,
+              uiInputName,
+              isFactory,
+              nextNodes,
+            );
+          }
+        }
       }
       return;
     }
@@ -1455,13 +1783,11 @@ export function scanUiSdkSourceFile(
     }
     for (const prop of target.properties) {
       if (isRecord(prop) && prop.type === "SpreadElement") {
-        onHiddenState?.(false);
         inspectObjectProps(
           prop.argument,
           contextTags,
           uiInputName,
           isFactory,
-          onHiddenState,
           nextNodes,
         );
         continue;
@@ -1469,7 +1795,6 @@ export function scanUiSdkSourceFile(
       const key = readObjectPropKey(prop);
       if (key === undefined || !isRecord(prop)) continue;
       if (key === "type") {
-        onHiddenState?.(readStaticString(prop.value) === "hidden");
         if (uiInputName !== undefined && hasFileTypeValue(prop.value)) {
           const suffix = isFactory ? " in element factory call" : "";
           violations.push(
@@ -1573,7 +1898,7 @@ export function scanUiSdkSourceFile(
       }
 
       const uiInputName = !options.allowDirectUiSdkImports
-        ? isUiInputJsxName(node.name)
+        ? isUiInputNode(node.name)
         : undefined;
       const contextTags = tag !== undefined ? [tag] : [];
 
@@ -1612,51 +1937,16 @@ export function scanUiSdkSourceFile(
         return;
       }
 
-      let isElementFactory = false;
-      if (
-        node.callee.type === "Identifier" &&
-        typeof node.callee.name === "string" &&
-        reactFactoryIdentifiers.has(node.callee.name)
-      ) {
-        isElementFactory = true;
-      } else if (
-        node.callee.type === "MemberExpression" &&
-        isRecord(node.callee.object) &&
-        node.callee.object.type === "Identifier" &&
-        typeof node.callee.object.name === "string" &&
-        reactNamespaces.has(node.callee.object.name)
-      ) {
-        const propName =
-          node.callee.computed === true
-            ? readStaticString(node.callee.property)
-            : isRecord(node.callee.property) &&
-                node.callee.property.type === "Identifier" &&
-                typeof node.callee.property.name === "string"
-              ? node.callee.property.name
-              : undefined;
-        if (propName !== undefined && REACT_FACTORY_NAMES.has(propName)) {
-          isElementFactory = true;
-        }
-      }
+      if (!isReactFactoryNode(node.callee) || args.length === 0) return;
 
-      if (!isElementFactory || args.length === 0) return;
-
-      const tagArgs = collectStaticStrings(args[0], varInits);
+      const tagArgs = collectStaticStrings(args[0], scopeIndex);
       const uiInputFactoryName = !options.allowDirectUiSdkImports
-        ? isUiInputRuntimeNode(args[0])
+        ? isUiInputNode(args[0])
         : undefined;
       const propsArg = args[1];
-      let hasHiddenType = false;
+      const hasHiddenType = isProvenHiddenInputProps(propsArg);
 
-      inspectObjectProps(
-        propsArg,
-        tagArgs,
-        uiInputFactoryName,
-        true,
-        (next) => {
-          hasHiddenType = next;
-        },
-      );
+      inspectObjectProps(propsArg, tagArgs, uiInputFactoryName, true);
 
       for (const tagArg of tagArgs) {
         if (FORBIDDEN_BARE_TAGS.has(tagArg)) {
@@ -1677,6 +1967,7 @@ export function scanUiSdkSourceFile(
       filePath,
       parsed.program,
       ALLOWED_DESIGN_COLOR_TOKENS,
+      scopeIndex,
     );
     for (const violation of tokenViolations) {
       violations.push(violation.message);

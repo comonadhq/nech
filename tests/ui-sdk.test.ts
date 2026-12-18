@@ -572,6 +572,89 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       directImportRealiases.violations.some((v) => v.includes("<details>")),
     ).toBe(true);
 
+    const lexicalScopeIsolation = scanUiSdkSourceFile(
+      "apps/app/src/ok-lexical-scope.tsx",
+      [
+        'import { Button, Input } from "@nech/ui";',
+        'import { createElement } from "react";',
+        "export function CompA() {",
+        "  const tabIndex = 0;",
+        '  const type = "file";',
+        '  const role = "dialog";',
+        '  const cls = "bg-not-a-token";',
+        "  const Field = Input;",
+        "  const h = createElement;",
+        '  return <><Button tabIndex={tabIndex}>{role}{cls}</Button><Field type="text" />{h("span", null, type)}</>;',
+        "}",
+        "export function CompB(CustomUpload: (props: { type: string }) => null, log: (a: string, b: null) => null) {",
+        "  const tabIndex = -1;",
+        '  const type = "text";',
+        '  const role = "region";',
+        '  const cls = "bg-surface";',
+        "  const Field = CustomUpload;",
+        "  const h = log;",
+        '  return <section tabIndex={tabIndex} role={role} className={cls}><Input type={type} /><Field type="file" />{h("details", null)}</section>;',
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(lexicalScopeIsolation.violations).toEqual([]);
+
+    const lexicalInputMasking = scanUiSdkSourceFile(
+      "apps/app/src/bad-lexical-masking.tsx",
+      [
+        'import * as React from "react";',
+        "export function A() {",
+        '  const p = { type: "file" };',
+        '  return React.createElement("input", p);',
+        "}",
+        "export function B() {",
+        '  const p = { type: "hidden" };',
+        "  return p;",
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      lexicalInputMasking.violations.some((v) => v.includes("<input>")),
+    ).toBe(true);
+
+    const shadowedOuterCapture = scanUiSdkSourceFile(
+      "apps/app/src/bad-outer-capture.tsx",
+      [
+        "export function Outer() {",
+        '  const cls = "bg-bad-outer-captured";',
+        "  const saved = cls;",
+        "  function Inner() {",
+        '    const cls = "bg-surface";',
+        "    return <div className={saved}>{cls}</div>;",
+        "  }",
+        "  return Inner();",
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      shadowedOuterCapture.violations.some((v) =>
+        v.includes("bg-bad-outer-captured"),
+      ),
+    ).toBe(true);
+
+    const shadowedParamFailClosed = scanUiSdkSourceFile(
+      "apps/app/src/bad-shadowed-param.tsx",
+      [
+        "const tabIndex = -1;",
+        "export function Bad(tabIndex: number) {",
+        "  return <section tabIndex={tabIndex} />;",
+        "}",
+        "export const keep = tabIndex;",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      shadowedParamFailClosed.violations.some((v) => v.includes("tabIndex")),
+    ).toBe(true);
+
     const directOutsideUi = scanUiSdkSourceFile(
       "apps/app/src/direct.tsx",
       'import { Button } from "@ui-sdk/react/button"; export const X = Button;',
