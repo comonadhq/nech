@@ -668,7 +668,10 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
         node.id.type === "Identifier" &&
         typeof node.id.name === "string"
       ) {
-        ensureTrackedBinding(currentScope, node.id.name);
+        ensureTrackedBinding(currentScope, node.id.name).sources.push({
+          kind: "expr",
+          node,
+        });
         indexNode(node.id, currentScope);
       }
       const fnScope = createLexicalScope(currentScope, true);
@@ -1834,6 +1837,42 @@ function validateDesignTokenClassesFromProgram(
             inspectExpr(prop.value, "values");
           }
         }
+      }
+      return;
+    }
+    if (
+      target.type === "ArrowFunctionExpression" ||
+      target.type === "FunctionExpression" ||
+      target.type === "FunctionDeclaration"
+    ) {
+      if (isRecord(target.body) && target.body.type === "BlockStatement") {
+        const visitReturns = (current: unknown): void => {
+          if (Array.isArray(current)) {
+            for (const item of current) visitReturns(item);
+            return;
+          }
+          if (!isRecord(current)) return;
+          if (
+            current.type === "ArrowFunctionExpression" ||
+            current.type === "FunctionExpression" ||
+            current.type === "FunctionDeclaration"
+          ) {
+            return;
+          }
+          if (current.type === "ReturnStatement") {
+            inspectExpr(current.argument, "values");
+            return;
+          }
+          for (const [key, value] of Object.entries(current)) {
+            if (key === "start" || key === "end" || key === "loc") continue;
+            if (typeof value === "object" && value !== null) {
+              visitReturns(value);
+            }
+          }
+        };
+        visitReturns(target.body.body);
+      } else {
+        inspectExpr(target.body, "values");
       }
       return;
     }

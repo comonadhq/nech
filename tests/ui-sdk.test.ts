@@ -232,6 +232,32 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
     expect(chainResult.map((item) => item.tokenClass)).toEqual([
       "bg-bad-chain-end",
     ]);
+
+    const callbackClassName = validateDesignTokenClasses(
+      "apps/app/src/components/bad-callback-tokens.tsx",
+      [
+        'const fnVar = () => "bg-bad-cb-var";',
+        "function fnDecl(open: boolean) {",
+        '  if (open) return "bg-bad-cb-decl";',
+        '  return "bg-surface";',
+        "}",
+        "export function BadCallback() {",
+        "  return (",
+        "    <>",
+        '      <Listbox className={() => "bg-bad-cb-arrow"} />',
+        '      <Listbox className={(s: { open: boolean }) => { return s.open ? "bg-bad-cb-block" : "bg-surface"; }} />',
+        "      <Listbox className={fnVar} />",
+        "      <Listbox className={fnDecl} />",
+        "    </>",
+        "  );",
+        "}",
+      ].join("\n"),
+    );
+    const cbBad = callbackClassName.map((item) => item.tokenClass);
+    expect(cbBad).toContain("bg-bad-cb-arrow");
+    expect(cbBad).toContain("bg-bad-cb-block");
+    expect(cbBad).toContain("bg-bad-cb-var");
+    expect(cbBad).toContain("bg-bad-cb-decl");
   });
 
   test("[control:ui-sdk-negative] rejects bare controls, createElement/jsx bypasses, asChild, interactive ARIA roles, parse errors, CSS cascade inversions, and token drift", () => {
