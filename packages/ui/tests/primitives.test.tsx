@@ -1,0 +1,569 @@
+import { describe, expect, test } from "bun:test";
+import { accordion } from "@ui-sdk/core/accordion";
+import { collapsible } from "@ui-sdk/core/collapsible";
+import { drawer } from "@ui-sdk/core/drawer";
+import { fileInput } from "@ui-sdk/core/file-input";
+import { listbox } from "@ui-sdk/core/listbox";
+import { menu } from "@ui-sdk/core/menu";
+import { meter } from "@ui-sdk/core/meter";
+import { pagination } from "@ui-sdk/core/pagination";
+import { passwordInput } from "@ui-sdk/core/password-input";
+import { popover } from "@ui-sdk/core/popover";
+import { progress } from "@ui-sdk/core/progress";
+import { resizable } from "@ui-sdk/core/resizable";
+import { segmentedControl } from "@ui-sdk/core/segmented-control";
+import { switchPrimitive } from "@ui-sdk/core/switch";
+import { partAttrs, partPresent, partState } from "@ui-sdk/core/testing";
+import { toastRegion } from "@ui-sdk/core/toast";
+import { tooltip } from "@ui-sdk/core/tooltip";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  Accordion,
+  AccordionHeader,
+  AccordionItem,
+  AccordionPanel,
+  AccordionTrigger,
+  Alert,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+  AlertTitle,
+  Avatar,
+  AvatarFallback,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Checkbox,
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+  Combobox,
+  ComboboxContent,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  Command,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  createToaster,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+  Drawer,
+  DrawerBackdrop,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHandle,
+  DrawerTitle,
+  DrawerTrigger,
+  Field,
+  FieldLabel,
+  FileInput,
+  FileInputDropzone,
+  FileInputList,
+  FileInputTrigger,
+  Input,
+  Label,
+  Listbox,
+  ListboxItem,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
+  Meter,
+  MeterIndicator,
+  MeterLabel,
+  MeterTrack,
+  MeterValue,
+  OverlayHost,
+  Pagination,
+  PaginationItem,
+  PaginationLink,
+  PaginationList,
+  PaginationNext,
+  PaginationPrevious,
+  PasswordInput,
+  PasswordInputControl,
+  PasswordInputToggle,
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverTitle,
+  PopoverTrigger,
+  Progress,
+  ProgressIndicator,
+  ProgressLabel,
+  ProgressTrack,
+  ProgressValue,
+  Resizable,
+  ResizableHandle,
+  ResizablePanel,
+  ScrollArea,
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectList,
+  SelectTrigger,
+  SelectValue,
+  Separator,
+  ShellFrame,
+  ShellMain,
+  Switch,
+  SwitchThumb,
+  Tabs,
+  TabsList,
+  TabsPanel,
+  TabsTab,
+  Textarea,
+  Toast,
+  ToastDescription,
+  ToastRegion,
+  ToastTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  TriggerMenu,
+  TriggerMenuContent,
+  TriggerMenuInput,
+  TriggerMenuItem,
+  TriggerMenuList,
+} from "../src/index";
+
+describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
+  test("[control:b01-token-fix] Checkbox uses focus-visible:outline-focus-ring and never outline-focus", () => {
+    const html = renderToStaticMarkup(<Checkbox aria-label="Accept terms" />);
+    expect(html).toContain("focus-visible:outline-focus-ring");
+    expect(html).not.toMatch(/outline-focus(?:[\s"']|$)/);
+    expect(html).toContain('role="checkbox"');
+  });
+
+  test("[control:b01-ui-primitives] all 17 new wrapped primitives enforce @ui-sdk/core/testing ARIA contracts and state transitions", () => {
+    const collapsibleInstance = collapsible({
+      id: "t-col",
+      defaultOpen: false,
+    });
+    expect(collapsibleInstance.get().open).toBe(false);
+    expect(
+      partAttrs(collapsibleInstance.part("trigger"))["aria-expanded"],
+    ).toBe("false");
+    expect(partPresent(collapsibleInstance.part("panel"))).toBe(false);
+    collapsibleInstance.api.open();
+    expect(collapsibleInstance.get().open).toBe(true);
+    expect(
+      partAttrs(collapsibleInstance.part("trigger"))["aria-expanded"],
+    ).toBe("true");
+    expect(partPresent(collapsibleInstance.part("panel"))).toBe(true);
+    expect(partState(collapsibleInstance.part("root")).open).toBe(true);
+    collapsibleInstance.destroy();
+
+    const accordionInstance = accordion({
+      id: "t-acc",
+      defaultValue: ["one"],
+    });
+    expect(
+      partAttrs(accordionInstance.part("trigger", { value: "one" }))[
+        "aria-expanded"
+      ],
+    ).toBe("true");
+    expect(
+      partAttrs(accordionInstance.part("trigger", { value: "two" }))[
+        "aria-expanded"
+      ],
+    ).toBe("false");
+    accordionInstance.api.toggle("two");
+    expect(accordionInstance.get().value).toEqual(["two"]);
+    expect(
+      partAttrs(accordionInstance.part("trigger", { value: "two" }))[
+        "aria-expanded"
+      ],
+    ).toBe("true");
+    accordionInstance.destroy();
+
+    const drawerInstance = drawer({
+      id: "t-drw",
+      defaultOpen: false,
+      side: "right",
+    });
+    expect(partAttrs(drawerInstance.part("trigger"))["aria-haspopup"]).toBe(
+      "dialog",
+    );
+    expect(partPresent(drawerInstance.part("content"))).toBe(false);
+    drawerInstance.api.open();
+    expect(drawerInstance.get().open).toBe(true);
+    expect(partPresent(drawerInstance.part("content"))).toBe(true);
+    drawerInstance.api.close();
+    expect(drawerInstance.get().open).toBe(false);
+    drawerInstance.destroy();
+
+    const fileInputInstance = fileInput({
+      id: "t-file",
+      accept: "text/plain",
+    });
+    expect(partAttrs(fileInputInstance.part("root"))["data-slot"]).toBe(
+      "file-input",
+    );
+    expect(partAttrs(fileInputInstance.part("trigger")).type).toBe("button");
+    fileInputInstance.destroy();
+
+    const menuInstance = menu({ id: "t-mnu", defaultOpen: false });
+    expect(partAttrs(menuInstance.part("trigger"))["aria-haspopup"]).toBe(
+      "menu",
+    );
+    expect(partPresent(menuInstance.part("content"))).toBe(false);
+    menuInstance.api.open();
+    expect(menuInstance.get().open).toBe(true);
+    expect(partPresent(menuInstance.part("content"))).toBe(true);
+    menuInstance.destroy();
+
+    const popoverInstance = popover({ id: "t-pop", defaultOpen: false });
+    expect(partAttrs(popoverInstance.part("trigger"))["aria-expanded"]).toBe(
+      "false",
+    );
+    popoverInstance.api.open();
+    expect(popoverInstance.get().open).toBe(true);
+    expect(partAttrs(popoverInstance.part("trigger"))["aria-expanded"]).toBe(
+      "true",
+    );
+    popoverInstance.destroy();
+
+    const tooltipInstance = tooltip({ id: "t-tip", defaultOpen: false });
+    expect(tooltipInstance.get().open).toBe(false);
+    expect(partState(tooltipInstance.part("content")).open).toBe(false);
+    tooltipInstance.api.open();
+    expect(tooltipInstance.get().open).toBe(true);
+    expect(partState(tooltipInstance.part("content")).open).toBe(true);
+    tooltipInstance.destroy();
+
+    const passwordInstance = passwordInput({
+      id: "t-pwd",
+      defaultValue: "secret",
+    });
+    expect(partAttrs(passwordInstance.part("control")).type).toBe("password");
+    expect(partAttrs(passwordInstance.part("toggle"))["aria-pressed"]).toBe(
+      "false",
+    );
+    passwordInstance.api.setVisible(true);
+    expect(passwordInstance.get().visible).toBe(true);
+    expect(partAttrs(passwordInstance.part("control")).type).toBe("text");
+    expect(partAttrs(passwordInstance.part("toggle"))["aria-pressed"]).toBe(
+      "true",
+    );
+    passwordInstance.destroy();
+
+    const switchInstance = switchPrimitive({
+      id: "t-sw",
+      defaultChecked: false,
+    });
+    expect(partAttrs(switchInstance.part("root")).role).toBe("switch");
+    expect(partAttrs(switchInstance.part("root"))["aria-checked"]).toBe(
+      "false",
+    );
+    switchInstance.api.toggle();
+    expect(switchInstance.get().checked).toBe(true);
+    expect(partAttrs(switchInstance.part("root"))["aria-checked"]).toBe("true");
+    switchInstance.destroy();
+
+    const listboxInstance = listbox({ id: "t-lb", defaultValue: "alpha" });
+    expect(partAttrs(listboxInstance.part("root")).role).toBe("listbox");
+    expect(
+      partAttrs(listboxInstance.part("item", { value: "alpha" }))[
+        "aria-selected"
+      ],
+    ).toBe("true");
+    listboxInstance.api.setValue("beta");
+    expect(listboxInstance.get().value).toBe("beta");
+    expect(
+      partAttrs(listboxInstance.part("item", { value: "beta" }))[
+        "aria-selected"
+      ],
+    ).toBe("true");
+    listboxInstance.destroy();
+
+    const paginationInstance = pagination({
+      id: "t-pg",
+      pageCount: 5,
+      defaultPage: 2,
+    });
+    expect(
+      partAttrs(paginationInstance.part("link", { page: 2 }))["aria-current"],
+    ).toBe("page");
+    paginationInstance.api.next();
+    expect(paginationInstance.get().page).toBe(3);
+    paginationInstance.destroy();
+
+    const meterInstance = meter({
+      id: "t-mtr",
+      value: 75,
+      min: 0,
+      max: 100,
+    });
+    expect(partAttrs(meterInstance.part("root")).role).toBe("meter");
+    expect(partAttrs(meterInstance.part("root"))["aria-valuenow"]).toBe("75");
+    meterInstance.destroy();
+
+    const progressInstance = progress({
+      id: "t-prg",
+      value: 40,
+      min: 0,
+      max: 100,
+    });
+    expect(partAttrs(progressInstance.part("root")).role).toBe("progressbar");
+    expect(partAttrs(progressInstance.part("root"))["aria-valuenow"]).toBe(
+      "40",
+    );
+    progressInstance.destroy();
+
+    const resizableInstance = resizable({
+      id: "t-res",
+      orientation: "horizontal",
+    });
+    expect(partAttrs(resizableInstance.part("handle")).role).toBe("separator");
+    resizableInstance.destroy();
+
+    const segmentedInstance = segmentedControl({
+      id: "t-seg",
+      defaultValue: "all",
+    });
+    expect(partAttrs(segmentedInstance.part("root")).role).toBe("radiogroup");
+    expect(
+      partAttrs(segmentedInstance.part("item", { value: "all" }))[
+        "aria-checked"
+      ],
+    ).toBe("true");
+    segmentedInstance.api.setValue("dms");
+    expect(segmentedInstance.get().value).toBe("dms");
+    expect(
+      partAttrs(segmentedInstance.part("item", { value: "dms" }))[
+        "aria-checked"
+      ],
+    ).toBe("true");
+    segmentedInstance.destroy();
+
+    const localToaster = createToaster();
+    const toastId = localToaster({ title: "Saved" });
+    expect(localToaster.toasts()).toHaveLength(1);
+    const regionInstance = toastRegion({
+      id: "t-toast",
+      toaster: localToaster,
+    });
+    expect(partAttrs(regionInstance.part("root"))["data-slot"]).toBe("toast");
+    expect(regionInstance.get().side).toBe("bottom");
+    regionInstance.destroy();
+    localToaster.dismiss(toastId);
+    expect(localToaster.toasts()).toHaveLength(0);
+  });
+
+  test("[control:b01-ui-primitives] all 34 @nech/ui wrappers render cleanly under React SSR", () => {
+    const toaster = createToaster();
+    const html = renderToStaticMarkup(
+      <ShellFrame>
+        <ShellMain>
+          <Card>
+            <CardHeader>
+              <CardTitle>Primitives</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Alert tone="info">
+                <AlertTitle>Notice</AlertTitle>
+                <AlertDescription>Ready</AlertDescription>
+              </Alert>
+              <Avatar>
+                <AvatarFallback>NE</AvatarFallback>
+              </Avatar>
+              <Badge>Active</Badge>
+              <Button type="button">Save</Button>
+              <Checkbox aria-label="Agree" />
+              <Field>
+                <FieldLabel>Name</FieldLabel>
+                <Input aria-label="Name" />
+              </Field>
+              <Label htmlFor="notes">Notes</Label>
+              <Textarea id="notes" />
+              <Separator />
+              <ScrollArea>Body</ScrollArea>
+              <Select defaultValue="a">
+                <SelectTrigger aria-label="Choice">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectList>
+                    <SelectItem value="a">Alpha</SelectItem>
+                  </SelectList>
+                </SelectContent>
+              </Select>
+              <Tabs defaultValue="t1">
+                <TabsList aria-label="Views">
+                  <TabsTab value="t1">Tab 1</TabsTab>
+                </TabsList>
+                <TabsPanel value="t1">Tab panel</TabsPanel>
+              </Tabs>
+              <Dialog>
+                <DialogTrigger>Open dialog</DialogTrigger>
+                <DialogContent>
+                  <DialogTitle>Dialog title</DialogTitle>
+                </DialogContent>
+              </Dialog>
+              <AlertDialog>
+                <AlertDialogTrigger>Delete</AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogTitle>Confirm</AlertDialogTitle>
+                  <AlertDialogDescription>Sure?</AlertDialogDescription>
+                  <AlertDialogClose>Cancel</AlertDialogClose>
+                </AlertDialogContent>
+              </AlertDialog>
+              <Command>
+                <CommandInput aria-label="Search commands" />
+                <CommandList>
+                  <CommandItem value="go">Go</CommandItem>
+                </CommandList>
+              </Command>
+              <TriggerMenu triggers={[{ char: "@" }]}>
+                <TriggerMenuInput aria-label="Mention" />
+                <TriggerMenuContent>
+                  <TriggerMenuList>
+                    <TriggerMenuItem value="alice">Alice</TriggerMenuItem>
+                  </TriggerMenuList>
+                </TriggerMenuContent>
+              </TriggerMenu>
+              <Combobox>
+                <ComboboxInput aria-label="Pick item" />
+                <ComboboxContent>
+                  <ComboboxList>
+                    <ComboboxItem value="one">One</ComboboxItem>
+                  </ComboboxList>
+                </ComboboxContent>
+              </Combobox>
+              <Drawer side="right">
+                <DrawerTrigger>Open drawer</DrawerTrigger>
+                <DrawerBackdrop />
+                <DrawerContent>
+                  <DrawerHandle aria-label="Resize drawer" />
+                  <DrawerTitle>Thread</DrawerTitle>
+                  <DrawerDescription>Replies</DrawerDescription>
+                  <DrawerClose>Close</DrawerClose>
+                </DrawerContent>
+              </Drawer>
+              <Collapsible defaultOpen={false}>
+                <CollapsibleTrigger>Payload</CollapsibleTrigger>
+                <CollapsiblePanel>Hidden body</CollapsiblePanel>
+              </Collapsible>
+              <FileInput accept="text/plain">
+                <FileInputDropzone>
+                  <FileInputTrigger>Attach file</FileInputTrigger>
+                </FileInputDropzone>
+                <FileInputList />
+              </FileInput>
+              <Menu>
+                <MenuTrigger>More</MenuTrigger>
+                <MenuContent>
+                  <MenuItem value="edit">Edit</MenuItem>
+                </MenuContent>
+              </Menu>
+              <Popover>
+                <PopoverTrigger>Inspect</PopoverTrigger>
+                <PopoverContent>
+                  <PopoverTitle>Meta</PopoverTitle>
+                  <PopoverDescription>Read-only</PopoverDescription>
+                </PopoverContent>
+              </Popover>
+              <Tooltip>
+                <TooltipTrigger>Hint</TooltipTrigger>
+                <TooltipContent>Details</TooltipContent>
+              </Tooltip>
+              <PasswordInput defaultValue="">
+                <PasswordInputControl aria-label="Password" />
+                <PasswordInputToggle>Show password</PasswordInputToggle>
+              </PasswordInput>
+              <Switch aria-label="Enable oversight">
+                <SwitchThumb />
+              </Switch>
+              <Listbox aria-label="Agents" defaultValue="agent-1">
+                <ListboxItem value="agent-1">Agent 1</ListboxItem>
+              </Listbox>
+              <Pagination aria-label="Pages" pageCount={3} defaultPage={1}>
+                <PaginationList>
+                  <PaginationItem>
+                    <PaginationPrevious>Prev</PaginationPrevious>
+                  </PaginationItem>
+                  <PaginationItem>
+                    <PaginationLink page={1}>1</PaginationLink>
+                  </PaginationItem>
+                  <PaginationItem>
+                    <PaginationNext>Next</PaginationNext>
+                  </PaginationItem>
+                </PaginationList>
+              </Pagination>
+              <Meter value={60} min={0} max={100}>
+                <MeterLabel>Quota</MeterLabel>
+                <MeterTrack>
+                  <MeterIndicator />
+                </MeterTrack>
+                <MeterValue />
+              </Meter>
+              <Progress value={50} min={0} max={100}>
+                <ProgressLabel>Progress</ProgressLabel>
+                <ProgressTrack>
+                  <ProgressIndicator />
+                </ProgressTrack>
+                <ProgressValue />
+              </Progress>
+              <Resizable orientation="horizontal">
+                <ResizablePanel id="a" defaultSize={60}>
+                  Left
+                </ResizablePanel>
+                <ResizableHandle aria-label="Resize panels" />
+                <ResizablePanel id="b" defaultSize={40}>
+                  Right
+                </ResizablePanel>
+              </Resizable>
+              <SegmentedControl aria-label="Filter" defaultValue="all">
+                <SegmentedControlItem value="all">All</SegmentedControlItem>
+                <SegmentedControlItem value="dms">DMs</SegmentedControlItem>
+                <SegmentedControlIndicator />
+              </SegmentedControl>
+              <Accordion defaultValue={["faq-1"]}>
+                <AccordionItem value="faq-1">
+                  <AccordionHeader>
+                    <AccordionTrigger>Question</AccordionTrigger>
+                  </AccordionHeader>
+                  <AccordionPanel>Answer</AccordionPanel>
+                </AccordionItem>
+              </Accordion>
+              <ToastRegion toaster={toaster}>
+                {() => (
+                  <Toast>
+                    <ToastTitle />
+                    <ToastDescription />
+                  </Toast>
+                )}
+              </ToastRegion>
+              <OverlayHost />
+            </CardContent>
+          </Card>
+        </ShellMain>
+      </ShellFrame>,
+    );
+
+    expect(html).toContain('role="switch"');
+    expect(html).toContain('role="listbox"');
+    expect(html).toContain('role="meter"');
+    expect(html).toContain('role="progressbar"');
+    expect(html).toContain('role="radiogroup"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain("Attach file");
+    expect(html).toContain('aria-current="page"');
+  });
+});

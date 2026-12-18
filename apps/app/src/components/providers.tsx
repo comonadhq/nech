@@ -1,5 +1,13 @@
 "use client";
 
+import {
+  OverlayHost,
+  Toast,
+  ToastAction,
+  ToastClose,
+  ToastDescription,
+  ToastTitle,
+} from "@nech/ui";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import * as React from "react";
@@ -110,6 +118,24 @@ export function Providers({
       <QueryClientProvider client={queryClient}>
         <PendingSendContext.Provider value={pendingContextValue}>
           {children}
+          <OverlayHost
+            toast={{
+              className:
+                "fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2 outline-none",
+              children: () => (
+                <Toast>
+                  <div className="min-w-0 flex-1">
+                    <ToastTitle />
+                    <ToastDescription />
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <ToastAction />
+                    <ToastClose>Dismiss</ToastClose>
+                  </div>
+                </Toast>
+              ),
+            }}
+          />
         </PendingSendContext.Provider>
       </QueryClientProvider>
     </NuqsAdapter>
