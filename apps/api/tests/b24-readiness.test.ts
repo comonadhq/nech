@@ -892,11 +892,15 @@ test("full OTLP span queue records dropped spans in metrics and emits a warning 
   });
 });
 
-test("shutdown logs and flushes otlp_spans_dropped_total when a handler finishes during final metrics export", async () => {
-  const handlerEntered = Promise.withResolvers<void>();
-  const releaseHandler = Promise.withResolvers<void>();
-  const metricsEntered = Promise.withResolvers<void>();
-  const releaseMetrics = Promise.withResolvers<void>();
+test("shutdown logs and flushes otlp_spans_dropped_total across consecutive handler completions during final metrics exports", async () => {
+  const handler1Entered = Promise.withResolvers<void>();
+  const releaseHandler1 = Promise.withResolvers<void>();
+  const handler2Entered = Promise.withResolvers<void>();
+  const releaseHandler2 = Promise.withResolvers<void>();
+  const metrics1Entered = Promise.withResolvers<void>();
+  const releaseMetrics1 = Promise.withResolvers<void>();
+  const metrics2Entered = Promise.withResolvers<void>();
+  const releaseMetrics2 = Promise.withResolvers<void>();
   const metricPayloads: string[] = [];
   const logLines: string[] = [];
   const originalLog = console.log;
@@ -920,35 +924,50 @@ test("shutdown logs and flushes otlp_spans_dropped_total when a handler finishes
         if (req.url.endsWith("/v1/metrics")) {
           metricPayloads.push(body);
           if (metricPayloads.length === 1) {
-            metricsEntered.resolve();
-            await releaseMetrics.promise;
+            metrics1Entered.resolve();
+            await releaseMetrics1.promise;
+          } else if (metricPayloads.length === 2) {
+            metrics2Entered.resolve();
+            await releaseMetrics2.promise;
           }
         }
         return { status: 200 };
       },
     },
   );
-  handle.app.get("/test-hold", async (c) => {
-    handlerEntered.resolve();
-    await releaseHandler.promise;
-    return c.text("done");
+  handle.app.get("/test-hold-1", async (c) => {
+    handler1Entered.resolve();
+    await releaseHandler1.promise;
+    return c.text("done-1");
+  });
+  handle.app.get("/test-hold-2", async (c) => {
+    handler2Entered.resolve();
+    await releaseHandler2.promise;
+    return c.text("done-2");
   });
   try {
     expect((await handle.app.request("/openapi.json")).status).toBe(200);
-    const heldResponse = handle.app.request("/test-hold");
-    await handlerEntered.promise;
+    const held1 = handle.app.request("/test-hold-1");
+    const held2 = handle.app.request("/test-hold-2");
+    await Promise.all([handler1Entered.promise, handler2Entered.promise]);
     const closing = handle.close();
-    await metricsEntered.promise;
-    releaseHandler.resolve();
-    expect((await heldResponse).status).toBe(200);
-    releaseMetrics.resolve();
+    await metrics1Entered.promise;
+    releaseHandler1.resolve();
+    expect((await held1).status).toBe(200);
+    releaseMetrics1.resolve();
+    await metrics2Entered.promise;
+    releaseHandler2.resolve();
+    expect((await held2).status).toBe(200);
+    releaseMetrics2.resolve();
     await closing;
   } finally {
-    releaseHandler.resolve();
-    releaseMetrics.resolve();
+    releaseHandler1.resolve();
+    releaseHandler2.resolve();
+    releaseMetrics1.resolve();
+    releaseMetrics2.resolve();
     console.log = originalLog;
   }
-  expect(metricPayloads.length).toBeGreaterThanOrEqual(2);
+  expect(metricPayloads.length).toBeGreaterThanOrEqual(3);
   const lastPayload: unknown = JSON.parse(metricPayloads.at(-1) ?? "{}");
   const lastMetrics =
     lastPayload !== null &&
@@ -975,7 +994,7 @@ test("shutdown logs and flushes otlp_spans_dropped_total when a handler finishes
     expect.objectContaining({
       name: "otlp_spans_dropped_total",
       sum: expect.objectContaining({
-        dataPoints: [expect.objectContaining({ asDouble: 1 })],
+        dataPoints: [expect.objectContaining({ asDouble: 2 })],
       }),
     }),
   );
@@ -994,9 +1013,9 @@ test("shutdown logs and flushes otlp_spans_dropped_total when a handler finishes
         "msg" in entry &&
         entry.msg === "OTLP span queue dropped spans",
     );
-  expect(dropWarnings).toHaveLength(1);
-  expect(dropWarnings[0]).toMatchObject({
+  expect(dropWarnings).toHaveLength(2);
+  expect(dropWarnings[1]).toMatchObject({
     level: "warn",
-    fields: { dropped: 1, totalDropped: 1 },
+    fields: { dropped: 1, totalDropped: 2 },
   });
 });

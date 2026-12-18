@@ -1827,11 +1827,11 @@ export function createApiServerFromEnv(
       }
       reportDroppedSpans();
       await flushingMetrics;
-      const droppedBeforeFinalMetrics = droppedSpans;
-      await flushMetrics();
-      if (droppedSpans > droppedBeforeFinalMetrics) {
-        reportDroppedSpans();
+      for (let pass = 0; pass < 8; pass++) {
+        const droppedBeforeFinalMetrics = droppedSpans;
         await flushMetrics();
+        if (droppedSpans === droppedBeforeFinalMetrics) break;
+        reportDroppedSpans();
       }
       await sentryClient?.close(2000);
       await mcpSessions.shutdown();
