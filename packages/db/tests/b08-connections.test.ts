@@ -1143,6 +1143,7 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
           "20261218000100_b20_adapters.sql",
           "20261219000100_b22_billing.sql",
           "20261220000100_b23_compliance.sql",
+          "20261221000100_mcp_events.sql",
         ];
         for (const file of postB08Migrations) {
           await upgAdmin.unsafe(

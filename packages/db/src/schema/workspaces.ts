@@ -618,6 +618,9 @@ export const outboxEvents = pgTable(
     messageId: uuid("message_id").notNull(),
     eventType: text("event_type").notNull(),
     payloadModeOverride: text("payload_mode_override"),
+    mcpEventsExpandedAt: timestamp("mcp_events_expanded_at", {
+      withTimezone: true,
+    }),
     status: text("status").default("pending").notNull(),
     attempts: integer("attempts").default(0).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })

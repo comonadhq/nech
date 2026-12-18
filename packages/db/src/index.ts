@@ -711,4 +711,5 @@ export * from "./adapters";
 export { createPgAdapterLookupStore } from "./rls";
 export * from "./billing";
 export * from "./compliance";
+export * from "./mcp-events";
 export { readRestoreSnapshot } from "./restore";

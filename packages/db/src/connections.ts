@@ -9,6 +9,7 @@ import {
   parseConnectionSecretId,
   parseCredentialId,
   parseInboundSigningSecret,
+  parseOutboundSigningSecret,
   parseParticipantId,
   parseScopes,
   parseWorkspaceId,
@@ -225,6 +226,7 @@ export type SetConnectionSecretInput =
   | {
       readonly connectionId: ConnectionId;
       readonly purpose: "outbound_sign";
+      readonly secret?: string | undefined;
       readonly overlapSeconds?: number | undefined;
     };
 
@@ -1623,9 +1625,21 @@ export async function setConnectionSecretInTx(
       break;
     }
     case "outbound_sign": {
-      const generated = generateOutboundSigningSecret();
-      plaintextBytes = generated.keyBytes;
-      returnedSigningSecret = generated.rawSecret;
+      if (input.secret !== undefined) {
+        const parsed = parseOutboundSigningSecret(input.secret);
+        if (!parsed.ok) {
+          return {
+            ok: false,
+            error: { _tag: "InvalidInput", reason: parsed.error },
+          };
+        }
+        plaintextBytes = parsed.value;
+        returnedSigningSecret = undefined;
+      } else {
+        const generated = generateOutboundSigningSecret();
+        plaintextBytes = generated.keyBytes;
+        returnedSigningSecret = generated.rawSecret;
+      }
       break;
     }
     default: {

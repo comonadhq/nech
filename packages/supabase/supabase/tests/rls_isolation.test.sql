@@ -1,6 +1,6 @@
 begin;
 
-select plan(858);
+select plan(867);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  68,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 68 tables enable and force RLS'
+  70,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 70 tables enable and force RLS'
 );
 
 select is(
@@ -32,13 +32,13 @@ select is(
   (
     select count(*)::integer
     from pg_roles
-    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer', 'nech_compliance_writer')
+    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer', 'nech_compliance_writer', 'nech_mcp_events_writer')
       and rolsuper = false
       and rolbypassrls = false
       and rolinherit = false
   ),
-  23,
-  'all 23 restricted roles lack superuser, bypassrls, and inherit'
+  24,
+  'all 24 restricted roles lack superuser, bypassrls, and inherit'
 );
 
 select is(
@@ -149,7 +149,7 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private'
       and p.prosecdef = true
-      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer', 'nech_compliance_writer', 'nech_audit_reader')
+      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer', 'nech_compliance_writer', 'nech_mcp_events_writer', 'nech_audit_reader')
   ),
   0,
   'every private SECURITY DEFINER function is owned by an allowed nech writer/helper role'
@@ -7807,8 +7807,8 @@ select ok((select not rolcanlogin and not rolcreatedb and not rolcreaterole
   and not pg_has_role('nech_runtime',oid,'member') and not pg_has_role('nech_worker_runtime',oid,'member')
   from pg_roles where rolname='nech_adapter_writer'),'adapter writer has no login, creation rights or runtime membership');
 grant usage on schema extensions to nech_governance_writer;
-select is((select count(distinct proowner)::integer from pg_proc where pronamespace = 'private'::regnamespace and prosecdef),19,
-  'exactly 19 roles own private definer functions');
+select is((select count(distinct proowner)::integer from pg_proc where pronamespace = 'private'::regnamespace and prosecdef),20,
+  'exactly 20 roles own private definer functions');
 select ok((select not rolcanlogin and not rolcreatedb and not rolcreaterole
   and not pg_has_role('nech_runtime',oid,'member') and not pg_has_role('nech_worker_runtime',oid,'member')
   from pg_roles where rolname='nech_governance_writer'),'governance writer has no login, creation rights or runtime membership');
@@ -7834,7 +7834,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.consume_adapter_link_code(uuid,text,bigint,bigint,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_runtime}'::text[]),
     ('private.create_adapter_link_code_in_tx(uuid,text,integer)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.current_adapter_delivery_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_adapter_writer}'::text[]),
-    ('private.current_auth_mode()'::regprocedure, 'postgres', false, '{postgres,nech_ticket_writer,nech_message_writer,nech_governance_writer,nech_tenant,nech_worker,nech_auth_helper,nech_adapter_writer,nech_knowledge_writer,nech_compliance_writer,nech_audit_reader}'::text[]),
+    ('private.current_auth_mode()'::regprocedure, 'postgres', false, '{postgres,nech_ticket_writer,nech_message_writer,nech_governance_writer,nech_tenant,nech_worker,nech_auth_helper,nech_adapter_writer,nech_knowledge_writer,nech_compliance_writer,nech_audit_reader,nech_mcp_events_writer}'::text[]),
     ('private.expand_adapter_outbox_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
     ('private.freeze_adapter_email_payload_in_tx(uuid,bigint,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
     ('private.has_idempotent_message_in_tx(uuid,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
@@ -7861,13 +7861,13 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.is_approval_in_member_window(uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_delivery_writer,nech_connect_writer,nech_tenant}'::text[]),
     ('private.is_approval_visible_to_principal(uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant}'::text[]),
     ('private.principal_can_read_message_approval(uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant,nech_message_writer,nech_request_writer}'::text[]),
-    ('private.contact_scopes_allow_message(uuid, uuid, uuid, uuid, text[], text[])'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_connect_writer,nech_delivery_writer}'::text[]),
+    ('private.contact_scopes_allow_message(uuid, uuid, uuid, uuid, text[], text[])'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_connect_writer,nech_delivery_writer,nech_mcp_events_writer}'::text[]),
     ('private.contact_has_message_scopes(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer}'::text[]),
-    ('private.is_message_in_member_window(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_request_writer,nech_artefact_writer,nech_handoff_writer,nech_knowledge_writer,nech_connect_writer,nech_governance_writer}'::text[]),
+    ('private.is_message_in_member_window(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_request_writer,nech_artefact_writer,nech_handoff_writer,nech_knowledge_writer,nech_connect_writer,nech_governance_writer,nech_mcp_events_writer}'::text[]),
     ('private.is_message_visible_to_principal(uuid, uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_auth_helper,nech_request_writer,nech_artefact_writer,nech_handoff_writer,nech_knowledge_writer,nech_governance_writer}'::text[]),
     ('private.contact_can_receive_wake(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_connect_writer', true, '{nech_connect_writer,nech_delivery_writer,nech_governance_writer}'::text[]),
-    ('private.collect_chain_request_ids(uuid, uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_delivery_writer,nech_adapter_writer}'::text[]),
-    ('private.resolve_effective_policy(uuid, uuid, uuid, uuid[])'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_delivery_writer,nech_adapter_writer}'::text[]),
+    ('private.collect_chain_request_ids(uuid, uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_delivery_writer,nech_adapter_writer,nech_mcp_events_writer}'::text[]),
+    ('private.resolve_effective_policy(uuid, uuid, uuid, uuid[])'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_delivery_writer,nech_adapter_writer,nech_mcp_events_writer}'::text[]),
     ('private.in_quiet_window(integer, integer, timestamptz)'::regprocedure, 'nech_governance_writer', false, '{nech_governance_writer,nech_delivery_writer,nech_adapter_writer}'::text[]),
     ('private.message_wakes_participant(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_delivery_writer,nech_adapter_writer}'::text[]),
     ('private.consume_policy_bucket(uuid, text, uuid, uuid, integer, timestamptz)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_delivery_writer}'::text[]),
@@ -7881,7 +7881,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.set_policy_in_tx(text, uuid, uuid, uuid, integer, jsonb)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant}'::text[]),
     ('private.list_policies_in_tx(text, uuid, uuid, integer)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant}'::text[]),
     ('private.get_effective_policy_in_tx(uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant}'::text[]),
-    ('private.wake_gate(uuid, uuid, boolean, jsonb, integer, timestamptz)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer}'::text[]),
+    ('private.wake_gate(uuid, uuid, boolean, jsonb, integer, timestamptz)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_mcp_events_writer}'::text[]),
     ('private.expand_outbox_in_tx(uuid)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_worker}'::text[]),
     ('private.load_delivery_payload_in_tx(uuid, bigint)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_worker}'::text[]),
     ('private.release_held_wake(uuid, boolean)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer}'::text[]),
@@ -8141,7 +8141,97 @@ select is((select outcome from private.finalize_workspace_deletion_in_tx(private
 select is((select outcome from private.mark_workspace_storage_purged_in_tx(private.current_workspace_id())), 'marked', 'worker marks storage after grace');
 select set_config('nech.compliance_op','finalize',true);
 select throws_ok($$delete from public.audit_events where workspace_id=private.current_workspace_id()$$,'42501','audit_events is append-only','a session setting cannot permit audit deletion');
+select is(
+  (select rolcanlogin from pg_roles where rolname = 'nech_mcp_events_writer'),
+  false,
+  'nech_mcp_events_writer cannot log in directly'
+);
+select ok(
+  not pg_has_role('nech_runtime', 'nech_mcp_events_writer', 'member')
+  and not pg_has_role('nech_worker_runtime', 'nech_mcp_events_writer', 'member'),
+  'runtime login roles are not members of nech_mcp_events_writer'
+);
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where grantee = 'nech_connection_writer'
+      and table_schema in ('public', 'private')
+      and privilege_type in ('INSERT', 'UPDATE', 'DELETE')
+  ),
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where grantee = 'nech_connection_writer'
+      and (table_schema, table_name) in (
+        ('public', 'participants'),
+        ('public', 'connections'),
+        ('private', 'credentials'),
+        ('private', 'connection_secrets')
+      )
+      and privilege_type in ('INSERT', 'UPDATE', 'DELETE')
+  ),
+  'nech_connection_writer write privileges stay pinned to its 4 tables'
+);
+select set_config('nech.auth_mode', 'adapter', true);
+select is(
+  (select outcome from private.prepare_mcp_event_subscription_in_tx('sub_' || repeat('a', 32), 'human:' || private.current_participant_id()::text, 'message.mentioned', null, array['messages:read'])),
+  'forbidden',
+  'adapter auth mode cannot subscribe to MCP Events'
+);
+select set_config('nech.auth_mode', 'session', true);
+select is(
+  (select outcome from private.prepare_mcp_event_subscription_in_tx('sub_' || repeat('a', 32), 'human:' || private.current_participant_id()::text, 'message.mentioned', null, array['messages:read'])),
+  'workspace_read_only',
+  'deletion-scheduled workspace rejects MCP Event subscribe'
+);
+insert into private.mcp_event_subscriptions (
+  id, workspace_id, owner_key, owner_participant_id, principal_kind,
+  connection_id, contact_id, bound_scopes, payload_mode, event_name,
+  conversation_id, canonical_arguments_json, callback_url, callback_host,
+  generation, secret_sha256, secret_key_id, secret_iv, secret_ciphertext, secret_auth_tag,
+  expires_at, refresh_before
+) values (
+  'sub_' || repeat('b', 32), private.current_workspace_id(), 'human:' || private.current_participant_id()::text,
+  private.current_participant_id(), 'human', null, null, array['messages:read'], 'full', 'message.mentioned',
+  null, '{}', 'https://hooks.openai.com/mcp-events', 'hooks.openai.com',
+  1, repeat('1', 64), 'k1', decode(repeat('01', 12), 'hex'), decode(repeat('02', 32), 'hex'), decode(repeat('03', 16), 'hex'),
+  now() + interval '1 hour', now() + interval '50 minutes'
+);
+select is(
+  (select outcome from private.unsubscribe_mcp_event_in_tx('sub_' || repeat('b', 32), 'human:' || private.current_participant_id()::text)),
+  'ok',
+  'deletion-scheduled workspace still allows MCP Event unsubscribe'
+);
+insert into private.mcp_event_deliveries (
+  event_id, workspace_id, outbox_event_id, subscription_id, subscription_generation,
+  conversation_id, message_id, event_name, expires_at
+)
+select
+  'evt_' || gen_random_uuid()::text, oe.workspace_id, oe.id, 'sub_' || repeat('b', 32), 1,
+  oe.conversation_id, oe.message_id, 'message.mentioned', now() + interval '1 hour'
+from public.outbox_events oe
+where oe.workspace_id = private.current_workspace_id()
+limit 1;
 select is((select outcome from private.finalize_workspace_deletion_in_tx(private.current_workspace_id())), 'finalized', 'worker finalizes a populated workspace');
+select is(
+  (select count(*)::integer from private.mcp_event_subscriptions where workspace_id = private.current_workspace_id()),
+  0,
+  'workspace deletion removes private.mcp_event_subscriptions rows'
+);
+select is(
+  (select count(*)::integer from private.mcp_event_deliveries where workspace_id = private.current_workspace_id()),
+  0,
+  'workspace deletion removes private.mcp_event_deliveries rows'
+);
+set local role nech_tenant;
+select throws_ok(
+  $$select * from private.mcp_event_subscriptions$$,
+  '42501',
+  null,
+  'direct read of private.mcp_event_subscriptions is denied for nech_tenant'
+);
+reset role;
 
 select * from finish();
 

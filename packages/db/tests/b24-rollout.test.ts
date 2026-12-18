@@ -28,10 +28,10 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(19);
+    expect(files).toHaveLength(20);
     const last = files.at(-1);
-    if (last !== "20261220000100_b23_compliance.sql")
-      throw new Error("expected B23 as migration 19");
+    if (last !== "20261221000100_mcp_events.sql")
+      throw new Error("expected MCP Events as migration 20");
     for (const file of files.slice(0, -1)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
