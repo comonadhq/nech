@@ -1304,7 +1304,7 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
         };
       },
       async lookupAdapterDeliveryForWorker() {
-        return { ok: false, error: { _tag: "NotFound" } };
+        return { ok: true, value: undefined };
       },
     };
     const adapterHuman = must(
@@ -1442,7 +1442,7 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
         };
       },
       async lookupAdapterDeliveryForWorker() {
-        return { ok: false, error: { _tag: "NotFound" } };
+        return { ok: true, value: undefined };
       },
     };
     const adapterHumanForTicket = must(
