@@ -730,6 +730,63 @@ export function scanUiSdkSourceFile(
   const reactFactoryIdentifiers = new Set<string>(REACT_FACTORY_NAMES);
   const reactNamespaces = new Set<string>(["React"]);
   const uiInputIdentifiers = new Set<string>(["Input"]);
+  const uiNamespaces = new Set<string>();
+
+  const hasFileTypeValue = (valueNode: unknown): boolean =>
+    collectStaticStrings(valueNode).some(
+      (value) => value.toLowerCase() === "file",
+    );
+
+  const isUiInputJsxName = (
+    nameNode: Readonly<Record<string, unknown>>,
+  ): string | undefined => {
+    if (
+      nameNode.type === "JSXIdentifier" &&
+      typeof nameNode.name === "string"
+    ) {
+      return uiInputIdentifiers.has(nameNode.name) ? nameNode.name : undefined;
+    }
+    if (
+      nameNode.type === "JSXMemberExpression" &&
+      isRecord(nameNode.object) &&
+      nameNode.object.type === "JSXIdentifier" &&
+      typeof nameNode.object.name === "string" &&
+      uiNamespaces.has(nameNode.object.name) &&
+      isRecord(nameNode.property) &&
+      nameNode.property.type === "JSXIdentifier" &&
+      nameNode.property.name === "Input"
+    ) {
+      return `${nameNode.object.name}.Input`;
+    }
+    return undefined;
+  };
+
+  const isUiInputRuntimeNode = (argNode: unknown): string | undefined => {
+    if (!isRecord(argNode)) return undefined;
+    if (argNode.type === "Identifier" && typeof argNode.name === "string") {
+      return uiInputIdentifiers.has(argNode.name) ? argNode.name : undefined;
+    }
+    if (
+      argNode.type === "MemberExpression" &&
+      isRecord(argNode.object) &&
+      argNode.object.type === "Identifier" &&
+      typeof argNode.object.name === "string" &&
+      uiNamespaces.has(argNode.object.name)
+    ) {
+      const propName =
+        argNode.computed === true
+          ? readStaticString(argNode.property)
+          : isRecord(argNode.property) &&
+              argNode.property.type === "Identifier" &&
+              typeof argNode.property.name === "string"
+            ? argNode.property.name
+            : undefined;
+      if (propName === "Input") {
+        return `${argNode.object.name}.Input`;
+      }
+    }
+    return undefined;
+  };
 
   const checkImportSpecifier = (specifier: string, context: string): void => {
     if (specifier === "@ui-sdk/core/web.css") {
@@ -778,15 +835,18 @@ export function scanUiSdkSourceFile(
       checkImportSpecifier(source, "import");
       if (source === "@nech/ui" && Array.isArray(node.specifiers)) {
         for (const spec of node.specifiers) {
-          if (
-            isRecord(spec) &&
+          if (!isRecord(spec) || !isRecord(spec.local)) continue;
+          const localName =
+            typeof spec.local.name === "string" ? spec.local.name : undefined;
+          if (localName === undefined) continue;
+          if (spec.type === "ImportNamespaceSpecifier") {
+            uiNamespaces.add(localName);
+          } else if (
             spec.type === "ImportSpecifier" &&
             isRecord(spec.imported) &&
-            spec.imported.name === "Input" &&
-            isRecord(spec.local) &&
-            typeof spec.local.name === "string"
+            spec.imported.name === "Input"
           ) {
-            uiInputIdentifiers.add(spec.local.name);
+            uiInputIdentifiers.add(localName);
           }
         }
       }
@@ -862,6 +922,60 @@ export function scanUiSdkSourceFile(
     }
 
     if (node.type === "VariableDeclarator" && isRecord(node.init)) {
+      const isUiNamespaceInit =
+        (node.init.type === "Identifier" &&
+          typeof node.init.name === "string" &&
+          uiNamespaces.has(node.init.name)) ||
+        (node.init.type === "CallExpression" &&
+          isRecord(node.init.callee) &&
+          node.init.callee.type === "Identifier" &&
+          node.init.callee.name === "require" &&
+          Array.isArray(node.init.arguments) &&
+          node.init.arguments.length > 0 &&
+          readStaticString(node.init.arguments[0]) === "@nech/ui");
+
+      if (isUiNamespaceInit && isRecord(node.id)) {
+        if (node.id.type === "Identifier" && typeof node.id.name === "string") {
+          uiNamespaces.add(node.id.name);
+        } else if (
+          node.id.type === "ObjectPattern" &&
+          Array.isArray(node.id.properties)
+        ) {
+          for (const prop of node.id.properties) {
+            if (!isRecord(prop) || prop.type !== "Property") continue;
+            if (
+              readObjectPropKey(prop) === "Input" &&
+              isRecord(prop.value) &&
+              prop.value.type === "Identifier" &&
+              typeof prop.value.name === "string"
+            ) {
+              uiInputIdentifiers.add(prop.value.name);
+            }
+          }
+        }
+      } else if (
+        node.init.type === "MemberExpression" &&
+        isRecord(node.init.object) &&
+        node.init.object.type === "Identifier" &&
+        typeof node.init.object.name === "string" &&
+        uiNamespaces.has(node.init.object.name) &&
+        isRecord(node.id) &&
+        node.id.type === "Identifier" &&
+        typeof node.id.name === "string"
+      ) {
+        const propName =
+          node.init.computed === true
+            ? readStaticString(node.init.property)
+            : isRecord(node.init.property) &&
+                node.init.property.type === "Identifier" &&
+                typeof node.init.property.name === "string"
+              ? node.init.property.name
+              : undefined;
+        if (propName === "Input") {
+          uiInputIdentifiers.add(node.id.name);
+        }
+      }
+
       const isReactNamespaceInit =
         (node.init.type === "Identifier" &&
           typeof node.init.name === "string" &&
@@ -964,17 +1078,42 @@ export function scanUiSdkSourceFile(
               `${filePath}: bare HTML control <input> forbidden (except type="hidden"); use @nech/ui Input`,
             );
           }
-        } else if (
-          !options.allowDirectUiSdkImports &&
-          uiInputIdentifiers.has(tag)
-        ) {
-          for (const attr of attrs) {
-            if (readJsxAttrName(attr) === "type" && isRecord(attr)) {
-              if (collectStaticStrings(attr.value).includes("file")) {
-                violations.push(
-                  `${filePath}: <${tag} type="file"> forbidden outside packages/ui; use @nech/ui FileInput`,
-                );
-              }
+        }
+      }
+
+      const uiInputName = !options.allowDirectUiSdkImports
+        ? isUiInputJsxName(node.name)
+        : undefined;
+      if (uiInputName !== undefined) {
+        const checkObjectForFileType = (obj: unknown): void => {
+          if (
+            !isRecord(obj) ||
+            obj.type !== "ObjectExpression" ||
+            !Array.isArray(obj.properties)
+          ) {
+            return;
+          }
+          for (const prop of obj.properties) {
+            if (
+              isRecord(prop) &&
+              prop.type === "Property" &&
+              readObjectPropKey(prop) === "type" &&
+              hasFileTypeValue(prop.value)
+            ) {
+              violations.push(
+                `${filePath}: <${uiInputName} type="file"> forbidden outside packages/ui; use @nech/ui FileInput`,
+              );
+            }
+          }
+        };
+        for (const attr of attrs) {
+          if (isRecord(attr) && attr.type === "JSXSpreadAttribute") {
+            checkObjectForFileType(attr.argument);
+          } else if (readJsxAttrName(attr) === "type" && isRecord(attr)) {
+            if (hasFileTypeValue(attr.value)) {
+              violations.push(
+                `${filePath}: <${uiInputName} type="file"> forbidden outside packages/ui; use @nech/ui FileInput`,
+              );
             }
           }
         }
@@ -1070,12 +1209,9 @@ export function scanUiSdkSourceFile(
       if (!isElementFactory || args.length === 0) return;
 
       const tagArg = readStaticString(args[0]);
-      const componentArg =
-        isRecord(args[0]) &&
-        args[0].type === "Identifier" &&
-        typeof args[0].name === "string"
-          ? args[0].name
-          : undefined;
+      const uiInputFactoryName = !options.allowDirectUiSdkImports
+        ? isUiInputRuntimeNode(args[0])
+        : undefined;
       const propsArg = args[1];
       let hasHiddenType = false;
 
@@ -1111,13 +1247,11 @@ export function scanUiSdkSourceFile(
               hasHiddenType = true;
             }
             if (
-              !options.allowDirectUiSdkImports &&
-              componentArg !== undefined &&
-              uiInputIdentifiers.has(componentArg) &&
-              collectStaticStrings(prop.value).includes("file")
+              uiInputFactoryName !== undefined &&
+              hasFileTypeValue(prop.value)
             ) {
               violations.push(
-                `${filePath}: <${componentArg} type="file"> in element factory call forbidden outside packages/ui; use @nech/ui FileInput`,
+                `${filePath}: <${uiInputFactoryName} type="file"> in element factory call forbidden outside packages/ui; use @nech/ui FileInput`,
               );
             }
           } else if (
