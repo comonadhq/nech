@@ -1500,6 +1500,7 @@ export function createApiServerFromEnv(
     if (closingOtlp) {
       droppedSpans += 1;
       metrics.increment("otlp_spans_dropped_total");
+      reportDroppedSpans();
       return;
     }
     if (queuedSpans.length >= MAX_QUEUED_SPANS) {
@@ -1826,7 +1827,12 @@ export function createApiServerFromEnv(
       }
       reportDroppedSpans();
       await flushingMetrics;
+      const droppedBeforeFinalMetrics = droppedSpans;
       await flushMetrics();
+      if (droppedSpans > droppedBeforeFinalMetrics) {
+        reportDroppedSpans();
+        await flushMetrics();
+      }
       await sentryClient?.close(2000);
       await mcpSessions.shutdown();
       await realtimeBroker.shutdown();
