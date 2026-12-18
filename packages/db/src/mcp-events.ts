@@ -671,6 +671,31 @@ export async function expandMcpEventsOutboxInTx(
   return storageError(`unexpected expand outcome ${first.outcome}`);
 }
 
+export async function listDueMcpEventDeliveriesForOutbox(
+  workerDb: RlsDb,
+  principal: DeliveryWorkerPrincipal,
+): Promise<Result<readonly string[], DbFailure>> {
+  return withRlsTransaction(
+    workerDb,
+    principal,
+    async (tx): Promise<Result<readonly string[], StorageFailure>> => {
+      const rows = await tx.execute(
+        sql`select delivery_id from private.list_due_mcp_event_deliveries_for_outbox_in_tx()`,
+      );
+      const ids: string[] = [];
+      for (const row of rows) {
+        if (!isRecord(row) || typeof row.delivery_id !== "string") {
+          return storageError(
+            "corrupt list_due_mcp_event_deliveries_for_outbox_in_tx row",
+          );
+        }
+        ids.push(row.delivery_id);
+      }
+      return { ok: true, value: ids };
+    },
+  );
+}
+
 export async function expandMcpEventsOutbox(
   rlsDb: RlsDb,
   principal: DeliveryWorkerPrincipal,

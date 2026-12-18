@@ -830,6 +830,40 @@ as $$
    limit least(greatest(coalesce(p_limit, 100), 1), 500);
 $$;
 
+create or replace function private.list_due_mcp_event_deliveries_for_outbox_in_tx()
+returns table (
+  delivery_id uuid
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_ws uuid := private.current_workspace_id();
+  v_outbox uuid := private.current_outbox_id();
+  v_now timestamptz := pg_catalog.clock_timestamp();
+begin
+  if private.current_principal_kind() is distinct from 'worker'
+     or v_ws is null
+     or v_outbox is null then
+    return;
+  end if;
+
+  return query
+    select d.id
+      from private.mcp_event_deliveries d
+     where d.workspace_id = v_ws
+       and d.outbox_event_id = v_outbox
+       and (
+         (d.status = 'pending' and d.next_attempt_at <= v_now)
+         or (d.status = 'leased' and d.lease_expires_at <= v_now)
+       )
+     order by d.next_attempt_at asc, d.id asc
+     limit 200;
+end;
+$$;
+
 create or replace function private.expand_mcp_events_outbox_in_tx(
   p_outbox_id uuid
 )
@@ -1540,6 +1574,7 @@ alter function private.get_caller_mcp_event_payload_mode_in_tx() owner to nech_m
 alter function private.unsubscribe_mcp_event_in_tx(text, text) owner to nech_mcp_events_writer;
 alter function private.list_unexpanded_mcp_outbox_for_worker(integer) owner to nech_mcp_events_writer;
 alter function private.list_due_mcp_event_deliveries_for_worker(integer) owner to nech_mcp_events_writer;
+alter function private.list_due_mcp_event_deliveries_for_outbox_in_tx() owner to nech_mcp_events_writer;
 alter function private.expand_mcp_events_outbox_in_tx(uuid) owner to nech_mcp_events_writer;
 alter function private.claim_mcp_event_delivery_in_tx(uuid, integer) owner to nech_mcp_events_writer;
 alter function private.complete_mcp_event_delivery_in_tx(uuid, bigint, text, text, timestamptz, boolean, integer) owner to nech_mcp_events_writer;
@@ -1555,6 +1590,7 @@ revoke all on function private.get_caller_mcp_event_payload_mode_in_tx() from pu
 revoke all on function private.unsubscribe_mcp_event_in_tx(text, text) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer;
 revoke all on function private.list_unexpanded_mcp_outbox_for_worker(integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer;
 revoke all on function private.list_due_mcp_event_deliveries_for_worker(integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer;
+revoke all on function private.list_due_mcp_event_deliveries_for_outbox_in_tx() from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer;
 revoke all on function private.expand_mcp_events_outbox_in_tx(uuid) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer;
 revoke all on function private.claim_mcp_event_delivery_in_tx(uuid, integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer;
 revoke all on function private.complete_mcp_event_delivery_in_tx(uuid, bigint, text, text, timestamptz, boolean, integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer;
@@ -1567,6 +1603,7 @@ grant execute on function private.get_caller_mcp_event_payload_mode_in_tx() to n
 grant execute on function private.unsubscribe_mcp_event_in_tx(text, text) to nech_tenant;
 grant execute on function private.list_unexpanded_mcp_outbox_for_worker(integer) to nech_worker_runtime;
 grant execute on function private.list_due_mcp_event_deliveries_for_worker(integer) to nech_worker_runtime;
+grant execute on function private.list_due_mcp_event_deliveries_for_outbox_in_tx() to nech_worker;
 grant execute on function private.expand_mcp_events_outbox_in_tx(uuid) to nech_worker;
 grant execute on function private.claim_mcp_event_delivery_in_tx(uuid, integer) to nech_worker;
 grant execute on function private.complete_mcp_event_delivery_in_tx(uuid, bigint, text, text, timestamptz, boolean, integer) to nech_worker;

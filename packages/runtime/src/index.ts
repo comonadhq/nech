@@ -522,6 +522,17 @@ export {
 } from "./worker";
 
 export { registerAdapterQueue } from "./worker";
+export {
+  deliverMcpEvent,
+  expandAndDeliverMcpEventsForOutbox,
+  extractMessageTextFromBlocks,
+  processMcpEventDelivery,
+  runMcpEventsSweep,
+  type McpEventDeliverySenderDeps,
+  type McpEventOutboxResult,
+  type McpEventsSweepResult,
+  type McpEventsWorkerDeps,
+} from "./mcp-events-worker";
 
 export * from "./adapter-worker";
 export * from "./billing-adapter";

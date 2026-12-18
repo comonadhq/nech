@@ -152,6 +152,11 @@ import {
   type PinnedDeliveryTransport,
 } from "./delivery-sender";
 import type { ResolveDestinationOptions, SendPinnedOptions } from "./egress";
+import {
+  expandAndDeliverMcpEventsForOutbox,
+  runMcpEventsSweep,
+  type McpEventsWorkerDeps,
+} from "./mcp-events-worker";
 import { redactSecrets, UNEXPECTED_EXCESS_PROPERTY_MESSAGE } from "./redaction";
 import { makeArtefactObjectStoreLayer } from "./rls";
 import type { ArtefactObjectStoreClient } from "./storage-client";
@@ -601,6 +606,14 @@ export function createWorkerRuntime(
   options: CreateWorkerRuntimeOptions,
 ): WorkerProcessRuntime {
   const managed = ManagedRuntime.make(createWorkerLayer(workerDb, options));
+  const mcpDeps: McpEventsWorkerDeps = {
+    cipher: options.cipher,
+    sign: options.sign,
+    deliver: options.deliver,
+    egressOptions: options.egressOptions,
+    nowMs: options.nowMs,
+    onWarning: options.onWarning,
+  };
   return {
     runDeliveryJob: async (
       raw: unknown,
@@ -610,13 +623,20 @@ export function createWorkerRuntime(
         Effect.flatMap((command) =>
           Effect.gen(function* () {
             const service = yield* DeliveryService;
-            return yield* service.deliver(command, jobOptions);
+            const value = yield* service.deliver(command, jobOptions);
+            return { command, value };
           }),
         ),
       );
       const exit = await managed.runPromiseExit(program);
       if (Exit.isSuccess(exit)) {
-        return { ok: true, value: exit.value };
+        await expandAndDeliverMcpEventsForOutbox(
+          workerDb,
+          exit.value.command.workspaceId,
+          exit.value.command.outboxId,
+          mcpDeps,
+        );
+        return { ok: true, value: exit.value.value };
       }
       const failure = Cause.findFail(exit.cause);
       if (failure._tag === "Success") {
@@ -650,6 +670,9 @@ export function createWorkerRuntime(
       });
       const exit = await managed.runPromiseExit(program);
       if (Exit.isSuccess(exit)) {
+        await runMcpEventsSweep(workerDb, mcpDeps, {
+          limit: sweepOptions?.limit,
+        });
         return { ok: true, value: exit.value };
       }
       const failure = Cause.findFail(exit.cause);
