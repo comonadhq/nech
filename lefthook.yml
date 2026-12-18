@@ -21,5 +21,6 @@ pre-commit:
         - "packages/design-tokens/src/**.{ts,tsx,js,jsx,mts,cts,mjs,cjs,css}"
         - "tooling/ui-sdk.ts"
         - "package.json"
-        - "packages/ui/package.json"
+        - "apps/*/package.json"
+        - "packages/*/package.json"
       run: bun run check:ui-sdk

@@ -217,5 +217,29 @@ describe("lefthook pre-commit index safety", () => {
     expect(nestedRun.stdout + nestedRun.stderr).toContain(
       "UI_SDK_NESTED_INVOKED",
     );
+
+    const manifestDir = createFixtureRepo();
+    mkdirSync(join(manifestDir, "apps", "app"), { recursive: true });
+    writeFileSync(
+      join(manifestDir, "package.json"),
+      JSON.stringify({
+        name: "hook-ui-manifest-fixture",
+        scripts: {
+          "check:ui-sdk": "echo UI_SDK_MANIFEST_INVOKED && exit 1",
+        },
+      }),
+    );
+    writeFileSync(
+      join(manifestDir, "apps", "app", "package.json"),
+      JSON.stringify({ name: "@nech/app", dependencies: {} }) + "\n",
+    );
+    expect(
+      run(manifestDir, ["git", "add", "apps/app/package.json"]).exitCode,
+    ).toBe(0);
+    const manifestRun = run(manifestDir, [LEFTHOOK_BIN, "run", "pre-commit"]);
+    expect(manifestRun.exitCode).not.toBe(0);
+    expect(manifestRun.stdout + manifestRun.stderr).toContain(
+      "UI_SDK_MANIFEST_INVOKED",
+    );
   });
 });
