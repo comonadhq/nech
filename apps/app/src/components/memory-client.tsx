@@ -3,8 +3,12 @@ import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
+  Alert,
   Badge,
   Button,
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
   Dialog,
   DialogTitle,
   DialogDescription,
@@ -126,10 +130,10 @@ function HeadFields({
         }
       />
       {unavailable ? null : hidden ? (
-        <p role="status">
+        <Alert tone="info">
           {hidden} sources are hidden from you. Source edits were cleared to
           preserve them. Your other edits remain.
-        </p>
+        </Alert>
       ) : (
         <SourceEditor
           memory
@@ -219,7 +223,7 @@ function CreateMemory({
             onChange={setReplaces}
           />
         ) : null}
-        {write.error ? <p role="alert">{write.error}</p> : null}
+        {write.error ? <Alert tone="danger">{write.error}</Alert> : null}
         <div className="flex gap-2">
           <Button
             disabled={write.busy || !draft.title.trim()}
@@ -409,7 +413,7 @@ function MemoryEditor({
         </p>
       ) : null}
       {pendingWrite !== null && changed ? (
-        <div role="alert" className="space-y-2">
+        <Alert tone="danger" className="space-y-2">
           <p>
             The previous save did not confirm, and this memory is now version{" "}
             {targetChanged
@@ -437,9 +441,9 @@ function MemoryEditor({
               Review and save again
             </Button>
           </div>
-        </div>
+        </Alert>
       ) : changed ? (
-        <div role="alert">
+        <Alert tone="danger">
           This memory changed. It is now version{" "}
           {targetChanged
             ? target?.currentVersion
@@ -456,7 +460,7 @@ function MemoryEditor({
           >
             Review and save again
           </Button>
-        </div>
+        </Alert>
       ) : null}
       {unavailable ? (
         <div className="flex flex-wrap items-center gap-2">
@@ -519,7 +523,7 @@ function MemoryEditor({
           onChange={setOther}
         />
       ) : null}
-      {write.error ? <p role="alert">{write.error}</p> : null}
+      {write.error ? <Alert tone="danger">{write.error}</Alert> : null}
       <div className="flex flex-wrap gap-2">
         {action === "archive" ? (
           <ConfirmAction
@@ -604,11 +608,11 @@ function MemoryDetail({
       data-testid="memory-detail"
     >
       {lost ? (
-        <p role="alert">
+        <Alert tone="danger">
           {detail.status === 404 || target.status === 404
             ? "This memory is no longer available."
             : detail.error || target.error}
-        </p>
+        </Alert>
       ) : null}
       {record && detail.data ? (
         <>
@@ -633,10 +637,10 @@ function MemoryDetail({
           <p>{[...record.tags, ...record.knowledgeDomains].join(" · ")}</p>
           <SourceList sources={detail.data.latestSources} />
           {detail.data.openConflict ? (
-            <p role="status">
+            <Alert tone="warning">
               Open dispute · {detail.data.openConflict.reason}{" "}
               {detail.data.openConflict.claim}
-            </p>
+            </Alert>
           ) : null}
           {replaceId ? (
             <p>
@@ -685,25 +689,30 @@ function MemoryDetail({
         />
       ) : null}
       {record ? (
-        <details>
-          <summary className="cursor-pointer">Version history</summary>
-          {versions.rows.map((version) => (
-            <div
-              className="space-y-1 border-b border-edge py-3 text-sm"
-              key={version.version}
-            >
-              Version {version.version} · {formatUtcDateTime(version.createdAt)}{" "}
-              UTC · {version.action} · {version.title}
-              <p>{version.summary}</p>
-              <p>{version.body}</p>
-              <SourceList sources={version.sources} />
-            </div>
-          ))}
-          {versions.more ? (
-            <Button onClick={versions.more}>Older versions</Button>
-          ) : null}
-          {versions.error}
-        </details>
+        <Collapsible defaultOpen={false}>
+          <CollapsibleTrigger className="w-auto">
+            Version history
+          </CollapsibleTrigger>
+          <CollapsiblePanel>
+            {versions.rows.map((version) => (
+              <div
+                className="space-y-1 border-b border-edge py-3 text-sm"
+                key={version.version}
+              >
+                Version {version.version} ·{" "}
+                {formatUtcDateTime(version.createdAt)} UTC · {version.action} ·{" "}
+                {version.title}
+                <p>{version.summary}</p>
+                <p>{version.body}</p>
+                <SourceList sources={version.sources} />
+              </div>
+            ))}
+            {versions.more ? (
+              <Button onClick={versions.more}>Older versions</Button>
+            ) : null}
+            {versions.error}
+          </CollapsiblePanel>
+        </Collapsible>
       ) : null}
     </section>
   );
@@ -907,7 +916,7 @@ export function MemoryPanel({
       </fieldset>
       <div className="grid gap-4 lg:grid-cols-[2fr_3fr]">
         <div className="space-y-2">
-          {list.error ? <p role="alert">{list.error}</p> : null}
+          {list.error ? <Alert tone="danger">{list.error}</Alert> : null}
           {!checked.length ? (
             <p>Select at least one status.</p>
           ) : !list.loading && !list.rows.length ? (
@@ -1052,9 +1061,9 @@ export function ThreadMemoryActions({
                 }
               />
             ))}
-            {write.error ? <p role="alert">{write.error}</p> : null}
+            {write.error ? <Alert tone="danger">{write.error}</Alert> : null}
             {receipt ? (
-              <div role="status">
+              <Alert tone="info">
                 Extraction {receipt.extraction.status} ·{" "}
                 {receipt.records.length} proposals{" "}
                 {receipt.records.map((item) => (
@@ -1073,7 +1082,7 @@ export function ThreadMemoryActions({
                     {item.title}
                   </Link>
                 ))}
-              </div>
+              </Alert>
             ) : null}
             <Button
               disabled={!selected.length || write.busy}

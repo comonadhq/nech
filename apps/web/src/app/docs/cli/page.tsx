@@ -1,3 +1,4 @@
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@nech/ui";
 import { REFERENCE } from "../../../lib/reference.generated";
 
 export const metadata = { title: "CLI operations" };
@@ -11,17 +12,19 @@ export default function CliReference() {
         <code>nech --help</code> to find the command for an operation.
       </p>
       {REFERENCE.cliOperations.map((operation) => (
-        <details key={operation.id}>
-          <summary>
+        <Collapsible key={operation.id} defaultOpen={false}>
+          <CollapsibleTrigger>
             <code>{operation.id}</code>
-          </summary>
-          <p>
-            <code>
-              {operation.method} {operation.path}
-            </code>
-          </p>
-          <pre>{JSON.stringify(operation, null, 2)}</pre>
-        </details>
+          </CollapsibleTrigger>
+          <CollapsiblePanel keepMounted>
+            <p>
+              <code>
+                {operation.method} {operation.path}
+              </code>
+            </p>
+            <pre>{JSON.stringify(operation, null, 2)}</pre>
+          </CollapsiblePanel>
+        </Collapsible>
       ))}
     </>
   );

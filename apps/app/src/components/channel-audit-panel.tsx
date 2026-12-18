@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Button, Input, Label } from "@nech/ui";
+import { Alert, Button, Input, Label } from "@nech/ui";
 import type {
   GetAuditEventResponseDto,
   ListAuditEventsResponseDto,
@@ -119,7 +119,7 @@ export function ChannelAuditPanel({
           ))}
         </div>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
       {page?.events.map((row) => (
         <div key={row.auditEventId}>
           <Button

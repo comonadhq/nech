@@ -2,6 +2,7 @@
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import {
+  Alert,
   Button,
   Badge,
   Dialog,
@@ -334,7 +335,7 @@ export function AskQuestion({
           onChange={setFollowUp}
         />
         {dmWrite.error || write.error ? (
-          <p role="alert">{dmWrite.error || write.error}</p>
+          <Alert tone="danger">{dmWrite.error || write.error}</Alert>
         ) : null}
         <div className="flex gap-3">
           <Button
@@ -437,7 +438,7 @@ function AnswerForm({
       >
         Send answer
       </Button>
-      {write.error ? <p role="alert">{write.error}</p> : null}
+      {write.error ? <Alert tone="danger">{write.error}</Alert> : null}
     </div>
   );
 }
@@ -562,7 +563,7 @@ export function KnowledgePanel({ view, conversationId }: PanelProps) {
       </div>
       <div className="grid gap-5 lg:grid-cols-[2fr_3fr]">
         <div className="space-y-2">
-          {list.error ? <p role="alert">{list.error}</p> : null}
+          {list.error ? <Alert tone="danger">{list.error}</Alert> : null}
           {list.rows.map((item) => (
             <Button
               key={item.id}
@@ -615,7 +616,7 @@ export function KnowledgePanel({ view, conversationId }: PanelProps) {
                   }}
                 />
               ) : null}
-              {write.error ? <p role="alert">{write.error}</p> : null}
+              {write.error ? <Alert tone="danger">{write.error}</Alert> : null}
             </>
           ) : (
             <p>{detail.error || "Select a question to see its details."}</p>

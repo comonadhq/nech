@@ -5,6 +5,7 @@ import type {
   ListWorkspaceExportsResponseDto,
 } from "@nech/contracts/schemas";
 import {
+  Alert,
   Button,
   Input,
   Label,
@@ -233,8 +234,8 @@ export function ActivityClient({
           )}
         </TabsPanel>
       </Tabs>
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
+      {notice && <Alert tone="info">{notice}</Alert>}
     </main>
   );
 }

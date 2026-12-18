@@ -17,6 +17,9 @@ import {
   Checkbox,
   Field,
   FieldLabel,
+  FileInput,
+  FileInputDropzone,
+  FileInputTrigger,
   Input,
   Label,
   Select,
@@ -546,17 +549,27 @@ export function M4ArtefactsClient({
               </div>
 
               <Field>
-                <FieldLabel htmlFor="artefact-file-input">File</FieldLabel>
-                <Input
+                <FieldLabel>File</FieldLabel>
+                <FileInput
                   key={fileInputKey}
                   id="artefact-file-input"
-                  type="file"
                   disabled={uploading}
-                  onChange={(e) => {
-                    const nextFile = e.target.files?.[0] ?? null;
-                    setSelectedFile(nextFile);
+                  value={selectedFile ? [selectedFile] : []}
+                  onValueChange={(files) => {
+                    setSelectedFile(files[0] ?? null);
                   }}
-                />
+                >
+                  <FileInputDropzone>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <FileInputTrigger disabled={uploading}>
+                        Choose file
+                      </FileInputTrigger>
+                      <span className="text-xs text-ink-muted">
+                        {selectedFile ? selectedFile.name : "No file selected"}
+                      </span>
+                    </div>
+                  </FileInputDropzone>
+                </FileInput>
               </Field>
 
               <Field>
