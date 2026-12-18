@@ -203,7 +203,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] B02/S1 spec-links matrix, ChangeProof, Fly VM config, and formal/AgentOversight reference existing files, all 18 criteria, 5 invariants, 4 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] B02/S1 spec-links matrix, ChangeProof, Fly VM config, and formal/AgentOversight reference existing files, all 18 criteria, 6 invariants, 5 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/admin-dms-ui-sdk/B02.md";
     const linksPath = ".astack/b02-s1-links.json";
     const proofPath = ".astack/proof/b02-s1.json";
@@ -302,7 +302,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(5);
+    expect(invariants).toHaveLength(6);
     expect(invariants[0]).toBe("TypeOK");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
@@ -310,7 +310,7 @@ describe("PR CI workflow security and pin invariants", () => {
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter((id) => id !== "TypeOK");
-    expect(safety).toHaveLength(4);
+    expect(safety).toHaveLength(5);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -318,7 +318,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toEqual([...safety].sort());
 
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(4);
+    expect(negatives).toHaveLength(5);
     const defects = new Set<string>();
     for (const [index, item] of negatives.entries()) {
       expect(item.file).toBe(model.module);

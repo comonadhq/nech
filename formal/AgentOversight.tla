@@ -7,12 +7,13 @@ VARIABLES
   agentInDm,
   readOnlyLock,
   clock,
-  receiptAt,
+  receipts,
   auditCount,
-  sseQueue,
-  ownerReadViolation,
-  privacyViolation,
-  memberOAuthViolation
+  lastReadViewer,
+  lastReadOutcome,
+  deliveredFrame,
+  oauthGrantedKind,
+  sseQueue
 
 vars == <<
   agentOwner,
@@ -20,14 +21,16 @@ vars == <<
   agentInDm,
   readOnlyLock,
   clock,
-  receiptAt,
+  receipts,
   auditCount,
-  sseQueue,
-  ownerReadViolation,
-  privacyViolation,
-  memberOAuthViolation
+  lastReadViewer,
+  lastReadOutcome,
+  deliveredFrame,
+  oauthGrantedKind,
+  sseQueue
 >>
 
+HumanOwners == {"h1", "h2"}
 Owners == {"h1", "h2", "none"}
 Viewers == {"h1", "h2", "admin", "bot"}
 PrivacyKinds == {"shared_msg", "personal_other", "restricted_other", "restricted_self"}
@@ -39,24 +42,35 @@ TypeOK ==
   /\ agentInDm \in BOOLEAN
   /\ readOnlyLock \in BOOLEAN
   /\ clock \in 1..3
-  /\ receiptAt \in 0..3
-  /\ auditCount \in 0..2
+  /\ receipts \in [HumanOwners -> 0..3]
+  /\ auditCount \in [HumanOwners -> 0..2]
+  /\ lastReadViewer \in Viewers
+  /\ lastReadOutcome \in {"idle", "allowed", "denied"}
+  /\ deliveredFrame \in {"none"} \cup PrivacyKinds
+  /\ oauthGrantedKind \in {"none"} \cup OAuthKinds
   /\ sseQueue \in {"empty", "dm_msg"}
-  /\ ownerReadViolation \in BOOLEAN
-  /\ privacyViolation \in BOOLEAN
-  /\ memberOAuthViolation \in BOOLEAN
 
 OwnerOnlyVisibility ==
-  ~ownerReadViolation
+  (lastReadOutcome = "allowed") =>
+    /\ lastReadViewer \in HumanOwners
+    /\ lastReadViewer = agentOwner
+    /\ agentActive
+    /\ agentInDm
+
+ReadOnlyLockAccess ==
+  (lastReadOutcome = "denied" /\ readOnlyLock) =>
+    ~(lastReadViewer \in HumanOwners /\ lastReadViewer = agentOwner /\ agentActive /\ agentInDm)
 
 PrivacyAndOAuthBounds ==
-  ~privacyViolation /\ ~memberOAuthViolation
+  /\ deliveredFrame \notin {"personal_other", "restricted_other"}
+  /\ (deliveredFrame /= "none" => (agentOwner = "h1" /\ agentActive /\ agentInDm))
+  /\ (oauthGrantedKind /= "none" => (oauthGrantedKind = "owned_agent_mcp" /\ agentOwner = "h1" /\ agentActive))
 
 AuditWindowDedup ==
-  /\ (clock < 3 => auditCount <= 1)
-  /\ (auditCount <= 2)
-  /\ (auditCount > 0 => receiptAt >= 1)
-  /\ (receiptAt >= 1 => auditCount >= 1)
+  \A v \in HumanOwners :
+    /\ (clock < 3 => auditCount[v] <= 1)
+    /\ (auditCount[v] > 0 => receipts[v] >= 1)
+    /\ (receipts[v] >= 1 => auditCount[v] >= 1)
 
 SseQueueCutoff ==
   (sseQueue = "dm_msg") => (agentOwner = "h1" /\ agentActive /\ agentInDm)
@@ -67,66 +81,68 @@ Init ==
   /\ agentInDm = TRUE
   /\ readOnlyLock = FALSE
   /\ clock = 1
-  /\ receiptAt = 0
-  /\ auditCount = 0
+  /\ receipts = [v \in HumanOwners |-> 0]
+  /\ auditCount = [v \in HumanOwners |-> 0]
+  /\ lastReadViewer = "h1"
+  /\ lastReadOutcome = "idle"
+  /\ deliveredFrame = "none"
+  /\ oauthGrantedKind = "none"
   /\ sseQueue = "empty"
-  /\ ownerReadViolation = FALSE
-  /\ privacyViolation = FALSE
-  /\ memberOAuthViolation = FALSE
 
 ToggleReadOnlyLock ==
   /\ readOnlyLock' = ~readOnlyLock
+  /\ lastReadOutcome' = "idle"
+  /\ lastReadViewer' = "h1"
   /\ UNCHANGED <<
-       agentOwner, agentActive, agentInDm, clock, receiptAt, auditCount,
-       sseQueue, ownerReadViolation, privacyViolation, memberOAuthViolation
+       agentOwner, agentActive, agentInDm, clock, receipts, auditCount,
+       deliveredFrame, oauthGrantedKind, sseQueue
      >>
 
 AdvanceClock ==
   /\ clock < 3
   /\ clock' = clock + 1
   /\ UNCHANGED <<
-       agentOwner, agentActive, agentInDm, readOnlyLock, receiptAt, auditCount,
-       sseQueue, ownerReadViolation, privacyViolation, memberOAuthViolation
+       agentOwner, agentActive, agentInDm, readOnlyLock, receipts, auditCount,
+       lastReadViewer, lastReadOutcome, deliveredFrame, oauthGrantedKind, sseQueue
      >>
 
 OpenOversight(v) ==
   /\ v \in Viewers
   /\ LET
-       allowed == v \in {"h1", "h2"} /\ v = agentOwner /\ agentActive /\ agentInDm
-       validOwner == v \in {"h1", "h2"} /\ v = agentOwner /\ agentActive /\ agentInDm
-       shouldEmit == allowed /\ v = "h1" /\ (receiptAt = 0 \/ clock > receiptAt + 1)
+       granted == v \in HumanOwners /\ v = agentOwner /\ agentActive /\ agentInDm
+       shouldEmit == granted /\ v \in HumanOwners /\ (receipts[v] = 0 \/ clock > receipts[v] + 1)
      IN
-       /\ ownerReadViolation' = (ownerReadViolation \/ (allowed /\ ~validOwner))
-       /\ receiptAt' = IF shouldEmit THEN clock ELSE receiptAt
-       /\ auditCount' = IF shouldEmit /\ auditCount < 2 THEN auditCount + 1 ELSE auditCount
+       /\ lastReadViewer' = v
+       /\ lastReadOutcome' = IF granted THEN "allowed" ELSE "denied"
+       /\ receipts' = IF shouldEmit THEN [receipts EXCEPT ![v] = clock] ELSE receipts
+       /\ auditCount' =
+            IF shouldEmit /\ auditCount[v] < 2
+            THEN [auditCount EXCEPT ![v] = @ + 1]
+            ELSE auditCount
        /\ UNCHANGED <<
             agentOwner, agentActive, agentInDm, readOnlyLock, clock,
-            sseQueue, privacyViolation, memberOAuthViolation
+            deliveredFrame, oauthGrantedKind, sseQueue
           >>
 
-CheckPrivacyFrame(pKind) ==
+DeliverPrivacyFrame(pKind) ==
   /\ pKind \in PrivacyKinds
-  /\ LET
-       delivered == pKind \in {"shared_msg", "restricted_self"}
-       permitted == pKind \in {"shared_msg", "restricted_self"}
-     IN
-       /\ privacyViolation' = (privacyViolation \/ (delivered /\ ~permitted))
-       /\ UNCHANGED <<
-            agentOwner, agentActive, agentInDm, readOnlyLock, clock, receiptAt,
-            auditCount, sseQueue, ownerReadViolation, memberOAuthViolation
-          >>
+  /\ IF agentOwner = "h1" /\ agentActive /\ agentInDm /\ pKind \in {"shared_msg", "restricted_self"}
+     THEN deliveredFrame' = pKind
+     ELSE deliveredFrame' = "none"
+  /\ UNCHANGED <<
+       agentOwner, agentActive, agentInDm, readOnlyLock, clock, receipts, auditCount,
+       lastReadViewer, lastReadOutcome, oauthGrantedKind, sseQueue
+     >>
 
-CheckMemberOAuth(oKind) ==
+AuthorizeMemberOAuth(oKind) ==
   /\ oKind \in OAuthKinds
-  /\ LET
-       granted == (oKind = "owned_agent_mcp") /\ agentActive /\ agentOwner = "h1"
-       permitted == (oKind = "owned_agent_mcp") /\ agentActive /\ agentOwner = "h1"
-     IN
-       /\ memberOAuthViolation' = (memberOAuthViolation \/ (granted /\ ~permitted))
-       /\ UNCHANGED <<
-            agentOwner, agentActive, agentInDm, readOnlyLock, clock, receiptAt,
-            auditCount, sseQueue, ownerReadViolation, privacyViolation
-          >>
+  /\ IF oKind = "owned_agent_mcp" /\ agentOwner = "h1" /\ agentActive
+     THEN oauthGrantedKind' = oKind
+     ELSE oauthGrantedKind' = "none"
+  /\ UNCHANGED <<
+       agentOwner, agentActive, agentInDm, readOnlyLock, clock, receipts, auditCount,
+       lastReadViewer, lastReadOutcome, deliveredFrame, sseQueue
+     >>
 
 EnqueueSseFrame ==
   /\ agentOwner = "h1"
@@ -135,16 +151,16 @@ EnqueueSseFrame ==
   /\ sseQueue = "empty"
   /\ sseQueue' = "dm_msg"
   /\ UNCHANGED <<
-       agentOwner, agentActive, agentInDm, readOnlyLock, clock, receiptAt,
-       auditCount, ownerReadViolation, privacyViolation, memberOAuthViolation
+       agentOwner, agentActive, agentInDm, readOnlyLock, clock, receipts, auditCount,
+       lastReadViewer, lastReadOutcome, deliveredFrame, oauthGrantedKind
      >>
 
 DrainSseFrame ==
   /\ sseQueue = "dm_msg"
   /\ sseQueue' = "empty"
   /\ UNCHANGED <<
-       agentOwner, agentActive, agentInDm, readOnlyLock, clock, receiptAt,
-       auditCount, ownerReadViolation, privacyViolation, memberOAuthViolation
+       agentOwner, agentActive, agentInDm, readOnlyLock, clock, receipts, auditCount,
+       lastReadViewer, lastReadOutcome, deliveredFrame, oauthGrantedKind
      >>
 
 RevokeOrTransferOrRemove ==
@@ -157,11 +173,12 @@ RevokeOrTransferOrRemove ==
      \/ /\ agentInDm
         /\ agentInDm' = FALSE
         /\ UNCHANGED <<agentOwner, agentActive>>
+  /\ lastReadOutcome' = "idle"
+  /\ lastReadViewer' = "h1"
+  /\ deliveredFrame' = "none"
+  /\ oauthGrantedKind' = "none"
   /\ sseQueue' = "empty"
-  /\ UNCHANGED <<
-       readOnlyLock, clock, receiptAt, auditCount,
-       ownerReadViolation, privacyViolation, memberOAuthViolation
-     >>
+  /\ UNCHANGED <<readOnlyLock, clock, receipts, auditCount>>
 
 Stutter ==
   UNCHANGED vars
@@ -170,8 +187,8 @@ Next ==
   \/ ToggleReadOnlyLock
   \/ AdvanceClock
   \/ \E v \in Viewers : OpenOversight(v)
-  \/ \E pKind \in PrivacyKinds : CheckPrivacyFrame(pKind)
-  \/ \E oKind \in OAuthKinds : CheckMemberOAuth(oKind)
+  \/ \E pKind \in PrivacyKinds : DeliverPrivacyFrame(pKind)
+  \/ \E oKind \in OAuthKinds : AuthorizeMemberOAuth(oKind)
   \/ EnqueueSseFrame
   \/ DrainSseFrame
   \/ RevokeOrTransferOrRemove

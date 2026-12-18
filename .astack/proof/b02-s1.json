@@ -56,6 +56,10 @@
         "modelRef": "OwnerOnlyVisibility"
       },
       {
+        "name": "Eligible Agent Owners keep read-only Agent Oversight access while Read-Only Lock is active",
+        "modelRef": "ReadOnlyLockAccess"
+      },
+      {
         "name": "Oversight reads exclude others' personal memories and restricted payloads while member MCP OAuth stays bounded to owned active agent MCP connections",
         "modelRef": "PrivacyAndOAuthBounds"
       },
@@ -148,14 +152,14 @@
           "path": "packages/domain/src/oversight.ts",
           "symbol": "isRealtimeFrameVisibleInOversight"
         },
-        "modelAction": "CheckPrivacyFrame"
+        "modelAction": "DeliverPrivacyFrame"
       },
       {
         "concrete": {
           "path": "packages/domain/src/oversight.ts",
           "symbol": "evaluateMemberConnectionAccess"
         },
-        "modelAction": "CheckMemberOAuth"
+        "modelAction": "AuthorizeMemberOAuth"
       },
       {
         "concrete": {
@@ -182,13 +186,14 @@
     "invariants": [
       "TypeOK",
       "OwnerOnlyVisibility",
+      "ReadOnlyLockAccess",
       "PrivacyAndOAuthBounds",
       "AuditWindowDedup",
       "SseQueueCutoff"
     ],
     "dependencies": [],
     "bounds": [
-      "One tracked agent with owners in {h1, h2, none}, four viewer classes (h1, h2, admin, bot), four privacy frame classes, four OAuth target classes, discrete clock 1..3 covering inside and beyond the 15-minute window, and single-slot oversight SSE queue."
+      "One tracked agent with owners in {h1, h2, none}, four viewer classes (h1, h2, admin, bot), per-viewer receipts for both human owners, Read-Only Lock toggle, four privacy frame classes, four OAuth target classes, discrete clock 1..3 covering inside and beyond the 15-minute window, and single-slot oversight SSE queue."
     ],
     "fairness": [],
     "properties": []
@@ -197,25 +202,33 @@
     {
       "file": "formal/AgentOversight.tla",
       "action": "OpenOversight",
-      "original": "allowed == v \\in {\"h1\", \"h2\"} /\\ v = agentOwner /\\ agentActive /\\ agentInDm",
-      "replacement": "allowed == (v = \"admin\" \\/ (v \\in {\"h1\", \"h2\"} /\\ v = agentOwner)) /\\ agentActive /\\ agentInDm",
+      "original": "granted == v \\in HumanOwners /\\ v = agentOwner /\\ agentActive /\\ agentInDm",
+      "replacement": "granted == (v = \"admin\" \\/ (v \\in HumanOwners /\\ v = agentOwner)) /\\ agentActive /\\ agentInDm",
       "defect": "N01: granting non-owner admin read access violates OwnerOnlyVisibility",
       "expect": { "kind": "invariant", "name": "OwnerOnlyVisibility" }
     },
     {
       "file": "formal/AgentOversight.tla",
-      "action": "CheckMemberOAuth",
-      "original": "granted == (oKind = \"owned_agent_mcp\") /\\ agentActive /\\ agentOwner = \"h1\"",
-      "replacement": "granted == (oKind \\in {\"owned_agent_mcp\", \"owned_agent_rest\"}) /\\ agentActive /\\ agentOwner = \"h1\"",
-      "defect": "N02: granting non-MCP REST connection access to a member violates PrivacyAndOAuthBounds",
+      "action": "OpenOversight",
+      "original": "granted == v \\in HumanOwners /\\ v = agentOwner /\\ agentActive /\\ agentInDm",
+      "replacement": "granted == v \\in HumanOwners /\\ v = agentOwner /\\ agentActive /\\ agentInDm /\\ ~readOnlyLock",
+      "defect": "N02: blocking eligible Agent Owner reads under Read-Only Lock violates ReadOnlyLockAccess",
+      "expect": { "kind": "invariant", "name": "ReadOnlyLockAccess" }
+    },
+    {
+      "file": "formal/AgentOversight.tla",
+      "action": "AuthorizeMemberOAuth",
+      "original": "IF oKind = \"owned_agent_mcp\" /\\ agentOwner = \"h1\" /\\ agentActive",
+      "replacement": "IF oKind \\in {\"owned_agent_mcp\", \"owned_agent_rest\"} /\\ agentOwner = \"h1\" /\\ agentActive",
+      "defect": "N03: granting non-MCP REST connection access to a member violates PrivacyAndOAuthBounds",
       "expect": { "kind": "invariant", "name": "PrivacyAndOAuthBounds" }
     },
     {
       "file": "formal/AgentOversight.tla",
       "action": "OpenOversight",
-      "original": "shouldEmit == allowed /\\ v = \"h1\" /\\ (receiptAt = 0 \\/ clock > receiptAt + 1)",
-      "replacement": "shouldEmit == allowed /\\ v = \"h1\"",
-      "defect": "N03: skipping the 15-minute receipt check emits duplicate audits and violates AuditWindowDedup",
+      "original": "shouldEmit == granted /\\ v \\in HumanOwners /\\ (receipts[v] = 0 \\/ clock > receipts[v] + 1)",
+      "replacement": "shouldEmit == granted /\\ v \\in HumanOwners",
+      "defect": "N04: skipping the 15-minute receipt check emits duplicate audits and violates AuditWindowDedup",
       "expect": { "kind": "invariant", "name": "AuditWindowDedup" }
     },
     {
@@ -223,7 +236,7 @@
       "action": "RevokeOrTransferOrRemove",
       "original": "/\\ sseQueue' = \"empty\"",
       "replacement": "/\\ UNCHANGED sseQueue",
-      "defect": "N04: leaving queued oversight SSE frames after transfer, revocation, or removal violates SseQueueCutoff",
+      "defect": "N05: leaving queued oversight SSE frames after transfer, revocation, or removal violates SseQueueCutoff",
       "expect": { "kind": "invariant", "name": "SseQueueCutoff" }
     }
   ],
