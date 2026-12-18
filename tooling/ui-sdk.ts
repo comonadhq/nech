@@ -472,41 +472,10 @@ function extractSafeTemplateTokens(
   return tokens;
 }
 
-function collectClassBindings(
+function collectVariableInits(
   program: unknown,
-): ReadonlyMap<string, readonly string[]> {
-  const bindings = new Map<string, string[]>();
-  const collectInitStrings = (node: unknown, out: string[]): void => {
-    if (!isRecord(node)) return;
-    if (node.type === "Literal" && typeof node.value === "string") {
-      out.push(...splitClassTokens(node.value));
-      return;
-    }
-    if (node.type === "TemplateLiteral") {
-      out.push(...extractSafeTemplateTokens(node));
-      return;
-    }
-    if (node.type === "ArrayExpression" && Array.isArray(node.elements)) {
-      for (const el of node.elements) collectInitStrings(el, out);
-      return;
-    }
-    if (node.type === "ObjectExpression" && Array.isArray(node.properties)) {
-      for (const prop of node.properties) {
-        if (isRecord(prop) && prop.type === "Property") {
-          collectInitStrings(prop.value, out);
-        }
-      }
-      return;
-    }
-    if (
-      node.type === "TSAsExpression" ||
-      node.type === "TSSatisfiesExpression" ||
-      node.type === "ParenthesizedExpression"
-    ) {
-      collectInitStrings(node.expression, out);
-    }
-  };
-
+): ReadonlyMap<string, readonly unknown[]> {
+  const inits = new Map<string, unknown[]>();
   walkAst(program, (node) => {
     if (
       node.type === "VariableDeclarator" &&
@@ -516,14 +485,31 @@ function collectClassBindings(
       node.init !== undefined &&
       node.init !== null
     ) {
-      const tokens: string[] = [];
-      collectInitStrings(node.init, tokens);
-      if (tokens.length > 0) {
-        bindings.set(node.id.name, tokens);
+      const existing = inits.get(node.id.name);
+      if (existing !== undefined) {
+        existing.push(node.init);
+      } else {
+        inits.set(node.id.name, [node.init]);
       }
     }
   });
-  return bindings;
+  return inits;
+}
+
+function resolveMemberProperty(
+  node: Readonly<Record<string, unknown>>,
+): string | undefined {
+  if (node.computed === true) {
+    return readStaticString(node.property);
+  }
+  if (
+    isRecord(node.property) &&
+    node.property.type === "Identifier" &&
+    typeof node.property.name === "string"
+  ) {
+    return node.property.name;
+  }
+  return undefined;
 }
 
 function validateDesignTokenClassesFromProgram(
@@ -531,7 +517,7 @@ function validateDesignTokenClassesFromProgram(
   program: unknown,
   allowedColorTokens: TokenCatalog,
 ): readonly TokenViolation[] {
-  const bindings = collectClassBindings(program);
+  const varInits = collectVariableInits(program);
   const violations: TokenViolation[] = [];
   const seen = new Set<string>();
 
@@ -553,79 +539,188 @@ function validateDesignTokenClassesFromProgram(
     });
   };
 
-  const inspectExpr = (node: unknown, visitedBindings: Set<string>): void => {
-    if (Array.isArray(node)) {
-      for (const item of node) inspectExpr(item, visitedBindings);
-      return;
-    }
-    if (!isRecord(node)) return;
-    if (node.type === "Literal" && typeof node.value === "string") {
-      for (const token of splitClassTokens(node.value)) inspectToken(token);
-      return;
-    }
-    if (node.type === "TemplateLiteral") {
-      for (const token of extractSafeTemplateTokens(node)) inspectToken(token);
-      if (Array.isArray(node.expressions)) {
-        for (const expr of node.expressions) inspectExpr(expr, visitedBindings);
-      }
-      return;
-    }
-    if (node.type === "Identifier" && typeof node.name === "string") {
-      if (visitedBindings.has(node.name)) return;
-      const bound = bindings.get(node.name);
-      if (bound !== undefined) {
-        visitedBindings.add(node.name);
-        for (const token of bound) inspectToken(token);
-      }
-      return;
-    }
-    if (node.type === "MemberExpression") {
-      inspectExpr(node.object, visitedBindings);
-      return;
-    }
+  const resolveObjectProperty = (
+    objNode: unknown,
+    propKey: string,
+    visitedBindings: ReadonlySet<string>,
+  ): readonly unknown[] => {
+    const target = unwrapExpression(objNode);
+    if (!isRecord(target)) return [];
     if (
-      node.type === "JSXExpressionContainer" ||
-      node.type === "ParenthesizedExpression" ||
-      node.type === "TSAsExpression" ||
-      node.type === "TSSatisfiesExpression"
+      target.type === "ObjectExpression" &&
+      Array.isArray(target.properties)
     ) {
-      inspectExpr(node.expression, visitedBindings);
+      const matches: unknown[] = [];
+      for (const prop of target.properties) {
+        if (isRecord(prop) && prop.type === "SpreadElement") {
+          matches.push(
+            ...resolveObjectProperty(prop.argument, propKey, visitedBindings),
+          );
+        } else if (
+          isRecord(prop) &&
+          prop.type === "Property" &&
+          readObjectPropKey(prop) === propKey
+        ) {
+          matches.push(prop.value);
+        }
+      }
+      return matches;
+    }
+    if (target.type === "Identifier" && typeof target.name === "string") {
+      if (visitedBindings.has(target.name)) return [];
+      const boundInits = varInits.get(target.name);
+      if (boundInits === undefined) return [];
+      const nextVisited = new Set(visitedBindings);
+      nextVisited.add(target.name);
+      const matches: unknown[] = [];
+      for (const init of boundInits) {
+        matches.push(...resolveObjectProperty(init, propKey, nextVisited));
+      }
+      return matches;
+    }
+    if (target.type === "MemberExpression") {
+      const parentKey = resolveMemberProperty(target);
+      if (parentKey === undefined) return [];
+      const parentValues = resolveObjectProperty(
+        target.object,
+        parentKey,
+        visitedBindings,
+      );
+      const matches: unknown[] = [];
+      for (const val of parentValues) {
+        matches.push(...resolveObjectProperty(val, propKey, visitedBindings));
+      }
+      return matches;
+    }
+    return [];
+  };
+
+  const inspectExpr = (
+    node: unknown,
+    visitedBindings: ReadonlySet<string>,
+    objectMode: "clsx" | "values",
+  ): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) inspectExpr(item, visitedBindings, objectMode);
       return;
     }
-    if (node.type === "ConditionalExpression") {
-      inspectExpr(node.consequent, visitedBindings);
-      inspectExpr(node.alternate, visitedBindings);
+    const target = unwrapExpression(node);
+    if (!isRecord(target)) return;
+    if (target.type === "Literal" && typeof target.value === "string") {
+      for (const token of splitClassTokens(target.value)) inspectToken(token);
       return;
     }
-    if (node.type === "LogicalExpression") {
-      inspectExpr(node.left, visitedBindings);
-      inspectExpr(node.right, visitedBindings);
-      return;
-    }
-    if (node.type === "ArrayExpression" && Array.isArray(node.elements)) {
-      for (const el of node.elements) inspectExpr(el, visitedBindings);
-      return;
-    }
-    if (node.type === "ObjectExpression" && Array.isArray(node.properties)) {
-      for (const prop of node.properties) {
-        if (isRecord(prop) && prop.type === "Property") {
-          inspectExpr(prop.value, visitedBindings);
+    if (target.type === "TemplateLiteral") {
+      for (const token of extractSafeTemplateTokens(target))
+        inspectToken(token);
+      if (Array.isArray(target.expressions)) {
+        for (const expr of target.expressions) {
+          inspectExpr(expr, visitedBindings, "values");
         }
       }
       return;
     }
-    if (node.type === "CallExpression" && Array.isArray(node.arguments)) {
-      for (const arg of node.arguments) inspectExpr(arg, visitedBindings);
+    if (target.type === "BinaryExpression" && target.operator === "+") {
+      inspectExpr(target.left, visitedBindings, "values");
+      inspectExpr(target.right, visitedBindings, "values");
+      return;
+    }
+    if (target.type === "SpreadElement") {
+      inspectExpr(target.argument, visitedBindings, objectMode);
+      return;
+    }
+    if (target.type === "Identifier" && typeof target.name === "string") {
+      if (visitedBindings.has(target.name)) return;
+      const boundInits = varInits.get(target.name);
+      if (boundInits !== undefined) {
+        const nextVisited = new Set(visitedBindings);
+        nextVisited.add(target.name);
+        for (const init of boundInits) {
+          inspectExpr(init, nextVisited, objectMode);
+        }
+      }
+      return;
+    }
+    if (target.type === "MemberExpression") {
+      const propKey = resolveMemberProperty(target);
+      if (propKey !== undefined) {
+        const matched = resolveObjectProperty(
+          target.object,
+          propKey,
+          visitedBindings,
+        );
+        for (const valueNode of matched) {
+          inspectExpr(valueNode, visitedBindings, "values");
+        }
+      } else {
+        inspectExpr(target.object, visitedBindings, "values");
+      }
+      return;
+    }
+    if (target.type === "ConditionalExpression") {
+      inspectExpr(target.consequent, visitedBindings, objectMode);
+      inspectExpr(target.alternate, visitedBindings, objectMode);
+      return;
+    }
+    if (target.type === "LogicalExpression") {
+      if (target.operator === "&&") {
+        inspectExpr(target.right, visitedBindings, objectMode);
+      } else {
+        inspectExpr(target.left, visitedBindings, objectMode);
+        inspectExpr(target.right, visitedBindings, objectMode);
+      }
+      return;
+    }
+    if (target.type === "ArrayExpression" && Array.isArray(target.elements)) {
+      for (const el of target.elements) {
+        inspectExpr(el, visitedBindings, objectMode);
+      }
+      return;
+    }
+    if (
+      target.type === "ObjectExpression" &&
+      Array.isArray(target.properties)
+    ) {
+      for (const prop of target.properties) {
+        if (isRecord(prop) && prop.type === "SpreadElement") {
+          inspectExpr(prop.argument, visitedBindings, objectMode);
+          continue;
+        }
+        if (isRecord(prop) && prop.type === "Property") {
+          if (objectMode === "clsx") {
+            const key = readObjectPropKey(prop);
+            if (key !== undefined) {
+              for (const token of splitClassTokens(key)) inspectToken(token);
+            }
+          } else {
+            inspectExpr(prop.value, visitedBindings, "values");
+          }
+        }
+      }
+      return;
+    }
+    if (
+      target.type === "CallExpression" &&
+      isRecord(target.callee) &&
+      target.callee.type === "Identifier" &&
+      typeof target.callee.name === "string" &&
+      CLASS_HELPER_NAMES.has(target.callee.name) &&
+      Array.isArray(target.arguments)
+    ) {
+      const nextMode = target.callee.name === "cva" ? "values" : "clsx";
+      for (const arg of target.arguments) {
+        inspectExpr(arg, visitedBindings, nextMode);
+      }
     }
   };
 
   walkAst(program, (node) => {
     if (node.type === "JSXAttribute" && readJsxAttrName(node) === "className") {
-      inspectExpr(node.value, new Set());
+      inspectExpr(node.value, new Set(), "values");
       return;
     }
     if (node.type === "Property" && readObjectPropKey(node) === "className") {
-      inspectExpr(node.value, new Set());
+      inspectExpr(node.value, new Set(), "values");
       return;
     }
     if (
@@ -636,8 +731,9 @@ function validateDesignTokenClassesFromProgram(
       CLASS_HELPER_NAMES.has(node.callee.name) &&
       Array.isArray(node.arguments)
     ) {
+      const mode = node.callee.name === "cva" ? "values" : "clsx";
       for (const arg of node.arguments) {
-        inspectExpr(arg, new Set());
+        inspectExpr(arg, new Set(), mode);
       }
     }
   });

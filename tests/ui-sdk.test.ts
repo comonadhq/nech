@@ -122,9 +122,10 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       "apps/app/src/components/ok-tokens.tsx",
       [
         'const validBase = "bg-surface text-ink border border-edge border-b-2 border-dashed bg-transparent border-transparent";',
+        'const item = { id: "text-item-1", title: "border-review", className: "bg-surface text-ink" };',
         "export function Ok(size: string) {",
         "  return (",
-        "    <div className={cn(validBase, `text-${size} hover:bg-accent/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring outline-none text-xs text-sm text-base text-lg text-xl text-2xl text-left text-center bg-linear-to-r border-t border-l-2 bg-[var(--custom)]`)}>",
+        "    <div className={cn(validBase, item.className, `text-${size} hover:bg-accent/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring outline-none text-xs text-sm text-base text-lg text-xl text-2xl text-left text-center bg-linear-to-r border-t border-l-2 bg-[var(--custom)]`)}>",
         "      Ok",
         "    </div>",
         "  );",
@@ -132,6 +133,37 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       ].join("\n"),
     );
     expect(valid).toEqual([]);
+
+    const dynamicTokenCases = validateDesignTokenClasses(
+      "apps/app/src/components/bad-dynamic-tokens.tsx",
+      [
+        'function A() { const cls = "bg-bad-shadow"; return <div className={cls} />; }',
+        'function B() { const cls = "bg-surface"; return <div className={cls} />; }',
+        "export function BadDynamic(cond: boolean, active: boolean, extra: string) {",
+        '  const ternary = cond ? "bg-bad-ternary" : "bg-surface";',
+        '  const logical = active && "bg-bad-logical";',
+        '  const templated = `p-2 ${active ? "bg-bad-template" : "bg-surface"}`;',
+        '  const arr = ["bg-bad-spread"];',
+        '  const map = { a: "bg-bad-member", safe: "bg-surface" };',
+        "  const picked = map.a;",
+        "  return (",
+        '    <div className={cn({ "bg-bad-key text-slate-900": active }, ternary, logical, templated, ...arr, picked, "bg-bad-concat " + extra)}>',
+        "      {A()}{B()}",
+        "    </div>",
+        "  );",
+        "}",
+      ].join("\n"),
+    );
+    const dynamicBadClasses = dynamicTokenCases.map((item) => item.tokenClass);
+    expect(dynamicBadClasses).toContain("bg-bad-shadow");
+    expect(dynamicBadClasses).toContain("bg-bad-key");
+    expect(dynamicBadClasses).toContain("text-slate-900");
+    expect(dynamicBadClasses).toContain("bg-bad-ternary");
+    expect(dynamicBadClasses).toContain("bg-bad-logical");
+    expect(dynamicBadClasses).toContain("bg-bad-template");
+    expect(dynamicBadClasses).toContain("bg-bad-spread");
+    expect(dynamicBadClasses).toContain("bg-bad-member");
+    expect(dynamicBadClasses).toContain("bg-bad-concat");
   });
 
   test("[control:ui-sdk-negative] rejects bare controls, createElement/jsx bypasses, asChild, interactive ARIA roles, parse errors, CSS cascade inversions, and token drift", () => {
