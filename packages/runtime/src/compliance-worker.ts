@@ -418,6 +418,36 @@ export async function runWorkspaceExport(
     let deleteAttemptObject = true;
     publication = publishWorkspaceExport({
       put: async () => {
+        if (storage.probeObject !== undefined) {
+          const existing = await storage.probeObject(bucket, storageObjectKey);
+          if (!existing.ok || existing.value) {
+            deleteAttemptObject = false;
+            throw new Error("storage_unavailable");
+          }
+        } else {
+          const prefix = workspaceId + "/exports/" + exportId;
+          const filename = leaseToken + ".zip";
+          for (let offset = 0; ; offset += 100) {
+            const listed = await storage.listObjects(bucket, prefix, {
+              offset,
+              limit: 100,
+            });
+            if (!listed.ok) {
+              if (listed.error._tag === "ObjectNotFound") break;
+              deleteAttemptObject = false;
+              throw new Error("storage_unavailable");
+            }
+            if (
+              listed.value.some(
+                (entry) => !entry.folder && entry.name === filename,
+              )
+            ) {
+              deleteAttemptObject = false;
+              throw new Error("storage_unavailable");
+            }
+            if (listed.value.length < 100) break;
+          }
+        }
         const put = await storage.putObject({
           bucket,
           objectKey: storageObjectKey,

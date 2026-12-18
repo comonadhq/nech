@@ -14,6 +14,7 @@ import {
   resolveMalwareScannerFromEnv,
   resolveSupabaseStorageConfigFromEnv,
   runExportExpirySweep,
+  runWorkspaceExport,
 } from "@nech/runtime";
 import type { RestoreFix } from "@nech/domain";
 import type { Sql } from "postgres";
@@ -1544,6 +1545,80 @@ test("apply deletes an approved aged export orphan before reclaiming the collidi
       }
       const second = await planRestoreDrill(admin, store, options, now);
       expect(second).toEqual({ fixes: [], deferred: [], unrecoverable: [] });
+    } finally {
+      await db.close();
+    }
+  });
+}, 30000);
+
+test("runWorkspaceExport preserves a pre-existing archive when upload or probe returns StorageUnavailable, while still cleaning owned ambiguous uploads", async () => {
+  await withMigrationDatabase(async (admin, name, files, apply) => {
+    for (const file of files) await apply(file);
+    const db = createRlsDb({
+      connectionString: databaseUrl(WORKER_RUNTIME_URL, name),
+    });
+    try {
+      const wsExisting = await seedWorkspace(admin);
+      const exportExistingId = randomUUID();
+      await admin`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,lease_expires_at,idempotency_key,created_at)
+        values (${exportExistingId},${wsExisting.workspaceId},${wsExisting.owner},'exporting',1,1,now()-interval '30 minutes','existing-503',now()-interval '3 hours')`;
+      await admin`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
+        values (${wsExisting.workspaceId},${wsExisting.owner},'workspace.export_requested','workspace_export',${exportExistingId})`;
+      const existingKey = `${wsExisting.workspaceId}/exports/${exportExistingId}/2.zip`;
+      const preservedBytes = Buffer.from("existing-archive-503-test", "utf8");
+      const store1 = createMemoryArtefactObjectStore();
+      value(
+        await store1.putObject({
+          bucket: "workspace-exports",
+          objectKey: existingKey,
+          bytes: preservedBytes,
+          contentType: "application/zip",
+        }),
+      );
+      let deletes1 = 0;
+      const outcome1 = await runWorkspaceExport(db, {
+        ...store1,
+        putObject: async () => ({
+          ok: false,
+          error: { _tag: "StorageUnavailable", reason: "HTTP 503" },
+        }),
+        deleteObject: async (bucket, key) => {
+          deletes1 += 1;
+          return store1.deleteObject(bucket, key);
+        },
+      });
+      expect(outcome1).toBe("failed");
+      expect(deletes1).toBe(0);
+      const kept1 = await store1.getObject("workspace-exports", existingKey);
+      expect(kept1.ok).toBe(true);
+      if (kept1.ok) {
+        expect(Buffer.from(kept1.value.bytes).equals(preservedBytes)).toBe(
+          true,
+        );
+      }
+
+      const wsOwned = await seedWorkspace(admin);
+      const exportOwnedId = randomUUID();
+      await admin`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,lease_expires_at,idempotency_key,created_at)
+        values (${exportOwnedId},${wsOwned.workspaceId},${wsOwned.owner},'exporting',1,1,now()-interval '30 minutes','owned-503',now()-interval '1 hour')`;
+      await admin`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
+        values (${wsOwned.workspaceId},${wsOwned.owner},'workspace.export_requested','workspace_export',${exportOwnedId})`;
+      const ownedKey = `${wsOwned.workspaceId}/exports/${exportOwnedId}/2.zip`;
+      const store2 = createMemoryArtefactObjectStore();
+      const deletedKeys2: string[] = [];
+      const outcome2 = await runWorkspaceExport(db, {
+        ...store2,
+        putObject: async () => ({
+          ok: false,
+          error: { _tag: "StorageUnavailable", reason: "HTTP 503" },
+        }),
+        deleteObject: async (bucket, key) => {
+          deletedKeys2.push(key);
+          return store2.deleteObject(bucket, key);
+        },
+      });
+      expect(outcome2).toBe("failed");
+      expect(deletedKeys2).toEqual([ownedKey]);
     } finally {
       await db.close();
     }

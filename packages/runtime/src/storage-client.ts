@@ -82,6 +82,12 @@ export interface ArtefactObjectStoreClient extends ComplianceStorage<ArtefactObj
     objectKey: string,
     options?: ArtefactObjectStoreRequestOptions,
   ): Promise<Result<void, ArtefactObjectStoreError>>;
+  readonly probeObject?:
+    | ((
+        bucket: string,
+        objectKey: string,
+      ) => Promise<Result<boolean, ArtefactObjectStoreError>>)
+    | undefined;
 }
 
 interface StorageEntry extends ComplianceStorageEntry {
