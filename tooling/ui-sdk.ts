@@ -1536,8 +1536,28 @@ function validateDesignTokenClassesFromProgram(
       inspectExpr(normalizeJsxAttrValue(node.value), "values");
       return;
     }
+    if (node.type === "JSXSpreadAttribute") {
+      for (const valueNode of resolveObjectPropertyInScope(
+        node.argument,
+        "className",
+        scopeIndex,
+      )) {
+        inspectExpr(valueNode, "values");
+      }
+      return;
+    }
     if (node.type === "Property" && readObjectPropKey(node) === "className") {
       inspectExpr(node.value, "values");
+      return;
+    }
+    if (
+      node.type === "AssignmentExpression" &&
+      (node.operator === "=" || node.operator === "+=") &&
+      isRecord(node.left) &&
+      node.left.type === "MemberExpression" &&
+      resolveMemberProperty(node.left) === "className"
+    ) {
+      inspectExpr(node.right, "values");
       return;
     }
     if (
