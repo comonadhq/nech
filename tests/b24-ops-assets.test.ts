@@ -25,8 +25,9 @@ test("[control:b24-runbooks] operators can find the trigger, procedure and recov
     }
     if (name === "secret-rotation") {
       expect(book).toContain("NECH_RESTORE_ADMIN_DATABASE_URL");
-      expect(book).toContain("DATABASE_URL");
-      expect(book).toContain("NECH_TOKEN");
+      expect(book).toContain("NECH_SECRET_KEYS");
+      expect(book).toContain("NECH_SECRET_ACTIVE_KEY_ID");
+      expect(book).not.toContain("NECH_TOKEN");
     }
   }
 });

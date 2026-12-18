@@ -5,6 +5,8 @@ import {
   createSecretCipher,
   parseAdapterId,
   parseConnectionId,
+  parseConnectionSecretId,
+  parseInboundSigningSecret,
   parseSecretKeyRing,
   parseWorkspaceId,
   type Result,
@@ -22,7 +24,6 @@ import { databaseUrl, withMigrationDatabase } from "./support/temp-db";
 import {
   ADMIN_URL,
   RUNTIME_URL,
-  TEST_JWT_SECRET,
   createTestHumanJwtVerifier,
   signHumanTestJwt,
 } from "./test-env";
@@ -43,20 +44,36 @@ function must<T>(
   return result.value;
 }
 
-test("reseal-secrets CLI lists and reseals connection signing secrets and adapter credentials from k1 to k2", async () => {
+function toBuffer(value: unknown): Buffer {
+  if (Buffer.isBuffer(value)) return value;
+  if (value instanceof Uint8Array) return Buffer.from(value);
+  throw new Error("expected bytea buffer");
+}
+
+test("reseal-secrets reseals connection secrets and adapter credentials across tenant workspaces using only operator DB access", async () => {
   await withMigrationDatabase(async (admin, name, files, apply) => {
     for (const file of files) await apply(file);
-    const workspaceId = must(parseWorkspaceId(randomUUID()));
-    const userId = randomUUID();
-    const ownerId = randomUUID();
-    const agentId = randomUUID();
-    const connectionId = must(parseConnectionId(randomUUID()));
-    await admin`insert into public.workspaces(id,slug,name) values (${workspaceId},${"reseal-" + workspaceId.slice(0, 8)},'Reseal')`;
+    const workspaceA = must(parseWorkspaceId(randomUUID()));
+    const workspaceB = must(parseWorkspaceId(randomUUID()));
+    const userA = randomUUID();
+    const userB = randomUUID();
+    const ownerA = randomUUID();
+    const ownerB = randomUUID();
+    const agentA = randomUUID();
+    const agentB = randomUUID();
+    const connectionA = must(parseConnectionId(randomUUID()));
+    const connectionB = must(parseConnectionId(randomUUID()));
+    await admin`insert into public.workspaces(id,slug,name) values
+      (${workspaceA},${"reseal-a-" + workspaceA.slice(0, 8)},'Reseal A'),
+      (${workspaceB},${"reseal-b-" + workspaceB.slice(0, 8)},'Reseal B')`;
     await admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values
-      (${ownerId},${workspaceId},'human','owner',${userId},'Owner'),
-      (${agentId},${workspaceId},'agent','member',null,'Agent')`;
+      (${ownerA},${workspaceA},'human','owner',${userA},'Owner A'),
+      (${agentA},${workspaceA},'agent','member',null,'Agent A'),
+      (${ownerB},${workspaceB},'human','owner',${userB},'Owner B'),
+      (${agentB},${workspaceB},'agent','member',null,'Agent B')`;
     await admin`insert into public.connections(id,workspace_id,participant_id,transport,provider) values
-      (${connectionId},${workspaceId},${agentId},'mcp','chatgpt')`;
+      (${connectionA},${workspaceA},${agentA},'mcp','chatgpt'),
+      (${connectionB},${workspaceB},${agentB},'mcp','chatgpt')`;
 
     const k1 = randomBytes(32).toString("base64");
     const k2 = randomBytes(32).toString("base64");
@@ -68,139 +85,251 @@ test("reseal-secrets CLI lists and reseals connection signing secrets and adapte
         }),
       ),
     );
+    const cipherK2Only = createSecretCipher(
+      must(
+        parseSecretKeyRing({
+          NECH_SECRET_ACTIVE_KEY_ID: "k2",
+          NECH_SECRET_KEYS: `k2:${k2}`,
+        }),
+      ),
+    );
     const rlsDb = createRlsDb({
       connectionString: databaseUrl(RUNTIME_URL, name),
       max: 2,
     });
     const jwtVerifier = createTestHumanJwtVerifier();
-    const token = await signHumanTestJwt(userId);
+    const tokenA = await signHumanTestJwt(userA);
+    const tokenB = await signHumanTestJwt(userB);
+    const connRawA = "whsec_" + randomBytes(24).toString("hex");
+    const connRawB = "whsec_" + randomBytes(24).toString("hex");
+    const adapterPlainA = randomBytes(32);
+    const adapterPlainB = randomBytes(32);
     try {
-      const owner = must(
+      const principalA = must(
         await authenticateHumanJwt(
           jwtVerifier,
           createPgCredentialLookupStore(rlsDb),
-          token,
-          workspaceId,
+          tokenA,
+          workspaceA,
         ),
       );
-      const connectionSecret = must(
-        await setConnectionSecret(rlsDb, owner, cipherK1, {
-          connectionId,
+      const principalB = must(
+        await authenticateHumanJwt(
+          jwtVerifier,
+          createPgCredentialLookupStore(rlsDb),
+          tokenB,
+          workspaceB,
+        ),
+      );
+      const secretA = must(
+        await setConnectionSecret(rlsDb, principalA, cipherK1, {
+          connectionId: connectionA,
           purpose: "inbound_verify",
-          secret: "whsec_" + randomBytes(24).toString("hex"),
+          secret: connRawA,
         }),
       );
-      const adapterId = must(
-        await withRlsTransaction(rlsDb, owner, async (tx) => {
-          const created = await setAdapter(tx, {
-            adapterId: null,
-            kind: "email",
-            expectedVersion: 0,
-            settings: {
-              displayName: "Team",
-              emailFrom: "team@example.org",
-              emailReplyDomain: "example.org",
-            },
-          });
-          if (created.outcome !== "ok" || !created.adapterId) {
-            return { ok: false as const, error: "adapter creation failed" };
-          }
-          return { ok: true as const, value: created.adapterId };
+      const secretB = must(
+        await setConnectionSecret(rlsDb, principalB, cipherK1, {
+          connectionId: connectionB,
+          purpose: "inbound_verify",
+          secret: connRawB,
         }),
       );
-      const adapterSecretId = randomUUID();
-      const envelope = must(
-        cipherK1.sealAdapter(randomBytes(32), {
-          workspaceId,
-          adapterId: must(parseAdapterId(adapterId)),
-          purpose: "resend_api_key",
-          secretId: adapterSecretId,
-        }),
-      );
-      await withRlsTransaction(rlsDb, owner, async (tx) => {
-        const res = await setAdapterCredential(
-          tx,
-          adapterId,
-          "resend_api_key",
-          adapterSecretId,
-          envelope,
+      const createAdapterWithCred = async (
+        principal: typeof principalA,
+        workspaceId: typeof workspaceA,
+        domain: string,
+        plaintext: Buffer,
+      ) => {
+        const adapterId = must(
+          await withRlsTransaction(rlsDb, principal, async (tx) => {
+            const created = await setAdapter(tx, {
+              adapterId: null,
+              kind: "email",
+              expectedVersion: 0,
+              settings: {
+                displayName: "Team",
+                emailFrom: `team@${domain}`,
+                emailReplyDomain: domain,
+              },
+            });
+            if (created.outcome !== "ok" || !created.adapterId) {
+              return { ok: false as const, error: "adapter creation failed" };
+            }
+            return { ok: true as const, value: created.adapterId };
+          }),
         );
-        if (res.outcome !== "ok") throw new Error("credential write failed");
-        return { ok: true as const, value: undefined };
-      });
+        const adapterSecretId = randomUUID();
+        const envelope = must(
+          cipherK1.sealAdapter(plaintext, {
+            workspaceId,
+            adapterId: must(parseAdapterId(adapterId)),
+            purpose: "resend_api_key",
+            secretId: adapterSecretId,
+          }),
+        );
+        await withRlsTransaction(rlsDb, principal, async (tx) => {
+          const res = await setAdapterCredential(
+            tx,
+            adapterId,
+            "resend_api_key",
+            adapterSecretId,
+            envelope,
+          );
+          if (res.outcome !== "ok") throw new Error("credential write failed");
+          return { ok: true as const, value: undefined };
+        });
+        return { adapterId: must(parseAdapterId(adapterId)), adapterSecretId };
+      };
+      const adapterA = await createAdapterWithCred(
+        principalA,
+        workspaceA,
+        "a.example.org",
+        adapterPlainA,
+      );
+      const adapterB = await createAdapterWithCred(
+        principalB,
+        workspaceB,
+        "b.example.org",
+        adapterPlainB,
+      );
 
-      const env: NodeJS.ProcessEnv = {
+      const operatorEnv: NodeJS.ProcessEnv = {
         NODE_ENV: "test",
         NECH_RESTORE_ADMIN_DATABASE_URL: databaseUrl(ADMIN_URL, name),
-        DATABASE_URL: databaseUrl(RUNTIME_URL, name),
-        SUPABASE_JWT_SECRET: TEST_JWT_SECRET,
-        NECH_TOKEN: token,
         NECH_SECRET_ACTIVE_KEY_ID: "k2",
         NECH_SECRET_KEYS: `k1:${k1},k2:${k2}`,
       };
 
-      let dryReceipt: unknown;
+      let scopedDryReceipt: unknown;
       expect(
         await runResealSecrets(
-          ["--workspace", workspaceId],
-          env,
+          ["--workspace", workspaceA],
+          operatorEnv,
           (r) => {
-            dryReceipt = r;
+            scopedDryReceipt = r;
           },
-          jwtVerifier,
         ),
       ).toBe(0);
-      expect(dryReceipt).toEqual({
+      expect(scopedDryReceipt).toEqual({
         activeKeyId: "k2",
-        workspaceId,
-        connectionSecretIds: [connectionSecret.secretId],
-        adapterCredentialIds: [adapterSecretId],
+        workspaceId: workspaceA,
+        connectionSecretIds: [secretA.secretId],
+        adapterCredentialIds: [adapterA.adapterSecretId],
         resealed: { connectionSecrets: 0, adapterCredentials: 0 },
+        failed: [],
       });
 
-      let applyReceipt: unknown;
+      let scopedApplyReceipt: unknown;
       expect(
         await runResealSecrets(
-          ["--workspace", workspaceId, "--apply"],
-          env,
+          ["--workspace", workspaceA, "--apply"],
+          operatorEnv,
           (r) => {
-            applyReceipt = r;
+            scopedApplyReceipt = r;
           },
-          jwtVerifier,
         ),
       ).toBe(0);
-      expect(applyReceipt).toEqual({
+      expect(scopedApplyReceipt).toEqual({
         activeKeyId: "k2",
-        workspaceId,
-        connectionSecretIds: [connectionSecret.secretId],
-        adapterCredentialIds: [adapterSecretId],
+        workspaceId: workspaceA,
+        connectionSecretIds: [secretA.secretId],
+        adapterCredentialIds: [adapterA.adapterSecretId],
         resealed: { connectionSecrets: 1, adapterCredentials: 1 },
+        failed: [],
       });
 
-      const connRows =
-        await admin`select key_id from private.connection_secrets where id = ${connectionSecret.secretId}::uuid`;
-      const adapterRows =
-        await admin`select key_id from private.adapter_credentials where id = ${adapterSecretId}::uuid`;
-      expect(connRows[0]?.key_id).toBe("k2");
-      expect(adapterRows[0]?.key_id).toBe("k2");
+      const untouchedB =
+        await admin`select key_id from private.connection_secrets where id = ${secretB.secretId}::uuid`;
+      expect(untouchedB[0]?.key_id).toBe("k1");
+
+      let clusterApplyReceipt: unknown;
+      expect(
+        await runResealSecrets(["--apply"], operatorEnv, (r) => {
+          clusterApplyReceipt = r;
+        }),
+      ).toBe(0);
+      expect(clusterApplyReceipt).toEqual({
+        activeKeyId: "k2",
+        workspaceId: null,
+        connectionSecretIds: [secretB.secretId],
+        adapterCredentialIds: [adapterB.adapterSecretId],
+        resealed: { connectionSecrets: 1, adapterCredentials: 1 },
+        failed: [],
+      });
+
+      const [connRowA] =
+        await admin`select key_id, iv, ciphertext, auth_tag from private.connection_secrets where id = ${secretA.secretId}::uuid`;
+      expect(connRowA?.key_id).toBe("k2");
+      const openedConnA = must(
+        cipherK2Only.open(
+          {
+            keyId: "k2",
+            iv: toBuffer(connRowA?.iv),
+            ciphertext: toBuffer(connRowA?.ciphertext),
+            authTag: toBuffer(connRowA?.auth_tag),
+          },
+          {
+            workspaceId: workspaceA,
+            connectionId: connectionA,
+            purpose: "inbound_verify",
+            secretId: must(parseConnectionSecretId(secretA.secretId)),
+          },
+        ),
+      );
+      expect(
+        openedConnA.equals(must(parseInboundSigningSecret(connRawA))),
+      ).toBe(true);
+
+      const [adapterRowB] =
+        await admin`select key_id, iv, ciphertext, auth_tag from private.adapter_credentials where id = ${adapterB.adapterSecretId}::uuid`;
+      expect(adapterRowB?.key_id).toBe("k2");
+      const openedAdapterB = must(
+        cipherK2Only.openAdapter(
+          {
+            keyId: "k2",
+            iv: toBuffer(adapterRowB?.iv),
+            ciphertext: toBuffer(adapterRowB?.ciphertext),
+            authTag: toBuffer(adapterRowB?.auth_tag),
+          },
+          {
+            workspaceId: workspaceB,
+            adapterId: adapterB.adapterId,
+            purpose: "resend_api_key",
+            secretId: adapterB.adapterSecretId,
+          },
+        ),
+      );
+      expect(openedAdapterB.equals(adapterPlainB)).toBe(true);
+
+      const auditRows =
+        await admin`select actor_kind, actor_participant_id, metadata
+        from public.audit_events
+        where workspace_id = ${workspaceA}::uuid
+          and event_type = 'connection_secret.resealed'
+          and entity_id = ${secretA.secretId}::uuid`;
+      expect(auditRows).toHaveLength(1);
+      expect(auditRows[0]?.actor_kind).toBe("system_worker");
+      expect(auditRows[0]?.actor_participant_id).toBeNull();
+      expect(auditRows[0]?.metadata).toEqual({
+        connectionId: connectionA,
+        fromKeyId: "k1",
+        toKeyId: "k2",
+      });
 
       let secondReceipt: unknown;
       expect(
-        await runResealSecrets(
-          ["--workspace", workspaceId, "--apply"],
-          env,
-          (r) => {
-            secondReceipt = r;
-          },
-          jwtVerifier,
-        ),
+        await runResealSecrets(["--apply"], operatorEnv, (r) => {
+          secondReceipt = r;
+        }),
       ).toBe(0);
       expect(secondReceipt).toEqual({
         activeKeyId: "k2",
-        workspaceId,
+        workspaceId: null,
         connectionSecretIds: [],
         adapterCredentialIds: [],
         resealed: { connectionSecrets: 0, adapterCredentials: 0 },
+        failed: [],
       });
     } finally {
       await rlsDb.close();
@@ -208,7 +337,7 @@ test("reseal-secrets CLI lists and reseals connection signing secrets and adapte
   });
 }, 30000);
 
-test("reseal-secrets excludes expired connection secrets from listing and skips secrets that expire mid-run", async () => {
+test("reseal-secrets excludes expired secrets, skips mid-run expiry, and isolates undecryptable rows", async () => {
   await withMigrationDatabase(async (admin, name, files, apply) => {
     for (const file of files) await apply(file);
     const workspaceId = must(parseWorkspaceId(randomUUID()));
@@ -217,16 +346,27 @@ test("reseal-secrets excludes expired connection secrets from listing and skips 
     const agentId = randomUUID();
     const connectionId = must(parseConnectionId(randomUUID()));
     const connectionId2 = must(parseConnectionId(randomUUID()));
+    const connectionId3 = must(parseConnectionId(randomUUID()));
     await admin`insert into public.workspaces(id,slug,name) values (${workspaceId},${"reseal-exp-" + workspaceId.slice(0, 8)},'Reseal Exp')`;
     await admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values
       (${ownerId},${workspaceId},'human','owner',${userId},'Owner'),
       (${agentId},${workspaceId},'agent','member',null,'Agent')`;
     await admin`insert into public.connections(id,workspace_id,participant_id,transport,provider) values
       (${connectionId},${workspaceId},${agentId},'mcp','chatgpt'),
-      (${connectionId2},${workspaceId},${agentId},'mcp','chatgpt')`;
+      (${connectionId2},${workspaceId},${agentId},'mcp','chatgpt'),
+      (${connectionId3},${workspaceId},${agentId},'mcp','chatgpt')`;
 
+    const k0 = randomBytes(32).toString("base64");
     const k1 = randomBytes(32).toString("base64");
     const k2 = randomBytes(32).toString("base64");
+    const cipherK0 = createSecretCipher(
+      must(
+        parseSecretKeyRing({
+          NECH_SECRET_ACTIVE_KEY_ID: "k0",
+          NECH_SECRET_KEYS: `k0:${k0}`,
+        }),
+      ),
+    );
     const cipherK1 = createSecretCipher(
       must(
         parseSecretKeyRing({
@@ -249,6 +389,13 @@ test("reseal-secrets excludes expired connection secrets from listing and skips 
           token,
           workspaceId,
         ),
+      );
+      const retiredKeySecret = must(
+        await setConnectionSecret(rlsDb, owner, cipherK0, {
+          connectionId: connectionId3,
+          purpose: "inbound_verify",
+          secret: "whsec_" + randomBytes(24).toString("hex"),
+        }),
       );
       const alreadyExpired = must(
         await setConnectionSecret(rlsDb, owner, cipherK1, {
@@ -277,12 +424,9 @@ test("reseal-secrets excludes expired connection secrets from listing and skips 
         set not_after = now() + interval '10 minutes', revoked_at = null
         where id = ${expiresMidRun.secretId}::uuid`;
 
-      const env: NodeJS.ProcessEnv = {
+      const operatorEnv: NodeJS.ProcessEnv = {
         NODE_ENV: "test",
         NECH_RESTORE_ADMIN_DATABASE_URL: databaseUrl(ADMIN_URL, name),
-        DATABASE_URL: databaseUrl(RUNTIME_URL, name),
-        SUPABASE_JWT_SECRET: TEST_JWT_SECRET,
-        NECH_TOKEN: token,
         NECH_SECRET_ACTIVE_KEY_ID: "k2",
         NECH_SECRET_KEYS: `k1:${k1},k2:${k2}`,
       };
@@ -291,46 +435,59 @@ test("reseal-secrets excludes expired connection secrets from listing and skips 
       expect(
         await runResealSecrets(
           ["--workspace", workspaceId],
-          env,
+          operatorEnv,
           (r) => {
             dryReceipt = r;
           },
-          baseVerifier,
         ),
       ).toBe(0);
       expect(dryReceipt).toEqual({
         activeKeyId: "k2",
         workspaceId,
-        connectionSecretIds: [expiresMidRun.secretId, liveSecret.secretId],
+        connectionSecretIds: [
+          retiredKeySecret.secretId,
+          expiresMidRun.secretId,
+          liveSecret.secretId,
+        ],
         adapterCredentialIds: [],
         resealed: { connectionSecrets: 0, adapterCredentials: 0 },
+        failed: [],
       });
 
-      const expiringVerifier = {
-        verify: async (jwt: string, now: Date) => {
-          await admin`update private.connection_secrets
-            set not_after = now() - interval '1 second'
-            where id = ${expiresMidRun.secretId}::uuid`;
-          return baseVerifier.verify(jwt, now);
-        },
-      };
       let applyReceipt: unknown;
       expect(
         await runResealSecrets(
           ["--workspace", workspaceId, "--apply"],
-          env,
+          operatorEnv,
           (r) => {
             applyReceipt = r;
           },
-          expiringVerifier,
+          {
+            beforeApply: async () => {
+              await admin`update private.connection_secrets
+                set not_after = now() - interval '1 second'
+                where id = ${expiresMidRun.secretId}::uuid`;
+            },
+          },
         ),
-      ).toBe(0);
+      ).toBe(1);
       expect(applyReceipt).toEqual({
         activeKeyId: "k2",
         workspaceId,
-        connectionSecretIds: [expiresMidRun.secretId, liveSecret.secretId],
+        connectionSecretIds: [
+          retiredKeySecret.secretId,
+          expiresMidRun.secretId,
+          liveSecret.secretId,
+        ],
         adapterCredentialIds: [],
         resealed: { connectionSecrets: 1, adapterCredentials: 0 },
+        failed: [
+          {
+            kind: "connection_secret",
+            id: retiredKeySecret.secretId,
+            reason: "unknown decryption key id",
+          },
+        ],
       });
       const liveRows =
         await admin`select key_id from private.connection_secrets where id = ${liveSecret.secretId}::uuid`;
