@@ -67484,6 +67484,119 @@ export const REFERENCE = {
       "idempotencyKey": false
     },
     {
+      "id": "oversight.listConversations",
+      "method": "GET",
+      "path": "/v1/oversight/conversations",
+      "scopes": [],
+      "requiredInputFields": [],
+      "inputFields": [
+        "kind",
+        "agentParticipantId",
+        "includeMemberConversations",
+        "limit",
+        "cursor"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "oversight.getConversation",
+      "method": "GET",
+      "path": "/v1/oversight/conversations/{conversationId}",
+      "scopes": [],
+      "requiredInputFields": [
+        "conversationId"
+      ],
+      "inputFields": [
+        "conversationId"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "oversight.listMessages",
+      "method": "GET",
+      "path": "/v1/oversight/conversations/{conversationId}/messages",
+      "scopes": [],
+      "requiredInputFields": [
+        "conversationId"
+      ],
+      "inputFields": [
+        "conversationId",
+        "beforeSequence",
+        "limit"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "oversight.listThread",
+      "method": "GET",
+      "path": "/v1/oversight/conversations/{conversationId}/threads/{threadRootMessageId}",
+      "scopes": [],
+      "requiredInputFields": [
+        "conversationId",
+        "threadRootMessageId"
+      ],
+      "inputFields": [
+        "conversationId",
+        "threadRootMessageId",
+        "afterSequence",
+        "limit"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "oversight.listRevisions",
+      "method": "GET",
+      "path": "/v1/oversight/conversations/{conversationId}/messages/{messageId}/revisions",
+      "scopes": [],
+      "requiredInputFields": [
+        "conversationId",
+        "messageId"
+      ],
+      "inputFields": [
+        "conversationId",
+        "messageId"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "oversight.listEntities",
+      "method": "GET",
+      "path": "/v1/oversight/conversations/{conversationId}/entities",
+      "scopes": [],
+      "requiredInputFields": [
+        "conversationId"
+      ],
+      "inputFields": [
+        "conversationId",
+        "limit"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "oversight.searchMessages",
+      "method": "GET",
+      "path": "/v1/oversight/search",
+      "scopes": [],
+      "requiredInputFields": [
+        "query"
+      ],
+      "inputFields": [
+        "query",
+        "conversationId",
+        "senderParticipantId",
+        "agentParticipantId",
+        "limit"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
       "id": "realtime.events",
       "method": "GET",
       "path": "/v1/realtime/events",
