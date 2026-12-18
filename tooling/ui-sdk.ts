@@ -35,52 +35,32 @@ const FORBIDDEN_APP_STATUS_ROLES: ReadonlySet<string> = new Set([
   "status",
 ]);
 
-const NON_INTERACTIVE_HTML_TAGS: ReadonlySet<string> = new Set([
-  "div",
-  "span",
-  "p",
-  "li",
-  "section",
-  "article",
-  "header",
-  "footer",
-  "aside",
-  "main",
-  "nav",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "img",
-  "svg",
-  "tr",
-  "td",
-  "th",
-  "dt",
-  "dd",
-  "ul",
-  "ol",
-  "figure",
-  "figcaption",
-  "blockquote",
-  "pre",
-  "code",
-  "strong",
-  "em",
-  "small",
-  "time",
-  "table",
-  "tbody",
-  "thead",
-  "tfoot",
-  "dl",
-  "canvas",
-  "fieldset",
-  "legend",
-  "hr",
+const NATIVE_INTERACTIVE_HTML_TAGS: ReadonlySet<string> = new Set([
+  "a",
+  "area",
+  "audio",
+  "button",
+  "details",
+  "dialog",
+  "form",
+  "iframe",
+  "input",
+  "label",
+  "meter",
+  "optgroup",
+  "option",
+  "progress",
+  "select",
+  "summary",
+  "textarea",
+  "video",
 ]);
+
+function isNonInteractiveHtmlTag(tag: string): boolean {
+  return (
+    /^[a-z][a-z0-9-]*$/.test(tag) && !NATIVE_INTERACTIVE_HTML_TAGS.has(tag)
+  );
+}
 
 const FORBIDDEN_STATIC_TAG_HANDLERS: ReadonlySet<string> = new Set([
   "onClick",
@@ -1329,7 +1309,7 @@ export function scanUiSdkSourceFile(
     }
     if (!options.allowDirectUiSdkImports) {
       for (const tag of contextTags) {
-        if (!NON_INTERACTIVE_HTML_TAGS.has(tag)) continue;
+        if (!isNonInteractiveHtmlTag(tag)) continue;
         if (FORBIDDEN_STATIC_TAG_HANDLERS.has(propName)) {
           violations.push(
             `${filePath}: interactive handler ${propName} on non-interactive <${tag}>${suffix} forbidden outside packages/ui; use @nech/ui interactive primitive`,

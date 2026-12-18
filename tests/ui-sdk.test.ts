@@ -360,6 +360,8 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
         "      <li onKeyDown={fn}>Row</li>",
         "      <section tabIndex={-1}>Programmatic focus ok</section>",
         "      <figure onClick={fn}><code onDoubleClick={fn}>x</code></figure>",
+        "      <address onClick={fn}><mark tabIndex={0}>m</mark></address>",
+        '      <a href="/docs" onClick={fn}>Docs</a>',
         "      <div onClickCapture={fn} onPointerDownCapture={fn} />",
         '      {h("p", { onPointerDown: fn, tabIndex: 1 }, "Factory")}',
         "    </div>",
@@ -408,6 +410,19 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
         (v) => v.includes("onPointerDownCapture") && v.includes("<div>"),
       ),
     ).toBe(true);
+    expect(
+      clickableStaticTags.violations.some(
+        (v) => v.includes("onClick") && v.includes("<address>"),
+      ),
+    ).toBe(true);
+    expect(
+      clickableStaticTags.violations.some(
+        (v) => v.includes("tabIndex") && v.includes("<mark>"),
+      ),
+    ).toBe(true);
+    expect(clickableStaticTags.violations.some((v) => v.includes("<a>"))).toBe(
+      false,
+    );
     expect(
       clickableStaticTags.violations.some((v) => v.includes("<section>")),
     ).toBe(false);
