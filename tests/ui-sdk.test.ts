@@ -1,14 +1,24 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { renderDesignTokensCss } from "@nech/design-tokens";
 import {
+  ALLOWED_DESIGN_COLOR_TOKENS,
   checkUiSdkGate,
   checkUiSdkManifests,
   scanUiCssFile,
   scanUiSdkSourceFile,
+  validateDesignTokenClasses,
 } from "../tooling/ui-sdk";
+
+const REPO_ROOT = resolve(import.meta.dir, "..");
 
 describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", () => {
   test("[control:ui-sdk-gate] [control:ui-sdk-primitive-gate] real monorepo passes ui-sdk-test with 0 bare controls, 0 legacy UI deps, and fresh design tokens CSS", () => {
@@ -17,8 +27,111 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
     expect(report.violations).toEqual([]);
     expect(report.scannedSourceFiles).toBeGreaterThanOrEqual(15);
     expect(report.scannedCssFiles).toBeGreaterThanOrEqual(2);
-    expect(report.uiSdkImportsInComponents).toBeGreaterThanOrEqual(10);
+    expect(report.uiSdkImportsInComponents).toBeGreaterThanOrEqual(34);
     expect(report.designTokensCssFresh).toBe(true);
+  });
+
+  test("[control:b01-upgrade-pin] pins @ui-sdk/core and @ui-sdk/react to exact 0.1.0-beta.26 in catalog and NOTICE.md", () => {
+    const rootPkg: unknown = JSON.parse(
+      readFileSync(join(REPO_ROOT, "package.json"), "utf8"),
+    );
+    const catalog =
+      typeof rootPkg === "object" &&
+      rootPkg !== null &&
+      "workspaces" in rootPkg &&
+      typeof rootPkg.workspaces === "object" &&
+      rootPkg.workspaces !== null &&
+      "catalog" in rootPkg.workspaces &&
+      typeof rootPkg.workspaces.catalog === "object" &&
+      rootPkg.workspaces.catalog !== null
+        ? rootPkg.workspaces.catalog
+        : undefined;
+    expect(catalog).toBeDefined();
+    expect(
+      catalog !== undefined &&
+        "@ui-sdk/core" in catalog &&
+        catalog["@ui-sdk/core"],
+    ).toBe("0.1.0-beta.26");
+    expect(
+      catalog !== undefined &&
+        "@ui-sdk/react" in catalog &&
+        catalog["@ui-sdk/react"],
+    ).toBe("0.1.0-beta.26");
+
+    const notice = readFileSync(join(REPO_ROOT, "NOTICE.md"), "utf8");
+    expect(notice).toContain("@ui-sdk/core@0.1.0-beta.26");
+    expect(notice).toContain("@ui-sdk/react@0.1.0-beta.26");
+  });
+
+  test("[control:b01-migrate-app] apps/app mounts OverlayHost with Toast and keeps zero bare details, file inputs, or raw status roles", () => {
+    const providers = readFileSync(
+      join(REPO_ROOT, "apps", "app", "src", "components", "providers.tsx"),
+      "utf8",
+    );
+    expect(providers).toContain("OverlayHost");
+    expect(providers).toContain("Toast");
+
+    const memoryClient = readFileSync(
+      join(REPO_ROOT, "apps", "app", "src", "components", "memory-client.tsx"),
+      "utf8",
+    );
+    expect(memoryClient).not.toContain("<details");
+    expect(memoryClient).toContain("Collapsible");
+
+    const artefactsClient = readFileSync(
+      join(
+        REPO_ROOT,
+        "apps",
+        "app",
+        "src",
+        "components",
+        "m4-artefacts-client.tsx",
+      ),
+      "utf8",
+    );
+    expect(artefactsClient).not.toContain('type="file"');
+    expect(artefactsClient).toContain("FileInput");
+
+    const agentsMd = readFileSync(join(REPO_ROOT, "AGENTS.md"), "utf8");
+    expect(agentsMd).toContain("0.1.0-beta.26");
+    expect(agentsMd).toContain("ADR 0027");
+  });
+
+  test("[control:ui-token-fp] validateDesignTokenClasses rejects undefined tokens and raw palettes while allowing non-color Tailwind utilities", () => {
+    expect(ALLOWED_DESIGN_COLOR_TOKENS.has("focus-ring")).toBe(true);
+    expect(ALLOWED_DESIGN_COLOR_TOKENS.has("focus")).toBe(false);
+
+    const invalid = validateDesignTokenClasses(
+      "packages/ui/src/components/bad-tokens.tsx",
+      [
+        'const hoisted = "focus-visible:outline-focus bg-brand-pink";',
+        "export function Bad() {",
+        '  return <div className={cn(hoisted, "text-slate-900 border-gray-200 border-t-red-500 bg-white")}>Bad</div>;',
+        "}",
+      ].join("\n"),
+    );
+    const badClasses = invalid.map((item) => item.tokenClass);
+    expect(badClasses).toContain("focus-visible:outline-focus");
+    expect(badClasses).toContain("bg-brand-pink");
+    expect(badClasses).toContain("text-slate-900");
+    expect(badClasses).toContain("border-gray-200");
+    expect(badClasses).toContain("border-t-red-500");
+    expect(badClasses).toContain("bg-white");
+
+    const valid = validateDesignTokenClasses(
+      "apps/app/src/components/ok-tokens.tsx",
+      [
+        'const validBase = "bg-surface text-ink border border-edge border-b-2 border-dashed bg-transparent border-transparent";',
+        "export function Ok(size: string) {",
+        "  return (",
+        "    <div className={cn(validBase, `text-${size} hover:bg-accent/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring outline-none text-xs text-sm text-base text-lg text-xl text-2xl text-left text-center bg-linear-to-r border-t border-l-2 bg-[var(--custom)]`)}>",
+        "      Ok",
+        "    </div>",
+        "  );",
+        "}",
+      ].join("\n"),
+    );
+    expect(valid).toEqual([]);
   });
 
   test("[control:ui-sdk-negative] rejects bare controls, createElement/jsx bypasses, asChild, interactive ARIA roles, parse errors, CSS cascade inversions, and token drift", () => {
@@ -93,6 +206,129 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
     expect(asChildAndRole.violations.some((v) => v.includes("asChild"))).toBe(
       true,
     );
+
+    const bareDisclosureAndMeters = scanUiSdkSourceFile(
+      "apps/app/src/bad-disclosure.tsx",
+      [
+        'import { createElement as h } from "react";',
+        "export function Bad() {",
+        "  return (",
+        "    <details>",
+        "      <summary>More</summary>",
+        "      <progress value={50} max={100} />",
+        "      <meter value={50} min={0} max={100} />",
+        '      {h("details", null, h("summary", null, "Alt"))}',
+        "    </details>",
+        "  );",
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      bareDisclosureAndMeters.violations.some((v) => v.includes("<details>")),
+    ).toBe(true);
+    expect(
+      bareDisclosureAndMeters.violations.some((v) => v.includes("<summary>")),
+    ).toBe(true);
+    expect(
+      bareDisclosureAndMeters.violations.some((v) => v.includes("<progress>")),
+    ).toBe(true);
+    expect(
+      bareDisclosureAndMeters.violations.some((v) => v.includes("<meter>")),
+    ).toBe(true);
+    expect(
+      bareDisclosureAndMeters.violations.some((v) =>
+        v.includes("element factory bypass for <details>"),
+      ),
+    ).toBe(true);
+
+    const fileInputAlias = scanUiSdkSourceFile(
+      "apps/app/src/bad-file-input.tsx",
+      [
+        'import { Input as TextInput } from "@nech/ui";',
+        'export function Bad() { return <><Input type="file" /><TextInput type="file" /></>; }',
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      fileInputAlias.violations.filter((v) => v.includes('type="file"')).length,
+    ).toBe(2);
+
+    const rawAlertStatus = scanUiSdkSourceFile(
+      "apps/app/src/bad-status.tsx",
+      [
+        'import { createElement as h } from "react";',
+        "export function Bad(err: boolean) {",
+        '  return <div role="alert"><span role={err ? "alert" : "status"} />{h("div", { role: "status" })}</div>;',
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      rawAlertStatus.violations.some((v) => v.includes('role="alert"')),
+    ).toBe(true);
+    expect(
+      rawAlertStatus.violations.some((v) => v.includes('role="status"')),
+    ).toBe(true);
+
+    const allowedAlertInUi = scanUiSdkSourceFile(
+      "packages/ui/src/components/custom-alert.tsx",
+      'export function CustomAlert() { return <div role="alert" className="bg-danger-subtle text-danger" />; }',
+      { allowDirectUiSdkImports: true },
+    );
+    expect(allowedAlertInUi.violations).toEqual([]);
+
+    const clickableStaticTags = scanUiSdkSourceFile(
+      "apps/app/src/bad-clickable.tsx",
+      [
+        'import { createElement as h } from "react";',
+        "export function Bad(fn: () => void) {",
+        "  return (",
+        "    <div onClick={fn}>",
+        "      <span tabIndex={0}>Clickable</span>",
+        "      <li onKeyDown={fn}>Row</li>",
+        "      <section tabIndex={-1}>Programmatic focus ok</section>",
+        '      {h("p", { onPointerDown: fn, tabIndex: 1 }, "Factory")}',
+        "    </div>",
+        "  );",
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      clickableStaticTags.violations.some(
+        (v) => v.includes("onClick") && v.includes("<div>"),
+      ),
+    ).toBe(true);
+    expect(
+      clickableStaticTags.violations.some(
+        (v) => v.includes("tabIndex") && v.includes("<span>"),
+      ),
+    ).toBe(true);
+    expect(
+      clickableStaticTags.violations.some(
+        (v) => v.includes("onKeyDown") && v.includes("<li>"),
+      ),
+    ).toBe(true);
+    expect(
+      clickableStaticTags.violations.some(
+        (v) => v.includes("onPointerDown") && v.includes("<p>"),
+      ),
+    ).toBe(true);
+    expect(
+      clickableStaticTags.violations.some((v) => v.includes("<section>")),
+    ).toBe(false);
+
+    const undefinedTokenInSource = scanUiSdkSourceFile(
+      "packages/ui/src/components/bad-focus.tsx",
+      'export function BadFocus() { return <div className="focus-visible:outline-focus" />; }',
+      { allowDirectUiSdkImports: true },
+    );
+    expect(
+      undefinedTokenInSource.violations.some((v) =>
+        v.includes("focus-visible:outline-focus"),
+      ),
+    ).toBe(true);
 
     const directOutsideUi = scanUiSdkSourceFile(
       "apps/app/src/direct.tsx",
@@ -195,8 +431,8 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
           name: "fixture",
           workspaces: {
             catalog: {
-              "@ui-sdk/core": "^0.1.0-beta.23",
-              "@ui-sdk/react": "0.1.0-beta.23",
+              "@ui-sdk/core": "^0.1.0-beta.26",
+              "@ui-sdk/react": "0.1.0-beta.26",
               "@radix-ui/react-dialog": "1.1.0",
             },
           },
@@ -208,7 +444,7 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
         JSON.stringify({
           name: "@nech/ui",
           dependencies: {
-            "@ui-sdk/core": "0.1.0-beta.23",
+            "@ui-sdk/core": "0.1.0-beta.26",
             "@ui-sdk/react": "catalog:",
           },
         }),

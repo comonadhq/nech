@@ -366,7 +366,7 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     expect(localToaster.toasts()).toHaveLength(0);
   });
 
-  test("[control:b01-ui-primitives] all 34 @nech/ui wrappers render cleanly under React SSR", () => {
+  test("[control:b01-ui-ssr] all 34 @nech/ui wrappers render cleanly under React SSR", () => {
     const toaster = createToaster();
     const html = renderToStaticMarkup(
       <ShellFrame>

@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { renderDesignTokensCss } from "@nech/design-tokens";
+import { designTokens, renderDesignTokensCss } from "@nech/design-tokens";
 import { parseSync } from "oxc-parser";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
@@ -24,7 +24,199 @@ const FORBIDDEN_BARE_TAGS: ReadonlySet<string> = new Set([
   "textarea",
   "dialog",
   "label",
+  "details",
+  "summary",
+  "progress",
+  "meter",
 ]);
+
+const FORBIDDEN_APP_STATUS_ROLES: ReadonlySet<string> = new Set([
+  "alert",
+  "status",
+]);
+
+const NON_INTERACTIVE_HTML_TAGS: ReadonlySet<string> = new Set([
+  "div",
+  "span",
+  "p",
+  "li",
+  "section",
+  "article",
+  "header",
+  "footer",
+  "aside",
+  "main",
+  "nav",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "img",
+  "svg",
+  "tr",
+  "td",
+  "th",
+  "dt",
+  "dd",
+  "ul",
+  "ol",
+]);
+
+const FORBIDDEN_STATIC_TAG_HANDLERS: ReadonlySet<string> = new Set([
+  "onClick",
+  "onKeyDown",
+  "onKeyUp",
+  "onPointerDown",
+  "onMouseDown",
+]);
+
+const CLASS_HELPER_NAMES: ReadonlySet<string> = new Set([
+  "cn",
+  "cva",
+  "clsx",
+  "twMerge",
+]);
+
+function toKebabCase(value: string): string {
+  return value.replace(/[A-Z]/g, (match) => `-${match.toLowerCase()}`);
+}
+
+export type TokenCatalog = ReadonlySet<string>;
+export type OptionalTokenCatalog = TokenCatalog | undefined;
+
+export interface TokenViolation {
+  readonly filePath: string;
+  readonly tokenClass: string;
+  readonly message: string;
+}
+
+export type TokenViolationList = readonly TokenViolation[];
+export type RepoRoot = string | undefined;
+
+export const ALLOWED_DESIGN_COLOR_TOKENS: TokenCatalog = new Set(
+  Object.keys(designTokens.color).map(toKebabCase),
+);
+
+const CSS_COLOR_KEYWORDS: ReadonlySet<string> = new Set([
+  "transparent",
+  "current",
+  "inherit",
+]);
+
+const NON_COLOR_BG_VALUES: ReadonlySet<string> = new Set([
+  "none",
+  "auto",
+  "cover",
+  "contain",
+  "fixed",
+  "local",
+  "scroll",
+  "top",
+  "bottom",
+  "left",
+  "right",
+  "center",
+  "left-top",
+  "left-bottom",
+  "right-top",
+  "right-bottom",
+  "repeat",
+  "no-repeat",
+  "repeat-x",
+  "repeat-y",
+  "repeat-round",
+  "repeat-space",
+  "origin-border",
+  "origin-padding",
+  "origin-content",
+  "clip-border",
+  "clip-padding",
+  "clip-content",
+  "clip-text",
+  "radial",
+  "conic",
+]);
+
+const NON_COLOR_BG_PREFIXES: readonly string[] = [
+  "linear-",
+  "radial-",
+  "conic-",
+  "gradient-",
+  "position-",
+  "size-",
+];
+
+const NON_COLOR_TEXT_VALUES: ReadonlySet<string> = new Set([
+  "xs",
+  "sm",
+  "base",
+  "lg",
+  "xl",
+  "2xl",
+  "3xl",
+  "4xl",
+  "5xl",
+  "6xl",
+  "7xl",
+  "8xl",
+  "9xl",
+  "left",
+  "center",
+  "right",
+  "justify",
+  "start",
+  "end",
+  "wrap",
+  "nowrap",
+  "balance",
+  "pretty",
+  "ellipsis",
+  "clip",
+  "shadow",
+]);
+
+const NON_COLOR_BORDER_VALUES: ReadonlySet<string> = new Set([
+  "0",
+  "1",
+  "2",
+  "4",
+  "8",
+  "solid",
+  "dashed",
+  "dotted",
+  "double",
+  "hidden",
+  "none",
+  "collapse",
+  "separate",
+  "t",
+  "r",
+  "b",
+  "l",
+  "x",
+  "y",
+  "s",
+  "e",
+]);
+
+const NON_COLOR_OUTLINE_VALUES: ReadonlySet<string> = new Set([
+  "0",
+  "1",
+  "2",
+  "4",
+  "8",
+  "none",
+  "hidden",
+  "solid",
+  "dashed",
+  "dotted",
+  "double",
+]);
+
+const COLOR_UTILITY_RE =
+  /^(bg|text|border|outline)(?:-(?:t|r|b|l|x|y|s|e))?-(.+)$/;
 
 const FORBIDDEN_INTERACTIVE_ROLES: ReadonlySet<string> = new Set([
   "alertdialog",
@@ -132,6 +324,337 @@ function readStaticString(node: unknown): string | undefined {
   return undefined;
 }
 
+function collectStaticStrings(node: unknown): readonly string[] {
+  const direct = readStaticString(node);
+  if (direct !== undefined) return [direct];
+  if (!isRecord(node)) return [];
+  if (node.type === "JSXExpressionContainer") {
+    return collectStaticStrings(node.expression);
+  }
+  if (node.type === "ConditionalExpression") {
+    return [
+      ...collectStaticStrings(node.consequent),
+      ...collectStaticStrings(node.alternate),
+    ];
+  }
+  if (node.type === "LogicalExpression") {
+    return [
+      ...collectStaticStrings(node.left),
+      ...collectStaticStrings(node.right),
+    ];
+  }
+  if (node.type === "ParenthesizedExpression") {
+    return collectStaticStrings(node.expression);
+  }
+  return [];
+}
+
+function readStaticNumber(node: unknown): number | undefined {
+  if (!isRecord(node)) return undefined;
+  if (node.type === "JSXExpressionContainer") {
+    return readStaticNumber(node.expression);
+  }
+  if (node.type === "Literal") {
+    if (typeof node.value === "number" && Number.isFinite(node.value)) {
+      return node.value;
+    }
+    if (typeof node.value === "string" && /^-?\d+$/.test(node.value.trim())) {
+      return Number(node.value.trim());
+    }
+  }
+  if (node.type === "UnaryExpression") {
+    const inner = readStaticNumber(node.argument);
+    if (inner === undefined) return undefined;
+    if (node.operator === "-") return -inner;
+    if (node.operator === "+") return inner;
+  }
+  return undefined;
+}
+
+function stripVariantPrefixes(rawToken: string): string {
+  let lastColon = -1;
+  let bracketDepth = 0;
+  for (let i = 0; i < rawToken.length; i += 1) {
+    const ch = rawToken[i];
+    if (ch === "[") bracketDepth += 1;
+    else if (ch === "]") bracketDepth = Math.max(0, bracketDepth - 1);
+    else if (ch === ":" && bracketDepth === 0) lastColon = i;
+  }
+  return lastColon >= 0 ? rawToken.slice(lastColon + 1) : rawToken;
+}
+
+function isAllowedColorUtility(
+  prefix: string,
+  rawValue: string,
+  allowedColorTokens: TokenCatalog,
+): boolean {
+  const value = rawValue.replace(/\/(?:\[[^\]]+\]|[0-9]+)$/, "");
+  if (
+    value === "" ||
+    value.startsWith("[") ||
+    value.startsWith("(--") ||
+    CSS_COLOR_KEYWORDS.has(value) ||
+    allowedColorTokens.has(value)
+  ) {
+    return true;
+  }
+  if (prefix === "bg") {
+    return (
+      NON_COLOR_BG_VALUES.has(value) ||
+      NON_COLOR_BG_PREFIXES.some((item) => value.startsWith(item))
+    );
+  }
+  if (prefix === "text") {
+    return NON_COLOR_TEXT_VALUES.has(value) || value.startsWith("shadow-");
+  }
+  if (prefix === "border") {
+    return NON_COLOR_BORDER_VALUES.has(value) || value.startsWith("spacing-");
+  }
+  if (prefix === "outline") {
+    return NON_COLOR_OUTLINE_VALUES.has(value) || value.startsWith("offset-");
+  }
+  return true;
+}
+
+function splitClassTokens(text: string): readonly string[] {
+  return text
+    .split(/\s+/)
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
+
+function extractSafeTemplateTokens(
+  node: Readonly<Record<string, unknown>>,
+): readonly string[] {
+  if (!Array.isArray(node.quasis)) return [];
+  const quasis = node.quasis;
+  const hasExpressions =
+    Array.isArray(node.expressions) && node.expressions.length > 0;
+  const tokens: string[] = [];
+  for (let i = 0; i < quasis.length; i += 1) {
+    const quasi = quasis[i];
+    if (
+      !isRecord(quasi) ||
+      !isRecord(quasi.value) ||
+      typeof quasi.value.cooked !== "string"
+    ) {
+      continue;
+    }
+    const raw = quasi.value.cooked;
+    const parts = splitClassTokens(raw);
+    if (!hasExpressions) {
+      tokens.push(...parts);
+      continue;
+    }
+    const startIndex = i > 0 && !/^\s/.test(raw) ? 1 : 0;
+    const endIndex =
+      i < quasis.length - 1 && !/\s$/.test(raw)
+        ? Math.max(startIndex, parts.length - 1)
+        : parts.length;
+    for (let j = startIndex; j < endIndex; j += 1) {
+      const part = parts[j];
+      if (part !== undefined) tokens.push(part);
+    }
+  }
+  return tokens;
+}
+
+function collectClassBindings(
+  program: unknown,
+): ReadonlyMap<string, readonly string[]> {
+  const bindings = new Map<string, string[]>();
+  const collectInitStrings = (node: unknown, out: string[]): void => {
+    if (!isRecord(node)) return;
+    if (node.type === "Literal" && typeof node.value === "string") {
+      out.push(...splitClassTokens(node.value));
+      return;
+    }
+    if (node.type === "TemplateLiteral") {
+      out.push(...extractSafeTemplateTokens(node));
+      return;
+    }
+    if (node.type === "ArrayExpression" && Array.isArray(node.elements)) {
+      for (const el of node.elements) collectInitStrings(el, out);
+      return;
+    }
+    if (node.type === "ObjectExpression" && Array.isArray(node.properties)) {
+      for (const prop of node.properties) {
+        if (isRecord(prop) && prop.type === "Property") {
+          collectInitStrings(prop.value, out);
+        }
+      }
+      return;
+    }
+    if (
+      node.type === "TSAsExpression" ||
+      node.type === "TSSatisfiesExpression" ||
+      node.type === "ParenthesizedExpression"
+    ) {
+      collectInitStrings(node.expression, out);
+    }
+  };
+
+  walkAst(program, (node) => {
+    if (
+      node.type === "VariableDeclarator" &&
+      isRecord(node.id) &&
+      node.id.type === "Identifier" &&
+      typeof node.id.name === "string" &&
+      node.init !== undefined &&
+      node.init !== null
+    ) {
+      const tokens: string[] = [];
+      collectInitStrings(node.init, tokens);
+      if (tokens.length > 0) {
+        bindings.set(node.id.name, tokens);
+      }
+    }
+  });
+  return bindings;
+}
+
+function validateDesignTokenClassesFromProgram(
+  filePath: string,
+  program: unknown,
+  allowedColorTokens: TokenCatalog,
+): readonly TokenViolation[] {
+  const bindings = collectClassBindings(program);
+  const violations: TokenViolation[] = [];
+  const seen = new Set<string>();
+
+  const inspectToken = (rawToken: string): void => {
+    const stripped = stripVariantPrefixes(rawToken);
+    const cleaned = stripped.replace(/^!/, "").replace(/!$/, "");
+    const match = COLOR_UTILITY_RE.exec(cleaned);
+    if (match === null) return;
+    const prefix = match[1];
+    const value = match[2];
+    if (prefix === undefined || value === undefined) return;
+    if (isAllowedColorUtility(prefix, value, allowedColorTokens)) return;
+    if (seen.has(rawToken)) return;
+    seen.add(rawToken);
+    violations.push({
+      filePath,
+      tokenClass: rawToken,
+      message: `${filePath}: undefined design-token color class "${rawToken}"; use a token from @nech/design-tokens`,
+    });
+  };
+
+  const inspectExpr = (node: unknown, visitedBindings: Set<string>): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) inspectExpr(item, visitedBindings);
+      return;
+    }
+    if (!isRecord(node)) return;
+    if (node.type === "Literal" && typeof node.value === "string") {
+      for (const token of splitClassTokens(node.value)) inspectToken(token);
+      return;
+    }
+    if (node.type === "TemplateLiteral") {
+      for (const token of extractSafeTemplateTokens(node)) inspectToken(token);
+      if (Array.isArray(node.expressions)) {
+        for (const expr of node.expressions) inspectExpr(expr, visitedBindings);
+      }
+      return;
+    }
+    if (node.type === "Identifier" && typeof node.name === "string") {
+      if (visitedBindings.has(node.name)) return;
+      const bound = bindings.get(node.name);
+      if (bound !== undefined) {
+        visitedBindings.add(node.name);
+        for (const token of bound) inspectToken(token);
+      }
+      return;
+    }
+    if (node.type === "MemberExpression") {
+      inspectExpr(node.object, visitedBindings);
+      return;
+    }
+    if (
+      node.type === "JSXExpressionContainer" ||
+      node.type === "ParenthesizedExpression" ||
+      node.type === "TSAsExpression" ||
+      node.type === "TSSatisfiesExpression"
+    ) {
+      inspectExpr(node.expression, visitedBindings);
+      return;
+    }
+    if (node.type === "ConditionalExpression") {
+      inspectExpr(node.consequent, visitedBindings);
+      inspectExpr(node.alternate, visitedBindings);
+      return;
+    }
+    if (node.type === "LogicalExpression") {
+      inspectExpr(node.left, visitedBindings);
+      inspectExpr(node.right, visitedBindings);
+      return;
+    }
+    if (node.type === "ArrayExpression" && Array.isArray(node.elements)) {
+      for (const el of node.elements) inspectExpr(el, visitedBindings);
+      return;
+    }
+    if (node.type === "ObjectExpression" && Array.isArray(node.properties)) {
+      for (const prop of node.properties) {
+        if (isRecord(prop) && prop.type === "Property") {
+          inspectExpr(prop.value, visitedBindings);
+        }
+      }
+      return;
+    }
+    if (node.type === "CallExpression" && Array.isArray(node.arguments)) {
+      for (const arg of node.arguments) inspectExpr(arg, visitedBindings);
+    }
+  };
+
+  walkAst(program, (node) => {
+    if (node.type === "JSXAttribute" && readJsxAttrName(node) === "className") {
+      inspectExpr(node.value, new Set());
+      return;
+    }
+    if (node.type === "Property" && readObjectPropKey(node) === "className") {
+      inspectExpr(node.value, new Set());
+      return;
+    }
+    if (
+      node.type === "CallExpression" &&
+      isRecord(node.callee) &&
+      node.callee.type === "Identifier" &&
+      typeof node.callee.name === "string" &&
+      CLASS_HELPER_NAMES.has(node.callee.name) &&
+      Array.isArray(node.arguments)
+    ) {
+      for (const arg of node.arguments) {
+        inspectExpr(arg, new Set());
+      }
+    }
+  });
+
+  return violations;
+}
+
+export function validateDesignTokenClasses(
+  filePath: string,
+  content: string,
+  allowedColorTokens: OptionalTokenCatalog = ALLOWED_DESIGN_COLOR_TOKENS,
+): TokenViolationList {
+  const parsed = parseSync(filePath, content);
+  if (parsed.errors.length > 0) {
+    const first = parsed.errors[0];
+    return [
+      {
+        filePath,
+        tokenClass: "",
+        message: `${filePath}: parse error (fail-closed): ${first?.message ?? "invalid syntax"}`,
+      },
+    ];
+  }
+  return validateDesignTokenClassesFromProgram(
+    filePath,
+    parsed.program,
+    allowedColorTokens ?? ALLOWED_DESIGN_COLOR_TOKENS,
+  );
+}
+
 function readJsxAttrName(attr: unknown): string | undefined {
   if (!isRecord(attr) || attr.type !== "JSXAttribute") return undefined;
   if (isRecord(attr.name) && attr.name.type === "JSXIdentifier") {
@@ -206,6 +729,7 @@ export function scanUiSdkSourceFile(
 
   const reactFactoryIdentifiers = new Set<string>(REACT_FACTORY_NAMES);
   const reactNamespaces = new Set<string>(["React"]);
+  const uiInputIdentifiers = new Set<string>(["Input"]);
 
   const checkImportSpecifier = (specifier: string, context: string): void => {
     if (specifier === "@ui-sdk/core/web.css") {
@@ -252,6 +776,20 @@ export function scanUiSdkSourceFile(
     ) {
       const source = node.source.value;
       checkImportSpecifier(source, "import");
+      if (source === "@nech/ui" && Array.isArray(node.specifiers)) {
+        for (const spec of node.specifiers) {
+          if (
+            isRecord(spec) &&
+            spec.type === "ImportSpecifier" &&
+            isRecord(spec.imported) &&
+            spec.imported.name === "Input" &&
+            isRecord(spec.local) &&
+            typeof spec.local.name === "string"
+          ) {
+            uiInputIdentifiers.add(spec.local.name);
+          }
+        }
+      }
       if (
         (source === "react" ||
           source === "react/jsx-runtime" ||
@@ -399,11 +937,12 @@ export function scanUiSdkSourceFile(
 
     if (node.type === "JSXOpeningElement" && isRecord(node.name)) {
       const attrs = Array.isArray(node.attributes) ? node.attributes : [];
+      let tag: string | undefined;
       if (
         node.name.type === "JSXIdentifier" &&
         typeof node.name.name === "string"
       ) {
-        const tag = node.name.name;
+        tag = node.name.name;
         if (FORBIDDEN_BARE_TAGS.has(tag)) {
           violations.push(
             `${filePath}: bare HTML control <${tag}> forbidden; use @nech/ui primitive`,
@@ -425,6 +964,19 @@ export function scanUiSdkSourceFile(
               `${filePath}: bare HTML control <input> forbidden (except type="hidden"); use @nech/ui Input`,
             );
           }
+        } else if (
+          !options.allowDirectUiSdkImports &&
+          uiInputIdentifiers.has(tag)
+        ) {
+          for (const attr of attrs) {
+            if (readJsxAttrName(attr) === "type" && isRecord(attr)) {
+              if (collectStaticStrings(attr.value).includes("file")) {
+                violations.push(
+                  `${filePath}: <${tag} type="file"> forbidden outside packages/ui; use @nech/ui FileInput`,
+                );
+              }
+            }
+          }
         }
       }
 
@@ -435,14 +987,39 @@ export function scanUiSdkSourceFile(
             `${filePath}: forbidden Radix-style asChild prop; use UI SDK render prop`,
           );
         } else if (attrName === "role" && isRecord(attr)) {
-          const roleVal = readStaticString(attr.value);
+          for (const roleVal of collectStaticStrings(attr.value)) {
+            if (FORBIDDEN_INTERACTIVE_ROLES.has(roleVal)) {
+              violations.push(
+                `${filePath}: hand-rolled interactive ARIA role="${roleVal}" forbidden; use @nech/ui primitive`,
+              );
+            } else if (
+              !options.allowDirectUiSdkImports &&
+              FORBIDDEN_APP_STATUS_ROLES.has(roleVal)
+            ) {
+              violations.push(
+                `${filePath}: raw ARIA role="${roleVal}" forbidden outside packages/ui; use @nech/ui Alert or Toast`,
+              );
+            }
+          }
+        } else if (
+          !options.allowDirectUiSdkImports &&
+          tag !== undefined &&
+          NON_INTERACTIVE_HTML_TAGS.has(tag)
+        ) {
           if (
-            roleVal !== undefined &&
-            FORBIDDEN_INTERACTIVE_ROLES.has(roleVal)
+            attrName !== undefined &&
+            FORBIDDEN_STATIC_TAG_HANDLERS.has(attrName)
           ) {
             violations.push(
-              `${filePath}: hand-rolled interactive ARIA role="${roleVal}" forbidden; use @nech/ui primitive`,
+              `${filePath}: interactive handler ${attrName} on non-interactive <${tag}> forbidden outside packages/ui; use @nech/ui interactive primitive`,
             );
+          } else if (attrName === "tabIndex" && isRecord(attr)) {
+            const tabIndexValue = readStaticNumber(attr.value);
+            if (tabIndexValue === undefined || tabIndexValue >= 0) {
+              violations.push(
+                `${filePath}: non-negative tabIndex on non-interactive <${tag}> forbidden outside packages/ui; use @nech/ui interactive primitive`,
+              );
+            }
           }
         }
       }
@@ -493,6 +1070,12 @@ export function scanUiSdkSourceFile(
       if (!isElementFactory || args.length === 0) return;
 
       const tagArg = readStaticString(args[0]);
+      const componentArg =
+        isRecord(args[0]) &&
+        args[0].type === "Identifier" &&
+        typeof args[0].name === "string"
+          ? args[0].name
+          : undefined;
       const propsArg = args[1];
       let hasHiddenType = false;
 
@@ -509,18 +1092,50 @@ export function scanUiSdkSourceFile(
               `${filePath}: forbidden asChild prop in element factory call`,
             );
           } else if (key === "role") {
-            const roleVal = readStaticString(prop.value);
-            if (
-              roleVal !== undefined &&
-              FORBIDDEN_INTERACTIVE_ROLES.has(roleVal)
-            ) {
-              violations.push(
-                `${filePath}: hand-rolled interactive ARIA role="${roleVal}" in element factory call`,
-              );
+            for (const roleVal of collectStaticStrings(prop.value)) {
+              if (FORBIDDEN_INTERACTIVE_ROLES.has(roleVal)) {
+                violations.push(
+                  `${filePath}: hand-rolled interactive ARIA role="${roleVal}" in element factory call`,
+                );
+              } else if (
+                !options.allowDirectUiSdkImports &&
+                FORBIDDEN_APP_STATUS_ROLES.has(roleVal)
+              ) {
+                violations.push(
+                  `${filePath}: raw ARIA role="${roleVal}" in element factory call forbidden outside packages/ui; use @nech/ui Alert or Toast`,
+                );
+              }
             }
           } else if (key === "type") {
             if (readStaticString(prop.value) === "hidden") {
               hasHiddenType = true;
+            }
+            if (
+              !options.allowDirectUiSdkImports &&
+              componentArg !== undefined &&
+              uiInputIdentifiers.has(componentArg) &&
+              collectStaticStrings(prop.value).includes("file")
+            ) {
+              violations.push(
+                `${filePath}: <${componentArg} type="file"> in element factory call forbidden outside packages/ui; use @nech/ui FileInput`,
+              );
+            }
+          } else if (
+            !options.allowDirectUiSdkImports &&
+            tagArg !== undefined &&
+            NON_INTERACTIVE_HTML_TAGS.has(tagArg)
+          ) {
+            if (FORBIDDEN_STATIC_TAG_HANDLERS.has(key)) {
+              violations.push(
+                `${filePath}: interactive handler ${key} on non-interactive <${tagArg}> in element factory call forbidden outside packages/ui; use @nech/ui interactive primitive`,
+              );
+            } else if (key === "tabIndex") {
+              const tabIndexValue = readStaticNumber(prop.value);
+              if (tabIndexValue === undefined || tabIndexValue >= 0) {
+                violations.push(
+                  `${filePath}: non-negative tabIndex on non-interactive <${tagArg}> in element factory call forbidden outside packages/ui; use @nech/ui interactive primitive`,
+                );
+              }
             }
           }
         }
@@ -539,6 +1154,17 @@ export function scanUiSdkSourceFile(
       }
     }
   });
+
+  if (options.isDesignTokensPackage !== true) {
+    const tokenViolations = validateDesignTokenClassesFromProgram(
+      filePath,
+      parsed.program,
+      ALLOWED_DESIGN_COLOR_TOKENS,
+    );
+    for (const violation of tokenViolations) {
+      violations.push(violation.message);
+    }
+  }
 
   return { violations, uiSdkImportCount };
 }
@@ -717,8 +1343,11 @@ export interface UiSdkGateReport {
   readonly designTokensCssFresh: boolean;
 }
 
-export function checkUiSdkGate(repoRoot: string = REPO_ROOT): UiSdkGateReport {
-  const violations: string[] = [...checkUiSdkManifests(repoRoot)];
+export function checkUiSdkGate(
+  repoRoot: RepoRoot = REPO_ROOT,
+): UiSdkGateReport {
+  const root = repoRoot ?? REPO_ROOT;
+  const violations: string[] = [...checkUiSdkManifests(root)];
   let scannedSourceFiles = 0;
   let scannedCssFiles = 0;
   let uiSdkImportsInComponents = 0;
@@ -733,18 +1362,18 @@ export function checkUiSdkGate(repoRoot: string = REPO_ROOT): UiSdkGateReport {
     readonly isUiComponents?: boolean;
   }[] = [
     {
-      dir: join(repoRoot, "packages", "ui", "src"),
+      dir: join(root, "packages", "ui", "src"),
       allowDirectUiSdkImports: true,
       isUiComponents: true,
     },
     {
-      dir: join(repoRoot, "packages", "design-tokens", "src"),
+      dir: join(root, "packages", "design-tokens", "src"),
       allowDirectUiSdkImports: false,
       isDesignTokensPackage: true,
     },
   ];
 
-  const appsDir = join(repoRoot, "apps");
+  const appsDir = join(root, "apps");
   if (existsSync(appsDir)) {
     for (const entry of readdirSync(appsDir)) {
       if (NON_UI_APPS.has(entry)) continue;
@@ -761,7 +1390,7 @@ export function checkUiSdkGate(repoRoot: string = REPO_ROOT): UiSdkGateReport {
   for (const target of scanDirs) {
     for (const file of listFilesByExtension(target.dir, codeExt)) {
       scannedSourceFiles += 1;
-      const rel = relative(repoRoot, file) || file;
+      const rel = relative(root, file) || file;
       const res = scanUiSdkSourceFile(rel, readFileSync(file, "utf8"), {
         allowDirectUiSdkImports: target.allowDirectUiSdkImports,
         isDesignTokensPackage: target.isDesignTokensPackage,
@@ -774,7 +1403,7 @@ export function checkUiSdkGate(repoRoot: string = REPO_ROOT): UiSdkGateReport {
 
     for (const cssFile of listFilesByExtension(target.dir, cssExt)) {
       scannedCssFiles += 1;
-      const rel = relative(repoRoot, cssFile) || cssFile;
+      const rel = relative(root, cssFile) || cssFile;
       violations.push(...scanUiCssFile(rel, readFileSync(cssFile, "utf8")));
     }
   }
@@ -786,7 +1415,7 @@ export function checkUiSdkGate(repoRoot: string = REPO_ROOT): UiSdkGateReport {
   }
 
   const tokensCssPath = join(
-    repoRoot,
+    root,
     "packages",
     "design-tokens",
     "src",

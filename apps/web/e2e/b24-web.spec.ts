@@ -21,10 +21,12 @@ test.describe("[control:b24-web-e2e]", () => {
         page.getByRole("heading", { name: heading, level: 1 }),
       ).toBeVisible();
       if (entry) {
-        const detail = page
-          .locator("details")
-          .filter({ has: page.locator("summary", { hasText: entry }) });
-        await detail.locator("summary").click();
+        const detail = page.locator('[data-slot="collapsible"]').filter({
+          has: page.locator('[data-slot="collapsible-trigger"]', {
+            hasText: entry,
+          }),
+        });
+        await detail.locator('[data-slot="collapsible-trigger"]').click();
         await expect(detail.locator("pre")).toBeVisible();
       }
       if (path === "/status") {

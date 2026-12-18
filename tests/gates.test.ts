@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseSync } from "oxc-parser";
@@ -204,16 +203,16 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] [control:mcp-proof-execution] [control:mcp-fly-vm] MCP Events spec-links matrix, ChangeProof, Fly VM config, and ADR 0025 reference existing files, all 22 criteria, 13 invariants, 12 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/mcp-events-push.md";
-    const linksPath = ".astack/mcp-events-push-s1-links.json";
-    const proofPath = ".astack/proof/mcp-events-push-s1.json";
+  test("[control:spec-trace-valid] B01/S1 spec-links matrix, ChangeProof, Fly VM config, and formal/B01UiSdkGate reference existing files, all 8 criteria, 4 invariants, 3 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/admin-dms-ui-sdk/B01.md";
+    const linksPath = ".astack/b01-s1-links.json";
+    const proofPath = ".astack/proof/b01-s1.json";
     for (const path of [planPath, linksPath, proofPath]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
-    expect(existsSync(join(REPO_ROOT, ".astack/proof/b24-s1.json"))).toBe(
-      false,
-    );
+    expect(
+      existsSync(join(REPO_ROOT, ".astack/proof/mcp-events-push-s1.json")),
+    ).toBe(false);
 
     const flyToml = read("infrastructure/fly/fly.toml");
     expect(flyToml).toMatch(/\[\[vm\]\]/);
@@ -222,10 +221,12 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(flyToml).toMatch(/memory\s*=\s*"1gb"/);
 
     const plan = read(planPath);
-    const criteria = [...plan.matchAll(/\[criterion:(MCP-[A-Z0-9-]+)\]/g)]
+    const criteria = [
+      ...plan.matchAll(/\[criterion:((?:B01|UI)-[A-Z0-9-]+)\]/g),
+    ]
       .map((match) => textValue(match[1]))
       .sort();
-    expect(criteria).toHaveLength(22);
+    expect(criteria).toHaveLength(8);
     expect(new Set(criteria).size).toBe(criteria.length);
 
     const matrix = record(JSON.parse(read(linksPath)));
@@ -257,14 +258,14 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "mcp-events-subscription",
-      "mcp-events-delivery",
-      "mcp-events-egress",
+      "ui-sdk-negative",
+      "b01-ui-primitives",
+      "ui-sdk-gate",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
-    expect(exemptions).toHaveLength(5);
+    expect(exemptions).toHaveLength(4);
     const exempt = exemptions.map((entry) => {
       const id = textValue(entry.control);
       expect(entry.kind).toBe("regression");
@@ -280,39 +281,27 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("mcp-events-push-s1");
-    expect(proof.base).toBe("9c01d1d6429e5c0afa73177f1e3e39ef148d28e8");
+    expect(proof.change).toBe("b01-s1");
+    expect(proof.base).toBe("52c2de6e699096fb83de8efee2298d0a8c2b8843");
     const domain = record(proof.domain);
-    expect(domain.context).toBe("Nech");
+    expect(domain.context).toBe("Surface");
     expect(domain.glossary).toBe("CONTEXT.md");
+    expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "packages/domain/src/mcp-events.ts",
-      symbol: "SubscriptionState",
+      path: "tooling/ui-sdk.ts",
+      symbol: "UiSdkGateReport",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/McpEventsPush.tla");
-    expect(model.config).toBe("formal/McpEventsPush.cfg");
+    expect(model.module).toBe("formal/B01UiSdkGate.tla");
+    expect(model.config).toBe("formal/B01UiSdkGate.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
-    const moduleSha = createHash("sha256").update(module).digest("hex");
-    const configSha = createHash("sha256").update(config).digest("hex");
-    expect(moduleSha).toMatch(/^[a-f0-9]{64}$/);
-    expect(configSha).toMatch(/^[a-f0-9]{64}$/);
-    const adr0025 = read(
-      "docs/adr/0025-mcp-events-and-imported-outbound-secrets.md",
-    );
-    expect(adr0025).toContain(moduleSha);
-    expect(adr0025).toContain(configSha);
-    expect(adr0025).toContain("9,135");
-    expect(adr0025).toContain("30,932");
-    expect(adr0025).toContain(proofPath);
-    expect(adr0025).toContain(linksPath);
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(13);
+    expect(invariants).toHaveLength(4);
     expect(invariants[0]).toBe("TypeOK");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
@@ -320,7 +309,7 @@ describe("PR CI workflow security and pin invariants", () => {
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter((id) => id !== "TypeOK");
-    expect(safety).toHaveLength(12);
+    expect(safety).toHaveLength(3);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -328,7 +317,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toEqual([...safety].sort());
 
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(12);
+    expect(negatives).toHaveLength(3);
     const defects = new Set<string>();
     for (const [index, item] of negatives.entries()) {
       expect(item.file).toBe(model.module);
@@ -341,33 +330,6 @@ describe("PR CI workflow security and pin invariants", () => {
     }
     expect([...defects].sort()).toEqual([...safety].sort());
 
-    const category = record(proof.category);
-    expect(category.carrier).toEqual({ kind: "pure" });
-    const laws = ["id-left", "id-right", "assoc"].map((law) => {
-      const id = `mcp-category-${law}`;
-      expect(hosts.get(id)).toBe("tests/mcp-events-category.test.ts");
-      return { law, status: "witnessed", witness: `control:${id}` };
-    });
-    expect(category.laws).toEqual(laws);
-    expect(category.typedWitness).toBe("tests/mcp-events-category.test-d.ts");
-    const typed = read(textValue(category.typedWitness));
-    const objects = rows(category.objects);
-    const arrows = rows(category.arrows);
-    const names = new Set(objects.map((item) => textValue(item.name)));
-    expect(names.size).toBe(objects.length);
-    expect(new Set(arrows.map((item) => textValue(item.name))).size).toBe(
-      arrows.length,
-    );
-    for (const item of objects) {
-      const link = record(item.link);
-      expect(typed).toContain(textValue(link.symbol));
-    }
-    for (const arrow of arrows) {
-      expect(names.has(textValue(arrow.from))).toBe(true);
-      expect(names.has(textValue(arrow.to))).toBe(true);
-      expect(arrow.effects).toEqual([]);
-      expect(typed).toContain(textValue(arrow.name));
-    }
     const declarations = new Map<string, Set<string>>();
     function checkExport(link: Readonly<Record<string, unknown>>) {
       const path = textValue(link.path);
@@ -396,17 +358,10 @@ describe("PR CI workflow security and pin invariants", () => {
       }
       expect(declarations.get(path)?.has(symbol)).toBe(true);
     }
-    for (const item of [
-      ...objects,
-      ...arrows,
-      { name: "SubscriptionState", link: domain.aggregate },
-    ]) {
-      const link = record(item.link);
-      checkExport(link);
-    }
+    checkExport(record(domain.aggregate));
 
     const relation = rows(record(proof.abstraction).relation);
-    expect(relation).toHaveLength(7);
+    expect(relation).toHaveLength(5);
     const actions = new Set(
       [...module.matchAll(/^(\w+)(?:\([^)]*\))?\s*==/gm)].map((match) =>
         textValue(match[1]),

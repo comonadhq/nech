@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/admin-dms-ui-sdk/B01.md"],
+  "tests": [
+    "tests/ui-sdk.test.ts",
+    "tests/hooks.test.ts",
+    "packages/ui/tests/primitives.test.tsx",
+    "apps/web/tests/b24-web.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "B01-UPGRADE-01",
+      "controls": ["b01-upgrade-pin"]
+    },
+    {
+      "criterion": "B01-PRIMITIVES-01",
+      "controls": ["b01-ui-primitives", "b01-ui-ssr"]
+    },
+    {
+      "criterion": "B01-TOKEN-FIX-01",
+      "controls": ["b01-token-fix"]
+    },
+    {
+      "criterion": "B01-GATE-01",
+      "controls": ["ui-sdk-gate", "ui-sdk-primitive-gate", "ui-sdk-negative"]
+    },
+    {
+      "criterion": "UI-TOKEN-FP",
+      "controls": ["ui-token-fp"]
+    },
+    {
+      "criterion": "UI-HOOK-SSR",
+      "controls": ["ui-hook-ssr"]
+    },
+    {
+      "criterion": "B01-MIGRATE-APP-01",
+      "controls": ["b01-migrate-app"]
+    },
+    {
+      "criterion": "B01-MIGRATE-WEB-01",
+      "controls": ["b24-web-site"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "hooks-preserve-index",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/hooks.test.ts."
+    },
+    {
+      "control": "hooks-reject-warning",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/hooks.test.ts."
+    },
+    {
+      "control": "b24-web-health",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/web/tests/b24-web.test.ts."
+    },
+    {
+      "control": "b24-status-page",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/web/tests/b24-web.test.ts."
+    }
+  ]
+}
