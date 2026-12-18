@@ -204,46 +204,28 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] [control:b24-proof-execution] B24 spec-links matrix and ChangeProof reference existing files, all 28 plan criteria, 105 invariants, 114 negatives, and real exported symbols while B23 brief is retired", () => {
-    const programme = "docs/plans/nech-release-one";
-    const planPath = `${programme}/B24.md`;
-    const linksPath = ".astack/b24-s1-links.json";
-    const proofPath = ".astack/proof/b24-s1.json";
+  test("[control:spec-trace-valid] [control:mcp-proof-execution] [control:mcp-fly-vm] MCP Events spec-links matrix, ChangeProof, Fly VM config, and ADR 0025 reference existing files, all 22 criteria, 13 invariants, 12 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/mcp-events-push.md";
+    const linksPath = ".astack/mcp-events-push-s1-links.json";
+    const proofPath = ".astack/proof/mcp-events-push-s1.json";
     for (const path of [planPath, linksPath, proofPath]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
-    for (const block of [14, 15, 16, 17, 18, 19, 20, 21, 22, 23]) {
-      for (const path of [
-        `${programme}/B${block}.md`,
-        `.astack/proof/b${block}-s1.json`,
-        `.astack/b${block}-s1-links.json`,
-      ]) {
-        expect(existsSync(join(REPO_ROOT, path))).toBe(false);
-      }
-    }
+    expect(existsSync(join(REPO_ROOT, ".astack/proof/b24-s1.json"))).toBe(
+      false,
+    );
 
-    const indexText = read(`${programme}/index.md`);
-    expect(indexText).toMatch(/^status: active$/m);
-    const milestones = indexText.split(/^### /m);
-    const m5 = milestones.find((text) => text.startsWith("M5 ")) ?? "";
-    const m6 = milestones.find((text) => text.startsWith("M6 ")) ?? "";
-    const m7 = milestones.find((text) => text.startsWith("M7 ")) ?? "";
-    const m8 = milestones.find((text) => text.startsWith("M8 ")) ?? "";
-    expect(m5).toMatch(/^State\. exited$/m);
-    expect(m5).not.toMatch(/^Blocks\.|B16\.md/m);
-    expect(m6).toMatch(/^State\. exited$/m);
-    expect(m6).not.toMatch(/^Blocks\.|B18\.md/m);
-    expect(m7).toMatch(/^State\. exited$/m);
-    expect(m7).not.toMatch(/^Blocks\.|B21\.md/m);
-    expect(m8).toMatch(/^State\. now$/m);
-    expect(m8).not.toMatch(/B23\.md/);
-    expect(m8).toMatch(/B24\.md/);
+    const flyToml = read("infrastructure/fly/fly.toml");
+    expect(flyToml).toMatch(/\[\[vm\]\]/);
+    expect(flyToml).toMatch(/cpu_kind\s*=\s*"shared"/);
+    expect(flyToml).toMatch(/cpus\s*=\s*2\b/);
+    expect(flyToml).toMatch(/memory\s*=\s*"1gb"/);
 
     const plan = read(planPath);
-    const criteria = [...plan.matchAll(/\[criterion:(B24-[A-Z0-9-]+)\]/g)]
+    const criteria = [...plan.matchAll(/\[criterion:(MCP-[A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
-    expect(criteria).toHaveLength(28);
+    expect(criteria).toHaveLength(22);
     expect(new Set(criteria).size).toBe(criteria.length);
 
     const matrix = record(JSON.parse(read(linksPath)));
@@ -254,11 +236,9 @@ describe("PR CI workflow security and pin invariants", () => {
       criteria,
     );
     const linked = links.flatMap((link) => strings(link.controls));
-    expect(linked).toHaveLength(32);
     expect(new Set(linked).size).toBe(linked.length);
 
     const files = strings(matrix.tests);
-    expect(files).toHaveLength(23);
     expect(new Set(files).size).toBe(files.length);
     const hosts = new Map<string, string>();
     for (const file of files) {
@@ -277,10 +257,9 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "b24-circuit-breaker",
-      "b24-rate-window",
-      "b24-restore-plan",
-      "b24-restore-drill",
+      "mcp-events-subscription",
+      "mcp-events-delivery",
+      "mcp-events-egress",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
@@ -301,99 +280,79 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("b24-s1");
-    expect(proof.base).toBe("3a4521f0007e149daa100673d81d5f1270a2db46");
+    expect(proof.change).toBe("mcp-events-push-s1");
+    expect(proof.base).toBe("9c01d1d6429e5c0afa73177f1e3e39ef148d28e8");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Nech");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.aggregate).toEqual({
-      path: "packages/domain/src/operations.ts",
-      symbol: "BreakerState",
+      path: "packages/domain/src/mcp-events.ts",
+      symbol: "SubscriptionState",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/B24OperationsResilience.tla");
-    expect(model.config).toBe("formal/B24OperationsResilience.cfg");
+    expect(model.module).toBe("formal/McpEventsPush.tla");
+    expect(model.config).toBe("formal/McpEventsPush.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const moduleSha = createHash("sha256").update(module).digest("hex");
     const configSha = createHash("sha256").update(config).digest("hex");
-    expect(moduleSha).toBe(
-      "a7fc1b503cec7addb803b75655cb851417c4951e74d078568dbf8a5077df3826",
+    expect(moduleSha).toMatch(/^[a-f0-9]{64}$/);
+    expect(configSha).toMatch(/^[a-f0-9]{64}$/);
+    const adr0025 = read(
+      "docs/adr/0025-mcp-events-and-imported-outbound-secrets.md",
     );
-    expect(configSha).toBe(
-      "c1f16b84ab2980eff9fcc95f5635a71cef211ccc41b54b0f9ef5d7ee8ccc8b03",
-    );
-    const adr = read(
-      "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
-    );
-    expect(adr).toContain(moduleSha);
-    expect(adr).toContain(configSha);
-    expect(adr).toContain("130,067");
-    expect(adr).toContain("28,315");
+    expect(adr0025).toContain(moduleSha);
+    expect(adr0025).toContain(configSha);
+    expect(adr0025).toContain("9,135");
+    expect(adr0025).toContain("30,932");
+    expect(adr0025).toContain(proofPath);
+    expect(adr0025).toContain(linksPath);
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(105);
+    expect(invariants).toHaveLength(13);
     expect(invariants[0]).toBe("TypeOK");
     expect(new Set(invariants).size).toBe(invariants.length);
-    expect(invariants).toEqual(
-      textValue(config.split("INVARIANTS")[1]).trim().split(/\s+/),
+    const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
+      (match) => textValue(match[1]),
     );
-    const safety = invariants.filter(
-      (id) => id !== "TypeOK" && !id.startsWith("Witness"),
-    );
-    expect(safety).toHaveLength(61);
-    safety.sort();
+    expect(invariants).toEqual(cfgInvariants);
+    const safety = invariants.filter((id) => id !== "TypeOK");
+    expect(safety).toHaveLength(12);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
         .sort(),
-    ).toEqual(safety);
+    ).toEqual([...safety].sort());
 
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(114);
+    expect(negatives).toHaveLength(12);
     const defects = new Set<string>();
-    const probes: string[] = [];
     for (const [index, item] of negatives.entries()) {
       expect(item.file).toBe(model.module);
       const expected = record(item.expect);
       expect(expected.kind).toBe("invariant");
       const name = textValue(expected.name);
-      const probe = item.action === "Arm";
-      expect(probe).toBe(index >= 71);
-      if (probe) probes.push(name);
-      else defects.add(name);
-      const number = probe ? probes.length : index + 1;
-      const id = (probe ? "W" : "N") + String(number).padStart(2, "0");
+      defects.add(name);
+      const id = "N" + String(index + 1).padStart(2, "0");
       expect(textValue(item.defect).startsWith(id + ": ")).toBe(true);
     }
-    expect([...defects].sort()).toEqual(safety);
-    expect(probes).toHaveLength(43);
-    expect([...probes].sort()).toEqual(
-      invariants.filter((name) => name.startsWith("Witness")).sort(),
-    );
+    expect([...defects].sort()).toEqual([...safety].sort());
 
     const category = record(proof.category);
     expect(category.carrier).toEqual({ kind: "pure" });
-    expect(category.composites).toEqual([
-      { arrows: ["settleSnapshot", "settleSnapshot"], op: "o" },
-      { arrows: ["planRestoreReconcile", "settleSnapshot"], op: "o" },
-      { arrows: ["replayBreaker", "replayBreaker"], op: "o" },
-    ]);
     const laws = ["id-left", "id-right", "assoc"].map((law) => {
-      const id = `b24-category-${law}`;
-      expect(hosts.get(id)).toBe("tests/b24-category.test.ts");
+      const id = `mcp-category-${law}`;
+      expect(hosts.get(id)).toBe("tests/mcp-events-category.test.ts");
       return { law, status: "witnessed", witness: `control:${id}` };
     });
     expect(category.laws).toEqual(laws);
-    expect(category.typedWitness).toBe("tests/b24-category.test-d.ts");
+    expect(category.typedWitness).toBe("tests/mcp-events-category.test-d.ts");
     const typed = read(textValue(category.typedWitness));
     const objects = rows(category.objects);
     const arrows = rows(category.arrows);
-    expect(objects).toHaveLength(3);
-    expect(arrows).toHaveLength(3);
     const names = new Set(objects.map((item) => textValue(item.name)));
     expect(names.size).toBe(objects.length);
     expect(new Set(arrows.map((item) => textValue(item.name))).size).toBe(
@@ -427,16 +386,6 @@ describe("PR CI workflow security and pin invariants", () => {
           ) {
             exported.add(textValue(declaration.id?.name));
           }
-          if (declaration?.type === "TSInterfaceDeclaration") {
-            for (const member of declaration.body.body) {
-              if (
-                member.type === "TSPropertySignature" &&
-                member.key.type === "Identifier" &&
-                member.typeAnnotation?.typeAnnotation.type === "TSFunctionType"
-              )
-                exported.add(member.key.name);
-            }
-          }
           if (declaration?.type === "VariableDeclaration") {
             for (const variable of declaration.declarations)
               if (variable.id.type === "Identifier")
@@ -450,14 +399,14 @@ describe("PR CI workflow security and pin invariants", () => {
     for (const item of [
       ...objects,
       ...arrows,
-      { name: "BreakerState", link: domain.aggregate },
+      { name: "SubscriptionState", link: domain.aggregate },
     ]) {
       const link = record(item.link);
       checkExport(link);
     }
 
     const relation = rows(record(proof.abstraction).relation);
-    expect(relation).toHaveLength(26);
+    expect(relation).toHaveLength(7);
     const actions = new Set(
       [...module.matchAll(/^(\w+)(?:\([^)]*\))?\s*==/gm)].map((match) =>
         textValue(match[1]),

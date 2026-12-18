@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/mcp-events-push.md"],
+  "tests": [
+    "packages/domain/tests/mcp-events.test.ts",
+    "packages/db/tests/mcp-events.test.ts",
+    "apps/api/tests/mcp-events.test.ts",
+    "apps/worker/tests/mcp-events.test.ts",
+    "apps/app/tests/connections-outbound-secret.test.ts",
+    "tests/mcp-events-category.test.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "MCP-WIRE-01",
+      "controls": ["mcp-wire-capabilities"]
+    },
+    {
+      "criterion": "MCP-WIRE-02",
+      "controls": ["mcp-wire-validation"]
+    },
+    {
+      "criterion": "MCP-WIRE-03",
+      "controls": ["mcp-wire-subscribe"]
+    },
+    {
+      "criterion": "MCP-WIRE-04",
+      "controls": ["mcp-wire-verify"]
+    },
+    {
+      "criterion": "MCP-WIRE-05",
+      "controls": ["mcp-events-egress"]
+    },
+    {
+      "criterion": "MCP-AUTH-01",
+      "controls": ["mcp-auth-cap", "mcp-events-subscription"]
+    },
+    {
+      "criterion": "MCP-AUTH-02",
+      "controls": ["mcp-auth-api"]
+    },
+    {
+      "criterion": "MCP-AUTH-03",
+      "controls": ["mcp-auth-adapter"]
+    },
+    {
+      "criterion": "MCP-LOCK-01",
+      "controls": ["mcp-lock-order-db"]
+    },
+    {
+      "criterion": "MCP-OUTBOX-01",
+      "controls": ["mcp-outbox-deliv-db"]
+    },
+    {
+      "criterion": "MCP-OUTBOX-02",
+      "controls": ["mcp-outbox-zero-targets"]
+    },
+    {
+      "criterion": "MCP-OUTBOX-03",
+      "controls": ["mcp-outbox-events"]
+    },
+    {
+      "criterion": "MCP-DELIV-01",
+      "controls": ["mcp-deliv-egress"]
+    },
+    {
+      "criterion": "MCP-DELIV-02",
+      "controls": ["mcp-events-delivery"]
+    },
+    {
+      "criterion": "MCP-DELIV-03",
+      "controls": ["mcp-deliv-policy"]
+    },
+    {
+      "criterion": "MCP-ROT-01",
+      "controls": ["mcp-rot-db"]
+    },
+    {
+      "criterion": "MCP-ROT-02",
+      "controls": ["mcp-rot-outbound", "mcp-ui-outbound-secret"]
+    },
+    {
+      "criterion": "MCP-COMP-01",
+      "controls": ["mcp-comp-readonly"]
+    },
+    {
+      "criterion": "MCP-COMP-02",
+      "controls": ["mcp-comp-redaction"]
+    },
+    {
+      "criterion": "MCP-COMP-03",
+      "controls": ["mcp-comp-restore"]
+    },
+    {
+      "criterion": "MCP-FLY-VM-01",
+      "controls": ["mcp-fly-vm"]
+    },
+    {
+      "criterion": "MCP-PROOF-01",
+      "controls": [
+        "mcp-proof-execution",
+        "mcp-category-id-left",
+        "mcp-category-id-right",
+        "mcp-category-assoc"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "spec-trace-valid",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

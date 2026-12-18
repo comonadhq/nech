@@ -320,7 +320,7 @@ describe("apps/worker MCP Events outbox expansion, delivery, policy brakes, rota
     return row.id;
   }
 
-  test("[control:mcp-outbox-zero-targets] expands zero-target outbox, skips override, handles mention/message/request/handoff, sweeps unexpanded rows, and reclaims expired leases on restore", async () => {
+  test("[control:mcp-outbox-zero-targets] [control:mcp-outbox-events] [control:mcp-comp-restore] expands zero-target outbox, skips override, handles mention/message/request/handoff, sweeps unexpanded rows, and reclaims expired leases on restore", async () => {
     const f = await setupWorkspace();
     const worker = makeWorker();
     try {
@@ -951,7 +951,7 @@ describe("apps/worker MCP Events outbox expansion, delivery, policy brakes, rota
     }
   });
 
-  test("[control:mcp-deliv-policy] drops paused, rate-limited, deleted, and workspace-deleting wakes with zero egress calls", async () => {
+  test("[control:mcp-deliv-policy] [control:mcp-comp-redaction] drops paused, rate-limited, deleted, and workspace-deleting wakes with zero egress calls", async () => {
     const f = await setupWorkspace();
     const worker = makeWorker();
     try {

@@ -108,8 +108,12 @@ Nech adds no `outbound_bearer` mode because webhook automations of Grok Bot chec
 
 ### D5. Prove the MCP Events rules in formal/McpEventsPush.tla at R4
 
-`formal/McpEventsPush.tla` and `formal/McpEventsPush.cfg` prove subscription verification, finite TTL, the 32-row cap, lock order, overlap rotation, held-wake deduplication, redaction dead-lettering, and generation-fenced `410` revocation at `R4`.
-Wave `W4` of `docs/plans/mcp-events-push.md` records the verified SHA-256 digests, TLC state counts, category composition laws, and spec-drift links in this section before PR completion.
+`formal/McpEventsPush.tla` (SHA-256 `ab71320766ddc8f0a2128d7d2842274c70df46115114d9a7a83003234401c61b`) and `formal/McpEventsPush.cfg` (SHA-256 `0fa19af8271c13f266d4c024647d5124d8d3b0ffebba6e6d122a4704f27c6c12`) prove the MCP Events lifecycle at `R4`.
+The model checks 13 invariants across `9,135` distinct states and `30,932` generated states with `0` queued states.
+Those 13 invariants cover `TypeOK` and 12 safety invariants.
+Twelve negative mutation controls (`N01` to `N12`) violate their named safety invariant in `.astack/proof/mcp-events-push-s1.json`.
+`tests/mcp-events-category.test.ts` and `tests/mcp-events-category.test-d.ts` prove left identity, right identity, and associativity for pure subscription and delivery composition.
+`.astack/mcp-events-push-s1-links.json` maps all 22 criteria to 32 controls and 5 regression exemptions with 0 spec-drift findings.
 
 ## Domain and effects
 

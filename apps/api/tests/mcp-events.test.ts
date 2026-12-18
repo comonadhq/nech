@@ -1021,7 +1021,7 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
     }
   });
 
-  test("[control:mcp-auth-api] [control:mcp-comp-readonly] hides missing vs unauthorized conversations uniformly, enforces scopes, rejects read-only subscribe, and allows read-only unsubscribe", async () => {
+  test("[control:mcp-auth-api] [control:mcp-auth-adapter] [control:mcp-comp-readonly] hides missing vs unauthorized conversations uniformly, enforces scopes, rejects adapter and read-only subscribe, and allows read-only unsubscribe", async () => {
     const f = await createFixture();
     callbackMode = { kind: "echo" };
     callbackHits = 0;
