@@ -1,0 +1,29 @@
+app = "nech-scanner"
+primary_region = "lhr"
+kill_signal = "SIGTERM"
+kill_timeout = 15
+
+[build]
+dockerfile = "Dockerfile"
+
+[env]
+PORT = "8080"
+
+[[vm]]
+memory = "2gb"
+cpu_kind = "shared"
+cpus = 1
+
+[http_service]
+internal_port = 8080
+force_https = true
+min_machines_running = 1
+auto_stop_machines = "off"
+auto_start_machines = true
+
+[[http_service.checks]]
+method = "GET"
+path = "/health"
+interval = "15s"
+timeout = "3s"
+grace_period = "60s"
