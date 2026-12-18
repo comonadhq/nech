@@ -2077,6 +2077,92 @@ export function scanUiSdkSourceFile(
     return false;
   };
 
+  const resolveJsxMemberValues = (
+    memberNode: Readonly<Record<string, unknown>>,
+    visitedNodes: ReadonlySet<unknown> = new Set(),
+  ): readonly unknown[] => {
+    if (
+      memberNode.type !== "JSXMemberExpression" ||
+      visitedNodes.has(memberNode) ||
+      !isRecord(memberNode.property) ||
+      memberNode.property.type !== "JSXIdentifier" ||
+      typeof memberNode.property.name !== "string"
+    ) {
+      return [];
+    }
+    const nextNodes = new Set(visitedNodes);
+    nextNodes.add(memberNode);
+    const propKey = memberNode.property.name;
+    if (
+      isRecord(memberNode.object) &&
+      memberNode.object.type === "JSXIdentifier" &&
+      typeof memberNode.object.name === "string"
+    ) {
+      const binding = scopeIndex.resolveNameAt(
+        memberNode.object,
+        memberNode.object.name,
+      );
+      if (binding === undefined) return [];
+      const values: unknown[] = [];
+      for (const source of binding.sources) {
+        if (source.kind === "expr") {
+          values.push(
+            ...resolveObjectPropertyInScope(
+              source.node,
+              propKey,
+              scopeIndex,
+              nextNodes,
+            ),
+          );
+        } else {
+          const nested = resolveObjectPropertyInScope(
+            source.object,
+            source.key,
+            scopeIndex,
+            nextNodes,
+          );
+          for (const item of nested) {
+            values.push(
+              ...resolveObjectPropertyInScope(
+                item,
+                propKey,
+                scopeIndex,
+                nextNodes,
+              ),
+            );
+          }
+        }
+      }
+      const mutated = binding.propMutations.get(propKey);
+      if (mutated !== undefined) values.push(...mutated);
+      for (const assigned of binding.assignedObjects) {
+        values.push(
+          ...resolveObjectPropertyInScope(
+            assigned,
+            propKey,
+            scopeIndex,
+            nextNodes,
+          ),
+        );
+      }
+      return values;
+    }
+    if (
+      isRecord(memberNode.object) &&
+      memberNode.object.type === "JSXMemberExpression"
+    ) {
+      const parentValues = resolveJsxMemberValues(memberNode.object, nextNodes);
+      const values: unknown[] = [];
+      for (const item of parentValues) {
+        values.push(
+          ...resolveObjectPropertyInScope(item, propKey, scopeIndex, nextNodes),
+        );
+      }
+      return values;
+    }
+    return [];
+  };
+
   const isUiInputNode = (
     node: unknown,
     visitedNodes: ReadonlySet<unknown> = new Set(),
@@ -2104,26 +2190,59 @@ export function scanUiSdkSourceFile(
           if (isUiInputNode(source.node, nextNodes) !== undefined) {
             return target.name;
           }
-        } else if (
-          source.key === "Input" &&
-          isUiNamespaceNode(source.object, nextNodes)
-        ) {
-          return target.name;
+        } else {
+          if (
+            source.key === "Input" &&
+            isUiNamespaceNode(source.object, nextNodes)
+          ) {
+            return target.name;
+          }
+          const propVals = resolveObjectPropertyInScope(
+            source.object,
+            source.key,
+            scopeIndex,
+            nextNodes,
+          );
+          for (const val of propVals) {
+            if (isUiInputNode(val, nextNodes) !== undefined) {
+              return target.name;
+            }
+          }
         }
       }
       return undefined;
     }
-    if (
-      target.type === "JSXMemberExpression" &&
-      isRecord(target.object) &&
-      target.object.type === "JSXIdentifier" &&
-      typeof target.object.name === "string" &&
-      isRecord(target.property) &&
-      target.property.type === "JSXIdentifier" &&
-      target.property.name === "Input" &&
-      isUiNamespaceNode(target.object, nextNodes)
-    ) {
-      return `${target.object.name}.Input`;
+    if (target.type === "JSXMemberExpression") {
+      if (
+        isRecord(target.object) &&
+        target.object.type === "JSXIdentifier" &&
+        typeof target.object.name === "string" &&
+        isRecord(target.property) &&
+        target.property.type === "JSXIdentifier" &&
+        target.property.name === "Input" &&
+        isUiNamespaceNode(target.object, nextNodes)
+      ) {
+        return `${target.object.name}.Input`;
+      }
+      const memberValues = resolveJsxMemberValues(target, visitedNodes);
+      for (const val of memberValues) {
+        if (isUiInputNode(val, nextNodes) !== undefined) {
+          const propName =
+            isRecord(target.property) &&
+            target.property.type === "JSXIdentifier" &&
+            typeof target.property.name === "string"
+              ? target.property.name
+              : "Input";
+          const objName =
+            isRecord(target.object) &&
+            target.object.type === "JSXIdentifier" &&
+            typeof target.object.name === "string"
+              ? target.object.name
+              : "Ui";
+          return `${objName}.${propName}`;
+        }
+      }
+      return undefined;
     }
     if (target.type === "MemberExpression") {
       const propName = resolveMemberProperty(target);
@@ -2135,6 +2254,25 @@ export function scanUiSdkSourceFile(
             ? target.object.name
             : "Ui";
         return `${objName}.Input`;
+      }
+      if (propName !== undefined) {
+        const propVals = resolveObjectPropertyInScope(
+          target.object,
+          propName,
+          scopeIndex,
+          nextNodes,
+        );
+        for (const val of propVals) {
+          if (isUiInputNode(val, nextNodes) !== undefined) {
+            const objName =
+              isRecord(target.object) &&
+              target.object.type === "Identifier" &&
+              typeof target.object.name === "string"
+                ? target.object.name
+                : "Ui";
+            return `${objName}.${propName}`;
+          }
+        }
       }
     }
     return undefined;
@@ -2197,22 +2335,46 @@ export function scanUiSdkSourceFile(
       for (const source of binding.sources) {
         if (source.kind === "expr") {
           if (isReactFactoryNode(source.node, nextNodes)) return true;
-        } else if (
-          REACT_FACTORY_NAMES.has(source.key) &&
-          isReactNamespaceNode(source.object, nextNodes)
-        ) {
-          return true;
+        } else {
+          if (
+            REACT_FACTORY_NAMES.has(source.key) &&
+            isReactNamespaceNode(source.object, nextNodes)
+          ) {
+            return true;
+          }
+          const propVals = resolveObjectPropertyInScope(
+            source.object,
+            source.key,
+            scopeIndex,
+            nextNodes,
+          );
+          for (const val of propVals) {
+            if (isReactFactoryNode(val, nextNodes)) return true;
+          }
         }
       }
       return false;
     }
     if (target.type === "MemberExpression") {
       const propName = resolveMemberProperty(target);
-      return (
+      if (
         propName !== undefined &&
         REACT_FACTORY_NAMES.has(propName) &&
         isReactNamespaceNode(target.object, nextNodes)
-      );
+      ) {
+        return true;
+      }
+      if (propName !== undefined) {
+        const propVals = resolveObjectPropertyInScope(
+          target.object,
+          propName,
+          scopeIndex,
+          nextNodes,
+        );
+        for (const val of propVals) {
+          if (isReactFactoryNode(val, nextNodes)) return true;
+        }
+      }
     }
     return false;
   };
@@ -2680,76 +2842,6 @@ export function scanUiSdkSourceFile(
 
     if (node.type === "JSXOpeningElement" && isRecord(node.name)) {
       const attrs = Array.isArray(node.attributes) ? node.attributes : [];
-      const resolveJsxMemberValues = (
-        memberNode: Readonly<Record<string, unknown>>,
-      ): readonly unknown[] => {
-        if (
-          memberNode.type !== "JSXMemberExpression" ||
-          !isRecord(memberNode.property) ||
-          memberNode.property.type !== "JSXIdentifier" ||
-          typeof memberNode.property.name !== "string"
-        ) {
-          return [];
-        }
-        const propKey = memberNode.property.name;
-        if (
-          isRecord(memberNode.object) &&
-          memberNode.object.type === "JSXIdentifier" &&
-          typeof memberNode.object.name === "string"
-        ) {
-          const binding = scopeIndex.resolveNameAt(
-            memberNode.object,
-            memberNode.object.name,
-          );
-          if (binding === undefined) return [];
-          const values: unknown[] = [];
-          for (const source of binding.sources) {
-            if (source.kind === "expr") {
-              values.push(
-                ...resolveObjectPropertyInScope(
-                  source.node,
-                  propKey,
-                  scopeIndex,
-                ),
-              );
-            } else {
-              const nested = resolveObjectPropertyInScope(
-                source.object,
-                source.key,
-                scopeIndex,
-              );
-              for (const item of nested) {
-                values.push(
-                  ...resolveObjectPropertyInScope(item, propKey, scopeIndex),
-                );
-              }
-            }
-          }
-          const mutated = binding.propMutations.get(propKey);
-          if (mutated !== undefined) values.push(...mutated);
-          for (const assigned of binding.assignedObjects) {
-            values.push(
-              ...resolveObjectPropertyInScope(assigned, propKey, scopeIndex),
-            );
-          }
-          return values;
-        }
-        if (
-          isRecord(memberNode.object) &&
-          memberNode.object.type === "JSXMemberExpression"
-        ) {
-          const parentValues = resolveJsxMemberValues(memberNode.object);
-          const values: unknown[] = [];
-          for (const item of parentValues) {
-            values.push(
-              ...resolveObjectPropertyInScope(item, propKey, scopeIndex),
-            );
-          }
-          return values;
-        }
-        return [];
-      };
-
       const resolvedTags: string[] = [];
       if (
         node.name.type === "JSXIdentifier" &&

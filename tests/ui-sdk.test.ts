@@ -1008,6 +1008,34 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
         .length,
     ).toBe(2);
 
+    const localComponentMap = scanUiSdkSourceFile(
+      "apps/app/src/bad-local-component-map.tsx",
+      [
+        'import { createElement } from "react";',
+        'import { Input } from "@nech/ui";',
+        "const Controls = { Input, Field: Input };",
+        "const Factories = { h: createElement };",
+        "export function Bad() {",
+        "  return (",
+        "    <>",
+        '      <Controls.Input type="file" />',
+        '      <Controls.Field type="file" />',
+        '      {Factories.h(Controls.Input, { type: "file" })}',
+        '      {Factories.h("details", null)}',
+        "    </>",
+        "  );",
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      localComponentMap.violations.filter((v) => v.includes('type="file"'))
+        .length,
+    ).toBe(3);
+    expect(
+      localComponentMap.violations.some((v) => v.includes("<details>")),
+    ).toBe(true);
+
     const directOutsideUi = scanUiSdkSourceFile(
       "apps/app/src/direct.tsx",
       'import { Button } from "@ui-sdk/react/button"; export const X = Button;',
