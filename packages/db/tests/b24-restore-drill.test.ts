@@ -13,6 +13,7 @@ import {
   isRecord,
   resolveMalwareScannerFromEnv,
   resolveSupabaseStorageConfigFromEnv,
+  runExportExpirySweep,
 } from "@nech/runtime";
 import type { RestoreFix } from "@nech/domain";
 import type { Sql } from "postgres";
@@ -1416,21 +1417,36 @@ test("apply with --plan preserves a pre-existing archive at the next lease token
                 _tag: "reclaim_workspace_export",
                 workspaceId: ws.workspaceId,
                 id: exportId,
-                status: "applied",
-                outcome: "failed",
-                exportId,
+                status: "deferred",
+                reason: "existing_object",
               },
             ],
-            deferred: [],
+            deferred: [
+              {
+                workspaceId: ws.workspaceId,
+                id: exportId,
+                reason: "existing_object",
+              },
+            ],
             unrecoverable: [],
           },
         });
         const [row] =
-          await admin`select status, error_code from public.workspace_exports where id = ${exportId}::uuid`;
+          await admin`select status, attempt, lease_token, error_code from public.workspace_exports where id = ${exportId}::uuid`;
         expect(row).toEqual({
-          status: "failed",
-          error_code: "storage_unavailable",
+          status: "exporting",
+          attempt: 1,
+          lease_token: 1,
+          error_code: null,
         });
+        const workerDb = createRlsDb({
+          connectionString: databaseUrl(WORKER_RUNTIME_URL, name),
+        });
+        try {
+          await runExportExpirySweep(workerDb, store);
+        } finally {
+          await workerDb.close();
+        }
         const kept = await store.getObject("workspace-exports", nextAttemptKey);
         expect(kept.ok).toBe(true);
         if (kept.ok) {

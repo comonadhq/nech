@@ -43,7 +43,8 @@ function isDeferredReason(
     value === "not_due" ||
     value === "leased" ||
     value === "delivery_sweep" ||
-    value === "unscoped_claim"
+    value === "unscoped_claim" ||
+    value === "existing_object"
   );
 }
 

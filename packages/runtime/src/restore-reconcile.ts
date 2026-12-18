@@ -32,6 +32,14 @@ interface RestoreDependencies {
 
 class UnreviewedExportClaimError extends Error {}
 
+class CollidingExportObjectError extends Error {
+  readonly exportId: string;
+  constructor(exportId: string, objectKey: string) {
+    super(objectKey);
+    this.exportId = exportId;
+  }
+}
+
 const MAX_WORKSPACE_EXPORT_CLAIMS = 50;
 
 const order = {
@@ -118,6 +126,35 @@ export async function applyRestorePlan(
   });
   const handoff = createHandoffExportRuntime(db, { objectStore });
   const claimedExports = new Map<string, Disposition>();
+  let existingExportKeys: Set<string> | undefined;
+  async function loadExistingExportKeys(): Promise<Set<string>> {
+    if (existingExportKeys !== undefined) return existingExportKeys;
+    const keys = new Set<string>();
+    const seenPrefixes = new Set<string>();
+    for (const fix of ordered) {
+      if (fix._tag !== "reclaim_workspace_export") continue;
+      const prefix = fix.workspaceId + "/exports/" + fix.id;
+      if (seenPrefixes.has(prefix)) continue;
+      seenPrefixes.add(prefix);
+      for (let offset = 0; ; offset += 100) {
+        const listed = await objectStore.listObjects(
+          "workspace-exports",
+          prefix,
+          { offset, limit: 100 },
+        );
+        if (!listed.ok) {
+          if (listed.error._tag === "ObjectNotFound") break;
+          throw new Error(listed.error._tag);
+        }
+        for (const entry of listed.value) {
+          if (!entry.folder) keys.add(prefix + "/" + entry.name);
+        }
+        if (listed.value.length < 100) break;
+      }
+    }
+    existingExportKeys = keys;
+    return keys;
+  }
   async function apply(fix: RestoreFix): Promise<Disposition> {
     const { workspaceId, id } = fix;
     const workspace = parseWorkspaceId(workspaceId);
@@ -146,6 +183,7 @@ export async function applyRestorePlan(
           return { status: "deferred", reason: "unscoped_claim" };
         const existing = claimedExports.get(id);
         if (existing !== undefined) return existing;
+        const existingKeys = await loadExistingExportKeys();
         const transact = createComplianceWorkerTransaction(db);
         for (let step = 0; step < MAX_WORKSPACE_EXPORT_CLAIMS; step++) {
           let exportId: string | undefined;
@@ -171,6 +209,15 @@ export async function applyRestorePlan(
                       throw new UnreviewedExportClaimError(
                         result.value.exportId,
                       );
+                    if (
+                      result.value.outcome === "claimed" &&
+                      typeof result.value.storageObjectKey === "string" &&
+                      existingKeys.has(result.value.storageObjectKey)
+                    )
+                      throw new CollidingExportObjectError(
+                        result.value.exportId,
+                        result.value.storageObjectKey,
+                      );
                     exportId = result.value.exportId;
                   }
                   return result;
@@ -180,6 +227,12 @@ export async function applyRestorePlan(
           } catch (error) {
             if (error instanceof UnreviewedExportClaimError)
               return { status: "deferred", reason: "unscoped_claim" };
+            if (error instanceof CollidingExportObjectError)
+              return {
+                status: "deferred",
+                reason:
+                  error.exportId === id ? "existing_object" : "unscoped_claim",
+              };
             throw error;
           }
           if (outcome === "invalid_input")

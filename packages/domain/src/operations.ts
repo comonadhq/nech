@@ -107,7 +107,12 @@ type FixKind =
   | "delete_orphan";
 export type RestoreFix = Row & { readonly _tag: FixKind };
 type Deferred = Row & {
-  readonly reason: "not_due" | "leased" | "delivery_sweep" | "unscoped_claim";
+  readonly reason:
+    | "not_due"
+    | "leased"
+    | "delivery_sweep"
+    | "unscoped_claim"
+    | "existing_object";
 };
 type Unrecoverable = Row & { readonly kind: "clean_version" | "ready_export" };
 export interface RestorePlan {
