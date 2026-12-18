@@ -53,6 +53,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  createOverlays,
   createToaster,
   Dialog,
   DialogContent,
@@ -129,7 +130,10 @@ import {
   TabsTab,
   Textarea,
   Toast,
+  ToastAction,
+  ToastClose,
   ToastDescription,
+  ToastProgress,
   ToastRegion,
   ToastTitle,
   Tooltip,
@@ -353,21 +357,68 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     segmentedInstance.destroy();
 
     const localToaster = createToaster();
-    const toastId = localToaster({ title: "Saved" });
+    const toastId = localToaster({
+      title: "Saved",
+      description: "Changes synced",
+      action: { label: "View", onAction: () => undefined },
+      cancel: { label: "Undo", onCancel: () => undefined },
+    });
     expect(localToaster.toasts()).toHaveLength(1);
     const regionInstance = toastRegion({
       id: "t-toast",
       toaster: localToaster,
     });
-    expect(partAttrs(regionInstance.part("root"))["data-slot"]).toBe("toast");
+    expect(partAttrs(regionInstance.part("region"))["data-slot"]).toBe(
+      "toast-region",
+    );
+    expect(
+      partAttrs(regionInstance.part("root", { id: toastId }))["data-slot"],
+    ).toBe("toast");
+    expect(
+      partAttrs(regionInstance.part("title", { id: toastId }))["data-slot"],
+    ).toBe("toast-title");
+    expect(
+      partAttrs(regionInstance.part("description", { id: toastId }))[
+        "data-slot"
+      ],
+    ).toBe("toast-description");
+    expect(
+      partAttrs(regionInstance.part("action", { id: toastId }))["data-slot"],
+    ).toBe("toast-action");
+    expect(
+      partAttrs(regionInstance.part("close", { id: toastId }))["data-slot"],
+    ).toBe("toast-close");
     expect(regionInstance.get().side).toBe("bottom");
     regionInstance.destroy();
     localToaster.dismiss(toastId);
     expect(localToaster.toasts()).toHaveLength(0);
+
+    const localOverlays = createOverlays();
+    expect(localOverlays.hasHost()).toBe(false);
+    let overlayNotifications = 0;
+    const unsubscribeOverlays = localOverlays.subscribe(() => {
+      overlayNotifications += 1;
+    });
+    const releaseHost = localOverlays.attachHost();
+    expect(localOverlays.hasHost()).toBe(true);
+    const entryId = localOverlays.mount("toaster", { toaster: localToaster });
+    expect(localOverlays.entries()).toHaveLength(1);
+    expect(overlayNotifications).toBeGreaterThanOrEqual(1);
+    localOverlays.unmount(entryId);
+    expect(localOverlays.entries()).toHaveLength(0);
+    releaseHost();
+    unsubscribeOverlays();
+    expect(localOverlays.hasHost()).toBe(false);
   });
 
   test("[control:b01-ui-ssr] all 34 @nech/ui wrappers render cleanly under React SSR", () => {
     const toaster = createToaster();
+    toaster({
+      title: "Saved",
+      description: "Changes synced",
+      action: { label: "View", onAction: () => undefined },
+      cancel: { label: "Undo", onCancel: () => undefined },
+    });
     const html = renderToStaticMarkup(
       <ShellFrame>
         <ShellMain>
@@ -543,10 +594,19 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
                 </AccordionItem>
               </Accordion>
               <ToastRegion toaster={toaster}>
-                {() => (
+                {(activeToast) => (
                   <Toast>
                     <ToastTitle />
                     <ToastDescription />
+                    <ToastAction />
+                    <ToastClose
+                      {...(activeToast.cancel?.onCancel !== undefined
+                        ? { action: activeToast.cancel.onCancel }
+                        : {})}
+                    >
+                      {activeToast.cancel?.label ?? "Dismiss"}
+                    </ToastClose>
+                    <ToastProgress />
                   </Toast>
                 )}
               </ToastRegion>
@@ -568,5 +628,12 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     expect(html).not.toContain("data-[optimum]");
     expect(html).toContain("--segmented-control-indicator-left");
     expect(html).toContain("--segmented-control-indicator-width");
+    expect(html).toContain('data-slot="toast-region"');
+    expect(typeof Toast).toBe("function");
+    expect(typeof ToastTitle).toBe("function");
+    expect(typeof ToastDescription).toBe("function");
+    expect(typeof ToastAction).toBe("function");
+    expect(typeof ToastClose).toBe("function");
+    expect(typeof ToastProgress).toBe("function");
   });
 });

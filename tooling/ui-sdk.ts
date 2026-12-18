@@ -62,14 +62,38 @@ const NON_INTERACTIVE_HTML_TAGS: ReadonlySet<string> = new Set([
   "dd",
   "ul",
   "ol",
+  "figure",
+  "figcaption",
+  "blockquote",
+  "pre",
+  "code",
+  "strong",
+  "em",
+  "small",
+  "time",
+  "table",
+  "tbody",
+  "thead",
+  "tfoot",
+  "dl",
+  "canvas",
+  "fieldset",
+  "legend",
+  "hr",
 ]);
 
 const FORBIDDEN_STATIC_TAG_HANDLERS: ReadonlySet<string> = new Set([
   "onClick",
+  "onDoubleClick",
   "onKeyDown",
   "onKeyUp",
   "onPointerDown",
   "onMouseDown",
+  "onClickCapture",
+  "onKeyDownCapture",
+  "onKeyUpCapture",
+  "onPointerDownCapture",
+  "onMouseDownCapture",
 ]);
 
 const CLASS_HELPER_NAMES: ReadonlySet<string> = new Set([
