@@ -1981,6 +1981,66 @@ begin
     return;
   end if;
 
+  select *
+    into v_caller
+    from public.participants p
+   where p.workspace_id = v_workspace_id
+     and p.id = v_caller_id
+     and p.kind = 'human'
+     and p.revoked_at is null;
+  v_caller_found := found;
+
+  if not v_caller_found or v_caller.role not in ('owner', 'admin', 'member') then
+    return query select 'forbidden'::text, null::uuid, null::timestamptz;
+    return;
+  end if;
+
+  if v_caller.role = 'member' then
+    select *
+      into v_cred
+      from private.credentials c
+     where c.workspace_id = v_workspace_id
+       and c.id = p_credential_id;
+
+    if v_cred.id is null then
+      return query select 'not_oauth'::text, null::uuid, null::timestamptz;
+      return;
+    end if;
+
+    if v_cred.connection_id is not null then
+      select *
+        into v_conn
+        from public.connections conn
+       where conn.workspace_id = v_workspace_id
+         and conn.id = v_cred.connection_id;
+    end if;
+
+    if v_conn.id is not null then
+      select *
+        into v_target
+        from public.participants p
+       where p.workspace_id = v_workspace_id
+         and p.id = v_conn.participant_id;
+      v_target_found := found;
+    end if;
+
+    if v_cred.token_prefix is distinct from 'nech_mcp_'
+       or v_cred.principal_kind <> 'machine'
+       or v_cred.contact_id is not null
+       or v_conn.id is null
+       or v_conn.transport <> 'mcp'
+       or v_conn.contact_id is not null
+       or v_conn.destination_url is not null
+       or v_conn.delivery_payload_mode <> 'full'
+       or not v_target_found
+       or v_target.kind <> 'agent'
+       or v_target.owner_participant_id is distinct from v_caller_id
+       or v_target.revoked_at is not null then
+      return query select 'forbidden'::text, null::uuid, null::timestamptz;
+      return;
+    end if;
+  end if;
+
   select r.family_id, r.connection_id, r.client_id
     into v_family_id, v_connection_id, v_client_id
     from private.oauth_refresh_tokens r

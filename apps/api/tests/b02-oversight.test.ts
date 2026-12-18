@@ -1171,6 +1171,17 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
     );
     expect(missingListCreds.status).toBe(404);
 
+    const otherMemberRevokeCred = await app.fetch(
+      new Request(
+        `http://localhost/v1/connection-credentials?credentialId=${mcpCredId}`,
+        { method: "DELETE", headers: memberBHeaders },
+      ),
+    );
+    expect(otherMemberRevokeCred.status).toBe(403);
+    expect(asObj(asObj(await otherMemberRevokeCred.json()).error).message).toBe(
+      "workspace admin or agent owner authority required to revoke credentials",
+    );
+
     const revokeCredRes = await app.fetch(
       new Request(
         `http://localhost/v1/connection-credentials?credentialId=${mcpCredId}`,

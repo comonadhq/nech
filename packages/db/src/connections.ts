@@ -1543,7 +1543,8 @@ export async function revokeCredentialInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason: "workspace admin authority required to revoke credentials",
+          reason:
+            "workspace admin or agent owner authority required to revoke credentials",
         },
       };
     case "invalid_input":
@@ -1594,7 +1595,8 @@ export async function revokeCredentialInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason: "workspace admin authority required to revoke credentials",
+          reason:
+            "workspace admin or agent owner authority required to revoke credentials",
         },
       };
     case "invalid_input":

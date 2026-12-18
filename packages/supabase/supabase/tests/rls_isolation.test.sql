@@ -1,6 +1,6 @@
 begin;
 
-select plan(904);
+select plan(906);
 
 select is(
   (
@@ -8319,6 +8319,15 @@ select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b024',
 insert into public.approvals (id, workspace_id, conversation_id, requester_participant_id, required_approver_participant_id, action, parameters, parameters_sha256, artefact_version_id, artefact_sha256, reason, consequences, status, expires_at, create_idempotency_key, create_payload_hash) values
   ('85000000-0000-4000-8000-00000000b022', '10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b023', '20000000-0000-4000-8000-00000000b024', '20000000-0000-4000-8000-00000000b021', 'export.restricted', '{}'::jsonb, repeat('a', 64), '84000000-0000-4000-8000-00000000b022', repeat('e', 64), 'Restricted export', 'Sends file', 'pending', now() + interval '1 hour', 'b02-app-res', repeat('b', 64));
 
+insert into public.connections (id, workspace_id, participant_id, transport, provider, created_by_participant_id) values
+  ('86000000-0000-4000-8000-00000000b024', '10000000-0000-4000-8000-00000000b021', '20000000-0000-4000-8000-00000000b024', 'mcp', 'chatgpt', '20000000-0000-4000-8000-00000000b021');
+insert into private.oauth_clients (id, client_name, redirect_uris, scopes) values
+  ('86100000-0000-4000-8000-00000000b024', 'B02 Peer Client', array['https://peer-client.example.com/cb'], array['messages:read']);
+insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_prefix, token_hint, token_hash, oauth_resource, scopes) values
+  ('87000000-0000-4000-8000-00000000b024', '10000000-0000-4000-8000-00000000b021', '20000000-0000-4000-8000-00000000b024', '86000000-0000-4000-8000-00000000b024', 'machine', 'nech_mcp_', 'b024', repeat('7', 64), 'https://api.nech.ai/mcp', array['messages:read']);
+insert into private.oauth_refresh_tokens (id, token_hash, family_id, client_id, workspace_id, connection_id, access_credential_id, resource, scopes, expires_at) values
+  ('88000000-0000-4000-8000-00000000b024', repeat('8', 64), '89000000-0000-4000-8000-00000000b024', '86100000-0000-4000-8000-00000000b024', '10000000-0000-4000-8000-00000000b021', '86000000-0000-4000-8000-00000000b024', '87000000-0000-4000-8000-00000000b024', 'https://api.nech.ai/mcp', array['messages:read'], now() + interval '7 days');
+
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-00000000b021', true);
 select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b022', true);
 select set_config('nech.user_id', '30000000-0000-4000-8000-00000000b022', true);
@@ -8417,6 +8426,16 @@ select is(
   (select outcome from private.create_connection_in_tx(null, 'Member Webhook', 'agent', 'webhook', 'chatgpt', 'https://example.com/hook', 'example.com', 'full')),
   'forbidden',
   'member cannot create webhook connection'
+);
+select is(
+  (select outcome from private.revoke_oauth_family_for_credential_in_tx('87000000-0000-4000-8000-00000000b024', null)),
+  'forbidden',
+  'member calling revoke_oauth_family_for_credential_in_tx on unowned OAuth credential receives forbidden'
+);
+select is(
+  (select count(*)::integer from pg_locks where pid = pg_backend_pid() and locktype = 'advisory' and classid = 9091),
+  0,
+  'unauthorized member revoke_oauth_family_for_credential_in_tx acquires zero 9091 advisory locks'
 );
 
 select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b021', true);
