@@ -16,6 +16,7 @@ import { sql } from "drizzle-orm";
 import type { DbFailure } from "./billing";
 import {
   isRecord,
+  parseUuidArray,
   readPgErrorCode,
   withRlsTransaction,
   type RlsDb,
@@ -349,27 +350,6 @@ function parseNonNegativeInt(value: unknown): number | undefined {
     if (Number.isSafeInteger(parsed) && parsed >= 0) {
       return parsed;
     }
-  }
-  return undefined;
-}
-
-function parseUuidArray(value: unknown): readonly string[] | undefined {
-  if (Array.isArray(value)) {
-    const out: string[] = [];
-    for (const item of value) {
-      if (typeof item !== "string") return undefined;
-      out.push(item);
-    }
-    return out;
-  }
-  if (
-    typeof value === "string" &&
-    value.startsWith("{") &&
-    value.endsWith("}")
-  ) {
-    const inner = value.slice(1, -1).trim();
-    if (inner === "") return [];
-    return inner.split(",").map((part) => part.replace(/^"|"$/g, ""));
   }
   return undefined;
 }

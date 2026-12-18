@@ -361,7 +361,15 @@ describe("B02 Agent Ownership, Agent Oversight, and member MCP OAuth SQL", () =>
         where workspace_id = ${wsA}::uuid
           and viewer_participant_id = ${memberPartA}::uuid
           and conversation_id = ${agentDm}::uuid`;
-      must(await openOversightConversation(rlsDb, memberA, agentDm));
+      const postWindowConcurrentOpens = await Promise.all([
+        openOversightConversation(rlsDb, memberA, agentDm),
+        openOversightConversation(rlsDb, memberA, agentDm),
+        openOversightConversation(rlsDb, memberA, agentDm),
+        openOversightConversation(rlsDb, memberA, agentDm),
+      ]);
+      for (const opened of postWindowConcurrentOpens) {
+        expect(opened.ok).toBe(true);
+      }
       const [postWindowAudits] = await admin<{ count: number }[]>`
         select count(*)::int as count from public.audit_events
         where workspace_id = ${wsA}::uuid

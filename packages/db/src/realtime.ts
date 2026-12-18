@@ -39,6 +39,7 @@ import {
   getInternalRlsClient,
   isRecord,
   parseOptionalDate,
+  parseUuidArray,
   withRlsTransaction,
   type RlsDb,
   type RlsTx,
@@ -1073,27 +1074,6 @@ async function filterVisibleIdsInTx(
   };
 }
 
-function parseUuidArrayField(value: unknown): readonly string[] | undefined {
-  if (Array.isArray(value)) {
-    const out: string[] = [];
-    for (const item of value) {
-      if (typeof item !== "string") return undefined;
-      out.push(item);
-    }
-    return out;
-  }
-  if (
-    typeof value === "string" &&
-    value.startsWith("{") &&
-    value.endsWith("}")
-  ) {
-    const inner = value.slice(1, -1).trim();
-    if (inner === "") return [];
-    return inner.split(",").map((part) => part.replace(/^"|"$/g, ""));
-  }
-  return undefined;
-}
-
 export async function verifyRealtimeAccess(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
@@ -1220,12 +1200,10 @@ export async function verifyRealtimeAccess(
             },
           };
         }
-        const rawConvs = parseUuidArrayField(
+        const rawConvs = parseUuidArray(
           oversightRow.oversight_conversation_ids,
         );
-        const rawApprovals = parseUuidArrayField(
-          oversightRow.visible_approval_ids,
-        );
+        const rawApprovals = parseUuidArray(oversightRow.visible_approval_ids);
         if (rawConvs === undefined || rawApprovals === undefined) {
           return {
             ok: false,

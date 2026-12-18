@@ -8416,7 +8416,7 @@ select is(
   'verify_oversight_realtime_access_in_tx hides member-only restricted-artefact approvals'
 );
 select is(
-  (select outcome from private.oversight_search_messages_in_tx('oversight', null, null, null, 20)),
+  (select outcome from private.oversight_search_messages_in_tx('canary_secret_query_9917', null, null, null, 20)),
   'ok',
   'oversight_search_messages_in_tx executes for owned agent conversations'
 );
@@ -8497,7 +8497,7 @@ select is(
   'multiple non-member oversight reads inside 15 minutes deduplicate to 1 oversight.conversation_viewed event'
 );
 select is(
-  (select count(*)::integer from public.audit_events where workspace_id = '10000000-0000-4000-8000-00000000b021' and event_type = 'oversight.search_executed' and not (metadata::text like '%oversight%')),
+  (select count(*)::integer from public.audit_events where workspace_id = '10000000-0000-4000-8000-00000000b021' and event_type = 'oversight.search_executed' and not (metadata::text like '%canary_secret_query_9917%')),
   1,
   'oversight.search_executed stores zero query text in audit metadata'
 );
