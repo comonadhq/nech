@@ -508,3 +508,55 @@ export function dismissCurrentEphemeralSecret<T>(
 ): readonly T[] {
   return queue.length <= 1 ? [] : queue.slice(1);
 }
+
+export type OutboundSecretMode = "generate" | "import";
+
+export type OutboundSecretPayloadResult =
+  | {
+      readonly ok: true;
+      readonly body: {
+        readonly purpose: "outbound_sign";
+        readonly secret?: string;
+      };
+    }
+  | {
+      readonly ok: false;
+      readonly error: string;
+    };
+
+export function buildOutboundSecretPayload(
+  mode: OutboundSecretMode,
+  rawSecret: string,
+): OutboundSecretPayloadResult {
+  switch (mode) {
+    case "generate":
+      return { ok: true, body: { purpose: "outbound_sign" } };
+    case "import": {
+      const trimmed = rawSecret.trim();
+      if (
+        trimmed === "" ||
+        !trimmed.startsWith("whsec_") ||
+        /\s/.test(trimmed)
+      ) {
+        return {
+          ok: false,
+          error: "Paste a valid whsec_ receiver signing secret.",
+        };
+      }
+      return { ok: true, body: { purpose: "outbound_sign", secret: trimmed } };
+    }
+    default: {
+      const unhandled: never = mode;
+      return unhandled;
+    }
+  }
+}
+
+export function extractOutboundEphemeralSecret(
+  data: unknown,
+): string | undefined {
+  if (!isRecord(data) || typeof data.signingSecret !== "string") {
+    return undefined;
+  }
+  return data.signingSecret.length > 0 ? data.signingSecret : undefined;
+}
