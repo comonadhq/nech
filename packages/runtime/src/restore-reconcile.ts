@@ -238,6 +238,11 @@ export async function applyRestorePlan(
           if (outcome === "invalid_input")
             throw new Error("invalid workspace export claim");
           if (outcome === "idle") return { status: "skipped", outcome: "idle" };
+          if (outcome === "deferred")
+            return {
+              status: "deferred",
+              reason: exportId === id ? "existing_object" : "unscoped_claim",
+            };
           const disposition: Disposition = {
             status: outcome === "stale" ? "skipped" : "applied",
             outcome,

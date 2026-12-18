@@ -1551,7 +1551,7 @@ test("apply deletes an approved aged export orphan before reclaiming the collidi
   });
 }, 30000);
 
-test("runWorkspaceExport preserves a pre-existing archive when upload or probe returns StorageUnavailable, while still cleaning owned ambiguous uploads", async () => {
+test("runWorkspaceExport defers without marking failed on pre-existing archive or StorageUnavailable probe so expiry sweep preserves the archive, while cleaning owned ambiguous uploads", async () => {
   await withMigrationDatabase(async (admin, name, files, apply) => {
     for (const file of files) await apply(file);
     const db = createRlsDb({
@@ -1561,7 +1561,7 @@ test("runWorkspaceExport preserves a pre-existing archive when upload or probe r
       const wsExisting = await seedWorkspace(admin);
       const exportExistingId = randomUUID();
       await admin`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,lease_expires_at,idempotency_key,created_at)
-        values (${exportExistingId},${wsExisting.workspaceId},${wsExisting.owner},'exporting',1,1,now()-interval '30 minutes','existing-503',now()-interval '3 hours')`;
+        values (${exportExistingId},${wsExisting.workspaceId},${wsExisting.owner},'exporting',1,1,now()-interval '30 minutes','existing-present',now()-interval '4 hours')`;
       await admin`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
         values (${wsExisting.workspaceId},${wsExisting.owner},'workspace.export_requested','workspace_export',${exportExistingId})`;
       const existingKey = `${wsExisting.workspaceId}/exports/${exportExistingId}/2.zip`;
@@ -1587,8 +1587,12 @@ test("runWorkspaceExport preserves a pre-existing archive when upload or probe r
           return store1.deleteObject(bucket, key);
         },
       });
-      expect(outcome1).toBe("failed");
+      expect(outcome1).toBe("deferred");
       expect(deletes1).toBe(0);
+      await runExportExpirySweep(db, store1);
+      const [row1] =
+        await admin`select status from public.workspace_exports where id = ${exportExistingId}::uuid`;
+      expect(row1?.status).toBe("exporting");
       const kept1 = await store1.getObject("workspace-exports", existingKey);
       expect(kept1.ok).toBe(true);
       if (kept1.ok) {
@@ -1596,6 +1600,80 @@ test("runWorkspaceExport preserves a pre-existing archive when upload or probe r
           true,
         );
       }
+
+      const wsProbe503 = await seedWorkspace(admin);
+      const exportProbe503Id = randomUUID();
+      await admin`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,lease_expires_at,idempotency_key,created_at)
+        values (${exportProbe503Id},${wsProbe503.workspaceId},${wsProbe503.owner},'exporting',1,1,now()-interval '30 minutes','probe-503',now()-interval '3 hours')`;
+      await admin`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
+        values (${wsProbe503.workspaceId},${wsProbe503.owner},'workspace.export_requested','workspace_export',${exportProbe503Id})`;
+      const probe503Key = `${wsProbe503.workspaceId}/exports/${exportProbe503Id}/2.zip`;
+      const storeProbe503 = createMemoryArtefactObjectStore();
+      value(
+        await storeProbe503.putObject({
+          bucket: "workspace-exports",
+          objectKey: probe503Key,
+          bytes: preservedBytes,
+          contentType: "application/zip",
+        }),
+      );
+      let probe503Deletes = 0;
+      const outcomeProbe503 = await runWorkspaceExport(db, {
+        ...storeProbe503,
+        probeObject: async () => ({
+          ok: false,
+          error: { _tag: "StorageUnavailable", reason: "HTTP 503" },
+        }),
+        deleteObject: async (bucket, key) => {
+          probe503Deletes += 1;
+          return storeProbe503.deleteObject(bucket, key);
+        },
+      });
+      expect(outcomeProbe503).toBe("deferred");
+      expect(probe503Deletes).toBe(0);
+      await runExportExpirySweep(db, storeProbe503);
+      const [rowProbe503] =
+        await admin`select status from public.workspace_exports where id = ${exportProbe503Id}::uuid`;
+      expect(rowProbe503?.status).toBe("exporting");
+      const keptProbe503 = await storeProbe503.getObject(
+        "workspace-exports",
+        probe503Key,
+      );
+      expect(keptProbe503.ok).toBe(true);
+      if (keptProbe503.ok) {
+        expect(
+          Buffer.from(keptProbe503.value.bytes).equals(preservedBytes),
+        ).toBe(true);
+      }
+
+      const wsRaceExists = await seedWorkspace(admin);
+      const exportRaceExistsId = randomUUID();
+      await admin`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,lease_expires_at,idempotency_key,created_at)
+        values (${exportRaceExistsId},${wsRaceExists.workspaceId},${wsRaceExists.owner},'exporting',1,1,now()-interval '30 minutes','race-exists',now()-interval '2 hours')`;
+      await admin`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
+        values (${wsRaceExists.workspaceId},${wsRaceExists.owner},'workspace.export_requested','workspace_export',${exportRaceExistsId})`;
+      const raceExistsKey = `${wsRaceExists.workspaceId}/exports/${exportRaceExistsId}/2.zip`;
+      const storeRace = createMemoryArtefactObjectStore();
+      value(
+        await storeRace.putObject({
+          bucket: "workspace-exports",
+          objectKey: raceExistsKey,
+          bytes: preservedBytes,
+          contentType: "application/zip",
+        }),
+      );
+      const outcomeRace = await runWorkspaceExport(db, {
+        ...storeRace,
+        probeObject: async () => ({ ok: true, value: false }),
+      });
+      expect(outcomeRace).toBe("deferred");
+      await runExportExpirySweep(db, storeRace);
+      const [rowRace] =
+        await admin`select status from public.workspace_exports where id = ${exportRaceExistsId}::uuid`;
+      expect(rowRace?.status).toBe("exporting");
+      expect(storeRace.hasObject("workspace-exports", raceExistsKey)).toBe(
+        true,
+      );
 
       const wsOwned = await seedWorkspace(admin);
       const exportOwnedId = randomUUID();
