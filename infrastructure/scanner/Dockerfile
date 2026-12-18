@@ -22,7 +22,7 @@ RUN printf '%s\n' \
   'LogTime true' \
   'LogFile /tmp/clamd.log' \
   > /etc/clamav/clamd.conf \
-  && su -s /bin/sh clamav -c "freshclam --stdout"
+  && freshclam --user=clamav --stdout
 
 WORKDIR /app
 COPY server.ts /app/server.ts
