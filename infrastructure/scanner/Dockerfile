@@ -17,6 +17,7 @@ RUN printf '%s\n' \
   'MaxScanSize 150M' \
   'MaxRecursion 16' \
   'MaxFiles 10000' \
+  'AlertExceedsMax yes' \
   'ReadTimeout 180' \
   'CommandReadTimeout 30' \
   'LogTime true' \

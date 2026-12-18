@@ -120,3 +120,16 @@ test("scanner HTTP idle timeout exceeds the ClamAV scan timeout within Bun bound
   );
   expect(SCANNER_IDLE_TIMEOUT_SECONDS).toBeLessThanOrEqual(255);
 });
+
+test("ClamAV config enables AlertExceedsMax and limit alerts map to non-clean verdicts", () => {
+  const dockerfile = readFileSync("infrastructure/scanner/Dockerfile", "utf8");
+  expect(dockerfile).toContain("AlertExceedsMax yes");
+  expect(
+    parseClamdResponse(
+      "stream: Heuristics.Limits.Exceeded.MaxScanSize FOUND\0",
+    ),
+  ).toEqual({
+    verdict: "infected",
+    signature: "Heuristics.Limits.Exceeded.MaxScanSize",
+  });
+});
