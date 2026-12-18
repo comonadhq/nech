@@ -655,6 +655,50 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       shadowedParamFailClosed.violations.some((v) => v.includes("tabIndex")),
     ).toBe(true);
 
+    const mutatedBindingsFailClosed = scanUiSdkSourceFile(
+      "apps/app/src/bad-mutated-bindings.tsx",
+      [
+        'import * as React from "react";',
+        'import { Input } from "@nech/ui";',
+        "export function Bad(fn: () => void) {",
+        "  let n = -1;",
+        "  n = 0;",
+        '  let r = "note";',
+        '  r = "alert";',
+        '  const p = { type: "hidden" };',
+        '  p.type = "file";',
+        '  const q: Record<string, unknown> = { type: "hidden" };',
+        '  Object.assign(q, { type: "file", onClick: fn });',
+        "  return (",
+        "    <>",
+        "      <div tabIndex={n} role={r} />",
+        '      {React.createElement("input", p)}',
+        '      {React.createElement("input", q)}',
+        "      <Input {...p} />",
+        "    </>",
+        "  );",
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      mutatedBindingsFailClosed.violations.some((v) => v.includes("tabIndex")),
+    ).toBe(true);
+    expect(
+      mutatedBindingsFailClosed.violations.some((v) =>
+        v.includes('role="alert"'),
+      ),
+    ).toBe(true);
+    expect(
+      mutatedBindingsFailClosed.violations.filter((v) => v.includes("<input>"))
+        .length,
+    ).toBe(2);
+    expect(
+      mutatedBindingsFailClosed.violations.some((v) =>
+        v.includes('type="file"'),
+      ),
+    ).toBe(true);
+
     const directOutsideUi = scanUiSdkSourceFile(
       "apps/app/src/direct.tsx",
       'import { Button } from "@ui-sdk/react/button"; export const X = Button;',

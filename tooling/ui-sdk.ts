@@ -457,6 +457,10 @@ type BindingSource =
 interface LexicalBinding {
   readonly scope: LexicalScope;
   readonly sources: BindingSource[];
+  mutated: boolean;
+  propMutated: boolean;
+  readonly propMutations: Map<string, unknown[]>;
+  readonly assignedObjects: unknown[];
 }
 
 interface LexicalScope {
@@ -494,7 +498,14 @@ function ensureLexicalBinding(
 ): LexicalBinding {
   const existing = scope.bindings.get(name);
   if (existing !== undefined) return existing;
-  const created: LexicalBinding = { scope, sources: [] };
+  const created: LexicalBinding = {
+    scope,
+    sources: [],
+    mutated: false,
+    propMutated: false,
+    propMutations: new Map(),
+    assignedObjects: [],
+  };
   scope.bindings.set(name, created);
   return created;
 }
@@ -697,20 +708,180 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
 
   indexNode(program, programScope);
 
+  const resolveNameAt = (
+    contextNode: unknown,
+    name: string,
+  ): LexicalBinding | undefined => {
+    if (typeof contextNode !== "object" || contextNode === null) {
+      return undefined;
+    }
+    let scope = nodeScopes.get(contextNode);
+    while (scope !== undefined) {
+      const found = scope.bindings.get(name);
+      if (found !== undefined) return found;
+      scope = scope.parent;
+    }
+    return undefined;
+  };
+
+  const markPatternMutated = (pattern: unknown): void => {
+    if (!isRecord(pattern)) return;
+    if (pattern.type === "Identifier" && typeof pattern.name === "string") {
+      const binding = resolveNameAt(pattern, pattern.name);
+      if (binding !== undefined) binding.mutated = true;
+      return;
+    }
+    if (pattern.type === "ObjectPattern" && Array.isArray(pattern.properties)) {
+      for (const prop of pattern.properties) {
+        if (!isRecord(prop)) continue;
+        if (prop.type === "RestElement") {
+          markPatternMutated(prop.argument);
+        } else if (prop.type === "Property") {
+          markPatternMutated(prop.value);
+        }
+      }
+      return;
+    }
+    if (pattern.type === "ArrayPattern" && Array.isArray(pattern.elements)) {
+      for (const el of pattern.elements) markPatternMutated(el);
+      return;
+    }
+    if (pattern.type === "RestElement") {
+      markPatternMutated(pattern.argument);
+      return;
+    }
+    if (pattern.type === "AssignmentPattern") {
+      markPatternMutated(pattern.left);
+    }
+  };
+
+  const resolveMemberRootIdentifier = (
+    memberNode: Readonly<Record<string, unknown>>,
+  ): Readonly<Record<string, unknown>> | undefined => {
+    let current: unknown = memberNode.object;
+    while (isRecord(current) && current.type === "MemberExpression") {
+      current = current.object;
+    }
+    if (
+      isRecord(current) &&
+      current.type === "Identifier" &&
+      typeof current.name === "string"
+    ) {
+      return current;
+    }
+    return undefined;
+  };
+
+  walkAst(program, (node) => {
+    if (node.type === "AssignmentExpression" && isRecord(node.left)) {
+      if (
+        node.left.type === "Identifier" &&
+        typeof node.left.name === "string"
+      ) {
+        const binding = resolveNameAt(node.left, node.left.name);
+        if (binding !== undefined) {
+          binding.mutated = true;
+          if (node.operator === "=") {
+            binding.sources.push({ kind: "expr", node: node.right });
+          }
+        }
+      } else if (node.left.type === "MemberExpression") {
+        const rootIdent = resolveMemberRootIdentifier(node.left);
+        if (rootIdent !== undefined && typeof rootIdent.name === "string") {
+          const binding = resolveNameAt(rootIdent, rootIdent.name);
+          if (binding !== undefined) {
+            binding.propMutated = true;
+            if (node.left.object === rootIdent && node.operator === "=") {
+              const propKey = resolveMemberProperty(node.left);
+              if (propKey !== undefined) {
+                const existing = binding.propMutations.get(propKey);
+                if (existing !== undefined) {
+                  existing.push(node.right);
+                } else {
+                  binding.propMutations.set(propKey, [node.right]);
+                }
+              }
+            }
+          }
+        }
+      } else {
+        markPatternMutated(node.left);
+      }
+      return;
+    }
+
+    if (node.type === "UpdateExpression" && isRecord(node.argument)) {
+      if (
+        node.argument.type === "Identifier" &&
+        typeof node.argument.name === "string"
+      ) {
+        const binding = resolveNameAt(node.argument, node.argument.name);
+        if (binding !== undefined) binding.mutated = true;
+      } else if (node.argument.type === "MemberExpression") {
+        const rootIdent = resolveMemberRootIdentifier(node.argument);
+        if (rootIdent !== undefined && typeof rootIdent.name === "string") {
+          const binding = resolveNameAt(rootIdent, rootIdent.name);
+          if (binding !== undefined) binding.propMutated = true;
+        }
+      }
+      return;
+    }
+
+    if (
+      node.type === "UnaryExpression" &&
+      node.operator === "delete" &&
+      isRecord(node.argument) &&
+      node.argument.type === "MemberExpression"
+    ) {
+      const rootIdent = resolveMemberRootIdentifier(node.argument);
+      if (rootIdent !== undefined && typeof rootIdent.name === "string") {
+        const binding = resolveNameAt(rootIdent, rootIdent.name);
+        if (binding !== undefined) binding.propMutated = true;
+      }
+      return;
+    }
+
+    if (
+      node.type === "CallExpression" &&
+      isRecord(node.callee) &&
+      node.callee.type === "MemberExpression" &&
+      isRecord(node.callee.object) &&
+      node.callee.object.type === "Identifier" &&
+      Array.isArray(node.arguments) &&
+      node.arguments.length >= 1
+    ) {
+      const objName = node.callee.object.name;
+      const methodName = resolveMemberProperty(node.callee);
+      const targetArg = unwrapExpression(node.arguments[0]);
+      if (
+        isRecord(targetArg) &&
+        targetArg.type === "Identifier" &&
+        typeof targetArg.name === "string"
+      ) {
+        const binding = resolveNameAt(targetArg, targetArg.name);
+        if (binding !== undefined) {
+          if (objName === "Object" && methodName === "assign") {
+            binding.propMutated = true;
+            for (let i = 1; i < node.arguments.length; i += 1) {
+              binding.assignedObjects.push(node.arguments[i]);
+            }
+          } else if (
+            (objName === "Object" &&
+              (methodName === "defineProperty" ||
+                methodName === "defineProperties")) ||
+            (objName === "Reflect" &&
+              (methodName === "set" || methodName === "deleteProperty"))
+          ) {
+            binding.propMutated = true;
+          }
+        }
+      }
+    }
+  });
+
   return {
     programScope,
-    resolveNameAt: (contextNode: unknown, name: string) => {
-      if (typeof contextNode !== "object" || contextNode === null) {
-        return undefined;
-      }
-      let scope = nodeScopes.get(contextNode);
-      while (scope !== undefined) {
-        const found = scope.bindings.get(name);
-        if (found !== undefined) return found;
-        scope = scope.parent;
-      }
-      return undefined;
-    },
+    resolveNameAt,
   };
 }
 
@@ -778,6 +949,20 @@ function resolveObjectPropertyInScope(
           );
         }
       }
+    }
+    const mutatedValues = binding.propMutations.get(propKey);
+    if (mutatedValues !== undefined) {
+      matches.push(...mutatedValues);
+    }
+    for (const assignedObj of binding.assignedObjects) {
+      matches.push(
+        ...resolveObjectPropertyInScope(
+          assignedObj,
+          propKey,
+          scopeIndex,
+          nextNodes,
+        ),
+      );
     }
     return matches;
   }
@@ -891,7 +1076,11 @@ function collectStaticNumbers(
     typeof target.name === "string"
   ) {
     const binding = scopeIndex.resolveNameAt(target, target.name);
-    if (binding === undefined || binding.sources.length === 0) {
+    if (
+      binding === undefined ||
+      binding.mutated ||
+      binding.sources.length === 0
+    ) {
       return [undefined];
     }
     const results: (number | undefined)[] = [];
@@ -1697,22 +1886,10 @@ export function scanUiSdkSourceFile(
     }
   };
 
-  const isProvenHiddenInputProps = (
-    objNode: unknown,
-    visitedNodes: ReadonlySet<unknown> = new Set(),
-  ): boolean => {
+  const isProvenHiddenInputProps = (objNode: unknown): boolean => {
     const target = unwrapExpression(objNode);
-    if (!isRecord(target) || visitedNodes.has(target)) return false;
-    const nextNodes = new Set(visitedNodes);
-    nextNodes.add(target);
-    if (target.type === "Identifier" && typeof target.name === "string") {
-      const binding = scopeIndex.resolveNameAt(target, target.name);
-      if (binding === undefined || binding.sources.length !== 1) return false;
-      const onlySource = binding.sources[0];
-      if (onlySource === undefined || onlySource.kind !== "expr") return false;
-      return isProvenHiddenInputProps(onlySource.node, nextNodes);
-    }
     if (
+      !isRecord(target) ||
       target.type !== "ObjectExpression" ||
       !Array.isArray(target.properties)
     ) {
@@ -1772,6 +1949,29 @@ export function scanUiSdkSourceFile(
             );
           }
         }
+      }
+      for (const [mutatedKey, mutatedValues] of binding.propMutations) {
+        for (const mutatedVal of mutatedValues) {
+          if (mutatedKey === "type") {
+            if (uiInputName !== undefined && hasFileTypeValue(mutatedVal)) {
+              const suffix = isFactory ? " in element factory call" : "";
+              violations.push(
+                `${filePath}: <${uiInputName} type="file">${suffix} forbidden outside packages/ui; use @nech/ui FileInput`,
+              );
+            }
+          } else {
+            checkPropEntry(mutatedKey, mutatedVal, contextTags, isFactory);
+          }
+        }
+      }
+      for (const assignedObj of binding.assignedObjects) {
+        inspectObjectProps(
+          assignedObj,
+          contextTags,
+          uiInputName,
+          isFactory,
+          nextNodes,
+        );
       }
       return;
     }
