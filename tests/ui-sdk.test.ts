@@ -125,7 +125,7 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
         'const item = { id: "text-item-1", title: "border-review", className: "bg-surface text-ink" };',
         "export function Ok(size: string) {",
         "  return (",
-        "    <div className={cn(validBase, item.className, `text-${size} hover:bg-accent/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring outline-none text-xs text-sm text-base text-lg text-xl text-2xl text-left text-center bg-linear-to-r border-t border-l-2 bg-[var(--custom)]`)}>",
+        "    <div className={cn(validBase, item.className, `text-${size} hover:bg-accent/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring outline-none text-xs text-sm text-sm/relaxed text-base/tight text-base text-lg text-xl text-2xl text-left text-center bg-linear-to-r border-t border-l-2 bg-[var(--custom)]`)}>",
         "      Ok",
         "    </div>",
         "  );",
@@ -133,6 +133,30 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       ].join("\n"),
     );
     expect(valid).toEqual([]);
+
+    const bypassUtilities = validateDesignTokenClasses(
+      "apps/app/src/components/bad-utility-syntax.tsx",
+      'export function Bad() { return <div className="bg-t-surface text-r-ink outline-x-focus-ring border-t-t border-x-collapse bg-/50 text-/20 border-/[0.5] bg-linear-bad bg-gradient-bad bg-size-bad text-shadow-bad border-spacing-bad outline-offset-bad" />; }',
+    );
+    const bypassClasses = bypassUtilities.map((item) => item.tokenClass);
+    for (const expected of [
+      "bg-t-surface",
+      "text-r-ink",
+      "outline-x-focus-ring",
+      "border-t-t",
+      "border-x-collapse",
+      "bg-/50",
+      "text-/20",
+      "border-/[0.5]",
+      "bg-linear-bad",
+      "bg-gradient-bad",
+      "bg-size-bad",
+      "text-shadow-bad",
+      "border-spacing-bad",
+      "outline-offset-bad",
+    ]) {
+      expect(bypassClasses).toContain(expected);
+    }
 
     const dynamicTokenCases = validateDesignTokenClasses(
       "apps/app/src/components/bad-dynamic-tokens.tsx",

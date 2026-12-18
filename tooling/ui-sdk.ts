@@ -139,14 +139,66 @@ const NON_COLOR_BG_VALUES: ReadonlySet<string> = new Set([
   "conic",
 ]);
 
-const NON_COLOR_BG_PREFIXES: readonly string[] = [
-  "linear-",
-  "radial-",
-  "conic-",
-  "gradient-",
-  "position-",
-  "size-",
+const NON_COLOR_BG_PATTERNS: readonly RegExp[] = [
+  /^linear-(?:to-(?:t|tr|r|br|b|bl|l|tl)|-?[0-9]+|\[[^\]]+\])$/,
+  /^radial(?:-\[[^\]]+\])?$/,
+  /^conic(?:--?[0-9]+|-\[[^\]]+\])?$/,
+  /^(?:position|size)-(?:\[[^\]]+\]|\(--[^)]+\))$/,
 ];
+
+const NON_COLOR_TEXT_SIZE_RE =
+  /^(?:xs|sm|base|lg|xl|[2-9]xl)(?:\/(?:none|tight|snug|normal|relaxed|loose|[0-9]+(?:\.[0-9]+)?|\[[^\]]+\]))?$/;
+
+const NON_COLOR_TEXT_SHADOW_RE = /^shadow-(?:2xs|xs|sm|md|lg|none|\[[^\]]+\])$/;
+
+const NON_COLOR_BORDER_WIDTHS: ReadonlySet<string> = new Set([
+  "0",
+  "1",
+  "2",
+  "4",
+  "8",
+]);
+
+const NON_COLOR_BORDER_SPACING_RE =
+  /^spacing-(?:[xy]-)?(?:[0-9]+(?:\.[0-9]+)?|px|\[[^\]]+\])$/;
+
+const NON_COLOR_OUTLINE_OFFSET_RE = /^offset-(?:[0-9]+|\[[^\]]+\])$/;
+
+type ColorUtilityPrefix = "bg" | "text" | "border" | "outline";
+
+interface ParsedColorUtility {
+  readonly prefix: ColorUtilityPrefix;
+  readonly directional: boolean;
+  readonly rawValue: string;
+}
+
+const DIRECTIONAL_BORDER_RE = /^border-(?:t|r|b|l|x|y|s|e)-(.+)$/;
+const PLAIN_COLOR_UTILITY_RE = /^(bg|text|border|outline)-(.+)$/;
+
+function parseColorUtility(cleaned: string): ParsedColorUtility | undefined {
+  const directionalMatch = DIRECTIONAL_BORDER_RE.exec(cleaned);
+  if (directionalMatch !== null && directionalMatch[1] !== undefined) {
+    return {
+      prefix: "border",
+      directional: true,
+      rawValue: directionalMatch[1],
+    };
+  }
+  const plainMatch = PLAIN_COLOR_UTILITY_RE.exec(cleaned);
+  if (plainMatch === null) return undefined;
+  const prefix = plainMatch[1];
+  const rawValue = plainMatch[2];
+  if (rawValue === undefined) return undefined;
+  if (
+    prefix === "bg" ||
+    prefix === "text" ||
+    prefix === "border" ||
+    prefix === "outline"
+  ) {
+    return { prefix, directional: false, rawValue };
+  }
+  return undefined;
+}
 
 const NON_COLOR_TEXT_VALUES: ReadonlySet<string> = new Set([
   "xs",
@@ -214,9 +266,6 @@ const NON_COLOR_OUTLINE_VALUES: ReadonlySet<string> = new Set([
   "dotted",
   "double",
 ]);
-
-const COLOR_UTILITY_RE =
-  /^(bg|text|border|outline)(?:-(?:t|r|b|l|x|y|s|e))?-(.+)$/;
 
 const FORBIDDEN_INTERACTIVE_ROLES: ReadonlySet<string> = new Set([
   "alertdialog",
@@ -397,13 +446,18 @@ function stripVariantPrefixes(rawToken: string): string {
 }
 
 function isAllowedColorUtility(
-  prefix: string,
-  rawValue: string,
+  parsed: ParsedColorUtility,
   allowedColorTokens: TokenCatalog,
 ): boolean {
+  const { prefix, directional, rawValue } = parsed;
+  if (prefix === "text" && NON_COLOR_TEXT_SIZE_RE.test(rawValue)) {
+    return true;
+  }
   const value = rawValue.replace(/\/(?:\[[^\]]+\]|[0-9]+)$/, "");
+  if (value === "") {
+    return false;
+  }
   if (
-    value === "" ||
     value.startsWith("[") ||
     value.startsWith("(--") ||
     CSS_COLOR_KEYWORDS.has(value) ||
@@ -411,22 +465,34 @@ function isAllowedColorUtility(
   ) {
     return true;
   }
-  if (prefix === "bg") {
-    return (
-      NON_COLOR_BG_VALUES.has(value) ||
-      NON_COLOR_BG_PREFIXES.some((item) => value.startsWith(item))
-    );
+  switch (prefix) {
+    case "bg":
+      return (
+        NON_COLOR_BG_VALUES.has(value) ||
+        NON_COLOR_BG_PATTERNS.some((pattern) => pattern.test(value))
+      );
+    case "text":
+      return (
+        NON_COLOR_TEXT_VALUES.has(value) || NON_COLOR_TEXT_SHADOW_RE.test(value)
+      );
+    case "border":
+      if (directional) {
+        return NON_COLOR_BORDER_WIDTHS.has(value);
+      }
+      return (
+        NON_COLOR_BORDER_VALUES.has(value) ||
+        NON_COLOR_BORDER_SPACING_RE.test(value)
+      );
+    case "outline":
+      return (
+        NON_COLOR_OUTLINE_VALUES.has(value) ||
+        NON_COLOR_OUTLINE_OFFSET_RE.test(value)
+      );
+    default: {
+      const exhaustive: never = prefix;
+      return exhaustive;
+    }
   }
-  if (prefix === "text") {
-    return NON_COLOR_TEXT_VALUES.has(value) || value.startsWith("shadow-");
-  }
-  if (prefix === "border") {
-    return NON_COLOR_BORDER_VALUES.has(value) || value.startsWith("spacing-");
-  }
-  if (prefix === "outline") {
-    return NON_COLOR_OUTLINE_VALUES.has(value) || value.startsWith("offset-");
-  }
-  return true;
 }
 
 function splitClassTokens(text: string): readonly string[] {
@@ -524,12 +590,9 @@ function validateDesignTokenClassesFromProgram(
   const inspectToken = (rawToken: string): void => {
     const stripped = stripVariantPrefixes(rawToken);
     const cleaned = stripped.replace(/^!/, "").replace(/!$/, "");
-    const match = COLOR_UTILITY_RE.exec(cleaned);
-    if (match === null) return;
-    const prefix = match[1];
-    const value = match[2];
-    if (prefix === undefined || value === undefined) return;
-    if (isAllowedColorUtility(prefix, value, allowedColorTokens)) return;
+    const parsedUtility = parseColorUtility(cleaned);
+    if (parsedUtility === undefined) return;
+    if (isAllowedColorUtility(parsedUtility, allowedColorTokens)) return;
     if (seen.has(rawToken)) return;
     seen.add(rawToken);
     violations.push({
