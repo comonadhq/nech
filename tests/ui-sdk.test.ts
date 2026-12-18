@@ -890,6 +890,33 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       computedKeyHiddenFactory.violations.some((v) => v.includes("<input>")),
     ).toBe(true);
 
+    const anchorHrefSpreadCleared = scanUiSdkSourceFile(
+      "apps/app/src/bad-anchor-spread-clear.tsx",
+      [
+        "export function Bad(f: () => void) {",
+        "  const p = { href: undefined };",
+        '  return <a href="/docs" {...p} onClick={f}>Cleared</a>;',
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      anchorHrefSpreadCleared.violations.some((v) => v.includes("<a>")),
+    ).toBe(true);
+
+    const anchorHrefNestedMember = scanUiSdkSourceFile(
+      "apps/app/src/ok-anchor-nested.tsx",
+      [
+        "export function Ok(f: () => void) {",
+        '  const nav = { link: { href: "/docs" } };',
+        '  const cls = { className: "text-ink" };',
+        '  return <><a {...nav.link} onClick={f}>Docs</a><a href="/docs" {...cls} onClick={f}>More</a></>;',
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(anchorHrefNestedMember.violations).toEqual([]);
+
     const directOutsideUi = scanUiSdkSourceFile(
       "apps/app/src/direct.tsx",
       'import { Button } from "@ui-sdk/react/button"; export const X = Button;',

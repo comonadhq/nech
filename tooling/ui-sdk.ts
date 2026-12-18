@@ -2244,6 +2244,13 @@ export function scanUiSdkSourceFile(
     }
   });
 
+  const isUnescapedBinding = (binding: LexicalBinding): boolean => {
+    for (const callNode of binding.callArgNodes) {
+      if (!isReactFactoryNode(callNode.callee)) return false;
+    }
+    return true;
+  };
+
   const isDefinedPropValue = (valueNode: unknown): boolean => {
     const target = unwrapExpression(valueNode);
     if (!isRecord(target)) return false;
@@ -2257,47 +2264,19 @@ export function scanUiSdkSourceFile(
     return true;
   };
 
-  const hasStaticHrefInObject = (
+  const resolveHrefSpreadEffect = (
     objNode: unknown,
-    visitedNodes: ReadonlySet<unknown> = new Set(),
-  ): boolean => {
-    const target = unwrapExpression(objNode);
-    if (!isRecord(target) || visitedNodes.has(target)) return false;
-    const nextNodes = new Set(visitedNodes);
-    nextNodes.add(target);
-    if (target.type === "Identifier" && typeof target.name === "string") {
-      const binding = scopeIndex.resolveNameAt(target, target.name);
-      if (
-        binding === undefined ||
-        binding.mutated ||
-        binding.propMutated ||
-        binding.sources.length !== 1
-      ) {
-        return false;
-      }
-      const only = binding.sources[0];
-      if (only === undefined || only.kind !== "expr") return false;
-      return hasStaticHrefInObject(only.node, nextNodes);
-    }
-    if (
-      target.type !== "ObjectExpression" ||
-      !Array.isArray(target.properties)
-    ) {
-      return false;
-    }
-    let hasHref = false;
-    for (const prop of target.properties) {
-      if (isRecord(prop) && prop.type === "SpreadElement") {
-        if (hasStaticHrefInObject(prop.argument, nextNodes)) {
-          hasHref = true;
-        }
-        continue;
-      }
-      if (readObjectPropKey(prop) === "href" && isRecord(prop)) {
-        hasHref = isDefinedPropValue(prop.value);
-      }
-    }
-    return hasHref;
+  ): "defined" | "cleared" | "absent" => {
+    const lookup = resolveStrictObjectProperty(
+      objNode,
+      "href",
+      scopeIndex,
+      new Set(),
+      isUnescapedBinding,
+    );
+    if (!lookup.complete) return "cleared";
+    if (lookup.values.length === 0) return "absent";
+    return lookup.values.every(isDefinedPropValue) ? "defined" : "cleared";
   };
 
   const checkPropEntry = (
@@ -2359,13 +2338,6 @@ export function scanUiSdkSourceFile(
         }
       }
     }
-  };
-
-  const isUnescapedBinding = (binding: LexicalBinding): boolean => {
-    for (const callNode of binding.callArgNodes) {
-      if (!isReactFactoryNode(callNode.callee)) return false;
-    }
-    return true;
   };
 
   const isProvenHiddenInputProps = (objNode: unknown): boolean => {
@@ -2759,8 +2731,11 @@ export function scanUiSdkSourceFile(
       let hasHref = false;
       for (const attr of attrs) {
         if (isRecord(attr) && attr.type === "JSXSpreadAttribute") {
-          if (hasStaticHrefInObject(attr.argument)) {
+          const effect = resolveHrefSpreadEffect(attr.argument);
+          if (effect === "defined") {
             hasHref = true;
+          } else if (effect === "cleared") {
+            hasHref = false;
           }
           continue;
         }
@@ -2818,7 +2793,7 @@ export function scanUiSdkSourceFile(
         : undefined;
       const propsArg = args[1];
       const hasHiddenType = isProvenHiddenInputProps(propsArg);
-      const hasHref = hasStaticHrefInObject(propsArg);
+      const hasHref = resolveHrefSpreadEffect(propsArg) === "defined";
 
       inspectObjectProps(propsArg, tagArgs, uiInputFactoryName, true, hasHref);
 
