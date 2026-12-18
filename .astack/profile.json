@@ -110,6 +110,7 @@
       "GCRA",
       "MCP Session",
       "Resource Subscription",
+      "MCP Event Subscription",
       "Connect Page",
       "Streamable HTTP",
       "EventStore",

@@ -26,3 +26,4 @@
 | [0022](./0022-billing-free-beta-quotas-and-stripe-ports.md)            | Free beta billing, declared GBP plans, SQL-enforced quotas, and Stripe ports start M8                   | Accepted |
 | [0023](./0023-audit-redaction-gdpr-export-retention-and-residency.md)  | Audit reads, correlated redaction, retention windows, GDPR export, and workspace deletion continue M8   | Accepted |
 | [0024](./0024-vendor-egress-limits-scanners-restore-and-docs.md)       | Vendor egress, shared limits, live scanners, restore, Fly routing, and the docs site continue M8        | Accepted |
+| [0025](./0025-mcp-events-and-imported-outbound-secrets.md)             | MCP Events push signed wakes and outbound connections import receiver secrets                           | Accepted |
