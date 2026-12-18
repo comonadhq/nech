@@ -1085,6 +1085,28 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       localComponentMap.violations.some((v) => v.includes("<details>")),
     ).toBe(true);
 
+    const destructuringDefaults = scanUiSdkSourceFile(
+      "apps/app/src/bad-destructuring-defaults.tsx",
+      [
+        "export function Banner({ cls = 'bg-bad-param-default', tabIndex = -1 }: { cls?: string; tabIndex?: number }) {",
+        '  const { role = "alert" } = {};',
+        "  return <div role={role} className={cls} tabIndex={tabIndex} />;",
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      destructuringDefaults.violations.some((v) => v.includes('role="alert"')),
+    ).toBe(true);
+    expect(
+      destructuringDefaults.violations.some((v) =>
+        v.includes("bg-bad-param-default"),
+      ),
+    ).toBe(true);
+    expect(
+      destructuringDefaults.violations.some((v) => v.includes("tabIndex")),
+    ).toBe(true);
+
     const directOutsideUi = scanUiSdkSourceFile(
       "apps/app/src/direct.tsx",
       'import { Button } from "@ui-sdk/react/button"; export const X = Button;',

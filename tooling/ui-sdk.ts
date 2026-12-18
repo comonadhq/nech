@@ -553,10 +553,12 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
     pattern: unknown,
     scope: LexicalScope,
     initNode: unknown,
+    markUncertain = false,
   ): void => {
     if (!isRecord(pattern)) return;
     if (pattern.type === "Identifier" && typeof pattern.name === "string") {
       const binding = ensureTrackedBinding(scope, pattern.name);
+      if (markUncertain) binding.mutated = true;
       if (initNode !== undefined && initNode !== null) {
         binding.sources.push({ kind: "expr", node: initNode });
       }
@@ -566,7 +568,7 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
       for (const prop of pattern.properties) {
         if (!isRecord(prop)) continue;
         if (prop.type === "RestElement") {
-          bindPattern(prop.argument, scope, undefined);
+          bindPattern(prop.argument, scope, undefined, markUncertain);
         } else if (prop.type === "Property") {
           const key = readObjectPropKey(prop);
           if (
@@ -577,13 +579,35 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
             prop.value.type === "Identifier" &&
             typeof prop.value.name === "string"
           ) {
-            ensureTrackedBinding(scope, prop.value.name).sources.push({
+            const binding = ensureTrackedBinding(scope, prop.value.name);
+            if (markUncertain) binding.mutated = true;
+            binding.sources.push({
               kind: "prop",
               object: initNode,
               key,
             });
+          } else if (
+            initNode !== undefined &&
+            initNode !== null &&
+            key !== undefined &&
+            isRecord(prop.value) &&
+            prop.value.type === "AssignmentPattern" &&
+            isRecord(prop.value.left) &&
+            prop.value.left.type === "Identifier" &&
+            typeof prop.value.left.name === "string"
+          ) {
+            const binding = ensureTrackedBinding(scope, prop.value.left.name);
+            binding.mutated = true;
+            binding.sources.push({
+              kind: "prop",
+              object: initNode,
+              key,
+            });
+            if (prop.value.right !== undefined && prop.value.right !== null) {
+              binding.sources.push({ kind: "expr", node: prop.value.right });
+            }
           } else {
-            bindPattern(prop.value, scope, undefined);
+            bindPattern(prop.value, scope, undefined, markUncertain);
           }
         }
       }
@@ -591,20 +615,20 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
     }
     if (pattern.type === "ArrayPattern" && Array.isArray(pattern.elements)) {
       for (const el of pattern.elements) {
-        bindPattern(el, scope, undefined);
+        bindPattern(el, scope, undefined, markUncertain);
       }
       return;
     }
     if (pattern.type === "RestElement") {
-      bindPattern(pattern.argument, scope, undefined);
+      bindPattern(pattern.argument, scope, undefined, markUncertain);
       return;
     }
     if (pattern.type === "AssignmentPattern") {
-      bindPattern(pattern.left, scope, undefined);
+      bindPattern(pattern.left, scope, pattern.right, true);
       return;
     }
     if (pattern.type === "TSParameterProperty") {
-      bindPattern(pattern.parameter, scope, undefined);
+      bindPattern(pattern.parameter, scope, undefined, markUncertain);
     }
   };
 
