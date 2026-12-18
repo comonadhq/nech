@@ -2918,6 +2918,85 @@ export const REFERENCE = {
           }
         }
       },
+      "/v1/oversight/artefacts/{artefactId}/download": {
+        "get": {
+          "operationId": "oversight.downloadArtefact",
+          "description": "Download a verified clean, non-restricted Artefact version through Agent Oversight as the human Agent Owner with hardened attachment headers",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "x-nech-access": "human",
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "artefactId",
+              "in": "path",
+              "required": true,
+              "description": "Target Artefact UUID",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "version",
+              "in": "query",
+              "required": false,
+              "description": "Optional positive integer version number; defaults to latest version without silent downgrade",
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Verified clean binary Artefact payload",
+              "content": {
+                "application/octet-stream": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid artefactId or version parameter"
+            },
+            "401": {
+              "description": "Unauthenticated or query token rejected"
+            },
+            "403": {
+              "description": "Human JWT session required or Artefact restricted to another participant"
+            },
+            "404": {
+              "description": "Artefact or version unavailable"
+            },
+            "405": {
+              "description": "Method not allowed (HEAD and non-GET rejected)"
+            },
+            "409": {
+              "description": "Artefact not ready, quarantined, scan failed, or revoked"
+            },
+            "503": {
+              "description": "Storage unavailable or integrity verification failed"
+            }
+          }
+        }
+      },
       "/v1/contact": {
         "get": {
           "operationId": "contact.me",
@@ -18792,10 +18871,10 @@ export const REFERENCE = {
       "/v1/connections": {
         "post": {
           "operationId": "connections.create",
-          "description": "Create a Connection bound to a new or existing agent or service Participant and validate any outbound destination URL",
+          "description": "Create a Connection bound to a new or existing agent or service Participant; members are limited to owned agent MCP Connections",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -18810,11 +18889,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "responses": {
             "201": {
               "description": "Success",
@@ -18942,7 +19017,7 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
@@ -18951,59 +19026,16 @@ export const REFERENCE = {
               "description": "Workspace quota exceeded or read-only"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
-            },
-            "413": {
-              "description": "Payload too large",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              }
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -19083,10 +19115,10 @@ export const REFERENCE = {
         },
         "get": {
           "operationId": "connections.list",
-          "description": "List Workspace Connections with outbound destination URLs and active signing secret counts",
+          "description": "List Workspace Connections visible to the caller; members see owned agent MCP Connections with zeroed secret counts",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -19101,11 +19133,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "responses": {
             "200": {
               "description": "Success",
@@ -19286,65 +19314,22 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
-            },
-            "413": {
-              "description": "Payload too large",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              }
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -19531,10 +19516,10 @@ export const REFERENCE = {
         },
         "delete": {
           "operationId": "connections.revoke",
-          "description": "Revoke a Workspace Connection idempotently to block all bearer, SSE, and webhook traffic for that Connection",
+          "description": "Revoke a Workspace Connection idempotently; members may revoke owned agent MCP Connections",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -19570,11 +19555,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "responses": {
             "200": {
               "description": "Success",
@@ -19605,7 +19586,7 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
@@ -19614,59 +19595,16 @@ export const REFERENCE = {
               "description": "Workspace quota exceeded or read-only"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
-            },
-            "413": {
-              "description": "Payload too large",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              }
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -19954,10 +19892,10 @@ export const REFERENCE = {
         },
         "get": {
           "operationId": "connections.listCredentials",
-          "description": "List bearer credential metadata, token prefixes, hints, lineage, and expiry for a Connection without raw tokens or hidden webhook bindings",
+          "description": "List bearer credential metadata for a Connection; members see nech_mcp_ credentials on owned agent MCP Connections",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -19982,11 +19920,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "responses": {
             "200": {
               "description": "Success",
@@ -20160,65 +20094,22 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
-            },
-            "413": {
-              "description": "Payload too large",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              }
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -20227,10 +20118,10 @@ export const REFERENCE = {
         },
         "delete": {
           "operationId": "connections.revokeCredential",
-          "description": "Revoke a Connection bearer credential idempotently",
+          "description": "Revoke a Connection bearer credential idempotently; members may revoke nech_mcp_ credentials on owned agent MCP Connections",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -20266,11 +20157,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "responses": {
             "200": {
               "description": "Success",
@@ -20301,7 +20188,7 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
@@ -20310,59 +20197,16 @@ export const REFERENCE = {
               "description": "Workspace quota exceeded or read-only"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
-            },
-            "413": {
-              "description": "Payload too large",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              }
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -26916,10 +26760,10 @@ export const REFERENCE = {
       "/v1/oauth/approve": {
         "post": {
           "operationId": "oauth.approve",
-          "description": "Approve an MCP OAuth 2.1 authorization request as a Workspace owner or admin and mint a single-use authorization code",
+          "description": "Approve an MCP OAuth 2.1 authorization request as an active human participant for an owned agent MCP Connection or as a Workspace admin",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -26934,11 +26778,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "x-nech-secret-response": true,
           "responses": {
             "201": {
@@ -27009,7 +26849,7 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
@@ -27018,59 +26858,16 @@ export const REFERENCE = {
               "description": "Workspace quota exceeded or read-only"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
-            },
-            "413": {
-              "description": "Payload too large",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              }
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -53980,6 +53777,7828 @@ export const REFERENCE = {
                   "additionalProperties": false
                 }
               }
+            }
+          }
+        }
+      },
+      "/v1/oversight/conversations": {
+        "get": {
+          "operationId": "oversight.listConversations",
+          "description": "List active Conversations visible to the human Agent Owner across owned active agents",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "agentParticipantId",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "cursor",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            },
+            {
+              "name": "includeMemberConversations",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
+              "name": "kind",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "public_channel",
+                  "private_channel",
+                  "dm",
+                  "group_dm"
+                ]
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "OversightListConversationsResponse",
+                    "type": "object",
+                    "properties": {
+                      "conversations": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "conversationId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "workspaceId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "public_channel",
+                                "private_channel",
+                                "dm",
+                                "group_dm"
+                              ]
+                            },
+                            "slug": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 63,
+                                  "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "name": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120,
+                                  "pattern": "^\\s*\\S[\\s\\S]*$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "purpose": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 1000
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "archivedAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "lastSequence": {
+                              "type": "string",
+                              "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                            },
+                            "lastMessageAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "accessScope": {
+                              "type": "string",
+                              "enum": [
+                                "member",
+                                "agent_owner"
+                              ]
+                            },
+                            "ownedAgentParticipantIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              }
+                            },
+                            "members": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "participantId": {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  "handle": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 32,
+                                    "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                    "description": "handle must not be reserved"
+                                  },
+                                  "displayName": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120,
+                                    "pattern": "^\\s*\\S[\\s\\S]*$"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "human",
+                                      "agent",
+                                      "service",
+                                      "external_contact"
+                                    ]
+                                  },
+                                  "workspaceRole": {
+                                    "type": "string",
+                                    "enum": [
+                                      "owner",
+                                      "admin",
+                                      "member",
+                                      "contact"
+                                    ]
+                                  },
+                                  "conversationRole": {
+                                    "type": "string",
+                                    "enum": [
+                                      "owner",
+                                      "member",
+                                      "guest"
+                                    ]
+                                  },
+                                  "ownerParticipantId": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "active": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "participantId",
+                                  "handle",
+                                  "displayName",
+                                  "kind",
+                                  "workspaceRole",
+                                  "conversationRole",
+                                  "ownerParticipantId",
+                                  "active"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "latestMessagePreview": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "messageId": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "senderParticipantId": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "senderDisplayName": {
+                                      "type": "string"
+                                    },
+                                    "senderHandle": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 32,
+                                          "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                          "description": "handle must not be reserved"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "sequence": {
+                                      "type": "string",
+                                      "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                                    },
+                                    "snippet": {
+                                      "type": "string"
+                                    },
+                                    "postedAt": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "required": [
+                                    "messageId",
+                                    "senderParticipantId",
+                                    "senderDisplayName",
+                                    "senderHandle",
+                                    "sequence",
+                                    "snippet",
+                                    "postedAt"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "conversationId",
+                            "workspaceId",
+                            "kind",
+                            "slug",
+                            "name",
+                            "purpose",
+                            "archivedAt",
+                            "lastSequence",
+                            "lastMessageAt",
+                            "createdAt",
+                            "updatedAt",
+                            "accessScope",
+                            "ownedAgentParticipantIds",
+                            "members",
+                            "latestMessagePreview"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "hasMore": {
+                        "type": "boolean"
+                      },
+                      "nextCursor": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "conversations",
+                      "hasMore",
+                      "nextCursor"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
+      "/v1/oversight/conversations/{conversationId}": {
+        "get": {
+          "operationId": "oversight.getConversation",
+          "description": "Read a Conversation summary, members, and channel instructions as its human Agent Owner with deduplicated view auditing",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "conversationId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "OversightGetConversationResponse",
+                    "type": "object",
+                    "properties": {
+                      "conversation": {
+                        "type": "object",
+                        "properties": {
+                          "conversationId": {
+                            "type": "string",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                            "format": "uuid"
+                          },
+                          "workspaceId": {
+                            "type": "string",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                            "format": "uuid"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "public_channel",
+                              "private_channel",
+                              "dm",
+                              "group_dm"
+                            ]
+                          },
+                          "slug": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 63,
+                                "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120,
+                                "pattern": "^\\s*\\S[\\s\\S]*$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "purpose": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 1000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "archivedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "lastSequence": {
+                            "type": "string",
+                            "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                          },
+                          "lastMessageAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "accessScope": {
+                            "type": "string",
+                            "enum": [
+                              "member",
+                              "agent_owner"
+                            ]
+                          },
+                          "ownedAgentParticipantIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "members": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "participantId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "handle": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 32,
+                                  "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                  "description": "handle must not be reserved"
+                                },
+                                "displayName": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120,
+                                  "pattern": "^\\s*\\S[\\s\\S]*$"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "human",
+                                    "agent",
+                                    "service",
+                                    "external_contact"
+                                  ]
+                                },
+                                "workspaceRole": {
+                                  "type": "string",
+                                  "enum": [
+                                    "owner",
+                                    "admin",
+                                    "member",
+                                    "contact"
+                                  ]
+                                },
+                                "conversationRole": {
+                                  "type": "string",
+                                  "enum": [
+                                    "owner",
+                                    "member",
+                                    "guest"
+                                  ]
+                                },
+                                "ownerParticipantId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "active": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "participantId",
+                                "handle",
+                                "displayName",
+                                "kind",
+                                "workspaceRole",
+                                "conversationRole",
+                                "ownerParticipantId",
+                                "active"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "latestMessagePreview": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "messageId": {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  "senderParticipantId": {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  "senderDisplayName": {
+                                    "type": "string"
+                                  },
+                                  "senderHandle": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 32,
+                                        "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                        "description": "handle must not be reserved"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sequence": {
+                                    "type": "string",
+                                    "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                                  },
+                                  "snippet": {
+                                    "type": "string"
+                                  },
+                                  "postedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "messageId",
+                                  "senderParticipantId",
+                                  "senderDisplayName",
+                                  "senderHandle",
+                                  "sequence",
+                                  "snippet",
+                                  "postedAt"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "conversationId",
+                          "workspaceId",
+                          "kind",
+                          "slug",
+                          "name",
+                          "purpose",
+                          "archivedAt",
+                          "lastSequence",
+                          "lastMessageAt",
+                          "createdAt",
+                          "updatedAt",
+                          "accessScope",
+                          "ownedAgentParticipantIds",
+                          "members",
+                          "latestMessagePreview"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "instructions": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "conversationId": {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              "latest": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "conversationId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "version": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "body": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 16000,
+                                        "pattern": "^\\s*\\S[\\s\\S]*$"
+                                      },
+                                      "authorParticipantId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "authorDisplayName": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 120,
+                                        "pattern": "^\\s*\\S[\\s\\S]*$"
+                                      },
+                                      "createdAt": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "conversationId",
+                                      "version",
+                                      "body",
+                                      "authorParticipantId",
+                                      "authorDisplayName",
+                                      "createdAt"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "versions": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "conversationId": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "version": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "body": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 16000,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    "authorParticipantId": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "authorDisplayName": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    "createdAt": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "conversationId",
+                                    "version",
+                                    "body",
+                                    "authorParticipantId",
+                                    "authorDisplayName",
+                                    "createdAt"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "conversationId",
+                              "latest",
+                              "versions"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "conversation",
+                      "instructions"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
+      "/v1/oversight/conversations/{conversationId}/messages": {
+        "get": {
+          "operationId": "oversight.listMessages",
+          "description": "List root messages in an owned-agent Conversation read-only with deduplicated view auditing",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "beforeSequence",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            {
+              "name": "conversationId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "OversightListMessagesResponse",
+                    "type": "object",
+                    "properties": {
+                      "conversationId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "accessScope": {
+                        "type": "string",
+                        "enum": [
+                          "member",
+                          "agent_owner"
+                        ]
+                      },
+                      "messages": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "live",
+                                    "redacted"
+                                  ]
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "conversationId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "senderParticipantId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "senderDisplayName": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120,
+                                  "pattern": "^\\s*\\S[\\s\\S]*$"
+                                },
+                                "sequence": {
+                                  "type": "string",
+                                  "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "message",
+                                    "request",
+                                    "response",
+                                    "event",
+                                    "handoff",
+                                    "knowledge_request",
+                                    "knowledge_response",
+                                    "approval_request",
+                                    "approval_response"
+                                  ]
+                                },
+                                "requestId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "handoffId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "knowledgeRequestId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "correlationId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "causationId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "postedAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "threadRootMessageId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "broadcastToChannel": {
+                                  "type": "boolean"
+                                },
+                                "replyCount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 2147483647
+                                },
+                                "latestReplyAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "revisionCount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 2147483647
+                                },
+                                "editedAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "deletedAt": {
+                                  "type": "null"
+                                },
+                                "blocks": {
+                                  "type": "array",
+                                  "prefixItems": [
+                                    {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "redacted"
+                                              ]
+                                            },
+                                            "reason": {
+                                              "type": "string",
+                                              "enum": [
+                                                "correlated_redaction"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "reason"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "text"
+                                              ]
+                                            },
+                                            "text": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 16000
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "text"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "request_ref"
+                                              ]
+                                            },
+                                            "requestId": {
+                                              "type": "string",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                              "format": "uuid"
+                                            },
+                                            "action": {
+                                              "type": "string",
+                                              "enum": [
+                                                "create",
+                                                "accept",
+                                                "decline",
+                                                "ask_input",
+                                                "provide_input",
+                                                "respond",
+                                                "complete",
+                                                "return",
+                                                "fail",
+                                                "cancel",
+                                                "expire",
+                                                "claim",
+                                                "release",
+                                                "lease_expire"
+                                              ]
+                                            },
+                                            "status": {
+                                              "type": "string",
+                                              "enum": [
+                                                "requested",
+                                                "accepted",
+                                                "needs_input",
+                                                "submitted",
+                                                "completed",
+                                                "declined",
+                                                "failed",
+                                                "cancelled",
+                                                "expired"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "requestId",
+                                            "action",
+                                            "status"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "artefact_ref"
+                                              ]
+                                            },
+                                            "artefactId": {
+                                              "type": "string",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                              "format": "uuid"
+                                            },
+                                            "versionId": {
+                                              "type": "string",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                              "format": "uuid"
+                                            },
+                                            "versionNumber": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 2147483647
+                                            },
+                                            "filename": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            },
+                                            "detectedMimeType": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 128
+                                            },
+                                            "sizeBytes": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 104857600
+                                            },
+                                            "sha256": {
+                                              "type": "string",
+                                              "pattern": "^[0-9a-f]{64}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "artefactId",
+                                            "versionId",
+                                            "versionNumber",
+                                            "filename",
+                                            "detectedMimeType",
+                                            "sizeBytes",
+                                            "sha256"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "handoff_ref"
+                                              ]
+                                            },
+                                            "handoffId": {
+                                              "type": "string",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                              "format": "uuid"
+                                            },
+                                            "action": {
+                                              "type": "string",
+                                              "enum": [
+                                                "create",
+                                                "accept",
+                                                "ask_clarification",
+                                                "provide_clarification",
+                                                "return_result",
+                                                "complete",
+                                                "decline",
+                                                "cancel"
+                                              ]
+                                            },
+                                            "status": {
+                                              "type": "string",
+                                              "enum": [
+                                                "open",
+                                                "accepted",
+                                                "needs_clarification",
+                                                "returned",
+                                                "completed",
+                                                "declined",
+                                                "cancelled"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "handoffId",
+                                            "action",
+                                            "status"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "knowledge_ref"
+                                              ]
+                                            },
+                                            "knowledgeRequestId": {
+                                              "type": "string",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                              "format": "uuid"
+                                            },
+                                            "action": {
+                                              "type": "string",
+                                              "enum": [
+                                                "ask",
+                                                "answer",
+                                                "cancel"
+                                              ]
+                                            },
+                                            "status": {
+                                              "type": "string",
+                                              "enum": [
+                                                "open",
+                                                "responded",
+                                                "cancelled"
+                                              ]
+                                            },
+                                            "outcome": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "answered",
+                                                    "partial",
+                                                    "unknown",
+                                                    "restricted",
+                                                    "declined"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "knowledgeRequestId",
+                                            "action",
+                                            "status",
+                                            "outcome"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      ]
+                                    }
+                                  ],
+                                  "minItems": 1,
+                                  "items": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "redacted"
+                                            ]
+                                          },
+                                          "reason": {
+                                            "type": "string",
+                                            "enum": [
+                                              "correlated_redaction"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "reason"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "text"
+                                            ]
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 16000
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "request_ref"
+                                            ]
+                                          },
+                                          "requestId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "create",
+                                              "accept",
+                                              "decline",
+                                              "ask_input",
+                                              "provide_input",
+                                              "respond",
+                                              "complete",
+                                              "return",
+                                              "fail",
+                                              "cancel",
+                                              "expire",
+                                              "claim",
+                                              "release",
+                                              "lease_expire"
+                                            ]
+                                          },
+                                          "status": {
+                                            "type": "string",
+                                            "enum": [
+                                              "requested",
+                                              "accepted",
+                                              "needs_input",
+                                              "submitted",
+                                              "completed",
+                                              "declined",
+                                              "failed",
+                                              "cancelled",
+                                              "expired"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "requestId",
+                                          "action",
+                                          "status"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "artefact_ref"
+                                            ]
+                                          },
+                                          "artefactId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "versionId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "versionNumber": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 2147483647
+                                          },
+                                          "filename": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 255
+                                          },
+                                          "detectedMimeType": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 128
+                                          },
+                                          "sizeBytes": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 104857600
+                                          },
+                                          "sha256": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "artefactId",
+                                          "versionId",
+                                          "versionNumber",
+                                          "filename",
+                                          "detectedMimeType",
+                                          "sizeBytes",
+                                          "sha256"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "handoff_ref"
+                                            ]
+                                          },
+                                          "handoffId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "create",
+                                              "accept",
+                                              "ask_clarification",
+                                              "provide_clarification",
+                                              "return_result",
+                                              "complete",
+                                              "decline",
+                                              "cancel"
+                                            ]
+                                          },
+                                          "status": {
+                                            "type": "string",
+                                            "enum": [
+                                              "open",
+                                              "accepted",
+                                              "needs_clarification",
+                                              "returned",
+                                              "completed",
+                                              "declined",
+                                              "cancelled"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "handoffId",
+                                          "action",
+                                          "status"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "knowledge_ref"
+                                            ]
+                                          },
+                                          "knowledgeRequestId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "ask",
+                                              "answer",
+                                              "cancel"
+                                            ]
+                                          },
+                                          "status": {
+                                            "type": "string",
+                                            "enum": [
+                                              "open",
+                                              "responded",
+                                              "cancelled"
+                                            ]
+                                          },
+                                          "outcome": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "answered",
+                                                  "partial",
+                                                  "unknown",
+                                                  "restricted",
+                                                  "declined"
+                                                ]
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "knowledgeRequestId",
+                                          "action",
+                                          "status",
+                                          "outcome"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "maxItems": 74
+                                },
+                                "mentions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "participantId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "handle": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 32,
+                                            "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                            "description": "handle must not be reserved"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "displayName": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 120,
+                                        "pattern": "^\\s*\\S[\\s\\S]*$"
+                                      },
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "explicit",
+                                          "inline"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "participantId",
+                                      "handle",
+                                      "displayName",
+                                      "source"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "maxItems": 50
+                                },
+                                "senderHandle": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 32,
+                                      "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                      "description": "handle must not be reserved"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "latestReply": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "messageId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "senderParticipantId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "senderDisplayName": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120,
+                                          "pattern": "^\\s*\\S[\\s\\S]*$"
+                                        },
+                                        "senderHandle": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 32,
+                                              "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                              "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "snippet": {
+                                          "type": "string",
+                                          "maxLength": 160
+                                        },
+                                        "postedAt": {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        }
+                                      },
+                                      "required": [
+                                        "messageId",
+                                        "senderParticipantId",
+                                        "senderDisplayName",
+                                        "senderHandle",
+                                        "snippet",
+                                        "postedAt"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "status",
+                                "id",
+                                "conversationId",
+                                "senderParticipantId",
+                                "senderDisplayName",
+                                "sequence",
+                                "kind",
+                                "requestId",
+                                "handoffId",
+                                "knowledgeRequestId",
+                                "correlationId",
+                                "causationId",
+                                "postedAt",
+                                "threadRootMessageId",
+                                "broadcastToChannel",
+                                "replyCount",
+                                "latestReplyAt",
+                                "revisionCount",
+                                "editedAt",
+                                "deletedAt",
+                                "blocks",
+                                "mentions",
+                                "senderHandle",
+                                "latestReply"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "deleted"
+                                  ]
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "conversationId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "senderParticipantId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "senderDisplayName": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120,
+                                  "pattern": "^\\s*\\S[\\s\\S]*$"
+                                },
+                                "sequence": {
+                                  "type": "string",
+                                  "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "message"
+                                  ]
+                                },
+                                "requestId": {
+                                  "type": "null"
+                                },
+                                "handoffId": {
+                                  "type": "null"
+                                },
+                                "knowledgeRequestId": {
+                                  "type": "null"
+                                },
+                                "correlationId": {
+                                  "type": "null"
+                                },
+                                "causationId": {
+                                  "type": "null"
+                                },
+                                "postedAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "threadRootMessageId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "broadcastToChannel": {
+                                  "type": "boolean"
+                                },
+                                "replyCount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 2147483647
+                                },
+                                "latestReplyAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "revisionCount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 2147483647
+                                },
+                                "editedAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "deletedAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "blocks": {
+                                  "type": "array",
+                                  "items": false
+                                },
+                                "mentions": {
+                                  "type": "array",
+                                  "items": false
+                                },
+                                "senderHandle": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 32,
+                                      "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                      "description": "handle must not be reserved"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "latestReply": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "messageId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "senderParticipantId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "senderDisplayName": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120,
+                                          "pattern": "^\\s*\\S[\\s\\S]*$"
+                                        },
+                                        "senderHandle": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 32,
+                                              "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                              "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "snippet": {
+                                          "type": "string",
+                                          "maxLength": 160
+                                        },
+                                        "postedAt": {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        }
+                                      },
+                                      "required": [
+                                        "messageId",
+                                        "senderParticipantId",
+                                        "senderDisplayName",
+                                        "senderHandle",
+                                        "snippet",
+                                        "postedAt"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "status",
+                                "id",
+                                "conversationId",
+                                "senderParticipantId",
+                                "senderDisplayName",
+                                "sequence",
+                                "kind",
+                                "requestId",
+                                "handoffId",
+                                "knowledgeRequestId",
+                                "correlationId",
+                                "causationId",
+                                "postedAt",
+                                "threadRootMessageId",
+                                "broadcastToChannel",
+                                "replyCount",
+                                "latestReplyAt",
+                                "revisionCount",
+                                "editedAt",
+                                "deletedAt",
+                                "blocks",
+                                "mentions",
+                                "senderHandle",
+                                "latestReply"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "hasMore": {
+                        "type": "boolean"
+                      },
+                      "nextBeforeSequence": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "conversationId",
+                      "accessScope",
+                      "messages",
+                      "hasMore",
+                      "nextBeforeSequence"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
+      "/v1/oversight/conversations/{conversationId}/threads/{threadRootMessageId}": {
+        "get": {
+          "operationId": "oversight.listThread",
+          "description": "Read a root message and thread replies in an owned-agent Conversation read-only",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "afterSequence",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            {
+              "name": "conversationId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "threadRootMessageId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "OversightListThreadResponse",
+                    "type": "object",
+                    "properties": {
+                      "conversationId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "accessScope": {
+                        "type": "string",
+                        "enum": [
+                          "member",
+                          "agent_owner"
+                        ]
+                      },
+                      "root": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "live",
+                                  "redacted"
+                                ]
+                              },
+                              "id": {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              "conversationId": {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              "senderParticipantId": {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              "senderDisplayName": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120,
+                                "pattern": "^\\s*\\S[\\s\\S]*$"
+                              },
+                              "sequence": {
+                                "type": "string",
+                                "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "message",
+                                  "request",
+                                  "response",
+                                  "event",
+                                  "handoff",
+                                  "knowledge_request",
+                                  "knowledge_response",
+                                  "approval_request",
+                                  "approval_response"
+                                ]
+                              },
+                              "requestId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "handoffId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "knowledgeRequestId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "correlationId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "causationId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "postedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "threadRootMessageId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "broadcastToChannel": {
+                                "type": "boolean"
+                              },
+                              "replyCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 2147483647
+                              },
+                              "latestReplyAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "revisionCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 2147483647
+                              },
+                              "editedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "deletedAt": {
+                                "type": "null"
+                              },
+                              "blocks": {
+                                "type": "array",
+                                "prefixItems": [
+                                  {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "redacted"
+                                            ]
+                                          },
+                                          "reason": {
+                                            "type": "string",
+                                            "enum": [
+                                              "correlated_redaction"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "reason"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "text"
+                                            ]
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 16000
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "request_ref"
+                                            ]
+                                          },
+                                          "requestId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "create",
+                                              "accept",
+                                              "decline",
+                                              "ask_input",
+                                              "provide_input",
+                                              "respond",
+                                              "complete",
+                                              "return",
+                                              "fail",
+                                              "cancel",
+                                              "expire",
+                                              "claim",
+                                              "release",
+                                              "lease_expire"
+                                            ]
+                                          },
+                                          "status": {
+                                            "type": "string",
+                                            "enum": [
+                                              "requested",
+                                              "accepted",
+                                              "needs_input",
+                                              "submitted",
+                                              "completed",
+                                              "declined",
+                                              "failed",
+                                              "cancelled",
+                                              "expired"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "requestId",
+                                          "action",
+                                          "status"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "artefact_ref"
+                                            ]
+                                          },
+                                          "artefactId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "versionId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "versionNumber": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 2147483647
+                                          },
+                                          "filename": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 255
+                                          },
+                                          "detectedMimeType": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 128
+                                          },
+                                          "sizeBytes": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 104857600
+                                          },
+                                          "sha256": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "artefactId",
+                                          "versionId",
+                                          "versionNumber",
+                                          "filename",
+                                          "detectedMimeType",
+                                          "sizeBytes",
+                                          "sha256"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "handoff_ref"
+                                            ]
+                                          },
+                                          "handoffId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "create",
+                                              "accept",
+                                              "ask_clarification",
+                                              "provide_clarification",
+                                              "return_result",
+                                              "complete",
+                                              "decline",
+                                              "cancel"
+                                            ]
+                                          },
+                                          "status": {
+                                            "type": "string",
+                                            "enum": [
+                                              "open",
+                                              "accepted",
+                                              "needs_clarification",
+                                              "returned",
+                                              "completed",
+                                              "declined",
+                                              "cancelled"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "handoffId",
+                                          "action",
+                                          "status"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "knowledge_ref"
+                                            ]
+                                          },
+                                          "knowledgeRequestId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "ask",
+                                              "answer",
+                                              "cancel"
+                                            ]
+                                          },
+                                          "status": {
+                                            "type": "string",
+                                            "enum": [
+                                              "open",
+                                              "responded",
+                                              "cancelled"
+                                            ]
+                                          },
+                                          "outcome": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "answered",
+                                                  "partial",
+                                                  "unknown",
+                                                  "restricted",
+                                                  "declined"
+                                                ]
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "knowledgeRequestId",
+                                          "action",
+                                          "status",
+                                          "outcome"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  }
+                                ],
+                                "minItems": 1,
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "redacted"
+                                          ]
+                                        },
+                                        "reason": {
+                                          "type": "string",
+                                          "enum": [
+                                            "correlated_redaction"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "reason"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "text"
+                                          ]
+                                        },
+                                        "text": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 16000
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "text"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "request_ref"
+                                          ]
+                                        },
+                                        "requestId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "action": {
+                                          "type": "string",
+                                          "enum": [
+                                            "create",
+                                            "accept",
+                                            "decline",
+                                            "ask_input",
+                                            "provide_input",
+                                            "respond",
+                                            "complete",
+                                            "return",
+                                            "fail",
+                                            "cancel",
+                                            "expire",
+                                            "claim",
+                                            "release",
+                                            "lease_expire"
+                                          ]
+                                        },
+                                        "status": {
+                                          "type": "string",
+                                          "enum": [
+                                            "requested",
+                                            "accepted",
+                                            "needs_input",
+                                            "submitted",
+                                            "completed",
+                                            "declined",
+                                            "failed",
+                                            "cancelled",
+                                            "expired"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "requestId",
+                                        "action",
+                                        "status"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "artefact_ref"
+                                          ]
+                                        },
+                                        "artefactId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "versionId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "versionNumber": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 2147483647
+                                        },
+                                        "filename": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 255
+                                        },
+                                        "detectedMimeType": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 128
+                                        },
+                                        "sizeBytes": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 104857600
+                                        },
+                                        "sha256": {
+                                          "type": "string",
+                                          "pattern": "^[0-9a-f]{64}$"
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "artefactId",
+                                        "versionId",
+                                        "versionNumber",
+                                        "filename",
+                                        "detectedMimeType",
+                                        "sizeBytes",
+                                        "sha256"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "handoff_ref"
+                                          ]
+                                        },
+                                        "handoffId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "action": {
+                                          "type": "string",
+                                          "enum": [
+                                            "create",
+                                            "accept",
+                                            "ask_clarification",
+                                            "provide_clarification",
+                                            "return_result",
+                                            "complete",
+                                            "decline",
+                                            "cancel"
+                                          ]
+                                        },
+                                        "status": {
+                                          "type": "string",
+                                          "enum": [
+                                            "open",
+                                            "accepted",
+                                            "needs_clarification",
+                                            "returned",
+                                            "completed",
+                                            "declined",
+                                            "cancelled"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "handoffId",
+                                        "action",
+                                        "status"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "knowledge_ref"
+                                          ]
+                                        },
+                                        "knowledgeRequestId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "action": {
+                                          "type": "string",
+                                          "enum": [
+                                            "ask",
+                                            "answer",
+                                            "cancel"
+                                          ]
+                                        },
+                                        "status": {
+                                          "type": "string",
+                                          "enum": [
+                                            "open",
+                                            "responded",
+                                            "cancelled"
+                                          ]
+                                        },
+                                        "outcome": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "answered",
+                                                "partial",
+                                                "unknown",
+                                                "restricted",
+                                                "declined"
+                                              ]
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "knowledgeRequestId",
+                                        "action",
+                                        "status",
+                                        "outcome"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                },
+                                "maxItems": 74
+                              },
+                              "mentions": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "participantId": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "handle": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 32,
+                                          "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                          "description": "handle must not be reserved"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "displayName": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    "source": {
+                                      "type": "string",
+                                      "enum": [
+                                        "explicit",
+                                        "inline"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "participantId",
+                                    "handle",
+                                    "displayName",
+                                    "source"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "maxItems": 50
+                              },
+                              "senderHandle": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 32,
+                                    "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                    "description": "handle must not be reserved"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "latestReply": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "messageId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "senderParticipantId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "senderDisplayName": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 120,
+                                        "pattern": "^\\s*\\S[\\s\\S]*$"
+                                      },
+                                      "senderHandle": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 32,
+                                            "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                            "description": "handle must not be reserved"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "snippet": {
+                                        "type": "string",
+                                        "maxLength": 160
+                                      },
+                                      "postedAt": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "required": [
+                                      "messageId",
+                                      "senderParticipantId",
+                                      "senderDisplayName",
+                                      "senderHandle",
+                                      "snippet",
+                                      "postedAt"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "id",
+                              "conversationId",
+                              "senderParticipantId",
+                              "senderDisplayName",
+                              "sequence",
+                              "kind",
+                              "requestId",
+                              "handoffId",
+                              "knowledgeRequestId",
+                              "correlationId",
+                              "causationId",
+                              "postedAt",
+                              "threadRootMessageId",
+                              "broadcastToChannel",
+                              "replyCount",
+                              "latestReplyAt",
+                              "revisionCount",
+                              "editedAt",
+                              "deletedAt",
+                              "blocks",
+                              "mentions",
+                              "senderHandle",
+                              "latestReply"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "deleted"
+                                ]
+                              },
+                              "id": {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              "conversationId": {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              "senderParticipantId": {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              "senderDisplayName": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120,
+                                "pattern": "^\\s*\\S[\\s\\S]*$"
+                              },
+                              "sequence": {
+                                "type": "string",
+                                "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "message"
+                                ]
+                              },
+                              "requestId": {
+                                "type": "null"
+                              },
+                              "handoffId": {
+                                "type": "null"
+                              },
+                              "knowledgeRequestId": {
+                                "type": "null"
+                              },
+                              "correlationId": {
+                                "type": "null"
+                              },
+                              "causationId": {
+                                "type": "null"
+                              },
+                              "postedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "threadRootMessageId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "broadcastToChannel": {
+                                "type": "boolean"
+                              },
+                              "replyCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 2147483647
+                              },
+                              "latestReplyAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "revisionCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 2147483647
+                              },
+                              "editedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "deletedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "blocks": {
+                                "type": "array",
+                                "items": false
+                              },
+                              "mentions": {
+                                "type": "array",
+                                "items": false
+                              },
+                              "senderHandle": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 32,
+                                    "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                    "description": "handle must not be reserved"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "latestReply": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "messageId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "senderParticipantId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "senderDisplayName": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 120,
+                                        "pattern": "^\\s*\\S[\\s\\S]*$"
+                                      },
+                                      "senderHandle": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 32,
+                                            "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                            "description": "handle must not be reserved"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "snippet": {
+                                        "type": "string",
+                                        "maxLength": 160
+                                      },
+                                      "postedAt": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "required": [
+                                      "messageId",
+                                      "senderParticipantId",
+                                      "senderDisplayName",
+                                      "senderHandle",
+                                      "snippet",
+                                      "postedAt"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "id",
+                              "conversationId",
+                              "senderParticipantId",
+                              "senderDisplayName",
+                              "sequence",
+                              "kind",
+                              "requestId",
+                              "handoffId",
+                              "knowledgeRequestId",
+                              "correlationId",
+                              "causationId",
+                              "postedAt",
+                              "threadRootMessageId",
+                              "broadcastToChannel",
+                              "replyCount",
+                              "latestReplyAt",
+                              "revisionCount",
+                              "editedAt",
+                              "deletedAt",
+                              "blocks",
+                              "mentions",
+                              "senderHandle",
+                              "latestReply"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "replies": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "live",
+                                    "redacted"
+                                  ]
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "conversationId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "senderParticipantId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "senderDisplayName": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120,
+                                  "pattern": "^\\s*\\S[\\s\\S]*$"
+                                },
+                                "sequence": {
+                                  "type": "string",
+                                  "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "message",
+                                    "request",
+                                    "response",
+                                    "event",
+                                    "handoff",
+                                    "knowledge_request",
+                                    "knowledge_response",
+                                    "approval_request",
+                                    "approval_response"
+                                  ]
+                                },
+                                "requestId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "handoffId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "knowledgeRequestId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "correlationId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "causationId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "postedAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "threadRootMessageId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "broadcastToChannel": {
+                                  "type": "boolean"
+                                },
+                                "replyCount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 2147483647
+                                },
+                                "latestReplyAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "revisionCount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 2147483647
+                                },
+                                "editedAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "deletedAt": {
+                                  "type": "null"
+                                },
+                                "blocks": {
+                                  "type": "array",
+                                  "prefixItems": [
+                                    {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "redacted"
+                                              ]
+                                            },
+                                            "reason": {
+                                              "type": "string",
+                                              "enum": [
+                                                "correlated_redaction"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "reason"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "text"
+                                              ]
+                                            },
+                                            "text": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 16000
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "text"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "request_ref"
+                                              ]
+                                            },
+                                            "requestId": {
+                                              "type": "string",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                              "format": "uuid"
+                                            },
+                                            "action": {
+                                              "type": "string",
+                                              "enum": [
+                                                "create",
+                                                "accept",
+                                                "decline",
+                                                "ask_input",
+                                                "provide_input",
+                                                "respond",
+                                                "complete",
+                                                "return",
+                                                "fail",
+                                                "cancel",
+                                                "expire",
+                                                "claim",
+                                                "release",
+                                                "lease_expire"
+                                              ]
+                                            },
+                                            "status": {
+                                              "type": "string",
+                                              "enum": [
+                                                "requested",
+                                                "accepted",
+                                                "needs_input",
+                                                "submitted",
+                                                "completed",
+                                                "declined",
+                                                "failed",
+                                                "cancelled",
+                                                "expired"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "requestId",
+                                            "action",
+                                            "status"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "artefact_ref"
+                                              ]
+                                            },
+                                            "artefactId": {
+                                              "type": "string",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                              "format": "uuid"
+                                            },
+                                            "versionId": {
+                                              "type": "string",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                              "format": "uuid"
+                                            },
+                                            "versionNumber": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 2147483647
+                                            },
+                                            "filename": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            },
+                                            "detectedMimeType": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 128
+                                            },
+                                            "sizeBytes": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 104857600
+                                            },
+                                            "sha256": {
+                                              "type": "string",
+                                              "pattern": "^[0-9a-f]{64}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "artefactId",
+                                            "versionId",
+                                            "versionNumber",
+                                            "filename",
+                                            "detectedMimeType",
+                                            "sizeBytes",
+                                            "sha256"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "handoff_ref"
+                                              ]
+                                            },
+                                            "handoffId": {
+                                              "type": "string",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                              "format": "uuid"
+                                            },
+                                            "action": {
+                                              "type": "string",
+                                              "enum": [
+                                                "create",
+                                                "accept",
+                                                "ask_clarification",
+                                                "provide_clarification",
+                                                "return_result",
+                                                "complete",
+                                                "decline",
+                                                "cancel"
+                                              ]
+                                            },
+                                            "status": {
+                                              "type": "string",
+                                              "enum": [
+                                                "open",
+                                                "accepted",
+                                                "needs_clarification",
+                                                "returned",
+                                                "completed",
+                                                "declined",
+                                                "cancelled"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "handoffId",
+                                            "action",
+                                            "status"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "knowledge_ref"
+                                              ]
+                                            },
+                                            "knowledgeRequestId": {
+                                              "type": "string",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                              "format": "uuid"
+                                            },
+                                            "action": {
+                                              "type": "string",
+                                              "enum": [
+                                                "ask",
+                                                "answer",
+                                                "cancel"
+                                              ]
+                                            },
+                                            "status": {
+                                              "type": "string",
+                                              "enum": [
+                                                "open",
+                                                "responded",
+                                                "cancelled"
+                                              ]
+                                            },
+                                            "outcome": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "answered",
+                                                    "partial",
+                                                    "unknown",
+                                                    "restricted",
+                                                    "declined"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "knowledgeRequestId",
+                                            "action",
+                                            "status",
+                                            "outcome"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      ]
+                                    }
+                                  ],
+                                  "minItems": 1,
+                                  "items": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "redacted"
+                                            ]
+                                          },
+                                          "reason": {
+                                            "type": "string",
+                                            "enum": [
+                                              "correlated_redaction"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "reason"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "text"
+                                            ]
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 16000
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "request_ref"
+                                            ]
+                                          },
+                                          "requestId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "create",
+                                              "accept",
+                                              "decline",
+                                              "ask_input",
+                                              "provide_input",
+                                              "respond",
+                                              "complete",
+                                              "return",
+                                              "fail",
+                                              "cancel",
+                                              "expire",
+                                              "claim",
+                                              "release",
+                                              "lease_expire"
+                                            ]
+                                          },
+                                          "status": {
+                                            "type": "string",
+                                            "enum": [
+                                              "requested",
+                                              "accepted",
+                                              "needs_input",
+                                              "submitted",
+                                              "completed",
+                                              "declined",
+                                              "failed",
+                                              "cancelled",
+                                              "expired"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "requestId",
+                                          "action",
+                                          "status"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "artefact_ref"
+                                            ]
+                                          },
+                                          "artefactId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "versionId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "versionNumber": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 2147483647
+                                          },
+                                          "filename": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 255
+                                          },
+                                          "detectedMimeType": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 128
+                                          },
+                                          "sizeBytes": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 104857600
+                                          },
+                                          "sha256": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-f]{64}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "artefactId",
+                                          "versionId",
+                                          "versionNumber",
+                                          "filename",
+                                          "detectedMimeType",
+                                          "sizeBytes",
+                                          "sha256"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "handoff_ref"
+                                            ]
+                                          },
+                                          "handoffId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "create",
+                                              "accept",
+                                              "ask_clarification",
+                                              "provide_clarification",
+                                              "return_result",
+                                              "complete",
+                                              "decline",
+                                              "cancel"
+                                            ]
+                                          },
+                                          "status": {
+                                            "type": "string",
+                                            "enum": [
+                                              "open",
+                                              "accepted",
+                                              "needs_clarification",
+                                              "returned",
+                                              "completed",
+                                              "declined",
+                                              "cancelled"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "handoffId",
+                                          "action",
+                                          "status"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "knowledge_ref"
+                                            ]
+                                          },
+                                          "knowledgeRequestId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "ask",
+                                              "answer",
+                                              "cancel"
+                                            ]
+                                          },
+                                          "status": {
+                                            "type": "string",
+                                            "enum": [
+                                              "open",
+                                              "responded",
+                                              "cancelled"
+                                            ]
+                                          },
+                                          "outcome": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "answered",
+                                                  "partial",
+                                                  "unknown",
+                                                  "restricted",
+                                                  "declined"
+                                                ]
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "knowledgeRequestId",
+                                          "action",
+                                          "status",
+                                          "outcome"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "maxItems": 74
+                                },
+                                "mentions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "participantId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "handle": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 32,
+                                            "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                            "description": "handle must not be reserved"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "displayName": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 120,
+                                        "pattern": "^\\s*\\S[\\s\\S]*$"
+                                      },
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "explicit",
+                                          "inline"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "participantId",
+                                      "handle",
+                                      "displayName",
+                                      "source"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "maxItems": 50
+                                },
+                                "senderHandle": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 32,
+                                      "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                      "description": "handle must not be reserved"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "latestReply": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "messageId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "senderParticipantId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "senderDisplayName": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120,
+                                          "pattern": "^\\s*\\S[\\s\\S]*$"
+                                        },
+                                        "senderHandle": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 32,
+                                              "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                              "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "snippet": {
+                                          "type": "string",
+                                          "maxLength": 160
+                                        },
+                                        "postedAt": {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        }
+                                      },
+                                      "required": [
+                                        "messageId",
+                                        "senderParticipantId",
+                                        "senderDisplayName",
+                                        "senderHandle",
+                                        "snippet",
+                                        "postedAt"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "status",
+                                "id",
+                                "conversationId",
+                                "senderParticipantId",
+                                "senderDisplayName",
+                                "sequence",
+                                "kind",
+                                "requestId",
+                                "handoffId",
+                                "knowledgeRequestId",
+                                "correlationId",
+                                "causationId",
+                                "postedAt",
+                                "threadRootMessageId",
+                                "broadcastToChannel",
+                                "replyCount",
+                                "latestReplyAt",
+                                "revisionCount",
+                                "editedAt",
+                                "deletedAt",
+                                "blocks",
+                                "mentions",
+                                "senderHandle",
+                                "latestReply"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "deleted"
+                                  ]
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "conversationId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "senderParticipantId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "senderDisplayName": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120,
+                                  "pattern": "^\\s*\\S[\\s\\S]*$"
+                                },
+                                "sequence": {
+                                  "type": "string",
+                                  "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "message"
+                                  ]
+                                },
+                                "requestId": {
+                                  "type": "null"
+                                },
+                                "handoffId": {
+                                  "type": "null"
+                                },
+                                "knowledgeRequestId": {
+                                  "type": "null"
+                                },
+                                "correlationId": {
+                                  "type": "null"
+                                },
+                                "causationId": {
+                                  "type": "null"
+                                },
+                                "postedAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "threadRootMessageId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "broadcastToChannel": {
+                                  "type": "boolean"
+                                },
+                                "replyCount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 2147483647
+                                },
+                                "latestReplyAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "revisionCount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 2147483647
+                                },
+                                "editedAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "deletedAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "blocks": {
+                                  "type": "array",
+                                  "items": false
+                                },
+                                "mentions": {
+                                  "type": "array",
+                                  "items": false
+                                },
+                                "senderHandle": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 32,
+                                      "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                      "description": "handle must not be reserved"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "latestReply": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "messageId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "senderParticipantId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "senderDisplayName": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120,
+                                          "pattern": "^\\s*\\S[\\s\\S]*$"
+                                        },
+                                        "senderHandle": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 32,
+                                              "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                              "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "snippet": {
+                                          "type": "string",
+                                          "maxLength": 160
+                                        },
+                                        "postedAt": {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        }
+                                      },
+                                      "required": [
+                                        "messageId",
+                                        "senderParticipantId",
+                                        "senderDisplayName",
+                                        "senderHandle",
+                                        "snippet",
+                                        "postedAt"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "status",
+                                "id",
+                                "conversationId",
+                                "senderParticipantId",
+                                "senderDisplayName",
+                                "sequence",
+                                "kind",
+                                "requestId",
+                                "handoffId",
+                                "knowledgeRequestId",
+                                "correlationId",
+                                "causationId",
+                                "postedAt",
+                                "threadRootMessageId",
+                                "broadcastToChannel",
+                                "replyCount",
+                                "latestReplyAt",
+                                "revisionCount",
+                                "editedAt",
+                                "deletedAt",
+                                "blocks",
+                                "mentions",
+                                "senderHandle",
+                                "latestReply"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "hasMore": {
+                        "type": "boolean"
+                      },
+                      "nextAfterSequence": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "conversationId",
+                      "accessScope",
+                      "root",
+                      "replies",
+                      "hasMore",
+                      "nextAfterSequence"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
+      "/v1/oversight/conversations/{conversationId}/messages/{messageId}/revisions": {
+        "get": {
+          "operationId": "oversight.listRevisions",
+          "description": "Read live Message revision history in an owned-agent Conversation while excluding soft-deleted messages",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "conversationId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "messageId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "OversightListRevisionsResponse",
+                    "type": "object",
+                    "properties": {
+                      "messageId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "conversationId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "accessScope": {
+                        "type": "string",
+                        "enum": [
+                          "member",
+                          "agent_owner"
+                        ]
+                      },
+                      "revisionCount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "currentBlocks": {
+                        "type": "array",
+                        "prefixItems": [
+                          {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "redacted"
+                                    ]
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "enum": [
+                                      "correlated_redaction"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "text"
+                                    ]
+                                  },
+                                  "text": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 16000
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "text"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "request_ref"
+                                    ]
+                                  },
+                                  "requestId": {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  "action": {
+                                    "type": "string",
+                                    "enum": [
+                                      "create",
+                                      "accept",
+                                      "decline",
+                                      "ask_input",
+                                      "provide_input",
+                                      "respond",
+                                      "complete",
+                                      "return",
+                                      "fail",
+                                      "cancel",
+                                      "expire",
+                                      "claim",
+                                      "release",
+                                      "lease_expire"
+                                    ]
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "requested",
+                                      "accepted",
+                                      "needs_input",
+                                      "submitted",
+                                      "completed",
+                                      "declined",
+                                      "failed",
+                                      "cancelled",
+                                      "expired"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "requestId",
+                                  "action",
+                                  "status"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "artefact_ref"
+                                    ]
+                                  },
+                                  "artefactId": {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  "versionId": {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  "versionNumber": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 2147483647
+                                  },
+                                  "filename": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 255
+                                  },
+                                  "detectedMimeType": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 128
+                                  },
+                                  "sizeBytes": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 104857600
+                                  },
+                                  "sha256": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "artefactId",
+                                  "versionId",
+                                  "versionNumber",
+                                  "filename",
+                                  "detectedMimeType",
+                                  "sizeBytes",
+                                  "sha256"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "handoff_ref"
+                                    ]
+                                  },
+                                  "handoffId": {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  "action": {
+                                    "type": "string",
+                                    "enum": [
+                                      "create",
+                                      "accept",
+                                      "ask_clarification",
+                                      "provide_clarification",
+                                      "return_result",
+                                      "complete",
+                                      "decline",
+                                      "cancel"
+                                    ]
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "open",
+                                      "accepted",
+                                      "needs_clarification",
+                                      "returned",
+                                      "completed",
+                                      "declined",
+                                      "cancelled"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "handoffId",
+                                  "action",
+                                  "status"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "knowledge_ref"
+                                    ]
+                                  },
+                                  "knowledgeRequestId": {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  "action": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ask",
+                                      "answer",
+                                      "cancel"
+                                    ]
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "open",
+                                      "responded",
+                                      "cancelled"
+                                    ]
+                                  },
+                                  "outcome": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "answered",
+                                          "partial",
+                                          "unknown",
+                                          "restricted",
+                                          "declined"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "knowledgeRequestId",
+                                  "action",
+                                  "status",
+                                  "outcome"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        ],
+                        "minItems": 1,
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "redacted"
+                                  ]
+                                },
+                                "reason": {
+                                  "type": "string",
+                                  "enum": [
+                                    "correlated_redaction"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "reason"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "text"
+                                  ]
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 16000
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "text"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "request_ref"
+                                  ]
+                                },
+                                "requestId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "action": {
+                                  "type": "string",
+                                  "enum": [
+                                    "create",
+                                    "accept",
+                                    "decline",
+                                    "ask_input",
+                                    "provide_input",
+                                    "respond",
+                                    "complete",
+                                    "return",
+                                    "fail",
+                                    "cancel",
+                                    "expire",
+                                    "claim",
+                                    "release",
+                                    "lease_expire"
+                                  ]
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "requested",
+                                    "accepted",
+                                    "needs_input",
+                                    "submitted",
+                                    "completed",
+                                    "declined",
+                                    "failed",
+                                    "cancelled",
+                                    "expired"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "requestId",
+                                "action",
+                                "status"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "artefact_ref"
+                                  ]
+                                },
+                                "artefactId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "versionId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "versionNumber": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 2147483647
+                                },
+                                "filename": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 255
+                                },
+                                "detectedMimeType": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 128
+                                },
+                                "sizeBytes": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 104857600
+                                },
+                                "sha256": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{64}$"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "artefactId",
+                                "versionId",
+                                "versionNumber",
+                                "filename",
+                                "detectedMimeType",
+                                "sizeBytes",
+                                "sha256"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "handoff_ref"
+                                  ]
+                                },
+                                "handoffId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "action": {
+                                  "type": "string",
+                                  "enum": [
+                                    "create",
+                                    "accept",
+                                    "ask_clarification",
+                                    "provide_clarification",
+                                    "return_result",
+                                    "complete",
+                                    "decline",
+                                    "cancel"
+                                  ]
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "open",
+                                    "accepted",
+                                    "needs_clarification",
+                                    "returned",
+                                    "completed",
+                                    "declined",
+                                    "cancelled"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "handoffId",
+                                "action",
+                                "status"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "knowledge_ref"
+                                  ]
+                                },
+                                "knowledgeRequestId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "action": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ask",
+                                    "answer",
+                                    "cancel"
+                                  ]
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "open",
+                                    "responded",
+                                    "cancelled"
+                                  ]
+                                },
+                                "outcome": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "answered",
+                                        "partial",
+                                        "unknown",
+                                        "restricted",
+                                        "declined"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "knowledgeRequestId",
+                                "action",
+                                "status",
+                                "outcome"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        "maxItems": 74
+                      },
+                      "editedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "revisions": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "revisionNumber": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 9007199254740991
+                            },
+                            "previousBlocks": {
+                              "type": "array",
+                              "prefixItems": [
+                                {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "redacted"
+                                          ]
+                                        },
+                                        "reason": {
+                                          "type": "string",
+                                          "enum": [
+                                            "correlated_redaction"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "reason"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "text"
+                                          ]
+                                        },
+                                        "text": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 16000
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "text"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "request_ref"
+                                          ]
+                                        },
+                                        "requestId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "action": {
+                                          "type": "string",
+                                          "enum": [
+                                            "create",
+                                            "accept",
+                                            "decline",
+                                            "ask_input",
+                                            "provide_input",
+                                            "respond",
+                                            "complete",
+                                            "return",
+                                            "fail",
+                                            "cancel",
+                                            "expire",
+                                            "claim",
+                                            "release",
+                                            "lease_expire"
+                                          ]
+                                        },
+                                        "status": {
+                                          "type": "string",
+                                          "enum": [
+                                            "requested",
+                                            "accepted",
+                                            "needs_input",
+                                            "submitted",
+                                            "completed",
+                                            "declined",
+                                            "failed",
+                                            "cancelled",
+                                            "expired"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "requestId",
+                                        "action",
+                                        "status"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "artefact_ref"
+                                          ]
+                                        },
+                                        "artefactId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "versionId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "versionNumber": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 2147483647
+                                        },
+                                        "filename": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 255
+                                        },
+                                        "detectedMimeType": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 128
+                                        },
+                                        "sizeBytes": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 104857600
+                                        },
+                                        "sha256": {
+                                          "type": "string",
+                                          "pattern": "^[0-9a-f]{64}$"
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "artefactId",
+                                        "versionId",
+                                        "versionNumber",
+                                        "filename",
+                                        "detectedMimeType",
+                                        "sizeBytes",
+                                        "sha256"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "handoff_ref"
+                                          ]
+                                        },
+                                        "handoffId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "action": {
+                                          "type": "string",
+                                          "enum": [
+                                            "create",
+                                            "accept",
+                                            "ask_clarification",
+                                            "provide_clarification",
+                                            "return_result",
+                                            "complete",
+                                            "decline",
+                                            "cancel"
+                                          ]
+                                        },
+                                        "status": {
+                                          "type": "string",
+                                          "enum": [
+                                            "open",
+                                            "accepted",
+                                            "needs_clarification",
+                                            "returned",
+                                            "completed",
+                                            "declined",
+                                            "cancelled"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "handoffId",
+                                        "action",
+                                        "status"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "knowledge_ref"
+                                          ]
+                                        },
+                                        "knowledgeRequestId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "action": {
+                                          "type": "string",
+                                          "enum": [
+                                            "ask",
+                                            "answer",
+                                            "cancel"
+                                          ]
+                                        },
+                                        "status": {
+                                          "type": "string",
+                                          "enum": [
+                                            "open",
+                                            "responded",
+                                            "cancelled"
+                                          ]
+                                        },
+                                        "outcome": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "answered",
+                                                "partial",
+                                                "unknown",
+                                                "restricted",
+                                                "declined"
+                                              ]
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "knowledgeRequestId",
+                                        "action",
+                                        "status",
+                                        "outcome"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              ],
+                              "minItems": 1,
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "redacted"
+                                        ]
+                                      },
+                                      "reason": {
+                                        "type": "string",
+                                        "enum": [
+                                          "correlated_redaction"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "reason"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "text"
+                                        ]
+                                      },
+                                      "text": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 16000
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "text"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "request_ref"
+                                        ]
+                                      },
+                                      "requestId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "action": {
+                                        "type": "string",
+                                        "enum": [
+                                          "create",
+                                          "accept",
+                                          "decline",
+                                          "ask_input",
+                                          "provide_input",
+                                          "respond",
+                                          "complete",
+                                          "return",
+                                          "fail",
+                                          "cancel",
+                                          "expire",
+                                          "claim",
+                                          "release",
+                                          "lease_expire"
+                                        ]
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "requested",
+                                          "accepted",
+                                          "needs_input",
+                                          "submitted",
+                                          "completed",
+                                          "declined",
+                                          "failed",
+                                          "cancelled",
+                                          "expired"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "requestId",
+                                      "action",
+                                      "status"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "artefact_ref"
+                                        ]
+                                      },
+                                      "artefactId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "versionId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "versionNumber": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 2147483647
+                                      },
+                                      "filename": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 255
+                                      },
+                                      "detectedMimeType": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 128
+                                      },
+                                      "sizeBytes": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 104857600
+                                      },
+                                      "sha256": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{64}$"
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "artefactId",
+                                      "versionId",
+                                      "versionNumber",
+                                      "filename",
+                                      "detectedMimeType",
+                                      "sizeBytes",
+                                      "sha256"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "handoff_ref"
+                                        ]
+                                      },
+                                      "handoffId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "action": {
+                                        "type": "string",
+                                        "enum": [
+                                          "create",
+                                          "accept",
+                                          "ask_clarification",
+                                          "provide_clarification",
+                                          "return_result",
+                                          "complete",
+                                          "decline",
+                                          "cancel"
+                                        ]
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "open",
+                                          "accepted",
+                                          "needs_clarification",
+                                          "returned",
+                                          "completed",
+                                          "declined",
+                                          "cancelled"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "handoffId",
+                                      "action",
+                                      "status"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "knowledge_ref"
+                                        ]
+                                      },
+                                      "knowledgeRequestId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "action": {
+                                        "type": "string",
+                                        "enum": [
+                                          "ask",
+                                          "answer",
+                                          "cancel"
+                                        ]
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "open",
+                                          "responded",
+                                          "cancelled"
+                                        ]
+                                      },
+                                      "outcome": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "answered",
+                                              "partial",
+                                              "unknown",
+                                              "restricted",
+                                              "declined"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "knowledgeRequestId",
+                                      "action",
+                                      "status",
+                                      "outcome"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              },
+                              "maxItems": 74
+                            },
+                            "editedByParticipantId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "editedByDisplayName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120,
+                              "pattern": "^\\s*\\S[\\s\\S]*$"
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "revisionNumber",
+                            "previousBlocks",
+                            "editedByParticipantId",
+                            "editedByDisplayName",
+                            "createdAt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "messageId",
+                      "conversationId",
+                      "accessScope",
+                      "revisionCount",
+                      "currentBlocks",
+                      "editedAt",
+                      "revisions"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
+      "/v1/oversight/conversations/{conversationId}/entities": {
+        "get": {
+          "operationId": "oversight.listEntities",
+          "description": "List Requests, Handoffs, Approvals, Knowledge Requests, conversation Memory Records, and Artefact metadata for an owned-agent Conversation",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            {
+              "name": "conversationId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "OversightListEntitiesResponse",
+                    "type": "object",
+                    "properties": {
+                      "conversationId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "accessScope": {
+                        "type": "string",
+                        "enum": [
+                          "member",
+                          "agent_owner"
+                        ]
+                      },
+                      "requests": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "conversationId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "requesterParticipantId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "assigneeParticipantId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "claimable": {
+                              "type": "boolean"
+                            },
+                            "requiredCapabilities": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "pattern": "^[a-z0-9](?:[a-z0-9._:-]{0,62}[a-z0-9])?$"
+                              }
+                            },
+                            "lease": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "token": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 2147483647
+                                    },
+                                    "expiresAt": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "token",
+                                    "expiresAt"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "requested",
+                                "accepted",
+                                "needs_input",
+                                "submitted",
+                                "completed",
+                                "declined",
+                                "failed",
+                                "cancelled",
+                                "expired"
+                              ]
+                            },
+                            "awaiting": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "requester",
+                                    "assignee"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "requiresReview": {
+                              "type": "boolean"
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "overdue": {
+                              "type": "boolean"
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "terminalAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "correlationId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "transitionCount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 2147483647
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "conversationId",
+                            "requesterParticipantId",
+                            "assigneeParticipantId",
+                            "claimable",
+                            "requiredCapabilities",
+                            "lease",
+                            "title",
+                            "status",
+                            "awaiting",
+                            "requiresReview",
+                            "expiresAt",
+                            "overdue",
+                            "createdAt",
+                            "updatedAt",
+                            "terminalAt",
+                            "correlationId",
+                            "transitionCount"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "handoffs": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "workspaceId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "conversationId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "requestId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "senderParticipantId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "senderDisplayName": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "recipientParticipantId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "recipientDisplayName": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "accepted",
+                                "needs_clarification",
+                                "returned",
+                                "completed",
+                                "declined",
+                                "cancelled"
+                              ]
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "objective": {
+                              "type": "string"
+                            },
+                            "summary": {
+                              "type": "string"
+                            },
+                            "expectedResult": {
+                              "type": "string"
+                            },
+                            "decisions": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "constraints": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "openQuestions": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "citations": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "description": "string must contain well-formed Unicode without NUL characters",
+                                    "pattern": "^\\s*\\S[\\s\\S]*$"
+                                  },
+                                  "reference": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 500,
+                                    "description": "string must contain well-formed Unicode without NUL characters",
+                                    "pattern": "^\\s*\\S[\\s\\S]*$"
+                                  }
+                                },
+                                "required": [
+                                  "label",
+                                  "reference"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "resultSummary": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "originMessageId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "latestMessageId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "closedAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "workspaceId",
+                            "conversationId",
+                            "requestId",
+                            "senderParticipantId",
+                            "senderDisplayName",
+                            "recipientParticipantId",
+                            "recipientDisplayName",
+                            "status",
+                            "title",
+                            "objective",
+                            "summary",
+                            "expectedResult",
+                            "decisions",
+                            "constraints",
+                            "openQuestions",
+                            "citations",
+                            "resultSummary",
+                            "originMessageId",
+                            "latestMessageId",
+                            "closedAt",
+                            "createdAt",
+                            "updatedAt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "approvals": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "approvalId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "pending",
+                                "clarification_requested",
+                                "approved",
+                                "declined",
+                                "expired",
+                                "consumed",
+                                "cancelled"
+                              ]
+                            },
+                            "action": {
+                              "type": "string"
+                            },
+                            "parameters": {
+                              "type": "object",
+                              "description": "Parameters must contain valid JSON and Unicode"
+                            },
+                            "parametersSha256": {
+                              "type": "string"
+                            },
+                            "conversationId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "requesterParticipantId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "requiredApproverParticipantId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "artefactVersionId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "artefactSha256": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "requestId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "handoffId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reason": {
+                              "type": "string",
+                              "maxLength": 2000,
+                              "description": "Use valid Unicode without NUL",
+                              "minLength": 1
+                            },
+                            "consequences": {
+                              "type": "string",
+                              "maxLength": 2000,
+                              "description": "Use valid Unicode without NUL",
+                              "minLength": 1
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "decidedAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "consumedAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "terminalAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "approvalId",
+                            "status",
+                            "action",
+                            "parameters",
+                            "parametersSha256",
+                            "conversationId",
+                            "requesterParticipantId",
+                            "requiredApproverParticipantId",
+                            "artefactVersionId",
+                            "artefactSha256",
+                            "requestId",
+                            "handoffId",
+                            "reason",
+                            "consequences",
+                            "expiresAt",
+                            "createdAt",
+                            "decidedAt",
+                            "consumedAt",
+                            "terminalAt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "knowledgeRequests": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "conversationId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "requesterParticipantId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "recipientParticipantId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "question": {
+                              "type": "string"
+                            },
+                            "purpose": {
+                              "type": "string"
+                            },
+                            "domains": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "pattern": "^[a-z0-9](?:[a-z0-9._:-]{0,62}[a-z0-9])?$"
+                              }
+                            },
+                            "sourcesRequested": {
+                              "type": "boolean"
+                            },
+                            "followUpAllowed": {
+                              "type": "boolean"
+                            },
+                            "persistencePreference": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "thread",
+                                "personal",
+                                "shared"
+                              ]
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "responded",
+                                "cancelled",
+                                "expired"
+                              ]
+                            },
+                            "expiryTrigger": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "lazy",
+                                    "sweep"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "originMessageId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "correlationId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "overdue": {
+                              "type": "boolean"
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "terminalAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "responseOutcome": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "answered",
+                                    "partial",
+                                    "unknown",
+                                    "restricted",
+                                    "declined"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "conversationId",
+                            "requesterParticipantId",
+                            "recipientParticipantId",
+                            "question",
+                            "purpose",
+                            "domains",
+                            "sourcesRequested",
+                            "followUpAllowed",
+                            "persistencePreference",
+                            "status",
+                            "expiryTrigger",
+                            "originMessageId",
+                            "correlationId",
+                            "expiresAt",
+                            "overdue",
+                            "createdAt",
+                            "updatedAt",
+                            "terminalAt",
+                            "responseOutcome"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "memories": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "workspaceId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "scope": {
+                              "type": "string",
+                              "enum": [
+                                "personal",
+                                "conversation",
+                                "workspace"
+                              ]
+                            },
+                            "conversationId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "ownerParticipantId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "fact",
+                                "decision",
+                                "instruction",
+                                "preference",
+                                "procedure"
+                              ]
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "proposed",
+                                "active",
+                                "disputed",
+                                "superseded",
+                                "archived"
+                              ]
+                            },
+                            "origin": {
+                              "type": "string",
+                              "enum": [
+                                "direct",
+                                "ai_extracted"
+                              ]
+                            },
+                            "currentVersion": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "summary": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "body": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "tags": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "pattern": "^[a-z0-9](?:[a-z0-9._:-]{0,62}[a-z0-9])?$"
+                              },
+                              "maxItems": 16
+                            },
+                            "knowledgeDomains": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "pattern": "^[a-z0-9](?:[a-z0-9._:-]{0,62}[a-z0-9])?$"
+                              },
+                              "maxItems": 8
+                            },
+                            "replacesMemoryId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "supersededByMemoryId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "confirmedByParticipantId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "confirmedAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "terminalAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "workspaceId",
+                            "scope",
+                            "conversationId",
+                            "ownerParticipantId",
+                            "kind",
+                            "status",
+                            "origin",
+                            "currentVersion",
+                            "title",
+                            "summary",
+                            "body",
+                            "tags",
+                            "knowledgeDomains",
+                            "replacesMemoryId",
+                            "supersededByMemoryId",
+                            "confirmedByParticipantId",
+                            "confirmedAt",
+                            "createdAt",
+                            "updatedAt",
+                            "terminalAt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "artefacts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "conversationId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "requestId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "sourceMessageId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "createdByParticipantId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "latestVersionNumber": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 2147483647
+                            },
+                            "revokedAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "revokedByParticipantId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "revokeReason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "isRestricted": {
+                              "type": "boolean"
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "latestVersion": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "artefactId": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "versionNumber": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 2147483647
+                                    },
+                                    "uploadedByParticipantId": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "filename": {
+                                      "type": "string"
+                                    },
+                                    "declaredMimeType": {
+                                      "type": "string"
+                                    },
+                                    "detectedMimeType": {
+                                      "type": "string"
+                                    },
+                                    "sizeBytes": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 104857600
+                                    },
+                                    "sha256": {
+                                      "type": "string",
+                                      "pattern": "^[0-9a-fA-F]{64}$"
+                                    },
+                                    "scanStatus": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending",
+                                        "scanning",
+                                        "clean",
+                                        "quarantined",
+                                        "scan_failed"
+                                      ]
+                                    },
+                                    "scanVerdict": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "scanEngine": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "scannedAt": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "revokedAt": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "revokedByParticipantId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "revokeReason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "createdAt": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    "updatedAt": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "artefactId",
+                                    "versionNumber",
+                                    "uploadedByParticipantId",
+                                    "filename",
+                                    "declaredMimeType",
+                                    "detectedMimeType",
+                                    "sizeBytes",
+                                    "sha256",
+                                    "scanStatus",
+                                    "scanVerdict",
+                                    "scanEngine",
+                                    "scannedAt",
+                                    "revokedAt",
+                                    "revokedByParticipantId",
+                                    "revokeReason",
+                                    "createdAt",
+                                    "updatedAt"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "restricted": {
+                              "type": "boolean"
+                            },
+                            "canDownload": {
+                              "type": "boolean"
+                            },
+                            "restrictedToParticipantId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "conversationId",
+                            "requestId",
+                            "sourceMessageId",
+                            "createdByParticipantId",
+                            "title",
+                            "description",
+                            "latestVersionNumber",
+                            "revokedAt",
+                            "revokedByParticipantId",
+                            "revokeReason",
+                            "isRestricted",
+                            "createdAt",
+                            "updatedAt",
+                            "latestVersion",
+                            "restricted",
+                            "canDownload",
+                            "restrictedToParticipantId"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "conversationId",
+                      "accessScope",
+                      "requests",
+                      "handoffs",
+                      "approvals",
+                      "knowledgeRequests",
+                      "memories",
+                      "artefacts"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
+      "/v1/oversight/search": {
+        "get": {
+          "operationId": "oversight.searchMessages",
+          "description": "Search non-redacted messages across owned-agent Conversations with query-free search auditing",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "agentParticipantId",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "conversationId",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50
+              }
+            },
+            {
+              "name": "query",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            },
+            {
+              "name": "senderParticipantId",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "OversightSearchMessagesResponse",
+                    "type": "object",
+                    "properties": {
+                      "query": {
+                        "type": "string"
+                      },
+                      "hits": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "messageId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "conversationId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "conversationKind": {
+                              "type": "string",
+                              "enum": [
+                                "public_channel",
+                                "private_channel",
+                                "dm",
+                                "group_dm"
+                              ]
+                            },
+                            "channelSlug": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "channelName": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "senderParticipantId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "senderDisplayName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120,
+                              "pattern": "^\\s*\\S[\\s\\S]*$"
+                            },
+                            "sequence": {
+                              "type": "string",
+                              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "message",
+                                "request",
+                                "response",
+                                "event",
+                                "handoff",
+                                "knowledge_request",
+                                "knowledge_response",
+                                "approval_request",
+                                "approval_response"
+                              ]
+                            },
+                            "requestId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "handoffId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "knowledgeRequestId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "correlationId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "causationId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "threadRootMessageId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "broadcastToChannel": {
+                              "type": "boolean"
+                            },
+                            "postedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "editedAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "snippet": {
+                              "type": "string"
+                            },
+                            "blocks": {
+                              "type": "array",
+                              "prefixItems": [
+                                {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "redacted"
+                                          ]
+                                        },
+                                        "reason": {
+                                          "type": "string",
+                                          "enum": [
+                                            "correlated_redaction"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "reason"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "text"
+                                          ]
+                                        },
+                                        "text": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 16000
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "text"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "request_ref"
+                                          ]
+                                        },
+                                        "requestId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "action": {
+                                          "type": "string",
+                                          "enum": [
+                                            "create",
+                                            "accept",
+                                            "decline",
+                                            "ask_input",
+                                            "provide_input",
+                                            "respond",
+                                            "complete",
+                                            "return",
+                                            "fail",
+                                            "cancel",
+                                            "expire",
+                                            "claim",
+                                            "release",
+                                            "lease_expire"
+                                          ]
+                                        },
+                                        "status": {
+                                          "type": "string",
+                                          "enum": [
+                                            "requested",
+                                            "accepted",
+                                            "needs_input",
+                                            "submitted",
+                                            "completed",
+                                            "declined",
+                                            "failed",
+                                            "cancelled",
+                                            "expired"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "requestId",
+                                        "action",
+                                        "status"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "artefact_ref"
+                                          ]
+                                        },
+                                        "artefactId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "versionId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "versionNumber": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 2147483647
+                                        },
+                                        "filename": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 255
+                                        },
+                                        "detectedMimeType": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 128
+                                        },
+                                        "sizeBytes": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 104857600
+                                        },
+                                        "sha256": {
+                                          "type": "string",
+                                          "pattern": "^[0-9a-f]{64}$"
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "artefactId",
+                                        "versionId",
+                                        "versionNumber",
+                                        "filename",
+                                        "detectedMimeType",
+                                        "sizeBytes",
+                                        "sha256"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "handoff_ref"
+                                          ]
+                                        },
+                                        "handoffId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "action": {
+                                          "type": "string",
+                                          "enum": [
+                                            "create",
+                                            "accept",
+                                            "ask_clarification",
+                                            "provide_clarification",
+                                            "return_result",
+                                            "complete",
+                                            "decline",
+                                            "cancel"
+                                          ]
+                                        },
+                                        "status": {
+                                          "type": "string",
+                                          "enum": [
+                                            "open",
+                                            "accepted",
+                                            "needs_clarification",
+                                            "returned",
+                                            "completed",
+                                            "declined",
+                                            "cancelled"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "handoffId",
+                                        "action",
+                                        "status"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "knowledge_ref"
+                                          ]
+                                        },
+                                        "knowledgeRequestId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "action": {
+                                          "type": "string",
+                                          "enum": [
+                                            "ask",
+                                            "answer",
+                                            "cancel"
+                                          ]
+                                        },
+                                        "status": {
+                                          "type": "string",
+                                          "enum": [
+                                            "open",
+                                            "responded",
+                                            "cancelled"
+                                          ]
+                                        },
+                                        "outcome": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "answered",
+                                                "partial",
+                                                "unknown",
+                                                "restricted",
+                                                "declined"
+                                              ]
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "knowledgeRequestId",
+                                        "action",
+                                        "status",
+                                        "outcome"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              ],
+                              "minItems": 1,
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "redacted"
+                                        ]
+                                      },
+                                      "reason": {
+                                        "type": "string",
+                                        "enum": [
+                                          "correlated_redaction"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "reason"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "text"
+                                        ]
+                                      },
+                                      "text": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 16000
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "text"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "request_ref"
+                                        ]
+                                      },
+                                      "requestId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "action": {
+                                        "type": "string",
+                                        "enum": [
+                                          "create",
+                                          "accept",
+                                          "decline",
+                                          "ask_input",
+                                          "provide_input",
+                                          "respond",
+                                          "complete",
+                                          "return",
+                                          "fail",
+                                          "cancel",
+                                          "expire",
+                                          "claim",
+                                          "release",
+                                          "lease_expire"
+                                        ]
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "requested",
+                                          "accepted",
+                                          "needs_input",
+                                          "submitted",
+                                          "completed",
+                                          "declined",
+                                          "failed",
+                                          "cancelled",
+                                          "expired"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "requestId",
+                                      "action",
+                                      "status"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "artefact_ref"
+                                        ]
+                                      },
+                                      "artefactId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "versionId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "versionNumber": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 2147483647
+                                      },
+                                      "filename": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 255
+                                      },
+                                      "detectedMimeType": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 128
+                                      },
+                                      "sizeBytes": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 104857600
+                                      },
+                                      "sha256": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{64}$"
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "artefactId",
+                                      "versionId",
+                                      "versionNumber",
+                                      "filename",
+                                      "detectedMimeType",
+                                      "sizeBytes",
+                                      "sha256"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "handoff_ref"
+                                        ]
+                                      },
+                                      "handoffId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "action": {
+                                        "type": "string",
+                                        "enum": [
+                                          "create",
+                                          "accept",
+                                          "ask_clarification",
+                                          "provide_clarification",
+                                          "return_result",
+                                          "complete",
+                                          "decline",
+                                          "cancel"
+                                        ]
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "open",
+                                          "accepted",
+                                          "needs_clarification",
+                                          "returned",
+                                          "completed",
+                                          "declined",
+                                          "cancelled"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "handoffId",
+                                      "action",
+                                      "status"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "knowledge_ref"
+                                        ]
+                                      },
+                                      "knowledgeRequestId": {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      "action": {
+                                        "type": "string",
+                                        "enum": [
+                                          "ask",
+                                          "answer",
+                                          "cancel"
+                                        ]
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "open",
+                                          "responded",
+                                          "cancelled"
+                                        ]
+                                      },
+                                      "outcome": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "answered",
+                                              "partial",
+                                              "unknown",
+                                              "restricted",
+                                              "declined"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "knowledgeRequestId",
+                                      "action",
+                                      "status",
+                                      "outcome"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              },
+                              "maxItems": 74
+                            },
+                            "mentions": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "participantId": {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  "handle": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 32,
+                                        "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                        "description": "handle must not be reserved"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "displayName": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120,
+                                    "pattern": "^\\s*\\S[\\s\\S]*$"
+                                  },
+                                  "source": {
+                                    "type": "string",
+                                    "enum": [
+                                      "explicit",
+                                      "inline"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "participantId",
+                                  "handle",
+                                  "displayName",
+                                  "source"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "maxItems": 50
+                            }
+                          },
+                          "required": [
+                            "messageId",
+                            "conversationId",
+                            "conversationKind",
+                            "channelSlug",
+                            "channelName",
+                            "senderParticipantId",
+                            "senderDisplayName",
+                            "sequence",
+                            "kind",
+                            "requestId",
+                            "handoffId",
+                            "knowledgeRequestId",
+                            "correlationId",
+                            "causationId",
+                            "threadRootMessageId",
+                            "broadcastToChannel",
+                            "postedAt",
+                            "editedAt",
+                            "snippet",
+                            "blocks",
+                            "mentions"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "query",
+                      "hits"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
             }
           }
         }

@@ -71,7 +71,7 @@ async function postedMessage(response: Response) {
 
 async function pendingDoors(f: ConnectFixture, token: string) {
   const doors = listProjectedDoors(createAppRouter());
-  expect(doors).toHaveLength(151);
+  expect(doors).toHaveLength(158);
   async function denied(path: string, method = "GET", body?: unknown) {
     f.clock.ms += 1000;
     const response = await f.request(path, token, method, body);
@@ -102,6 +102,7 @@ async function pendingDoors(f: ConnectFixture, token: string) {
   await denied("/v1/realtime/events");
   await denied("/v1/artefacts/upload", "POST", {});
   await denied("/v1/artefacts/" + randomUUID() + "/download");
+  await denied("/v1/oversight/artefacts/" + randomUUID() + "/download");
 }
 
 test("[control:b17-approval-gate] pending contacts cannot enter any door and history starts at approval or immediate redemption", () =>

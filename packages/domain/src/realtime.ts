@@ -50,7 +50,7 @@ export interface IssuedStreamTicketSnapshot {
   readonly expiresAt: Date;
   readonly streamExpiresAt: Date;
   readonly conversationId: ConversationId | null;
-  readonly includeOversight?: boolean | undefined;
+  readonly includeOversight: boolean;
 }
 
 export type IssueStreamTicketFailure =
@@ -100,6 +100,6 @@ export function toIssueStreamTicketWireRecord(
     expiresAt: snapshot.expiresAt.toISOString(),
     streamExpiresAt: snapshot.streamExpiresAt.toISOString(),
     conversationId: snapshot.conversationId,
-    includeOversight: snapshot.includeOversight ?? false,
+    includeOversight: snapshot.includeOversight,
   };
 }

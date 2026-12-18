@@ -49,12 +49,21 @@ export const RealtimeServiceLive: Layer.Layer<
               }),
             );
           }
+          const includeOversight = command.includeOversight ?? false;
+          if (includeOversight && principal.authMode !== "jwt") {
+            return yield* Effect.fail(
+              new Forbidden({
+                reason: "oversight stream tickets require human JWT auth",
+              }),
+            );
+          }
           const generated = generateStreamTicket();
           const issued = yield* unitOfWork.transaction(principal, (tx) =>
             tx.issueStreamTicket({
               tokenHash: generated.tokenHash,
               conversationId: command.conversationId,
               streamExpiresAt: principal.jwtExpiresAt ?? null,
+              includeOversight,
             }),
           );
           return {
@@ -62,6 +71,7 @@ export const RealtimeServiceLive: Layer.Layer<
             expiresAt: issued.expiresAt,
             streamExpiresAt: issued.streamExpiresAt,
             conversationId: command.conversationId,
+            includeOversight: issued.includeOversight ?? includeOversight,
           };
         }),
     };

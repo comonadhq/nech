@@ -279,6 +279,7 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
       displayName: "Agent A",
       kind: "agent",
       role: "member",
+      ownerParticipantId: null,
       description: "Ops agent",
       capabilities: ["sql"],
       knowledgeDomains: ["ops"],

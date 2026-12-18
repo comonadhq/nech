@@ -83,6 +83,7 @@ import {
   ObjectAlreadyExists,
   ObjectNotFound,
   ObjectTooLarge,
+  OversightUnitOfWork,
   ParticipantProfileUnitOfWork,
   RequestUnitOfWork,
   SemanticSearchPort,
@@ -123,6 +124,10 @@ import {
   type MessageReadScope,
   type MessageTransactionScope,
   type OAuthStoreService,
+  type OversightDownloadTxFailure,
+  type OversightRepository,
+  type OversightTxFailure,
+  type OversightUnitOfWorkService,
   type ParticipantMutationTxFailure,
   type ParticipantProfileRepository,
   type ParticipantProfileUnitOfWorkService,
@@ -217,6 +222,11 @@ import {
   listMemoryConflictsInTx,
   listMemoryVersionsInTx,
   listMessageRevisionsInTx,
+  listOversightConversationsInTx,
+  listOversightEntitiesInTx,
+  listOversightMessagesInTx,
+  listOversightRevisionsInTx,
+  listOversightThreadInTx,
   listRequestsInTx,
   listThreadMessagesInTx,
   listWorkspaceConnectionsInTx,
@@ -225,9 +235,14 @@ import {
   lookupOAuthClient,
   markConversationReadInTx,
   MESSAGE_READ_SNAPSHOT,
+  openOversightConversationInTx,
   pollInboxInTx,
   preflightPublishArtefactInTx,
   previewWorkspaceInvite,
+  resolveOversightArtefactDownloadInTx,
+  searchOversightMessagesInTx,
+  type OversightArtefactDownloadDbFailure,
+  type OversightDbFailure,
   publishArtefactVersionInTx,
   publishChannelInstructionsInTx,
   recordMemoryExtractionInTx,
@@ -2599,6 +2614,8 @@ function createParticipantProfileRepositoryScope(
             setKnowledgeDomains: command.setKnowledgeDomains,
             knowledgeDomains: command.knowledgeDomains,
             expectedRevision: command.expectedRevision,
+            setOwnerParticipantId: command.setOwnerParticipantId,
+            ownerParticipantId: command.ownerParticipantId,
           }),
         mapParticipantMutationFailure,
       ),
@@ -4014,4 +4031,224 @@ export function makeComplianceStore(db: RlsDb | undefined) {
         }
       }),
   });
+}
+
+function mapOversightFailure(
+  error: OversightDbFailure | DbFailure,
+): OversightTxFailure {
+  switch (error._tag) {
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "ConversationUnavailable":
+      return new ConversationUnavailable({ reason: error.reason });
+    case "MessageUnavailable":
+      return new MessageUnavailable({ reason: error.reason });
+    case "StorageUnavailable":
+    case "QuotaExceeded":
+      return storageError(error);
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapOversightDownloadFailure(
+  error: OversightArtefactDownloadDbFailure | DbFailure,
+): OversightDownloadTxFailure {
+  switch (error._tag) {
+    case "Forbidden":
+    case "ForbiddenRestricted":
+      return new Forbidden({ reason: error.reason });
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "ArtefactUnavailable":
+      return new ArtefactUnavailable({ reason: error.reason });
+    case "ArtefactRevoked":
+      return new ArtefactRevoked({ reason: error.reason });
+    case "ArtefactNotReady":
+      return new ArtefactNotReady({ reason: error.reason });
+    case "ArtefactQuarantined":
+      return new ArtefactQuarantined({ reason: error.reason });
+    case "ArtefactScanFailed":
+      return new ArtefactScanFailed({ reason: error.reason });
+    case "StorageUnavailable":
+    case "QuotaExceeded":
+      return storageError(error);
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function createOversightRepository(
+  rlsTx: RlsTx,
+  principal: ParticipantPrincipal,
+): OversightRepository {
+  return {
+    listConversations: (query) =>
+      runDbCall(
+        () =>
+          listOversightConversationsInTx(rlsTx, principal, {
+            kind: query.kind ?? null,
+            agentParticipantId: query.agentParticipantId ?? null,
+            includeMemberConversations: query.includeMemberConversations,
+            cursor: query.cursor ?? null,
+            limit: query.limit,
+          }),
+        mapOversightFailure,
+      ),
+    openConversation: (command) =>
+      runDbCall(
+        () =>
+          openOversightConversationInTx(
+            rlsTx,
+            principal,
+            command.conversationId,
+          ),
+        mapOversightFailure,
+      ),
+    listMessages: (query) =>
+      runDbCall(
+        () =>
+          listOversightMessagesInTx(rlsTx, principal, {
+            conversationId: query.conversationId,
+            beforeSequence: query.beforeSequence ?? null,
+            limit: query.limit,
+          }),
+        mapOversightFailure,
+      ),
+    listThread: (query) =>
+      runDbCall(
+        () =>
+          listOversightThreadInTx(rlsTx, principal, {
+            conversationId: query.conversationId,
+            threadRootMessageId: query.threadRootMessageId,
+            afterSequence: query.afterSequence ?? null,
+            limit: query.limit,
+          }),
+        mapOversightFailure,
+      ),
+    listRevisions: (query) =>
+      runDbCall(
+        () =>
+          listOversightRevisionsInTx(rlsTx, principal, {
+            conversationId: query.conversationId,
+            messageId: query.messageId,
+          }),
+        mapOversightFailure,
+      ),
+    listEntities: (query) =>
+      runDbCall(
+        () =>
+          listOversightEntitiesInTx(rlsTx, principal, {
+            conversationId: query.conversationId,
+            limit: query.limit,
+          }),
+        mapOversightFailure,
+      ),
+    searchMessages: (query) =>
+      runDbCall(
+        () =>
+          searchOversightMessagesInTx(rlsTx, principal, {
+            query: query.query,
+            conversationId: query.conversationId ?? null,
+            senderParticipantId: query.senderParticipantId ?? null,
+            agentParticipantId: query.agentParticipantId ?? null,
+            limit: query.limit,
+          }),
+        mapOversightFailure,
+      ),
+    resolveDownload: (input) =>
+      runDbCall(
+        () =>
+          resolveOversightArtefactDownloadInTx(rlsTx, principal, {
+            artefactId: input.artefactId,
+            versionNumber: input.versionNumber,
+          }),
+        mapOversightDownloadFailure,
+      ),
+  };
+}
+
+export function makeOversightUnitOfWorkService(
+  rlsDb: RlsDb,
+): OversightUnitOfWorkService {
+  return {
+    transaction: <A, E, R>(
+      principal: ParticipantPrincipal,
+      run: (repo: OversightRepository) => Effect.Effect<A, E, R>,
+    ): Effect.Effect<A, E | StorageUnavailable, R> =>
+      Effect.gen(function* () {
+        const services = yield* Effect.context<R>();
+        const runForkWith = Effect.runForkWith(services);
+
+        return yield* Effect.callback<A, E | StorageUnavailable>((resume) => {
+          let interrupted = false;
+          let activeFiber: Fiber.Fiber<A, E> | undefined;
+
+          const txPromise = withRlsTransaction<A, Exit.Exit<A, E>>(
+            rlsDb,
+            principal,
+            async (rlsTx) => {
+              if (interrupted) {
+                return { ok: false, error: Exit.interrupt() };
+              }
+              const repo = createOversightRepository(rlsTx, principal);
+              const childFiber = runForkWith(run(repo));
+              activeFiber = childFiber;
+              if (interrupted) {
+                await Effect.runPromise(Fiber.interrupt(childFiber));
+              }
+              const exit = await Effect.runPromise(Fiber.await(childFiber));
+              activeFiber = undefined;
+              if (interrupted) {
+                return { ok: false, error: Exit.interrupt() };
+              }
+              if (Exit.isSuccess(exit)) {
+                return { ok: true, value: exit.value };
+              }
+              return { ok: false, error: exit };
+            },
+          );
+
+          void txPromise.then(
+            (result) => {
+              if (result.ok) {
+                resume(Effect.succeed(result.value));
+                return;
+              }
+              if (Exit.isExit(result.error)) {
+                resume(result.error);
+                return;
+              }
+              resume(Effect.fail(storageError(result.error)));
+            },
+            (defect) => {
+              resume(Effect.die(defect));
+            },
+          );
+
+          return Effect.promise(async () => {
+            interrupted = true;
+            if (activeFiber !== undefined) {
+              await Effect.runPromise(Fiber.interrupt(activeFiber));
+            }
+            await txPromise.catch(() => undefined);
+          });
+        });
+      }),
+  };
+}
+
+export function makeOversightUnitOfWorkLayer(
+  rlsDb: RlsDb,
+): Layer.Layer<OversightUnitOfWork> {
+  return Layer.succeed(
+    OversightUnitOfWork,
+    makeOversightUnitOfWorkService(rlsDb),
+  );
 }

@@ -520,7 +520,7 @@ export interface CreatedConnectionSnapshot {
   readonly participantId: ParticipantId;
   readonly participantDisplayName: string;
   readonly participantKind: ConnectionSummaryParticipantKind;
-  readonly ownerParticipantId?: ParticipantId | null | undefined;
+  readonly ownerParticipantId: ParticipantId | null;
   readonly contactId: ContactId | null;
   readonly payloadMode: DeliveryPayloadMode;
   readonly transport: ConnectionTransport;
@@ -536,7 +536,7 @@ export interface ConnectionSummarySnapshot {
   readonly participantId: ParticipantId;
   readonly participantDisplayName: string;
   readonly participantKind: ConnectionSummaryParticipantKind;
-  readonly ownerParticipantId?: ParticipantId | null | undefined;
+  readonly ownerParticipantId: ParticipantId | null;
   readonly contactId: ContactId | null;
   readonly payloadMode: DeliveryPayloadMode;
   readonly transport: ConnectionTransport;
@@ -1035,7 +1035,7 @@ export function toCreatedConnectionWireRecord(
     participantId: snapshot.participantId,
     participantDisplayName: snapshot.participantDisplayName,
     participantKind: snapshot.participantKind,
-    ownerParticipantId: snapshot.ownerParticipantId ?? null,
+    ownerParticipantId: snapshot.ownerParticipantId,
     contactId: snapshot.contactId,
     payloadMode: snapshot.payloadMode,
     transport: snapshot.transport,
@@ -1056,7 +1056,7 @@ export function toListConnectionsWireRecord(
       participantId: item.participantId,
       participantDisplayName: item.participantDisplayName,
       participantKind: item.participantKind,
-      ownerParticipantId: item.ownerParticipantId ?? null,
+      ownerParticipantId: item.ownerParticipantId,
       contactId: item.contactId,
       payloadMode: item.payloadMode,
       transport: item.transport,

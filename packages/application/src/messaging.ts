@@ -73,11 +73,13 @@ export interface IssueStreamTicketTxInput {
   readonly tokenHash: string;
   readonly conversationId: ConversationId | null;
   readonly streamExpiresAt: Date | null;
+  readonly includeOversight?: boolean | undefined;
 }
 
 export interface IssuedStreamTicketTxResult {
   readonly expiresAt: Date;
   readonly streamExpiresAt: Date;
+  readonly includeOversight?: boolean | undefined;
 }
 
 export interface ParticipantInvocationService {

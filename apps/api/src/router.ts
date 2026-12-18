@@ -124,6 +124,13 @@ import {
   listThreadMessagesContract,
   listWorkspaceInvitesContract,
   markConversationReadContract,
+  oversightGetConversationContract,
+  oversightListConversationsContract,
+  oversightListEntitiesContract,
+  oversightListMessagesContract,
+  oversightListRevisionsContract,
+  oversightListThreadContract,
+  oversightSearchMessagesContract,
   provideHandoffClarificationContract,
   provideRequestInputContract,
   publishArtefactContract,
@@ -1499,10 +1506,10 @@ export function createAppRouter() {
     connections: t.router({
       create: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: { method: "POST", path: "/v1/connections", status: 201 },
           description:
-            "Create a Connection bound to a new or existing agent or service Participant and validate any outbound destination URL",
+            "Create a Connection bound to a new or existing agent or service Participant; members are limited to owned agent MCP Connections",
           contract: {
             inputJsonSchema: createConnectionContract.inputJsonSchema,
             outputJsonSchema: createConnectionContract.outputJsonSchema,
@@ -1520,10 +1527,10 @@ export function createAppRouter() {
 
       list: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: { method: "GET", path: "/v1/connections", status: 200 },
           description:
-            "List Workspace Connections with outbound destination URLs and active signing secret counts",
+            "List Workspace Connections visible to the caller; members see owned agent MCP Connections with zeroed secret counts",
           contract: {
             inputJsonSchema: listConnectionsContract.inputJsonSchema,
             outputJsonSchema: listConnectionsContract.outputJsonSchema,
@@ -1562,10 +1569,10 @@ export function createAppRouter() {
 
       revoke: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: { method: "DELETE", path: "/v1/connections", status: 200 },
           description:
-            "Revoke a Workspace Connection idempotently to block all bearer, SSE, and webhook traffic for that Connection",
+            "Revoke a Workspace Connection idempotently; members may revoke owned agent MCP Connections",
           contract: {
             inputJsonSchema: revokeConnectionContract.inputJsonSchema,
             outputJsonSchema: revokeConnectionContract.outputJsonSchema,
@@ -1609,14 +1616,14 @@ export function createAppRouter() {
 
       listCredentials: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: {
             method: "GET",
             path: "/v1/connection-credentials",
             status: 200,
           },
           description:
-            "List bearer credential metadata, token prefixes, hints, lineage, and expiry for a Connection without raw tokens or hidden webhook bindings",
+            "List bearer credential metadata for a Connection; members see nech_mcp_ credentials on owned agent MCP Connections",
           contract: {
             inputJsonSchema: listConnectionCredentialsContract.inputJsonSchema,
             outputJsonSchema:
@@ -1665,13 +1672,14 @@ export function createAppRouter() {
 
       revokeCredential: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: {
             method: "DELETE",
             path: "/v1/connection-credentials",
             status: 200,
           },
-          description: "Revoke a Connection bearer credential idempotently",
+          description:
+            "Revoke a Connection bearer credential idempotently; members may revoke nech_mcp_ credentials on owned agent MCP Connections",
           contract: {
             inputJsonSchema: revokeCredentialContract.inputJsonSchema,
             outputJsonSchema: revokeCredentialContract.outputJsonSchema,
@@ -2300,10 +2308,10 @@ export function createAppRouter() {
     oauth: t.router({
       approve: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: { method: "POST", path: "/v1/oauth/approve", status: 201 },
           description:
-            "Approve an MCP OAuth 2.1 authorization request as a Workspace owner or admin and mint a single-use authorization code",
+            "Approve an MCP OAuth 2.1 authorization request as an active human participant for an owned agent MCP Connection or as a Workspace admin",
           secretResponse: true,
           contract: {
             inputJsonSchema: approveOAuthContract.inputJsonSchema,
@@ -4131,6 +4139,184 @@ export function createAppRouter() {
           ),
         ),
     }),
+
+    oversight: t.router({
+      listConversations: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "GET",
+            path: "/v1/oversight/conversations",
+            status: 200,
+          },
+          description:
+            "List active Conversations visible to the human Agent Owner across owned active agents",
+          contract: {
+            inputJsonSchema: oversightListConversationsContract.inputJsonSchema,
+            outputJsonSchema:
+              oversightListConversationsContract.outputJsonSchema,
+          },
+        })
+        .input(oversightListConversationsContract.inputStandardSchema)
+        .output(oversightListConversationsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runOversightListConversations(
+              ctx.principal,
+              input,
+              { signal: ctx.signal },
+            ),
+          ),
+        ),
+
+      getConversation: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "GET",
+            path: "/v1/oversight/conversations/{conversationId}",
+            status: 200,
+          },
+          description:
+            "Read a Conversation summary, members, and channel instructions as its human Agent Owner with deduplicated view auditing",
+          contract: {
+            inputJsonSchema: oversightGetConversationContract.inputJsonSchema,
+            outputJsonSchema: oversightGetConversationContract.outputJsonSchema,
+          },
+        })
+        .input(oversightGetConversationContract.inputStandardSchema)
+        .output(oversightGetConversationContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runOversightGetConversation(
+              ctx.principal,
+              input,
+              { signal: ctx.signal },
+            ),
+          ),
+        ),
+
+      listMessages: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "GET",
+            path: "/v1/oversight/conversations/{conversationId}/messages",
+            status: 200,
+          },
+          description:
+            "List root messages in an owned-agent Conversation read-only with deduplicated view auditing",
+          contract: {
+            inputJsonSchema: oversightListMessagesContract.inputJsonSchema,
+            outputJsonSchema: oversightListMessagesContract.outputJsonSchema,
+          },
+        })
+        .input(oversightListMessagesContract.inputStandardSchema)
+        .output(oversightListMessagesContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runOversightListMessages(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      listThread: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "GET",
+            path: "/v1/oversight/conversations/{conversationId}/threads/{threadRootMessageId}",
+            status: 200,
+          },
+          description:
+            "Read a root message and thread replies in an owned-agent Conversation read-only",
+          contract: {
+            inputJsonSchema: oversightListThreadContract.inputJsonSchema,
+            outputJsonSchema: oversightListThreadContract.outputJsonSchema,
+          },
+        })
+        .input(oversightListThreadContract.inputStandardSchema)
+        .output(oversightListThreadContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runOversightListThread(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      listRevisions: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "GET",
+            path: "/v1/oversight/conversations/{conversationId}/messages/{messageId}/revisions",
+            status: 200,
+          },
+          description:
+            "Read live Message revision history in an owned-agent Conversation while excluding soft-deleted messages",
+          contract: {
+            inputJsonSchema: oversightListRevisionsContract.inputJsonSchema,
+            outputJsonSchema: oversightListRevisionsContract.outputJsonSchema,
+          },
+        })
+        .input(oversightListRevisionsContract.inputStandardSchema)
+        .output(oversightListRevisionsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runOversightListRevisions(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      listEntities: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "GET",
+            path: "/v1/oversight/conversations/{conversationId}/entities",
+            status: 200,
+          },
+          description:
+            "List Requests, Handoffs, Approvals, Knowledge Requests, conversation Memory Records, and Artefact metadata for an owned-agent Conversation",
+          contract: {
+            inputJsonSchema: oversightListEntitiesContract.inputJsonSchema,
+            outputJsonSchema: oversightListEntitiesContract.outputJsonSchema,
+          },
+        })
+        .input(oversightListEntitiesContract.inputStandardSchema)
+        .output(oversightListEntitiesContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runOversightListEntities(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      searchMessages: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: { method: "GET", path: "/v1/oversight/search", status: 200 },
+          description:
+            "Search non-redacted messages across owned-agent Conversations with query-free search auditing",
+          contract: {
+            inputJsonSchema: oversightSearchMessagesContract.inputJsonSchema,
+            outputJsonSchema: oversightSearchMessagesContract.outputJsonSchema,
+          },
+        })
+        .input(oversightSearchMessagesContract.inputStandardSchema)
+        .output(oversightSearchMessagesContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runOversightSearchMessages(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
   });
 }
 
@@ -4192,7 +4378,8 @@ function isProcedureMeta(value: unknown): value is ProcedureMeta {
   if (value.access === "human") {
     return (
       typeof value.description === "string" &&
-      value.description.trim().length > 0
+      value.description.trim().length > 0 &&
+      (value.secretResponse === undefined || value.secretResponse === true)
     );
   }
   return false;

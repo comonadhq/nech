@@ -30,10 +30,11 @@ test("[control:b21-door-counts] the pre-billing doors retain their access and MC
         "workspaces.cancelDeletion",
       ].includes(d.procedurePath) &&
       !d.procedurePath.startsWith("billing.") &&
+      !d.procedurePath.startsWith("oversight.") &&
       d.procedurePath !== "participants.revokeAgent",
   );
   expect(legacy).toHaveLength(136);
-  expect(legacy.filter((d) => d.meta.access === "human")).toHaveLength(10);
+  expect(legacy.filter((d) => d.meta.access === "human")).toHaveLength(16);
   expect(legacy.filter((d) => "mcp" in d.meta)).toHaveLength(89);
 });
 test("[control:b21-openapi-secret] only secret responses carry the OpenAPI flag", () => {
@@ -54,7 +55,8 @@ test("[control:b21-openapi-secret] only secret responses carry the OpenAPI flag"
   for (const d of doors) {
     if (
       d.meta.access !== "human" ||
-      d.procedurePath === "adapters.createLinkCode"
+      d.procedurePath === "adapters.createLinkCode" ||
+      d.procedurePath === "oauth.approve"
     )
       continue;
     const { method, path } = d.meta.rest;

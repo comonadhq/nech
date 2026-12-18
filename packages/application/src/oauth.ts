@@ -507,11 +507,11 @@ export const OAuthServiceLive: Layer.Layer<
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;
           const principal = yield* invocation.currentPrincipal;
-          if (principal.kind !== "human") {
+          if (principal.kind !== "human" || principal.authMode !== "jwt") {
             return yield* Effect.fail(
               new Forbidden({
                 reason:
-                  "only workspace human owners or admins can approve MCP OAuth",
+                  "only active human JWT principals can approve MCP OAuth",
               }),
             );
           }

@@ -6392,6 +6392,952 @@ export interface ExtractMemoriesResponseDto {
   readonly replayed: boolean;
 }
 
+export interface OversightListConversationsInputDto {
+  readonly agentParticipantId?: string;
+  readonly cursor?: string;
+  readonly includeMemberConversations?: boolean;
+  readonly kind?: "public_channel" | "private_channel" | "dm" | "group_dm";
+  readonly limit?: number;
+}
+
+export interface OversightListConversationsResponseDto {
+  readonly conversations: readonly ({
+    readonly accessScope: "member" | "agent_owner";
+    readonly archivedAt: string | null;
+    readonly conversationId: string;
+    readonly createdAt: string;
+    readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
+    readonly lastMessageAt: string | null;
+    readonly lastSequence: string;
+    readonly latestMessagePreview: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly sequence: string;
+      readonly snippet: string;
+    } | null;
+    readonly members: readonly ({
+      readonly active: boolean;
+      readonly conversationRole: "owner" | "member" | "guest";
+      readonly displayName: string;
+      readonly handle: string;
+      readonly kind: "human" | "agent" | "service" | "external_contact";
+      readonly ownerParticipantId: string | null;
+      readonly participantId: string;
+      readonly workspaceRole: "owner" | "admin" | "member" | "contact";
+    })[];
+    readonly name: string | null;
+    readonly ownedAgentParticipantIds: readonly (string)[];
+    readonly purpose: string | null;
+    readonly slug: string | null;
+    readonly updatedAt: string;
+    readonly workspaceId: string;
+  })[];
+  readonly hasMore: boolean;
+  readonly nextCursor: string | null;
+}
+
+export interface OversightGetConversationInputDto {
+  readonly conversationId: string;
+}
+
+export interface OversightGetConversationResponseDto {
+  readonly conversation: {
+    readonly accessScope: "member" | "agent_owner";
+    readonly archivedAt: string | null;
+    readonly conversationId: string;
+    readonly createdAt: string;
+    readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
+    readonly lastMessageAt: string | null;
+    readonly lastSequence: string;
+    readonly latestMessagePreview: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly sequence: string;
+      readonly snippet: string;
+    } | null;
+    readonly members: readonly ({
+      readonly active: boolean;
+      readonly conversationRole: "owner" | "member" | "guest";
+      readonly displayName: string;
+      readonly handle: string;
+      readonly kind: "human" | "agent" | "service" | "external_contact";
+      readonly ownerParticipantId: string | null;
+      readonly participantId: string;
+      readonly workspaceRole: "owner" | "admin" | "member" | "contact";
+    })[];
+    readonly name: string | null;
+    readonly ownedAgentParticipantIds: readonly (string)[];
+    readonly purpose: string | null;
+    readonly slug: string | null;
+    readonly updatedAt: string;
+    readonly workspaceId: string;
+  };
+  readonly instructions: {
+    readonly conversationId: string;
+    readonly latest: {
+      readonly authorDisplayName: string;
+      readonly authorParticipantId: string;
+      readonly body: string;
+      readonly conversationId: string;
+      readonly createdAt: string;
+      readonly id: string;
+      readonly version: number;
+    } | null;
+    readonly versions: readonly ({
+      readonly authorDisplayName: string;
+      readonly authorParticipantId: string;
+      readonly body: string;
+      readonly conversationId: string;
+      readonly createdAt: string;
+      readonly id: string;
+      readonly version: number;
+    })[];
+  } | null;
+}
+
+export interface OversightListMessagesInputDto {
+  readonly beforeSequence?: string;
+  readonly conversationId: string;
+  readonly limit?: number;
+}
+
+export interface OversightListMessagesResponseDto {
+  readonly accessScope: "member" | "agent_owner";
+  readonly conversationId: string;
+  readonly hasMore: boolean;
+  readonly messages: readonly ({
+    readonly blocks: readonly [{
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
+      readonly text: string;
+      readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
+    }, ...({
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
+      readonly text: string;
+      readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
+    })[]];
+    readonly broadcastToChannel: boolean;
+    readonly causationId: string | null;
+    readonly conversationId: string;
+    readonly correlationId: string | null;
+    readonly deletedAt: null;
+    readonly editedAt: string | null;
+    readonly handoffId: string | null;
+    readonly id: string;
+    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
+    readonly knowledgeRequestId: string | null;
+    readonly latestReply: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly snippet: string;
+    } | null;
+    readonly latestReplyAt: string | null;
+    readonly mentions: readonly ({
+      readonly displayName: string;
+      readonly handle: string | null;
+      readonly participantId: string;
+      readonly source: "explicit" | "inline";
+    })[];
+    readonly postedAt: string;
+    readonly replyCount: number;
+    readonly requestId: string | null;
+    readonly revisionCount: number;
+    readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
+    readonly senderParticipantId: string;
+    readonly sequence: string;
+    readonly status: "live" | "redacted";
+    readonly threadRootMessageId: string | null;
+  } | {
+    readonly blocks: readonly [];
+    readonly broadcastToChannel: boolean;
+    readonly causationId: null;
+    readonly conversationId: string;
+    readonly correlationId: null;
+    readonly deletedAt: string;
+    readonly editedAt: string | null;
+    readonly handoffId: null;
+    readonly id: string;
+    readonly kind: "message";
+    readonly knowledgeRequestId: null;
+    readonly latestReply: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly snippet: string;
+    } | null;
+    readonly latestReplyAt: string | null;
+    readonly mentions: readonly [];
+    readonly postedAt: string;
+    readonly replyCount: number;
+    readonly requestId: null;
+    readonly revisionCount: number;
+    readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
+    readonly senderParticipantId: string;
+    readonly sequence: string;
+    readonly status: "deleted";
+    readonly threadRootMessageId: string | null;
+  })[];
+  readonly nextBeforeSequence: string | null;
+}
+
+export interface OversightListThreadInputDto {
+  readonly afterSequence?: string;
+  readonly conversationId: string;
+  readonly limit?: number;
+  readonly threadRootMessageId: string;
+}
+
+export interface OversightListThreadResponseDto {
+  readonly accessScope: "member" | "agent_owner";
+  readonly conversationId: string;
+  readonly hasMore: boolean;
+  readonly nextAfterSequence: string | null;
+  readonly replies: readonly ({
+    readonly blocks: readonly [{
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
+      readonly text: string;
+      readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
+    }, ...({
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
+      readonly text: string;
+      readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
+    })[]];
+    readonly broadcastToChannel: boolean;
+    readonly causationId: string | null;
+    readonly conversationId: string;
+    readonly correlationId: string | null;
+    readonly deletedAt: null;
+    readonly editedAt: string | null;
+    readonly handoffId: string | null;
+    readonly id: string;
+    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
+    readonly knowledgeRequestId: string | null;
+    readonly latestReply: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly snippet: string;
+    } | null;
+    readonly latestReplyAt: string | null;
+    readonly mentions: readonly ({
+      readonly displayName: string;
+      readonly handle: string | null;
+      readonly participantId: string;
+      readonly source: "explicit" | "inline";
+    })[];
+    readonly postedAt: string;
+    readonly replyCount: number;
+    readonly requestId: string | null;
+    readonly revisionCount: number;
+    readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
+    readonly senderParticipantId: string;
+    readonly sequence: string;
+    readonly status: "live" | "redacted";
+    readonly threadRootMessageId: string | null;
+  } | {
+    readonly blocks: readonly [];
+    readonly broadcastToChannel: boolean;
+    readonly causationId: null;
+    readonly conversationId: string;
+    readonly correlationId: null;
+    readonly deletedAt: string;
+    readonly editedAt: string | null;
+    readonly handoffId: null;
+    readonly id: string;
+    readonly kind: "message";
+    readonly knowledgeRequestId: null;
+    readonly latestReply: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly snippet: string;
+    } | null;
+    readonly latestReplyAt: string | null;
+    readonly mentions: readonly [];
+    readonly postedAt: string;
+    readonly replyCount: number;
+    readonly requestId: null;
+    readonly revisionCount: number;
+    readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
+    readonly senderParticipantId: string;
+    readonly sequence: string;
+    readonly status: "deleted";
+    readonly threadRootMessageId: string | null;
+  })[];
+  readonly root: {
+    readonly blocks: readonly [{
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
+      readonly text: string;
+      readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
+    }, ...({
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
+      readonly text: string;
+      readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
+    })[]];
+    readonly broadcastToChannel: boolean;
+    readonly causationId: string | null;
+    readonly conversationId: string;
+    readonly correlationId: string | null;
+    readonly deletedAt: null;
+    readonly editedAt: string | null;
+    readonly handoffId: string | null;
+    readonly id: string;
+    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
+    readonly knowledgeRequestId: string | null;
+    readonly latestReply: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly snippet: string;
+    } | null;
+    readonly latestReplyAt: string | null;
+    readonly mentions: readonly ({
+      readonly displayName: string;
+      readonly handle: string | null;
+      readonly participantId: string;
+      readonly source: "explicit" | "inline";
+    })[];
+    readonly postedAt: string;
+    readonly replyCount: number;
+    readonly requestId: string | null;
+    readonly revisionCount: number;
+    readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
+    readonly senderParticipantId: string;
+    readonly sequence: string;
+    readonly status: "live" | "redacted";
+    readonly threadRootMessageId: string | null;
+  } | {
+    readonly blocks: readonly [];
+    readonly broadcastToChannel: boolean;
+    readonly causationId: null;
+    readonly conversationId: string;
+    readonly correlationId: null;
+    readonly deletedAt: string;
+    readonly editedAt: string | null;
+    readonly handoffId: null;
+    readonly id: string;
+    readonly kind: "message";
+    readonly knowledgeRequestId: null;
+    readonly latestReply: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly snippet: string;
+    } | null;
+    readonly latestReplyAt: string | null;
+    readonly mentions: readonly [];
+    readonly postedAt: string;
+    readonly replyCount: number;
+    readonly requestId: null;
+    readonly revisionCount: number;
+    readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
+    readonly senderParticipantId: string;
+    readonly sequence: string;
+    readonly status: "deleted";
+    readonly threadRootMessageId: string | null;
+  };
+}
+
+export interface OversightListRevisionsInputDto {
+  readonly conversationId: string;
+  readonly messageId: string;
+}
+
+export interface OversightListRevisionsResponseDto {
+  readonly accessScope: "member" | "agent_owner";
+  readonly conversationId: string;
+  readonly currentBlocks: readonly [{
+    readonly reason: "correlated_redaction";
+    readonly type: "redacted";
+  } | {
+    readonly text: string;
+    readonly type: "text";
+  } | {
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
+    readonly requestId: string;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly type: "request_ref";
+  } | {
+    readonly artefactId: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly type: "artefact_ref";
+    readonly versionId: string;
+    readonly versionNumber: number;
+  } | {
+    readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+    readonly handoffId: string;
+    readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+    readonly type: "handoff_ref";
+  } | {
+    readonly action: "ask" | "answer" | "cancel";
+    readonly knowledgeRequestId: string;
+    readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly status: "open" | "responded" | "cancelled";
+    readonly type: "knowledge_ref";
+  }, ...({
+    readonly reason: "correlated_redaction";
+    readonly type: "redacted";
+  } | {
+    readonly text: string;
+    readonly type: "text";
+  } | {
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
+    readonly requestId: string;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly type: "request_ref";
+  } | {
+    readonly artefactId: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly type: "artefact_ref";
+    readonly versionId: string;
+    readonly versionNumber: number;
+  } | {
+    readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+    readonly handoffId: string;
+    readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+    readonly type: "handoff_ref";
+  } | {
+    readonly action: "ask" | "answer" | "cancel";
+    readonly knowledgeRequestId: string;
+    readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly status: "open" | "responded" | "cancelled";
+    readonly type: "knowledge_ref";
+  })[]];
+  readonly editedAt: string | null;
+  readonly messageId: string;
+  readonly revisionCount: number;
+  readonly revisions: readonly ({
+    readonly createdAt: string;
+    readonly editedByDisplayName: string;
+    readonly editedByParticipantId: string;
+    readonly id: string;
+    readonly previousBlocks: readonly [{
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
+      readonly text: string;
+      readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
+    }, ...({
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
+      readonly text: string;
+      readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
+    })[]];
+    readonly revisionNumber: number;
+  })[];
+}
+
+export interface OversightListEntitiesInputDto {
+  readonly conversationId: string;
+  readonly limit?: number;
+}
+
+export interface OversightListEntitiesResponseDto {
+  readonly accessScope: "member" | "agent_owner";
+  readonly approvals: readonly ({
+    readonly action: string;
+    readonly approvalId: string;
+    readonly artefactSha256: string | null;
+    readonly artefactVersionId: string | null;
+    readonly consequences: string;
+    readonly consumedAt: string | null;
+    readonly conversationId: string;
+    readonly createdAt: string;
+    readonly decidedAt: string | null;
+    readonly expiresAt: string;
+    readonly handoffId: string | null;
+    readonly parameters: Readonly<Record<string, unknown>>;
+    readonly parametersSha256: string;
+    readonly reason: string;
+    readonly requestId: string | null;
+    readonly requesterParticipantId: string;
+    readonly requiredApproverParticipantId: string;
+    readonly status: "pending" | "clarification_requested" | "approved" | "declined" | "expired" | "consumed" | "cancelled";
+    readonly terminalAt: string | null;
+  })[];
+  readonly artefacts: readonly ({
+    readonly canDownload: boolean;
+    readonly conversationId: string;
+    readonly createdAt: string;
+    readonly createdByParticipantId: string;
+    readonly description: string | null;
+    readonly id: string;
+    readonly isRestricted: boolean;
+    readonly latestVersion: {
+      readonly artefactId: string;
+      readonly createdAt: string;
+      readonly declaredMimeType: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly id: string;
+      readonly revokeReason: string | null;
+      readonly revokedAt: string | null;
+      readonly revokedByParticipantId: string | null;
+      readonly scanEngine: string | null;
+      readonly scanStatus: "pending" | "scanning" | "clean" | "quarantined" | "scan_failed";
+      readonly scanVerdict: string | null;
+      readonly scannedAt: string | null;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly updatedAt: string;
+      readonly uploadedByParticipantId: string;
+      readonly versionNumber: number;
+    } | null;
+    readonly latestVersionNumber: number;
+    readonly requestId: string | null;
+    readonly restricted: boolean;
+    readonly restrictedToParticipantId: string | null;
+    readonly revokeReason: string | null;
+    readonly revokedAt: string | null;
+    readonly revokedByParticipantId: string | null;
+    readonly sourceMessageId: string | null;
+    readonly title: string;
+    readonly updatedAt: string;
+  })[];
+  readonly conversationId: string;
+  readonly handoffs: readonly ({
+    readonly citations: readonly ({
+      readonly label: string;
+      readonly reference: string;
+    })[];
+    readonly closedAt: string | null;
+    readonly constraints: readonly (string)[];
+    readonly conversationId: string;
+    readonly createdAt: string;
+    readonly decisions: readonly (string)[];
+    readonly expectedResult: string;
+    readonly id: string;
+    readonly latestMessageId: string | null;
+    readonly objective: string;
+    readonly openQuestions: readonly (string)[];
+    readonly originMessageId: string | null;
+    readonly recipientDisplayName: string | null;
+    readonly recipientParticipantId: string;
+    readonly requestId: string | null;
+    readonly resultSummary: string | null;
+    readonly senderDisplayName: string | null;
+    readonly senderParticipantId: string;
+    readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+    readonly summary: string;
+    readonly title: string;
+    readonly updatedAt: string;
+    readonly workspaceId: string;
+  })[];
+  readonly knowledgeRequests: readonly ({
+    readonly conversationId: string;
+    readonly correlationId: string;
+    readonly createdAt: string;
+    readonly domains: readonly (string)[];
+    readonly expiresAt: string;
+    readonly expiryTrigger: "lazy" | "sweep" | null;
+    readonly followUpAllowed: boolean;
+    readonly id: string;
+    readonly originMessageId: string | null;
+    readonly overdue: boolean;
+    readonly persistencePreference: "none" | "thread" | "personal" | "shared";
+    readonly purpose: string;
+    readonly question: string;
+    readonly recipientParticipantId: string;
+    readonly requesterParticipantId: string;
+    readonly responseOutcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly sourcesRequested: boolean;
+    readonly status: "open" | "responded" | "cancelled" | "expired";
+    readonly terminalAt: string | null;
+    readonly updatedAt: string;
+  })[];
+  readonly memories: readonly ({
+    readonly body: string | null;
+    readonly confirmedAt: string | null;
+    readonly confirmedByParticipantId: string | null;
+    readonly conversationId: string | null;
+    readonly createdAt: string;
+    readonly currentVersion: number;
+    readonly id: string;
+    readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
+    readonly knowledgeDomains: readonly (string)[];
+    readonly origin: "direct" | "ai_extracted";
+    readonly ownerParticipantId: string | null;
+    readonly replacesMemoryId: string | null;
+    readonly scope: "personal" | "conversation" | "workspace";
+    readonly status: "proposed" | "active" | "disputed" | "superseded" | "archived";
+    readonly summary: string | null;
+    readonly supersededByMemoryId: string | null;
+    readonly tags: readonly (string)[];
+    readonly terminalAt: string | null;
+    readonly title: string;
+    readonly updatedAt: string;
+    readonly workspaceId: string;
+  })[];
+  readonly requests: readonly ({
+    readonly assigneeParticipantId: string | null;
+    readonly awaiting: "requester" | "assignee" | null;
+    readonly claimable: boolean;
+    readonly conversationId: string;
+    readonly correlationId: string;
+    readonly createdAt: string;
+    readonly expiresAt: string;
+    readonly id: string;
+    readonly lease: {
+      readonly expiresAt: string | null;
+      readonly token: number;
+    } | null;
+    readonly overdue: boolean;
+    readonly requesterParticipantId: string;
+    readonly requiredCapabilities: readonly (string)[];
+    readonly requiresReview: boolean;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly terminalAt: string | null;
+    readonly title: string;
+    readonly transitionCount: number;
+    readonly updatedAt: string;
+  })[];
+}
+
+export interface OversightSearchMessagesInputDto {
+  readonly agentParticipantId?: string;
+  readonly conversationId?: string;
+  readonly limit?: number;
+  readonly query: string;
+  readonly senderParticipantId?: string;
+}
+
+export interface OversightSearchMessagesResponseDto {
+  readonly hits: readonly ({
+    readonly blocks: readonly [{
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
+      readonly text: string;
+      readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
+    }, ...({
+      readonly reason: "correlated_redaction";
+      readonly type: "redacted";
+    } | {
+      readonly text: string;
+      readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
+    })[]];
+    readonly broadcastToChannel: boolean;
+    readonly causationId: string | null;
+    readonly channelName: string | null;
+    readonly channelSlug: string | null;
+    readonly conversationId: string;
+    readonly conversationKind: "public_channel" | "private_channel" | "dm" | "group_dm";
+    readonly correlationId: string | null;
+    readonly editedAt: string | null;
+    readonly handoffId: string | null;
+    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
+    readonly knowledgeRequestId: string | null;
+    readonly mentions: readonly ({
+      readonly displayName: string;
+      readonly handle: string | null;
+      readonly participantId: string;
+      readonly source: "explicit" | "inline";
+    })[];
+    readonly messageId: string;
+    readonly postedAt: string;
+    readonly requestId: string | null;
+    readonly senderDisplayName: string;
+    readonly senderParticipantId: string;
+    readonly sequence: string;
+    readonly snippet: string;
+    readonly threadRootMessageId: string | null;
+  })[];
+  readonly query: string;
+}
+
 export const API_ERROR_CODES = [
   "INVALID_INPUT",
   "DESTINATION_REJECTED",

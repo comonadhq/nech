@@ -438,7 +438,7 @@ export interface ParticipantProfileSnapshot {
   readonly displayName: string;
   readonly kind: ParticipantKind;
   readonly role: ParticipantRole;
-  readonly ownerParticipantId?: ParticipantId | null | undefined;
+  readonly ownerParticipantId: ParticipantId | null;
   readonly description: string | null;
   readonly capabilities: readonly string[];
   readonly knowledgeDomains: readonly string[];
@@ -780,7 +780,7 @@ export function toParticipantProfileWireRecord(
     displayName: snapshot.displayName,
     kind: snapshot.kind,
     role: snapshot.role,
-    ownerParticipantId: snapshot.ownerParticipantId ?? null,
+    ownerParticipantId: snapshot.ownerParticipantId,
     description: snapshot.description,
     capabilities: [...snapshot.capabilities],
     knowledgeDomains: [...snapshot.knowledgeDomains],
