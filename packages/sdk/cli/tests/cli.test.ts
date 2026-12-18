@@ -1192,6 +1192,7 @@ test("SIGINT during replay drop lock wait keeps the pending record and exits 130
 test("[control:b02-cli] all 7 read-only oversight commands interpolate paths, forward query flags, and emit JSON", async () => {
   const f = setup();
   const agentId = "33333333-3333-4333-8333-333333333333";
+  const senderId = "55555555-5555-4555-8555-555555555555";
   const msgId = "44444444-4444-4444-8444-444444444444";
   const cases: readonly {
     readonly argv: readonly string[];
@@ -1207,6 +1208,8 @@ test("[control:b02-cli] all 7 read-only oversight commands interpolate paths, fo
         "--agent",
         agentId,
         "--include-member-conversations",
+        "--cursor",
+        "opaque-cursor-1",
         "--limit",
         "15",
       ],
@@ -1215,6 +1218,7 @@ test("[control:b02-cli] all 7 read-only oversight commands interpolate paths, fo
         kind: "dm",
         agentParticipantId: agentId,
         includeMemberConversations: "true",
+        cursor: "opaque-cursor-1",
         limit: "15",
       },
     },
@@ -1260,6 +1264,8 @@ test("[control:b02-cli] all 7 read-only oversight commands interpolate paths, fo
         "quantum",
         "--conversation",
         id,
+        "--sender",
+        senderId,
         "--agent",
         agentId,
         "--limit",
@@ -1269,6 +1275,7 @@ test("[control:b02-cli] all 7 read-only oversight commands interpolate paths, fo
       expectedSearch: {
         query: "quantum",
         conversationId: id,
+        senderParticipantId: senderId,
         agentParticipantId: agentId,
         limit: "10",
       },
@@ -1288,4 +1295,16 @@ test("[control:b02-cli] all 7 read-only oversight commands interpolate paths, fo
       item.expectedSearch,
     );
   }
+
+  const badSearchLimit = await f.run(
+    ["oversight", "search", "quantum", "--limit", "51"],
+    () => Response.json({ ok: true }),
+  );
+  expect(badSearchLimit.exit).toBe(2);
+
+  const badListLimit = await f.run(
+    ["oversight", "conversations", "--limit", "101"],
+    () => Response.json({ ok: true }),
+  );
+  expect(badListLimit.exit).toBe(2);
 });

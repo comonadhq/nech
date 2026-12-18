@@ -38,6 +38,7 @@ import {
 } from "@nech/db";
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
+import { parseUuidArray } from "../src/rls";
 import { withMigrationDatabase } from "./support/temp-db";
 import {
   ADMIN_URL,
@@ -376,6 +377,10 @@ describe("B02 Agent Ownership, Agent Oversight, and member MCP OAuth SQL", () =>
           and event_type = 'oversight.conversation_viewed'
           and actor_participant_id = ${memberPartA}::uuid`;
       expect(postWindowAudits?.count).toBe(2);
+
+      expect(parseUuidArray(["not-a-uuid"])).toBeUndefined();
+      expect(parseUuidArray("{not-a-uuid}")).toBeUndefined();
+      expect(parseUuidArray(`{${agentDm}}`)).toEqual([agentDm]);
 
       const realtimeBefore = must(
         await verifyRealtimeAccess(rlsDb, memberA, [agentDm], undefined, {

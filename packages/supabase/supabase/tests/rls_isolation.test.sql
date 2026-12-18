@@ -1,6 +1,6 @@
 begin;
 
-select plan(907);
+select plan(908);
 
 select is(
   (
@@ -8497,9 +8497,14 @@ select is(
   'multiple non-member oversight reads inside 15 minutes deduplicate to 1 oversight.conversation_viewed event'
 );
 select is(
-  (select count(*)::integer from public.audit_events where workspace_id = '10000000-0000-4000-8000-00000000b021' and event_type = 'oversight.search_executed' and not (metadata::text like '%canary_secret_query_9917%')),
+  (select count(*)::integer from public.audit_events where workspace_id = '10000000-0000-4000-8000-00000000b021' and event_type = 'oversight.search_executed' and metadata::text like '%canary_secret_query_9917%'),
+  0,
+  'oversight.search_executed stores zero canary query text in audit metadata'
+);
+select is(
+  (select count(*)::integer from public.audit_events where workspace_id = '10000000-0000-4000-8000-00000000b021' and event_type = 'oversight.search_executed'),
   1,
-  'oversight.search_executed stores zero query text in audit metadata'
+  'owned-agent oversight search writes exactly 1 oversight.search_executed event'
 );
 select is(
   (select count(*)::integer from public.audit_events where workspace_id = '10000000-0000-4000-8000-00000000b021' and event_type = 'oversight.search_executed' and actor_participant_id = '20000000-0000-4000-8000-00000000b021'),

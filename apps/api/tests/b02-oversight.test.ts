@@ -1,9 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import {
+  authenticateAdapterSender,
   computePkceS256Challenge,
   computeSha256Hex,
   hashBearerToken,
+  parseAdapterBindingId,
+  parseAdapterId,
+  parseWorkspaceId,
+  type AdapterLookupStore,
   type Result,
 } from "@nech/auth";
 import {
@@ -1221,6 +1226,103 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
     );
     expect(postRes.status).toBe(405);
 
+    for (const method of ["PUT", "PATCH", "DELETE"] as const) {
+      const methodRes = await app.fetch(
+        new Request(
+          `http://localhost/v1/oversight/artefacts/${publicArtefactId}/download`,
+          { method, headers: memberAHeaders },
+        ),
+      );
+      expect(methodRes.status).toBe(405);
+      expect(methodRes.headers.get("allow")).toBe("GET");
+    }
+
+    const badIdRes = await app.fetch(
+      new Request(
+        "http://localhost/v1/oversight/artefacts/not-a-uuid/download",
+        {
+          method: "GET",
+          headers: memberAHeaders,
+        },
+      ),
+    );
+    expect(badIdRes.status).toBe(400);
+
+    const bypassDownloadRes = await app.fetch(
+      new Request(
+        `http://localhost/v1/oversight/artefacts/${publicArtefactId}/download?recordAudit=false`,
+        { method: "GET", headers: memberAHeaders },
+      ),
+    );
+    expect(bypassDownloadRes.status).toBe(400);
+
+    const memberChannelRestrictedId = randomUUID();
+    const memberChannelRestrictedVersionId = randomUUID();
+    await admin`insert into public.artefacts (id, workspace_id, conversation_id, created_by_participant_id, title, latest_version_number, restricted_to_participant_id)
+      values (${memberChannelRestrictedId}::uuid, ${wsId}::uuid, ${memberChanId}::uuid, ${ownerPartId}::uuid, 'Member Hidden File', 1, ${ownerPartId}::uuid)`;
+    await admin`insert into public.artefact_versions (id, workspace_id, conversation_id, artefact_id, version_number, uploaded_by_participant_id, filename, declared_mime_type, detected_mime_type, size_bytes, sha256, storage_bucket, storage_object_key, scan_status, scanned_at, idempotency_key, payload_hash)
+      values (${memberChannelRestrictedVersionId}::uuid, ${wsId}::uuid, ${memberChanId}::uuid, ${memberChannelRestrictedId}::uuid, 1, ${ownerPartId}::uuid, 'hidden.txt', 'text/plain', 'text/plain', ${restrictedOtherBytes.length}, ${computeSha256Hex(restrictedOtherBytes)}, ${ARTEFACT_BUCKET}, ${`${wsId}/${memberChannelRestrictedId}/${memberChannelRestrictedVersionId}`}, 'clean', now(), ${"b02-mch-res-" + memberChannelRestrictedVersionId}, ${"a".repeat(64)})`;
+    const memberRestrictedDownload = await app.fetch(
+      new Request(
+        `http://localhost/v1/oversight/artefacts/${memberChannelRestrictedId}/download`,
+        { method: "GET", headers: memberAHeaders },
+      ),
+    );
+    expect(memberRestrictedDownload.status).toBe(404);
+
+    for (const status of [
+      "pending",
+      "scanning",
+      "quarantined",
+      "scan_failed",
+    ] as const) {
+      const scanArtId = randomUUID();
+      const scanVerId = randomUUID();
+      await admin`insert into public.artefacts (id, workspace_id, conversation_id, created_by_participant_id, title, latest_version_number)
+        values (${scanArtId}::uuid, ${wsId}::uuid, ${agentDmId}::uuid, ${agentAPartId}::uuid, ${"Scan " + status}, 1)`;
+      await admin`insert into public.artefact_versions (id, workspace_id, conversation_id, artefact_id, version_number, uploaded_by_participant_id, filename, declared_mime_type, detected_mime_type, size_bytes, sha256, storage_bucket, storage_object_key, scan_status, scan_verdict, scan_engine, scanned_at, scan_lease_token, scan_lease_expires_at, idempotency_key, payload_hash)
+        values (${scanVerId}::uuid, ${wsId}::uuid, ${agentDmId}::uuid, ${scanArtId}::uuid, 1, ${agentAPartId}::uuid, ${status + ".txt"}, 'text/plain', 'text/plain', ${publicBytes.length}, ${computeSha256Hex(publicBytes)}, ${ARTEFACT_BUCKET}, ${`${wsId}/${scanArtId}/${scanVerId}`}, ${status}, ${status === "quarantined" || status === "scan_failed" ? status : null}, ${status === "quarantined" || status === "scan_failed" ? "local-scanner" : null}, ${status === "pending" || status === "scanning" ? null : new Date()}, ${status === "scanning" ? randomUUID() : null}, ${status === "scanning" ? new Date(Date.now() + 60_000) : null}, ${"b02-scan-" + status + "-" + scanVerId}, ${"b".repeat(64)})`;
+      const blockedScanRes = await app.fetch(
+        new Request(
+          `http://localhost/v1/oversight/artefacts/${scanArtId}/download`,
+          { method: "GET", headers: memberAHeaders },
+        ),
+      );
+      expect(blockedScanRes.status).toBe(409);
+    }
+
+    const adapterLookup: AdapterLookupStore = {
+      async resolveAdapterSender() {
+        return {
+          ok: true,
+          value: {
+            workspaceId: must(parseWorkspaceId(wsId)),
+            participantId: memberAPartId,
+            bindingId: must(parseAdapterBindingId(randomUUID())),
+            userId: memberAUserId,
+          },
+        };
+      },
+      async lookupAdapterDeliveryForWorker() {
+        return { ok: false, error: { _tag: "NotFound" } };
+      },
+    };
+    const adapterHuman = must(
+      await authenticateAdapterSender(
+        adapterLookup,
+        must(parseAdapterId(randomUUID())),
+        { kind: "email", email: "member-a@example.org" },
+      ),
+    );
+    const adapterDownload = await runtime.runOversightDownloadArtefact(
+      adapterHuman,
+      { artefactId: publicArtefactId },
+    );
+    expect(adapterDownload.ok).toBe(false);
+    if (!adapterDownload.ok) {
+      expect(adapterDownload.error._tag).toBe("Forbidden");
+    }
+
     const queryAuthRes = await app.fetch(
       new Request(
         `http://localhost/v1/oversight/artefacts/${publicArtefactId}/download?token=secret`,
@@ -1326,6 +1428,38 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
       }),
     );
     expect(machineOversightTicket.status).toBe(403);
+
+    const adapterTicketLookup: AdapterLookupStore = {
+      async resolveAdapterSender() {
+        return {
+          ok: true,
+          value: {
+            workspaceId: must(parseWorkspaceId(wsId)),
+            participantId: memberAPartId,
+            bindingId: must(parseAdapterBindingId(randomUUID())),
+            userId: memberAUserId,
+          },
+        };
+      },
+      async lookupAdapterDeliveryForWorker() {
+        return { ok: false, error: { _tag: "NotFound" } };
+      },
+    };
+    const adapterHumanForTicket = must(
+      await authenticateAdapterSender(
+        adapterTicketLookup,
+        must(parseAdapterId(randomUUID())),
+        { kind: "email", email: "member-a@example.org" },
+      ),
+    );
+    const adapterOversightTicket = await runtime.runIssueStreamTicket(
+      adapterHumanForTicket,
+      { includeOversight: true },
+    );
+    expect(adapterOversightTicket.ok).toBe(false);
+    if (!adapterOversightTicket.ok) {
+      expect(adapterOversightTicket.error._tag).toBe("Forbidden");
+    }
 
     const queryRejectTicketRes = await app.fetch(
       new Request("http://localhost/v1/realtime/tickets", {
@@ -1505,6 +1639,7 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
     try {
       const fillerId1 = randomUUID();
       const queuedTransferMsgId = randomUUID();
+      const transferLiveSentinelId = randomUUID();
       broker.injectNotification(
         JSON.stringify({
           t: "message.created",
@@ -1549,8 +1684,26 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
           s: "8",
         }),
       );
-      const afterTransfer = await transferReader.drainAllFor(200);
+      broker.injectNotification(
+        JSON.stringify({
+          t: "message.created",
+          w: wsId,
+          c: memberChanId,
+          m: transferLiveSentinelId,
+          s: "80",
+        }),
+      );
+      const afterTransfer: unknown[] = [];
+      const seenFiller = await transferReader.readUntil((evt) => {
+        afterTransfer.push(evt);
+        return (
+          evt.event === "message.created" &&
+          asObj(evt.json).messageId === transferLiveSentinelId
+        );
+      });
+      expect(asObj(seenFiller.json).messageId).toBe(transferLiveSentinelId);
       const afterTransferDump = JSON.stringify(afterTransfer);
+      expect(afterTransferDump).toContain(fillerId1);
       expect(afterTransferDump).not.toContain(queuedTransferMsgId);
       expect(afterTransferDump).not.toContain(postTransferMsgId);
     } finally {
@@ -1559,6 +1712,30 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
 
     const revokeReader = await openBackpressuredOversightStream();
     try {
+      const revokeFillId = randomUUID();
+      const queuedRevokeMsgId = randomUUID();
+      const revokeLiveSentinelId = randomUUID();
+      broker.injectNotification(
+        JSON.stringify({
+          t: "message.created",
+          w: wsId,
+          c: revokableDmId,
+          m: revokeFillId,
+          s: "81",
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      broker.injectNotification(
+        JSON.stringify({
+          t: "message.created",
+          w: wsId,
+          c: revokableDmId,
+          m: queuedRevokeMsgId,
+          s: "82",
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 60));
+
       const revokeRes = await app.fetch(
         new Request(
           `http://localhost/v1/participants/agents?participantId=${agentRevokablePartId}`,
@@ -1577,8 +1754,30 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
           s: "9",
         }),
       );
-      const afterRevoke = await revokeReader.drainAllFor(150);
-      expect(JSON.stringify(afterRevoke)).not.toContain(postRevokeMsgId);
+      broker.injectNotification(
+        JSON.stringify({
+          t: "message.created",
+          w: wsId,
+          c: memberChanId,
+          m: revokeLiveSentinelId,
+          s: "83",
+        }),
+      );
+      const afterRevoke: unknown[] = [];
+      const seenRevokeSentinel = await revokeReader.readUntil((evt) => {
+        afterRevoke.push(evt);
+        return (
+          evt.event === "message.created" &&
+          asObj(evt.json).messageId === revokeLiveSentinelId
+        );
+      });
+      expect(asObj(seenRevokeSentinel.json).messageId).toBe(
+        revokeLiveSentinelId,
+      );
+      const afterRevokeDump = JSON.stringify(afterRevoke);
+      expect(afterRevokeDump).toContain(revokeFillId);
+      expect(afterRevokeDump).not.toContain(queuedRevokeMsgId);
+      expect(afterRevokeDump).not.toContain(postRevokeMsgId);
     } finally {
       await revokeReader.cancel();
     }
@@ -1587,6 +1786,7 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
     try {
       const leaveFillId = randomUUID();
       const queuedLeaveMsgId = randomUUID();
+      const leaveLiveSentinelId = randomUUID();
       broker.injectNotification(
         JSON.stringify({
           t: "message.created",
@@ -1630,8 +1830,26 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
           s: "12",
         }),
       );
-      const afterLeave = await leaveReader.drainAllFor(200);
+      broker.injectNotification(
+        JSON.stringify({
+          t: "message.created",
+          w: wsId,
+          c: memberChanId,
+          m: leaveLiveSentinelId,
+          s: "84",
+        }),
+      );
+      const afterLeave: unknown[] = [];
+      const seenLeaveSentinel = await leaveReader.readUntil((evt) => {
+        afterLeave.push(evt);
+        return (
+          evt.event === "message.created" &&
+          asObj(evt.json).messageId === leaveLiveSentinelId
+        );
+      });
+      expect(asObj(seenLeaveSentinel.json).messageId).toBe(leaveLiveSentinelId);
       const afterLeaveDump = JSON.stringify(afterLeave);
+      expect(afterLeaveDump).toContain(leaveFillId);
       expect(afterLeaveDump).not.toContain(queuedLeaveMsgId);
       expect(afterLeaveDump).not.toContain(postLeaveMsgId);
     } finally {
