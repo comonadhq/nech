@@ -84,8 +84,9 @@ export const participants = pgTable(
     capabilities: text("capabilities").array().default([]).notNull(),
     knowledgeDomains: text("knowledge_domains").array().default([]).notNull(),
     profileRevision: integer("profile_revision").default(0).notNull(),
+    ownerParticipantId: uuid("owner_participant_id"),
   },
-  (table) => [
+  (table): PgTableExtraConfigValue[] => [
     unique("participants_workspace_id_id_key").on(table.workspaceId, table.id),
     uniqueIndex("participants_workspace_id_id_kind_key").on(
       table.workspaceId,
@@ -99,11 +100,19 @@ export const participants = pgTable(
     uniqueIndex("participants_workspace_human_user_key")
       .on(table.workspaceId, table.userId)
       .where(sql`kind = 'human'`),
+    index("participants_workspace_owner_active_idx")
+      .on(table.workspaceId, table.ownerParticipantId, table.id)
+      .where(sql`owner_participant_id is not null and revoked_at is null`),
     foreignKey({
       name: "participants_workspace_id_fkey",
       columns: [table.workspaceId],
       foreignColumns: [workspaces.id],
     }).onDelete("cascade"),
+    foreignKey({
+      name: "participants_owner_participant_fkey",
+      columns: [table.workspaceId, table.ownerParticipantId],
+      foreignColumns: [table.workspaceId, table.id],
+    }).onDelete("no action"),
   ],
 );
 

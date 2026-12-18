@@ -52,10 +52,10 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
 (select count(distinct proowner)::int from pg_proc where pronamespace='private'::regnamespace and prosecdef) as owners,
 (select count(*)::int from supabase_migrations.schema_migrations) as migrations`;
     expect(counts).toEqual({
-      tables: 70,
-      roles: 24,
-      owners: 20,
-      migrations: 20,
+      tables: 71,
+      roles: 25,
+      owners: 21,
+      migrations: 21,
     });
     expect(Object.keys(publicSchema)).toHaveLength(44);
     const actions = Object.fromEntries(
@@ -82,7 +82,10 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(20);
+    ).toHaveLength(21);
+    expect(readFileSync(join(root, "schemas/99b_agent_oversight.sql"))).toEqual(
+      readFileSync(join(root, "migrations/20261222000100_agent_oversight.sql")),
+    );
     expect(readFileSync(join(root, "schemas/99a_mcp_events.sql"))).toEqual(
       readFileSync(join(root, "migrations/20261221000100_mcp_events.sql")),
     );

@@ -1030,7 +1030,8 @@ export function createPgCredentialLookupStore(
             participant_id,
             user_id,
             conversation_id,
-            stream_expires_at
+            stream_expires_at,
+            include_oversight
           from private.consume_stream_ticket(${tokenHash}, ${workspaceId}::uuid)`,
         );
         const first = rows[0];
@@ -1048,11 +1049,13 @@ export function createPgCredentialLookupStore(
         const participantId = first.participant_id;
         const userId = first.user_id;
         const conversationId = first.conversation_id;
+        const includeOversight = first.include_oversight;
         if (
           typeof wsId !== "string" ||
           typeof participantId !== "string" ||
           typeof userId !== "string" ||
-          (conversationId !== null && typeof conversationId !== "string")
+          (conversationId !== null && typeof conversationId !== "string") ||
+          typeof includeOversight !== "boolean"
         ) {
           return {
             ok: false,
@@ -1080,6 +1083,7 @@ export function createPgCredentialLookupStore(
             userId,
             conversationId,
             streamExpiresAt: streamExpiresAt.value,
+            includeOversight,
           },
         };
       } catch (error) {

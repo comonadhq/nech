@@ -376,7 +376,8 @@ export async function issueOAuthAuthorizationCodeInTx(
       ok: false,
       error: {
         _tag: "Forbidden",
-        reason: "workspace human admin required to authorize MCP OAuth clients",
+        reason:
+          "active human principal required to authorize MCP OAuth clients",
       },
     };
   }

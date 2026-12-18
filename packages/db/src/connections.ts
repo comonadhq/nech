@@ -104,6 +104,7 @@ export interface CreatedConnection {
   readonly participantId: ParticipantId;
   readonly participantDisplayName: string;
   readonly participantKind: ConnectionParticipantKind;
+  readonly ownerParticipantId: ParticipantId | null;
   readonly transport: ConnectionTransport;
   readonly provider: string;
   readonly status: ConnectionStatus;
@@ -119,6 +120,7 @@ export interface ConnectionSummary {
   readonly participantId: ParticipantId;
   readonly participantDisplayName: string;
   readonly participantKind: ConnectionParticipantKind;
+  readonly ownerParticipantId: ParticipantId | null;
   readonly transport: ConnectionTransport;
   readonly provider: string;
   readonly status: ConnectionStatus;
@@ -424,6 +426,12 @@ function parseConnectionSummaryRow(
   }
   const contact =
     row.contact_id === null ? null : parseContactId(row.contact_id);
+  const owner =
+    row.owner_participant_id === null || row.owner_participant_id === undefined
+      ? null
+      : typeof row.owner_participant_id === "string"
+        ? parseParticipantId(row.owner_participant_id)
+        : ({ ok: false, error: "invalid owner_participant_id" } as const);
   const connectionId = parseConnectionId(row.connection_id);
   const workspaceId = parseWorkspaceId(row.workspace_id);
   const participantId = parseParticipantId(row.participant_id);
@@ -436,6 +444,7 @@ function parseConnectionSummaryRow(
   );
   if (
     (contact !== null && !contact.ok) ||
+    (owner !== null && !owner.ok) ||
     !connectionId.ok ||
     !workspaceId.ok ||
     !participantId.ok ||
@@ -465,6 +474,7 @@ function parseConnectionSummaryRow(
       participantId: participantId.value,
       participantDisplayName: row.participant_display_name,
       participantKind: row.participant_kind,
+      ownerParticipantId: owner?.value ?? null,
       transport: row.transport,
       provider: row.provider,
       status: row.status,
@@ -505,6 +515,7 @@ export async function createConnectionInTx(
       participant_id,
       participant_display_name,
       participant_kind,
+      owner_participant_id,
       transport,
       provider,
       status,
@@ -597,10 +608,18 @@ export async function createConnectionInTx(
       }
       const parsedConn = parseConnectionId(row.connection_id);
       const parsedPart = parseParticipantId(row.participant_id);
+      const parsedOwner =
+        row.owner_participant_id === null ||
+        row.owner_participant_id === undefined
+          ? null
+          : typeof row.owner_participant_id === "string"
+            ? parseParticipantId(row.owner_participant_id)
+            : ({ ok: false, error: "invalid owner_participant_id" } as const);
       const parsedCreatedAt = parseOptionalDate(row.created_at);
       if (
         !parsedConn.ok ||
         !parsedPart.ok ||
+        (parsedOwner !== null && !parsedOwner.ok) ||
         !parsedCreatedAt.ok ||
         parsedCreatedAt.value === null
       ) {
@@ -624,6 +643,7 @@ export async function createConnectionInTx(
           participantId: parsedPart.value,
           participantDisplayName: row.participant_display_name,
           participantKind: row.participant_kind,
+          ownerParticipantId: parsedOwner?.value ?? null,
           transport: row.transport,
           provider: row.provider,
           status: row.status,
@@ -645,12 +665,28 @@ export async function listWorkspaceConnectionsInTx(
 ): Promise<
   Result<readonly ConnectionSummary[], ConnectionAdminFailure | StorageFailure>
 > {
-  const adminCheck = await assertWorkspaceAdminInTx(
-    tx,
-    principal,
-    "list connections",
+  const humanCheck = requireHumanPrincipal(principal, "list connections");
+  if (!humanCheck.ok) return humanCheck;
+
+  const statusRows = await tx.execute(
+    sql`select
+      private.is_active_principal() as active,
+      private.current_auth_mode() as auth_mode`,
   );
-  if (!adminCheck.ok) return adminCheck;
+  const status = statusRows[0];
+  if (
+    !isRecord(status) ||
+    status.active !== true ||
+    status.auth_mode !== "jwt"
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "active human JWT authority required to list connections",
+      },
+    };
+  }
 
   const rows = await tx.execute(
     sql`select
@@ -659,6 +695,7 @@ export async function listWorkspaceConnectionsInTx(
       participant_id,
       participant_display_name,
       participant_kind,
+      owner_participant_id,
       transport,
       provider,
       status,
@@ -685,20 +722,21 @@ export async function getWorkspaceConnectionInTx(
   principal: ParticipantPrincipal,
   connectionId: ConnectionId,
 ): Promise<Result<ConnectionSummary, ConnectionAdminFailure | StorageFailure>> {
-  const adminCheck = await assertWorkspaceAdminInTx(
-    tx,
+  const humanCheck = requireHumanPrincipal(
     principal,
     "read connection details",
   );
-  if (!adminCheck.ok) return adminCheck;
+  if (!humanCheck.ok) return humanCheck;
 
   const rows = await tx.execute(
     sql`select
+      outcome,
       connection_id,
       workspace_id,
       participant_id,
       participant_display_name,
       participant_kind,
+      owner_participant_id,
       transport,
       provider,
       status,
@@ -712,16 +750,43 @@ export async function getWorkspaceConnectionInTx(
     from private.get_workspace_connection(${connectionId}::uuid)`,
   );
   const first = rows[0];
-  if (first === undefined) {
+  if (!isRecord(first) || typeof first.outcome !== "string") {
     return {
       ok: false,
       error: {
-        _tag: "ConnectionUnavailable",
-        reason: "connection is unavailable in this workspace",
+        _tag: "StorageUnavailable",
+        reason: "get_workspace_connection returned empty result",
       },
     };
   }
-  return parseConnectionSummaryRow(first);
+  switch (first.outcome) {
+    case "forbidden":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: "caller is not authorized to read this connection",
+        },
+      };
+    case "connection_unavailable":
+      return {
+        ok: false,
+        error: {
+          _tag: "ConnectionUnavailable",
+          reason: "connection is unavailable in this workspace",
+        },
+      };
+    case "ok":
+      return parseConnectionSummaryRow(first);
+    default:
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: `unexpected get_workspace_connection outcome "${first.outcome}"`,
+        },
+      };
+  }
 }
 
 export async function updateConnectionDestinationInTx(
@@ -2312,6 +2377,13 @@ export async function listConnectionSigningSecretsInTx(
     ConnectionAdminFailure | StorageFailure
   >
 > {
+  const adminCheck = await assertWorkspaceAdminInTx(
+    tx,
+    principal,
+    "list connection signing secrets",
+  );
+  if (!adminCheck.ok) return adminCheck;
+
   const existingConn = await getWorkspaceConnectionInTx(
     tx,
     principal,

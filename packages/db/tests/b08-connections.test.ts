@@ -276,8 +276,8 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
     if (!memberCreate.ok) expect(memberCreate.error._tag).toBe("Forbidden");
 
     const memberList = await listWorkspaceConnections(rlsDb, memberA);
-    expect(memberList.ok).toBe(false);
-    if (!memberList.ok) expect(memberList.error._tag).toBe("Forbidden");
+    expect(memberList.ok).toBe(true);
+    if (memberList.ok) expect(memberList.value).toEqual([]);
 
     const machineList = await listWorkspaceConnections(rlsDb, legacyMachine);
     expect(machineList.ok).toBe(false);
@@ -1144,6 +1144,7 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
           "20261219000100_b22_billing.sql",
           "20261220000100_b23_compliance.sql",
           "20261221000100_mcp_events.sql",
+          "20261222000100_agent_oversight.sql",
         ];
         for (const file of postB08Migrations) {
           await upgAdmin.unsafe(
