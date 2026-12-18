@@ -1,3 +1,4 @@
+import { createWorkerLogger, validateWorkerResidency } from "../trigger.config";
 import {
   createSecretCipher,
   parseSecretKeyRing,
@@ -15,7 +16,6 @@ import {
   createWorkerRuntime,
   redactSecrets,
   resolveEgressPolicyFromEnv,
-  validateResidency,
   type CreateWorkerRuntimeOptions,
   type EgressPolicy,
   type WorkerProcessRuntime,
@@ -37,7 +37,7 @@ export interface ParsedWorkerDatabaseEnv {
 export function assertWorkerResidency(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): void {
-  const residency = validateResidency(env);
+  const residency = validateWorkerResidency(env);
   if (!residency.ok) {
     throw new Error(
       `Residency violation for ${residency.error.setting}: ${residency.error.reason}`,
@@ -112,11 +112,7 @@ export function createConfiguredWorkerRuntime(
     random: overrides?.random,
     sleep: overrides?.sleep,
     cutoffMs: overrides?.cutoffMs,
-    onWarning:
-      overrides?.onWarning ??
-      ((message) => {
-        console.warn(redactSecrets(message));
-      }),
+    onWarning: overrides?.onWarning ?? createWorkerLogger(env).warn,
   });
   return {
     runtime,

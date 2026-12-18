@@ -192,16 +192,18 @@ describe("apps/worker B12 secret-free artefact scan worker and sweep", () => {
     expect(sweepPendingArtefactScansTask.id).toBe(
       "sweep-pending-artefact-scans",
     );
-    expect(ARTEFACT_SCAN_TASK_MAX_DURATION_SECONDS).toBe(60);
+    expect(ARTEFACT_SCAN_TASK_MAX_DURATION_SECONDS).toBe(360);
 
     expect(() =>
       createConfiguredArtefactScanRuntime({
+        NECH_AV_LOCAL_ONLY: "1",
         WORKER_DATABASE_URL: WORKER_RUNTIME_URL,
       }),
     ).toThrow(/NECH_STORAGE_URL|SUPABASE_URL/);
 
     expect(() =>
       createConfiguredArtefactScanRuntime({
+        NECH_AV_LOCAL_ONLY: "1",
         WORKER_DATABASE_URL: WORKER_RUNTIME_URL,
         SUPABASE_URL: storageUrl,
         SUPABASE_SERVICE_ROLE_KEY: storageServiceKey,
@@ -211,6 +213,7 @@ describe("apps/worker B12 secret-free artefact scan worker and sweep", () => {
 
     const configured = createConfiguredArtefactScanRuntime(
       {
+        NECH_AV_LOCAL_ONLY: "1",
         WORKER_DATABASE_URL: WORKER_RUNTIME_URL,
         SUPABASE_URL: storageUrl,
         SUPABASE_SERVICE_ROLE_KEY: storageServiceKey,

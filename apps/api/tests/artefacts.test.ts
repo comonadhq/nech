@@ -162,6 +162,7 @@ describe("apps/api B12 binary upload/download, live Storage verification, quaran
       },
     );
     const configuredScan = createConfiguredArtefactScanRuntime({
+      NECH_AV_LOCAL_ONLY: "1",
       WORKER_DATABASE_URL: WORKER_RUNTIME_URL,
       SUPABASE_URL: storageUrl,
       SUPABASE_SERVICE_ROLE_KEY: storageServiceKey,

@@ -1,0 +1,25 @@
+# Vendor outages
+
+## When
+
+Use this procedure when requests to an external service fail.
+
+## Steps
+
+1. On each machine, examine errors from Vercel AI Gateway. Five failures open the circuit breaker for 30 seconds.
+2. Look for the `provider_error` fallback. After 30 seconds, one probe can close the circuit on success.
+3. For offline operation, remove `AI_GATEWAY_API_KEY` and set `NECH_AI_OFFLINE=1`. Use offline mode until an approved gateway meets the residency rules.
+4. Examine the response time from Upstash Redis. After 250 ms, the limiter uses its bounded local counter automatically. A Redis failure alone never causes HTTP 503.
+5. Examine AV scanner responses for HTTP 429 or 5xx. These responses produce `retry` with a `SCANNER_TRANSIENT` verdict.
+6. Keep pending and quarantined files closed to downloads. Never set `NECH_AV_LOCAL_ONLY=1` in production.
+7. If Sentry or the OTLP collector fails, use the structured service logs. Examine the configured endpoint against the [residency rules](../residency.md).
+8. If Supabase Storage fails, inspect `storage` in `/ready`. Restore access to the private buckets before you resume file operations.
+
+## Verify
+
+Make sure that a new AI operation succeeds in the selected mode.
+Examine the shared rate limit after Redis recovers.
+Submit a clean test file to the scanner.
+Examine its final verdict before download.
+Look for a new event in Sentry and a new span in the OTLP collector.
+Allow the storage probe cache 10 seconds to expire before you test readiness again.

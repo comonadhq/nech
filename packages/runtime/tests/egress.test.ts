@@ -233,6 +233,14 @@ function startTlsServer(
         res.on("close", () => clearInterval(timer));
         return;
       }
+      if (req.url === "/head-large" && req.method === "HEAD") {
+        res.writeHead(200, {
+          "content-type": "application/octet-stream",
+          "content-length": "1048576",
+        });
+        res.end();
+        return;
+      }
       res.writeHead(404);
       res.end("not found");
     });
@@ -1099,6 +1107,32 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
       if (fail._tag === "Success") {
         expect(fail.success.error._tag).toBe("DestinationRejected");
       }
+    }
+
+    const headDest = parseDestinationUrl(
+      `https://localhost:${goodServer.port}/head-large`,
+      { allowLoopback: true },
+    );
+    expect(headDest.ok).toBe(true);
+    if (!headDest.ok) return;
+    const headPinned = await Effect.runPromise(
+      resolveDestination(headDest.value, {
+        allowLoopback: true,
+        lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+      }),
+    );
+    const headResult = await Effect.runPromiseExit(
+      sendPinned(
+        headPinned,
+        { method: "HEAD" },
+        { ca: certs.caCertPem, maxResponseBytes: 1024 },
+      ),
+    );
+    expect(Exit.isSuccess(headResult)).toBe(true);
+    if (Exit.isSuccess(headResult)) {
+      expect(headResult.value.status).toBe(200);
+      expect(headResult.value.headers["content-length"]).toBe("1048576");
+      expect(headResult.value.body.byteLength).toBe(0);
     }
   });
 });

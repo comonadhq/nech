@@ -194,6 +194,8 @@ export async function runRetentionSweep(
 const EXPORT_ENTITY_PAGE_LIMIT = 1000;
 const EXPORT_ARTEFACT_PAGE_LIMIT = 500;
 
+class DeferredExportUploadError extends Error {}
+
 function digest(bytes: Uint8Array) {
   return createHash("sha256").update(bytes).digest("hex");
 }
@@ -265,6 +267,7 @@ export async function runWorkspaceExport(
     entries.push(entry.value);
   }
   let publication;
+  let preExistingObject = false;
   try {
     const entities: ExportEntityEntry[] = [];
     let createdAt: string | undefined;
@@ -409,8 +412,31 @@ export async function runWorkspaceExport(
       binariesTruncated,
     };
     const ready = await storage.ensurePrivateBucket(bucket);
-    if (!ready.ok) throw new Error("storage_unavailable");
+    if (!ready.ok) return "deferred";
     await maybeRenewLease();
+    if (storage.probeObject !== undefined) {
+      const existing = await storage.probeObject(bucket, storageObjectKey);
+      if (!existing.ok || existing.value) return "deferred";
+    } else {
+      const prefix = workspaceId + "/exports/" + exportId;
+      const filename = leaseToken + ".zip";
+      for (let offset = 0; ; offset += 100) {
+        const listed = await storage.listObjects(bucket, prefix, {
+          offset,
+          limit: 100,
+        });
+        if (!listed.ok) {
+          if (listed.error._tag === "ObjectNotFound") break;
+          return "deferred";
+        }
+        if (
+          listed.value.some((entry) => !entry.folder && entry.name === filename)
+        ) {
+          return "deferred";
+        }
+        if (listed.value.length < 100) break;
+      }
+    }
     const putTimeoutMs = Math.min(
       45000,
       Math.max(1000, leaseSeconds * 1000 - (nowMs() - lastRenewedAtMs) - 5000),
@@ -424,21 +450,28 @@ export async function runWorkspaceExport(
           contentType: "application/zip",
           timeoutMs: putTimeoutMs,
         });
-        if (!put.ok) throw new Error("storage_unavailable");
+        if (!put.ok) {
+          if (put.error._tag === "ObjectAlreadyExists")
+            preExistingObject = true;
+          throw new Error("storage_unavailable");
+        }
       },
       complete: async () =>
         (await transact((tx) => completeWorkspaceExportInTx(tx, complete)))
           .outcome,
-      fail: async () =>
-        (
+      fail: async () => {
+        if (preExistingObject) throw new DeferredExportUploadError();
+        return (
           await transact((tx) =>
             failWorkspaceExportInTx(tx, {
               ...lease,
               errorCode: "storage_unavailable",
             }),
           )
-        ).outcome,
+        ).outcome;
+      },
       remove: async () => {
+        if (preExistingObject) return;
         const result = await storage.deleteObject(bucket, storageObjectKey);
         if (!result.ok) throw new Error(result.error._tag);
       },
@@ -457,7 +490,10 @@ export async function runWorkspaceExport(
       )
     ).outcome;
   }
-  return Effect.runPromise(publication);
+  return Effect.runPromise(publication).catch((error: unknown) => {
+    if (preExistingObject) return "deferred" as const;
+    throw error;
+  });
 }
 
 export const runWorkspaceExportSweep = runWorkspaceExport;

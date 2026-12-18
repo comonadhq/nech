@@ -17,7 +17,7 @@ import {
 import type { Hono } from "hono";
 import { readBoundedRequestBody } from "./artefacts";
 import { authenticateHttpRequest } from "./auth";
-import { createBoundedSlidingWindowLimiter, resolveClientIp } from "./ip-limit";
+import { routeLimit, resolveClientIp } from "./ip-limit";
 import type { ApiAppDeps } from "./main";
 
 type TaskRequest = GetRequestStatusResponse["request"];
@@ -50,7 +50,7 @@ export function mountA2aRoutes(
 ) {
   const { runtime } = deps;
   const card = buildAgentCard(deps.publicApiOrigin);
-  const limit = createBoundedSlidingWindowLimiter({
+  const limit = routeLimit(deps.sharedLimiter, "a2a", {
     maxRequests: 60,
     windowMs: 60000,
   });
@@ -84,7 +84,7 @@ export function mountA2aRoutes(
       return fail(fallback);
     }
     const success = (result: object) => c.json({ jsonrpc: "2.0", id, result });
-    const retry = limit(
+    const retry = await limit(
       resolveClientIp(c, deps.trustProxy === true),
       deps.now?.().getTime() ?? Date.now(),
     );

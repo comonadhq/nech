@@ -1,3 +1,4 @@
+import { createWorkerLogger } from "../trigger.config";
 import type { KnowledgeSweepResult } from "@nech/domain";
 import {
   createKnowledgeSweepRuntime,
@@ -32,11 +33,7 @@ export function createConfiguredKnowledgeSweepRuntime(
     nowMs: overrides?.nowMs,
     pageSize: overrides?.pageSize,
     budgetMs: overrides?.budgetMs,
-    onWarning:
-      overrides?.onWarning ??
-      ((message) => {
-        console.warn(redactSecrets(message));
-      }),
+    onWarning: overrides?.onWarning ?? createWorkerLogger(env).warn,
   });
   return {
     runtime,

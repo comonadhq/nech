@@ -1,3 +1,4 @@
+import type { SharedRateLimitPort } from "@nech/runtime";
 import { parseBillingMode, type BillingMode } from "@nech/domain";
 import {
   parseStripeEvent,
@@ -9,11 +10,7 @@ import {
 import type { NechProcessRuntime, BillingLayerOptions } from "@nech/runtime";
 import type { Hono } from "hono";
 import { readBoundedRequestBody } from "./artefacts";
-import {
-  createBoundedSlidingWindowLimiter,
-  resolveClientIp,
-  type ConnectRateLimit,
-} from "./ip-limit";
+import { routeLimit, resolveClientIp, type ConnectRateLimit } from "./ip-limit";
 
 export type BillingProviderConfig =
   | { readonly kind: "offline"; readonly webhookSecrets: readonly string[] }
@@ -122,6 +119,7 @@ export interface StripeWebhookDeps {
   readonly prices: StripePriceTable | null;
   readonly now: () => Date;
   readonly trustProxy: boolean;
+  readonly sharedLimiter?: SharedRateLimitPort | undefined;
   readonly rateLimit?: ConnectRateLimit;
 }
 export type ApplyOutcome =
@@ -156,13 +154,15 @@ export function webhookAnswer(outcome: ApplyOutcome) {
   }
 }
 export function mountStripeWebhook(app: Hono, deps: StripeWebhookDeps) {
-  const limiter = createBoundedSlidingWindowLimiter(
+  const limiter = routeLimit(
+    deps.sharedLimiter,
+    "stripe",
     deps.rateLimit ?? STRIPE_WEBHOOK_RATE_LIMIT,
   );
   app.post(STRIPE_WEBHOOK_PATH, async (c) => {
     c.header("Cache-Control", "no-store");
     const now = deps.now().getTime();
-    const wait = limiter(resolveClientIp(c, deps.trustProxy), now);
+    const wait = await limiter(resolveClientIp(c, deps.trustProxy), now);
     const fail = (status: 400 | 401 | 409 | 413 | 429 | 503, code: string) =>
       c.json({ error: { code, message: "Stripe webhook refused" } }, status);
     if (wait > 0) {

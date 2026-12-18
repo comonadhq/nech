@@ -4,6 +4,15 @@ const databaseSettings = new Set([
   "DATABASE_URL",
   "DATABASE_DIRECT_URL",
   "WORKER_DATABASE_URL",
+  "NECH_RESTORE_ADMIN_DATABASE_URL",
+]);
+const londonHost = /^[a-z0-9-]+\.(?:lhr\.fly\.dev|lhr1\.vercel\.app)$/u;
+const processorHosts = new Map<string, RegExp | null>([
+  ["AI_GATEWAY_URL", null],
+  ["NECH_AV_SCANNER_URL", londonHost],
+  ["OTEL_EXPORTER_OTLP_ENDPOINT", londonHost],
+  ["UPSTASH_REDIS_REST_URL", /^eu[12]-[a-z0-9-]+\.upstash\.io$/u],
+  ["SENTRY_DSN", /^o\d+\.ingest\.de\.sentry\.io$/u],
 ]);
 const originSettings = [
   "SUPABASE_URL",
@@ -11,8 +20,11 @@ const originSettings = [
   "DATABASE_URL",
   "DATABASE_DIRECT_URL",
   "WORKER_DATABASE_URL",
+  "NECH_RESTORE_ADMIN_DATABASE_URL",
+  "TRIGGER_API_URL",
   "NECH_TRIGGER_API_URL",
   "NECH_PUBLIC_APP_URL",
+  ...processorHosts.keys(),
 ];
 const allowedSupabaseRegions = new Set([
   "eu-west-1",
@@ -142,6 +154,8 @@ function regionalHost(
   verifiedSupabaseRefs: ReadonlySet<string>,
 ): boolean {
   const normalized = host.toLowerCase();
+  const processor = processorHosts.get(setting);
+  if (processor !== undefined) return processor?.test(normalized) ?? false;
   if (
     /^(?:eu-(?:west-[123]|central-1|north-1|south-[12]))\.supabase\.co$/u.test(
       normalized,
@@ -182,14 +196,34 @@ export function validateResidency(
       (!isDatabase || databaseValid) &&
       (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
         url.hostname.endsWith(".test"));
+    const processor = processorHosts.has(setting);
+    const authority = /^https?:\/\/([^/?#]+)/iu.exec(raw)?.[1];
+    const hostPort = authority?.slice(authority.lastIndexOf("@") + 1);
+    const processorValid =
+      !processor ||
+      (url !== null &&
+        authority !== undefined &&
+        hostPort !== undefined &&
+        isPrintableAscii(hostPort) &&
+        (hostPort.toLowerCase() === url.host ||
+          hostPort.toLowerCase() ===
+            url.host + (url.protocol === "https:" ? ":443" : ":80")) &&
+        !raw.includes("\\") &&
+        !raw.includes("#") &&
+        (setting === "SENTRY_DSN" || !authority.includes("@")) &&
+        !Array.from(url.searchParams.keys()).some((key) =>
+          forbiddenDatabaseQueryKeys.has(key.toLowerCase()),
+        ));
     const valid =
       url !== null &&
+      processorValid &&
       (isDatabase
         ? databaseValid
         : url.protocol === "https:" || (testHost && url.protocol === "http:"));
     origins.push({
       setting,
-      origin: url?.host ? url.protocol + "//" + url.host : null,
+      origin:
+        processorValid && url?.host ? url.protocol + "//" + url.host : null,
     });
     if (enforced) {
       if (!valid)

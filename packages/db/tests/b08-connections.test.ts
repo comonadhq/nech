@@ -1,3 +1,4 @@
+import { dropTempDatabase } from "./support/temp-db";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -1137,6 +1138,11 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
           "20261213000100_b13_handoffs.sql",
           "20261214000100_b14_knowledge.sql",
           "20261215000100_b15_memory.sql",
+          "20261216000100_b17_external_agent_connect.sql",
+          "20261217000100_b19_governance_and_approvals.sql",
+          "20261218000100_b20_adapters.sql",
+          "20261219000100_b22_billing.sql",
+          "20261220000100_b23_compliance.sql",
         ];
         for (const file of postB08Migrations) {
           await upgAdmin.unsafe(
@@ -1157,13 +1163,7 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
         await upgRlsDb.close();
       }
       await upgAdmin.end({ timeout: 5 });
-      await admin`
-        select pg_terminate_backend(pid)
-          from pg_stat_activity
-         where datname = ${upgradeDbName}
-           and pid <> pg_backend_pid()
-      `;
-      await admin.unsafe(`drop database if exists ${upgradeDbName}`);
+      await dropTempDatabase(admin, upgradeDbName);
     }
-  });
+  }, 30000);
 });

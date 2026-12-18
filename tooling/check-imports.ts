@@ -871,6 +871,7 @@ const NO_DIRECT_EFFECT_PACKAGES: readonly string[] = [
   "@nech/api",
   "@nech/worker",
   "@nech/protocols",
+  "@nech/observability",
 ];
 
 const SERVER_EGRESS_GUARDED_PACKAGES: readonly string[] = [
@@ -879,6 +880,7 @@ const SERVER_EGRESS_GUARDED_PACKAGES: readonly string[] = [
   "@nech/application",
   "@nech/db",
   "@nech/protocols",
+  "@nech/observability",
   "@nech/runtime",
   "@nech/api",
   "@nech/worker",
@@ -1243,19 +1245,13 @@ export async function checkImportBoundary(
   }
 
   let scannedWebBuildFiles = 0;
-  for (const nextAppPkg of ["@nech/app", "@nech/web"] as const) {
-    const appManifest = manifests.get(nextAppPkg);
-    if (appManifest === undefined) continue;
-    const nextScan = scanNextBuildOutputs(appManifest.dir, repoRoot);
+  for (const app of ["apps/app", "apps/web"]) {
+    const nextScan = scanNextBuildOutputs(join(repoRoot, app), repoRoot);
     scannedWebBuildFiles += nextScan.scannedFiles;
     violations.push(...nextScan.violations);
-    if (
-      nextAppPkg === "@nech/app" &&
-      options?.requireWebBuild === true &&
-      nextScan.scannedFiles === 0
-    ) {
+    if (options?.requireWebBuild === true && nextScan.scannedFiles === 0) {
       violations.push(
-        "apps/app/.next build output is missing; run bun run build before --require-web-build",
+        `${app}/.next build output is missing; run bun run build before --require-web-build`,
       );
     }
   }

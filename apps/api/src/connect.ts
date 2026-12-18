@@ -19,7 +19,7 @@ import { createContractBridge, type NechProcessRuntime } from "@nech/runtime";
 import type { Context, Hono } from "hono";
 import { readBoundedRequestBody } from "./artefacts";
 import { extractApiErrorSpec } from "./errors";
-import { createBoundedSlidingWindowLimiter, resolveClientIp } from "./ip-limit";
+import { routeLimit, resolveClientIp } from "./ip-limit";
 export type { ConnectRateLimit } from "./ip-limit";
 import type { ApiAppDeps } from "./main";
 import { jsonApiError } from "./router";
@@ -79,7 +79,11 @@ function storageUnavailable(c: Context) {
 
 type ConnectDeps = Pick<
   ApiAppDeps,
-  "now" | "trustProxy" | "connectManifestRateLimit" | "connectRedeemRateLimit"
+  | "sharedLimiter"
+  | "now"
+  | "trustProxy"
+  | "connectManifestRateLimit"
+  | "connectRedeemRateLimit"
 > & {
   readonly publicApiOrigin: string;
   readonly runtime: Pick<
@@ -99,10 +103,14 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
     });
   }
   const origin = deps.publicApiOrigin;
-  const readLimit = createBoundedSlidingWindowLimiter(
+  const readLimit = routeLimit(
+    deps.sharedLimiter,
+    "connect-read",
     deps.connectManifestRateLimit ?? { maxRequests: 60, windowMs: 60000 },
   );
-  const redeemLimit = createBoundedSlidingWindowLimiter(
+  const redeemLimit = routeLimit(
+    deps.sharedLimiter,
+    "connect-redeem",
     deps.connectRedeemRateLimit ?? { maxRequests: 10, windowMs: 60000 },
   );
   async function intake(
@@ -110,7 +118,7 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
     respond: (tokenHash: string) => Promise<Response>,
   ) {
     const limit = c.req.method === "POST" ? redeemLimit : readLimit;
-    const retry = limit(
+    const retry = await limit(
       resolveClientIp(c, deps.trustProxy === true),
       deps.now?.().getTime() ?? Date.now(),
     );

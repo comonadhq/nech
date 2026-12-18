@@ -331,3 +331,19 @@ export function reconcileUsageCounters(
     });
   });
 }
+
+export function reconcileStorageUsage(db: RlsDb, workspaceId: WorkspaceId) {
+  return billingResult(async () => {
+    const client = getInternalRlsClient(db);
+    if (client === undefined) throw new Error("missing worker client");
+    return client.begin(async (tx) => {
+      await tx`set local role nech_worker`;
+      const [row] =
+        await tx`select * from private.reconcile_storage_usage_in_tx(${workspaceId})`;
+      const result = outcome(row, "reconciled", "invalid_input");
+      return result === "invalid_input"
+        ? { outcome: result }
+        : { outcome: result, usedBytes: amount(row?.used_bytes) };
+    });
+  });
+}

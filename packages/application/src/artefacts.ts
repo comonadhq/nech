@@ -848,6 +848,7 @@ export class ArtefactScanUnitOfWork extends Context.Service<
 >()("@nech/application/ArtefactScanUnitOfWork") {}
 
 export interface ArtefactScanEnvironmentService {
+  readonly missingObject?: "retry" | "fail";
   readonly nowMs: () => number;
   readonly leaseSeconds: number;
   readonly defaultPageSize: number;
@@ -942,9 +943,13 @@ export function claimAndScanArtefact(
             leaseToken: claim.scanLeaseToken,
             storageBucket: claim.storageBucket,
             storageObjectKey: claim.storageObjectKey,
-            resultStatus: "retry",
+            resultStatus:
+              env.missingObject === "fail" ? "scan_failed" : "retry",
             scanEngine: scanner.engine,
-            scanVerdict: "STORAGE_OBJECT_NOT_FOUND",
+            scanVerdict:
+              env.missingObject === "fail"
+                ? "RESTORE_BLOB_MISSING"
+                : "STORAGE_OBJECT_NOT_FOUND",
             retryDelaySeconds,
           } as const;
         case "ObjectAlreadyExists":

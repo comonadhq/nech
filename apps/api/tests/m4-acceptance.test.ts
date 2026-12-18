@@ -211,12 +211,14 @@ describe("Milestone M4 end-to-end API acceptance: Requests + Artefacts + Handoff
       realtimeBroker: broker,
     });
     exportWorker = createConfiguredHandoffExportRuntime({
+      NECH_AV_LOCAL_ONLY: "1",
       WORKER_DATABASE_URL: WORKER_RUNTIME_URL,
       NECH_STORAGE_URL: storageEnv.url,
       NECH_STORAGE_SERVICE_KEY: storageEnv.serviceRoleKey,
       NECH_EGRESS_ALLOW_LOOPBACK: "true",
     });
     scanWorker = createConfiguredArtefactScanRuntime({
+      NECH_AV_LOCAL_ONLY: "1",
       WORKER_DATABASE_URL: WORKER_RUNTIME_URL,
       NECH_STORAGE_URL: storageEnv.url,
       NECH_STORAGE_SERVICE_KEY: storageEnv.serviceRoleKey,

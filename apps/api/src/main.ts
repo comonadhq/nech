@@ -1,3 +1,42 @@
+import { createLogger } from "@nech/observability/logger";
+import { createMetrics } from "@nech/observability/metrics";
+import {
+  createOtlpExporter,
+  type ObservabilityTransport,
+  type OtlpMetric,
+  type OtlpSpan,
+} from "@nech/observability/otlp";
+import { initSentry } from "@nech/observability/sentry";
+import { requestContextFromHeaders } from "@nech/observability/context";
+import { getInternalRlsClient } from "@nech/db/rls";
+import {
+  createConfiguredRateLimiter,
+  createEgressFetch,
+  createFallbackRateLimiter,
+  createLocalRateLimiter,
+  createVercelGatewayAiModel,
+  DEFAULT_AI_GATEWAY_URL,
+  operationalSecretSentinels,
+  redactSecrets,
+  redactUnknown,
+  type SharedRateLimitPort,
+} from "@nech/runtime";
+import {
+  admitRequest,
+  finishRequest,
+  createDrainState,
+  cachedStorageProbe,
+  evaluateReadiness,
+  healthResponse,
+  startDrain,
+  type ReadinessProbes,
+} from "./readiness";
+import {
+  deriveMcpSessionKeys,
+  routeMcpSession,
+  mintMcpSessionId,
+} from "./mcp-session-id";
+import { routeLimit, resolveClientIp } from "./ip-limit";
 import { mountComplianceDownload } from "./compliance";
 import {
   parseBillingConfig,
@@ -32,7 +71,6 @@ import {
   createSupabaseArtefactObjectStore,
   humanWorkspacesContract,
   isRecord,
-  redactSecrets,
   resolveEgressPolicyFromEnv,
   resolveSupabaseStorageConfigFromEnv,
   type ArtefactObjectStoreClient,
@@ -47,7 +85,7 @@ import {
   tasks as triggerTasks,
 } from "@trigger.dev/sdk";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { mountArtefactRoutes, readBoundedRequestBody } from "./artefacts";
 import { mountConnectRoutes, type ConnectRateLimit } from "./connect";
 import {
@@ -134,6 +172,26 @@ export interface WorkspaceCreateRateLimitConfig {
 }
 
 export interface ApiAppDeps extends AdapterRouteDeps {
+  readonly sharedLimiter?: SharedRateLimitPort | undefined;
+  readonly drain?: ReturnType<typeof createDrainState>;
+  readonly probes?: ReadinessProbes;
+  readonly mcpAffinity?: {
+    machineId: string;
+    keys: ReadonlyMap<string, Buffer>;
+  };
+  readonly logger?: ReturnType<typeof createLogger>;
+  readonly onUnhandledError?: (
+    error: Error,
+    context: ReturnType<typeof requestContextFromHeaders>,
+  ) => void;
+  readonly onRequestSpan?: (span: {
+    readonly context: ReturnType<typeof requestContextFromHeaders>;
+    readonly method: string;
+    readonly status: number;
+    readonly durationMs: number;
+    readonly startTimeUnixNano: string;
+    readonly endTimeUnixNano: string;
+  }) => void;
   readonly billingProvider?: BillingProviderConfig;
   readonly runtime: NechProcessRuntime;
   readonly lookupStore: CredentialLookupStore;
@@ -285,26 +343,6 @@ export function parseQueryInput(
   return { ok: true, value: result };
 }
 
-function createSlidingWindowLimiter(config: WorkspaceCreateRateLimitConfig): {
-  readonly check: (key: string, nowMs: number) => boolean;
-} {
-  const hitsByKey = new Map<string, number[]>();
-  return {
-    check(key: string, nowMs: number): boolean {
-      const cutoff = nowMs - config.windowMs;
-      const existing = hitsByKey.get(key) ?? [];
-      const recent = existing.filter((ts) => ts > cutoff);
-      if (recent.length >= config.maxRequests) {
-        hitsByKey.set(key, recent);
-        return false;
-      }
-      recent.push(nowMs);
-      hitsByKey.set(key, recent);
-      return true;
-    },
-  };
-}
-
 export function createApiApp(deps: ApiAppDeps): Hono {
   const router = deps.router ?? createAppRouter();
   const doors = listProjectedDoors(router);
@@ -317,7 +355,16 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       .map((door) => door.procedurePath),
   );
   const openApiDoc = withPathParameters(buildOpenApiDocument(doors), doors);
-  const workspaceLimiter = createSlidingWindowLimiter(
+  const sharedLimiter =
+    deps.sharedLimiter ??
+    createFallbackRateLimiter(
+      undefined,
+      createLocalRateLimiter({ maxEntries: 4096 }),
+      () => {},
+    );
+  const workspaceLimiter = routeLimit(
+    sharedLimiter,
+    "workspace-create",
     deps.workspaceCreateRateLimit ?? DEFAULT_WORKSPACE_CREATE_RATE_LIMIT,
   );
   let publicApiOrigin = `http://127.0.0.1:${DEFAULT_API_PORT}`;
@@ -346,8 +393,132 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   }
   const canonicalMcpResource = `${publicApiOrigin}/mcp`;
   const app = new Hono();
+  const requestContexts = new WeakMap<
+    Request,
+    ReturnType<typeof requestContextFromHeaders>
+  >();
+  const getRequestContext = (request: Request) => {
+    const existing = requestContexts.get(request);
+    if (existing !== undefined) return existing;
+    const created = requestContextFromHeaders(request.headers);
+    requestContexts.set(request, created);
+    return created;
+  };
+  app.onError((error, c) => {
+    const context = getRequestContext(c.req.raw);
+    c.header("X-Request-Id", context.requestId);
+    c.header("Cache-Control", "no-store");
+    deps.logger?.child(context).error("Unhandled request error", {
+      method: c.req.method,
+      error: error.message,
+    });
+    deps.onUnhandledError?.(error, context);
+    return c.json(
+      { error: { code: "INTERNAL_ERROR", message: "internal error" } },
+      500,
+    );
+  });
 
-  app.get("/health", (c) => c.json({ ok: true }));
+  const drain = deps.drain ?? createDrainState();
+  const probes = deps.probes ?? {
+    db: async () => false,
+    realtime: () => false,
+    storage: async () => true,
+  };
+  app.get("/health", healthResponse);
+  app.get("/ready", () => evaluateReadiness(probes, drain));
+  app.use("*", async (c, next) => {
+    const admission = admitRequest(drain);
+    if (!admission)
+      return c.json(
+        { error: { code: "STORAGE_UNAVAILABLE", message: "server draining" } },
+        503,
+        {
+          "Retry-After": "1",
+          Connection: "close",
+          "Cache-Control": "no-store",
+        },
+      );
+    const signal = c.req.raw.signal;
+    const finish = () => {
+      signal.removeEventListener("abort", finish);
+      finishRequest(admission);
+    };
+    let streaming = false;
+    const startWallMs = deps.now ? deps.now().getTime() : Date.now();
+    const startHrNs = process.hrtime.bigint();
+    const startTimeUnixNano = BigInt(startWallMs) * 1_000_000n;
+    try {
+      const requestContext =
+        deps.logger || deps.onRequestSpan || deps.onUnhandledError
+          ? getRequestContext(c.req.raw)
+          : undefined;
+      await next();
+      const context = requestContext ?? requestContexts.get(c.req.raw);
+      if (context !== undefined) {
+        const elapsedNs = process.hrtime.bigint() - startHrNs;
+        const safeElapsedNs = elapsedNs < 0n ? 0n : elapsedNs;
+        const endTimeUnixNano = startTimeUnixNano + safeElapsedNs;
+        c.header("X-Request-Id", context.requestId);
+        deps.logger?.child(context).info("Request completed", {
+          method: c.req.method,
+          status: c.res.status,
+        });
+        deps.onRequestSpan?.({
+          context,
+          method: c.req.method,
+          status: c.res.status,
+          durationMs: Number(safeElapsedNs) / 1_000_000,
+          startTimeUnixNano: startTimeUnixNano.toString(),
+          endTimeUnixNano: endTimeUnixNano.toString(),
+        });
+      }
+      const response = c.res;
+      const disposition = response.headers.get("content-disposition") ?? "";
+      const contentType = response.headers.get("content-type") ?? "";
+      const transferEncoding = response.headers.get("transfer-encoding") ?? "";
+      const trpcAccept = c.req.header("trpc-accept") ?? "";
+      const tracksStream =
+        c.req.method !== "HEAD" &&
+        response.body !== null &&
+        !response.bodyUsed &&
+        (/^attachment\b/i.test(disposition) ||
+          /^text\/event-stream\b/i.test(contentType) ||
+          /^application\/jsonl\b/i.test(contentType) ||
+          /\bapplication\/jsonl\b/i.test(trpcAccept) ||
+          /\bchunked\b/i.test(transferEncoding) ||
+          contentType === "");
+      if (tracksStream && response.body !== null) {
+        const reader = response.body.getReader();
+        const stream = new ReadableStream<Uint8Array>(
+          {
+            async pull(controller) {
+              const chunk = await reader.read();
+              if (chunk.done) {
+                controller.close();
+                finish();
+              } else {
+                controller.enqueue(chunk.value);
+              }
+            },
+            cancel: (reason) => {
+              finish();
+              return reader.cancel(reason);
+            },
+          },
+          { highWaterMark: 0 },
+        );
+        c.res = new Response(stream, response);
+        signal.addEventListener("abort", finish, { once: true });
+        if (signal.aborted) finish();
+        void reader.closed.then(finish, finish);
+        streaming = true;
+      }
+    } finally {
+      if (!streaming) finish();
+    }
+    return;
+  });
 
   app.get("/openapi.json", (c) => c.json(openApiDoc));
 
@@ -359,11 +530,14 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     trustProxy: deps.trustProxy ?? false,
     now: deps.now,
     registerRateLimit: deps.oauthRegisterRateLimit,
+    sharedLimiter: deps.oauthRegisterRateLimit?.maxEntries
+      ? deps.sharedLimiter
+      : sharedLimiter,
   });
 
-  mountA2aRoutes(app, { ...deps, publicApiOrigin });
-  mountAdapterRoutes(app, deps);
-  mountConnectRoutes(app, { ...deps, publicApiOrigin });
+  mountA2aRoutes(app, { ...deps, sharedLimiter, publicApiOrigin });
+  mountAdapterRoutes(app, { ...deps, sharedLimiter });
+  mountConnectRoutes(app, { ...deps, sharedLimiter, publicApiOrigin });
   mountArtefactRoutes(app, deps);
   mountComplianceDownload(app, deps);
 
@@ -407,7 +581,9 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     }
 
     const nowMs = (deps.now ?? (() => new Date()))().getTime();
-    if (!workspaceLimiter.check(auth.value.userId, nowMs)) {
+    const retry = await workspaceLimiter(auth.value.userId, nowMs);
+    if (retry) {
+      c.header("Retry-After", String(retry));
       return c.json(
         {
           error: {
@@ -450,6 +626,14 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     return c.json(created.value, created.value.replayed ? 200 : 201);
   });
 
+  const invitePreviewLimiter = routeLimit(sharedLimiter, "invite-preview", {
+    maxRequests: 30,
+    windowMs: 60000,
+  });
+  const inviteRedeemLimiter = routeLimit(sharedLimiter, "invite-redeem", {
+    maxRequests: 10,
+    windowMs: 60000,
+  });
   app.post("/v1/invites/preview", async (c) => {
     c.header("Cache-Control", "no-store");
     c.header("Referrer-Policy", "no-referrer");
@@ -460,6 +644,22 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     });
     if (!auth.ok) {
       return jsonApiError(c, mapAuthFailureToApiError(auth.error));
+    }
+    const retry = await invitePreviewLimiter(
+      auth.value.userId,
+      deps.now?.().getTime() ?? Date.now(),
+    );
+    if (retry) {
+      c.header("Retry-After", String(retry));
+      return c.json(
+        {
+          error: {
+            code: "RATE_LIMITED",
+            message: "too many invite requests",
+          },
+        },
+        429,
+      );
     }
 
     let rawBody: unknown;
@@ -496,6 +696,22 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     });
     if (!auth.ok) {
       return jsonApiError(c, mapAuthFailureToApiError(auth.error));
+    }
+    const retry = await inviteRedeemLimiter(
+      auth.value.userId,
+      deps.now?.().getTime() ?? Date.now(),
+    );
+    if (retry) {
+      c.header("Retry-After", String(retry));
+      return c.json(
+        {
+          error: {
+            code: "RATE_LIMITED",
+            message: "too many invite requests",
+          },
+        },
+        429,
+      );
     }
 
     let rawBody: unknown;
@@ -880,6 +1096,18 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         headers: { allow: MCP_METHODS },
       });
     const id = request.headers.get("mcp-session-id");
+    if (id !== null && (deps.mcpAffinity || id.startsWith("v1."))) {
+      const route = routeMcpSession(id, {
+        keys: deps.mcpAffinity?.keys ?? new Map(),
+        machineId: deps.mcpAffinity?.machineId,
+        replaySource: request.headers.get("Fly-Replay-Src"),
+      });
+      if (route.kind === "reject") return sessionNotFound();
+      if (route.kind === "replay")
+        return new Response(null, {
+          headers: { "Fly-Replay": "instance=" + route.owner },
+        });
+    }
     if (!id && c.req.method !== "POST")
       return Response.json(
         {
@@ -921,6 +1149,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   const provider = deps.billingProvider;
   if (provider && provider.webhookSecrets.length > 0)
     mountStripeWebhook(app, {
+      sharedLimiter,
       runtime: deps.runtime,
       webhookSecrets: provider.webhookSecrets,
       livemode: provider.kind === "stripe" && provider.livemode,
@@ -929,30 +1158,40 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       trustProxy: deps.trustProxy ?? false,
     });
   const webhookDeps = {
+    trustProxy: deps.trustProxy ?? false,
     runtime: deps.runtime,
     registry: deps.webhookRegistry ?? EMPTY_WEBHOOK_REGISTRY,
     replayStore: deps.webhookReplayStore ?? createInMemoryReplayStore(),
     ...(deps.now !== undefined ? { now: deps.now } : {}),
   };
+  const limitWebhook = routeLimit(sharedLimiter, "provider-webhook", {
+    maxRequests: 600,
+    windowMs: 60000,
+  });
+  async function providerWebhook(
+    c: Context,
+    provider: "chatgpt" | "grok" | undefined,
+  ) {
+    const id = c.req.param("connectionId") ?? "";
+    const retry = await limitWebhook(
+      resolveClientIp(c, webhookDeps.trustProxy),
+      deps.now?.().getTime() ?? Date.now(),
+    );
+    if (retry)
+      return c.json(
+        {
+          error: { code: "RATE_LIMITED", message: "too many webhook requests" },
+        },
+        429,
+        { "Retry-After": String(retry), "Cache-Control": "no-store" },
+      );
+    return handleProviderWebhook(c, provider, id, webhookDeps);
+  }
   app.post("/webhooks/chatgpt/:connectionId", (c) =>
-    handleProviderWebhook(
-      c,
-      "chatgpt",
-      c.req.param("connectionId"),
-      webhookDeps,
-    ),
+    providerWebhook(c, "chatgpt"),
   );
-  app.post("/webhooks/grok/:connectionId", (c) =>
-    handleProviderWebhook(c, "grok", c.req.param("connectionId"), webhookDeps),
-  );
-  app.post("/webhooks/:connectionId", (c) =>
-    handleProviderWebhook(
-      c,
-      undefined,
-      c.req.param("connectionId"),
-      webhookDeps,
-    ),
-  );
+  app.post("/webhooks/grok/:connectionId", (c) => providerWebhook(c, "grok"));
+  app.post("/webhooks/:connectionId", (c) => providerWebhook(c, undefined));
 
   return app;
 }
@@ -987,6 +1226,8 @@ export function createBunApiFetchHandler(app: Hono) {
 }
 
 export interface ApiServerHandle {
+  readonly drain: ReturnType<typeof createDrainState>;
+  readonly drainMs: number;
   readonly app: Hono;
   readonly port: number;
   readonly realtimeBroker: RealtimeBroker;
@@ -995,8 +1236,28 @@ export interface ApiServerHandle {
   readonly close: () => Promise<void>;
 }
 
-export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
-  const residency = validateResidency(env);
+export interface ApiServerOptions {
+  readonly otlpTransport?: ObservabilityTransport | undefined;
+  readonly metricsExportIntervalMs?: number | undefined;
+}
+
+export function createApiServerFromEnv(
+  env: ApiServerEnv,
+  options?: ApiServerOptions,
+): ApiServerHandle {
+  const offlineAi = env.NECH_AI_OFFLINE === "1";
+  const apiKey = offlineAi ? undefined : env.AI_GATEWAY_API_KEY?.trim();
+  const baseURL = env.AI_GATEWAY_URL ?? DEFAULT_AI_GATEWAY_URL;
+  const triggerSecretKey = env.TRIGGER_SECRET_KEY?.trim();
+  const triggerBaseUrl =
+    env.TRIGGER_API_URL?.trim() || env.NECH_TRIGGER_API_URL?.trim();
+  const residency = validateResidency({
+    ...env,
+    AI_GATEWAY_URL: apiKey ? baseURL : undefined,
+    ...(triggerSecretKey
+      ? { TRIGGER_API_URL: triggerBaseUrl || "https://api.trigger.dev" }
+      : {}),
+  });
   if (!residency.ok) {
     throw new Error(
       `Residency violation for ${residency.error.setting}: ${residency.error.reason}`,
@@ -1036,17 +1297,17 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
       env.NECH_STORAGE_SERVICE_KEY.trim() !== "") ||
     (env.SUPABASE_SERVICE_ROLE_KEY !== undefined &&
       env.SUPABASE_SERVICE_ROLE_KEY.trim() !== "");
+  let probeStorage: ReadinessProbes["storage"] = async () =>
+    env.NODE_ENV !== "production";
   let artefactObjectStore: ArtefactObjectStoreClient | undefined;
-  const storageSentinels: string[] = [];
   if (hasAnyStorageEnv || env.NODE_ENV === "production") {
     const storageConfigResult = resolveSupabaseStorageConfigFromEnv(env);
     if (!storageConfigResult.ok) {
       throw new Error(storageConfigResult.error.reason);
     }
-    storageSentinels.push(storageConfigResult.value.serviceRoleKey);
-    artefactObjectStore = createSupabaseArtefactObjectStore(
-      storageConfigResult.value,
-    );
+    const store = createSupabaseArtefactObjectStore(storageConfigResult.value);
+    probeStorage = cachedStorageProbe(store.probeBucket);
+    artefactObjectStore = store;
   }
   const port = parseApiPort(env.PORT);
   const billing = parseBillingConfig(env);
@@ -1074,14 +1335,281 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
             audience,
           });
 
+  const aiTimeoutMs =
+    env.NECH_AI_TIMEOUT_MS === undefined
+      ? undefined
+      : Number(env.NECH_AI_TIMEOUT_MS);
+  if (
+    aiTimeoutMs !== undefined &&
+    (!Number.isSafeInteger(aiTimeoutMs) || aiTimeoutMs < 1)
+  )
+    throw new Error("invalid NECH_AI_TIMEOUT_MS");
+  if (!apiKey && env.NODE_ENV === "production" && env.NECH_AI_OFFLINE !== "1")
+    throw new Error("AI_GATEWAY_API_KEY or NECH_AI_OFFLINE=1 is required");
+  const aiModel = apiKey
+    ? createVercelGatewayAiModel({
+        apiKey,
+        baseURL,
+        model: env.NECH_AI_MODEL ?? "",
+        timeoutMs: aiTimeoutMs,
+      })
+    : undefined;
+  const drainMs = Number(env.NECH_DRAIN_SECONDS ?? 10) * 1000;
+  if (!Number.isSafeInteger(drainMs) || drainMs < 0 || drainMs > 2147483647)
+    throw new Error("invalid NECH_DRAIN_SECONDS");
+  const drain = createDrainState();
+  const sentinels = operationalSecretSentinels(env);
+  const logger = createLogger({
+    service: "api",
+    sink: console.log,
+    scrub: (value) => redactUnknown(value, sentinels),
+  });
+  const metrics = createMetrics();
+  const metricsStartHr = process.hrtime.bigint();
+  const metricsStartNs = BigInt(Date.now()) * 1_000_000n;
+  const otlpResource = {
+    attributes: [
+      { key: "service.name", value: { stringValue: "api" } },
+      {
+        key: "service.instance.id",
+        value: {
+          stringValue: env.FLY_MACHINE_ID?.trim() || crypto.randomUUID(),
+        },
+      },
+    ],
+  };
+  const sentryDsn = env.SENTRY_DSN?.trim();
+  const parsedSentryDsn = sentryDsn ? URL.parse(sentryDsn) : null;
+  const sentryClient =
+    sentryDsn && parsedSentryDsn
+      ? (() => {
+          const send = createEgressFetch([
+            {
+              origin: parsedSentryDsn.origin,
+              methods: ["POST"],
+              maxRequestBytes: 1_048_576,
+              maxResponseBytes: 65_536,
+              socketTimeoutMs: 5000,
+              totalTimeoutMs: 5000,
+            },
+          ]);
+          return initSentry({
+            dsn: sentryDsn,
+            environment: env.NODE_ENV ?? "development",
+            release: env.FLY_IMAGE_REF ?? "api",
+            scrub: (value) => redactUnknown(value, sentinels),
+            transport: (req) =>
+              send(req.url, {
+                method: req.method,
+                headers: req.headers,
+                body:
+                  typeof req.body === "string"
+                    ? req.body
+                    : new Uint8Array(req.body),
+              }),
+          });
+        })()
+      : undefined;
+  const otlpEndpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim();
+  const parsedOtlpEndpoint = otlpEndpoint ? URL.parse(otlpEndpoint) : null;
+  const otlpHeaders: Record<string, string> = {};
+  for (const pair of (env.OTEL_EXPORTER_OTLP_HEADERS ?? "").split(",")) {
+    const index = pair.indexOf("=");
+    if (index > 0) {
+      const key = pair.slice(0, index).trim();
+      const val = pair.slice(index + 1).trim();
+      if (key && val) otlpHeaders[key] = val;
+    }
+  }
+  const otlpExporter =
+    otlpEndpoint && parsedOtlpEndpoint
+      ? (() => {
+          const send = createEgressFetch([
+            {
+              origin: parsedOtlpEndpoint.origin,
+              methods: ["POST"],
+              maxRequestBytes: 1_048_576,
+              maxResponseBytes: 65_536,
+              socketTimeoutMs: 5000,
+              totalTimeoutMs: 5000,
+            },
+          ]);
+          return createOtlpExporter({
+            endpoint: otlpEndpoint,
+            headers: otlpHeaders,
+            transport:
+              options?.otlpTransport ??
+              ((req) =>
+                send(req.url, {
+                  method: req.method,
+                  headers: req.headers,
+                  body:
+                    typeof req.body === "string"
+                      ? req.body
+                      : new Uint8Array(req.body),
+                })),
+          });
+        })()
+      : undefined;
+  let flushingSpans: Promise<void> | undefined;
+  let closingOtlp = false;
+  const queuedSpans: OtlpSpan[] = [];
+  const MAX_QUEUED_SPANS = 256;
+  const SPAN_BATCH_SIZE = 32;
+  let droppedSpans = 0;
+  let loggedDroppedSpans = 0;
+  const reportDroppedSpans = () => {
+    const newlyDropped = droppedSpans - loggedDroppedSpans;
+    if (newlyDropped <= 0) return;
+    loggedDroppedSpans = droppedSpans;
+    logger.warn("OTLP span queue dropped spans", {
+      dropped: newlyDropped,
+      totalDropped: droppedSpans,
+    });
+  };
+  const drainSpans = (finalPass = false) => {
+    if (
+      !otlpExporter ||
+      flushingSpans !== undefined ||
+      queuedSpans.length === 0
+    )
+      return;
+    reportDroppedSpans();
+    const batch = queuedSpans.splice(
+      0,
+      finalPass ? MAX_QUEUED_SPANS : SPAN_BATCH_SIZE,
+    );
+    const run = otlpExporter
+      .exportSpans([
+        {
+          resource: otlpResource,
+          scopeSpans: [{ spans: batch }],
+        },
+      ])
+      .catch(() => {
+        logger.warn("OTLP span export failed", { count: batch.length });
+      })
+      .finally(() => {
+        flushingSpans = undefined;
+        if (!closingOtlp && queuedSpans.length > 0) drainSpans(false);
+      });
+    flushingSpans = run;
+  };
+  const enqueueSpan = (span: OtlpSpan) => {
+    if (!otlpExporter) return;
+    if (closingOtlp) {
+      droppedSpans += 1;
+      metrics.increment("otlp_spans_dropped_total");
+      reportDroppedSpans();
+      return;
+    }
+    if (queuedSpans.length >= MAX_QUEUED_SPANS) {
+      queuedSpans.shift();
+      droppedSpans += 1;
+      metrics.increment("otlp_spans_dropped_total");
+    }
+    queuedSpans.push(span);
+    if (flushingSpans === undefined) drainSpans(false);
+  };
+  let flushingMetrics: Promise<void> | undefined;
+  const flushMetrics = async () => {
+    if (!otlpExporter || flushingMetrics !== undefined) return;
+    const snap = metrics.snapshot();
+    const counterEntries = Object.entries(snap.counters);
+    const histogramEntries = Object.entries(snap.histograms);
+    if (counterEntries.length === 0 && histogramEntries.length === 0) return;
+    const elapsed = process.hrtime.bigint() - metricsStartHr;
+    const timeUnixNano = (
+      metricsStartNs + (elapsed < 0n ? 0n : elapsed)
+    ).toString();
+    const startTimeUnixNano = metricsStartNs.toString();
+    const otlpMetrics: OtlpMetric[] = [
+      ...counterEntries.map(([name, value]) => ({
+        name,
+        sum: {
+          aggregationTemporality: 2 as const,
+          isMonotonic: true as const,
+          dataPoints: [{ startTimeUnixNano, timeUnixNano, asDouble: value }],
+        },
+      })),
+      ...histogramEntries.map(([name, value]) => ({
+        name,
+        histogram: {
+          aggregationTemporality: 2 as const,
+          dataPoints: [
+            {
+              startTimeUnixNano,
+              timeUnixNano,
+              count: String(value.count),
+              sum: value.sum,
+              min: value.min,
+              max: value.max,
+              bucketCounts: [String(value.count)],
+              explicitBounds: [],
+            },
+          ],
+        },
+      })),
+    ];
+    const run = otlpExporter
+      .exportMetrics([
+        {
+          resource: otlpResource,
+          scopeMetrics: [{ metrics: otlpMetrics }],
+        },
+      ])
+      .catch(() => {
+        logger.warn("OTLP metrics export failed");
+      })
+      .finally(() => {
+        flushingMetrics = undefined;
+      });
+    flushingMetrics = run;
+    await run;
+  };
+  const metricsIntervalMs = options?.metricsExportIntervalMs ?? 60_000;
+  const metricsTimer =
+    otlpExporter &&
+    Number.isSafeInteger(metricsIntervalMs) &&
+    metricsIntervalMs > 0
+      ? setInterval(() => {
+          void flushMetrics();
+        }, metricsIntervalMs)
+      : undefined;
+  metricsTimer?.unref();
+  const sharedLimiter = createConfiguredRateLimiter(env, (reason) =>
+    logger.warn("Shared rate limiter unavailable", { reason }),
+  );
+  const machineId = env.FLY_MACHINE_ID;
+  const ring = keyRingResult.value;
+  const keys = deriveMcpSessionKeys(ring);
+  const key = keys.get(ring.activeKeyId);
+  if (machineId !== undefined && (!/^[a-z0-9]{1,32}$/u.test(machineId) || !key))
+    throw new Error("Invalid MCP machine or signing key");
+  const affinity =
+    machineId && key
+      ? {
+          machineId,
+          keys,
+          sessionIdGenerator: () =>
+            mintMcpSessionId({
+              keyId: ring.activeKeyId,
+              machineId,
+              key,
+              uuid: crypto.randomUUID(),
+            }),
+        }
+      : undefined;
   const secretCipher = createSecretCipher(keyRingResult.value);
   const rlsDb = createRlsDb({ connectionString: databaseUrl });
-  const triggerSecretKey = env.TRIGGER_SECRET_KEY?.trim();
   let deliveryNotifier: DeliveryNotifier | undefined;
   let artefactScanNotifier: ArtefactScanNotifier | undefined;
   let handoffExportNotifier: HandoffExportNotifier | undefined;
   if (triggerSecretKey !== undefined && triggerSecretKey !== "") {
-    configureTriggerSdk({ secretKey: triggerSecretKey });
+    configureTriggerSdk({
+      secretKey: triggerSecretKey,
+      ...(triggerBaseUrl ? { baseURL: triggerBaseUrl } : {}),
+    });
     deliveryNotifier = async (notification) => {
       await triggerTasks.trigger(
         "deliver-message",
@@ -1133,6 +1661,8 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
   }
   const runtime = createProcessRuntime(
     createRlsProcessLayer(rlsDb, {
+      aiModel,
+      aiTimeoutMs,
       billing: billingOptions(billing, originConfig.webOrigin),
       secretCipher,
       egressPolicy: egressPolicyResult.value,
@@ -1146,30 +1676,15 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
       },
       deliveryNotifier,
       onDeliveryNotifyError: (reason) => {
-        console.error(
-          `delivery enqueue notification failed: ${redactSecrets(reason, [
-            ...(triggerSecretKey ? [triggerSecretKey] : []),
-            ...storageSentinels,
-          ])}`,
-        );
+        logger.error("delivery enqueue notification failed", { reason });
       },
       artefactScanNotifier,
       onArtefactScanNotifyError: (reason) => {
-        console.error(
-          `artefact scan notification failed: ${redactSecrets(reason, [
-            ...(triggerSecretKey ? [triggerSecretKey] : []),
-            ...storageSentinels,
-          ])}`,
-        );
+        logger.error("artefact scan notification failed", { reason });
       },
       handoffExportNotifier,
       onHandoffExportNotifyError: (reason) => {
-        console.error(
-          `handoff export notification failed: ${redactSecrets(reason, [
-            ...(triggerSecretKey ? [triggerSecretKey] : []),
-            ...storageSentinels,
-          ])}`,
-        );
+        logger.error("handoff export notification failed", { reason });
       },
     },
   );
@@ -1180,9 +1695,11 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
     secretCipher,
     {
       onDecryptError: ({ keyId, connectionId, secretId }) => {
-        console.error(
-          `webhook secret decryption failed (keyId=${keyId}, connectionId=${connectionId}, secretId=${secretId})`,
-        );
+        logger.error("Webhook secret decryption failed", {
+          keyId,
+          connectionId,
+          secretId,
+        });
       },
     },
   );
@@ -1194,11 +1711,82 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
   });
   const router = createAppRouter();
   const mcpSessions = createMcpSessionManager({
+    ...(affinity ? { sessionIdGenerator: affinity.sessionIdGenerator } : {}),
     broker: realtimeBroker,
     handlers: { doors: listProjectedDoors(router) },
     now: () => new Date(),
   });
+  const sql = getInternalRlsClient(rlsDb);
   const app = createApiApp({
+    drain,
+    sharedLimiter,
+    logger,
+    onUnhandledError: (error, context) => {
+      metrics.increment("http_errors_total");
+      sentryClient?.captureEvent({
+        message: redactSecrets(error.message, sentinels),
+        level: "error",
+        tags: {
+          service: "api",
+          requestId: redactSecrets(context.requestId, sentinels),
+          traceId: context.traceId,
+        },
+      });
+    },
+    onRequestSpan: ({
+      context,
+      method,
+      status,
+      durationMs,
+      startTimeUnixNano,
+      endTimeUnixNano,
+    }) => {
+      metrics.increment("http_requests_total");
+      metrics.observe("http_request_duration_ms", durationMs);
+      if (!otlpExporter) return;
+      enqueueSpan({
+        traceId: context.traceId,
+        spanId: context.spanId,
+        ...(context.parentSpanId !== undefined
+          ? { parentSpanId: context.parentSpanId }
+          : {}),
+        name: method,
+        startTimeUnixNano,
+        endTimeUnixNano,
+        attributes: [
+          {
+            key: "http.method",
+            value: { stringValue: method },
+          },
+          {
+            key: "http.status_code",
+            value: { intValue: status },
+          },
+          {
+            key: "request.id",
+            value: {
+              stringValue: redactSecrets(context.requestId, sentinels),
+            },
+          },
+        ],
+      });
+    },
+    ...(affinity ? { mcpAffinity: affinity } : {}),
+    probes: {
+      db: async () => {
+        if (!sql) return false;
+        await sql.begin(async (tx) => {
+          await tx`set local statement_timeout = '1s'`;
+          await tx`select 1`;
+        });
+        return true;
+      },
+      realtime: () => {
+        const stats = realtimeBroker.getStats();
+        return stats.listenerReady && !stats.shuttingDown;
+      },
+      storage: probeStorage,
+    },
     billingProvider: billing.provider,
     adapterDb: rlsDb,
     adapterLookupStore: createPgAdapterLookupStore(rlsDb),
@@ -1218,6 +1806,8 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
 
   return {
     app,
+    drain,
+    drainMs,
     port,
     realtimeBroker,
     mcpSessions,
@@ -1228,12 +1818,40 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
       }
     },
     close: async () => {
+      closingOtlp = true;
+      if (metricsTimer !== undefined) clearInterval(metricsTimer);
+      await flushingSpans;
+      if (queuedSpans.length > 0) {
+        drainSpans(true);
+        await flushingSpans;
+      }
+      reportDroppedSpans();
+      await flushingMetrics;
+      for (let pass = 0; pass < 8; pass++) {
+        const droppedBeforeFinalMetrics = droppedSpans;
+        await flushMetrics();
+        if (droppedSpans === droppedBeforeFinalMetrics) break;
+        reportDroppedSpans();
+      }
+      await sentryClient?.close(2000);
       await mcpSessions.shutdown();
       await realtimeBroker.shutdown();
       await runtime.dispose();
       await rlsDb.close();
     },
   };
+}
+
+export async function shutdownApiServer(
+  handle: ApiServerHandle,
+  server: { stop(force: boolean): Promise<void> },
+) {
+  const stopGraceful = server.stop(false);
+  await handle.mcpSessions.shutdown();
+  await handle.realtimeBroker.shutdown();
+  await Promise.race([stopGraceful, Bun.sleep(2000)]);
+  await server.stop(true);
+  await handle.close();
 }
 
 if (import.meta.main) {
@@ -1247,12 +1865,8 @@ if (import.meta.main) {
   const shutdown = async (): Promise<void> => {
     if (stopping) return;
     stopping = true;
-    const stopGraceful = server.stop(false);
-    await handle.mcpSessions.shutdown();
-    await handle.realtimeBroker.shutdown();
-    await Promise.race([stopGraceful, Bun.sleep(2000)]);
-    await server.stop(true);
-    await handle.close();
+    await startDrain(handle.drain, handle.drainMs);
+    await shutdownApiServer(handle, server);
     process.exit(0);
   };
   process.on("SIGINT", () => {
@@ -1261,5 +1875,9 @@ if (import.meta.main) {
   process.on("SIGTERM", () => {
     void shutdown();
   });
-  console.log(`Nech API listening on http://127.0.0.1:${server.port}`);
+  createLogger({
+    service: "api",
+    sink: console.log,
+    scrub: redactUnknown,
+  }).info("API listening", { port: server.port });
 }

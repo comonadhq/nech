@@ -1,0 +1,27 @@
+{
+  "name": "@nech/web",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bunx --no-install next build",
+    "dev": "bunx --no-install next dev --hostname 127.0.0.1 --port 3702",
+    "start": "bunx --no-install next start --hostname 127.0.0.1 --port 3702",
+    "typecheck": "bunx --no-install tsc --noEmit"
+  },
+  "dependencies": {
+    "@nech/design-tokens": "workspace:*",
+    "@nech/ui": "workspace:*",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:"
+  }
+}

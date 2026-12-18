@@ -13,7 +13,7 @@
 
 Set `NECH_RESIDENCY_ENFORCE` to `true` to examine configured origins. The check ignores letter case. All other values disable enforcement.
 
-The check reads `SUPABASE_URL`, `NECH_STORAGE_URL`, `DATABASE_URL`, `DATABASE_DIRECT_URL`, `WORKER_DATABASE_URL`, `NECH_TRIGGER_API_URL`, and `NECH_PUBLIC_APP_URL`.
+The check reads `SUPABASE_URL`, `NECH_STORAGE_URL`, `DATABASE_URL`, `DATABASE_DIRECT_URL`, `WORKER_DATABASE_URL`, `NECH_RESTORE_ADMIN_DATABASE_URL`, `TRIGGER_API_URL`, `NECH_TRIGGER_API_URL`, and `NECH_PUBLIC_APP_URL`.
 
 | Service     | Allowed host                                                                                            |
 | ----------- | ------------------------------------------------------------------------------------------------------- |
@@ -31,3 +31,18 @@ Use HTTPS for web origins. Use `postgres` or `postgresql` for database connectio
 Only `NODE_ENV=test` permits `localhost`, `127.0.0.1`, `[::1]`, and `*.test`. These test hosts also permit HTTP.
 
 Enforcement rejects an invalid URL or a host outside the list. The report omits credentials, paths, and query strings.
+
+## Processor endpoints
+
+| Setting                       | Allowed production host                            |
+| ----------------------------- | -------------------------------------------------- |
+| `NECH_AV_SCANNER_URL`         | `<app>.lhr.fly.dev` or `<app>.lhr1.vercel.app`     |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `<app>.lhr.fly.dev` or `<app>.lhr1.vercel.app`     |
+| `UPSTASH_REDIS_REST_URL`      | `eu1-<name>.upstash.io` or `eu2-<name>.upstash.io` |
+| `SENTRY_DSN`                  | `o<number>.ingest.de.sentry.io`                    |
+| `AI_GATEWAY_URL`              | No approved host                                   |
+
+The Sentry report shows only the origin. It omits the DSN key.
+Trigger.dev sets `OTEL_EXPORTER_OTLP_ENDPOINT` for its managed worker telemetry, so worker startup skips that variable.
+
+`B25` must make sure that AI Gateway has a UK or EEA endpoint. Until then, use the offline model with `NECH_AI_OFFLINE=1`.

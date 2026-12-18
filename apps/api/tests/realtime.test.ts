@@ -1,3 +1,4 @@
+import { dropTempDatabase } from "../../../packages/db/tests/support/temp-db";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -1935,13 +1936,7 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       await truncLiveBroker.shutdown();
       await truncRlsDb.close();
       await truncAdmin.end({ timeout: 5 });
-      await admin`
-        select pg_terminate_backend(pid)
-          from pg_stat_activity
-         where datname = ${truncDbName}
-           and pid <> pg_backend_pid()
-      `;
-      await admin.unsafe(`drop database if exists ${truncDbName}`);
+      await dropTempDatabase(admin, truncDbName);
     }
   });
 
