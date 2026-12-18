@@ -370,9 +370,14 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
         "      <section tabIndex={-1}>Programmatic focus ok</section>",
         "      <figure onClick={fn}><code onDoubleClick={fn}>x</code></figure>",
         "      <address onClick={fn}><mark tabIndex={0}>m</mark></address>",
+        "      <form tabIndex={0} />",
+        "      <a onClick={fn}>Fake button</a>",
         '      <a href="/docs" onClick={fn}>Docs</a>',
         "      <div onClickCapture={fn} onPointerDownCapture={fn} />",
         '      {h("p", { onPointerDown: fn, tabIndex: 1 }, "Factory")}',
+        '      {h("form", { tabIndex: 0 })}',
+        '      {h("a", { onClick: fn })}',
+        '      {h("a", { href: "/docs", onClick: fn })}',
         "    </div>",
         "  );",
         "}",
@@ -429,9 +434,12 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
         (v) => v.includes("tabIndex") && v.includes("<mark>"),
       ),
     ).toBe(true);
-    expect(clickableStaticTags.violations.some((v) => v.includes("<a>"))).toBe(
-      false,
-    );
+    expect(
+      clickableStaticTags.violations.filter((v) => v.includes("<form>")).length,
+    ).toBe(2);
+    expect(
+      clickableStaticTags.violations.filter((v) => v.includes("<a>")).length,
+    ).toBe(2);
     expect(
       clickableStaticTags.violations.some((v) => v.includes("<section>")),
     ).toBe(false);

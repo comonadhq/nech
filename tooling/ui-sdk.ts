@@ -36,13 +36,10 @@ const FORBIDDEN_APP_STATUS_ROLES: ReadonlySet<string> = new Set([
 ]);
 
 const NATIVE_INTERACTIVE_HTML_TAGS: ReadonlySet<string> = new Set([
-  "a",
-  "area",
   "audio",
   "button",
   "details",
   "dialog",
-  "form",
   "iframe",
   "input",
   "label",
@@ -56,7 +53,8 @@ const NATIVE_INTERACTIVE_HTML_TAGS: ReadonlySet<string> = new Set([
   "video",
 ]);
 
-function isNonInteractiveHtmlTag(tag: string): boolean {
+function isNonInteractiveHtmlTag(tag: string, hasHref = false): boolean {
+  if ((tag === "a" || tag === "area") && hasHref) return false;
   return (
     /^[a-z][a-z0-9-]*$/.test(tag) && !NATIVE_INTERACTIVE_HTML_TAGS.has(tag)
   );
@@ -1921,11 +1919,68 @@ export function scanUiSdkSourceFile(
     }
   });
 
+  const isDefinedPropValue = (valueNode: unknown): boolean => {
+    const target = unwrapExpression(valueNode);
+    if (!isRecord(target)) return false;
+    if (target.type === "Literal" && target.value === null) return false;
+    if (target.type === "Identifier" && target.name === "undefined") {
+      return false;
+    }
+    if (target.type === "UnaryExpression" && target.operator === "void") {
+      return false;
+    }
+    return true;
+  };
+
+  const hasStaticHrefInObject = (
+    objNode: unknown,
+    visitedNodes: ReadonlySet<unknown> = new Set(),
+  ): boolean => {
+    const target = unwrapExpression(objNode);
+    if (!isRecord(target) || visitedNodes.has(target)) return false;
+    const nextNodes = new Set(visitedNodes);
+    nextNodes.add(target);
+    if (target.type === "Identifier" && typeof target.name === "string") {
+      const binding = scopeIndex.resolveNameAt(target, target.name);
+      if (
+        binding === undefined ||
+        binding.mutated ||
+        binding.propMutated ||
+        binding.sources.length !== 1
+      ) {
+        return false;
+      }
+      const only = binding.sources[0];
+      if (only === undefined || only.kind !== "expr") return false;
+      return hasStaticHrefInObject(only.node, nextNodes);
+    }
+    if (
+      target.type !== "ObjectExpression" ||
+      !Array.isArray(target.properties)
+    ) {
+      return false;
+    }
+    let hasHref = false;
+    for (const prop of target.properties) {
+      if (isRecord(prop) && prop.type === "SpreadElement") {
+        if (hasStaticHrefInObject(prop.argument, nextNodes)) {
+          hasHref = true;
+        }
+        continue;
+      }
+      if (readObjectPropKey(prop) === "href" && isRecord(prop)) {
+        hasHref = isDefinedPropValue(prop.value);
+      }
+    }
+    return hasHref;
+  };
+
   const checkPropEntry = (
     propName: string,
     propValue: unknown,
     contextTags: readonly string[],
     isFactory: boolean,
+    hasHref: boolean,
   ): void => {
     const suffix = isFactory ? " in element factory call" : "";
     if (propName === "asChild") {
@@ -1961,7 +2016,7 @@ export function scanUiSdkSourceFile(
     }
     if (!options.allowDirectUiSdkImports) {
       for (const tag of contextTags) {
-        if (!isNonInteractiveHtmlTag(tag)) continue;
+        if (!isNonInteractiveHtmlTag(tag, hasHref)) continue;
         if (FORBIDDEN_STATIC_TAG_HANDLERS.has(propName)) {
           violations.push(
             `${filePath}: interactive handler ${propName} on non-interactive <${tag}>${suffix} forbidden outside packages/ui; use @nech/ui interactive primitive`,
@@ -2009,6 +2064,7 @@ export function scanUiSdkSourceFile(
     contextTags: readonly string[],
     uiInputName: string | undefined,
     isFactory: boolean,
+    hasHref: boolean,
     visitedNodes: ReadonlySet<unknown> = new Set(),
   ): void => {
     const target = unwrapExpression(objNode);
@@ -2025,6 +2081,7 @@ export function scanUiSdkSourceFile(
             contextTags,
             uiInputName,
             isFactory,
+            hasHref,
             nextNodes,
           );
         } else {
@@ -2040,6 +2097,7 @@ export function scanUiSdkSourceFile(
               contextTags,
               uiInputName,
               isFactory,
+              hasHref,
               nextNodes,
             );
           }
@@ -2055,7 +2113,13 @@ export function scanUiSdkSourceFile(
               );
             }
           } else {
-            checkPropEntry(mutatedKey, mutatedVal, contextTags, isFactory);
+            checkPropEntry(
+              mutatedKey,
+              mutatedVal,
+              contextTags,
+              isFactory,
+              hasHref,
+            );
           }
         }
       }
@@ -2065,6 +2129,7 @@ export function scanUiSdkSourceFile(
           contextTags,
           uiInputName,
           isFactory,
+          hasHref,
           nextNodes,
         );
       }
@@ -2076,6 +2141,7 @@ export function scanUiSdkSourceFile(
         contextTags,
         uiInputName,
         isFactory,
+        hasHref,
         nextNodes,
       );
       inspectObjectProps(
@@ -2083,6 +2149,7 @@ export function scanUiSdkSourceFile(
         contextTags,
         uiInputName,
         isFactory,
+        hasHref,
         nextNodes,
       );
       return;
@@ -2094,6 +2161,7 @@ export function scanUiSdkSourceFile(
           contextTags,
           uiInputName,
           isFactory,
+          hasHref,
           nextNodes,
         );
       } else {
@@ -2102,6 +2170,7 @@ export function scanUiSdkSourceFile(
           contextTags,
           uiInputName,
           isFactory,
+          hasHref,
           nextNodes,
         );
         inspectObjectProps(
@@ -2109,6 +2178,7 @@ export function scanUiSdkSourceFile(
           contextTags,
           uiInputName,
           isFactory,
+          hasHref,
           nextNodes,
         );
       }
@@ -2124,7 +2194,14 @@ export function scanUiSdkSourceFile(
         nextNodes,
       );
       for (const val of matched) {
-        inspectObjectProps(val, contextTags, uiInputName, isFactory, nextNodes);
+        inspectObjectProps(
+          val,
+          contextTags,
+          uiInputName,
+          isFactory,
+          hasHref,
+          nextNodes,
+        );
       }
       return;
     }
@@ -2141,6 +2218,7 @@ export function scanUiSdkSourceFile(
           contextTags,
           uiInputName,
           isFactory,
+          hasHref,
           nextNodes,
         );
         continue;
@@ -2155,7 +2233,7 @@ export function scanUiSdkSourceFile(
           );
         }
       } else {
-        checkPropEntry(key, prop.value, contextTags, isFactory);
+        checkPropEntry(key, prop.value, contextTags, isFactory, hasHref);
       }
     }
   };
@@ -2354,10 +2432,28 @@ export function scanUiSdkSourceFile(
         ? isUiInputNode(node.name)
         : undefined;
       const contextTags = uniqueTags;
+      let hasHref = false;
+      for (const attr of attrs) {
+        if (isRecord(attr) && attr.type === "JSXSpreadAttribute") {
+          if (hasStaticHrefInObject(attr.argument)) {
+            hasHref = true;
+          }
+          continue;
+        }
+        if (readJsxAttrName(attr) === "href" && isRecord(attr)) {
+          hasHref = isDefinedPropValue(attr.value);
+        }
+      }
 
       for (const attr of attrs) {
         if (isRecord(attr) && attr.type === "JSXSpreadAttribute") {
-          inspectObjectProps(attr.argument, contextTags, uiInputName, false);
+          inspectObjectProps(
+            attr.argument,
+            contextTags,
+            uiInputName,
+            false,
+            hasHref,
+          );
           continue;
         }
         const attrName = readJsxAttrName(attr);
@@ -2370,7 +2466,7 @@ export function scanUiSdkSourceFile(
             );
           }
         } else {
-          checkPropEntry(attrName, attrValue, contextTags, false);
+          checkPropEntry(attrName, attrValue, contextTags, false, hasHref);
         }
       }
       return;
@@ -2398,8 +2494,9 @@ export function scanUiSdkSourceFile(
         : undefined;
       const propsArg = args[1];
       const hasHiddenType = isProvenHiddenInputProps(propsArg);
+      const hasHref = hasStaticHrefInObject(propsArg);
 
-      inspectObjectProps(propsArg, tagArgs, uiInputFactoryName, true);
+      inspectObjectProps(propsArg, tagArgs, uiInputFactoryName, true, hasHref);
 
       for (const tagArg of tagArgs) {
         if (FORBIDDEN_BARE_TAGS.has(tagArg)) {
