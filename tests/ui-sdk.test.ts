@@ -181,7 +181,7 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
         '  const map = { a: "bg-bad-member", safe: "bg-surface", flags: { "bg-bad-clsx-member": true } };',
         "  const picked = map.a;",
         "  return (",
-        '    <div className={cn({ "bg-bad-key text-slate-900": active }, ternary, logical, templated, ...arr, picked, map.flags, "bg-bad-concat " + extra)}>',
+        '    <div className={cn({ "bg-bad-key text-slate-900": active }, ternary, logical, templated, ...arr, picked, map.flags, ["bg-bad-join"].join(" "), ["bg-bad-filter"].filter(Boolean).join(" "), "bg-bad-concat " + extra)}>',
         "      {A()}{B()}",
         "    </div>",
         "  );",
@@ -198,6 +198,8 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
     expect(dynamicBadClasses).toContain("bg-bad-spread");
     expect(dynamicBadClasses).toContain("bg-bad-member");
     expect(dynamicBadClasses).toContain("bg-bad-clsx-member");
+    expect(dynamicBadClasses).toContain("bg-bad-join");
+    expect(dynamicBadClasses).toContain("bg-bad-filter");
     expect(dynamicBadClasses).toContain("bg-bad-concat");
   });
 

@@ -878,17 +878,46 @@ function validateDesignTokenClassesFromProgram(
       }
       return;
     }
-    if (
-      target.type === "CallExpression" &&
-      isRecord(target.callee) &&
-      target.callee.type === "Identifier" &&
-      typeof target.callee.name === "string" &&
-      CLASS_HELPER_NAMES.has(target.callee.name) &&
-      Array.isArray(target.arguments)
-    ) {
-      const nextMode = target.callee.name === "cva" ? "values" : "clsx";
-      for (const arg of target.arguments) {
-        inspectExpr(arg, visitedBindings, nextMode, nextNodes);
+    if (target.type === "CallExpression" && isRecord(target.callee)) {
+      if (
+        target.callee.type === "Identifier" &&
+        typeof target.callee.name === "string" &&
+        CLASS_HELPER_NAMES.has(target.callee.name) &&
+        Array.isArray(target.arguments)
+      ) {
+        const nextMode = target.callee.name === "cva" ? "values" : "clsx";
+        for (const arg of target.arguments) {
+          inspectExpr(arg, visitedBindings, nextMode, nextNodes);
+        }
+        return;
+      }
+      if (target.callee.type === "MemberExpression") {
+        const methodName = resolveMemberProperty(target.callee);
+        if (
+          methodName === "join" ||
+          methodName === "filter" ||
+          methodName === "trim" ||
+          methodName === "flat"
+        ) {
+          inspectExpr(
+            target.callee.object,
+            visitedBindings,
+            "values",
+            nextNodes,
+          );
+        } else if (methodName === "concat") {
+          inspectExpr(
+            target.callee.object,
+            visitedBindings,
+            "values",
+            nextNodes,
+          );
+          if (Array.isArray(target.arguments)) {
+            for (const arg of target.arguments) {
+              inspectExpr(arg, visitedBindings, "values", nextNodes);
+            }
+          }
+        }
       }
     }
   };
