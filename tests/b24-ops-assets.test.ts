@@ -95,11 +95,11 @@ test("[control:b24-deploy-templates] the API image and Fly checks allow time to 
         hard_limit: 1000,
       },
       checks: [
-        { method: "GET", path: "/ready", interval: "10s", timeout: "2s" },
+        { method: "GET", path: "/health", interval: "10s", timeout: "2s" },
       ],
     },
     checks: {
-      health: { type: "http", port: 3701, method: "GET", path: "/health" },
+      ready: { type: "http", port: 3701, method: "GET", path: "/ready" },
     },
   });
   if (!isRecord(config.build) || typeof config.build.dockerfile !== "string")
