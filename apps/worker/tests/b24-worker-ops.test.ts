@@ -3,7 +3,7 @@ import { createMemoryArtefactObjectStore } from "@nech/runtime";
 import { createConfiguredArtefactScanRuntime } from "../src/artefacts";
 import { assertWorkerResidency } from "../src/delivery";
 import { createConfiguredHandoffExportRuntime } from "../src/handoffs";
-import { reportWorkerFailure } from "../trigger.config";
+import { reportWorkerFailure } from "../src/ops";
 
 test("[control:b24-av-startup] both worker factories require a scanner before opening a pool", () => {
   const overrides = { objectStore: createMemoryArtefactObjectStore() };
@@ -78,4 +78,12 @@ test("worker residency accepts Trigger.dev managed OTEL_EXPORTER_OTLP_ENDPOINT w
       OTEL_EXPORTER_OTLP_ENDPOINT: "https://api.eu.trigger.dev/otel",
     }),
   ).toThrow("WORKER_DATABASE_URL: region_outside_allow_list");
+});
+
+test("trigger.config.ts avoids top-level @nech/runtime imports so Trigger CLI jiti loads it", async () => {
+  const source = await Bun.file(
+    new URL("../trigger.config.ts", import.meta.url),
+  ).text();
+  expect(source).not.toMatch(/^import\s[\s\S]*?from\s+["']@nech\//mu);
+  expect(source).toContain("export default defineConfig({");
 });
