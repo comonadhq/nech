@@ -79,7 +79,7 @@ export interface IssueStreamTicketTxInput {
 export interface IssuedStreamTicketTxResult {
   readonly expiresAt: Date;
   readonly streamExpiresAt: Date;
-  readonly includeOversight?: boolean | undefined;
+  readonly includeOversight: boolean;
 }
 
 export interface ParticipantInvocationService {

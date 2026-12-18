@@ -121,11 +121,16 @@ export function isRecord(
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const UUID_ARRAY_ITEM_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function parseUuidArray(value: unknown): readonly string[] | undefined {
   if (Array.isArray(value)) {
     const out: string[] = [];
     for (const item of value) {
-      if (typeof item !== "string") return undefined;
+      if (typeof item !== "string" || !UUID_ARRAY_ITEM_PATTERN.test(item)) {
+        return undefined;
+      }
       out.push(item);
     }
     return out;
@@ -137,7 +142,15 @@ export function parseUuidArray(value: unknown): readonly string[] | undefined {
   ) {
     const inner = value.slice(1, -1).trim();
     if (inner === "") return [];
-    return inner.split(",").map((part) => part.replace(/^"|"$/g, ""));
+    const out: string[] = [];
+    for (const part of inner.split(",")) {
+      const cleaned = part.replace(/^"|"$/g, "");
+      if (!UUID_ARRAY_ITEM_PATTERN.test(cleaned)) {
+        return undefined;
+      }
+      out.push(cleaned);
+    }
+    return out;
   }
   return undefined;
 }

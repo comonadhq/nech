@@ -71,7 +71,7 @@ export const RealtimeServiceLive: Layer.Layer<
             expiresAt: issued.expiresAt,
             streamExpiresAt: issued.streamExpiresAt,
             conversationId: command.conversationId,
-            includeOversight: issued.includeOversight ?? includeOversight,
+            includeOversight: issued.includeOversight,
           };
         }),
     };
