@@ -1481,18 +1481,19 @@ function validateDesignTokenClassesFromProgram(
       }
       if (target.callee.type === "MemberExpression") {
         const methodName = resolveMemberProperty(target.callee);
-        if (
-          methodName === "join" ||
+        if (methodName === "join" || methodName === "trim") {
+          inspectExpr(target.callee.object, "values", nextNodes);
+        } else if (
           methodName === "filter" ||
-          methodName === "trim" ||
-          methodName === "flat"
+          methodName === "flat" ||
+          methodName === "slice"
         ) {
-          inspectExpr(target.callee.object, "values", nextNodes);
+          inspectExpr(target.callee.object, objectMode, nextNodes);
         } else if (methodName === "concat") {
-          inspectExpr(target.callee.object, "values", nextNodes);
+          inspectExpr(target.callee.object, objectMode, nextNodes);
           if (Array.isArray(target.arguments)) {
             for (const arg of target.arguments) {
-              inspectExpr(arg, "values", nextNodes);
+              inspectExpr(arg, objectMode, nextNodes);
             }
           }
         }
