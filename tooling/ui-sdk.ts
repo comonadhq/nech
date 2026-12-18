@@ -126,6 +126,10 @@ const NON_COLOR_BG_VALUES: ReadonlySet<string> = new Set([
   "left-bottom",
   "right-top",
   "right-bottom",
+  "top-left",
+  "top-right",
+  "bottom-left",
+  "bottom-right",
   "repeat",
   "no-repeat",
   "repeat-x",
@@ -143,10 +147,17 @@ const NON_COLOR_BG_VALUES: ReadonlySet<string> = new Set([
   "conic",
 ]);
 
+const GRADIENT_INTERPOLATION_MOD =
+  "(?:\\/(?:srgb|hsl|oklab|oklch|longer|shorter|increasing|decreasing))?";
+
 const NON_COLOR_BG_PATTERNS: readonly RegExp[] = [
-  /^linear-(?:to-(?:t|tr|r|br|b|bl|l|tl)|-?[0-9]+|\[[^\]]+\])$/,
-  /^radial(?:-\[[^\]]+\])?$/,
-  /^conic(?:--?[0-9]+|-\[[^\]]+\])?$/,
+  new RegExp(
+    `^linear-(?:to-(?:t|tr|r|br|b|bl|l|tl)|-?[0-9]+|\\[[^\\]]+\\])${GRADIENT_INTERPOLATION_MOD}$`,
+  ),
+  new RegExp(`^radial(?:-\\[[^\\]]+\\])?${GRADIENT_INTERPOLATION_MOD}$`),
+  new RegExp(
+    `^conic(?:--?[0-9]+|-\\[[^\\]]+\\])?${GRADIENT_INTERPOLATION_MOD}$`,
+  ),
   /^(?:position|size)-(?:\[[^\]]+\]|\(--[^)]+\))$/,
 ];
 
@@ -155,13 +166,7 @@ const NON_COLOR_TEXT_SIZE_RE =
 
 const NON_COLOR_TEXT_SHADOW_RE = /^shadow-(?:2xs|xs|sm|md|lg|none|\[[^\]]+\])$/;
 
-const NON_COLOR_BORDER_WIDTHS: ReadonlySet<string> = new Set([
-  "0",
-  "1",
-  "2",
-  "4",
-  "8",
-]);
+const NON_NEGATIVE_INT_RE = /^[0-9]+$/;
 
 const NON_COLOR_BORDER_SPACING_RE =
   /^spacing-(?:[xy]-)?(?:[0-9]+(?:\.[0-9]+)?|px|\[[^\]]+\])$/;
@@ -567,7 +572,7 @@ function isAllowedColorUtility(
     case "bg":
       return (
         NON_COLOR_BG_VALUES.has(value) ||
-        NON_COLOR_BG_PATTERNS.some((pattern) => pattern.test(value))
+        NON_COLOR_BG_PATTERNS.some((pattern) => pattern.test(rawValue))
       );
     case "text":
       return (
@@ -575,14 +580,16 @@ function isAllowedColorUtility(
       );
     case "border":
       if (directional) {
-        return NON_COLOR_BORDER_WIDTHS.has(value);
+        return NON_NEGATIVE_INT_RE.test(value);
       }
       return (
+        NON_NEGATIVE_INT_RE.test(value) ||
         NON_COLOR_BORDER_VALUES.has(value) ||
         NON_COLOR_BORDER_SPACING_RE.test(value)
       );
     case "outline":
       return (
+        NON_NEGATIVE_INT_RE.test(value) ||
         NON_COLOR_OUTLINE_VALUES.has(value) ||
         NON_COLOR_OUTLINE_OFFSET_RE.test(value)
       );
