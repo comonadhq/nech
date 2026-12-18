@@ -948,7 +948,11 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
         "  p.tabIndex++;",
         "  const q = { tabIndex: -1 };",
         "  q.tabIndex += 1;",
-        "  return <><div {...p} /><span {...q} /></>;",
+        "  const r = { tabIndex: -1 };",
+        "  r.tabIndex = 0;",
+        "  const ok = { tabIndex: -1 };",
+        "  ok.tabIndex = -2;",
+        "  return <><div {...p} /><span {...q} /><p {...r} /><section {...ok} /></>;",
         "}",
       ].join("\n"),
       { allowDirectUiSdkImports: false },
@@ -963,6 +967,14 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
         (v) => v.includes("tabIndex") && v.includes("<span>"),
       ),
     ).toBe(true);
+    expect(
+      spreadUpdatedProp.violations.some(
+        (v) => v.includes("tabIndex") && v.includes("<p>"),
+      ),
+    ).toBe(true);
+    expect(
+      spreadUpdatedProp.violations.some((v) => v.includes("<section>")),
+    ).toBe(false);
 
     const conditionalPartialSpread = scanUiSdkSourceFile(
       "apps/app/src/bad-conditional-partial-spread.tsx",

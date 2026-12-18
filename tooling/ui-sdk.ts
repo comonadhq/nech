@@ -829,7 +829,6 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
             if (node.left.object === rootIdent) {
               const propKey = resolveMemberProperty(node.left);
               if (propKey !== undefined) {
-                binding.mutatedPropKeys.add(propKey);
                 if (node.operator === "=") {
                   const existing = binding.propMutations.get(propKey);
                   if (existing !== undefined) {
@@ -837,6 +836,8 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
                   } else {
                     binding.propMutations.set(propKey, [node.right]);
                   }
+                } else {
+                  binding.mutatedPropKeys.add(propKey);
                 }
               }
             }
