@@ -129,9 +129,9 @@
     "config": "formal/B01UiSdkGate.cfg",
     "invariants": [
       "TypeOK",
+      "AllChecksRunBeforePass",
       "NoViolationPasses",
-      "FailClosedOnParseError",
-      "AllChecksRunBeforePass"
+      "FailClosedOnParseError"
     ],
     "dependencies": [],
     "bounds": [
