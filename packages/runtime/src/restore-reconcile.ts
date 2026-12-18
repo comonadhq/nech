@@ -37,11 +37,11 @@ const MAX_WORKSPACE_EXPORT_CLAIMS = 50;
 const order = {
   fail_missing_version: 0,
   reclaim_scan: 1,
-  reclaim_handoff_export: 2,
-  reclaim_workspace_export: 3,
-  reconcile_storage: 4,
-  reconcile_counters: 5,
-  delete_orphan: 6,
+  delete_orphan: 2,
+  reclaim_handoff_export: 3,
+  reclaim_workspace_export: 4,
+  reconcile_storage: 5,
+  reconcile_counters: 6,
 } satisfies Record<RestoreFix["_tag"], number>;
 
 type Disposition =

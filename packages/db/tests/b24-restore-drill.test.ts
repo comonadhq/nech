@@ -1444,3 +1444,92 @@ test("apply with --plan preserves a pre-existing archive at the next lease token
     });
   });
 }, 30000);
+
+test("apply deletes an approved aged export orphan before reclaiming the colliding export to ready", async () => {
+  await withMigrationDatabase(async (admin, name, files, apply) => {
+    for (const file of files) await apply(file);
+    const ws = await seedWorkspace(admin);
+    const exportId = randomUUID();
+    await admin`insert into public.workspace_exports(id,workspace_id,requested_by_participant_id,status,attempt,lease_token,lease_expires_at,idempotency_key,created_at)
+      values (${exportId},${ws.workspaceId},${ws.owner},'exporting',1,1,now()-interval '30 minutes','pitr-aged-orphan',now()-interval '26 hours')`;
+    await admin`insert into public.audit_events(workspace_id,actor_participant_id,event_type,entity_type,entity_id)
+      values (${ws.workspaceId},${ws.owner},'workspace.export_requested','workspace_export',${exportId})`;
+    const store = createMemoryArtefactObjectStore();
+    const now = Date.now();
+    const nextAttemptKey = `${ws.workspaceId}/exports/${exportId}/2.zip`;
+    const staleBytes = Buffer.from("aged-orphan-25h-old", "utf8");
+    store.setRawObject(
+      "workspace-exports",
+      nextAttemptKey,
+      staleBytes,
+      "application/zip",
+      now - 25 * 3_600_000,
+    );
+    const options = parseRestoreOptions([]);
+    const plan = await planRestoreDrill(admin, store, options, now);
+    expect(plan.fixes).toEqual([
+      {
+        _tag: "reclaim_workspace_export",
+        workspaceId: ws.workspaceId,
+        id: exportId,
+      },
+      {
+        _tag: "delete_orphan",
+        workspaceId: ws.workspaceId,
+        id: "workspace-exports/" + nextAttemptKey,
+      },
+    ]);
+    const db = createRlsDb({
+      connectionString: databaseUrl(WORKER_RUNTIME_URL, name),
+    });
+    try {
+      const receipt = await applyRestorePlan(plan, {
+        db,
+        objectStore: store,
+        scope: options.scope,
+        resolveScanner: () =>
+          resolveMalwareScannerFromEnv({ NECH_AV_LOCAL_ONLY: "1" }),
+        onlyPlannedExports: true,
+      });
+      expect(receipt).toEqual({
+        fixes: [
+          {
+            _tag: "delete_orphan",
+            workspaceId: ws.workspaceId,
+            id: "workspace-exports/" + nextAttemptKey,
+            status: "applied",
+            outcome: "deleted",
+          },
+          {
+            _tag: "reclaim_workspace_export",
+            workspaceId: ws.workspaceId,
+            id: exportId,
+            status: "applied",
+            outcome: "ready",
+            exportId,
+          },
+        ],
+        deferred: [],
+        unrecoverable: [],
+      });
+      const [row] =
+        await admin`select status, storage_object_key from public.workspace_exports where id = ${exportId}::uuid`;
+      expect(row).toEqual({
+        status: "ready",
+        storage_object_key: nextAttemptKey,
+      });
+      const rebuilt = await store.getObject(
+        "workspace-exports",
+        nextAttemptKey,
+      );
+      expect(rebuilt.ok).toBe(true);
+      if (rebuilt.ok) {
+        expect(Buffer.from(rebuilt.value.bytes).equals(staleBytes)).toBe(false);
+      }
+      const second = await planRestoreDrill(admin, store, options, now);
+      expect(second).toEqual({ fixes: [], deferred: [], unrecoverable: [] });
+    } finally {
+      await db.close();
+    }
+  });
+}, 30000);
