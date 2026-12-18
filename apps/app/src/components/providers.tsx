@@ -122,7 +122,7 @@ export function Providers({
             toast={{
               className:
                 "fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2 outline-none",
-              children: () => (
+              children: (toast) => (
                 <Toast>
                   <div className="min-w-0 flex-1">
                     <ToastTitle />
@@ -130,7 +130,17 @@ export function Providers({
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <ToastAction />
-                    <ToastClose>Dismiss</ToastClose>
+                    {toast.cancel ? (
+                      <ToastClose
+                        {...(toast.cancel.onCancel !== undefined
+                          ? { action: toast.cancel.onCancel }
+                          : {})}
+                      >
+                        {toast.cancel.label}
+                      </ToastClose>
+                    ) : (
+                      <ToastClose>Dismiss</ToastClose>
+                    )}
                   </div>
                 </Toast>
               ),

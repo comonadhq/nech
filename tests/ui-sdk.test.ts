@@ -70,6 +70,14 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
     );
     expect(providers).toContain("OverlayHost");
     expect(providers).toContain("Toast");
+    expect(providers).toContain("toast.cancel");
+    expect(providers).toContain("toast.cancel.onCancel");
+
+    const overlaysFile = readFileSync(
+      join(REPO_ROOT, "packages", "ui", "src", "components", "overlays.tsx"),
+      "utf8",
+    );
+    expect(overlaysFile).not.toContain("UiOverlayHost(props)");
 
     const memoryClient = readFileSync(
       join(REPO_ROOT, "apps", "app", "src", "components", "memory-client.tsx"),

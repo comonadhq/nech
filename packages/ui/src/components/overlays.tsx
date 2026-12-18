@@ -2,22 +2,18 @@
 
 import {
   createOverlays,
-  OverlayHost as UiOverlayHost,
+  OverlayHost,
   overlays,
   type OverlayEntry,
   type OverlayHostProps,
   type Overlays,
 } from "@ui-sdk/react/overlays";
-import type * as React from "react";
 
 export {
   createOverlays,
+  OverlayHost,
   overlays,
   type OverlayEntry,
   type OverlayHostProps,
   type Overlays,
 };
-
-export function OverlayHost(props: OverlayHostProps): React.JSX.Element {
-  return <>{UiOverlayHost(props)}</>;
-}
