@@ -1156,6 +1156,20 @@ export function scanUiSdkSourceFile(
       if (node.type !== "VariableDeclarator") return;
       const init = unwrapExpression(node.init);
       if (!isRecord(init)) return;
+      if (
+        init.type === "Identifier" &&
+        typeof init.name === "string" &&
+        isRecord(node.id) &&
+        node.id.type === "Identifier" &&
+        typeof node.id.name === "string"
+      ) {
+        if (uiInputIdentifiers.has(init.name)) {
+          uiInputIdentifiers.add(node.id.name);
+        }
+        if (reactFactoryIdentifiers.has(init.name)) {
+          reactFactoryIdentifiers.add(node.id.name);
+        }
+      }
       const isUiNamespaceInit =
         (init.type === "Identifier" &&
           typeof init.name === "string" &&

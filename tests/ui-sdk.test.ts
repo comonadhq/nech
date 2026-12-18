@@ -530,6 +530,24 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       boundPropsAndValues.violations.some((v) => v.includes("<section>")),
     ).toBe(false);
 
+    const directImportRealiases = scanUiSdkSourceFile(
+      "apps/app/src/bad-realiases.tsx",
+      [
+        'import { createElement } from "react";',
+        'import { Input } from "@nech/ui";',
+        "const Field = Input;",
+        "const h = createElement;",
+        'export function Bad() { return <><Field type="file" />{h("details", null)}</>; }',
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      directImportRealiases.violations.some((v) => v.includes('type="file"')),
+    ).toBe(true);
+    expect(
+      directImportRealiases.violations.some((v) => v.includes("<details>")),
+    ).toBe(true);
+
     const directOutsideUi = scanUiSdkSourceFile(
       "apps/app/src/direct.tsx",
       'import { Button } from "@ui-sdk/react/button"; export const X = Button;',
