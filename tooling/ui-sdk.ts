@@ -480,6 +480,7 @@ interface LexicalBinding {
   propMutated: boolean;
   readonly propMutations: Map<string, unknown[]>;
   readonly assignedObjects: unknown[];
+  readonly callArgNodes: Set<Readonly<Record<string, unknown>>>;
 }
 
 interface LexicalScope {
@@ -524,6 +525,7 @@ function ensureLexicalBinding(
     propMutated: false,
     propMutations: new Map(),
     assignedObjects: [],
+    callArgNodes: new Set(),
   };
   scope.bindings.set(name, created);
   return created;
@@ -872,6 +874,22 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
       return;
     }
 
+    if (node.type === "CallExpression" && Array.isArray(node.arguments)) {
+      for (const arg of node.arguments) {
+        const unwrappedArg = unwrapExpression(arg);
+        if (
+          isRecord(unwrappedArg) &&
+          unwrappedArg.type === "Identifier" &&
+          typeof unwrappedArg.name === "string"
+        ) {
+          const argBinding = resolveNameAt(unwrappedArg, unwrappedArg.name);
+          if (argBinding !== undefined) {
+            argBinding.callArgNodes.add(node);
+          }
+        }
+      }
+    }
+
     if (
       node.type === "CallExpression" &&
       isRecord(node.callee) &&
@@ -966,6 +984,7 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
     const anyPropMutated = component.some((item) => item.propMutated);
     const mergedProps = new Map<string, Set<unknown>>();
     const mergedAssigned = new Set<unknown>();
+    const mergedCalls = new Set<Readonly<Record<string, unknown>>>();
     for (const item of component) {
       for (const [key, vals] of item.propMutations) {
         let bucket = mergedProps.get(key);
@@ -976,11 +995,13 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
         for (const val of vals) bucket.add(val);
       }
       for (const obj of item.assignedObjects) mergedAssigned.add(obj);
+      for (const callNode of item.callArgNodes) mergedCalls.add(callNode);
     }
     if (
       !anyPropMutated &&
       mergedProps.size === 0 &&
-      mergedAssigned.size === 0
+      mergedAssigned.size === 0 &&
+      mergedCalls.size === 0
     ) {
       continue;
     }
@@ -997,6 +1018,9 @@ function buildLexicalScopeIndex(program: unknown): LexicalScopeIndex {
         if (!existingAssigned.has(obj)) {
           item.assignedObjects.push(obj);
         }
+      }
+      for (const callNode of mergedCalls) {
+        item.callArgNodes.add(callNode);
       }
     }
   }
@@ -1158,6 +1182,7 @@ function resolveStrictObjectProperty(
   propKey: string,
   scopeIndex: LexicalScopeIndex,
   visitedNodes: ReadonlySet<unknown> = new Set(),
+  isBindingTrusted?: (binding: LexicalBinding) => boolean,
 ): StrictPropLookup {
   const target = unwrapExpression(objNode);
   if (!isRecord(target) || visitedNodes.has(target)) {
@@ -1176,6 +1201,7 @@ function resolveStrictObjectProperty(
           propKey,
           scopeIndex,
           nextNodes,
+          isBindingTrusted,
         );
         if (!sub.complete) {
           complete = false;
@@ -1207,7 +1233,8 @@ function resolveStrictObjectProperty(
       binding === undefined ||
       binding.mutated ||
       binding.propMutated ||
-      binding.sources.length === 0
+      binding.sources.length === 0 ||
+      (isBindingTrusted !== undefined && !isBindingTrusted(binding))
     ) {
       return { complete: false, values: [] };
     }
@@ -1220,6 +1247,7 @@ function resolveStrictObjectProperty(
           propKey,
           scopeIndex,
           nextNodes,
+          isBindingTrusted,
         );
         if (!sub.complete) complete = false;
         values.push(...sub.values);
@@ -1229,6 +1257,7 @@ function resolveStrictObjectProperty(
           source.key,
           scopeIndex,
           nextNodes,
+          isBindingTrusted,
         );
         if (!parent.complete || parent.values.length === 0) {
           complete = false;
@@ -1239,6 +1268,7 @@ function resolveStrictObjectProperty(
             propKey,
             scopeIndex,
             nextNodes,
+            isBindingTrusted,
           );
           if (!sub.complete) complete = false;
           values.push(...sub.values);
@@ -1256,6 +1286,7 @@ function resolveStrictObjectProperty(
       parentKey,
       scopeIndex,
       nextNodes,
+      isBindingTrusted,
     );
     if (!parent.complete || parent.values.length === 0) {
       return { complete: false, values: [] };
@@ -1268,6 +1299,7 @@ function resolveStrictObjectProperty(
         propKey,
         scopeIndex,
         nextNodes,
+        isBindingTrusted,
       );
       if (!sub.complete) complete = false;
       values.push(...sub.values);
@@ -1281,12 +1313,14 @@ function resolveStrictObjectProperty(
       propKey,
       scopeIndex,
       nextNodes,
+      isBindingTrusted,
     );
     const right = resolveStrictObjectProperty(
       target.alternate,
       propKey,
       scopeIndex,
       nextNodes,
+      isBindingTrusted,
     );
     return {
       complete: left.complete && right.complete,
@@ -2327,27 +2361,26 @@ export function scanUiSdkSourceFile(
     }
   };
 
+  const isUnescapedBinding = (binding: LexicalBinding): boolean => {
+    for (const callNode of binding.callArgNodes) {
+      if (!isReactFactoryNode(callNode.callee)) return false;
+    }
+    return true;
+  };
+
   const isProvenHiddenInputProps = (objNode: unknown): boolean => {
-    const target = unwrapExpression(objNode);
-    if (
-      !isRecord(target) ||
-      target.type !== "ObjectExpression" ||
-      !Array.isArray(target.properties)
-    ) {
-      return false;
-    }
-    let hidden = false;
-    for (const prop of target.properties) {
-      if (isRecord(prop) && prop.type === "SpreadElement") {
-        hidden = false;
-        continue;
-      }
-      const key = readObjectPropKey(prop);
-      if (key === "type" && isRecord(prop)) {
-        hidden = readStaticString(prop.value) === "hidden";
-      }
-    }
-    return hidden;
+    const lookup = resolveStrictObjectProperty(
+      objNode,
+      "type",
+      scopeIndex,
+      new Set(),
+      isUnescapedBinding,
+    );
+    return (
+      lookup.complete &&
+      lookup.values.length > 0 &&
+      lookup.values.every((val) => readStaticString(val) === "hidden")
+    );
   };
 
   const inspectObjectProps = (

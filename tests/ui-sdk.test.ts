@@ -847,6 +847,49 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       unknownPropertyOverride.violations.some((v) => v.includes("<section>")),
     ).toBe(false);
 
+    const safeHiddenFactory = scanUiSdkSourceFile(
+      "apps/app/src/ok-hidden-factory.tsx",
+      [
+        'import * as React from "react";',
+        "export function Ok() {",
+        '  const safeProps = { type: "hidden" };',
+        '  return React.createElement("input", safeProps);',
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(safeHiddenFactory.violations).toEqual([]);
+
+    const leakedHiddenFactory = scanUiSdkSourceFile(
+      "apps/app/src/bad-leaked-hidden-factory.tsx",
+      [
+        'import * as React from "react";',
+        "export function Bad(mutate: (o: Record<string, unknown>) => void) {",
+        '  const leakedProps = { type: "hidden" };',
+        "  mutate(leakedProps);",
+        '  return React.createElement("input", leakedProps);',
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      leakedHiddenFactory.violations.some((v) => v.includes("<input>")),
+    ).toBe(true);
+
+    const computedKeyHiddenFactory = scanUiSdkSourceFile(
+      "apps/app/src/bad-computed-hidden-factory.tsx",
+      [
+        'import * as React from "react";',
+        "export function Bad(k: string) {",
+        '  return React.createElement("input", { type: "hidden", [k]: "file" });',
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      computedKeyHiddenFactory.violations.some((v) => v.includes("<input>")),
+    ).toBe(true);
+
     const directOutsideUi = scanUiSdkSourceFile(
       "apps/app/src/direct.tsx",
       'import { Button } from "@ui-sdk/react/button"; export const X = Button;',
