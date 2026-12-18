@@ -1417,7 +1417,13 @@ export function createApiServerFromEnv(
     const index = pair.indexOf("=");
     if (index > 0) {
       const key = pair.slice(0, index).trim();
-      const val = pair.slice(index + 1).trim();
+      const rawVal = pair.slice(index + 1).trim();
+      let val = rawVal;
+      try {
+        val = decodeURIComponent(rawVal);
+      } catch {
+        val = rawVal;
+      }
       if (key && val) otlpHeaders[key] = val;
     }
   }

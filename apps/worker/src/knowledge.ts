@@ -1,4 +1,4 @@
-import { createWorkerLogger } from "../trigger.config";
+import { createWorkerLogger } from "./ops";
 import type { KnowledgeSweepResult } from "@nech/domain";
 import {
   createKnowledgeSweepRuntime,

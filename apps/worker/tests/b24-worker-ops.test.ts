@@ -3,7 +3,7 @@ import { createMemoryArtefactObjectStore } from "@nech/runtime";
 import { createConfiguredArtefactScanRuntime } from "../src/artefacts";
 import { assertWorkerResidency } from "../src/delivery";
 import { createConfiguredHandoffExportRuntime } from "../src/handoffs";
-import { reportWorkerFailure } from "../trigger.config";
+import { reportWorkerFailure } from "../src/ops";
 
 test("[control:b24-av-startup] both worker factories require a scanner before opening a pool", () => {
   const overrides = { objectStore: createMemoryArtefactObjectStore() };
@@ -42,12 +42,12 @@ test("[control:b24-worker-logs] scrubs task failures before writing JSON", async
   ]).toEqual(["worker", "error", "scan-artefact-version", "failed [REDACTED]"]);
 });
 
-test("worker residency accepts Trigger.dev managed OTEL_EXPORTER_OTLP_ENDPOINT while enforcing EU worker endpoints", () => {
+test("worker residency accepts Trigger.dev managed OTEL_EXPORTER_OTLP_ENDPOINT and TRIGGER_API_URL while enforcing EU worker endpoints", () => {
   const delivery = new URL("../src/delivery.ts", import.meta.url);
-  for (const otel of [
-    "https://api.eu.trigger.dev/otel",
-    "http://otel-collector.trigger.svc:4318",
-  ]) {
+  for (const [otel, triggerApi] of [
+    ["https://api.eu.trigger.dev/otel", "https://cloud.trigger.dev"],
+    ["http://otel-collector.trigger.svc:4318", "http://127.0.0.1:3030"],
+  ] as const) {
     const env = {
       NODE_ENV: "production",
       NECH_RESIDENCY_ENFORCE: "true",
@@ -57,6 +57,7 @@ test("worker residency accepts Trigger.dev managed OTEL_EXPORTER_OTLP_ENDPOINT w
       NECH_AV_SCANNER_URL: "https://scan.lhr.fly.dev",
       SENTRY_DSN: "https://key@o7.ingest.de.sentry.io/42",
       OTEL_EXPORTER_OTLP_ENDPOINT: otel,
+      TRIGGER_API_URL: triggerApi,
     };
     expect(() => assertWorkerResidency(env)).not.toThrow();
     const proc = Bun.spawnSync(
@@ -78,4 +79,12 @@ test("worker residency accepts Trigger.dev managed OTEL_EXPORTER_OTLP_ENDPOINT w
       OTEL_EXPORTER_OTLP_ENDPOINT: "https://api.eu.trigger.dev/otel",
     }),
   ).toThrow("WORKER_DATABASE_URL: region_outside_allow_list");
+});
+
+test("trigger.config.ts avoids top-level @nech/runtime imports so Trigger CLI jiti loads it", async () => {
+  const source = await Bun.file(
+    new URL("../trigger.config.ts", import.meta.url),
+  ).text();
+  expect(source).not.toMatch(/^import\s[\s\S]*?from\s+["']@nech\//mu);
+  expect(source).toContain("export default defineConfig({");
 });

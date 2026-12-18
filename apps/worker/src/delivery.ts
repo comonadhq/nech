@@ -1,4 +1,4 @@
-import { createWorkerLogger, validateWorkerResidency } from "../trigger.config";
+import { createWorkerLogger, validateWorkerResidency } from "./ops";
 import {
   createSecretCipher,
   parseSecretKeyRing,
