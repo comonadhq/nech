@@ -414,47 +414,90 @@ function readStaticString(node: unknown): string | undefined {
   return undefined;
 }
 
-function collectStaticStrings(node: unknown): readonly string[] {
+function collectStaticStrings(
+  node: unknown,
+  varInits?: ReadonlyMap<string, readonly unknown[]>,
+  visitedNodes: ReadonlySet<unknown> = new Set(),
+): readonly string[] {
   const direct = readStaticString(node);
   if (direct !== undefined) return [direct];
   const target = unwrapExpression(node);
-  if (!isRecord(target)) return [];
+  if (!isRecord(target) || visitedNodes.has(target)) return [];
+  const nextNodes = new Set(visitedNodes);
+  nextNodes.add(target);
   if (target.type === "ConditionalExpression") {
     return [
-      ...collectStaticStrings(target.consequent),
-      ...collectStaticStrings(target.alternate),
+      ...collectStaticStrings(target.consequent, varInits, nextNodes),
+      ...collectStaticStrings(target.alternate, varInits, nextNodes),
     ];
   }
   if (target.type === "LogicalExpression") {
     return [
-      ...collectStaticStrings(target.left),
-      ...collectStaticStrings(target.right),
+      ...collectStaticStrings(target.left, varInits, nextNodes),
+      ...collectStaticStrings(target.right, varInits, nextNodes),
     ];
+  }
+  if (
+    varInits !== undefined &&
+    target.type === "Identifier" &&
+    typeof target.name === "string"
+  ) {
+    const inits = varInits.get(target.name);
+    if (inits === undefined) return [];
+    const results: string[] = [];
+    for (const init of inits) {
+      results.push(...collectStaticStrings(init, varInits, nextNodes));
+    }
+    return results;
   }
   return [];
 }
 
-function readStaticNumber(node: unknown): number | undefined {
+function collectStaticNumbers(
+  node: unknown,
+  varInits?: ReadonlyMap<string, readonly unknown[]>,
+  visitedNodes: ReadonlySet<unknown> = new Set(),
+): readonly (number | undefined)[] {
   const target = unwrapExpression(node);
-  if (!isRecord(target)) return undefined;
+  if (!isRecord(target) || visitedNodes.has(target)) return [undefined];
+  const nextNodes = new Set(visitedNodes);
+  nextNodes.add(target);
   if (target.type === "Literal") {
     if (typeof target.value === "number" && Number.isFinite(target.value)) {
-      return target.value;
+      return [target.value];
     }
     if (
       typeof target.value === "string" &&
       /^-?\d+$/.test(target.value.trim())
     ) {
-      return Number(target.value.trim());
+      return [Number(target.value.trim())];
     }
+    return [undefined];
   }
   if (target.type === "UnaryExpression") {
-    const inner = readStaticNumber(target.argument);
-    if (inner === undefined) return undefined;
-    if (target.operator === "-") return -inner;
-    if (target.operator === "+") return inner;
+    const inner = collectStaticNumbers(target.argument, varInits, nextNodes);
+    if (target.operator === "-") {
+      return inner.map((val) => (val === undefined ? undefined : -val));
+    }
+    if (target.operator === "+") {
+      return inner;
+    }
+    return [undefined];
   }
-  return undefined;
+  if (
+    varInits !== undefined &&
+    target.type === "Identifier" &&
+    typeof target.name === "string"
+  ) {
+    const inits = varInits.get(target.name);
+    if (inits === undefined || inits.length === 0) return [undefined];
+    const results: (number | undefined)[] = [];
+    for (const init of inits) {
+      results.push(...collectStaticNumbers(init, varInits, nextNodes));
+    }
+    return results;
+  }
+  return [undefined];
 }
 
 function stripVariantPrefixes(rawToken: string): string {
@@ -944,13 +987,14 @@ export function scanUiSdkSourceFile(
     return { violations, uiSdkImportCount };
   }
 
+  const varInits = collectVariableInits(parsed.program);
   const reactFactoryIdentifiers = new Set<string>(REACT_FACTORY_NAMES);
   const reactNamespaces = new Set<string>(["React"]);
   const uiInputIdentifiers = new Set<string>(["Input"]);
   const uiNamespaces = new Set<string>();
 
   const hasFileTypeValue = (valueNode: unknown): boolean =>
-    collectStaticStrings(valueNode).some(
+    collectStaticStrings(valueNode, varInits).some(
       (value) => value.toLowerCase() === "file",
     );
 
@@ -1251,7 +1295,7 @@ export function scanUiSdkSourceFile(
       return;
     }
     if (propName === "role") {
-      for (const roleVal of collectStaticStrings(propValue)) {
+      for (const roleVal of collectStaticStrings(propValue, varInits)) {
         if (FORBIDDEN_INTERACTIVE_ROLES.has(roleVal)) {
           violations.push(
             isFactory
@@ -1277,8 +1321,11 @@ export function scanUiSdkSourceFile(
             `${filePath}: interactive handler ${propName} on non-interactive <${tag}>${suffix} forbidden outside packages/ui; use @nech/ui interactive primitive`,
           );
         } else if (propName === "tabIndex") {
-          const tabIndexValue = readStaticNumber(propValue);
-          if (tabIndexValue === undefined || tabIndexValue >= 0) {
+          const tabIndexValues = collectStaticNumbers(propValue, varInits);
+          const allNegative =
+            tabIndexValues.length > 0 &&
+            tabIndexValues.every((value) => value !== undefined && value < 0);
+          if (!allNegative) {
             violations.push(
               `${filePath}: non-negative tabIndex on non-interactive <${tag}>${suffix} forbidden outside packages/ui; use @nech/ui interactive primitive`,
             );
@@ -1294,10 +1341,28 @@ export function scanUiSdkSourceFile(
     uiInputName: string | undefined,
     isFactory: boolean,
     onHiddenState?: (next: boolean) => void,
+    visitedNodes: ReadonlySet<unknown> = new Set(),
   ): void => {
     const target = unwrapExpression(objNode);
+    if (!isRecord(target) || visitedNodes.has(target)) return;
+    const nextNodes = new Set(visitedNodes);
+    nextNodes.add(target);
+    if (target.type === "Identifier" && typeof target.name === "string") {
+      const inits = varInits.get(target.name);
+      if (inits === undefined) return;
+      for (const init of inits) {
+        inspectObjectProps(
+          init,
+          contextTags,
+          uiInputName,
+          isFactory,
+          onHiddenState,
+          nextNodes,
+        );
+      }
+      return;
+    }
     if (
-      !isRecord(target) ||
       target.type !== "ObjectExpression" ||
       !Array.isArray(target.properties)
     ) {
@@ -1312,6 +1377,7 @@ export function scanUiSdkSourceFile(
           uiInputName,
           isFactory,
           onHiddenState,
+          nextNodes,
         );
         continue;
       }
@@ -1487,7 +1553,7 @@ export function scanUiSdkSourceFile(
 
       if (!isElementFactory || args.length === 0) return;
 
-      const tagArgs = collectStaticStrings(args[0]);
+      const tagArgs = collectStaticStrings(args[0], varInits);
       const uiInputFactoryName = !options.allowDirectUiSdkImports
         ? isUiInputRuntimeNode(args[0])
         : undefined;

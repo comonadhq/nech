@@ -481,6 +481,55 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       astWrappersAndSpreads.violations.some((v) => v.includes("<section>")),
     ).toBe(false);
 
+    const boundPropsAndValues = scanUiSdkSourceFile(
+      "apps/app/src/bad-bound-values.tsx",
+      [
+        'import * as React from "react";',
+        'import { Input } from "@nech/ui";',
+        "export function Bad(fn: () => void) {",
+        '  const p = { onClick: fn, tabIndex: 0, role: "alert" };',
+        '  const k = "file";',
+        '  const r = "status";',
+        '  const t = "progress";',
+        "  const n = -1;",
+        "  return (",
+        "    <div {...p}>",
+        "      <Input type={k} />",
+        "      <div role={r} />",
+        "      <section tabIndex={n} />",
+        '      {React.createElement("div", p)}',
+        "      {React.createElement(t, null)}",
+        "    </div>",
+        "  );",
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      boundPropsAndValues.violations.filter((v) => v.includes('role="alert"'))
+        .length,
+    ).toBe(2);
+    expect(
+      boundPropsAndValues.violations.filter((v) => v.includes("onClick"))
+        .length,
+    ).toBe(2);
+    expect(
+      boundPropsAndValues.violations.filter((v) => v.includes("tabIndex"))
+        .length,
+    ).toBe(2);
+    expect(
+      boundPropsAndValues.violations.some((v) => v.includes('type="file"')),
+    ).toBe(true);
+    expect(
+      boundPropsAndValues.violations.some((v) => v.includes('role="status"')),
+    ).toBe(true);
+    expect(
+      boundPropsAndValues.violations.some((v) => v.includes("<progress>")),
+    ).toBe(true);
+    expect(
+      boundPropsAndValues.violations.some((v) => v.includes("<section>")),
+    ).toBe(false);
+
     const directOutsideUi = scanUiSdkSourceFile(
       "apps/app/src/direct.tsx",
       'import { Button } from "@ui-sdk/react/button"; export const X = Button;',
