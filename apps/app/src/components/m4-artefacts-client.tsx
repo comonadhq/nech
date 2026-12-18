@@ -549,7 +549,7 @@ export function M4ArtefactsClient({
               </div>
 
               <Field>
-                <FieldLabel>File</FieldLabel>
+                <FieldLabel>Choose file</FieldLabel>
                 <FileInput
                   key={fileInputKey}
                   id="artefact-file-input"
