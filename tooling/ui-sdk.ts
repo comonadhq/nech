@@ -350,6 +350,57 @@ function listFilesByExtension(dir: string, pattern: RegExp): readonly string[] {
   return results;
 }
 
+const JSX_NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  amp: "&",
+  apos: "'",
+  gt: ">",
+  lt: "<",
+  nbsp: " ",
+  quot: '"',
+};
+
+function decodeJsxEntities(raw: string): string {
+  if (!raw.includes("&")) return raw;
+  return raw.replace(
+    /&(?:#x([0-9a-fA-F]+)|#([0-9]+)|([a-zA-Z]+));/g,
+    (
+      full,
+      hex: string | undefined,
+      dec: string | undefined,
+      named: string | undefined,
+    ) => {
+      if (hex !== undefined) {
+        const code = Number.parseInt(hex, 16);
+        return Number.isFinite(code) && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : full;
+      }
+      if (dec !== undefined) {
+        const code = Number.parseInt(dec, 10);
+        return Number.isFinite(code) && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : full;
+      }
+      if (named !== undefined) {
+        return JSX_NAMED_ENTITIES[named] ?? full;
+      }
+      return full;
+    },
+  );
+}
+
+function normalizeJsxAttrValue(value: unknown): unknown {
+  if (
+    isRecord(value) &&
+    value.type === "Literal" &&
+    typeof value.value === "string" &&
+    value.value.includes("&")
+  ) {
+    return { ...value, value: decodeJsxEntities(value.value) };
+  }
+  return value;
+}
+
 function unwrapExpression(node: unknown): unknown {
   let current = node;
   while (isRecord(current)) {
@@ -844,7 +895,7 @@ function validateDesignTokenClassesFromProgram(
 
   walkAst(program, (node) => {
     if (node.type === "JSXAttribute" && readJsxAttrName(node) === "className") {
-      inspectExpr(node.value, new Set(), "values");
+      inspectExpr(normalizeJsxAttrValue(node.value), new Set(), "values");
       return;
     }
     if (node.type === "Property" && readObjectPropKey(node) === "className") {
@@ -1471,7 +1522,9 @@ export function scanUiSdkSourceFile(
               continue;
             }
             if (readJsxAttrName(attr) === "type" && isRecord(attr)) {
-              const typeVal = readStaticString(attr.value);
+              const typeVal = readStaticString(
+                normalizeJsxAttrValue(attr.value),
+              );
               isHidden = typeVal === "hidden";
             }
           }
@@ -1495,14 +1548,15 @@ export function scanUiSdkSourceFile(
         }
         const attrName = readJsxAttrName(attr);
         if (attrName === undefined || !isRecord(attr)) continue;
+        const attrValue = normalizeJsxAttrValue(attr.value);
         if (attrName === "type") {
-          if (uiInputName !== undefined && hasFileTypeValue(attr.value)) {
+          if (uiInputName !== undefined && hasFileTypeValue(attrValue)) {
             violations.push(
               `${filePath}: <${uiInputName} type="file"> forbidden outside packages/ui; use @nech/ui FileInput`,
             );
           }
         } else {
-          checkPropEntry(attrName, attr.value, contextTags, false);
+          checkPropEntry(attrName, attrValue, contextTags, false);
         }
       }
       return;

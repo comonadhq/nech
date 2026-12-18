@@ -316,14 +316,17 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
         'import { createElement } from "react";',
         "const { Input: DestructuredInput } = Ui;",
         "export function Bad() {",
-        '  return <><Input type="file" /><TextInput type="FILE" /><Ui.Input type="file" /><DestructuredInput type="file" /><Input {...{ type: "file" }} />{createElement(Ui.Input, { type: "file" })}</>;',
+        '  return <><Input type="file" /><Input type="f&#105;le" /><TextInput type="FILE" /><Ui.Input type="file" /><DestructuredInput type="file" /><Input {...{ type: "file" }} />{createElement(Ui.Input, { type: "file" })}<div role="&#97;lert" /></>;',
         "}",
       ].join("\n"),
       { allowDirectUiSdkImports: false },
     );
     expect(
       fileInputAlias.violations.filter((v) => v.includes('type="file"')).length,
-    ).toBe(6);
+    ).toBe(7);
+    expect(
+      fileInputAlias.violations.some((v) => v.includes('role="alert"')),
+    ).toBe(true);
 
     const rawAlertStatus = scanUiSdkSourceFile(
       "apps/app/src/bad-status.tsx",
