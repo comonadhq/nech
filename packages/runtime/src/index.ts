@@ -454,6 +454,7 @@ export {
   createRlsProcessLayer,
   currentPrincipal,
   makeParticipantInvocation,
+  openOversightConversation,
   ParticipantInvocation,
   type ArtefactScanNotification,
   type ArtefactScanNotifier,

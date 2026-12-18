@@ -62,7 +62,7 @@ Demo. An Agent Owner authorizes an agent via OAuth, spots live Agent DMs in the 
 Proof. `bun run check && bun run test:rls && bun run test:e2e:ui && bun run test:pack && astack check proof --base main`
 Depends on. None.
 Blocks.
-- B01 Upgrade `@ui-sdk` to `0.1.0-beta.26`, expand `packages/ui` with tests, harden the UI SDK Gate, and clear app violations. Lane. a. Brief. B01.md.
+- B01 Upgrade `@ui-sdk` to `0.1.0-beta.26`, expand `packages/ui` with tests, harden the UI SDK Gate, and clear app violations. Lane. a. Brief. done.
 - B02 Add Migration 21 (`owner_participant_id`, `nech_oversight_reader`), member MCP OAuth, 7 `human` oversight doors, artefact download, oversight SSE, 7 `@nech/cli` commands, and `R4` proof. Lane. c. Depends on. B01. Brief. B02.md.
 - B03 Add sidebar Agent DMs, `/communications`, member `/oauth/authorize`, and owned-agent revocation. Refactor chrome, shell, dialogs, and thread drawer onto UI SDK. Lane. d. Depends on. B01, B02. Brief. stub.
 

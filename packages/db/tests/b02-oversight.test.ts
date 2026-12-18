@@ -120,7 +120,7 @@ describe("B02 Agent Ownership, Agent Oversight, and member MCP OAuth SQL", () =>
     });
   }, 60_000);
 
-  test("[control:b02-oversight-sql-restore] failed oversight probes write zero receipts or audits, restore nech.principal_kind, and concurrent opens deduplicate under Read-Only Lock", async () => {
+  test("[control:b02-oversight-sql-restore] [control:ov-kind-and-tx-db] [control:ov-cross-ws-db] failed oversight probes write zero receipts or audits, restore nech.principal_kind, and concurrent opens deduplicate under Read-Only Lock", async () => {
     const admin = postgres(ADMIN_URL, {
       max: 8,
       prepare: false,
@@ -455,7 +455,7 @@ describe("B02 Agent Ownership, Agent Oversight, and member MCP OAuth SQL", () =>
     }
   }, 60_000);
 
-  test("member MCP OAuth self-service enforces owned-agent bounds, 403 vs 404 distinction, and admin-only signing secrets", async () => {
+  test("[control:b02-member-mcp-db] member MCP OAuth self-service enforces owned-agent bounds, 403 vs 404 distinction, and admin-only signing secrets", async () => {
     const admin = postgres(ADMIN_URL, {
       max: 8,
       prepare: false,
@@ -631,6 +631,143 @@ describe("B02 Agent Ownership, Agent Oversight, and member MCP OAuth SQL", () =>
         connectionId: memberConn.connectionId,
       });
       expect(revokedMemberConn.ok).toBe(true);
+    } finally {
+      await Promise.all([admin.end({ timeout: 5 }), rlsDb.close()]);
+    }
+  }, 60_000);
+
+  test("[control:b02-sql-role-db] [control:b02-owner-fk-db] [control:b02-rls-isolation-db] [control:ov-deleted-rows-db] enforces restricted oversight role flags, owner FK and guard trigger, strict nech_tenant isolation, and soft-deleted revision exclusion", async () => {
+    const admin = postgres(ADMIN_URL, {
+      max: 4,
+      prepare: false,
+      onnotice: () => {},
+    });
+    const rlsDb = createRlsDb({ connectionString: RUNTIME_URL, max: 6 });
+    const lookup = createPgCredentialLookupStore(rlsDb);
+    const verifier = createTestHumanJwtVerifier();
+
+    const wsId = must(parseWorkspaceId(randomUUID()));
+    const ownerUser = randomUUID();
+    const memberUser = randomUUID();
+    const ownerPart = must(parseParticipantId(randomUUID()));
+    const memberPart = must(parseParticipantId(randomUUID()));
+    const ownedAgent = must(parseParticipantId(randomUUID()));
+    const peerAgent = must(parseParticipantId(randomUUID()));
+    const dmId = must(parseConversationId(randomUUID()));
+    const deletedMsgId = must(parseMessageId(randomUUID()));
+
+    try {
+      const [roleRow] = await admin<
+        {
+          readonly rolcanlogin: boolean;
+          readonly rolbypassrls: boolean;
+          readonly rolinherit: boolean;
+        }[]
+      >`
+        select rolcanlogin, rolbypassrls, rolinherit
+        from pg_catalog.pg_roles
+        where rolname = 'nech_oversight_reader'`;
+      expect(roleRow).toEqual({
+        rolcanlogin: false,
+        rolbypassrls: false,
+        rolinherit: false,
+      });
+
+      const [membershipRow] = await admin<{ readonly count: number }[]>`
+        select count(*)::int as count
+        from pg_catalog.pg_auth_members am
+        join pg_catalog.pg_roles role_parent on role_parent.oid = am.roleid
+        join pg_catalog.pg_roles role_member on role_member.oid = am.member
+        where role_parent.rolname = 'nech_oversight_reader'
+          and role_member.rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant')`;
+      expect(membershipRow?.count).toBe(0);
+
+      const [auditPrivRow] = await admin<{ readonly has_any: boolean }[]>`
+        select (
+          has_table_privilege('nech_oversight_reader', 'public.audit_events', 'SELECT')
+          or has_table_privilege('nech_oversight_reader', 'public.audit_events', 'INSERT')
+          or has_table_privilege('nech_oversight_reader', 'public.audit_events', 'UPDATE')
+          or has_table_privilege('nech_oversight_reader', 'public.audit_events', 'DELETE')
+        ) as has_any`;
+      expect(auditPrivRow?.has_any).toBe(false);
+
+      await admin`insert into public.workspaces (id, slug, name) values (${wsId}, ${"b02-sql-" + wsId.slice(0, 8)}, 'B02 SQL Checks')`;
+      await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+        (${ownerPart}, ${wsId}, 'human', 'owner', ${ownerUser}, 'Owner'),
+        (${memberPart}, ${wsId}, 'human', 'member', ${memberUser}, 'Member'),
+        (${peerAgent}, ${wsId}, 'agent', 'member', null, 'Peer Agent')`;
+      await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name, owner_participant_id) values
+        (${ownedAgent}, ${wsId}, 'agent', 'member', null, 'Owned Agent', ${memberPart})`;
+
+      let nonHumanOwnerFailed = false;
+      try {
+        await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name, owner_participant_id) values
+          (${randomUUID()}, ${wsId}, 'agent', 'member', null, 'Bad Owner Agent', ${peerAgent})`;
+      } catch {
+        nonHumanOwnerFailed = true;
+      }
+      expect(nonHumanOwnerFailed).toBe(true);
+
+      let singleDeleteBlocked = false;
+      try {
+        await admin`delete from public.participants where id = ${memberPart}::uuid`;
+      } catch {
+        singleDeleteBlocked = true;
+      }
+      expect(singleDeleteBlocked).toBe(true);
+
+      const pairKey = [ownedAgent, peerAgent].sort().join(":");
+      await admin`insert into public.conversations (id, workspace_id, kind, dm_pair_key) values (${dmId}, ${wsId}, 'dm', ${pairKey})`;
+      await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+        (${wsId}, ${dmId}, ${ownedAgent}, 'member'),
+        (${wsId}, ${dmId}, ${peerAgent}, 'member')`;
+      await admin`insert into public.messages (
+        id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash,
+        blocks, revision_count, edited_at, deleted_at, deleted_by_participant_id, search_vector, search_vector_overflow
+      ) values (
+        ${deletedMsgId}, ${wsId}, ${dmId}, ${ownedAgent}, 1, 'del-1', ${"e".repeat(64)},
+        '[]'::jsonb, 1, now(), now(), ${ownedAgent}, ''::tsvector, '{}'::tsvector[]
+      )`;
+      await admin`insert into public.message_revisions (
+        workspace_id, message_id, conversation_id, revision_number, previous_blocks, edited_by_participant_id
+      ) values (
+        ${wsId}, ${deletedMsgId}, ${dmId}, 1, '[{"type":"text","text":"deleted secret"}]'::jsonb, ${ownedAgent}
+      )`;
+
+      const member = must(
+        await authenticateHumanJwt(
+          verifier,
+          lookup,
+          await signHumanTestJwt(memberUser),
+          wsId,
+        ),
+      );
+
+      const tenantRows = must(
+        await withRlsTransaction(rlsDb, member, async (tx) => {
+          const convRows = await tx.execute(
+            sql`select id::text as id from public.conversations where id = ${dmId}::uuid`,
+          );
+          const msgRows = await tx.execute(
+            sql`select id::text as id from public.messages where conversation_id = ${dmId}::uuid`,
+          );
+          return {
+            ok: true as const,
+            value: { convCount: convRows.length, msgCount: msgRows.length },
+          };
+        }),
+      );
+      expect(tenantRows).toEqual({ convCount: 0, msgCount: 0 });
+
+      const store = createOversightStore(rlsDb);
+      const deletedRevs = await store.listRevisions(member, {
+        conversationId: dmId,
+        messageId: deletedMsgId,
+      });
+      expect(deletedRevs.ok).toBe(false);
+      if (!deletedRevs.ok) {
+        expect(deletedRevs.error._tag).toBe("MessageUnavailable");
+      }
     } finally {
       await Promise.all([admin.end({ timeout: 5 }), rlsDb.close()]);
     }

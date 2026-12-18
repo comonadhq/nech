@@ -179,6 +179,7 @@ import {
   type OversightListMessagesResponse,
   type OversightListRevisionsResponse,
   type OversightListThreadResponse,
+  type OversightOpenCommand,
   type OversightOperationFailure,
   type OversightSearchMessagesResponse,
   type ArtefactOperationFailure,
@@ -5618,4 +5619,25 @@ export function createProcessRuntime(
       await managed.dispose();
     },
   };
+}
+
+export type {
+  OversightConversationView,
+  OversightOpenCommand,
+  OversightOperationFailure,
+};
+
+export function openOversightConversation(
+  command: OversightOpenCommand,
+  deps: {
+    readonly runtime: NechProcessRuntime;
+    readonly principal: ParticipantPrincipal;
+    readonly signal?: AbortSignal | undefined;
+  },
+): Promise<Result<OversightConversationView, OversightOperationFailure>> {
+  return deps.runtime.runOversightGetConversation(
+    deps.principal,
+    { conversationId: command.conversationId },
+    { signal: deps.signal },
+  );
 }

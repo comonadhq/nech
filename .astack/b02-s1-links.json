@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/admin-dms-ui-sdk/B02.md"],
+  "tests": [
+    "packages/domain/tests/b02-oversight.test.ts",
+    "packages/db/tests/b02-oversight.test.ts",
+    "apps/api/tests/b02-oversight.test.ts",
+    "packages/sdk/cli/tests/cli.test.ts",
+    "tests/b02-category.test.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "B02-DOMAIN-01",
+      "controls": ["b02-domain-oversight", "b02-oversight-privacy-and-oauth"]
+    },
+    {
+      "criterion": "B02-AUDIT-WINDOW-01",
+      "controls": ["b02-audit-window", "b02-oversight-audit-dedup"]
+    },
+    {
+      "criterion": "B02-SQL-ROLE-01",
+      "controls": ["b02-sql-role-db"]
+    },
+    {
+      "criterion": "B02-RLS-ISOLATION-01",
+      "controls": ["b02-rls-isolation-db"]
+    },
+    {
+      "criterion": "B02-OWNER-FK-01",
+      "controls": ["b02-owner-fk-db"]
+    },
+    {
+      "criterion": "B02-MEMBER-MCP-01",
+      "controls": ["b02-member-mcp-db"]
+    },
+    {
+      "criterion": "OV-KIND-AND-TX",
+      "controls": ["b02-oversight-sql-restore", "ov-kind-and-tx-db"]
+    },
+    {
+      "criterion": "OV-CROSS-WS",
+      "controls": ["ov-cross-ws-db"]
+    },
+    {
+      "criterion": "OV-DELETED-ROWS",
+      "controls": ["ov-deleted-rows-db"]
+    },
+    {
+      "criterion": "OV-SQL-MIG21",
+      "controls": ["ov-sql-mig21"]
+    },
+    {
+      "criterion": "B02-DOORS-01",
+      "controls": ["b02-doors"]
+    },
+    {
+      "criterion": "B02-MEMBER-OAUTH-01",
+      "controls": ["b02-member-oauth"]
+    },
+    {
+      "criterion": "OV-AUDIT-BYPASS",
+      "controls": ["ov-audit-bypass"]
+    },
+    {
+      "criterion": "B02-ARTEFACT-DOWNLOAD-01",
+      "controls": ["b02-artefact-download"]
+    },
+    {
+      "criterion": "OV-SSE-CUTOFF",
+      "controls": ["ov-sse-cutoff"]
+    },
+    {
+      "criterion": "OV-SSE-PRIVACY",
+      "controls": ["ov-sse-privacy"]
+    },
+    {
+      "criterion": "B02-CLI-01",
+      "controls": ["b02-cli"]
+    },
+    {
+      "criterion": "B02-PROOF-01",
+      "controls": [
+        "b02-category-id-left",
+        "b02-category-id-right",
+        "b02-category-assoc",
+        "spec-trace-valid"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b16-cli-exit-codes",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/sdk/cli/tests/cli.test.ts."
+    },
+    {
+      "control": "b16-cli-redaction",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/sdk/cli/tests/cli.test.ts."
+    },
+    {
+      "control": "b16-cli-lookups",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/sdk/cli/tests/cli.test.ts."
+    },
+    {
+      "control": "b16-cli-memory-update",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/sdk/cli/tests/cli.test.ts."
+    },
+    {
+      "control": "b16-cli-lease",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/sdk/cli/tests/cli.test.ts."
+    },
+    {
+      "control": "b16-cli-retry",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/sdk/cli/tests/cli.test.ts."
+    },
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}
