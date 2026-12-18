@@ -2631,6 +2631,20 @@ begin
   begin
     perform pg_catalog.set_config('nech.principal_kind', 'oversight-reader', true);
 
+    if p_agent_participant_id is not null and not exists (
+      select 1
+        from public.participants a
+       where a.workspace_id = v_workspace_id
+         and a.id = p_agent_participant_id
+         and a.kind in ('agent', 'service')
+         and a.owner_participant_id = v_viewer_id
+         and a.revoked_at is null
+    ) then
+      perform pg_catalog.set_config('nech.principal_kind', coalesce(v_prior_kind, ''), true);
+      return query select 'conversation_unavailable'::text, null::jsonb;
+      return;
+    end if;
+
     with owned_agents as (
       select p.id
         from public.participants p
@@ -4065,6 +4079,7 @@ declare
   v_hits jsonb := '[]'::jsonb;
   v_hit_count integer := 0;
   v_is_member boolean := false;
+  v_has_owned_agent boolean := false;
 begin
   if v_prior_kind is distinct from 'human'
      or private.current_auth_mode() is distinct from 'jwt'
@@ -4087,6 +4102,20 @@ begin
   begin
     perform pg_catalog.set_config('nech.principal_kind', 'oversight-reader', true);
 
+    if p_agent_participant_id is not null and not exists (
+      select 1
+        from public.participants a
+       where a.workspace_id = v_workspace_id
+         and a.id = p_agent_participant_id
+         and a.kind in ('agent', 'service')
+         and a.owner_participant_id = v_viewer_id
+         and a.revoked_at is null
+    ) then
+      perform pg_catalog.set_config('nech.principal_kind', coalesce(v_prior_kind, ''), true);
+      return query select 'conversation_unavailable'::text, null::jsonb;
+      return;
+    end if;
+
     if p_conversation_id is not null and not v_is_member and not exists (
       select 1
         from public.conversation_members cm
@@ -4105,6 +4134,16 @@ begin
       return query select 'conversation_unavailable'::text, null::jsonb;
       return;
     end if;
+
+    select exists (
+      select 1
+        from public.participants a
+       where a.workspace_id = v_workspace_id
+         and a.kind in ('agent', 'service')
+         and a.owner_participant_id = v_viewer_id
+         and a.revoked_at is null
+         and (p_agent_participant_id is null or a.id = p_agent_participant_id)
+    ) into v_has_owned_agent;
 
     v_tsq := pg_catalog.websearch_to_tsquery('english', v_trimmed);
     if pg_catalog.numnode(v_tsq) > 0 and pg_catalog.querytree(v_tsq) not in ('', 'T') then
@@ -4125,6 +4164,7 @@ begin
         select p_conversation_id as conversation_id
          where p_conversation_id is not null
            and v_is_member
+           and p_agent_participant_id is null
       ),
       matched as (
         select
@@ -4240,7 +4280,8 @@ begin
         from matched m;
     end if;
 
-    if not (p_conversation_id is not null and v_is_member) then
+    if not (p_conversation_id is not null and v_is_member)
+       and v_has_owned_agent then
       perform private.record_compliance_audit(
         v_workspace_id,
         v_viewer_id,

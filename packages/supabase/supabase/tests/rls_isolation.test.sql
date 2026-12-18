@@ -1,6 +1,6 @@
 begin;
 
-select plan(895);
+select plan(900);
 
 select is(
   (
@@ -8397,6 +8397,26 @@ select is(
   'non-owner workspace owner receives opaque conversation_unavailable on another members agent DM'
 );
 select is(
+  (select outcome from private.oversight_search_messages_in_tx('x', null, null, '20000000-0000-4000-8000-00000000b023', 20)),
+  'conversation_unavailable',
+  'non-owner agentParticipantId search probe returns opaque conversation_unavailable'
+);
+select is(
+  (select outcome from private.oversight_search_messages_in_tx('x', null, null, '20000000-0000-4000-8000-00000000b025', 20)),
+  'conversation_unavailable',
+  'foreign-workspace agentParticipantId search probe returns opaque conversation_unavailable'
+);
+select is(
+  (select outcome from private.oversight_list_conversations_in_tx(null, '20000000-0000-4000-8000-00000000b023', false, null, null, 50)),
+  'conversation_unavailable',
+  'non-owner agentParticipantId listConversations probe returns opaque conversation_unavailable'
+);
+select is(
+  (select outcome || ':' || pg_catalog.jsonb_array_length(payload -> 'hits')::text from private.oversight_search_messages_in_tx('oversight', null, null, null, 20)),
+  'ok:0',
+  'caller with zero owned agents sees zero hits on workspace oversight search'
+);
+select is(
   (select outcome || ':' || coalesce(owner_participant_id::text, 'null') from private.admin_update_participant_profile_in_tx('20000000-0000-4000-8000-00000000b023', false, null, false, null, false, null, false, null, null, true, '20000000-0000-4000-8000-00000000b021')),
   'ok:20000000-0000-4000-8000-00000000b021',
   'admin transfers agent ownership through admin_update_participant_profile_in_tx'
@@ -8423,6 +8443,11 @@ select is(
   (select count(*)::integer from public.audit_events where workspace_id = '10000000-0000-4000-8000-00000000b021' and event_type = 'oversight.search_executed' and not (metadata::text like '%oversight%')),
   1,
   'oversight.search_executed stores zero query text in audit metadata'
+);
+select is(
+  (select count(*)::integer from public.audit_events where workspace_id = '10000000-0000-4000-8000-00000000b021' and event_type = 'oversight.search_executed' and actor_participant_id = '20000000-0000-4000-8000-00000000b021'),
+  0,
+  'non-owner search probes and zero-owned-agent searches write zero oversight.search_executed events'
 );
 select is(
   (select count(*)::integer from private.oversight_read_receipts where workspace_id = '10000000-0000-4000-8000-00000000b021' and conversation_id = '70000000-0000-4000-8000-00000000b022'),

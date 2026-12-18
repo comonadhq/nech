@@ -843,6 +843,39 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
     );
     expect(sentinelSearch.status).toBe(200);
 
+    const adminAgentProbeSearch = await app.fetch(
+      new Request(
+        `http://localhost/v1/oversight/search?query=quantum&agentParticipantId=${agentAPartId}`,
+        { method: "GET", headers: adminHeaders },
+      ),
+    );
+    expect(adminAgentProbeSearch.status).toBe(404);
+
+    const adminAgentProbeList = await app.fetch(
+      new Request(
+        `http://localhost/v1/oversight/conversations?agentParticipantId=${agentAPartId}`,
+        { method: "GET", headers: adminHeaders },
+      ),
+    );
+    expect(adminAgentProbeList.status).toBe(404);
+
+    const adminEmptySearch = await app.fetch(
+      new Request(`http://localhost/v1/oversight/search?query=quantum`, {
+        method: "GET",
+        headers: adminHeaders,
+      }),
+    );
+    expect(adminEmptySearch.status).toBe(200);
+    expect(asObj(await adminEmptySearch.json()).hits).toEqual([]);
+
+    const adminSearchAudits = await admin<{ readonly count: number }[]>`
+      select count(*)::int as count
+      from public.audit_events
+      where workspace_id = ${wsId}::uuid
+        and event_type = 'oversight.search_executed'
+        and actor_participant_id = ${adminPartId}::uuid`;
+    expect(adminSearchAudits[0]?.count).toBe(0);
+
     const memberOwnOpen = await app.fetch(
       new Request(
         `http://localhost/v1/oversight/conversations/${memberChanId}`,

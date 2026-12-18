@@ -429,6 +429,14 @@ export async function listOversightConversationsInTx(
           reason: "invalid oversight conversations query",
         },
       };
+    case "conversation_unavailable":
+      return {
+        ok: false,
+        error: {
+          _tag: "ConversationUnavailable",
+          reason: "oversight agent or conversation is unavailable",
+        },
+      };
     case "ok": {
       const payload = parseJsonObject(row.payload);
       if (
