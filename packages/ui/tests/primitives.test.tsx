@@ -565,5 +565,8 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain("Attach file");
     expect(html).toContain('aria-current="page"');
+    expect(html).not.toContain("data-[optimum]");
+    expect(html).toContain("--segmented-control-indicator-left");
+    expect(html).toContain("--segmented-control-indicator-width");
   });
 });

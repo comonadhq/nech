@@ -75,10 +75,7 @@ export function MeterIndicator({
 }: MeterIndicatorProps): React.JSX.Element | null {
   return (
     <UiMeterIndicator
-      className={cn(
-        "h-full rounded-full bg-accent transition-all data-[optimum]:bg-success data-[suboptimal]:bg-warning data-[even-less-good]:bg-danger",
-        className,
-      )}
+      className={cn("h-full rounded-full bg-accent transition-all", className)}
       {...props}
     />
   );

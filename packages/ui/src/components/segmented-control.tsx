@@ -53,7 +53,7 @@ export function SegmentedControlItem({
   return (
     <UiSegmentedControlItem
       className={cn(
-        "relative z-10 inline-flex items-center justify-center rounded-md px-3 py-1 text-xs font-medium text-ink-muted transition-colors cursor-pointer hover:text-ink data-[checked]:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+        "relative z-10 inline-flex items-center justify-center rounded-md px-3 py-1 text-xs font-medium text-ink-muted transition-colors cursor-pointer hover:text-ink data-[checked]:font-semibold data-[checked]:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
         className,
       )}
       {...props}
@@ -78,7 +78,7 @@ export function SegmentedControlIndicator({
   return (
     <UiSegmentedControlIndicator
       className={cn(
-        "pointer-events-none rounded-md bg-surface shadow-xs",
+        "pointer-events-none absolute top-[var(--segmented-control-indicator-top)] left-[var(--segmented-control-indicator-left)] h-[var(--segmented-control-indicator-height)] w-[var(--segmented-control-indicator-width)] rounded-md bg-surface shadow-xs transition-[left,top,width,height] duration-150",
         className,
       )}
       {...props}
