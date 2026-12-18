@@ -2065,12 +2065,112 @@ export function scanUiSdkSourceFile(
 
     if (node.type === "JSXOpeningElement" && isRecord(node.name)) {
       const attrs = Array.isArray(node.attributes) ? node.attributes : [];
-      let tag: string | undefined;
+      const resolveJsxMemberValues = (
+        memberNode: Readonly<Record<string, unknown>>,
+      ): readonly unknown[] => {
+        if (
+          memberNode.type !== "JSXMemberExpression" ||
+          !isRecord(memberNode.property) ||
+          memberNode.property.type !== "JSXIdentifier" ||
+          typeof memberNode.property.name !== "string"
+        ) {
+          return [];
+        }
+        const propKey = memberNode.property.name;
+        if (
+          isRecord(memberNode.object) &&
+          memberNode.object.type === "JSXIdentifier" &&
+          typeof memberNode.object.name === "string"
+        ) {
+          const binding = scopeIndex.resolveNameAt(
+            memberNode.object,
+            memberNode.object.name,
+          );
+          if (binding === undefined) return [];
+          const values: unknown[] = [];
+          for (const source of binding.sources) {
+            if (source.kind === "expr") {
+              values.push(
+                ...resolveObjectPropertyInScope(
+                  source.node,
+                  propKey,
+                  scopeIndex,
+                ),
+              );
+            } else {
+              const nested = resolveObjectPropertyInScope(
+                source.object,
+                source.key,
+                scopeIndex,
+              );
+              for (const item of nested) {
+                values.push(
+                  ...resolveObjectPropertyInScope(item, propKey, scopeIndex),
+                );
+              }
+            }
+          }
+          const mutated = binding.propMutations.get(propKey);
+          if (mutated !== undefined) values.push(...mutated);
+          for (const assigned of binding.assignedObjects) {
+            values.push(
+              ...resolveObjectPropertyInScope(assigned, propKey, scopeIndex),
+            );
+          }
+          return values;
+        }
+        if (
+          isRecord(memberNode.object) &&
+          memberNode.object.type === "JSXMemberExpression"
+        ) {
+          const parentValues = resolveJsxMemberValues(memberNode.object);
+          const values: unknown[] = [];
+          for (const item of parentValues) {
+            values.push(
+              ...resolveObjectPropertyInScope(item, propKey, scopeIndex),
+            );
+          }
+          return values;
+        }
+        return [];
+      };
+
+      const resolvedTags: string[] = [];
       if (
         node.name.type === "JSXIdentifier" &&
         typeof node.name.name === "string"
       ) {
-        tag = node.name.name;
+        if (/^[a-z]/.test(node.name.name)) {
+          resolvedTags.push(node.name.name);
+        } else {
+          const binding = scopeIndex.resolveNameAt(node.name, node.name.name);
+          if (binding !== undefined) {
+            for (const source of binding.sources) {
+              if (source.kind === "expr") {
+                resolvedTags.push(
+                  ...collectStaticStrings(source.node, scopeIndex),
+                );
+              } else {
+                const propValues = resolveObjectPropertyInScope(
+                  source.object,
+                  source.key,
+                  scopeIndex,
+                );
+                for (const val of propValues) {
+                  resolvedTags.push(...collectStaticStrings(val, scopeIndex));
+                }
+              }
+            }
+          }
+        }
+      } else if (node.name.type === "JSXMemberExpression") {
+        for (const val of resolveJsxMemberValues(node.name)) {
+          resolvedTags.push(...collectStaticStrings(val, scopeIndex));
+        }
+      }
+
+      const uniqueTags = [...new Set(resolvedTags)];
+      for (const tag of uniqueTags) {
         if (FORBIDDEN_BARE_TAGS.has(tag)) {
           violations.push(
             `${filePath}: bare HTML control <${tag}> forbidden; use @nech/ui primitive`,
@@ -2100,7 +2200,7 @@ export function scanUiSdkSourceFile(
       const uiInputName = !options.allowDirectUiSdkImports
         ? isUiInputNode(node.name)
         : undefined;
-      const contextTags = tag !== undefined ? [tag] : [];
+      const contextTags = uniqueTags;
 
       for (const attr of attrs) {
         if (isRecord(attr) && attr.type === "JSXSpreadAttribute") {

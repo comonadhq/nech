@@ -699,6 +699,38 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       ),
     ).toBe(true);
 
+    const constantJsxTagBindings = scanUiSdkSourceFile(
+      "apps/app/src/bad-jsx-tag-binding.tsx",
+      [
+        'const DetailsTag = "details";',
+        'const InputTag = "input";',
+        'const BoxTag = "div";',
+        "export function Bad(fn: () => void) {",
+        "  return (",
+        "    <>",
+        "      <DetailsTag />",
+        "      <InputTag />",
+        '      <InputTag type="hidden" />',
+        "      <BoxTag onClick={fn} />",
+        "    </>",
+        "  );",
+        "}",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      constantJsxTagBindings.violations.some((v) => v.includes("<details>")),
+    ).toBe(true);
+    expect(
+      constantJsxTagBindings.violations.filter((v) => v.includes("<input>"))
+        .length,
+    ).toBe(1);
+    expect(
+      constantJsxTagBindings.violations.some(
+        (v) => v.includes("onClick") && v.includes("<div>"),
+      ),
+    ).toBe(true);
+
     const directOutsideUi = scanUiSdkSourceFile(
       "apps/app/src/direct.tsx",
       'import { Button } from "@ui-sdk/react/button"; export const X = Button;',
