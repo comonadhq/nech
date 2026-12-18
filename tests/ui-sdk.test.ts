@@ -147,7 +147,7 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
 
     const bypassUtilities = validateDesignTokenClasses(
       "apps/app/src/components/bad-utility-syntax.tsx",
-      'export function Bad() { return <div className="bg-t-surface text-r-ink outline-x-focus-ring border-t-t border-x-collapse border-bs-bad bg-blend-bad bg-/50 text-/20 border-/[0.5] bg-linear-bad bg-gradient-bad bg-size-bad text-shadow-bad border-spacing-bad outline-offset-bad" />; }',
+      'export function Bad() { return <div className="bg-t-surface text-r-ink outline-x-focus-ring border-t-t border-x-collapse border-bs-bad bg-blend-bad bg-blend-multiply/50 border-bs/50 text-shadow-initial/50 bg-/50 text-/20 border-/[0.5] bg-linear-bad bg-gradient-bad bg-size-bad text-shadow-bad border-spacing-bad outline-offset-bad" />; }',
     );
     const bypassClasses = bypassUtilities.map((item) => item.tokenClass);
     for (const expected of [
@@ -158,6 +158,9 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       "border-x-collapse",
       "border-bs-bad",
       "bg-blend-bad",
+      "bg-blend-multiply/50",
+      "border-bs/50",
+      "text-shadow-initial/50",
       "bg-/50",
       "text-/20",
       "border-/[0.5]",

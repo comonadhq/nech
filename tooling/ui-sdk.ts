@@ -1550,7 +1550,7 @@ function isAllowedColorUtility(
   switch (prefix) {
     case "bg":
       return (
-        NON_COLOR_BG_VALUES.has(value) ||
+        NON_COLOR_BG_VALUES.has(rawValue) ||
         NON_COLOR_BG_PATTERNS.some((pattern) => pattern.test(rawValue))
       );
     case "text":
@@ -1564,22 +1564,23 @@ function isAllowedColorUtility(
         }
       }
       return (
-        NON_COLOR_TEXT_VALUES.has(value) || NON_COLOR_TEXT_SHADOW_RE.test(value)
+        NON_COLOR_TEXT_VALUES.has(rawValue) ||
+        NON_COLOR_TEXT_SHADOW_RE.test(rawValue)
       );
     case "border":
       if (directional) {
-        return NON_NEGATIVE_INT_RE.test(value);
+        return NON_NEGATIVE_INT_RE.test(rawValue);
       }
       return (
-        NON_NEGATIVE_INT_RE.test(value) ||
-        NON_COLOR_BORDER_VALUES.has(value) ||
-        NON_COLOR_BORDER_SPACING_RE.test(value)
+        NON_NEGATIVE_INT_RE.test(rawValue) ||
+        NON_COLOR_BORDER_VALUES.has(rawValue) ||
+        NON_COLOR_BORDER_SPACING_RE.test(rawValue)
       );
     case "outline":
       return (
-        NON_NEGATIVE_INT_RE.test(value) ||
-        NON_COLOR_OUTLINE_VALUES.has(value) ||
-        NON_COLOR_OUTLINE_OFFSET_RE.test(value)
+        NON_NEGATIVE_INT_RE.test(rawValue) ||
+        NON_COLOR_OUTLINE_VALUES.has(rawValue) ||
+        NON_COLOR_OUTLINE_OFFSET_RE.test(rawValue)
       );
     default: {
       const exhaustive: never = prefix;
