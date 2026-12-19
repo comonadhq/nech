@@ -58,8 +58,11 @@ test.describe("[control:b21-e2e-approvals] Approvals", () => {
       });
       for (const p of [page, reader]) {
         await expect(
-          p.getByRole("heading", { name: "publish approved" }),
+          p.getByRole("heading", { name: "publish approved" }).first(),
         ).toBeVisible();
+        await expect(
+          p.getByRole("heading", { name: "publish pending" }),
+        ).toHaveCount(0);
         await scan(p, "approved");
       }
     } finally {
