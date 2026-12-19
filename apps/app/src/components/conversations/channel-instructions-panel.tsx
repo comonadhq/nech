@@ -1,0 +1,216 @@
+"use client";
+
+import type { GetChannelInstructionsResponseDto } from "@nech/contracts";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Label,
+  Textarea,
+} from "@nech/ui";
+import { useMutation } from "@tanstack/react-query";
+import { BookOpen } from "lucide-react";
+import * as React from "react";
+import { formatUtcDateTime } from "../../lib/shared";
+import { submitPublishChannelInstructions } from "./conversation-panels-api";
+import { canPublishChannelInstructions } from "./conversation-panels-model";
+
+export function ChannelInstructionsPanel({
+  workspaceSlug,
+  conversationId,
+  instructions,
+  canPublish,
+  isArchived,
+  onPublished,
+}: {
+  readonly workspaceSlug: string;
+  readonly conversationId: string;
+  readonly instructions: GetChannelInstructionsResponseDto;
+  readonly canPublish: boolean;
+  readonly isArchived: boolean;
+  readonly onPublished: () => Promise<void>;
+}): React.JSX.Element {
+  const [draftBody, setDraftBody] = React.useState(
+    instructions.latest?.body ?? "",
+  );
+  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setDraftBody(instructions.latest?.body ?? "");
+    setErrorMessage(null);
+  }, [conversationId, instructions.latest?.version, instructions.latest?.body]);
+
+  const publishMutation = useMutation({
+    mutationFn: async (body: string) =>
+      submitPublishChannelInstructions({
+        workspaceSlug,
+        conversationId,
+        body,
+      }),
+    onMutate: () => {
+      setErrorMessage(null);
+    },
+    onSuccess: async (result) => {
+      if (!result.ok) {
+        setErrorMessage(result.message);
+        return;
+      }
+      await onPublished();
+    },
+  });
+
+  function handlePublish(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (
+      publishMutation.isPending ||
+      !canPublishChannelInstructions(canPublish, isArchived, draftBody)
+    ) {
+      return;
+    }
+    void publishMutation.mutateAsync(draftBody);
+  }
+
+  return (
+    <div className="space-y-5">
+      {errorMessage !== null ? (
+        <Alert tone="danger">
+          <AlertTitle>Publish failed</AlertTitle>
+          <AlertDescription>{errorMessage}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <CardTitle>Current channel instructions</CardTitle>
+              <CardDescription>
+                Readable by active human and agent channel members across tRPC,
+                REST, and MCP.
+              </CardDescription>
+            </div>
+            <Badge tone={instructions.latest !== null ? "accent" : "neutral"}>
+              {instructions.latest !== null
+                ? `v${instructions.latest.version}`
+                : "Unset"}
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {instructions.latest === null ? (
+            <p className="text-sm text-ink-muted">
+              No instructions published for this channel yet.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <p className="whitespace-pre-wrap rounded-lg border border-edge bg-surface-subtle p-4 text-sm leading-relaxed text-ink">
+                {instructions.latest.body}
+              </p>
+              <p className="text-xs text-ink-muted">
+                Published by {instructions.latest.authorDisplayName} ·{" "}
+                {formatUtcDateTime(instructions.latest.createdAt)} UTC
+              </p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {canPublish && !isArchived ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Publish new instruction version</CardTitle>
+            <CardDescription>
+              Each publish appends an immutable numbered version. Previous
+              versions stay preserved in history.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handlePublish} className="space-y-3">
+              <Label htmlFor="channel-instructions-editor">
+                Instruction body
+              </Label>
+              <Textarea
+                id="channel-instructions-editor"
+                rows={5}
+                value={draftBody}
+                onChange={(e) => setDraftBody(e.target.value)}
+                placeholder="Define goals, escalation rules, and tool boundaries for this channel..."
+                disabled={publishMutation.isPending}
+              />
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={
+                    publishMutation.isPending ||
+                    !canPublishChannelInstructions(
+                      canPublish,
+                      isArchived,
+                      draftBody,
+                    )
+                  }
+                >
+                  <BookOpen className="h-4 w-4" aria-hidden="true" />
+                  <span>
+                    {publishMutation.isPending
+                      ? "Publishing..."
+                      : `Publish v${(instructions.latest?.version ?? 0) + 1}`}
+                  </span>
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {instructions.versions.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              Version history ({instructions.versions.length})
+            </CardTitle>
+            <CardDescription>
+              Append-only audit trail of all published instruction versions.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ol className="space-y-3">
+              {instructions.versions.map((version) => (
+                <li
+                  key={version.id}
+                  data-testid={`instruction-version-${version.version}`}
+                  className="rounded-lg border border-edge bg-surface-subtle p-3.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Badge tone="accent">v{version.version}</Badge>
+                      <span className="text-xs font-medium text-ink">
+                        {version.authorDisplayName}
+                      </span>
+                    </div>
+                    <time
+                      dateTime={version.createdAt}
+                      className="text-xs text-ink-muted"
+                    >
+                      {formatUtcDateTime(version.createdAt)} UTC
+                    </time>
+                  </div>
+                  <p className="mt-2 whitespace-pre-wrap text-sm text-ink-secondary">
+                    {version.body}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </CardContent>
+        </Card>
+      ) : null}
+    </div>
+  );
+}
