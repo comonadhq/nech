@@ -39,9 +39,6 @@ import type { PendingOAuthRequestParams } from "../lib/oauth-cookie";
 import type { OAuthWorkspaceOption } from "../lib/oauth-workspaces";
 import { isRecord, readApiError } from "../lib/shared";
 
-export type { OAuthWorkspaceOption };
-export type OAuthAdminWorkspaceOption = OAuthWorkspaceOption;
-
 export interface VerifiedOAuthSummary {
   readonly clientId: string;
   readonly clientName: string;
