@@ -163,53 +163,63 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       await badContext.close();
     }
 
-    const memberContext = await browser.newContext();
-    const memberPage = await memberContext.newPage();
+    const outsiderOAuthContext = await browser.newContext();
+    const outsiderOAuthPage = await outsiderOAuthContext.newPage();
     try {
-      const memberPkce = makePkce();
-      const memberState = `deny-state-${randomUUID().slice(0, 8)}`;
+      const outsiderPkce = makePkce();
+      const outsiderState = `deny-state-${randomUUID().slice(0, 8)}`;
       const authUrl = new URL(`${WEB_ORIGIN}/oauth/authorize`);
       authUrl.searchParams.set("client_id", clientId);
       authUrl.searchParams.set("redirect_uri", callbackUrl);
       authUrl.searchParams.set("response_type", "code");
-      authUrl.searchParams.set("code_challenge", memberPkce.challenge);
+      authUrl.searchParams.set("code_challenge", outsiderPkce.challenge);
       authUrl.searchParams.set("code_challenge_method", "S256");
       authUrl.searchParams.set("scope", "messages:read messages:send");
-      authUrl.searchParams.set("state", memberState);
+      authUrl.searchParams.set("state", outsiderState);
 
-      await memberPage.goto(authUrl.toString());
+      await outsiderOAuthPage.goto(authUrl.toString());
       await expect(
-        memberPage.getByRole("heading", {
+        outsiderOAuthPage.getByRole("heading", {
           name: /Sign in to authorize Playwright MCP Client/,
         }),
       ).toBeVisible();
-      await assertZeroAxeViolations(memberPage, "oauth-authorize-signed-out");
+      await assertZeroAxeViolations(
+        outsiderOAuthPage,
+        "oauth-authorize-signed-out",
+      );
 
-      await memberPage
+      await outsiderOAuthPage
         .getByRole("button", { name: "Sign in to continue" })
         .click();
-      await memberPage.waitForURL("**/login?next=%2Foauth%2Fcontinue");
-      expect(memberPage.url()).not.toContain(memberPkce.challenge);
-      expect(memberPage.url()).not.toContain(memberState);
-      expect(memberPage.url()).not.toContain(clientId);
+      await outsiderOAuthPage.waitForURL("**/login?next=%2Foauth%2Fcontinue");
+      expect(outsiderOAuthPage.url()).not.toContain(outsiderPkce.challenge);
+      expect(outsiderOAuthPage.url()).not.toContain(outsiderState);
+      expect(outsiderOAuthPage.url()).not.toContain(clientId);
 
-      await signInForm(memberPage, memberEmail, memberPassword);
-      await memberPage.waitForURL("**/oauth/continue");
-      await expect(memberPage.getByText("Admin role required")).toBeVisible();
+      await signInForm(outsiderOAuthPage, outsiderEmail, outsiderPassword);
+      await outsiderOAuthPage.waitForURL("**/oauth/continue");
       await expect(
-        memberPage.getByRole("button", { name: "Approve" }),
+        outsiderOAuthPage.getByText("Workspace membership required"),
+      ).toBeVisible();
+      await expect(
+        outsiderOAuthPage.getByRole("button", { name: "Approve" }),
       ).toHaveCount(0);
-      await assertZeroAxeViolations(memberPage, "oauth-continue-non-admin");
+      await assertZeroAxeViolations(
+        outsiderOAuthPage,
+        "oauth-continue-no-workspace",
+      );
 
-      await memberPage.getByRole("button", { name: "Deny request" }).click();
-      await memberPage.waitForURL((url) =>
+      await outsiderOAuthPage
+        .getByRole("button", { name: "Deny request" })
+        .click();
+      await outsiderOAuthPage.waitForURL((url) =>
         url.toString().startsWith(callbackUrl),
       );
-      const deniedParams = new URL(memberPage.url()).searchParams;
+      const deniedParams = new URL(outsiderOAuthPage.url()).searchParams;
       expect(deniedParams.get("error")).toBe("access_denied");
-      expect(deniedParams.get("state")).toBe(memberState);
+      expect(deniedParams.get("state")).toBe(outsiderState);
     } finally {
-      await memberContext.close();
+      await outsiderOAuthContext.close();
     }
 
     const logoutContext = await browser.newContext();
@@ -391,24 +401,60 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       await memberPage.waitForURL(`**/w/${wsSlug}/**`);
       await expect(
         memberPage.getByRole("link", { name: "Connections" }),
-      ).toHaveCount(0);
+      ).toBeVisible();
 
-      const forbiddenResp = await memberPage.goto(
+      const memberConnResp = await memberPage.goto(
         `${WEB_ORIGIN}/w/${wsSlug}/connections`,
       );
-      expect(forbiddenResp?.status()).toBe(403);
+      expect(memberConnResp?.status()).toBe(200);
       await expect(
         memberPage.getByRole("heading", {
-          name: "Workspace admin access required",
+          name: "My Agent Connections",
         }),
       ).toBeVisible();
-      await assertZeroAxeViolations(memberPage, "connections-403-member");
+      await expect(
+        memberPage.getByRole("button", { name: "Issue PAT credential" }),
+      ).toHaveCount(0);
+      await assertZeroAxeViolations(memberPage, "connections-member");
 
-      const bffStatus = await memberPage.evaluate(async (slug) => {
-        const res = await fetch(`/api/workspaces/${slug}/connections`);
-        return res.status;
-      }, wsSlug);
-      expect(bffStatus).toBe(403);
+      const probeId = randomUUID();
+      const memberStatuses = await memberPage.evaluate(
+        async ({ slug, targetId }) => {
+          const listRes = await fetch(`/api/workspaces/${slug}/connections`);
+          const deliveriesRes = await fetch(
+            `/api/workspaces/${slug}/deliveries`,
+          );
+          const patchRes = await fetch(
+            `/api/workspaces/${slug}/connections/${targetId}`,
+            {
+              method: "PATCH",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                destinationUrl: "https://hooks.example.com/blocked",
+              }),
+            },
+          );
+          const secretsRes = await fetch(
+            `/api/workspaces/${slug}/connections/${targetId}/secrets`,
+            {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ purpose: "outbound_sign" }),
+            },
+          );
+          return {
+            list: listRes.status,
+            deliveries: deliveriesRes.status,
+            patch: patchRes.status,
+            secrets: secretsRes.status,
+          };
+        },
+        { slug: wsSlug, targetId: probeId },
+      );
+      expect(memberStatuses.list).toBe(200);
+      expect(memberStatuses.deliveries).toBe(403);
+      expect(memberStatuses.patch).toBe(403);
+      expect(memberStatuses.secrets).toBe(403);
     } finally {
       await memberContext.close();
     }

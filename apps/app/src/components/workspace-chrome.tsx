@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import * as React from "react";
 import { parseFindAgentsResponse } from "../lib/m5-client-model";
 import {
+  OVERSIGHT_SIDEBAR_DM_LIMIT,
   parseOversightListConversationsResponse,
   selectSidebarAgentDms,
   type OversightConversationSummary,
@@ -202,12 +203,12 @@ function LiveWorkspace({
       ? { initialData: initial.initialOversight }
       : {}),
     enabled: !signingOut && realtimeStatus !== "revoked",
-    staleTime: 30_000,
+    staleTime: Infinity,
     queryFn: async ({ signal }) => {
       const encoded = encodeURIComponent(workspaceSlug);
       const [agentsRes, convsRes] = await Promise.all([
         fetch(
-          `/api/workspaces/${encoded}/participants?kinds=agent,service&limit=100`,
+          `/api/workspaces/${encoded}/participants?kinds=agent,service&limit=50`,
           { signal, cache: "no-store" },
         ),
         fetch(
@@ -245,7 +246,10 @@ function LiveWorkspace({
 
   const agentDms = React.useMemo(
     () =>
-      selectSidebarAgentDms(oversightSidebarQuery.data?.conversations ?? []),
+      selectSidebarAgentDms(
+        oversightSidebarQuery.data?.conversations ?? [],
+        OVERSIGHT_SIDEBAR_DM_LIMIT,
+      ),
     [oversightSidebarQuery.data?.conversations],
   );
   const hasOwnedAgents = oversightSidebarQuery.data?.hasOwnedAgents ?? false;

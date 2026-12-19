@@ -699,7 +699,7 @@ function conversationRecencyMs(item: OversightConversationSummary): number {
 
 export function selectSidebarAgentDms(
   conversations: OversightConversationList,
-  limit: number = OVERSIGHT_SIDEBAR_DM_LIMIT,
+  limit: number,
 ): OversightConversationList {
   const capped = Math.max(0, Math.min(limit, OVERSIGHT_SIDEBAR_DM_LIMIT));
   return conversations

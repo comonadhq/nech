@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/admin-dms-ui-sdk/B03.md"],
+  "tests": [
+    "apps/app/tests/b03-oversight-web.test.ts",
+    "apps/app/e2e/b03-oversight.spec.ts",
+    "apps/app/e2e/b10-oauth-connections.spec.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "B03-MODEL-01",
+      "controls": ["b03-oversight-model"]
+    },
+    {
+      "criterion": "B03-RETURN-URL-01",
+      "controls": ["b03-return-url"]
+    },
+    {
+      "criterion": "B03-BFF-01",
+      "controls": ["b03-oversight-bff"]
+    },
+    {
+      "criterion": "B03-REALTIME-01",
+      "controls": ["b03-realtime-oversight"]
+    },
+    {
+      "criterion": "B03-MEMBER-OAUTH-01",
+      "controls": ["b03-member-oauth-ui"]
+    },
+    {
+      "criterion": "B03-MEMBER-CONNECTIONS-01",
+      "controls": ["b03-member-connections-bff", "b03-member-connections-ui"]
+    },
+    {
+      "criterion": "B03-SIDEBAR-01",
+      "controls": ["b03-sidebar-agent-dms"]
+    },
+    {
+      "criterion": "B03-COMMUNICATIONS-01",
+      "controls": ["b03-oversight-redirects"]
+    },
+    {
+      "criterion": "B03-SHELL-REFACTOR-01",
+      "controls": ["b03-shell-refactor"]
+    },
+    {
+      "criterion": "B03-E2E-01",
+      "controls": [
+        "b03-oversight-e2e",
+        "b10-oauth-web-handoff",
+        "b10-web-a11y-oauth",
+        "b10-web-connections-edge",
+        "b10-web-a11y-connections"
+      ]
+    },
+    {
+      "criterion": "B03-PROOF-01",
+      "controls": ["spec-trace-valid"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

@@ -3403,7 +3403,7 @@ export async function listWorkspaceAgents(
 ): Promise<ApiCallResult<FindAgentsResponseDto>> {
   const query = new URLSearchParams({
     kinds: "agent,service",
-    limit: String(options?.limit ?? 100),
+    limit: String(Math.min(50, Math.max(1, options?.limit ?? 50))),
   });
   return callApi({
     method: "GET",

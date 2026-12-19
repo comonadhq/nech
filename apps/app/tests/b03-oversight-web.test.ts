@@ -34,6 +34,7 @@ import { sanitizeReturnUrl } from "../src/lib/return-url";
 import { handleRealtimeTicketPost } from "../src/lib/realtime-ticket-route";
 import { planRefresh } from "../src/lib/realtime-refresh";
 import {
+  OVERSIGHT_SIDEBAR_DM_LIMIT,
   canDownloadOversightArtefact,
   formatOversightConversationLabel,
   parseOversightGetConversationResponse,
@@ -237,7 +238,10 @@ describe("B03 oversight model and return-url rules", () => {
       }),
     );
 
-    const sidebarDms = selectSidebarAgentDms(seeded);
+    const sidebarDms = selectSidebarAgentDms(
+      seeded,
+      OVERSIGHT_SIDEBAR_DM_LIMIT,
+    );
     expect(sidebarDms).toHaveLength(15);
     expect(sidebarDms[0]?.lastSequence).toBe("20");
     expect(sidebarDms[14]?.lastSequence).toBe("6");

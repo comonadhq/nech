@@ -39,7 +39,7 @@ export default async function WorkspaceCommunicationsPage({
       limit: 30,
     }),
     listWorkspaceAgents(chrome.accessToken, chrome.view.workspace.id, {
-      limit: 100,
+      limit: 50,
     }),
   ]);
   if (!listed.ok) {

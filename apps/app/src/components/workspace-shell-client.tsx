@@ -219,13 +219,24 @@ export function WorkspaceShellClient({
     return matched ?? "threads";
   }, [urlState.view, auditConversationId, activeChannel]);
 
-  const activeThreadRootId = UUID_PATTERN.test(urlState.thread.trim())
+  const urlThreadRootId = UUID_PATTERN.test(urlState.thread.trim())
     ? urlState.thread.trim()
     : null;
-  const activeThreadTargetMessageId =
-    activeThreadRootId !== null && UUID_PATTERN.test(urlState.message.trim())
+  const urlThreadTargetMessageId =
+    urlThreadRootId !== null && UUID_PATTERN.test(urlState.message.trim())
       ? urlState.message.trim()
       : null;
+
+  const [localThread, setLocalThread] = React.useState<{
+    readonly rootId: string;
+    readonly targetMessageId: string | null;
+  } | null>(null);
+
+  const activeThreadRootId = localThread?.rootId ?? urlThreadRootId;
+  const activeThreadTargetMessageId =
+    localThread !== null
+      ? localThread.targetMessageId
+      : urlThreadTargetMessageId;
 
   const [draftText, setDraftText] = React.useState("");
   const [selectedArtefactVersionIds, setSelectedArtefactVersionIds] =
@@ -340,6 +351,7 @@ export function WorkspaceShellClient({
   React.useEffect(() => {
     markReadSeqRef.current += 1;
     markReadAbortRef.current?.abort();
+    setLocalThread(null);
     setLoadedThreadSequences([]);
     setRevisionsMessageId(null);
     setSelectedArtefactVersionIds([]);
@@ -452,11 +464,8 @@ export function WorkspaceShellClient({
     const targetMessageId =
       hit.threadRootMessageId !== null ? hit.messageId : null;
     if (hit.conversationId === activeConvId) {
-      void setUrlState({
-        view: "",
-        thread: targetThreadRootId,
-        message: targetMessageId ?? "",
-      });
+      void setUrlState({ view: "" });
+      setLocalThread({ rootId: targetThreadRootId, targetMessageId });
       return;
     }
     const queryParams = new URLSearchParams({ thread: targetThreadRootId });
@@ -599,7 +608,7 @@ export function WorkspaceShellClient({
           members={activeMemberOptions}
           refreshTick={historyRefreshTick}
           onOpenThread={(rootId) =>
-            void setUrlState({ thread: rootId, message: "" })
+            setLocalThread({ rootId, targetMessageId: null })
           }
           onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
           onMutated={refreshShell}
@@ -644,7 +653,10 @@ export function WorkspaceShellClient({
         isMobile={isMobile}
         members={activeMemberOptions}
         onClose={() => {
-          void setUrlState({ thread: "", message: "" });
+          setLocalThread(null);
+          if (urlThreadRootId !== null || urlThreadTargetMessageId !== null) {
+            void setUrlState({ thread: "", message: "" });
+          }
           setLoadedThreadSequences([]);
         }}
         onLoadedSequencesChange={setLoadedThreadSequences}

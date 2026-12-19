@@ -428,6 +428,10 @@ export function ThreadDrawer({
         };
       }
 
+      if (pageError !== null) {
+        loadMoreErrorRef.current = pageError;
+      }
+
       return {
         thread: {
           root: latestRoot,
@@ -572,7 +576,8 @@ export function ThreadDrawer({
   React.useEffect(() => {
     if (loading || targetMessageId === null) return;
     if (
-      loadMoreErrorRef.current !== null &&
+      (loadMoreErrorRef.current !== null ||
+        (snapshot !== undefined && snapshot.pageError !== null)) &&
       lastTargetAttemptRef.current === targetMessageId
     ) {
       return;

@@ -101,7 +101,7 @@ export async function lookupWorkspaceChrome(
   if (load === loadShell) {
     const [agentsRes, convsRes] = await Promise.all([
       listWorkspaceAgents(session.accessToken, membership.workspaceId, {
-        limit: 100,
+        limit: 50,
       }).catch(() => undefined),
       listOversightConversations(session.accessToken, membership.workspaceId, {
         includeMemberConversations: false,
