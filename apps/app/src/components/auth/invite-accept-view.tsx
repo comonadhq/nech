@@ -45,12 +45,31 @@ export function InviteAcceptView({
     string | null
   >(null);
 
+  const pendingInviteRef = React.useRef<{
+    readonly rawToken: string;
+    readonly mode: "signin" | "signup";
+  } | null>(null);
+  const pendingRedeemRef = React.useRef<{
+    readonly rawToken?: string;
+    readonly displayName: string;
+    readonly fallbackSlug: string;
+  } | null>(null);
+
   const pendingMutation = useMutation(
     {
-      mutationFn: (input: {
-        readonly rawToken: string;
-        readonly mode: "signin" | "signup";
-      }) => submitPendingInvite(input.rawToken, input.mode),
+      gcTime: 0,
+      networkMode: "always",
+      mutationFn: async () => {
+        const pending = pendingInviteRef.current;
+        pendingInviteRef.current = null;
+        if (pending === null) {
+          return {
+            kind: "error" as const,
+            message: "Unable to prepare sign-in continuation.",
+          };
+        }
+        return submitPendingInvite(pending.rawToken, pending.mode);
+      },
       onSuccess: (outcome) => {
         if (outcome.kind === "redirect") {
           window.location.assign(outcome.url);
@@ -58,13 +77,29 @@ export function InviteAcceptView({
           setErrorMessage(outcome.message);
         }
       },
+      onSettled: () => {
+        pendingInviteRef.current = null;
+        pendingMutation.reset();
+      },
     },
     queryClient,
   );
 
   const redeemMutation = useMutation(
     {
-      mutationFn: redeemWorkspaceInvite,
+      gcTime: 0,
+      networkMode: "always",
+      mutationFn: async () => {
+        const pending = pendingRedeemRef.current;
+        pendingRedeemRef.current = null;
+        if (pending === null) {
+          return {
+            kind: "error" as const,
+            message: "Unable to redeem workspace invite.",
+          };
+        }
+        return redeemWorkspaceInvite(pending);
+      },
     },
     queryClient,
   );
@@ -74,7 +109,8 @@ export function InviteAcceptView({
   function handleSignedOutContinue(mode: "signin" | "signup"): void {
     if (state.kind !== "signed_out" || submitting) return;
     setErrorMessage(null);
-    pendingMutation.mutate({ rawToken: state.rawToken, mode });
+    pendingInviteRef.current = { rawToken: state.rawToken, mode };
+    pendingMutation.mutate();
   }
 
   async function handleRedeem(
@@ -85,30 +121,37 @@ export function InviteAcceptView({
     setErrorMessage(null);
     setAlreadyMemberSlug(null);
 
-    const outcome = await redeemMutation.mutateAsync({
+    pendingRedeemRef.current = {
       ...(state.rawToken !== undefined ? { rawToken: state.rawToken } : {}),
       displayName,
       fallbackSlug: state.preview.workspaceSlug,
-    });
+    };
 
-    switch (outcome.kind) {
-      case "unauthenticated":
-        window.location.assign("/login?next=%2Finvite%2Fcontinue");
-        return;
-      case "already-member":
-        setAlreadyMemberSlug(state.preview.workspaceSlug);
-        setErrorMessage(outcome.message);
-        return;
-      case "error":
-        setErrorMessage(outcome.message);
-        return;
-      case "joined":
-        window.location.assign(`/w/${encodeURIComponent(outcome.slug)}`);
-        return;
-      default: {
-        const unreachable: never = outcome;
-        return unreachable;
+    try {
+      const outcome = await redeemMutation.mutateAsync();
+
+      switch (outcome.kind) {
+        case "unauthenticated":
+          window.location.assign("/login?next=%2Finvite%2Fcontinue");
+          return;
+        case "already-member":
+          setAlreadyMemberSlug(state.preview.workspaceSlug);
+          setErrorMessage(outcome.message);
+          return;
+        case "error":
+          setErrorMessage(outcome.message);
+          return;
+        case "joined":
+          window.location.assign(`/w/${encodeURIComponent(outcome.slug)}`);
+          return;
+        default: {
+          const unreachable: never = outcome;
+          return unreachable;
+        }
       }
+    } finally {
+      pendingRedeemRef.current = null;
+      redeemMutation.reset();
     }
   }
 

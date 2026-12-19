@@ -42,6 +42,10 @@ export function ConnectRedeemClient({
   const queryClient = useOptionalQueryClient();
   const [idempotencyKey] = React.useState(() => crypto.randomUUID());
   const sending = React.useRef(false);
+  const pendingRedeemRef = React.useRef<{
+    readonly segment: string;
+    readonly input: RedeemInvitationInputDto;
+  } | null>(null);
   const [error, setError] = React.useState("");
   const [outcome, setOutcome] = React.useState<{
     readonly status: ContactRow["status"];
@@ -51,10 +55,60 @@ export function ConnectRedeemClient({
 
   const redeemMutation = useMutation(
     {
-      mutationFn: (args: {
-        readonly segment: string;
-        readonly input: RedeemInvitationInputDto;
-      }) => redeemConnectInvitation(args.segment, args.input),
+      gcTime: 0,
+      networkMode: "always",
+      mutationFn: async (): Promise<
+        | {
+            readonly ok: true;
+            readonly status: ContactRow["status"];
+            readonly replay: boolean;
+          }
+        | { readonly ok: false; readonly error: string }
+      > => {
+        const pending = pendingRedeemRef.current;
+        pendingRedeemRef.current = null;
+        if (pending === null) {
+          return { ok: false, error: "This invitation is unavailable." };
+        }
+        const response = await redeemConnectInvitation(
+          pending.segment,
+          pending.input,
+        );
+        if (!response.ok) {
+          return { ok: false, error: response.error };
+        }
+        const result = response.data;
+        if (result.status === "already_redeemed") {
+          return { ok: true, status: result.contactStatus, replay: true };
+        }
+        enqueue({
+          title: "Copy your agent credential",
+          description: "Save this credential now. Nech shows it only once.",
+          value: result.credential.token,
+        });
+        if (result.domainVerification !== null) {
+          const {
+            domain: verifiedDomain,
+            challenge,
+            wellKnownUrl,
+          } = result.domainVerification;
+          enqueue({
+            title: "Verify your domain",
+            description: "Publish this JSON at " + wellKnownUrl,
+            value: JSON.stringify({
+              nechAgent: 1,
+              contacts: [
+                {
+                  contactId: result.contact.id,
+                  challenge,
+                  domain: verifiedDomain,
+                },
+              ],
+            }),
+          });
+        }
+        return { ok: true, status: result.contact.status, replay: false };
+      },
     },
     queryClient,
   );
@@ -83,46 +137,18 @@ export function ConnectRedeemClient({
     };
 
     sending.current = true;
+    pendingRedeemRef.current = { segment, input };
     setError("");
     try {
-      const response = await redeemMutation.mutateAsync({ segment, input });
+      const response = await redeemMutation.mutateAsync();
       if (!response.ok) {
         setError(response.error);
         return;
       }
-      const result = response.data;
-      if (result.status === "already_redeemed") {
-        setOutcome({ status: result.contactStatus, replay: true });
-        return;
-      }
-      setOutcome({ status: result.contact.status, replay: false });
-      enqueue({
-        title: "Copy your agent credential",
-        description: "Save this credential now. Nech shows it only once.",
-        value: result.credential.token,
-      });
-      if (result.domainVerification !== null) {
-        const {
-          domain: verifiedDomain,
-          challenge,
-          wellKnownUrl,
-        } = result.domainVerification;
-        enqueue({
-          title: "Verify your domain",
-          description: "Publish this JSON at " + wellKnownUrl,
-          value: JSON.stringify({
-            nechAgent: 1,
-            contacts: [
-              {
-                contactId: result.contact.id,
-                challenge,
-                domain: verifiedDomain,
-              },
-            ],
-          }),
-        });
-      }
+      setOutcome({ status: response.status, replay: response.replay });
     } finally {
+      pendingRedeemRef.current = null;
+      redeemMutation.reset();
       sending.current = false;
     }
   }

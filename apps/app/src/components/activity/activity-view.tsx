@@ -93,8 +93,15 @@ export function ActivityClient({
   );
   const exportMutation = useMutation(
     {
-      mutationFn: (idempotencyKey: string) =>
-        createComplianceExport(workspaceSlug, idempotencyKey),
+      gcTime: 0,
+      networkMode: "always",
+      mutationFn: async () => {
+        const key = exportKeyRef.current;
+        if (key === null) {
+          throw new Error("Export idempotency key unavailable.");
+        }
+        await createComplianceExport(workspaceSlug, key);
+      },
     },
     queryClient,
   );
@@ -153,8 +160,12 @@ export function ActivityClient({
   async function handleCreateExport() {
     await runAction(async () => {
       exportKeyRef.current ??= crypto.randomUUID();
-      await exportMutation.mutateAsync(exportKeyRef.current);
-      exportKeyRef.current = null;
+      try {
+        await exportMutation.mutateAsync();
+        exportKeyRef.current = null;
+      } finally {
+        exportMutation.reset();
+      }
       const result = await exportsQuery.refetch();
       if (result.isError) throw result.error;
     });

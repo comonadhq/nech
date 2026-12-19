@@ -30,6 +30,8 @@ export function OAuthSignedOutCard({
 
   const continueMutation = useMutation(
     {
+      gcTime: 0,
+      networkMode: "always",
       mutationFn: () => submitOAuthPending(rawParams),
       onSuccess: (outcome) => {
         if (outcome.kind === "redirect") {
@@ -37,6 +39,9 @@ export function OAuthSignedOutCard({
         } else {
           setErrorMessage(outcome.message);
         }
+      },
+      onSettled: () => {
+        continueMutation.reset();
       },
     },
     queryClient,

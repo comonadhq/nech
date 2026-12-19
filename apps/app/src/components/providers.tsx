@@ -74,21 +74,26 @@ export function usePendingThreadReply(
   };
 }
 
+export function createAppQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 0,
+        gcTime: 60_000,
+        retry: false,
+        refetchOnWindowFocus: false,
+      },
+      mutations: {
+        gcTime: 0,
+        networkMode: "always",
+      },
+    },
+  });
+}
+
 export function useOptionalQueryClient(): QueryClient {
   const existing = React.useContext(QueryClientContext);
-  const [fallback] = React.useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: {
-            staleTime: 0,
-            gcTime: 60_000,
-            retry: false,
-            refetchOnWindowFocus: false,
-          },
-        },
-      }),
-  );
+  const [fallback] = React.useState(createAppQueryClient);
   return existing ?? fallback;
 }
 
@@ -97,19 +102,7 @@ export function Providers({
 }: {
   readonly children: React.ReactNode;
 }): React.JSX.Element {
-  const [queryClient] = React.useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: {
-            staleTime: 0,
-            gcTime: 60_000,
-            retry: false,
-            refetchOnWindowFocus: false,
-          },
-        },
-      }),
-  );
+  const [queryClient] = React.useState(createAppQueryClient);
 
   const [pendingByWorkspace, setPendingByWorkspace] = React.useState<
     Readonly<Record<string, PendingSubmission>>

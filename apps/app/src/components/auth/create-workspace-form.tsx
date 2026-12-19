@@ -16,7 +16,7 @@ import * as React from "react";
 import { useOptionalQueryClient } from "../providers";
 import { createWorkspaceRequest } from "./auth-api";
 import {
-  resolveSafeRedirectAndIdempotency,
+  resolveWorkspaceAttemptKey,
   slugifyWorkspaceName,
 } from "./auth-view-model";
 
@@ -39,10 +39,28 @@ export function CreateWorkspaceForm({
     readonly fingerprint: string;
     readonly key: string;
   } | null>(null);
+  const pendingCreateRef = React.useRef<{
+    readonly slug: string;
+    readonly name: string;
+    readonly displayName: string;
+    readonly idempotencyKey: string;
+  } | null>(null);
 
   const createMutation = useMutation(
     {
-      mutationFn: createWorkspaceRequest,
+      gcTime: 0,
+      networkMode: "always",
+      mutationFn: async () => {
+        const pending = pendingCreateRef.current;
+        pendingCreateRef.current = null;
+        if (pending === null) {
+          return {
+            kind: "error" as const,
+            message: "Unable to create workspace.",
+          };
+        }
+        return createWorkspaceRequest(pending);
+      },
     },
     queryClient,
   );
@@ -63,46 +81,48 @@ export function CreateWorkspaceForm({
     }
 
     const fingerprint = `${normalizedSlug}|${trimmedName}|${trimmedDisplay}`;
-    const resolved = resolveSafeRedirectAndIdempotency({
-      billingUrl: "",
-      origin: "",
-      rawReturnUrl: "/onboarding",
+    const activeKey = resolveWorkspaceAttemptKey({
       previousFingerprint: attemptKeyRef.current?.fingerprint ?? null,
       previousKey: attemptKeyRef.current?.key ?? null,
       nextFingerprint: fingerprint,
       freshKey: crypto.randomUUID(),
-      succeeded: false,
     });
-    attemptKeyRef.current = { fingerprint, key: resolved.activeKey };
-
-    const outcome = await createMutation.mutateAsync({
+    attemptKeyRef.current = { fingerprint, key: activeKey };
+    pendingCreateRef.current = {
       slug: normalizedSlug,
       name: trimmedName,
       displayName: trimmedDisplay,
-      idempotencyKey: resolved.activeKey,
-    });
+      idempotencyKey: activeKey,
+    };
 
-    switch (outcome.kind) {
-      case "unauthenticated":
-        window.location.assign("/login?next=%2Fonboarding");
-        return;
-      case "error":
-        setErrorMessage(outcome.message);
-        return;
-      case "created":
-        attemptKeyRef.current = null;
-        if (onCreated !== undefined) {
-          onCreated(outcome.slug);
-        } else {
-          window.location.assign(
-            `/w/${encodeURIComponent(outcome.slug)}/channels/general`,
-          );
+    try {
+      const outcome = await createMutation.mutateAsync();
+
+      switch (outcome.kind) {
+        case "unauthenticated":
+          window.location.assign("/login?next=%2Fonboarding");
+          return;
+        case "error":
+          setErrorMessage(outcome.message);
+          return;
+        case "created":
+          attemptKeyRef.current = null;
+          if (onCreated !== undefined) {
+            onCreated(outcome.slug);
+          } else {
+            window.location.assign(
+              `/w/${encodeURIComponent(outcome.slug)}/channels/general`,
+            );
+          }
+          return;
+        default: {
+          const unreachable: never = outcome;
+          return unreachable;
         }
-        return;
-      default: {
-        const unreachable: never = outcome;
-        return unreachable;
       }
+    } finally {
+      pendingCreateRef.current = null;
+      createMutation.reset();
     }
   }
 

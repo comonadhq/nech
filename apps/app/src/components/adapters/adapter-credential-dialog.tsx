@@ -13,7 +13,7 @@ import {
   Label,
 } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   CREDENTIAL_PURPOSES,
   type CredentialForm,
@@ -38,32 +38,49 @@ export function AdapterCredentialDialog({
   const [secret, setSecret] = useState("");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<CredentialForm>({ kind: "idle" });
+  const pendingSecretRef = useRef<{
+    readonly purpose: string;
+    readonly secret: string;
+  } | null>(null);
 
   const mutation = useMutation(
     {
-      mutationFn: (input: {
-        readonly purpose: string;
-        readonly secret: string;
-      }) =>
-        saveAdapterCredential(
+      gcTime: 0,
+      networkMode: "always",
+      mutationFn: async () => {
+        const pending = pendingSecretRef.current;
+        pendingSecretRef.current = null;
+        if (pending === null) {
+          return {
+            kind: "error" as const,
+            message: "Credential input unavailable.",
+          };
+        }
+        return saveAdapterCredential(
           workspaceSlug,
           adapter.adapterId,
-          input.purpose,
-          input.secret,
-        ),
+          pending.purpose,
+          pending.secret,
+        );
+      },
     },
     queryClient,
   );
 
   async function save() {
-    const rawSecret = secret;
+    pendingSecretRef.current = { purpose, secret };
     setSecret("");
     setForm({ kind: "saving", purpose });
-    const outcome = await mutation.mutateAsync({ purpose, secret: rawSecret });
-    if (outcome.kind === "saved") {
-      setForm({ kind: "saved", purpose, outcome: outcome.outcome });
-    } else {
-      setForm({ kind: "error", purpose, message: outcome.message });
+    try {
+      const outcome = await mutation.mutateAsync();
+      if (outcome.kind === "saved") {
+        setForm({ kind: "saved", purpose, outcome: outcome.outcome });
+      } else {
+        setForm({ kind: "error", purpose, message: outcome.message });
+      }
+    } finally {
+      pendingSecretRef.current = null;
+      mutation.reset();
     }
   }
 

@@ -19,6 +19,22 @@ export interface SafeRedirectIdempotencyState {
   readonly retainedKeyAfterOutcome: string | null;
 }
 
+export interface WorkspaceAttemptKeyInput {
+  readonly previousFingerprint: string | null;
+  readonly previousKey: string | null;
+  readonly nextFingerprint: string;
+  readonly freshKey: string;
+}
+
+export function resolveWorkspaceAttemptKey(
+  input: WorkspaceAttemptKeyInput,
+): string {
+  return input.previousKey !== null &&
+    input.previousFingerprint === input.nextFingerprint
+    ? input.previousKey
+    : input.freshKey;
+}
+
 export function resolveSafeRedirectAndIdempotency(
   input: SafeRedirectIdempotencyInput,
 ): SafeRedirectIdempotencyState {
@@ -27,11 +43,12 @@ export function resolveSafeRedirectAndIdempotency(
     input.origin,
   );
   const safeReturnPath = sanitizeReturnUrl(input.rawReturnUrl);
-  const activeKey =
-    input.previousKey !== null &&
-    input.previousFingerprint === input.nextFingerprint
-      ? input.previousKey
-      : input.freshKey;
+  const activeKey = resolveWorkspaceAttemptKey({
+    previousFingerprint: input.previousFingerprint,
+    previousKey: input.previousKey,
+    nextFingerprint: input.nextFingerprint,
+    freshKey: input.freshKey,
+  });
   const retainedKeyAfterOutcome = input.succeeded ? null : activeKey;
   return {
     billingRedirectAllowed,

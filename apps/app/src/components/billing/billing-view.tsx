@@ -31,28 +31,44 @@ export function BillingClient({
   const queryClient = useOptionalQueryClient();
   const [interval, setIntervalChoice] = useState<"month" | "year">("month");
   const keys = useRef(new Map<string, string>());
+  const pendingBillingRef = useRef<{
+    readonly identity: string;
+    readonly action: "checkout" | "portal";
+    readonly payload:
+      | {
+          readonly plan: CreateBillingCheckoutInputDto["plan"];
+          readonly interval: "month" | "year";
+        }
+      | Readonly<Record<string, never>>;
+    readonly idempotencyKey: string;
+  } | null>(null);
   const [error, setError] = useState("");
 
   const billingMutation = useMutation(
     {
-      mutationFn: (input: {
-        readonly identity: string;
-        readonly action: "checkout" | "portal";
-        readonly payload:
-          | {
-              readonly plan: CreateBillingCheckoutInputDto["plan"];
-              readonly interval: "month" | "year";
-            }
-          | Readonly<Record<string, never>>;
-        readonly idempotencyKey: string;
-      }) =>
-        openBillingSession({
+      gcTime: 0,
+      networkMode: "always",
+      mutationFn: async () => {
+        const input = pendingBillingRef.current;
+        pendingBillingRef.current = null;
+        if (input === null) {
+          return {
+            outcome: {
+              kind: "error" as const,
+              message: "Billing action unavailable.",
+            },
+            identity: "",
+          };
+        }
+        const outcome = await openBillingSession({
           workspaceSlug,
           action: input.action,
           payload: input.payload,
           idempotencyKey: input.idempotencyKey,
           origin: window.location.origin,
-        }).then((outcome) => ({ outcome, identity: input.identity })),
+        });
+        return { outcome, identity: input.identity };
+      },
       onSuccess: ({ outcome, identity }) => {
         if (outcome.kind === "redirect") {
           keys.current.delete(identity);
@@ -60,6 +76,10 @@ export function BillingClient({
         } else {
           setError(outcome.message);
         }
+      },
+      onSettled: () => {
+        pendingBillingRef.current = null;
+        billingMutation.reset();
       },
     },
     queryClient,
@@ -72,8 +92,9 @@ export function BillingClient({
     const identity = JSON.stringify([workspaceSlug, action, payload]);
     const idempotencyKey = keys.current.get(identity) ?? crypto.randomUUID();
     keys.current.set(identity, idempotencyKey);
+    pendingBillingRef.current = { identity, action, payload, idempotencyKey };
     setError("");
-    billingMutation.mutate({ identity, action, payload, idempotencyKey });
+    billingMutation.mutate();
   }
 
   return (

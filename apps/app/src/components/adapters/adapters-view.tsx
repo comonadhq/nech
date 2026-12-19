@@ -42,38 +42,61 @@ export function AdaptersClient({
 
   const bindingMutation = useMutation(
     {
-      mutationFn: (input: { readonly path: string; readonly body: unknown }) =>
-        submitAdapterBindingAction(workspaceSlug, input.path, input.body),
+      gcTime: 0,
+      networkMode: "always",
+      mutationFn: async (input: {
+        readonly path: string;
+        readonly body: unknown;
+      }): Promise<
+        | { readonly kind: "link-code" }
+        | { readonly kind: "updated" }
+        | { readonly kind: "not-found" }
+        | { readonly kind: "error" }
+      > => {
+        const outcome = await submitAdapterBindingAction(
+          workspaceSlug,
+          input.path,
+          input.body,
+        );
+        if (outcome.kind === "link-code") {
+          copy.enqueue({
+            title: "Telegram link code",
+            description:
+              "Copy this command before closing. Expires " + outcome.expiresAt,
+            value: "/start " + outcome.code,
+          });
+          return { kind: "link-code" };
+        }
+        return outcome;
+      },
     },
     queryClient,
   );
 
   async function post(path: string, body: unknown) {
     if (bindingMutation.isPending) return;
-    const outcome = await bindingMutation.mutateAsync({ path, body });
-    switch (outcome.kind) {
-      case "link-code":
-        copy.enqueue({
-          title: "Telegram link code",
-          description:
-            "Copy this command before closing. Expires " + outcome.expiresAt,
-          value: "/start " + outcome.code,
-        });
-        return;
-      case "updated":
-        setNotice("Binding updated.");
-        router.refresh();
-        return;
-      case "not-found":
-        setNotice("This adapter is not available.");
-        return;
-      case "error":
-        setNotice("Could not update the binding.");
-        return;
-      default: {
-        const unreachable: never = outcome;
-        return unreachable;
+    try {
+      const outcome = await bindingMutation.mutateAsync({ path, body });
+      switch (outcome.kind) {
+        case "link-code":
+          return;
+        case "updated":
+          setNotice("Binding updated.");
+          router.refresh();
+          return;
+        case "not-found":
+          setNotice("This adapter is not available.");
+          return;
+        case "error":
+          setNotice("Could not update the binding.");
+          return;
+        default: {
+          const unreachable: never = outcome;
+          return unreachable;
+        }
       }
+    } finally {
+      bindingMutation.reset();
     }
   }
 

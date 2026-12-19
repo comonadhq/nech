@@ -130,6 +130,8 @@ export function useContactsData(
 
   const contactActionMutation = useMutation(
     {
+      gcTime: 0,
+      networkMode: "always",
       mutationFn: async (input: {
         readonly contact: ContactRow;
         readonly action: ContactAction;
@@ -155,7 +157,19 @@ export function useContactsData(
               slug,
               contact.id,
             );
-            return { kind: "rotate" as const, contact, res };
+            if (!res.ok) {
+              return { kind: "rotate" as const, res };
+            }
+            enqueue({
+              title: "Copy the new credential for " + contact.displayName,
+              description:
+                "Save the new credential now. The previous credential no longer works.",
+              value: res.data.credential.token,
+            });
+            return {
+              kind: "rotate" as const,
+              res: { ok: true as const, data: undefined },
+            };
           }
           default: {
             const unreachable: never = action;
@@ -194,31 +208,28 @@ export function useContactsData(
     if (busy) return;
     setNotice("");
     setWriteError(null);
-    const outcome = await contactActionMutation.mutateAsync({
-      contact,
-      action,
-    });
-    if (!outcome.res.ok) {
-      setWriteError(outcome.res.error);
-      return;
-    }
-    if (outcome.kind === "verify") {
-      setNotice(
-        "Domain verification for " +
-          outcome.contact.displayName +
-          " returned " +
-          outcome.res.data.domainStatus +
-          ".",
-      );
-    } else if (outcome.kind === "rotate") {
-      enqueue({
-        title: "Copy the new credential for " + outcome.contact.displayName,
-        description:
-          "Save the new credential now. The previous credential no longer works.",
-        value: outcome.res.data.credential.token,
+    try {
+      const outcome = await contactActionMutation.mutateAsync({
+        contact,
+        action,
       });
+      if (!outcome.res.ok) {
+        setWriteError(outcome.res.error);
+        return;
+      }
+      if (outcome.kind === "verify") {
+        setNotice(
+          "Domain verification for " +
+            outcome.contact.displayName +
+            " returned " +
+            outcome.res.data.domainStatus +
+            ".",
+        );
+      }
+      refreshContacts();
+    } finally {
+      contactActionMutation.reset();
     }
-    refreshContacts();
   }
 
   async function revokeInvitation(invitationId: string) {

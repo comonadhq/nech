@@ -71,21 +71,25 @@ export type OAuthDecisionTarget =
       readonly provider: string;
     };
 
-export interface OAuthDecisionPayload {
-  readonly decision: "approve" | "deny";
-  readonly source: "inline" | "cookie";
-  readonly request?: PendingOAuthRequestParams;
-  readonly requestFingerprint?: string;
-  readonly workspaceId?: string;
-  readonly scopes?: readonly ParticipantScopeDto[];
-  readonly target?: OAuthDecisionTarget;
-}
+type OAuthDecisionSource =
+  | { readonly source: "inline"; readonly request: PendingOAuthRequestParams }
+  | { readonly source: "cookie"; readonly requestFingerprint: string };
 
-export interface OAuthDecisionDraftInput {
+export type OAuthDecisionPayload =
+  | ({ readonly decision: "deny" } & OAuthDecisionSource)
+  | ({
+      readonly decision: "approve";
+      readonly workspaceId: string;
+      readonly scopes: readonly ParticipantScopeDto[];
+      readonly target: OAuthDecisionTarget;
+    } & OAuthDecisionSource);
+
+type OAuthDecisionSourceDraft =
+  | { readonly source: "inline"; readonly rawParams: PendingOAuthRequestParams }
+  | { readonly source: "cookie"; readonly requestFingerprint: string };
+
+export type OAuthDecisionDraftInput = OAuthDecisionSourceDraft & {
   readonly decision: "approve" | "deny";
-  readonly source: "inline" | "cookie";
-  readonly rawParams?: PendingOAuthRequestParams;
-  readonly requestFingerprint?: string;
   readonly workspaceCount: number;
   readonly selectedWorkspaceId: string;
   readonly activeRole: "owner" | "admin" | "member" | null;
@@ -95,7 +99,7 @@ export interface OAuthDecisionDraftInput {
   readonly displayName: string;
   readonly participantKind: "agent" | "service";
   readonly provider: string;
-}
+};
 
 export type OAuthDecisionDraftResult =
   | { readonly ok: true; readonly payload: OAuthDecisionPayload }
@@ -104,19 +108,15 @@ export type OAuthDecisionDraftResult =
 export function buildOAuthDecisionPayload(
   input: OAuthDecisionDraftInput,
 ): OAuthDecisionDraftResult {
-  const sourceFields =
+  const sourceFields: OAuthDecisionSource =
     input.source === "inline"
-      ? input.rawParams !== undefined
-        ? { request: input.rawParams }
-        : {}
-      : input.requestFingerprint !== undefined
-        ? { requestFingerprint: input.requestFingerprint }
-        : {};
+      ? { source: "inline", request: input.rawParams }
+      : { source: "cookie", requestFingerprint: input.requestFingerprint };
 
   if (input.decision === "deny") {
     return {
       ok: true,
-      payload: { decision: "deny", source: input.source, ...sourceFields },
+      payload: { decision: "deny", ...sourceFields },
     };
   }
 
@@ -154,7 +154,6 @@ export function buildOAuthDecisionPayload(
     ok: true,
     payload: {
       decision: "approve",
-      source: input.source,
       ...sourceFields,
       workspaceId: input.selectedWorkspaceId,
       scopes: input.selectedScopes,

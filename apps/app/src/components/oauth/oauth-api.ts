@@ -40,7 +40,6 @@ export async function submitOAuthPending(
 
 export async function submitOAuthDecision(
   payload: OAuthDecisionPayload,
-  inlineParams?: PendingOAuthRequestParams,
 ): Promise<OAuthSubmitOutcome> {
   try {
     const response = await fetch("/api/oauth/decision", {
@@ -52,7 +51,7 @@ export async function submitOAuthDecision(
       body: JSON.stringify(payload),
     });
     if (response.status === 401) {
-      if (payload.source === "inline" && inlineParams !== undefined) {
+      if (payload.source === "inline") {
         try {
           await fetch("/api/oauth/pending", {
             method: "POST",
@@ -60,7 +59,7 @@ export async function submitOAuthDecision(
               "content-type": "application/json",
               accept: "application/json",
             },
-            body: JSON.stringify(inlineParams),
+            body: JSON.stringify(payload.request),
           });
         } catch {
           void 0;

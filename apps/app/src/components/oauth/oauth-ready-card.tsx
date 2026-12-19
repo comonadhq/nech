@@ -75,17 +75,19 @@ export function OAuthReadyCard({
 
   const decisionMutation = useMutation(
     {
+      gcTime: 0,
+      networkMode: "always",
       mutationFn: (payload: OAuthDecisionPayload) =>
-        submitOAuthDecision(
-          payload,
-          state.source === "inline" ? state.rawParams : undefined,
-        ),
+        submitOAuthDecision(payload),
       onSuccess: (outcome) => {
         if (outcome.kind === "redirect") {
           window.location.assign(outcome.redirectTo);
         } else {
           setErrorMessage(outcome.message);
         }
+      },
+      onSettled: () => {
+        decisionMutation.reset();
       },
     },
     queryClient,
@@ -119,12 +121,16 @@ export function OAuthReadyCard({
 
   function handleSubmit(decision: "approve" | "deny"): void {
     if (decisionMutation.isPending) return;
+    const sourceDraft =
+      state.source === "inline"
+        ? ({ source: "inline", rawParams: state.rawParams } as const)
+        : ({
+            source: "cookie",
+            requestFingerprint: state.requestFingerprint,
+          } as const);
     const built = buildOAuthDecisionPayload({
+      ...sourceDraft,
       decision,
-      source: state.source,
-      ...(state.source === "inline"
-        ? { rawParams: state.rawParams }
-        : { requestFingerprint: state.requestFingerprint }),
       workspaceCount: state.workspaces.length,
       selectedWorkspaceId,
       activeRole: activeWorkspace?.role ?? null,

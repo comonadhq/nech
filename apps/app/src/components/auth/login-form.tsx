@@ -44,6 +44,8 @@ export function LoginForm({
 
   const googleMutation = useMutation(
     {
+      gcTime: 0,
+      networkMode: "always",
       mutationFn: () => startGoogleAuth(nextPath),
       onSuccess: (outcome) => {
         if (outcome.kind === "redirect") {
@@ -52,12 +54,17 @@ export function LoginForm({
           setErrorMessage(outcome.message);
         }
       },
+      onSettled: () => {
+        googleMutation.reset();
+      },
     },
     queryClient,
   );
 
   const emailMutation = useMutation(
     {
+      gcTime: 0,
+      networkMode: "always",
       mutationFn: () => submitEmailAuth({ mode, email, password, nextPath }),
       onSuccess: (outcome) => {
         if (outcome.kind === "redirect") {
@@ -65,6 +72,9 @@ export function LoginForm({
         } else {
           setErrorMessage(outcome.message);
         }
+      },
+      onSettled: () => {
+        emailMutation.reset();
       },
     },
     queryClient,

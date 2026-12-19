@@ -342,7 +342,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       provider: "chatgpt",
     });
     expect(memberCreate.ok).toBe(true);
-    if (memberCreate.ok) {
+    if (memberCreate.ok && memberCreate.payload.decision === "approve") {
       expect(memberCreate.payload.target).toEqual({
         mode: "create",
         displayName: "Member Bot",
@@ -366,7 +366,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       provider: "custom",
     });
     expect(adminCreate.ok).toBe(true);
-    if (adminCreate.ok) {
+    if (adminCreate.ok && adminCreate.payload.decision === "approve") {
       expect(adminCreate.payload.target).toEqual({
         mode: "create",
         displayName: "Service Bot",
