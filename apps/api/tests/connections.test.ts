@@ -720,13 +720,27 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
 
     await admin`update public.participants set role = 'member' where id = ${partAdminAId}::uuid`;
     try {
-      const demotedRes = await app.fetch(
+      const demotedListRes = await app.fetch(
         new Request("http://localhost/v1/connections", {
           method: "GET",
           headers: authHeaders(adminAJwt, wsAId),
         }),
       );
-      expect(demotedRes.status).toBe(403);
+      expect(demotedListRes.status).toBe(200);
+      expect(await demotedListRes.json()).toEqual({ connections: [] });
+      const demotedCreateRestRes = await app.fetch(
+        new Request("http://localhost/v1/connections", {
+          method: "POST",
+          headers: authHeaders(adminAJwt, wsAId),
+          body: JSON.stringify({
+            displayName: "Demoted Admin Rest Bot",
+            participantKind: "agent",
+            transport: "rest",
+            provider: "custom",
+          }),
+        }),
+      );
+      expect(demotedCreateRestRes.status).toBe(403);
     } finally {
       await admin`update public.participants set role = 'admin' where id = ${partAdminAId}::uuid`;
     }

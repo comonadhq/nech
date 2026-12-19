@@ -131,6 +131,7 @@ export const CreateConnectionResponseSchema = Schema.Struct({
   participantId: UuidStringSchema,
   participantDisplayName: NonBlankNameSchema,
   participantKind: ConnectionSummaryParticipantKindSchema,
+  ownerParticipantId: Schema.NullOr(UuidStringSchema),
   contactId: Schema.optionalKey(Schema.NullOr(UuidStringSchema)),
   payloadMode: Schema.optionalKey(DeliveryPayloadModeSchema),
   transport: ConnectionTransportSchema,
@@ -148,6 +149,7 @@ export const ConnectionSummaryWireSchema = Schema.Struct({
   participantId: UuidStringSchema,
   participantDisplayName: NonBlankNameSchema,
   participantKind: ConnectionSummaryParticipantKindSchema,
+  ownerParticipantId: Schema.NullOr(UuidStringSchema),
   contactId: Schema.optionalKey(Schema.NullOr(UuidStringSchema)),
   payloadMode: Schema.optionalKey(DeliveryPayloadModeSchema),
   transport: ConnectionTransportSchema,
@@ -518,6 +520,7 @@ export interface CreatedConnectionSnapshot {
   readonly participantId: ParticipantId;
   readonly participantDisplayName: string;
   readonly participantKind: ConnectionSummaryParticipantKind;
+  readonly ownerParticipantId: ParticipantId | null;
   readonly contactId: ContactId | null;
   readonly payloadMode: DeliveryPayloadMode;
   readonly transport: ConnectionTransport;
@@ -533,6 +536,7 @@ export interface ConnectionSummarySnapshot {
   readonly participantId: ParticipantId;
   readonly participantDisplayName: string;
   readonly participantKind: ConnectionSummaryParticipantKind;
+  readonly ownerParticipantId: ParticipantId | null;
   readonly contactId: ContactId | null;
   readonly payloadMode: DeliveryPayloadMode;
   readonly transport: ConnectionTransport;
@@ -1031,6 +1035,7 @@ export function toCreatedConnectionWireRecord(
     participantId: snapshot.participantId,
     participantDisplayName: snapshot.participantDisplayName,
     participantKind: snapshot.participantKind,
+    ownerParticipantId: snapshot.ownerParticipantId,
     contactId: snapshot.contactId,
     payloadMode: snapshot.payloadMode,
     transport: snapshot.transport,
@@ -1051,6 +1056,7 @@ export function toListConnectionsWireRecord(
       participantId: item.participantId,
       participantDisplayName: item.participantDisplayName,
       participantKind: item.participantKind,
+      ownerParticipantId: item.ownerParticipantId,
       contactId: item.contactId,
       payloadMode: item.payloadMode,
       transport: item.transport,

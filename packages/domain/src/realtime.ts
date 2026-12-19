@@ -21,6 +21,7 @@ export const StreamTicketTokenSchema = Schema.String.check(
 
 export const IssueStreamTicketInputSchema = Schema.Struct({
   conversationId: Schema.optional(UuidStringSchema),
+  includeOversight: Schema.optionalKey(Schema.Boolean),
 });
 
 export type IssueStreamTicketInput = Schema.Schema.Type<
@@ -32,6 +33,7 @@ export const IssueStreamTicketResponseSchema = Schema.Struct({
   expiresAt: IsoUtcTimestampSchema,
   streamExpiresAt: IsoUtcTimestampSchema,
   conversationId: Schema.NullOr(UuidStringSchema),
+  includeOversight: Schema.Boolean,
 });
 
 export type IssueStreamTicketResponse = Schema.Schema.Type<
@@ -40,6 +42,7 @@ export type IssueStreamTicketResponse = Schema.Schema.Type<
 
 export interface IssueStreamTicketCommand {
   readonly conversationId: ConversationId | null;
+  readonly includeOversight: boolean;
 }
 
 export interface IssuedStreamTicketSnapshot {
@@ -47,6 +50,7 @@ export interface IssuedStreamTicketSnapshot {
   readonly expiresAt: Date;
   readonly streamExpiresAt: Date;
   readonly conversationId: ConversationId | null;
+  readonly includeOversight: boolean;
 }
 
 export type IssueStreamTicketFailure =
@@ -60,8 +64,18 @@ export type IssueStreamTicketFailure =
 export function parseIssueStreamTicketCommand(
   input: IssueStreamTicketInput,
 ): Effect.Effect<IssueStreamTicketCommand, InvalidInput> {
+  const includeOversight = input.includeOversight ?? false;
   if (input.conversationId === undefined) {
-    return Effect.succeed({ conversationId: null });
+    return Effect.succeed({ conversationId: null, includeOversight });
+  }
+  if (includeOversight) {
+    return Effect.fail(
+      new InvalidInput({
+        reason:
+          "includeOversight is only allowed on workspace-wide stream tickets",
+        issues: ["includeOversight cannot be combined with conversationId"],
+      }),
+    );
   }
   const parsedConversation = parseConversationId(input.conversationId);
   if (!parsedConversation.ok) {
@@ -72,7 +86,10 @@ export function parseIssueStreamTicketCommand(
       }),
     );
   }
-  return Effect.succeed({ conversationId: parsedConversation.value });
+  return Effect.succeed({
+    conversationId: parsedConversation.value,
+    includeOversight: false,
+  });
 }
 
 export function toIssueStreamTicketWireRecord(
@@ -83,5 +100,6 @@ export function toIssueStreamTicketWireRecord(
     expiresAt: snapshot.expiresAt.toISOString(),
     streamExpiresAt: snapshot.streamExpiresAt.toISOString(),
     conversationId: snapshot.conversationId,
+    includeOversight: snapshot.includeOversight,
   };
 }

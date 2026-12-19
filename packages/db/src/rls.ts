@@ -121,6 +121,40 @@ export function isRecord(
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const UUID_ARRAY_ITEM_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function parseUuidArray(value: unknown): readonly string[] | undefined {
+  if (Array.isArray(value)) {
+    const out: string[] = [];
+    for (const item of value) {
+      if (typeof item !== "string" || !UUID_ARRAY_ITEM_PATTERN.test(item)) {
+        return undefined;
+      }
+      out.push(item);
+    }
+    return out;
+  }
+  if (
+    typeof value === "string" &&
+    value.startsWith("{") &&
+    value.endsWith("}")
+  ) {
+    const inner = value.slice(1, -1).trim();
+    if (inner === "") return [];
+    const out: string[] = [];
+    for (const part of inner.split(",")) {
+      const cleaned = part.replace(/^"|"$/g, "");
+      if (!UUID_ARRAY_ITEM_PATTERN.test(cleaned)) {
+        return undefined;
+      }
+      out.push(cleaned);
+    }
+    return out;
+  }
+  return undefined;
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -1030,7 +1064,8 @@ export function createPgCredentialLookupStore(
             participant_id,
             user_id,
             conversation_id,
-            stream_expires_at
+            stream_expires_at,
+            include_oversight
           from private.consume_stream_ticket(${tokenHash}, ${workspaceId}::uuid)`,
         );
         const first = rows[0];
@@ -1048,11 +1083,13 @@ export function createPgCredentialLookupStore(
         const participantId = first.participant_id;
         const userId = first.user_id;
         const conversationId = first.conversation_id;
+        const includeOversight = first.include_oversight;
         if (
           typeof wsId !== "string" ||
           typeof participantId !== "string" ||
           typeof userId !== "string" ||
-          (conversationId !== null && typeof conversationId !== "string")
+          (conversationId !== null && typeof conversationId !== "string") ||
+          typeof includeOversight !== "boolean"
         ) {
           return {
             ok: false,
@@ -1080,6 +1117,7 @@ export function createPgCredentialLookupStore(
             userId,
             conversationId,
             streamExpiresAt: streamExpiresAt.value,
+            includeOversight,
           },
         };
       } catch (error) {

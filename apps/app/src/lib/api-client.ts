@@ -507,7 +507,9 @@ function parseIssueStreamTicketResponse(
     !raw.ticket.startsWith("nech_rt_") ||
     typeof raw.expiresAt !== "string" ||
     typeof raw.streamExpiresAt !== "string" ||
-    (raw.conversationId !== null && typeof raw.conversationId !== "string")
+    (raw.conversationId !== null && typeof raw.conversationId !== "string") ||
+    (raw.includeOversight !== undefined &&
+      typeof raw.includeOversight !== "boolean")
   ) {
     return undefined;
   }
@@ -516,6 +518,7 @@ function parseIssueStreamTicketResponse(
     expiresAt: raw.expiresAt,
     streamExpiresAt: raw.streamExpiresAt,
     conversationId: raw.conversationId,
+    includeOversight: raw.includeOversight ?? false,
   };
 }
 
@@ -1131,6 +1134,9 @@ function parseCreateConnectionResponse(
     typeof raw.participantId !== "string" ||
     typeof raw.participantDisplayName !== "string" ||
     (raw.participantKind !== "agent" && raw.participantKind !== "service") ||
+    (raw.ownerParticipantId !== undefined &&
+      raw.ownerParticipantId !== null &&
+      typeof raw.ownerParticipantId !== "string") ||
     !isConnectionTransport(raw.transport) ||
     typeof raw.provider !== "string" ||
     (raw.status !== "active" && raw.status !== "revoked") ||
@@ -1145,6 +1151,7 @@ function parseCreateConnectionResponse(
     participantId: raw.participantId,
     participantDisplayName: raw.participantDisplayName,
     participantKind: raw.participantKind,
+    ownerParticipantId: raw.ownerParticipantId ?? null,
     transport: raw.transport,
     provider: raw.provider,
     status: raw.status,

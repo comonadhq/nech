@@ -39,6 +39,7 @@ import {
   getInternalRlsClient,
   isRecord,
   parseOptionalDate,
+  parseUuidArray,
   withRlsTransaction,
   type RlsDb,
   type RlsTx,
@@ -202,11 +203,13 @@ export interface IssueStreamTicketInput {
   readonly tokenHash: string;
   readonly conversationId: ConversationId | null;
   readonly streamExpiresAt: Date | null;
+  readonly includeOversight?: boolean | undefined;
 }
 
 export interface IssuedStreamTicket {
   readonly expiresAt: Date;
   readonly streamExpiresAt: Date;
+  readonly includeOversight: boolean;
 }
 
 export type RealtimeTicketFailure =
@@ -233,10 +236,15 @@ export const EMPTY_REALTIME_OBJECT_IDS: RealtimeObjectIds = {
   knowledgeRequestIds: [],
 };
 
+export interface VerifyRealtimeAccessOptions {
+  readonly includeOversight?: boolean | undefined;
+}
+
 export interface VerifiedRealtimeAccess {
   readonly visible: RealtimeObjectIds;
   readonly active: boolean;
   readonly allowed: ReadonlySet<ConversationId>;
+  readonly oversightAllowed?: ReadonlySet<ConversationId> | undefined;
   readonly credentialExpiresAt: Date | null;
   readonly canReadApprovals: boolean;
   readonly canReadRequests: boolean;
@@ -934,12 +942,14 @@ export async function issueStreamTicketInTx(
   tx: RlsTx,
   input: IssueStreamTicketInput,
 ): Promise<Result<IssuedStreamTicket, RealtimeTicketFailure>> {
+  const includeOversight = input.includeOversight ?? false;
   const rows = await tx.execute(
-    sql`select outcome, expires_at, stream_expires_at
+    sql`select outcome, expires_at, stream_expires_at, include_oversight
       from private.issue_stream_ticket(
         ${input.tokenHash},
         ${input.conversationId}::uuid,
-        ${input.streamExpiresAt ? input.streamExpiresAt.toISOString() : null}::timestamptz
+        ${input.streamExpiresAt ? input.streamExpiresAt.toISOString() : null}::timestamptz,
+        ${includeOversight}::boolean
       )`,
   );
   const first = rows[0];
@@ -960,7 +970,8 @@ export async function issueStreamTicketInTx(
         !expiresAt.ok ||
         expiresAt.value === null ||
         !streamExpiresAt.ok ||
-        streamExpiresAt.value === null
+        streamExpiresAt.value === null ||
+        typeof first.include_oversight !== "boolean"
       ) {
         return {
           ok: false,
@@ -975,6 +986,7 @@ export async function issueStreamTicketInTx(
         value: {
           expiresAt: expiresAt.value,
           streamExpiresAt: streamExpiresAt.value,
+          includeOversight: first.include_oversight,
         },
       };
     }
@@ -1067,8 +1079,10 @@ export async function verifyRealtimeAccess(
   principal: ParticipantPrincipal,
   conversationIds: readonly ConversationId[],
   objectIds: RealtimeObjectIds = EMPTY_REALTIME_OBJECT_IDS,
+  options?: VerifyRealtimeAccessOptions,
 ): Promise<Result<VerifiedRealtimeAccess, DbFailure>> {
   const uniqueIds = [...new Set(conversationIds)];
+  const includeOversight = options?.includeOversight === true;
   return withRlsTransaction<VerifiedRealtimeAccess, StorageFailure>(
     rlsDb,
     principal,
@@ -1097,6 +1111,9 @@ export async function verifyRealtimeAccess(
             active: false,
             visible: EMPTY_REALTIME_OBJECT_IDS,
             allowed: new Set<ConversationId>(),
+            ...(includeOversight
+              ? { oversightAllowed: new Set<ConversationId>() }
+              : {}),
             credentialExpiresAt: null,
             canReadApprovals: false,
             canReadRequests: false,
@@ -1125,11 +1142,96 @@ export async function verifyRealtimeAccess(
           },
         };
       }
-      const visible =
+      let visible =
         principal.kind === "external-contact" ||
         objectIds.approvalIds.length > 0
           ? await filterVisibleIdsInTx(tx, objectIds)
           : objectIds;
+
+      let oversightAllowed: Set<ConversationId> | undefined;
+      if (includeOversight) {
+        const idArrayLiteral = `{${uniqueIds.join(",")}}`;
+        const approvalArrayLiteral = `{${objectIds.approvalIds.join(",")}}`;
+        const oversightRows = await tx.execute(
+          sql`select outcome, oversight_conversation_ids, visible_approval_ids
+            from private.verify_oversight_realtime_access_in_tx(
+              ${idArrayLiteral}::uuid[],
+              ${approvalArrayLiteral}::uuid[]
+            )`,
+        );
+        const oversightRow = oversightRows[0];
+        if (
+          !isRecord(oversightRow) ||
+          typeof oversightRow.outcome !== "string"
+        ) {
+          return {
+            ok: false,
+            error: {
+              _tag: "StorageUnavailable",
+              reason:
+                "verify_oversight_realtime_access_in_tx returned empty result",
+            },
+          };
+        }
+        if (oversightRow.outcome === "forbidden") {
+          return {
+            ok: true,
+            value: {
+              active: false,
+              visible: EMPTY_REALTIME_OBJECT_IDS,
+              allowed: new Set<ConversationId>(),
+              oversightAllowed: new Set<ConversationId>(),
+              credentialExpiresAt: null,
+              canReadApprovals: false,
+              canReadRequests: false,
+              canReadArtefacts: false,
+              canReadHandoffs: false,
+              canReadKnowledge: false,
+              canReadMemory: false,
+            },
+          };
+        }
+        if (oversightRow.outcome !== "ok") {
+          return {
+            ok: false,
+            error: {
+              _tag: "StorageUnavailable",
+              reason: `unexpected verify_oversight_realtime_access_in_tx outcome "${oversightRow.outcome}"`,
+            },
+          };
+        }
+        const rawConvs = parseUuidArray(
+          oversightRow.oversight_conversation_ids,
+        );
+        const rawApprovals = parseUuidArray(oversightRow.visible_approval_ids);
+        if (rawConvs === undefined || rawApprovals === undefined) {
+          return {
+            ok: false,
+            error: {
+              _tag: "StorageUnavailable",
+              reason: "corrupt oversight realtime access arrays",
+            },
+          };
+        }
+        oversightAllowed = new Set<ConversationId>();
+        for (const rawConvId of rawConvs) {
+          const parsed = parseConversationId(rawConvId);
+          if (parsed.ok) oversightAllowed.add(parsed.value);
+        }
+        if (rawApprovals.length > 0) {
+          const mergedApprovals = new Set<string>([
+            ...visible.approvalIds,
+            ...rawApprovals,
+          ]);
+          visible = {
+            ...visible,
+            approvalIds: objectIds.approvalIds.filter((id) =>
+              mergedApprovals.has(id),
+            ),
+          };
+        }
+      }
+
       if (uniqueIds.length === 0) {
         return {
           ok: true,
@@ -1137,6 +1239,7 @@ export async function verifyRealtimeAccess(
             active: true,
             visible,
             allowed: new Set<ConversationId>(),
+            ...(oversightAllowed !== undefined ? { oversightAllowed } : {}),
             credentialExpiresAt: parsedExpiry.value,
             canReadApprovals,
             canReadRequests,
@@ -1172,6 +1275,7 @@ export async function verifyRealtimeAccess(
           active: true,
           visible,
           allowed,
+          ...(oversightAllowed !== undefined ? { oversightAllowed } : {}),
           credentialExpiresAt: parsedExpiry.value,
           canReadApprovals,
           canReadRequests,

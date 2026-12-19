@@ -274,10 +274,10 @@ export class ConnectionService extends Context.Service<
 function requireHumanAdminPrincipal(
   principal: ParticipantPrincipal,
 ): Effect.Effect<ParticipantPrincipal, Forbidden> {
-  if (principal.kind !== "human") {
+  if (principal.kind !== "human" || principal.authMode !== "jwt") {
     return Effect.fail(
       new Forbidden({
-        reason: "only workspace human owners or admins can manage connections",
+        reason: "only active human JWT principals can manage connections",
       }),
     );
   }

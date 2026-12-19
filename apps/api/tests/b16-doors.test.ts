@@ -265,6 +265,7 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
           displayName: "Gil Guest",
           kind: "external_contact",
           role: "contact",
+          ownerParticipantId: null,
           description: null,
           capabilities: [],
           knowledgeDomains: [],
@@ -291,6 +292,7 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
         displayName: "Mo Memory",
         kind: "agent",
         role: "member",
+        ownerParticipantId: null,
         description: null,
         capabilities: [],
         knowledgeDomains: [],
@@ -324,6 +326,7 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
         displayName: "Oz OAuth",
         kind: "agent",
         role: "member",
+        ownerParticipantId: null,
         description: null,
         capabilities: [],
         knowledgeDomains: [],
@@ -436,19 +439,19 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
     }
   }, 30_000);
 
-  test("[control:b16-doors-parity] 151 projected doors, 89 MCP tools, unique tool names across access kinds, self OpenAPI responses, and MCP auth challenges", async () => {
+  test("[control:b16-doors-parity] 158 projected doors, 89 MCP tools, unique tool names across access kinds, self OpenAPI responses, and MCP auth challenges", async () => {
     const doors = listProjectedDoors(createAppRouter());
     const byAccess = new Map<string, number>();
     for (const door of doors) {
       byAccess.set(door.meta.access, (byAccess.get(door.meta.access) ?? 0) + 1);
     }
-    expect(doors).toHaveLength(151);
+    expect(doors).toHaveLength(158);
     expect(Object.fromEntries(byAccess)).toEqual({
       participant: 84,
       self: 1,
-      "workspace-admin": 50,
+      "workspace-admin": 44,
       contact: 4,
-      human: 12,
+      human: 25,
     });
     expect(doors.filter((door) => "mcp" in door.meta)).toHaveLength(89);
     const me = doors.find((door) => door.procedurePath === "participants.me");

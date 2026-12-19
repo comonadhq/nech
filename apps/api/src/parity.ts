@@ -81,6 +81,7 @@ export interface DoorParityReport {
   readonly openApiHasB15Paths: boolean;
   readonly openApiHasB16Paths: boolean;
   readonly openApiHasB17Paths: boolean;
+  readonly openApiHasB02OversightPaths: boolean;
   readonly mcpListsSendTool: boolean;
   readonly mcpListsShellTool: boolean;
   readonly mcpExcludesAdminTools: boolean;
@@ -1736,60 +1737,71 @@ export async function runDoorParitySuite(
     readonly path: string;
     readonly method: "get" | "post" | "patch" | "delete";
     readonly operationId: string;
+    readonly access: "workspace-admin" | "human";
     readonly secretResponse?: boolean;
   }[] = [
     {
       path: "/v1/connections",
       method: "post",
       operationId: "connections.create",
+      access: "human",
     },
     {
       path: "/v1/connections",
       method: "get",
       operationId: "connections.list",
+      access: "human",
     },
     {
       path: "/v1/connections",
       method: "patch",
       operationId: "connections.update",
+      access: "workspace-admin",
     },
     {
       path: "/v1/connections",
       method: "delete",
       operationId: "connections.revoke",
+      access: "human",
     },
     {
       path: "/v1/connection-credentials",
       method: "post",
       operationId: "connections.issueCredential",
+      access: "workspace-admin",
       secretResponse: true,
     },
     {
       path: "/v1/connection-credentials",
       method: "get",
       operationId: "connections.listCredentials",
+      access: "human",
     },
     {
       path: "/v1/connection-credentials/rotate",
       method: "post",
       operationId: "connections.rotateCredential",
+      access: "workspace-admin",
       secretResponse: true,
     },
     {
       path: "/v1/connection-credentials",
       method: "delete",
       operationId: "connections.revokeCredential",
+      access: "human",
     },
     {
       path: "/v1/connection-signing-secrets",
       method: "post",
       operationId: "connections.setSigningSecret",
+      access: "workspace-admin",
       secretResponse: true,
     },
     {
       path: "/v1/connection-signing-secrets",
       method: "delete",
       operationId: "connections.revokeSigningSecret",
+      access: "workspace-admin",
     },
   ];
   const openApiHasHumanJwtAuth =
@@ -1820,15 +1832,22 @@ export async function runDoorParitySuite(
           param.name === "x-nech-workspace-id" &&
           param.required === true,
       );
-      const hasHumanSecurity =
+      const expectedSecurityKey =
+        spec.access === "workspace-admin"
+          ? "humanJwtAuth"
+          : "humanParticipantJwtAuth";
+      const hasExpectedSecurity =
         Array.isArray(op.security) &&
         op.security.some(
-          (entry) => isRecord(entry) && Array.isArray(entry.humanJwtAuth),
+          (entry) =>
+            isRecord(entry) && Array.isArray(entry[expectedSecurityKey]),
         );
-      const hasRoles =
-        Array.isArray(op["x-nech-roles"]) &&
-        op["x-nech-roles"].includes("owner") &&
-        op["x-nech-roles"].includes("admin");
+      const rolesOk =
+        spec.access === "workspace-admin"
+          ? Array.isArray(op["x-nech-roles"]) &&
+            op["x-nech-roles"].includes("owner") &&
+            op["x-nech-roles"].includes("admin")
+          : !("x-nech-roles" in op);
       const queryOnlyOk =
         spec.method === "get" || spec.method === "delete"
           ? !("requestBody" in op)
@@ -1839,12 +1858,12 @@ export async function runDoorParitySuite(
           : !("x-nech-secret-response" in op);
       return (
         op.operationId === spec.operationId &&
-        op["x-nech-access"] === "workspace-admin" &&
+        op["x-nech-access"] === spec.access &&
         !("x-nech-mcp-tool" in op) &&
         !("x-nech-scope" in op) &&
         hasWorkspaceHeader &&
-        hasHumanSecurity &&
-        hasRoles &&
+        hasExpectedSecurity &&
+        rolesOk &&
         queryOnlyOk &&
         secretMetaOk
       );
@@ -1958,17 +1977,20 @@ export async function runDoorParitySuite(
     readonly path: string;
     readonly method: "get" | "post";
     readonly operationId: string;
+    readonly access: "workspace-admin" | "human";
     readonly secretResponse?: boolean;
   }[] = [
     {
       path: "/v1/connection-signing-secrets",
       method: "get",
       operationId: "connections.listSigningSecrets",
+      access: "workspace-admin",
     },
     {
       path: "/v1/oauth/approve",
       method: "post",
       operationId: "oauth.approve",
+      access: "human",
       secretResponse: true,
     },
   ];
@@ -1989,15 +2011,22 @@ export async function runDoorParitySuite(
           param.name === "x-nech-workspace-id" &&
           param.required === true,
       );
-      const hasHumanSecurity =
+      const expectedSecurityKey =
+        spec.access === "workspace-admin"
+          ? "humanJwtAuth"
+          : "humanParticipantJwtAuth";
+      const hasExpectedSecurity =
         Array.isArray(op.security) &&
         op.security.some(
-          (entry) => isRecord(entry) && Array.isArray(entry.humanJwtAuth),
+          (entry) =>
+            isRecord(entry) && Array.isArray(entry[expectedSecurityKey]),
         );
-      const hasRoles =
-        Array.isArray(op["x-nech-roles"]) &&
-        op["x-nech-roles"].includes("owner") &&
-        op["x-nech-roles"].includes("admin");
+      const rolesOk =
+        spec.access === "workspace-admin"
+          ? Array.isArray(op["x-nech-roles"]) &&
+            op["x-nech-roles"].includes("owner") &&
+            op["x-nech-roles"].includes("admin")
+          : !("x-nech-roles" in op);
       const queryOnlyOk =
         spec.method === "get" ? !("requestBody" in op) : "requestBody" in op;
       const secretMetaOk =
@@ -2006,14 +2035,85 @@ export async function runDoorParitySuite(
           : !("x-nech-secret-response" in op);
       return (
         op.operationId === spec.operationId &&
-        op["x-nech-access"] === "workspace-admin" &&
+        op["x-nech-access"] === spec.access &&
         !("x-nech-mcp-tool" in op) &&
         !("x-nech-scope" in op) &&
         hasWorkspaceHeader &&
-        hasHumanSecurity &&
-        hasRoles &&
+        hasExpectedSecurity &&
+        rolesOk &&
         queryOnlyOk &&
         secretMetaOk
+      );
+    });
+
+  const b02OversightOps: readonly {
+    readonly path: string;
+    readonly operationId: string;
+  }[] = [
+    {
+      path: "/v1/oversight/conversations",
+      operationId: "oversight.listConversations",
+    },
+    {
+      path: "/v1/oversight/conversations/{conversationId}",
+      operationId: "oversight.getConversation",
+    },
+    {
+      path: "/v1/oversight/conversations/{conversationId}/messages",
+      operationId: "oversight.listMessages",
+    },
+    {
+      path: "/v1/oversight/conversations/{conversationId}/threads/{threadRootMessageId}",
+      operationId: "oversight.listThread",
+    },
+    {
+      path: "/v1/oversight/conversations/{conversationId}/messages/{messageId}/revisions",
+      operationId: "oversight.listRevisions",
+    },
+    {
+      path: "/v1/oversight/conversations/{conversationId}/entities",
+      operationId: "oversight.listEntities",
+    },
+    {
+      path: "/v1/oversight/search",
+      operationId: "oversight.searchMessages",
+    },
+    {
+      path: "/v1/oversight/artefacts/{artefactId}/download",
+      operationId: "oversight.downloadArtefact",
+    },
+  ];
+  const openApiHasB02OversightPaths =
+    openApiRes.ok &&
+    openApiPaths !== undefined &&
+    b02OversightOps.every((spec) => {
+      const pathObj = openApiPaths[spec.path];
+      if (!isRecord(pathObj)) return false;
+      const op = pathObj.get;
+      if (!isRecord(op)) return false;
+      const params = Array.isArray(op.parameters) ? op.parameters : [];
+      const hasWorkspaceHeader = params.some(
+        (param) =>
+          isRecord(param) &&
+          param.in === "header" &&
+          param.name === "x-nech-workspace-id" &&
+          param.required === true,
+      );
+      const hasHumanSecurity =
+        Array.isArray(op.security) &&
+        op.security.some(
+          (entry) =>
+            isRecord(entry) && Array.isArray(entry.humanParticipantJwtAuth),
+        );
+      return (
+        op.operationId === spec.operationId &&
+        op["x-nech-access"] === "human" &&
+        !("x-nech-mcp-tool" in op) &&
+        !("x-nech-scope" in op) &&
+        !("x-nech-roles" in op) &&
+        !("requestBody" in op) &&
+        hasWorkspaceHeader &&
+        hasHumanSecurity
       );
     });
 
@@ -3016,6 +3116,10 @@ export async function runDoorParitySuite(
     "reject_memory",
     "memories_reject",
     "memories.reject",
+    "oversight_list_conversations",
+    "oversight.listConversations",
+    "oversight_get_conversation",
+    "oversight_search_messages",
   ];
   const humanMcpDirectCallOutcomes = await Promise.all(
     humanToolProbes.flatMap((toolName) => [
@@ -3045,7 +3149,9 @@ export async function runDoorParitySuite(
       (tool) =>
         isRecord(tool) &&
         typeof tool.name === "string" &&
-        (tool.name.includes("confirm") || tool.name.includes("reject")),
+        (tool.name.includes("confirm") ||
+          tool.name.includes("reject") ||
+          tool.name.includes("oversight")),
     ) &&
     humanMcpListRes.ok &&
     isRecord(humanMcpListDoc) &&
@@ -3055,7 +3161,9 @@ export async function runDoorParitySuite(
       (tool) =>
         isRecord(tool) &&
         typeof tool.name === "string" &&
-        (tool.name.includes("confirm") || tool.name.includes("reject")),
+        (tool.name.includes("confirm") ||
+          tool.name.includes("reject") ||
+          tool.name.includes("oversight")),
     ) &&
     humanMcpDirectCallOutcomes.every(
       (outcome) =>
@@ -4289,20 +4397,23 @@ export async function runDoorParitySuite(
       memberListConnectionsOutcomes.rest.rawText,
       memberListConnectionsOutcomes.mcp.rawText,
     );
-    const memberListDeniedMatched =
-      !memberListConnectionsOutcomes.trpc.ok &&
-      memberListConnectionsOutcomes.trpc.code === "FORBIDDEN" &&
-      !memberListConnectionsOutcomes.rest.ok &&
-      memberListConnectionsOutcomes.rest.code === "FORBIDDEN" &&
+    const memberListScopedMatched =
+      memberListConnectionsOutcomes.trpc.ok &&
+      memberListConnectionsOutcomes.rest.ok &&
+      isRecord(memberListConnectionsOutcomes.trpc.body) &&
+      Array.isArray(memberListConnectionsOutcomes.trpc.body.connections) &&
+      memberListConnectionsOutcomes.trpc.body.connections.length === 0 &&
+      JSON.stringify(memberListConnectionsOutcomes.trpc.body) ===
+        JSON.stringify(memberListConnectionsOutcomes.rest.body) &&
       !memberListConnectionsOutcomes.mcp.ok &&
       memberListConnectionsOutcomes.mcp.code === "INVALID_INPUT";
     cases.push({
-      name: "b08-connections-list-member-denied",
-      matched: memberListDeniedMatched,
+      name: "b08-connections-list-member-scoped",
+      matched: memberListScopedMatched,
       outcomes: memberListConnectionsOutcomes,
-      detail: memberListDeniedMatched
-        ? "human member denied with FORBIDDEN on REST and tRPC and excluded from MCP"
-        : "human member was not properly denied on connections.list",
+      detail: memberListScopedMatched
+        ? "human member sees empty owned-agent MCP connections on REST and tRPC while MCP rejects connections_list"
+        : "human member connections.list did not match scoped self-service contract",
     });
   }
 
@@ -8118,6 +8229,7 @@ export async function runDoorParitySuite(
     openApiHasB15Paths &&
     openApiHasB16Paths &&
     openApiHasB17Paths &&
+    openApiHasB02OversightPaths &&
     mcpListsSendTool &&
     mcpListsShellTool &&
     mcpExcludesRealtimeTools &&
@@ -8146,6 +8258,7 @@ export async function runDoorParitySuite(
     openApiHasB15Paths,
     openApiHasB16Paths,
     openApiHasB17Paths,
+    openApiHasB02OversightPaths,
     mcpListsSendTool,
     mcpListsShellTool,
     mcpExcludesAdminTools,

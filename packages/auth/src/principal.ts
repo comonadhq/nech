@@ -538,12 +538,14 @@ export interface StreamTicketConsumeRow {
   readonly userId: string;
   readonly conversationId: string | null;
   readonly streamExpiresAt: Date;
+  readonly includeOversight?: boolean | undefined;
 }
 
 export interface StreamPrincipal {
   readonly principal: HumanPrincipal;
   readonly conversationId: ConversationId | null;
   readonly streamExpiresAt: Date;
+  readonly includeOversight: boolean;
 }
 
 export interface WebhookBindingCandidateRow {
@@ -1307,6 +1309,17 @@ export async function authenticateStreamTicket(
     parsedConversation = conv.value;
   }
 
+  const includeOversight = row.includeOversight === true;
+  if (includeOversight && parsedConversation !== null) {
+    return {
+      ok: false,
+      error: {
+        _tag: "AuthUnavailable",
+        reason: "corrupt stream ticket oversight scope",
+      },
+    };
+  }
+
   const principal = sealPrincipal({
     [verifiedAuthority]: true as const,
     kind: "human" as const,
@@ -1324,6 +1337,7 @@ export async function authenticateStreamTicket(
       principal,
       conversationId: parsedConversation,
       streamExpiresAt: row.streamExpiresAt,
+      includeOversight,
     }),
   };
 }

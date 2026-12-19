@@ -329,3 +329,14 @@ export * from "./billing";
 export { ParticipantAdminStore, revokeAgent } from "./participants";
 
 export * from "./compliance";
+export {
+  OversightService,
+  OversightServiceLive,
+  OversightUnitOfWork,
+  type OversightDownloadTxFailure,
+  type OversightRepository,
+  type OversightResolvedDownloadSnapshot,
+  type OversightServiceShape,
+  type OversightTxFailure,
+  type OversightUnitOfWorkService,
+} from "./oversight";

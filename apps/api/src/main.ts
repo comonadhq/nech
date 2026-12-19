@@ -1025,7 +1025,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         rawBody = parsedQuery.value;
       } else {
         if (
-          door.meta.access === "workspace-admin" &&
+          (door.meta.access === "workspace-admin" ||
+            door.meta.access === "human") &&
           new URL(c.req.url).searchParams.size > 0
         ) {
           return c.json(

@@ -22,6 +22,7 @@ import {
   type StorageFailure,
   type RealtimeObjectIds,
   type VerifiedRealtimeAccess,
+  type VerifyRealtimeAccessOptions,
   EMPTY_REALTIME_OBJECT_IDS,
 } from "@nech/db";
 import { mapAuthFailureToApiError, toApiErrorDto } from "./errors";
@@ -212,6 +213,7 @@ export interface RealtimeBroker {
     principal: ParticipantPrincipal,
     conversationIds: readonly ConversationId[],
     objectIds: RealtimeObjectIds,
+    options?: VerifyRealtimeAccessOptions,
   ) => Promise<Result<VerifiedRealtimeAccess, StorageFailure>>;
   readonly start: () => Promise<Result<void, StorageFailure>>;
   readonly shutdown: () => Promise<void>;
@@ -299,6 +301,7 @@ interface StreamSubscription {
   readonly participantId: ParticipantId;
   readonly principalKey: string;
   readonly scopedConversationId: ConversationId | null;
+  readonly includeOversight: boolean;
   streamExpiresAt: Date;
   closeOnExpiryAsRevoked: boolean;
   state: "buffering" | "open" | "revoked" | "closed";
@@ -785,7 +788,11 @@ export function createRealtimeBroker(
         ? unionIds(groups)
         : EMPTY_REALTIME_OBJECT_IDS;
       const verified = await verifySemaphore.run(() =>
-        verifyFn(config.rlsDb, sub.principal, [...convSet], objectIds),
+        sub.includeOversight
+          ? verifyFn(config.rlsDb, sub.principal, [...convSet], objectIds, {
+              includeOversight: true,
+            })
+          : verifyFn(config.rlsDb, sub.principal, [...convSet], objectIds),
       );
 
       if (sub.state !== "open") {
@@ -856,6 +863,11 @@ export function createRealtimeBroker(
         }
       };
 
+      const canAccessConversation = (conversationId: ConversationId): boolean =>
+        verified.value.allowed.has(conversationId) ||
+        (sub.includeOversight &&
+          verified.value.oversightAllowed?.has(conversationId) === true);
+
       const { visible } = verified.value;
       const canSee = (ids: RealtimeObjectIds) =>
         ids === EMPTY_REALTIME_OBJECT_IDS ||
@@ -871,7 +883,7 @@ export function createRealtimeBroker(
         sub.outboundQueue = sub.outboundQueue.filter(
           (item) =>
             (item.conversationId === null ||
-              verified.value.allowed.has(item.conversationId)) &&
+              canAccessConversation(item.conversationId)) &&
             hasLiveScope(item.requiredScope) &&
             canSee(item.objectIds),
         );
@@ -901,7 +913,7 @@ export function createRealtimeBroker(
           case "message.created":
           case "message.updated":
           case "message.deleted":
-            if (verified.value.allowed.has(evt.c)) {
+            if (canAccessConversation(evt.c)) {
               collectFrame(
                 formatSseFrame(evt.t, {
                   workspaceId: evt.w,
@@ -934,7 +946,7 @@ export function createRealtimeBroker(
             }
             break;
           case "membership.changed":
-            if (verified.value.allowed.has(evt.c)) {
+            if (canAccessConversation(evt.c)) {
               collectFrame(
                 formatSseFrame("membership.changed", {
                   workspaceId: evt.w,
@@ -955,7 +967,7 @@ export function createRealtimeBroker(
             break;
           case "conversation.updated":
           case "channel.updated":
-            if (verified.value.allowed.has(evt.c)) {
+            if (canAccessConversation(evt.c)) {
               collectFrame(
                 formatSseFrame(evt.t, {
                   workspaceId: evt.w,
@@ -969,7 +981,7 @@ export function createRealtimeBroker(
           case "approval.updated":
             if (
               hasLiveScope("approvals:read") &&
-              verified.value.allowed.has(evt.c)
+              canAccessConversation(evt.c)
             ) {
               collectFrame(
                 formatSseFrame(evt.t, {
@@ -1009,7 +1021,7 @@ export function createRealtimeBroker(
               case "r": {
                 const scope =
                   contact && evt.s === "r" ? "requests:read" : "messages:read";
-                if (hasLiveScope(scope) && verified.value.allowed.has(evt.c)) {
+                if (hasLiveScope(scope) && canAccessConversation(evt.c)) {
                   collectFrame(
                     formatSseFrame(evt.t, {
                       workspaceId: evt.w,
@@ -1029,7 +1041,7 @@ export function createRealtimeBroker(
           case "request.updated":
             if (
               verified.value.canReadRequests &&
-              verified.value.allowed.has(evt.c)
+              canAccessConversation(evt.c)
             ) {
               collectFrame(
                 formatSseFrame("request.updated", {
@@ -1045,7 +1057,7 @@ export function createRealtimeBroker(
           case "artefact.updated":
             if (
               verified.value.canReadArtefacts &&
-              verified.value.allowed.has(evt.c) &&
+              canAccessConversation(evt.c) &&
               (evt.p === undefined || evt.p === sub.participantId)
             ) {
               collectFrame(
@@ -1062,7 +1074,7 @@ export function createRealtimeBroker(
           case "handoff.updated":
             if (
               verified.value.canReadHandoffs &&
-              verified.value.allowed.has(evt.c) &&
+              canAccessConversation(evt.c) &&
               (evt.p === undefined || evt.p === sub.participantId)
             ) {
               collectFrame(
@@ -1079,7 +1091,7 @@ export function createRealtimeBroker(
           case "knowledge_request.updated":
             if (
               verified.value.canReadKnowledge &&
-              verified.value.allowed.has(evt.c)
+              canAccessConversation(evt.c)
             ) {
               collectFrame(
                 formatSseFrame("knowledge_request.updated", {
@@ -1111,7 +1123,7 @@ export function createRealtimeBroker(
                   );
                 }
               } else if (evt.s === "c") {
-                if (verified.value.allowed.has(evt.c)) {
+                if (canAccessConversation(evt.c)) {
                   collectFrame(
                     formatSseFrame("memory.updated", {
                       workspaceId: evt.w,
@@ -1259,7 +1271,10 @@ export function createRealtimeBroker(
       event.t === "auth.credential"
     ) {
       for (const sub of wsSubs) {
-        if (matchesAuthNotification(sub.principal, event)) {
+        if (
+          matchesAuthNotification(sub.principal, event) ||
+          (sub.includeOversight && event.t === "auth.participant")
+        ) {
           sub.pendingAuthCheck = true;
           triggerImmediateFlush(sub);
         }
@@ -1320,7 +1335,10 @@ export function createRealtimeBroker(
         continue;
       }
       pushPendingNotification(sub, event);
-      if (event.t === "membership.changed" && event.p === sub.participantId) {
+      if (
+        event.t === "membership.changed" &&
+        (event.p === sub.participantId || sub.includeOversight)
+      ) {
         sub.pendingAuthCheck = true;
         triggerImmediateFlush(sub);
       } else {
@@ -1440,6 +1458,7 @@ export function createRealtimeBroker(
 
     let principal: ParticipantPrincipal;
     let effectiveConversationId: ConversationId | null;
+    let includeOversight = false;
     let streamExpiresAt: Date;
     let closeOnExpiryAsRevoked = false;
 
@@ -1475,8 +1494,19 @@ export function createRealtimeBroker(
           corsHeaders(),
         );
       }
+      includeOversight = consumed.value.includeOversight;
       const boundConvId = consumed.value.conversationId;
-      if (boundConvId !== null) {
+      if (includeOversight) {
+        if (boundConvId !== null || parsedQueryConv.value !== null) {
+          return jsonErrorResponse(
+            400,
+            "INVALID_INPUT",
+            "includeOversight streams cannot be scoped to a conversationId",
+            corsHeaders(),
+          );
+        }
+        effectiveConversationId = null;
+      } else if (boundConvId !== null) {
         if (
           parsedQueryConv.value !== null &&
           parsedQueryConv.value !== boundConvId
@@ -1587,6 +1617,7 @@ export function createRealtimeBroker(
       participantId: principal.participantId,
       principalKey,
       scopedConversationId: effectiveConversationId,
+      includeOversight,
       streamExpiresAt,
       closeOnExpiryAsRevoked,
       state: "buffering",
@@ -1613,11 +1644,19 @@ export function createRealtimeBroker(
     registerStream(sub);
 
     const initialVerify = await verifySemaphore.run(() =>
-      verifyFn(
-        config.rlsDb,
-        principal,
-        effectiveConversationId !== null ? [effectiveConversationId] : [],
-      ),
+      includeOversight
+        ? verifyFn(
+            config.rlsDb,
+            principal,
+            effectiveConversationId !== null ? [effectiveConversationId] : [],
+            EMPTY_REALTIME_OBJECT_IDS,
+            { includeOversight: true },
+          )
+        : verifyFn(
+            config.rlsDb,
+            principal,
+            effectiveConversationId !== null ? [effectiveConversationId] : [],
+          ),
     );
 
     if (!initialVerify.ok) {
@@ -1662,11 +1701,19 @@ export function createRealtimeBroker(
     ) {
       sub.pendingAuthCheck = false;
       const recheck = await verifySemaphore.run(() =>
-        verifyFn(
-          config.rlsDb,
-          principal,
-          effectiveConversationId !== null ? [effectiveConversationId] : [],
-        ),
+        includeOversight
+          ? verifyFn(
+              config.rlsDb,
+              principal,
+              effectiveConversationId !== null ? [effectiveConversationId] : [],
+              EMPTY_REALTIME_OBJECT_IDS,
+              { includeOversight: true },
+            )
+          : verifyFn(
+              config.rlsDb,
+              principal,
+              effectiveConversationId !== null ? [effectiveConversationId] : [],
+            ),
       );
       if (
         !recheck.ok ||
@@ -1839,9 +1886,17 @@ export function createRealtimeBroker(
         observers.delete(observer);
       };
     },
-    verifyAccess: (principal, conversationIds, objectIds) =>
+    verifyAccess: (principal, conversationIds, objectIds, options) =>
       verifySemaphore.run(() =>
-        verifyFn(config.rlsDb, principal, conversationIds, objectIds),
+        options !== undefined
+          ? verifyFn(
+              config.rlsDb,
+              principal,
+              conversationIds,
+              objectIds,
+              options,
+            )
+          : verifyFn(config.rlsDb, principal, conversationIds, objectIds),
       ),
     async start(): Promise<Result<void, StorageFailure>> {
       if (shuttingDown) {

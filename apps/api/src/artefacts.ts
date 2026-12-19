@@ -378,28 +378,85 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
     return c.json(uploaded.value, uploaded.value.replayed ? 200 : 201);
   });
 
+  const rejectNonGetDownload = (c: { req: { method: string } }) => {
+    const headers = new Headers({
+      Allow: "GET",
+      "Cache-Control": "no-store",
+    });
+    if (c.req.method === "HEAD") {
+      return new Response(null, { status: 405, headers });
+    }
+    headers.set("Content-Type", "application/json; charset=utf-8");
+    return new Response(
+      JSON.stringify({
+        error: {
+          code: "METHOD_NOT_ALLOWED",
+          message: "artefact download accepts GET only",
+        },
+      }),
+      { status: 405, headers },
+    );
+  };
+
+  const parseDownloadVersionQuery = (
+    searchParams: URLSearchParams,
+  ):
+    | { readonly ok: true; readonly versionNumber: number | undefined }
+    | { readonly ok: false; readonly message: string } => {
+    for (const key of searchParams.keys()) {
+      if (key !== "version") {
+        return { ok: false, message: "unknown query parameter" };
+      }
+    }
+    const versionValues = searchParams.getAll("version");
+    if (versionValues.length > 1) {
+      return { ok: false, message: "duplicate query parameter" };
+    }
+    if (versionValues.length === 0) {
+      return { ok: true, versionNumber: undefined };
+    }
+    const rawVersion = versionValues[0] ?? "";
+    if (!POSITIVE_VERSION_PATTERN.test(rawVersion)) {
+      return { ok: false, message: "version must be a positive integer" };
+    }
+    const parsed = Number.parseInt(rawVersion, 10);
+    if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > MAX_INT32) {
+      return { ok: false, message: "version must be a positive integer" };
+    }
+    return { ok: true, versionNumber: parsed };
+  };
+
+  const buildDownloadResponse = (downloaded: {
+    readonly detectedMimeType: string;
+    readonly sizeBytes: number;
+    readonly filename: string;
+    readonly sha256: string;
+    readonly versionNumber: number;
+    readonly bytes: Uint8Array;
+  }): Response =>
+    new Response(toResponseBody(downloaded.bytes), {
+      status: 200,
+      headers: new Headers({
+        "Content-Type": downloaded.detectedMimeType,
+        "Content-Length": String(downloaded.sizeBytes),
+        "Content-Disposition": buildContentDispositionAttachment(
+          downloaded.filename,
+        ),
+        "Accept-Ranges": "none",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store, private",
+        "Content-Security-Policy": "sandbox",
+        "Referrer-Policy": "no-referrer",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Nech-Sha256": downloaded.sha256,
+        "X-Nech-Artefact-Version": String(downloaded.versionNumber),
+      }),
+    });
+
   app.on(
     ["HEAD", "POST", "PUT", "PATCH", "DELETE"],
     "/v1/artefacts/:artefactId/download",
-    (c) => {
-      const headers = new Headers({
-        Allow: "GET",
-        "Cache-Control": "no-store",
-      });
-      if (c.req.method === "HEAD") {
-        return new Response(null, { status: 405, headers });
-      }
-      headers.set("Content-Type", "application/json; charset=utf-8");
-      return new Response(
-        JSON.stringify({
-          error: {
-            code: "METHOD_NOT_ALLOWED",
-            message: "artefact download accepts GET only",
-          },
-        }),
-        { status: 405, headers },
-      );
-    },
+    rejectNonGetDownload,
   );
 
   app.get("/v1/artefacts/:artefactId/download", async (c) => {
@@ -446,66 +503,26 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
       );
     }
 
-    for (const key of requestUrl.searchParams.keys()) {
-      if (key !== "version") {
-        return c.json(
-          {
-            error: {
-              code: "INVALID_INPUT",
-              message: "unknown query parameter",
-            },
-          },
-          400,
-        );
-      }
-    }
-
-    let versionNumber: number | undefined;
-    const versionValues = requestUrl.searchParams.getAll("version");
-    if (versionValues.length > 1) {
+    const parsedVersion = parseDownloadVersionQuery(requestUrl.searchParams);
+    if (!parsedVersion.ok) {
       return c.json(
         {
           error: {
             code: "INVALID_INPUT",
-            message: "duplicate query parameter",
+            message: parsedVersion.message,
           },
         },
         400,
       );
-    }
-    if (versionValues.length === 1) {
-      const rawVersion = versionValues[0] ?? "";
-      if (!POSITIVE_VERSION_PATTERN.test(rawVersion)) {
-        return c.json(
-          {
-            error: {
-              code: "INVALID_INPUT",
-              message: "version must be a positive integer",
-            },
-          },
-          400,
-        );
-      }
-      const parsed = Number.parseInt(rawVersion, 10);
-      if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > MAX_INT32) {
-        return c.json(
-          {
-            error: {
-              code: "INVALID_INPUT",
-              message: "version must be a positive integer",
-            },
-          },
-          400,
-        );
-      }
-      versionNumber = parsed;
     }
 
     const downloaded = await deps.runtime.runDownloadArtefact(
       auth.value,
       {
         artefactId: c.req.param("artefactId"),
-        ...(versionNumber !== undefined ? { versionNumber } : {}),
+        ...(parsedVersion.versionNumber !== undefined
+          ? { versionNumber: parsedVersion.versionNumber }
+          : {}),
       },
       { signal: c.req.raw.signal },
     );
@@ -513,24 +530,86 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
       return jsonApiError(c, mapDomainFailureToApiError(downloaded.error));
     }
 
-    const headers = new Headers({
-      "Content-Type": downloaded.value.detectedMimeType,
-      "Content-Length": String(downloaded.value.sizeBytes),
-      "Content-Disposition": buildContentDispositionAttachment(
-        downloaded.value.filename,
-      ),
-      "Accept-Ranges": "none",
-      "X-Content-Type-Options": "nosniff",
-      "Cache-Control": "no-store, private",
-      "Content-Security-Policy": "sandbox",
-      "Referrer-Policy": "no-referrer",
-      "Cross-Origin-Resource-Policy": "same-origin",
-      "X-Nech-Sha256": downloaded.value.sha256,
-      "X-Nech-Artefact-Version": String(downloaded.value.versionNumber),
-    });
-    return new Response(toResponseBody(downloaded.value.bytes), {
-      status: 200,
-      headers,
-    });
+    return buildDownloadResponse(downloaded.value);
+  });
+
+  app.on(
+    ["HEAD", "POST", "PUT", "PATCH", "DELETE"],
+    "/v1/oversight/artefacts/:artefactId/download",
+    rejectNonGetDownload,
+  );
+
+  app.get("/v1/oversight/artefacts/:artefactId/download", async (c) => {
+    if (c.req.method !== "GET") {
+      return new Response(null, {
+        status: 405,
+        headers: {
+          Allow: "GET",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
+    c.header("Cache-Control", "no-store");
+    const requestUrl = new URL(c.req.url);
+    if (hasQueryAuthParam(requestUrl.searchParams)) {
+      return c.json(
+        {
+          error: {
+            code: "UNAUTHENTICATED",
+            message: "query string authentication is not allowed",
+          },
+        },
+        401,
+      );
+    }
+
+    const auth = await authenticateHttpRequest(
+      c.req.raw.headers,
+      buildAuthDeps(deps),
+    );
+    if (!auth.ok) {
+      return jsonApiError(c, mapAuthFailureToApiError(auth.error));
+    }
+    if (auth.value.kind !== "human" || auth.value.authMode !== "jwt") {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "human JWT session required for Agent Oversight",
+          },
+        },
+        403,
+      );
+    }
+
+    const parsedVersion = parseDownloadVersionQuery(requestUrl.searchParams);
+    if (!parsedVersion.ok) {
+      return c.json(
+        {
+          error: {
+            code: "INVALID_INPUT",
+            message: parsedVersion.message,
+          },
+        },
+        400,
+      );
+    }
+
+    const downloaded = await deps.runtime.runOversightDownloadArtefact(
+      auth.value,
+      {
+        artefactId: c.req.param("artefactId"),
+        ...(parsedVersion.versionNumber !== undefined
+          ? { versionNumber: parsedVersion.versionNumber }
+          : {}),
+      },
+      { signal: c.req.raw.signal },
+    );
+    if (!downloaded.ok) {
+      return jsonApiError(c, mapDomainFailureToApiError(downloaded.error));
+    }
+
+    return buildDownloadResponse(downloaded.value);
   });
 }

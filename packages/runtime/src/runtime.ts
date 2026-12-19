@@ -102,6 +102,9 @@ import {
   OAuthService,
   OAuthServiceLive,
   OAuthStore,
+  OversightService,
+  OversightServiceLive,
+  OversightUnitOfWork,
   ParticipantInvocation,
   ParticipantProfileService,
   ParticipantProfileServiceLive,
@@ -170,6 +173,15 @@ import {
   type AdminUpdateParticipantProfileResponse,
   type AnswerKnowledgeResponse,
   type ApproveOAuthResponse,
+  type OversightConversationView,
+  type OversightListConversationsResponse,
+  type OversightListEntitiesResponse,
+  type OversightListMessagesResponse,
+  type OversightListRevisionsResponse,
+  type OversightListThreadResponse,
+  type OversightOpenCommand,
+  type OversightOperationFailure,
+  type OversightSearchMessagesResponse,
   type ArtefactOperationFailure,
   type AskKnowledgeResponse,
   type CancelKnowledgeRequestResponse,
@@ -494,6 +506,20 @@ import {
   encodeUpdateParticipantProfile,
   encodeWorkspaceInvitesList,
   encodeWorkspaceShell,
+  decodeOversightGetConversationCommand,
+  decodeOversightListConversationsCommand,
+  decodeOversightListEntitiesCommand,
+  decodeOversightListMessagesCommand,
+  decodeOversightListRevisionsCommand,
+  decodeOversightListThreadCommand,
+  decodeOversightSearchMessagesCommand,
+  oversightGetConversationContract,
+  oversightListConversationsContract,
+  oversightListEntitiesContract,
+  oversightListMessagesContract,
+  oversightListRevisionsContract,
+  oversightListThreadContract,
+  oversightSearchMessagesContract,
   listConnectionsContract,
   listWorkspaceInvitesContract,
 } from "./contracts";
@@ -527,6 +553,7 @@ import {
   makeKnowledgeUnitOfWorkLayer,
   makeMemoryUnitOfWorkLayer,
   makeOAuthStoreLayer,
+  makeOversightUnitOfWorkLayer,
   makeParticipantProfileUnitOfWorkLayer,
   makeRequestUnitOfWorkLayer,
   makeSemanticSearchLayer,
@@ -721,7 +748,9 @@ export type ProcessRuntimeServices =
   | HandoffService
   | ParticipantProfileService
   | KnowledgeService
-  | MemoryService;
+  | MemoryService
+  | OversightUnitOfWork
+  | OversightService;
 
 const unavailableBootstrapLayer: Layer.Layer<WorkspaceBootstrap> =
   Layer.succeed(WorkspaceBootstrap, {
@@ -865,6 +894,16 @@ const unavailableMemoryUnitOfWorkLayer: Layer.Layer<MemoryUnitOfWork> =
       Effect.fail(
         new StorageUnavailable({
           reason: "memory unit of work service unavailable",
+        }),
+      ),
+  });
+
+const unavailableOversightUnitOfWorkLayer: Layer.Layer<OversightUnitOfWork> =
+  Layer.succeed(OversightUnitOfWork, {
+    transaction: () =>
+      Effect.fail(
+        new StorageUnavailable({
+          reason: "oversight unit of work service unavailable",
         }),
       ),
   });
@@ -1019,6 +1058,7 @@ export function createProcessLayer(
     McpEventsStore,
     {},
   ),
+  oversightUnitOfWorkLayer: Layer.Layer<OversightUnitOfWork> = unavailableOversightUnitOfWorkLayer,
 ): Layer.Layer<ProcessRuntimeServices> {
   const connectServices = Layer.provide(
     Layer.mergeAll(
@@ -1074,6 +1114,14 @@ export function createProcessLayer(
     internalAiLayer,
   );
   const memoryServices = Layer.provideMerge(MemoryServiceLive, memoryDeps);
+  const oversightDeps = Layer.merge(
+    oversightUnitOfWorkLayer,
+    artefactObjectStoreLayer,
+  );
+  const oversightServices = Layer.provideMerge(
+    OversightServiceLive,
+    oversightDeps,
+  );
   return Layer.mergeAll(
     Layer.provideMerge(tenantServices, unitOfWorkLayer),
     bootstrapLayer,
@@ -1107,6 +1155,7 @@ export function createProcessLayer(
     participantProfileServices,
     knowledgeServices,
     memoryServices,
+    oversightServices,
   );
 }
 
@@ -1155,6 +1204,7 @@ export function createRlsProcessLayer(
       egressPolicy: options?.egressPolicy,
       dnsLookup: options?.dnsLookup,
     }),
+    makeOversightUnitOfWorkLayer(rlsDb),
   );
 }
 
@@ -1186,6 +1236,59 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     typeof listAuditEventsContract,
     ComplianceFailure
   >;
+  readonly runOversightListConversations: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<OversightListConversationsResponse, OversightOperationFailure>
+  >;
+  readonly runOversightGetConversation: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<OversightConversationView, OversightOperationFailure>>;
+  readonly runOversightListMessages: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<OversightListMessagesResponse, OversightOperationFailure>
+  >;
+  readonly runOversightListThread: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<OversightListThreadResponse, OversightOperationFailure>>;
+  readonly runOversightListRevisions: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<OversightListRevisionsResponse, OversightOperationFailure>
+  >;
+  readonly runOversightListEntities: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<OversightListEntitiesResponse, OversightOperationFailure>
+  >;
+  readonly runOversightSearchMessages: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<OversightSearchMessagesResponse, OversightOperationFailure>
+  >;
+  readonly runOversightDownloadArtefact: (
+    principal: ParticipantPrincipal,
+    input: {
+      readonly artefactId: string;
+      readonly versionNumber?: number | undefined;
+    },
+    options?: RunInvocationOptions,
+  ) => Promise<Result<DownloadedArtefactPayload, ArtefactOperationFailure>>;
   readonly runGetAuditEvent: TenantOperation<
     typeof getAuditEventContract,
     ComplianceFailure
@@ -5325,6 +5428,189 @@ export function createProcessRuntime(
       );
     },
 
+    runOversightListConversations: (principal, rawInput, options) => {
+      const program = decodeOversightListConversationsCommand(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const oversight = yield* OversightService;
+            return yield* oversight.listConversations(query);
+          }),
+        ),
+        Effect.flatMap((response) =>
+          oversightListConversationsContract.encodeOutput(response),
+        ),
+        Effect.provideService(
+          ParticipantInvocation,
+          makeParticipantInvocation(principal),
+        ),
+      );
+      return runEffect(program, options).then((exit) =>
+        exitToResult(exit, "oversight listConversations failed"),
+      );
+    },
+
+    runOversightGetConversation: (principal, rawInput, options) => {
+      const program = decodeOversightGetConversationCommand(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const oversight = yield* OversightService;
+            return yield* oversight.getConversation(command);
+          }),
+        ),
+        Effect.flatMap((response) =>
+          oversightGetConversationContract.encodeOutput(response),
+        ),
+        Effect.provideService(
+          ParticipantInvocation,
+          makeParticipantInvocation(principal),
+        ),
+      );
+      return runEffect(program, options).then((exit) =>
+        exitToResult(exit, "oversight getConversation failed"),
+      );
+    },
+
+    runOversightListMessages: (principal, rawInput, options) => {
+      const program = decodeOversightListMessagesCommand(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const oversight = yield* OversightService;
+            return yield* oversight.listMessages(query);
+          }),
+        ),
+        Effect.flatMap((response) =>
+          oversightListMessagesContract.encodeOutput(response),
+        ),
+        Effect.provideService(
+          ParticipantInvocation,
+          makeParticipantInvocation(principal),
+        ),
+      );
+      return runEffect(program, options).then((exit) =>
+        exitToResult(exit, "oversight listMessages failed"),
+      );
+    },
+
+    runOversightListThread: (principal, rawInput, options) => {
+      const program = decodeOversightListThreadCommand(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const oversight = yield* OversightService;
+            return yield* oversight.listThread(query);
+          }),
+        ),
+        Effect.flatMap((response) =>
+          oversightListThreadContract.encodeOutput(response),
+        ),
+        Effect.provideService(
+          ParticipantInvocation,
+          makeParticipantInvocation(principal),
+        ),
+      );
+      return runEffect(program, options).then((exit) =>
+        exitToResult(exit, "oversight listThread failed"),
+      );
+    },
+
+    runOversightListRevisions: (principal, rawInput, options) => {
+      const program = decodeOversightListRevisionsCommand(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const oversight = yield* OversightService;
+            return yield* oversight.listRevisions(query);
+          }),
+        ),
+        Effect.flatMap((response) =>
+          oversightListRevisionsContract.encodeOutput(response),
+        ),
+        Effect.provideService(
+          ParticipantInvocation,
+          makeParticipantInvocation(principal),
+        ),
+      );
+      return runEffect(program, options).then((exit) =>
+        exitToResult(exit, "oversight listRevisions failed"),
+      );
+    },
+
+    runOversightListEntities: (principal, rawInput, options) => {
+      const program = decodeOversightListEntitiesCommand(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const oversight = yield* OversightService;
+            return yield* oversight.listEntities(query);
+          }),
+        ),
+        Effect.flatMap((response) =>
+          oversightListEntitiesContract.encodeOutput(response),
+        ),
+        Effect.provideService(
+          ParticipantInvocation,
+          makeParticipantInvocation(principal),
+        ),
+      );
+      return runEffect(program, options).then((exit) =>
+        exitToResult(exit, "oversight listEntities failed"),
+      );
+    },
+
+    runOversightSearchMessages: (principal, rawInput, options) => {
+      const program = decodeOversightSearchMessagesCommand(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const oversight = yield* OversightService;
+            return yield* oversight.searchMessages(query);
+          }),
+        ),
+        Effect.flatMap((response) =>
+          oversightSearchMessagesContract.encodeOutput(response),
+        ),
+        Effect.provideService(
+          ParticipantInvocation,
+          makeParticipantInvocation(principal),
+        ),
+      );
+      return runEffect(program, options).then((exit) =>
+        exitToResult(exit, "oversight searchMessages failed"),
+      );
+    },
+
+    runOversightDownloadArtefact: (principal, input, options) => {
+      const parsedArtId = parseArtefactId(input.artefactId);
+      const program = !parsedArtId.ok
+        ? Effect.fail(
+            new InvalidInput({
+              reason: "invalid artefactId",
+              issues: ["invalid artefactId"],
+            }),
+          )
+        : input.versionNumber !== undefined &&
+            (!Number.isSafeInteger(input.versionNumber) ||
+              input.versionNumber < 1 ||
+              input.versionNumber > 2_147_483_647)
+          ? Effect.fail(
+              new InvalidInput({
+                reason: "versionNumber must be a positive integer",
+                issues: ["versionNumber must be a positive integer"],
+              }),
+            )
+          : Effect.gen(function* () {
+              const oversight = yield* OversightService;
+              return yield* oversight.downloadArtefact({
+                artefactId: parsedArtId.value,
+                versionNumber: input.versionNumber ?? null,
+              });
+            }).pipe(
+              Effect.provideService(
+                ParticipantInvocation,
+                makeParticipantInvocation(principal),
+              ),
+            );
+      return runEffect(program, options).then((exit) =>
+        exitToResult(exit, "oversight downloadArtefact failed"),
+      );
+    },
+
     dispose: async () => {
       for (const controller of activeNotifyControllers) {
         controller.abort();
@@ -5333,4 +5619,25 @@ export function createProcessRuntime(
       await managed.dispose();
     },
   };
+}
+
+export type {
+  OversightConversationView,
+  OversightOpenCommand,
+  OversightOperationFailure,
+};
+
+export function openOversightConversation(
+  command: OversightOpenCommand,
+  deps: {
+    readonly runtime: NechProcessRuntime;
+    readonly principal: ParticipantPrincipal;
+    readonly signal?: AbortSignal | undefined;
+  },
+): Promise<Result<OversightConversationView, OversightOperationFailure>> {
+  return deps.runtime.runOversightGetConversation(
+    deps.principal,
+    { conversationId: command.conversationId },
+    { signal: deps.signal },
+  );
 }

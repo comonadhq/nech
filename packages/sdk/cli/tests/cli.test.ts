@@ -1188,3 +1188,123 @@ test("SIGINT during replay drop lock wait keeps the pending record and exits 130
   expect(res.exit).toBe(130);
   expect(f.bytes()).toBe(original);
 });
+
+test("[control:b02-cli] all 7 read-only oversight commands interpolate paths, forward query flags, and emit JSON", async () => {
+  const f = setup();
+  const agentId = "33333333-3333-4333-8333-333333333333";
+  const senderId = "55555555-5555-4555-8555-555555555555";
+  const msgId = "44444444-4444-4444-8444-444444444444";
+  const cases: readonly {
+    readonly argv: readonly string[];
+    readonly expectedPath: string;
+    readonly expectedSearch: Readonly<Record<string, string>>;
+  }[] = [
+    {
+      argv: [
+        "oversight",
+        "conversations",
+        "--kind",
+        "dm",
+        "--agent",
+        agentId,
+        "--include-member-conversations",
+        "--cursor",
+        "opaque-cursor-1",
+        "--limit",
+        "15",
+      ],
+      expectedPath: "/v1/oversight/conversations",
+      expectedSearch: {
+        kind: "dm",
+        agentParticipantId: agentId,
+        includeMemberConversations: "true",
+        cursor: "opaque-cursor-1",
+        limit: "15",
+      },
+    },
+    {
+      argv: ["oversight", "conversation", id],
+      expectedPath: `/v1/oversight/conversations/${id}`,
+      expectedSearch: {},
+    },
+    {
+      argv: ["oversight", "messages", id, "--before", "42", "--limit", "20"],
+      expectedPath: `/v1/oversight/conversations/${id}/messages`,
+      expectedSearch: { beforeSequence: "42", limit: "20" },
+    },
+    {
+      argv: [
+        "oversight",
+        "thread",
+        msgId,
+        "--conversation",
+        id,
+        "--after",
+        "5",
+        "--limit",
+        "10",
+      ],
+      expectedPath: `/v1/oversight/conversations/${id}/threads/${msgId}`,
+      expectedSearch: { afterSequence: "5", limit: "10" },
+    },
+    {
+      argv: ["oversight", "revisions", msgId, "--conversation", id],
+      expectedPath: `/v1/oversight/conversations/${id}/messages/${msgId}/revisions`,
+      expectedSearch: {},
+    },
+    {
+      argv: ["oversight", "entities", id, "--limit", "25"],
+      expectedPath: `/v1/oversight/conversations/${id}/entities`,
+      expectedSearch: { limit: "25" },
+    },
+    {
+      argv: [
+        "oversight",
+        "search",
+        "quantum",
+        "--conversation",
+        id,
+        "--sender",
+        senderId,
+        "--agent",
+        agentId,
+        "--limit",
+        "10",
+      ],
+      expectedPath: "/v1/oversight/search",
+      expectedSearch: {
+        query: "quantum",
+        conversationId: id,
+        senderParticipantId: senderId,
+        agentParticipantId: agentId,
+        limit: "10",
+      },
+    },
+  ];
+
+  for (const item of cases) {
+    const startIdx = f.calls.length;
+    const res = await f.run([...item.argv], () => Response.json({ ok: true }));
+    expect(res.exit).toBe(0);
+    expect(JSON.parse(res.stdout)).toEqual({ ok: true });
+    const call = f.calls[startIdx];
+    expect(call?.method).toBe("GET");
+    const url = new URL(call?.url ?? "");
+    expect(url.pathname).toBe(item.expectedPath);
+    expect(Object.fromEntries(url.searchParams.entries())).toEqual(
+      item.expectedSearch,
+    );
+  }
+
+  const badSearchLimit = await f.run(
+    ["oversight", "search", "quantum", "--limit", "51"],
+    () => Response.json({ ok: true }),
+  );
+  expect(badSearchLimit.exit).toBe(2);
+
+  const badListLimit = await f.run(
+    ["oversight", "conversations", "--limit", "101"],
+    () => Response.json({ ok: true }),
+  );
+  expect(badListLimit.exit).toBe(2);
+});

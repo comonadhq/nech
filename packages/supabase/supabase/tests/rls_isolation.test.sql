@@ -1,6 +1,6 @@
 begin;
 
-select plan(867);
+select plan(908);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  70,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 70 tables enable and force RLS'
+  71,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 71 tables enable and force RLS'
 );
 
 select is(
@@ -32,13 +32,13 @@ select is(
   (
     select count(*)::integer
     from pg_roles
-    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer', 'nech_compliance_writer', 'nech_mcp_events_writer')
+    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer', 'nech_compliance_writer', 'nech_mcp_events_writer', 'nech_oversight_reader')
       and rolsuper = false
       and rolbypassrls = false
       and rolinherit = false
   ),
-  24,
-  'all 24 restricted roles lack superuser, bypassrls, and inherit'
+  25,
+  'all 25 restricted roles lack superuser, bypassrls, and inherit'
 );
 
 select is(
@@ -136,7 +136,7 @@ select is(
     select count(*)::integer
     from pg_tables
     where schemaname in ('public', 'private')
-      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer', 'nech_compliance_writer')
+      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer', 'nech_compliance_writer', 'nech_mcp_events_writer', 'nech_oversight_reader')
   ),
   0,
   'restricted roles own zero tables'
@@ -149,7 +149,7 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private'
       and p.prosecdef = true
-      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer', 'nech_compliance_writer', 'nech_mcp_events_writer', 'nech_audit_reader')
+      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_billing_writer', 'nech_compliance_writer', 'nech_mcp_events_writer', 'nech_oversight_reader', 'nech_audit_reader')
   ),
   0,
   'every private SECURITY DEFINER function is owned by an allowed nech writer/helper role'
@@ -194,7 +194,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'public'
       and table_name = 'audit_events'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer', 'nech_adapter_writer', 'nech_oversight_reader')
   ),
   0,
   'ordinary and runtime roles hold zero privileges on audit_events'
@@ -7807,8 +7807,8 @@ select ok((select not rolcanlogin and not rolcreatedb and not rolcreaterole
   and not pg_has_role('nech_runtime',oid,'member') and not pg_has_role('nech_worker_runtime',oid,'member')
   from pg_roles where rolname='nech_adapter_writer'),'adapter writer has no login, creation rights or runtime membership');
 grant usage on schema extensions to nech_governance_writer;
-select is((select count(distinct proowner)::integer from pg_proc where pronamespace = 'private'::regnamespace and prosecdef),20,
-  'exactly 20 roles own private definer functions');
+select is((select count(distinct proowner)::integer from pg_proc where pronamespace = 'private'::regnamespace and prosecdef),21,
+  'exactly 21 roles own private definer functions');
 select ok((select not rolcanlogin and not rolcreatedb and not rolcreaterole
   and not pg_has_role('nech_runtime',oid,'member') and not pg_has_role('nech_worker_runtime',oid,'member')
   from pg_roles where rolname='nech_governance_writer'),'governance writer has no login, creation rights or runtime membership');
@@ -7834,7 +7834,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.consume_adapter_link_code(uuid,text,bigint,bigint,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_runtime}'::text[]),
     ('private.create_adapter_link_code_in_tx(uuid,text,integer)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.current_adapter_delivery_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_adapter_writer}'::text[]),
-    ('private.current_auth_mode()'::regprocedure, 'postgres', false, '{postgres,nech_ticket_writer,nech_message_writer,nech_governance_writer,nech_tenant,nech_worker,nech_auth_helper,nech_adapter_writer,nech_knowledge_writer,nech_compliance_writer,nech_audit_reader,nech_mcp_events_writer}'::text[]),
+    ('private.current_auth_mode()'::regprocedure, 'postgres', false, '{postgres,nech_ticket_writer,nech_message_writer,nech_governance_writer,nech_tenant,nech_worker,nech_auth_helper,nech_adapter_writer,nech_knowledge_writer,nech_compliance_writer,nech_audit_reader,nech_mcp_events_writer,nech_oversight_reader,nech_connection_writer,nech_oauth_writer}'::text[]),
     ('private.expand_adapter_outbox_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
     ('private.freeze_adapter_email_payload_in_tx(uuid,bigint,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
     ('private.has_idempotent_message_in_tx(uuid,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
@@ -8230,6 +8230,305 @@ select throws_ok(
   '42501',
   null,
   'direct read of private.mcp_event_subscriptions is denied for nech_tenant'
+);
+reset role;
+
+select is(
+  (select not rolcanlogin and not rolsuper and not rolbypassrls and not rolinherit and not pg_has_role('nech_runtime', oid, 'member') and not pg_has_role('nech_worker_runtime', oid, 'member') from pg_roles where rolname = 'nech_oversight_reader'),
+  true,
+  '[control:b02-sql-role] nech_oversight_reader has no login, bypass, inherit, or runtime membership'
+);
+select is(
+  (select count(*)::integer from information_schema.role_table_grants where grantee = 'nech_oversight_reader' and (table_schema, table_name) in (('public', 'audit_events'), ('private', 'credentials'), ('private', 'connection_secrets'), ('private', 'oauth_refresh_tokens'), ('private', 'oauth_authorization_codes'))),
+  0,
+  'nech_oversight_reader holds zero grants on audit_events or secret tables'
+);
+select is(
+  (select count(*)::integer from pg_proc p where p.pronamespace = 'private'::regnamespace and p.prosecdef and pg_get_userbyid(p.proowner) = 'nech_oversight_reader' and p.proacl::text = '{nech_oversight_reader=X/nech_oversight_reader,nech_tenant=X/nech_oversight_reader}'),
+  9,
+  'all 9 oversight SECURITY DEFINER functions grant execute exclusively to nech_tenant'
+);
+
+insert into public.workspaces (id, slug, name) values
+  ('10000000-0000-4000-8000-00000000b021', 'pgtap-b02-a', 'B02 Workspace A'),
+  ('10000000-0000-4000-8000-00000000b022', 'pgtap-b02-b', 'B02 Workspace B');
+
+insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+  ('20000000-0000-4000-8000-00000000b021', '10000000-0000-4000-8000-00000000b021', 'human', 'owner', '30000000-0000-4000-8000-00000000b021', 'B02 Owner'),
+  ('20000000-0000-4000-8000-00000000b022', '10000000-0000-4000-8000-00000000b021', 'human', 'member', '30000000-0000-4000-8000-00000000b022', 'B02 Member'),
+  ('20000000-0000-4000-8000-00000000b023', '10000000-0000-4000-8000-00000000b021', 'agent', 'member', null, 'B02 Owned Agent'),
+  ('20000000-0000-4000-8000-00000000b024', '10000000-0000-4000-8000-00000000b021', 'agent', 'member', null, 'B02 Peer Agent'),
+  ('20000000-0000-4000-8000-00000000b025', '10000000-0000-4000-8000-00000000b022', 'human', 'owner', '30000000-0000-4000-8000-00000000b025', 'B02 Foreign Owner');
+insert into public.participants (id, workspace_id, kind, role, user_id, display_name, revoked_at) values
+  ('20000000-0000-4000-8000-00000000b026', '10000000-0000-4000-8000-00000000b021', 'human', 'member', '30000000-0000-4000-8000-00000000b026', 'B02 Revoked Human', now());
+
+update public.participants
+   set owner_participant_id = '20000000-0000-4000-8000-00000000b022'
+ where id = '20000000-0000-4000-8000-00000000b023';
+
+select throws_ok(
+  $$update public.participants set owner_participant_id = '20000000-0000-4000-8000-00000000b024' where id = '20000000-0000-4000-8000-00000000b023'$$,
+  '23514',
+  null,
+  '[control:b02-owner-fk] rejects non-human owner_participant_id via trigger'
+);
+select throws_ok(
+  $$update public.participants set owner_participant_id = '20000000-0000-4000-8000-00000000b025' where id = '20000000-0000-4000-8000-00000000b023'$$,
+  '23514',
+  null,
+  'rejects cross-workspace owner_participant_id'
+);
+select throws_ok(
+  $$update public.participants set owner_participant_id = '20000000-0000-4000-8000-00000000b026' where id = '20000000-0000-4000-8000-00000000b023'$$,
+  '23514',
+  null,
+  'rejects revoked human owner_participant_id via trigger'
+);
+select throws_ok(
+  $$delete from public.participants where id = '20000000-0000-4000-8000-00000000b022'$$,
+  '23503',
+  null,
+  'ON DELETE NO ACTION blocks single-row delete of a referenced human owner'
+);
+
+insert into public.conversations (id, workspace_id, kind, dm_pair_key) values
+  ('70000000-0000-4000-8000-00000000b021', '10000000-0000-4000-8000-00000000b021', 'dm', '20000000-0000-4000-8000-00000000b023:20000000-0000-4000-8000-00000000b024'),
+  ('70000000-0000-4000-8000-00000000b022', '10000000-0000-4000-8000-00000000b022', 'public_channel', null),
+  ('70000000-0000-4000-8000-00000000b023', '10000000-0000-4000-8000-00000000b021', 'public_channel', null);
+
+insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+  ('10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b021', '20000000-0000-4000-8000-00000000b023', 'member'),
+  ('10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b021', '20000000-0000-4000-8000-00000000b024', 'member'),
+  ('10000000-0000-4000-8000-00000000b022', '70000000-0000-4000-8000-00000000b022', '20000000-0000-4000-8000-00000000b025', 'owner'),
+  ('10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b023', '20000000-0000-4000-8000-00000000b021', 'owner'),
+  ('10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b023', '20000000-0000-4000-8000-00000000b022', 'member');
+
+insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, search_vector, search_vector_overflow, deleted_at, deleted_by_participant_id) values
+  ('80000000-0000-4000-8000-00000000b021', '10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b021', '20000000-0000-4000-8000-00000000b023', 1, 'b02-m1', repeat('a', 64), '[{"type":"text","text":"agent dm live oversight message"}]'::jsonb, to_tsvector('english', 'agent dm live oversight message'), '{}'::tsvector[], null, null),
+  ('80000000-0000-4000-8000-00000000b022', '10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b021', '20000000-0000-4000-8000-00000000b023', 2, 'b02-m2', repeat('b', 64), '[]'::jsonb, ''::tsvector, '{}'::tsvector[], now(), '20000000-0000-4000-8000-00000000b023');
+
+insert into public.message_revisions (id, workspace_id, conversation_id, message_id, revision_number, previous_blocks, edited_by_participant_id) values
+  ('81000000-0000-4000-8000-00000000b022', '10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b021', '80000000-0000-4000-8000-00000000b022', 1, '[{"type":"text","text":"deleted secret"}]'::jsonb, '20000000-0000-4000-8000-00000000b023');
+
+insert into public.memory_records (id, workspace_id, scope, conversation_id, owner_participant_id, anchor_id, kind, status, title, summary, body, confirmed_by_participant_id, confirmed_at) values
+  ('82000000-0000-4000-8000-00000000b021', '10000000-0000-4000-8000-00000000b021', 'personal', null, '20000000-0000-4000-8000-00000000b021', '20000000-0000-4000-8000-00000000b021', 'fact', 'active', 'Owner private note', 'Private', 'Do not leak', null, null),
+  ('82000000-0000-4000-8000-00000000b022', '10000000-0000-4000-8000-00000000b021', 'conversation', '70000000-0000-4000-8000-00000000b021', null, '70000000-0000-4000-8000-00000000b021', 'decision', 'active', 'Shared agent decision', 'Visible', 'In conv', '20000000-0000-4000-8000-00000000b023', now());
+
+insert into public.artefacts (id, workspace_id, conversation_id, created_by_participant_id, title, latest_version_number, restricted_to_participant_id) values
+  ('83000000-0000-4000-8000-00000000b021', '10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b021', '20000000-0000-4000-8000-00000000b023', 'Restricted file', 1, '20000000-0000-4000-8000-00000000b021'),
+  ('83000000-0000-4000-8000-00000000b022', '10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b023', '20000000-0000-4000-8000-00000000b021', 'Owner-only member channel file', 1, '20000000-0000-4000-8000-00000000b021');
+
+insert into public.artefact_versions (id, workspace_id, conversation_id, artefact_id, version_number, uploaded_by_participant_id, filename, declared_mime_type, detected_mime_type, size_bytes, sha256, storage_bucket, storage_object_key, scan_status, scanned_at, idempotency_key, payload_hash) values
+  ('84000000-0000-4000-8000-00000000b021', '10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b021', '83000000-0000-4000-8000-00000000b021', 1, '20000000-0000-4000-8000-00000000b023', 'secret.txt', 'text/plain', 'text/plain', 10, repeat('c', 64), 'artefacts', '10000000-0000-4000-8000-00000000b021/83000000-0000-4000-8000-00000000b021/84000000-0000-4000-8000-00000000b021', 'clean', now(), 'b02-av1', repeat('d', 64)),
+  ('84000000-0000-4000-8000-00000000b022', '10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b023', '83000000-0000-4000-8000-00000000b022', 1, '20000000-0000-4000-8000-00000000b021', 'member-hidden.txt', 'text/plain', 'text/plain', 10, repeat('e', 64), 'artefacts', '10000000-0000-4000-8000-00000000b021/83000000-0000-4000-8000-00000000b022/84000000-0000-4000-8000-00000000b022', 'clean', now(), 'b02-av2', repeat('f', 64));
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-00000000b021', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b024', true);
+insert into public.approvals (id, workspace_id, conversation_id, requester_participant_id, required_approver_participant_id, action, parameters, parameters_sha256, artefact_version_id, artefact_sha256, reason, consequences, status, expires_at, create_idempotency_key, create_payload_hash) values
+  ('85000000-0000-4000-8000-00000000b022', '10000000-0000-4000-8000-00000000b021', '70000000-0000-4000-8000-00000000b023', '20000000-0000-4000-8000-00000000b024', '20000000-0000-4000-8000-00000000b021', 'export.restricted', '{}'::jsonb, repeat('a', 64), '84000000-0000-4000-8000-00000000b022', repeat('e', 64), 'Restricted export', 'Sends file', 'pending', now() + interval '1 hour', 'b02-app-res', repeat('b', 64));
+
+insert into public.connections (id, workspace_id, participant_id, transport, provider, created_by_participant_id) values
+  ('86000000-0000-4000-8000-00000000b024', '10000000-0000-4000-8000-00000000b021', '20000000-0000-4000-8000-00000000b024', 'mcp', 'chatgpt', '20000000-0000-4000-8000-00000000b021');
+insert into private.oauth_clients (id, client_name, redirect_uris, scopes) values
+  ('86100000-0000-4000-8000-00000000b024', 'B02 Peer Client', array['https://peer-client.example.com/cb'], array['messages:read']);
+insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_prefix, token_hint, token_hash, oauth_resource, scopes) values
+  ('87000000-0000-4000-8000-00000000b024', '10000000-0000-4000-8000-00000000b021', '20000000-0000-4000-8000-00000000b024', '86000000-0000-4000-8000-00000000b024', 'machine', 'nech_mcp_', 'b024', repeat('7', 64), 'https://api.nech.ai/mcp', array['messages:read']);
+insert into private.oauth_refresh_tokens (id, token_hash, family_id, client_id, workspace_id, connection_id, access_credential_id, resource, scopes, expires_at) values
+  ('88000000-0000-4000-8000-00000000b024', repeat('8', 64), '89000000-0000-4000-8000-00000000b024', '86100000-0000-4000-8000-00000000b024', '10000000-0000-4000-8000-00000000b021', '86000000-0000-4000-8000-00000000b024', '87000000-0000-4000-8000-00000000b024', 'https://api.nech.ai/mcp', array['messages:read'], now() + interval '7 days');
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-00000000b021', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b022', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-00000000b022', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
+select set_config('nech.scopes', 'messages:read,artefacts:read', true);
+set local role nech_tenant;
+
+select is(
+  (select count(*)::integer from public.messages where conversation_id = '70000000-0000-4000-8000-00000000b021'),
+  0,
+  '[control:b02-rls-isolation] nech_tenant stays strictly member-scoped for owned agent DM'
+);
+select throws_ok(
+  $$select * from private.oversight_read_receipts$$,
+  '42501',
+  null,
+  'nech_tenant cannot read private.oversight_read_receipts directly'
+);
+select is(
+  (select outcome from private.oversight_get_conversation_in_tx('70000000-0000-4000-8000-00000000b021')),
+  'ok',
+  'active human JWT agent owner reads non-member owned agent DM via nech_oversight_reader'
+);
+select is(
+  current_setting('nech.principal_kind', true),
+  'human',
+  '[control:ov-kind-and-tx] oversight_get_conversation_in_tx restores nech.principal_kind after success'
+);
+select is(
+  (select outcome from private.oversight_get_conversation_in_tx('70000000-0000-4000-8000-00000000b022')),
+  'conversation_unavailable',
+  '[control:ov-cross-ws] cross-workspace oversight probe returns opaque conversation_unavailable'
+);
+select is(
+  current_setting('nech.principal_kind', true),
+  'human',
+  'oversight_get_conversation_in_tx restores nech.principal_kind after opaque 404'
+);
+select is(
+  (select outcome from private.oversight_list_revisions_in_tx('70000000-0000-4000-8000-00000000b021', '80000000-0000-4000-8000-00000000b022')),
+  'message_unavailable',
+  '[control:ov-deleted-rows] oversight_list_revisions_in_tx excludes soft-deleted message revisions'
+);
+select is(
+  (select pg_catalog.jsonb_array_length(payload -> 'memories') from private.oversight_list_entities_in_tx('70000000-0000-4000-8000-00000000b021', 50)),
+  1,
+  'oversight_list_entities_in_tx excludes other participants personal memory records'
+);
+select is(
+  (select (payload -> 'artefacts' -> 0 ->> 'restricted') || ':' || (payload -> 'artefacts' -> 0 ->> 'canDownload') from private.oversight_list_entities_in_tx('70000000-0000-4000-8000-00000000b021', 50)),
+  'true:false',
+  'oversight_list_entities_in_tx marks restricted artefacts and disables download for non-target viewer'
+);
+select is(
+  (select outcome from private.resolve_oversight_artefact_download_in_tx('83000000-0000-4000-8000-00000000b021', null)),
+  'forbidden_restricted',
+  'resolve_oversight_artefact_download_in_tx returns forbidden_restricted for restricted artefact'
+);
+select is(
+  (select pg_catalog.jsonb_array_length(payload -> 'artefacts') from private.oversight_list_entities_in_tx('70000000-0000-4000-8000-00000000b023', 50)),
+  0,
+  'member-scoped oversight_list_entities_in_tx hides another participants restricted artefacts'
+);
+select is(
+  (select pg_catalog.jsonb_array_length(payload -> 'approvals') from private.oversight_list_entities_in_tx('70000000-0000-4000-8000-00000000b023', 50)),
+  0,
+  'member-scoped oversight_list_entities_in_tx hides approvals referencing another participants restricted artefacts'
+);
+select is(
+  (select outcome from private.resolve_oversight_artefact_download_in_tx('83000000-0000-4000-8000-00000000b022', null)),
+  'artefact_unavailable',
+  'member-scoped resolve_oversight_artefact_download_in_tx returns opaque artefact_unavailable on another participants restricted artefact'
+);
+select is(
+  (select pg_catalog.cardinality(visible_approval_ids) from private.verify_oversight_realtime_access_in_tx('{}'::uuid[], array['85000000-0000-4000-8000-00000000b022']::uuid[])),
+  0,
+  'verify_oversight_realtime_access_in_tx hides member-only restricted-artefact approvals'
+);
+select is(
+  (select outcome from private.oversight_search_messages_in_tx('canary_secret_query_9917', null, null, null, 20)),
+  'ok',
+  'oversight_search_messages_in_tx executes for owned agent conversations'
+);
+select is(
+  (select outcome || ':' || owner_participant_id::text from private.create_connection_in_tx(null, 'Member MCP Bot', 'agent', 'mcp', 'chatgpt', null, null, 'full')),
+  'ok:20000000-0000-4000-8000-00000000b022',
+  '[control:b02-member-mcp] active member creates owned agent mcp connection with owner_participant_id set'
+);
+select is(
+  (select outcome from private.create_connection_in_tx(null, 'Member Service', 'service', 'mcp', 'chatgpt', null, null, 'full')),
+  'forbidden',
+  'member cannot create service connection'
+);
+select is(
+  (select outcome from private.create_connection_in_tx(null, 'Member Webhook', 'agent', 'webhook', 'chatgpt', 'https://example.com/hook', 'example.com', 'full')),
+  'forbidden',
+  'member cannot create webhook connection'
+);
+select is(
+  (select outcome from private.revoke_oauth_family_for_credential_in_tx('87000000-0000-4000-8000-00000000b024', null)),
+  'forbidden',
+  'member calling revoke_oauth_family_for_credential_in_tx on unowned OAuth credential receives forbidden'
+);
+select is(
+  (select count(*)::integer from pg_locks where pid = pg_backend_pid() and locktype = 'advisory' and classid = 9091),
+  0,
+  'unauthorized member revoke_oauth_family_for_credential_in_tx acquires zero 9091 advisory locks'
+);
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b021', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-00000000b021', true);
+select is(
+  (select outcome from private.oversight_get_conversation_in_tx('70000000-0000-4000-8000-00000000b021')),
+  'conversation_unavailable',
+  'non-owner workspace owner receives opaque conversation_unavailable on another members agent DM'
+);
+select is(
+  (select outcome from private.oversight_search_messages_in_tx('x', null, null, '20000000-0000-4000-8000-00000000b023', 20)),
+  'conversation_unavailable',
+  'non-owner agentParticipantId search probe returns opaque conversation_unavailable'
+);
+select is(
+  (select outcome from private.oversight_search_messages_in_tx('x', null, null, '20000000-0000-4000-8000-00000000b025', 20)),
+  'conversation_unavailable',
+  'foreign-workspace agentParticipantId search probe returns opaque conversation_unavailable'
+);
+select is(
+  (select outcome from private.oversight_list_conversations_in_tx(null, '20000000-0000-4000-8000-00000000b023', false, null, null, 50)),
+  'conversation_unavailable',
+  'non-owner agentParticipantId listConversations probe returns opaque conversation_unavailable'
+);
+select is(
+  (select outcome || ':' || pg_catalog.jsonb_array_length(payload -> 'hits')::text from private.oversight_search_messages_in_tx('oversight', null, null, null, 20)),
+  'ok:0',
+  'caller with zero owned agents sees zero hits on workspace oversight search'
+);
+select is(
+  (select outcome || ':' || coalesce(owner_participant_id::text, 'null') from private.admin_update_participant_profile_in_tx('20000000-0000-4000-8000-00000000b023', false, null, false, null, false, null, false, null, null, true, '20000000-0000-4000-8000-00000000b021')),
+  'ok:20000000-0000-4000-8000-00000000b021',
+  'admin transfers agent ownership through admin_update_participant_profile_in_tx'
+);
+select is(
+  (select outcome from private.oversight_get_conversation_in_tx('70000000-0000-4000-8000-00000000b021')),
+  'ok',
+  'new agent owner immediately reads agent DM after ownership transfer'
+);
+
+reset role;
+
+select is(
+  (select count(*)::integer from public.audit_events where workspace_id = '10000000-0000-4000-8000-00000000b021' and event_type = 'participant.owner_updated' and entity_id = '20000000-0000-4000-8000-00000000b023'),
+  1,
+  'owner transfer trigger logs participant.owner_updated without audit_events grant on knowledge writer'
+);
+select is(
+  (select count(*)::integer from public.audit_events where workspace_id = '10000000-0000-4000-8000-00000000b021' and event_type = 'oversight.conversation_viewed' and actor_participant_id = '20000000-0000-4000-8000-00000000b022'),
+  1,
+  'multiple non-member oversight reads inside 15 minutes deduplicate to 1 oversight.conversation_viewed event'
+);
+select is(
+  (select count(*)::integer from public.audit_events where workspace_id = '10000000-0000-4000-8000-00000000b021' and event_type = 'oversight.search_executed' and metadata::text like '%canary_secret_query_9917%'),
+  0,
+  'oversight.search_executed stores zero canary query text in audit metadata'
+);
+select is(
+  (select count(*)::integer from public.audit_events where workspace_id = '10000000-0000-4000-8000-00000000b021' and event_type = 'oversight.search_executed'),
+  1,
+  'owned-agent oversight search writes exactly 1 oversight.search_executed event'
+);
+select is(
+  (select count(*)::integer from public.audit_events where workspace_id = '10000000-0000-4000-8000-00000000b021' and event_type = 'oversight.search_executed' and actor_participant_id = '20000000-0000-4000-8000-00000000b021'),
+  0,
+  'non-owner search probes and zero-owned-agent searches write zero oversight.search_executed events'
+);
+select is(
+  (select count(*)::integer from private.oversight_read_receipts where workspace_id = '10000000-0000-4000-8000-00000000b021' and conversation_id = '70000000-0000-4000-8000-00000000b022'),
+  0,
+  'cross-workspace probe writes zero oversight_read_receipts'
+);
+
+update public.workspaces
+   set deletion_scheduled_at = date_trunc('second', now()) - interval '10 days',
+       deletion_due_at = date_trunc('second', now()) - interval '3 days',
+       deletion_requested_by_participant_id = '20000000-0000-4000-8000-00000000b021',
+       deletion_storage_purged_at = now()
+ where id = '10000000-0000-4000-8000-00000000b021';
+
+set local role nech_worker;
+select is(
+  (select outcome from private.finalize_workspace_deletion_in_tx('10000000-0000-4000-8000-00000000b021')),
+  'finalized',
+  'finalize_workspace_deletion_in_tx deletes workspace containing owned agents and oversight_read_receipts'
 );
 reset role;
 

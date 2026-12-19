@@ -8,6 +8,7 @@ test("[control:b17-web-connections-parse] admin list and selected details keep c
     participantId: crypto.randomUUID(),
     participantDisplayName: "Support",
     participantKind: "external_contact",
+    ownerParticipantId: null,
     contactId: crypto.randomUUID(),
     payloadMode: "pointer",
     transport: "webhook",

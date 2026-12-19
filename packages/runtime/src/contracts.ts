@@ -185,6 +185,48 @@ import {
   MemorySearchResponseSchema,
   MemoryWriteResponseSchema,
   OutputEncodingFailure,
+  OversightGetConversationInputSchema,
+  OversightGetConversationResponseSchema,
+  OversightListConversationsInputSchema,
+  OversightListConversationsResponseSchema,
+  OversightListEntitiesInputSchema,
+  OversightListEntitiesResponseSchema,
+  OversightListMessagesInputSchema,
+  OversightListMessagesResponseSchema,
+  OversightListRevisionsInputSchema,
+  OversightListRevisionsResponseSchema,
+  OversightListThreadInputSchema,
+  OversightListThreadResponseSchema,
+  OversightSearchMessagesInputSchema,
+  OversightSearchMessagesResponseSchema,
+  parseOversightListConversationsQuery,
+  parseOversightListEntitiesQuery,
+  parseOversightListMessagesQuery,
+  parseOversightListRevisionsQuery,
+  parseOversightListThreadQuery,
+  parseOversightOpenCommand,
+  parseOversightSearchMessagesQuery,
+  type OversightConversationView,
+  type OversightGetConversationInput,
+  type OversightListConversationsInput,
+  type OversightListConversationsQuery,
+  type OversightListConversationsResponse,
+  type OversightListEntitiesInput,
+  type OversightListEntitiesQuery,
+  type OversightListEntitiesResponse,
+  type OversightListMessagesInput,
+  type OversightListMessagesQuery,
+  type OversightListMessagesResponse,
+  type OversightListRevisionsInput,
+  type OversightListRevisionsQuery,
+  type OversightListRevisionsResponse,
+  type OversightListThreadInput,
+  type OversightListThreadQuery,
+  type OversightListThreadResponse,
+  type OversightOpenCommand,
+  type OversightSearchMessagesInput,
+  type OversightSearchMessagesQuery,
+  type OversightSearchMessagesResponse,
   parseAcceptRequestCommand,
   parseAddConversationMemberCommand,
   parseAdminCancelHandoffCommand,
@@ -2496,6 +2538,153 @@ export const adminUpdateParticipantProfileContract: ContractBridge<
     output: "AdminUpdateParticipantProfileResponse",
   },
 );
+
+export const oversightListConversationsContract: ContractBridge<
+  OversightListConversationsInput,
+  OversightListConversationsResponse
+> = createContractBridge(
+  "oversight.listConversations",
+  OversightListConversationsInputSchema,
+  OversightListConversationsResponseSchema,
+  {
+    input: "OversightListConversationsInput",
+    output: "OversightListConversationsResponse",
+  },
+);
+
+export const oversightGetConversationContract: ContractBridge<
+  OversightGetConversationInput,
+  OversightConversationView
+> = createContractBridge(
+  "oversight.getConversation",
+  OversightGetConversationInputSchema,
+  OversightGetConversationResponseSchema,
+  {
+    input: "OversightGetConversationInput",
+    output: "OversightGetConversationResponse",
+  },
+);
+
+export const oversightListMessagesContract: ContractBridge<
+  OversightListMessagesInput,
+  OversightListMessagesResponse
+> = createContractBridge(
+  "oversight.listMessages",
+  OversightListMessagesInputSchema,
+  OversightListMessagesResponseSchema,
+  {
+    input: "OversightListMessagesInput",
+    output: "OversightListMessagesResponse",
+  },
+);
+
+export const oversightListThreadContract: ContractBridge<
+  OversightListThreadInput,
+  OversightListThreadResponse
+> = createContractBridge(
+  "oversight.listThread",
+  OversightListThreadInputSchema,
+  OversightListThreadResponseSchema,
+  {
+    input: "OversightListThreadInput",
+    output: "OversightListThreadResponse",
+  },
+);
+
+export const oversightListRevisionsContract: ContractBridge<
+  OversightListRevisionsInput,
+  OversightListRevisionsResponse
+> = createContractBridge(
+  "oversight.listRevisions",
+  OversightListRevisionsInputSchema,
+  OversightListRevisionsResponseSchema,
+  {
+    input: "OversightListRevisionsInput",
+    output: "OversightListRevisionsResponse",
+  },
+);
+
+export const oversightListEntitiesContract: ContractBridge<
+  OversightListEntitiesInput,
+  OversightListEntitiesResponse
+> = createContractBridge(
+  "oversight.listEntities",
+  OversightListEntitiesInputSchema,
+  OversightListEntitiesResponseSchema,
+  {
+    input: "OversightListEntitiesInput",
+    output: "OversightListEntitiesResponse",
+  },
+);
+
+export const oversightSearchMessagesContract: ContractBridge<
+  OversightSearchMessagesInput,
+  OversightSearchMessagesResponse
+> = createContractBridge(
+  "oversight.searchMessages",
+  OversightSearchMessagesInputSchema,
+  OversightSearchMessagesResponseSchema,
+  {
+    input: "OversightSearchMessagesInput",
+    output: "OversightSearchMessagesResponse",
+  },
+);
+
+export function decodeOversightListConversationsCommand(
+  raw: unknown,
+): Effect.Effect<OversightListConversationsQuery, InvalidInput> {
+  return oversightListConversationsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseOversightListConversationsQuery));
+}
+
+export function decodeOversightGetConversationCommand(
+  raw: unknown,
+): Effect.Effect<OversightOpenCommand, InvalidInput> {
+  return oversightGetConversationContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseOversightOpenCommand));
+}
+
+export function decodeOversightListMessagesCommand(
+  raw: unknown,
+): Effect.Effect<OversightListMessagesQuery, InvalidInput> {
+  return oversightListMessagesContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseOversightListMessagesQuery));
+}
+
+export function decodeOversightListThreadCommand(
+  raw: unknown,
+): Effect.Effect<OversightListThreadQuery, InvalidInput> {
+  return oversightListThreadContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseOversightListThreadQuery));
+}
+
+export function decodeOversightListRevisionsCommand(
+  raw: unknown,
+): Effect.Effect<OversightListRevisionsQuery, InvalidInput> {
+  return oversightListRevisionsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseOversightListRevisionsQuery));
+}
+
+export function decodeOversightListEntitiesCommand(
+  raw: unknown,
+): Effect.Effect<OversightListEntitiesQuery, InvalidInput> {
+  return oversightListEntitiesContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseOversightListEntitiesQuery));
+}
+
+export function decodeOversightSearchMessagesCommand(
+  raw: unknown,
+): Effect.Effect<OversightSearchMessagesQuery, InvalidInput> {
+  return oversightSearchMessagesContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseOversightSearchMessagesQuery));
+}
 
 export const claimRequestContract: ContractBridge<
   ClaimRequestInput,
@@ -6163,6 +6352,62 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "ExtractMemoriesResponseDto",
       extractMemoriesContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OversightListConversationsInputDto",
+      oversightListConversationsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OversightListConversationsResponseDto",
+      oversightListConversationsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OversightGetConversationInputDto",
+      oversightGetConversationContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OversightGetConversationResponseDto",
+      oversightGetConversationContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OversightListMessagesInputDto",
+      oversightListMessagesContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OversightListMessagesResponseDto",
+      oversightListMessagesContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OversightListThreadInputDto",
+      oversightListThreadContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OversightListThreadResponseDto",
+      oversightListThreadContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OversightListRevisionsInputDto",
+      oversightListRevisionsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OversightListRevisionsResponseDto",
+      oversightListRevisionsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OversightListEntitiesInputDto",
+      oversightListEntitiesContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OversightListEntitiesResponseDto",
+      oversightListEntitiesContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OversightSearchMessagesInputDto",
+      oversightSearchMessagesContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OversightSearchMessagesResponseDto",
+      oversightSearchMessagesContract.outputJsonSchema,
     ),
   ];
 

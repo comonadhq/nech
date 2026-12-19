@@ -107,6 +107,13 @@ const commandNames = new Map(
     "contact.setDomain": "contact domain set",
     "contact.setWebhook": "contact webhook set",
     "contact.deleteWebhook": "contact webhook delete",
+    "oversight.listConversations": "oversight conversations",
+    "oversight.getConversation": "oversight conversation",
+    "oversight.listMessages": "oversight messages",
+    "oversight.listThread": "oversight thread",
+    "oversight.listRevisions": "oversight revisions",
+    "oversight.listEntities": "oversight entities",
+    "oversight.searchMessages": "oversight search",
     "realtime.events": "watch",
   }),
 );
@@ -166,6 +173,7 @@ const switches = new Set([
   "clear-sources",
   "clear-capabilities",
   "replace-all",
+  "include-member-conversations",
   "once",
 ]);
 const globalFlags = [
@@ -247,6 +255,8 @@ const wireFlags = new Map(
     broadcastToChannel: "broadcast",
     mentionParticipantIds: "mention",
     senderParticipantId: "sender",
+    agentParticipantId: "agent",
+    includeMemberConversations: "include-member-conversations",
     assigneeParticipantId: "assignee",
     requiredCapabilities: "require-capability",
     expiresInSeconds: "expires-in",
@@ -321,6 +331,15 @@ function positional(op: CliOperation) {
   if (op.id === "messages.listThread") return "threadRootMessageId";
   if (op.id === "messages.search") return "query";
   if (op.id === "memories.search") return "text";
+  if (
+    op.id === "oversight.getConversation" ||
+    op.id === "oversight.listMessages" ||
+    op.id === "oversight.listEntities"
+  )
+    return "conversationId";
+  if (op.id === "oversight.listThread") return "threadRootMessageId";
+  if (op.id === "oversight.listRevisions") return "messageId";
+  if (op.id === "oversight.searchMessages") return "query";
   return op.inputFields.find((k) =>
     [
       "participantId",
@@ -439,6 +458,7 @@ function scalar(op: CliOperation, field: string, value: string): unknown {
         1,
         [
           "messages.search",
+          "oversight.searchMessages",
           "memories.search",
           "memories.listVersions",
           "participants.findAgents",
@@ -782,6 +802,7 @@ async function lookups(fields: Fields, session: CliSession) {
   for (const key of [
     "participantId",
     "senderParticipantId",
+    "agentParticipantId",
     "recipientParticipantId",
     "assigneeParticipantId",
   ]) {

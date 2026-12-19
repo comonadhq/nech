@@ -649,6 +649,78 @@ export function buildOpenApiDocument(
         },
       },
     },
+    "/v1/oversight/artefacts/{artefactId}/download": {
+      get: {
+        operationId: "oversight.downloadArtefact",
+        description:
+          "Download a verified clean, non-restricted Artefact version through Agent Oversight as the human Agent Owner with hardened attachment headers",
+        security: [{ humanParticipantJwtAuth: [] }],
+        "x-nech-access": "human",
+        parameters: [
+          {
+            name: "x-nech-workspace-id",
+            in: "header",
+            required: true,
+            description: "Target Workspace UUID for tenant authorization",
+            schema: {
+              type: "string",
+              format: "uuid",
+            },
+          },
+          {
+            name: "artefactId",
+            in: "path",
+            required: true,
+            description: "Target Artefact UUID",
+            schema: {
+              type: "string",
+              format: "uuid",
+            },
+          },
+          {
+            name: "version",
+            in: "query",
+            required: false,
+            description:
+              "Optional positive integer version number; defaults to latest version without silent downgrade",
+            schema: {
+              type: "integer",
+              minimum: 1,
+              maximum: 2_147_483_647,
+            },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Verified clean binary Artefact payload",
+            content: {
+              "application/octet-stream": {
+                schema: { type: "string", format: "binary" },
+              },
+            },
+          },
+          "400": { description: "Invalid artefactId or version parameter" },
+          "401": {
+            description: "Unauthenticated or query token rejected",
+          },
+          "403": {
+            description:
+              "Human JWT session required or Artefact restricted to another participant",
+          },
+          "404": { description: "Artefact or version unavailable" },
+          "405": {
+            description: "Method not allowed (HEAD and non-GET rejected)",
+          },
+          "409": {
+            description:
+              "Artefact not ready, quarantined, scan failed, or revoked",
+          },
+          "503": {
+            description: "Storage unavailable or integrity verification failed",
+          },
+        },
+      },
+    },
   };
 
   for (const door of doors) {

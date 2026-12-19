@@ -38,6 +38,7 @@ export interface ParticipantProfileRecord {
   readonly displayName: string;
   readonly kind: ParticipantKindRecord;
   readonly role: ParticipantRoleRecord;
+  readonly ownerParticipantId: ParticipantId | null;
   readonly description: string | null;
   readonly capabilities: readonly string[];
   readonly knowledgeDomains: readonly string[];
@@ -90,6 +91,8 @@ export interface ProfilePatchInputRecord {
 
 export interface AdminUpdateParticipantProfileInputRecord extends ProfilePatchInputRecord {
   readonly participantId: ParticipantId;
+  readonly setOwnerParticipantId?: boolean | undefined;
+  readonly ownerParticipantId?: ParticipantId | null | undefined;
 }
 
 export type ParticipantQueryFailure =
@@ -245,6 +248,7 @@ function parseParticipantProfileFromRow(row: {
   readonly displayName: unknown;
   readonly kind: unknown;
   readonly role: unknown;
+  readonly ownerParticipantId: unknown;
   readonly description: unknown;
   readonly capabilities: unknown;
   readonly knowledgeDomains: unknown;
@@ -258,6 +262,17 @@ function parseParticipantProfileFromRow(row: {
   const capabilities = parsePgTextArray(row.capabilities);
   const knowledgeDomains = parsePgTextArray(row.knowledgeDomains);
   const profileRevision = parseNonNegativeInt(row.profileRevision);
+  let ownerParticipantId: ParticipantId | null = null;
+  if (row.ownerParticipantId !== null && row.ownerParticipantId !== undefined) {
+    if (typeof row.ownerParticipantId !== "string") {
+      return { ok: false, error: "invalid owner participant id" };
+    }
+    const parsedOwner = parseParticipantId(row.ownerParticipantId);
+    if (!parsedOwner.ok) {
+      return { ok: false, error: "corrupt owner participant id" };
+    }
+    ownerParticipantId = parsedOwner.value;
+  }
   if (
     !participantId.ok ||
     typeof row.handle !== "string" ||
@@ -280,6 +295,7 @@ function parseParticipantProfileFromRow(row: {
       displayName: row.displayName,
       kind: row.kind,
       role: row.role,
+      ownerParticipantId,
       description: row.description,
       capabilities: capabilities.value,
       knowledgeDomains: knowledgeDomains.value,
@@ -342,6 +358,7 @@ export async function selectProfileRowInTx(
         displayName: participants.displayName,
         kind: participants.kind,
         role: participants.role,
+        ownerParticipantId: participants.ownerParticipantId,
         description: participants.description,
         capabilities: participants.capabilities,
         knowledgeDomains: participants.knowledgeDomains,
@@ -554,6 +571,7 @@ export async function findAgentsInTx(
         displayName: participants.displayName,
         kind: participants.kind,
         role: participants.role,
+        ownerParticipantId: participants.ownerParticipantId,
         description: participants.description,
         capabilities: participants.capabilities,
         knowledgeDomains: participants.knowledgeDomains,
@@ -677,6 +695,7 @@ export async function findKnowledgeSourcesInTx(
         displayName: participants.displayName,
         kind: participants.kind,
         role: participants.role,
+        ownerParticipantId: participants.ownerParticipantId,
         description: participants.description,
         capabilities: participants.capabilities,
         knowledgeDomains: participants.knowledgeDomains,
@@ -780,6 +799,7 @@ export async function updateParticipantProfileInTx(
           display_name,
           kind,
           role,
+          owner_participant_id,
           description,
           capabilities,
           knowledge_domains,
@@ -887,6 +907,7 @@ export async function updateParticipantProfileInTx(
     displayName: row.display_name,
     kind: row.kind,
     role: row.role,
+    ownerParticipantId: row.owner_participant_id,
     description: row.description,
     capabilities: row.capabilities,
     knowledgeDomains: row.knowledge_domains,
@@ -945,6 +966,7 @@ export async function adminUpdateParticipantProfileInTx(
           display_name,
           kind,
           role,
+          owner_participant_id,
           description,
           capabilities,
           knowledge_domains,
@@ -960,7 +982,9 @@ export async function adminUpdateParticipantProfileInTx(
           ${capsLiteral}::text[],
           ${input.setKnowledgeDomains}::boolean,
           ${domainsLiteral}::text[],
-          ${input.expectedRevision}::integer
+          ${input.expectedRevision}::integer,
+          ${input.setOwnerParticipantId ?? false}::boolean,
+          ${input.ownerParticipantId ?? null}::uuid
         )`,
     );
   } catch (error) {
@@ -997,6 +1021,23 @@ export async function adminUpdateParticipantProfileInTx(
         error: {
           _tag: "ParticipantUnavailable",
           reason: "participant not found",
+        },
+      };
+    case "owner_unavailable":
+      return {
+        ok: false,
+        error: {
+          _tag: "ParticipantUnavailable",
+          reason: "owner participant not found or revoked",
+        },
+      };
+    case "invalid_owner":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason:
+            "ownerParticipantId must reference an active same-workspace human for an agent or service",
         },
       };
     case "handle_taken":
@@ -1036,6 +1077,7 @@ export async function adminUpdateParticipantProfileInTx(
     displayName: row.display_name,
     kind: row.kind,
     role: row.role,
+    ownerParticipantId: row.owner_participant_id,
     description: row.description,
     capabilities: row.capabilities,
     knowledgeDomains: row.knowledge_domains,
