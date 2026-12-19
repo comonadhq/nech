@@ -206,11 +206,11 @@ describe("PR CI workflow security and pin invariants", () => {
   test("[control:spec-trace-valid] B06/S1 spec-links matrix, ChangeProof, and formal/B06AdminAuthSurface reference existing files, all 7 criteria, 5 invariants, 12 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/admin-dms-ui-sdk/B06.md";
     const linksPath = ".astack/b06-s1-links.json";
-    const proofPath = ".astack/proof/b06-s1.json";
+    const proofPath = ".astack/proof/b06-e2e-fix.json";
     for (const path of [planPath, linksPath, proofPath]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
-    expect(existsSync(join(REPO_ROOT, ".astack/proof/b05-s1.json"))).toBe(
+    expect(existsSync(join(REPO_ROOT, ".astack/proof/b06-s1.json"))).toBe(
       false,
     );
 
@@ -280,8 +280,8 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("b06-s1");
-    expect(proof.base).toBe("195e865c7e2f0d5a389f2ccce21d305dcb593a7e");
+    expect(proof.change).toBe("b06-e2e-fix");
+    expect(proof.base).toBe("2bf06b62296bcfde50507ff214053a018aaa49e1");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Surface");
     expect(domain.glossary).toBe("CONTEXT.md");
