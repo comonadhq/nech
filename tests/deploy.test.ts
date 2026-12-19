@@ -244,6 +244,66 @@ describe("deploy workflow security and rollout ordering", () => {
     const parsed: unknown = Bun.YAML.parse(deployYml);
     expect(typeof parsed).toBe("object");
     expect(parsed).not.toBeNull();
+    const jobsObj =
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "jobs" in parsed &&
+      typeof parsed.jobs === "object" &&
+      parsed.jobs !== null
+        ? parsed.jobs
+        : undefined;
+    expect(jobsObj).toBeDefined();
+    const jobs = new Map<
+      string,
+      { readonly needs: readonly string[]; readonly ifExpr: string }
+    >();
+    if (jobsObj !== undefined) {
+      for (const [name, def] of Object.entries(jobsObj)) {
+        const rawNeeds =
+          typeof def === "object" && def !== null && "needs" in def
+            ? def.needs
+            : [];
+        const needs = Array.isArray(rawNeeds)
+          ? rawNeeds.filter((item): item is string => typeof item === "string")
+          : typeof rawNeeds === "string"
+            ? [rawNeeds]
+            : [];
+        const ifExpr =
+          typeof def === "object" &&
+          def !== null &&
+          "if" in def &&
+          typeof def.if === "string"
+            ? def.if
+            : "";
+        jobs.set(name, { needs, ifExpr });
+      }
+    }
+    const skippableJobs = new Set([
+      "db-migrate",
+      "deploy-scanner",
+      "publish-cli",
+    ]);
+    const hasSkippableAncestor = (jobName: string): boolean => {
+      const visited = new Set<string>();
+      const stack = [...(jobs.get(jobName)?.needs ?? [])];
+      while (stack.length > 0) {
+        const cur = stack.pop();
+        if (cur === undefined || visited.has(cur)) continue;
+        visited.add(cur);
+        if (skippableJobs.has(cur)) return true;
+        for (const parent of jobs.get(cur)?.needs ?? []) {
+          stack.push(parent);
+        }
+      }
+      return false;
+    };
+    for (const [jobName, meta] of jobs.entries()) {
+      if (hasSkippableAncestor(jobName)) {
+        expect(meta.ifExpr).toContain("always()");
+        expect(meta.ifExpr).toContain("!cancelled()");
+        expect(meta.ifExpr).toContain("needs.prepare.result == 'success'");
+      }
+    }
     const jobSections = deployYml.split(/\n  (?=[a-z0-9-]+:\n)/).slice(1);
     expect(jobSections).toHaveLength(9);
     const byName = new Map<string, string>();

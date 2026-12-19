@@ -197,7 +197,11 @@ jobs:
 
   deploy-app:
     needs: [prepare, deploy-api]
-    if: ${{ needs.prepare.outputs.should_deploy == 'true' && needs.deploy-api.result == 'success' }}
+    if: >-
+      ${{ always() && !cancelled() &&
+          needs.prepare.result == 'success' &&
+          needs.prepare.outputs.should_deploy == 'true' &&
+          needs.deploy-api.result == 'success' }}
     environment: production
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -222,7 +226,11 @@ jobs:
 
   deploy-web:
     needs: [prepare, deploy-api]
-    if: ${{ needs.prepare.outputs.should_deploy == 'true' && needs.deploy-api.result == 'success' }}
+    if: >-
+      ${{ always() && !cancelled() &&
+          needs.prepare.result == 'success' &&
+          needs.prepare.outputs.should_deploy == 'true' &&
+          needs.deploy-api.result == 'success' }}
     environment: production
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -247,7 +255,12 @@ jobs:
 
   publish-cli:
     needs: [prepare, deploy-api]
-    if: ${{ needs.prepare.outputs.should_deploy == 'true' && needs.prepare.outputs.publish_cli == 'true' && needs.deploy-api.result == 'success' }}
+    if: >-
+      ${{ always() && !cancelled() &&
+          needs.prepare.result == 'success' &&
+          needs.prepare.outputs.should_deploy == 'true' &&
+          needs.prepare.outputs.publish_cli == 'true' &&
+          needs.deploy-api.result == 'success' }}
     environment: production
     permissions:
       contents: read
