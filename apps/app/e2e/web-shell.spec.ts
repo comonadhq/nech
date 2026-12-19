@@ -432,9 +432,16 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     await expect(guestRow.getByRole("button", { name: "Remove" })).toBeVisible({
       timeout: 2000,
     });
+    const removeRefreshRsc = page.waitForResponse(
+      (res) =>
+        res.url().includes(`/w/${fixture.wsASlug}/channels/engineering`) &&
+        res.request().headers().rsc === "1",
+    );
     await guestRow.getByRole("button", { name: "Remove" }).click();
     await expect(guestRow).toHaveCount(0);
+    await removeRefreshRsc;
 
+    await page.goto("about:blank");
     await page.goto(`/w/${fixture.wsASlug}?channel=engineering`);
     await expect(page).toHaveURL(
       `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/engineering`,
