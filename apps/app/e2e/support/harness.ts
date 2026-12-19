@@ -83,6 +83,7 @@ export async function assertZeroAxeViolations(
   page: Page,
   label: string,
 ): Promise<void> {
+  await expect(page).toHaveTitle(/\S/);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
     .analyze();

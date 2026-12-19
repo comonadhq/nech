@@ -69,20 +69,28 @@ export function ApprovalsClient({
     ? initialTabParam
     : "awaiting";
 
-  const [urlState, setUrlState] = useQueryStates(
+  const [filterState, setFilterState] = useQueryStates(
     {
-      tab: parseAsStringLiteral(APPROVAL_TABS).withDefault(initialTab),
       status: parseAsString,
       conversationId: parseAsString,
-      approvalId: parseAsString,
     },
     { shallow: false, history: "replace" },
   );
 
-  const statusFilter = urlState.status;
-  const conversationFilter = urlState.conversationId;
-  const tab = urlState.tab;
-  const approvalId = urlState.approvalId;
+  const [uiState, setUiState] = useQueryStates(
+    {
+      tab: parseAsStringLiteral(APPROVAL_TABS)
+        .withDefault(initialTab)
+        .withOptions({ clearOnDefault: false }),
+      approvalId: parseAsString,
+    },
+    { shallow: true, history: "replace" },
+  );
+
+  const statusFilter = filterState.status;
+  const conversationFilter = filterState.conversationId;
+  const tab = uiState.tab;
+  const approvalId = uiState.approvalId;
 
   const [extraItems, setExtraItems] = useState<readonly ApprovalCardState[]>(
     [],
@@ -193,7 +201,9 @@ export function ApprovalsClient({
           label="Status"
           value={statusFilter ?? "any"}
           options={["any", ...statuses]}
-          onChange={(v) => void setUrlState({ status: v === "any" ? null : v })}
+          onChange={(v) =>
+            void setFilterState({ status: v === "any" ? null : v })
+          }
         />
         <Choice
           label="Conversation"
@@ -203,14 +213,14 @@ export function ApprovalsClient({
             ...channels.map((c) => ({ id: c.conversationId, label: c.name })),
           ]}
           onChange={(v) =>
-            void setUrlState({ conversationId: v === "any" ? null : v })
+            void setFilterState({ conversationId: v === "any" ? null : v })
           }
         />
       </div>
       <Tabs
         value={tab}
         onValueChange={(v) => {
-          if (isApprovalQueueTab(v)) void setUrlState({ tab: v });
+          if (isApprovalQueueTab(v)) void setUiState({ tab: v });
         }}
       >
         <TabsList>
@@ -230,7 +240,7 @@ export function ApprovalsClient({
                 <Button
                   variant="secondary"
                   onClick={() =>
-                    void setUrlState({ approvalId: row.approvalId })
+                    void setUiState({ approvalId: row.approvalId })
                   }
                 >
                   {row.action}
@@ -261,7 +271,7 @@ export function ApprovalsClient({
       <Dialog
         open={Boolean(approvalId)}
         onOpenChange={(open) => {
-          if (!open) void setUrlState({ approvalId: null });
+          if (!open) void setUiState({ approvalId: null });
         }}
       >
         <DialogBackdrop />
