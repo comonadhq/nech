@@ -1,0 +1,121 @@
+import type {
+  CreateMemoryInputDto,
+  GetKnowledgeRequestResponseDto,
+} from "@nech/contracts";
+import { UUID_PATTERN } from "../../lib/return-url";
+
+export type Source = NonNullable<CreateMemoryInputDto["sources"]>[number];
+
+export const KNOWLEDGE_OUTCOMES = [
+  "answered",
+  "partial",
+  "unknown",
+  "restricted",
+  "declined",
+] as const;
+
+export type KnowledgeAnswerOutcome = (typeof KNOWLEDGE_OUTCOMES)[number];
+
+export const KNOWLEDGE_ROLES = ["requester", "recipient", "any"] as const;
+export type KnowledgeRoleFilter = (typeof KNOWLEDGE_ROLES)[number];
+
+export const KNOWLEDGE_STATUSES = [
+  "all",
+  "open",
+  "responded",
+  "cancelled",
+  "expired",
+  "terminal",
+] as const;
+export type KnowledgeStatusFilter = (typeof KNOWLEDGE_STATUSES)[number];
+
+export function isKnowledgeAnswerOutcome(
+  value: string,
+): value is KnowledgeAnswerOutcome {
+  return KNOWLEDGE_OUTCOMES.some((item) => item === value);
+}
+
+export function outcomeCarriesContent(
+  outcome: KnowledgeAnswerOutcome,
+): outcome is "answered" | "partial" {
+  return outcome === "answered" || outcome === "partial";
+}
+
+export interface KnowledgeAnswerFormInput {
+  readonly outcome: KnowledgeAnswerOutcome;
+  readonly answer: string;
+  readonly note: string;
+  readonly asOfAt: string;
+  readonly sources: readonly Source[];
+  readonly uncertaintiesText: string;
+}
+
+export type KnowledgeAnswerPayload =
+  | {
+      readonly action: "answer";
+      readonly outcome: "answered" | "partial";
+      readonly answer: string;
+      readonly note?: string;
+      readonly asOfAt?: string;
+      readonly sources: readonly Source[];
+      readonly uncertainties: readonly string[];
+    }
+  | {
+      readonly action: "answer";
+      readonly outcome: "unknown" | "restricted" | "declined";
+    };
+
+export function buildKnowledgeAnswerPayload(
+  input: KnowledgeAnswerFormInput,
+): KnowledgeAnswerPayload {
+  if (!outcomeCarriesContent(input.outcome)) {
+    return { action: "answer", outcome: input.outcome };
+  }
+  return {
+    action: "answer",
+    outcome: input.outcome,
+    answer: input.answer,
+    ...(input.note ? { note: input.note } : {}),
+    ...(input.asOfAt ? { asOfAt: input.asOfAt } : {}),
+    sources: input.sources,
+    uncertainties: input.uncertaintiesText
+      .split("\n")
+      .filter((line) => line.trim() !== ""),
+  };
+}
+
+export function shouldSyncStandaloneKnowledgeUrl(
+  conversationId: string | undefined,
+): boolean {
+  return conversationId === undefined;
+}
+
+export function isValidSourceInput(kind: string, raw: string): boolean {
+  const trimmed = raw.trim();
+  if (kind === "url") {
+    return trimmed.startsWith("https://") && URL.canParse(trimmed);
+  }
+  return UUID_PATTERN.test(trimmed);
+}
+
+export function canAnswerKnowledgeRequest(
+  request: GetKnowledgeRequestResponseDto["request"] | undefined,
+  viewerParticipantId: string,
+): boolean {
+  return (
+    request !== undefined &&
+    request.status === "open" &&
+    request.recipientParticipantId === viewerParticipantId
+  );
+}
+
+export function canCancelKnowledgeRequest(
+  request: GetKnowledgeRequestResponseDto["request"] | undefined,
+  viewerParticipantId: string,
+): boolean {
+  return (
+    request !== undefined &&
+    request.status === "open" &&
+    request.requesterParticipantId === viewerParticipantId
+  );
+}

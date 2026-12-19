@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/admin-dms-ui-sdk/B05.md"],
+  "tests": [
+    "apps/app/tests/b05-knowledge-memory-agents-web.test.ts",
+    "apps/app/e2e/b16-memory.spec.ts",
+    "apps/app/e2e/b16-agents-knowledge.spec.ts",
+    "apps/app/e2e/b16-pool-claims.spec.ts",
+    "apps/app/e2e/b16-threads.spec.ts",
+    "apps/app/e2e/b03-oversight.spec.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "B05-MEMORY-01",
+      "controls": ["b05-memory-model"]
+    },
+    {
+      "criterion": "B05-KNOWLEDGE-01",
+      "controls": ["b05-knowledge-model"]
+    },
+    {
+      "criterion": "B05-AGENTS-01",
+      "controls": ["b05-agents-model"]
+    },
+    {
+      "criterion": "B05-CONVERSATIONS-01",
+      "controls": ["b05-conversations-model"]
+    },
+    {
+      "criterion": "B05-SIZE-01",
+      "controls": ["b05-module-size"]
+    },
+    {
+      "criterion": "B05-E2E-01",
+      "controls": [
+        "b16-memory-ui",
+        "b16-agents-ui",
+        "b16-knowledge-ui",
+        "b16-pool-claims-ui",
+        "b16-threads-ui",
+        "b03-oversight-e2e"
+      ]
+    },
+    {
+      "criterion": "B05-PROOF-01",
+      "controls": ["spec-trace-valid"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

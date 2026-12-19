@@ -84,7 +84,21 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       "utf8",
     );
     expect(memoryClient).not.toContain("<details");
-    expect(memoryClient).toContain("Collapsible");
+
+    const memoryDetail = readFileSync(
+      join(
+        REPO_ROOT,
+        "apps",
+        "app",
+        "src",
+        "components",
+        "memory",
+        "memory-detail.tsx",
+      ),
+      "utf8",
+    );
+    expect(memoryDetail).not.toContain("<details");
+    expect(memoryDetail).toContain("Collapsible");
 
     const artefactsClient = readFileSync(
       join(

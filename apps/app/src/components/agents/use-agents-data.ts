@@ -1,0 +1,322 @@
+"use client";
+
+import type {
+  GetParticipantResponseDto,
+  GetSelfProfileResponseDto,
+  ParticipantProfileDto,
+} from "@nech/contracts";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import * as React from "react";
+import { mergePaginatedItems, pinFirstSelection } from "../../lib/list-sync";
+import { createDirectMessage } from "../knowledge/knowledge-api";
+import { useWorkspaceChrome, useWorkspaceEvent } from "../workspace-chrome";
+import {
+  fetchAgentsDirectoryPage,
+  fetchParticipantDetail,
+  fetchSelfProfile,
+  submitProfilePatch,
+} from "./agents-api";
+import {
+  isDirectoryQueryEnabled,
+  resolveProfileSavePatch,
+  type AgentDirectoryTab,
+} from "./agents-model";
+
+export interface UseAgentsDataParams {
+  readonly workspaceSlug: string;
+  readonly selectedId: string | null;
+  readonly onSelect: (nextId: string | null) => void;
+}
+
+export function useAgentsData({
+  workspaceSlug,
+  selectedId,
+  onSelect,
+}: UseAgentsDataParams) {
+  const chrome = useWorkspaceChrome();
+  const queryClient = useQueryClient();
+  const [tab, setTab] = React.useState<AgentDirectoryTab>("agents");
+  const [text, setText] = React.useState("");
+  const [filters, setFilters] = React.useState<readonly string[]>([]);
+  const [kinds, setKinds] = React.useState<readonly string[]>([
+    "agent",
+    "service",
+  ]);
+  const [editing, setEditing] = React.useState<ParticipantProfileDto | null>(
+    null,
+  );
+  const [self, setSelf] = React.useState(false);
+  const [asking, setAsking] = React.useState(false);
+  const [writeError, setWriteError] = React.useState("");
+  const originalRef = React.useRef<ParticipantProfileDto | null>(null);
+  const prevSelectedIdRef = React.useRef<string | null>(selectedId);
+  const pendingInternalIdRef = React.useRef<string | null | undefined>(
+    undefined,
+  );
+
+  React.useEffect(() => {
+    if (selectedId === prevSelectedIdRef.current) return;
+    prevSelectedIdRef.current = selectedId;
+    if (pendingInternalIdRef.current === selectedId) {
+      pendingInternalIdRef.current = undefined;
+      return;
+    }
+    pendingInternalIdRef.current = undefined;
+    setEditing(null);
+    setSelf(false);
+    setAsking(false);
+    setWriteError("");
+  }, [selectedId]);
+
+  const queryEnabled = isDirectoryQueryEnabled({ tab, kinds, filters });
+  const directoryQueryKey = [
+    "agents-directory",
+    workspaceSlug,
+    tab,
+    kinds.join(","),
+    filters.join(","),
+    tab === "agents" ? text.trim() : "",
+  ] as const;
+
+  const directoryQuery = useInfiniteQuery({
+    queryKey: directoryQueryKey,
+    initialPageParam: "",
+    enabled: queryEnabled,
+    retry: false,
+    queryFn: ({ pageParam, signal }) =>
+      fetchAgentsDirectoryPage({
+        workspaceSlug,
+        tab,
+        kinds,
+        filters,
+        queryText: text,
+        cursor: pageParam !== "" ? pageParam : undefined,
+        signal,
+      }),
+    getNextPageParam: (lastPage) =>
+      lastPage.nextCursor !== null ? lastPage.nextCursor : undefined,
+  });
+
+  const rows = React.useMemo<readonly ParticipantProfileDto[]>(() => {
+    if (!queryEnabled) return [];
+    const pages = directoryQuery.data?.pages ?? [];
+    let merged: readonly ParticipantProfileDto[] = [];
+    for (const page of pages) {
+      merged = mergePaginatedItems(
+        merged,
+        page.rows,
+        (item) => item.participantId,
+      );
+    }
+    return merged;
+  }, [queryEnabled, directoryQuery.data]);
+
+  const pinnedParticipantId = pinFirstSelection(
+    selectedId,
+    rows[0]?.participantId,
+  );
+  React.useEffect(() => {
+    if (selectedId === null && pinnedParticipantId !== null) {
+      pendingInternalIdRef.current = pinnedParticipantId.toLowerCase();
+      onSelect(pinnedParticipantId);
+    }
+  }, [selectedId, pinnedParticipantId, onSelect]);
+
+  const participantId = pinnedParticipantId ?? undefined;
+  const detailQuery = useQuery<GetParticipantResponseDto, Error>({
+    queryKey: ["agent-detail", workspaceSlug, participantId ?? ""] as const,
+    enabled: participantId !== undefined,
+    gcTime: 0,
+    retry: false,
+    queryFn: ({ signal }) => {
+      if (participantId === undefined) {
+        throw new Error("No participant selected.");
+      }
+      return fetchParticipantDetail({ workspaceSlug, participantId, signal });
+    },
+  });
+
+  const meQuery = useQuery<GetSelfProfileResponseDto, Error>({
+    queryKey: ["agent-self", workspaceSlug] as const,
+    enabled: self,
+    gcTime: 0,
+    retry: false,
+    queryFn: ({ signal }) => fetchSelfProfile({ workspaceSlug, signal }),
+  });
+
+  const detailData = detailQuery.isError ? undefined : detailQuery.data;
+  const meData = meQuery.isError ? undefined : meQuery.data;
+  const profile = self ? meData?.participant : detailData?.participant;
+
+  const refresh = React.useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: ["agents-directory", workspaceSlug],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ["agent-detail", workspaceSlug],
+    });
+    if (self) {
+      void queryClient.invalidateQueries({
+        queryKey: ["agent-self", workspaceSlug],
+      });
+    }
+  }, [queryClient, workspaceSlug, self]);
+
+  useWorkspaceEvent(["agents"], refresh);
+
+  const open = React.useCallback(
+    (id: string | null, own = false) => {
+      const normalized = id !== null ? id.toLowerCase() : null;
+      if (normalized !== prevSelectedIdRef.current) {
+        pendingInternalIdRef.current = normalized;
+      }
+      if (!own) {
+        queryClient.removeQueries({
+          queryKey: ["agent-self", workspaceSlug],
+          exact: true,
+        });
+      }
+      setSelf(own);
+      onSelect(normalized);
+      setEditing(null);
+      setAsking(false);
+      setWriteError("");
+    },
+    [onSelect, queryClient, workspaceSlug],
+  );
+
+  const startEdit = React.useCallback((item: ParticipantProfileDto) => {
+    originalRef.current = item;
+    setEditing(item);
+  }, []);
+
+  React.useEffect(() => {
+    if (self && meData && !editing) {
+      startEdit(meData.participant);
+    }
+  }, [self, meData, editing, startEdit]);
+
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      if (!originalRef.current || !editing) {
+        return { ok: false as const, status: 400, message: "" };
+      }
+      const patch = resolveProfileSavePatch({
+        self,
+        observed: originalRef.current,
+        edited: editing,
+      });
+      if (!patch) {
+        return {
+          ok: false as const,
+          status: 400,
+          message: "Change a field and check the handle and tags.",
+        };
+      }
+      return submitProfilePatch({
+        workspaceSlug,
+        self,
+        participantId: editing.participantId,
+        patch,
+      });
+    },
+    onMutate: () => {
+      setWriteError("");
+    },
+    onSuccess: (result) => {
+      if (!result.ok) {
+        if (result.message) setWriteError(result.message);
+        return;
+      }
+      open(result.data.participant.participantId, false);
+      refresh();
+      if (chrome.status === "ready") void chrome.refreshSidebar();
+    },
+  });
+
+  const dmMutation = useMutation({
+    mutationFn: async (targetParticipantId: string) =>
+      createDirectMessage({
+        workspaceSlug,
+        participantId: targetParticipantId,
+      }),
+    onMutate: () => {
+      setWriteError("");
+    },
+    onSuccess: (result) => {
+      if (!result.ok) {
+        setWriteError(result.message);
+      }
+    },
+  });
+
+  const reloadProfile = React.useCallback(async () => {
+    setWriteError("");
+    const result = self ? await meQuery.refetch() : await detailQuery.refetch();
+    if (!result.isError && result.data !== undefined && editing !== null) {
+      startEdit(result.data.participant);
+    }
+  }, [self, meQuery, detailQuery, editing, startEdit]);
+
+  return {
+    tab,
+    text,
+    filters,
+    kinds,
+    rows,
+    profile,
+    editing,
+    self,
+    asking,
+    directoryError: directoryQuery.isError ? directoryQuery.error.message : "",
+    profileError: self
+      ? meQuery.isError
+        ? meQuery.error.message
+        : ""
+      : detailQuery.isError
+        ? detailQuery.error.message
+        : "",
+    writeError,
+    writeBusy: saveMutation.isPending || dmMutation.isPending,
+    hasMore: queryEnabled && Boolean(directoryQuery.hasNextPage),
+    loadingMore: directoryQuery.isFetchingNextPage,
+    setTab: (next: AgentDirectoryTab) => {
+      setTab(next);
+      setFilters([]);
+      open(null, false);
+    },
+    setText,
+    setFilters,
+    setKinds,
+    setEditing,
+    setAsking,
+    open,
+    openSelfProfile: (viewerParticipantId: string) => {
+      queryClient.removeQueries({
+        queryKey: ["agent-self", workspaceSlug],
+        exact: true,
+      });
+      open(viewerParticipantId, true);
+      if (self) void meQuery.refetch();
+    },
+    startEdit,
+    saveProfile: async () => {
+      await saveMutation.mutateAsync();
+    },
+    openDirectMessage: async (targetParticipantId: string) => {
+      const result = await dmMutation.mutateAsync(targetParticipantId);
+      return result.ok ? result.data : null;
+    },
+    reloadProfile,
+    loadMore: () => {
+      if (directoryQuery.hasNextPage && !directoryQuery.isFetchingNextPage) {
+        void directoryQuery.fetchNextPage();
+      }
+    },
+  };
+}
