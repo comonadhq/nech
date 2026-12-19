@@ -8,7 +8,15 @@
       "path": "apps/app/e2e/b21-approvals.spec.ts",
       "obligation": "B06-E2E-01"
     },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "B06-E2E-01"
+    },
     { "path": "apps/app/e2e/web-shell.spec.ts", "obligation": "B06-E2E-01" },
+    {
+      "path": "apps/app/src/components/approvals/approvals-view.tsx",
+      "obligation": "B06-OAUTH-GOV-01"
+    },
     { "path": "tests/gates.test.ts", "obligation": "B06-PROOF-01" }
   ],
   "domain": {
