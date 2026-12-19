@@ -145,17 +145,19 @@ function StandaloneRequestsPanel(props: RequestsPanelProps): React.JSX.Element {
     "requestId",
     parseAsString.withDefault("").withOptions({ history: "replace" }),
   );
-  const fallbackSelection =
-    props.initialSelectedRequestId ?? props.initialRequests[0]?.id ?? null;
-  const [selectedId, setSelectedId] = React.useState<string | null>(() =>
-    UUID_PATTERN.test(urlRequestId)
-      ? urlRequestId.toLowerCase()
-      : fallbackSelection,
+  const [fallbackSelectedId, setFallbackSelectedId] = React.useState<
+    string | null
+  >(
+    () =>
+      props.initialSelectedRequestId ?? props.initialRequests[0]?.id ?? null,
   );
+  const selectedId = UUID_PATTERN.test(urlRequestId)
+    ? urlRequestId.toLowerCase()
+    : fallbackSelectedId;
 
   const handleSelect = React.useCallback(
     (nextId: string | null) => {
-      setSelectedId(nextId);
+      setFallbackSelectedId(nextId);
       void setUrlRequestId(
         nextId !== null && UUID_PATTERN.test(nextId) ? nextId : "",
       );

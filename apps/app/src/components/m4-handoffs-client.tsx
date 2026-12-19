@@ -49,13 +49,12 @@ export function M4HandoffsClient({
     "handoffId",
     parseAsString.withDefault("").withOptions({ history: "replace" }),
   );
-  const fallbackSelection =
-    initialSelectedHandoffId ?? initialHandoffs[0]?.id ?? null;
-  const [selectedId, setSelectedId] = React.useState<string | null>(() =>
-    UUID_PATTERN.test(urlHandoffId)
-      ? urlHandoffId.toLowerCase()
-      : fallbackSelection,
-  );
+  const [fallbackSelectedId, setFallbackSelectedId] = React.useState<
+    string | null
+  >(() => initialSelectedHandoffId ?? initialHandoffs[0]?.id ?? null);
+  const selectedId = UUID_PATTERN.test(urlHandoffId)
+    ? urlHandoffId.toLowerCase()
+    : fallbackSelectedId;
   const [pinReview, setPinReview] = React.useState<
     readonly MemoryRecordDto[] | null
   >(null);
@@ -68,7 +67,7 @@ export function M4HandoffsClient({
 
   const handleSelect = React.useCallback(
     (nextId: string | null) => {
-      setSelectedId(nextId);
+      setFallbackSelectedId(nextId);
       void setUrlHandoffId(
         nextId !== null && UUID_PATTERN.test(nextId) ? nextId : "",
       );
