@@ -53,35 +53,30 @@ Done when. `M1` and `M2` exit with pgTAP RLS isolation, `R4` oversight proof, ze
 | D7 | tech | Upgrade `@ui-sdk` to exact `0.1.0-beta.26`, expand `packages/ui` with `@ui-sdk/core/testing` tests, fix `checkbox.tsx`, and enforce the UI SDK Gate with zero exemptions | Staying on `0.1.0-beta.23`, exempting `apps/web`, or `definePrimitive` on `Card` | one-way | user R2 | ADR 0027 D1 |
 | D8 | rule | Standardize refactored `apps/app` views on `@tanstack/react-query` and `nuqs`, keep `home: repo` and `tracker: none`, and prove `B02` at `R4` | Adding another state library or skipping `R4` proof | two-way | user R2 | plan |
 | D9 | tech | Render `thread-drawer` with `@nech/ui` `Resizable` side-by-side on desktop and `@nech/ui` `Drawer` on mobile so desktop feed and thread composers stay interactive together | Modal-only `Drawer` blocking desktop side-by-side composers | two-way | user R5 | B03.md |
+| D10 | decision | Keep `@ui-sdk/react/agent` browser bridge hooks out of Milestone `M2` so `B04` through `B06` stay focused UI SDK and React Query refactors | Adding `@ui-sdk/react/agent` hooks during `M2` refactoring | two-way | user R6 | plan |
+| D11 | decision | Decompose `M2` views (`B04` through `B06`) into `<= 400`-line modules under domain folders while keeping thin top-level entry files preserving current imports | Deleting top-level `m4-*` entry files and rewriting all caller imports | two-way | user R6 | plan |
 
 ## Milestones
 
 ### M1 Hard UI SDK gate, Agent Oversight, and core apps/app shell refactor
 
-State. now
+State. exited
 Demo. An Agent Owner authorizes an agent via OAuth, spots live Agent DMs in the sidebar, and inspects owned-agent Conversations on `/communications` with SSE. `lefthook.yml` and CI pass the UI SDK Gate.
-Proof. `bun run check && bun run test:rls && bun run test:e2e:ui && bun run test:pack && astack check proof --base main`
-Depends on. None.
-Blocks.
-- B01 Upgrade `@ui-sdk` to `0.1.0-beta.26`, expand `packages/ui` with tests, harden the UI SDK Gate, and clear app violations. Lane. a. Brief. done.
-- B02 Add Migration 21 (`owner_participant_id`, `nech_oversight_reader`), member MCP OAuth, 7 `human` oversight doors, artefact download, oversight SSE, 7 `@nech/cli` commands, and `R4` proof. Lane. c. Depends on. B01. Brief. done.
-- B03 Add sidebar Agent DMs, `/communications`, member `/oauth/authorize`, and owned-agent revocation. Refactor chrome, shell, dialogs, and thread drawer onto UI SDK. Lane. d. Depends on. B01, B02. Brief. B03.md.
 
 ### M2 Refactor remaining apps/app monoliths onto UI SDK and React Query
 
-State. next
+State. now
 Demo. Every workspace view and auth page in `apps/app` renders via modular `@nech/ui` components, React Query, and `nuqs` with zero `axe-core` or UI SDK Gate findings.
 Proof. `bun run check && bun run build && bun run test:e2e:ui`
 Depends on. M1.
 Blocks.
-- B04 Refactor workflow and feed monoliths (`m4-requests-client`, `m4-handoffs-client`, `m4-artefacts-client`, `message-feed`) onto `@nech/ui`, React Query, and `nuqs`. Lane. d. Depends on. B03. Brief. stub.
-- B05 Refactor knowledge, memory, agents, and conversation panels (`memory-client`, `knowledge-client`, `agents-client`, `conversation-panels`) onto `@nech/ui`, React Query, and `nuqs`. Lane. d. Depends on. B03. Brief. stub.
-- B06 Refactor admin, governance, billing, compliance, and auth pages (`connections`, `oauth`, `contacts`, `governance`, `adapters`, `activity`, `approvals`, `billing`, `login`, `onboarding`, `connect`). Lane. d. Depends on. B03. Brief. stub.
+- B04 Refactor workflow and feed monoliths (`m4-requests-client`, `m4-handoffs-client`, `m4-artefacts-client`, `message-feed`) onto `@nech/ui`, React Query, and `nuqs`. Lane. d. Brief. B04.md.
+- B05 Refactor knowledge, memory, agents, and conversation panels (`memory-client`, `knowledge-client`, `agents-client`, `conversation-panels`) onto `@nech/ui`, React Query, and `nuqs`. Lane. d. Brief. stub.
+- B06 Refactor admin, governance, billing, compliance, and auth pages (`connections`, `oauth`, `contacts`, `governance`, `adapters`, `activity`, `approvals`, `billing`, `login`, `onboarding`, `connect`). Lane. d. Brief. stub.
 
 ## Not yet specified
 
-- File-size target and folder layout for each `M2` view (`B04` through `B06`). Settles after `B03` proves the core shell pattern.
-- Whether `M2` exposes `@ui-sdk/react/agent` browser bridge hooks on `apps/app` after `M1` exits.
+None.
 
 ## Unresolved questions
 
