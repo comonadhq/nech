@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/admin-dms-ui-sdk/B04.md"],
+  "tests": [
+    "apps/app/tests/b04-workflow-feed-web.test.ts",
+    "apps/app/e2e/m4-workflows.spec.ts",
+    "apps/app/e2e/b11-requests-feed.spec.ts",
+    "apps/app/e2e/b15-handoff-memories.spec.ts",
+    "apps/app/e2e/b16-pool-claims.spec.ts",
+    "apps/app/e2e/b16-memory.spec.ts",
+    "apps/app/e2e/b16-threads.spec.ts",
+    "apps/app/e2e/b23-compliance.spec.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "B04-REQUESTS-01",
+      "controls": ["b04-requests-model"]
+    },
+    {
+      "criterion": "B04-HANDOFFS-01",
+      "controls": ["b04-handoffs-model"]
+    },
+    {
+      "criterion": "B04-ARTEFACTS-01",
+      "controls": ["b04-artefacts-model"]
+    },
+    {
+      "criterion": "B04-FEED-01",
+      "controls": ["b04-feed-model"]
+    },
+    {
+      "criterion": "B04-SIZE-01",
+      "controls": ["b04-module-size"]
+    },
+    {
+      "criterion": "B04-E2E-01",
+      "controls": [
+        "b13-web-views",
+        "b13-web-e2e",
+        "b11-web-badge",
+        "b15-handoff-memories-e2e",
+        "b16-pool-claims-ui",
+        "b16-memory-ui",
+        "b16-threads-ui",
+        "b23-e2e-compliance"
+      ]
+    },
+    {
+      "criterion": "B04-PROOF-01",
+      "controls": ["spec-trace-valid"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

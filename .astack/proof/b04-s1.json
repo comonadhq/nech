@@ -1,0 +1,272 @@
+{
+  "version": 1,
+  "change": "b04-s1",
+  "base": "7ae900c51940f38c8902f2b57f2a3c96f3226a72",
+  "scope": [
+    { "path": ".astack/**", "obligation": "B04-PROOF-01" },
+    { "path": "docs/**", "obligation": "B04-PROOF-01" },
+    { "path": "formal/**", "obligation": "B04-PROOF-01" },
+    {
+      "path": "apps/app/src/components/m4-requests-client.tsx",
+      "obligation": "B04-REQUESTS-01"
+    },
+    {
+      "path": "apps/app/src/components/requests/**",
+      "obligation": "B04-REQUESTS-01"
+    },
+    {
+      "path": "apps/app/src/components/m4-handoffs-client.tsx",
+      "obligation": "B04-HANDOFFS-01"
+    },
+    {
+      "path": "apps/app/src/components/handoffs/**",
+      "obligation": "B04-HANDOFFS-01"
+    },
+    {
+      "path": "apps/app/src/components/m4-artefacts-client.tsx",
+      "obligation": "B04-ARTEFACTS-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/**",
+      "obligation": "B04-ARTEFACTS-01"
+    },
+    {
+      "path": "apps/app/src/components/message-feed.tsx",
+      "obligation": "B04-FEED-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/**",
+      "obligation": "B04-FEED-01"
+    },
+    { "path": "apps/app/tests/**", "obligation": "B04-SIZE-01" },
+    { "path": "tests/**", "obligation": "B04-PROOF-01" }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/admin-dms-ui-sdk/B04.md",
+    "aggregate": {
+      "path": "apps/app/src/components/requests/requests-model.ts",
+      "symbol": "WorkflowFeedSurfaceState"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Thread",
+      "Mention",
+      "Request",
+      "Handoff",
+      "Artefact",
+      "Memory Record",
+      "UI SDK Gate"
+    ],
+    "invariants": [
+      {
+        "name": "Pool request lease-token drift disables lease-bound actions until explicit reload, and ambiguous HTTP retries retain the idempotency key while payload edits rotate it",
+        "modelRef": "RequestLeaseAndRetryBounds"
+      },
+      {
+        "name": "Handoff 409 memory version conflicts lock creation until stale or unavailable pins resolve, and redacted evidence or memory records never expose content",
+        "modelRef": "HandoffPinAndRedactionBounds"
+      },
+      {
+        "name": "Artefact binary download links appear only for clean unrevoked versions, and late responses never overwrite a newly selected artefact",
+        "modelRef": "ArtefactScanAndDownloadBounds"
+      },
+      {
+        "name": "Embedded RequestsPanel with lockedId never writes URL query params, standalone views sync only canonical UUID IDs, and non-message, deleted, redacted, or archived rows never expose edit controls",
+        "modelRef": "FeedUrlAndEditBounds"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b04-s1-links.json",
+      "criteria": [
+        "B04-REQUESTS-01",
+        "B04-HANDOFFS-01",
+        "B04-ARTEFACTS-01",
+        "B04-FEED-01",
+        "B04-SIZE-01",
+        "B04-E2E-01",
+        "B04-PROOF-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0004-ui-sdk-primitives-and-vercel-fly-split.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D2"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "React Query list, detail, and mutation hooks, standalone nuqs query-param synchronization, external pool lease-token drift tracking, handoff 409 pin-review state reconciliation, clean-only artefact download guards, and provider-free MessageFeed card modules.",
+    "callersKnow": [
+      "Existing page, component, and test imports of RequestsPanel, M4HandoffsClient, M4ArtefactsClient, MessageFeed, MessageCard, and ArtefactAttachmentPicker keep their public signatures.",
+      "Standalone Requests, Handoffs, and Artefacts pages synchronize canonical UUID selection IDs via nuqs while embedded Tasks tabs with lockedId never mutate URL parameters.",
+      "Every refactored B04 module under components/{requests,handoffs,artefacts,feed}/ and its top-level entry point stays at or below 400 lines."
+    ],
+    "deletionTest": "Removing the domain model guards, React Query hooks, or feed sub-modules would either allow stale pool lease mutations, submit stale handoff memory pins, expose infected or revoked downloads, clobber embedded channel query params, or break provider-free SSR.",
+    "alternatives": [
+      {
+        "name": "Rewriting MessageFeed pagination onto React Query",
+        "rejectedBecause": "Moving MessageFeed onto useInfiniteQuery requires QueryClientProvider during SSR, which breaks provider-free SSR coverage in b21-approvals-web.test.ts and duplicates createFeedHistoryController gap-race logic."
+      },
+      {
+        "name": "Syncing nuqs ?requestId= unconditionally inside RequestsPanel",
+        "rejectedBecause": "Embedded RequestsPanel instances mounted inside Channel Tasks tabs with lockedId must never write ?requestId= into /channels/[slug]?view=tasks URLs."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/requests/requests-model.ts",
+          "symbol": "evaluatePoolLeaseGuard"
+        },
+        "modelAction": "EvaluatePoolLease"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/m4-client-model.ts",
+          "symbol": "resolveSubmissionKey"
+        },
+        "modelAction": "SubmitRequestRetry"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/handoffs/handoffs-model.ts",
+          "symbol": "canSubmitHandoffPinReview"
+        },
+        "modelAction": "EvaluateHandoffPinReview"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/artefacts/artefacts-model.ts",
+          "symbol": "canDownloadArtefactVersion"
+        },
+        "modelAction": "CheckArtefactDownload"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/list-sync.ts",
+          "symbol": "resolveActiveDetail"
+        },
+        "modelAction": "ResolveSelectedDetail"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/requests/requests-model.ts",
+          "symbol": "shouldSyncStandaloneRequestUrl"
+        },
+        "modelAction": "SyncStandaloneUrl"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/feed/message-block-renderer.tsx",
+          "symbol": "canEditMessageCard"
+        },
+        "modelAction": "EvaluateMessageEdit"
+      }
+    ],
+    "omitted": [
+      "Browser DOM layout, WCAG 2.1 AA axe-core checks, ScrollArea overflow ergonomics, ZIP blob export downloads, and live SSE delivery timing are verified by Playwright E2E and UI SDK Gate checks rather than in TLC."
+    ]
+  },
+  "model": {
+    "module": "formal/B04WorkflowFeedSurface.tla",
+    "config": "formal/B04WorkflowFeedSurface.cfg",
+    "invariants": [
+      "TypeOK",
+      "RequestLeaseAndRetryBounds",
+      "HandoffPinAndRedactionBounds",
+      "ArtefactScanAndDownloadBounds",
+      "FeedUrlAndEditBounds"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Two pool lease states, two retry statuses and outcomes with payload-equality toggle, three handoff pin states with redaction flag, four artefact version states with selection-match toggle, three URL sync modes, and five message row editability classes."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/B04WorkflowFeedSurface.tla",
+      "action": "EvaluatePoolLease",
+      "original": "allowLease == nextLeaseState = \"aligned\"",
+      "replacement": "allowLease == TRUE",
+      "defect": "N01: enabling lease-bound actions when pool lease tokens drifted violates RequestLeaseAndRetryBounds",
+      "expect": { "kind": "invariant", "name": "RequestLeaseAndRetryBounds" }
+    },
+    {
+      "file": "formal/B04WorkflowFeedSurface.tla",
+      "action": "SubmitRequestRetry",
+      "original": "rotateKey == ~sameAmbiguous",
+      "replacement": "rotateKey == TRUE",
+      "defect": "N02: rotating the idempotency key on an ambiguous same-payload retry violates RequestLeaseAndRetryBounds",
+      "expect": { "kind": "invariant", "name": "RequestLeaseAndRetryBounds" }
+    },
+    {
+      "file": "formal/B04WorkflowFeedSurface.tla",
+      "action": "EvaluateHandoffPinReview",
+      "original": "allowCreate == nextPinState \\in {\"clear\", \"resolved\"}",
+      "replacement": "allowCreate == TRUE",
+      "defect": "N03: submitting a handoff while a 409 memory pin conflict remains unresolved violates HandoffPinAndRedactionBounds",
+      "expect": { "kind": "invariant", "name": "HandoffPinAndRedactionBounds" }
+    },
+    {
+      "file": "formal/B04WorkflowFeedSurface.tla",
+      "action": "EvaluateHandoffPinReview",
+      "original": "showEvidence == ~redacted",
+      "replacement": "showEvidence == TRUE",
+      "defect": "N04: exposing content for redacted evidence or memory records violates HandoffPinAndRedactionBounds",
+      "expect": { "kind": "invariant", "name": "HandoffPinAndRedactionBounds" }
+    },
+    {
+      "file": "formal/B04WorkflowFeedSurface.tla",
+      "action": "CheckArtefactDownload",
+      "original": "allowDownload == nextVersionState = \"clean\"",
+      "replacement": "allowDownload == nextVersionState \\in {\"clean\", \"pending\"}",
+      "defect": "N05: exposing binary download links for non-clean artefact versions violates ArtefactScanAndDownloadBounds",
+      "expect": { "kind": "invariant", "name": "ArtefactScanAndDownloadBounds" }
+    },
+    {
+      "file": "formal/B04WorkflowFeedSurface.tla",
+      "action": "ResolveSelectedDetail",
+      "original": "acceptDetail == matchesSelection",
+      "replacement": "acceptDetail == TRUE",
+      "defect": "N06: rendering a mismatched late detail response over the active selection violates ArtefactScanAndDownloadBounds",
+      "expect": { "kind": "invariant", "name": "ArtefactScanAndDownloadBounds" }
+    },
+    {
+      "file": "formal/B04WorkflowFeedSurface.tla",
+      "action": "SyncStandaloneUrl",
+      "original": "allowUrlSync == mode = \"standalone_uuid\"",
+      "replacement": "allowUrlSync == mode \\in {\"standalone_uuid\", \"embedded_locked\"}",
+      "defect": "N07: writing URL query parameters when lockedId is set violates FeedUrlAndEditBounds",
+      "expect": { "kind": "invariant", "name": "FeedUrlAndEditBounds" }
+    },
+    {
+      "file": "formal/B04WorkflowFeedSurface.tla",
+      "action": "EvaluateMessageEdit",
+      "original": "allowEdit == rowState = \"editable\"",
+      "replacement": "allowEdit == rowState \\in {\"editable\", \"redacted\"}",
+      "defect": "N08: exposing edit controls on a redacted message row violates FeedUrlAndEditBounds",
+      "expect": { "kind": "invariant", "name": "FeedUrlAndEditBounds" }
+    }
+  ],
+  "limits": [
+    "Bounded to representative discrete classes across the four workflow and feed surfaces so exhaustive TLC exploration completes in under one second.",
+    "Browser rendering, React Query cache synchronization, nuqs History API integration, and WCAG 2.1 AA axe-core checks are verified by Bun unit tests, UI SDK Gate, and Playwright E2E rather than in TLC.",
+    "The model specifies no PROPERTIES and therefore checks safety invariants only, not liveness."
+  ]
+}

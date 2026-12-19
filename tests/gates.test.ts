@@ -203,14 +203,14 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] B03/S1 spec-links matrix, ChangeProof, and formal/B03OversightSurface reference existing files, all 11 criteria, 5 invariants, 6 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/admin-dms-ui-sdk/B03.md";
-    const linksPath = ".astack/b03-s1-links.json";
-    const proofPath = ".astack/proof/b03-s1.json";
+  test("[control:spec-trace-valid] B04/S1 spec-links matrix, ChangeProof, and formal/B04WorkflowFeedSurface reference existing files, all 7 criteria, 5 invariants, 8 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/admin-dms-ui-sdk/B04.md";
+    const linksPath = ".astack/b04-s1-links.json";
+    const proofPath = ".astack/proof/b04-s1.json";
     for (const path of [planPath, linksPath, proofPath]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
-    expect(existsSync(join(REPO_ROOT, ".astack/proof/b02-s1.json"))).toBe(
+    expect(existsSync(join(REPO_ROOT, ".astack/proof/b03-s1.json"))).toBe(
       false,
     );
 
@@ -221,10 +221,10 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(flyToml).toMatch(/memory\s*=\s*"1gb"/);
 
     const plan = read(planPath);
-    const criteria = [...plan.matchAll(/\[criterion:(B03-[A-Z0-9-]+)\]/g)]
+    const criteria = [...plan.matchAll(/\[criterion:(B04-[A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
-    expect(criteria).toHaveLength(11);
+    expect(criteria).toHaveLength(7);
     expect(new Set(criteria).size).toBe(criteria.length);
 
     const matrix = record(JSON.parse(read(linksPath)));
@@ -256,10 +256,10 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "b03-oversight-model",
-      "b03-oversight-bff",
-      "b03-member-connections-bff",
-      "b03-realtime-oversight",
+      "b04-requests-model",
+      "b04-handoffs-model",
+      "b04-artefacts-model",
+      "b04-feed-model",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
@@ -280,23 +280,23 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("b03-s1");
-    expect(proof.base).toBe("4440bff317ff56e0e56890a7d5ff87175fc40a06");
+    expect(proof.change).toBe("b04-s1");
+    expect(proof.base).toBe("7ae900c51940f38c8902f2b57f2a3c96f3226a72");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Surface");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "apps/app/src/lib/oversight-model.ts",
-      symbol: "OversightSurfaceState",
+      path: "apps/app/src/components/requests/requests-model.ts",
+      symbol: "WorkflowFeedSurfaceState",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/B03OversightSurface.tla");
-    expect(model.config).toBe("formal/B03OversightSurface.cfg");
+    expect(model.module).toBe("formal/B04WorkflowFeedSurface.tla");
+    expect(model.config).toBe("formal/B04WorkflowFeedSurface.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
@@ -316,7 +316,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toEqual([...safety].sort());
 
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(6);
+    expect(negatives).toHaveLength(8);
     const defects = new Set<string>();
     for (const [index, item] of negatives.entries()) {
       expect(item.file).toBe(model.module);

@@ -77,8 +77,7 @@ export function useRequestsData({
   const pendingCreateRef = React.useRef<PendingSubmissionKey | null>(null);
   const pendingTransitionRef = React.useRef<PendingSubmissionKey | null>(null);
 
-  const isInitialList =
-    !lockedId &&
+  const isInitialFilter =
     filter.role === INITIAL_REQUEST_FILTER.role &&
     filter.status === INITIAL_REQUEST_FILTER.status &&
     filter.match === INITIAL_REQUEST_FILTER.match;
@@ -96,8 +95,8 @@ export function useRequestsData({
     queryKey: listQueryKey,
     initialPageParam: "",
     retry: false,
-    refetchOnMount: isInitialList ? false : "always",
-    ...(isInitialList
+    refetchOnMount: !lockedId && isInitialFilter ? false : "always",
+    ...(isInitialFilter
       ? {
           initialData: {
             pages: [
