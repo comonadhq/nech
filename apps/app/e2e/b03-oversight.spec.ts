@@ -78,9 +78,8 @@ test.describe("[control:b03-oversight-e2e]", () => {
       );
       expect(prmRes.status).toBe(200);
       const prmJson: unknown = await prmRes.json();
-      expect(isRecord(prmJson)).toBe(true);
       if (!isRecord(prmJson) || !Array.isArray(prmJson.authorization_servers)) {
-        return;
+        throw new Error("Expected OAuth protected resource metadata object");
       }
 
       const asRes = await fetch(
@@ -88,8 +87,9 @@ test.describe("[control:b03-oversight-e2e]", () => {
       );
       expect(asRes.status).toBe(200);
       const asJson: unknown = await asRes.json();
-      expect(isRecord(asJson)).toBe(true);
-      if (!isRecord(asJson)) return;
+      if (!isRecord(asJson)) {
+        throw new Error("Expected OAuth authorization server metadata object");
+      }
 
       const dcrRes = await fetch(String(asJson.registration_endpoint), {
         method: "POST",
@@ -102,8 +102,9 @@ test.describe("[control:b03-oversight-e2e]", () => {
       });
       expect(dcrRes.status).toBe(201);
       const dcrJson: unknown = await dcrRes.json();
-      expect(isRecord(dcrJson)).toBe(true);
-      if (!isRecord(dcrJson)) return;
+      if (!isRecord(dcrJson)) {
+        throw new Error("Expected OAuth dynamic registration object");
+      }
       const clientId = String(dcrJson.client_id);
 
       const pkce = makePkce();
@@ -143,9 +144,10 @@ test.describe("[control:b03-oversight-e2e]", () => {
       await bobPage.waitForURL((url) => url.toString().startsWith(callbackUrl));
       const callbackParams = new URL(bobPage.url()).searchParams;
       const code = callbackParams.get("code");
-      expect(code).not.toBeNull();
       expect(callbackParams.get("state")).toBe(oauthState);
-      if (code === null) return;
+      if (code === null) {
+        throw new Error("Expected OAuth authorization code on callback URL");
+      }
 
       const tokenRes = await fetch(String(asJson.token_endpoint), {
         method: "POST",
@@ -160,8 +162,9 @@ test.describe("[control:b03-oversight-e2e]", () => {
       });
       expect(tokenRes.status).toBe(200);
       const tokenJson: unknown = await tokenRes.json();
-      expect(isRecord(tokenJson)).toBe(true);
-      if (!isRecord(tokenJson)) return;
+      if (!isRecord(tokenJson)) {
+        throw new Error("Expected OAuth token response object");
+      }
       const mcpAccessToken = String(tokenJson.access_token);
       expect(mcpAccessToken.startsWith("nech_mcp_")).toBe(true);
 
@@ -188,9 +191,10 @@ test.describe("[control:b03-oversight-e2e]", () => {
          where workspace_id = ${board.id}::uuid
            and display_name = 'Bob Oversight Agent'
          limit 1`;
-      expect(agentRow).toBeDefined();
-      expect(agentRow?.owner_participant_id).toBe(board.bob.id);
-      if (agentRow === undefined) return;
+      if (agentRow === undefined) {
+        throw new Error("Expected Bob Oversight Agent participant row");
+      }
+      expect(agentRow.owner_participant_id).toBe(board.bob.id);
       const bobAgentId = agentRow.id;
 
       const dmId = field(
@@ -405,10 +409,11 @@ test.describe("[control:b03-oversight-e2e]", () => {
       const downloadHref = await openCard
         .getByTestId("oversight-artefact-download")
         .getAttribute("href");
-      expect(downloadHref).toBeTruthy();
+      const expectedDownloadHref = `/api/workspaces/${board.slug}/oversight/artefacts/${openArtefactId}/download`;
+      expect(downloadHref).toBe(expectedDownloadHref);
 
       const openDownloadRes = await bobPage.request.get(
-        `${webOrigin}${downloadHref}`,
+        `${webOrigin}${expectedDownloadHref}`,
       );
       expect(openDownloadRes.status()).toBe(200);
       expect(openDownloadRes.headers()["content-security-policy"]).toBe(

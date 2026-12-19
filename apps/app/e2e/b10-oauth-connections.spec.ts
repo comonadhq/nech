@@ -418,9 +418,11 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       await assertZeroAxeViolations(memberPage, "connections-member");
 
       const probeId = randomUUID();
+      const probeSecretId = randomUUID();
       const memberStatuses = await memberPage.evaluate(
-        async ({ slug, targetId }) => {
+        async ({ slug, targetId, secretId }) => {
           const listRes = await fetch(`/api/workspaces/${slug}/connections`);
+          const listBody: unknown = await listRes.json();
           const deliveriesRes = await fetch(
             `/api/workspaces/${slug}/deliveries`,
           );
@@ -442,19 +444,31 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
               body: JSON.stringify({ purpose: "outbound_sign" }),
             },
           );
+          const revokeSecretRes = await fetch(
+            `/api/workspaces/${slug}/connections/${targetId}/secrets/${secretId}/revoke`,
+            {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({}),
+            },
+          );
           return {
             list: listRes.status,
+            listBody,
             deliveries: deliveriesRes.status,
             patch: patchRes.status,
             secrets: secretsRes.status,
+            revokeSecret: revokeSecretRes.status,
           };
         },
-        { slug: wsSlug, targetId: probeId },
+        { slug: wsSlug, targetId: probeId, secretId: probeSecretId },
       );
       expect(memberStatuses.list).toBe(200);
+      expect(memberStatuses.listBody).toEqual({ connections: [] });
       expect(memberStatuses.deliveries).toBe(403);
       expect(memberStatuses.patch).toBe(403);
       expect(memberStatuses.secrets).toBe(403);
+      expect(memberStatuses.revokeSecret).toBe(403);
     } finally {
       await memberContext.close();
     }
