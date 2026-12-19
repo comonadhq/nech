@@ -466,6 +466,9 @@ describe("deploy workflow security and rollout ordering", () => {
     expect(byName.get("prepare")).toContain("fetch-depth: 0");
     expect(byName.get("prepare")).toContain("actions: read");
     expect(byName.get("prepare")).toContain("LAST_DEPLOYED_SHA");
+    expect(byName.get("prepare")).toContain(
+      "github.event.workflow_run.head_repository.full_name == github.repository",
+    );
     expect(deployYml).toContain("run-name:");
     expect(deployYml).not.toContain("fetch-depth: 2");
     expect(byName.get("db-migrate")).toContain("needs: [prepare]");
