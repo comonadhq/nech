@@ -6,6 +6,7 @@ VARIABLES
   secretEnv,
   scannerChanged,
   forceScanner,
+  skipMigrations,
   cliUnpublished,
   dbState,
   scannerState,
@@ -22,6 +23,7 @@ vars == <<
   secretEnv,
   scannerChanged,
   forceScanner,
+  skipMigrations,
   cliUnpublished,
   dbState,
   scannerState,
@@ -43,7 +45,7 @@ TriggerKinds == {
 }
 
 SecretEnvs == {"none", "production_main", "pr_context"}
-DbStates == {"pending", "migrated", "failed"}
+DbStates == {"pending", "migrated", "skipped", "failed"}
 ScannerStates == {"pending", "deployed", "skipped", "failed"}
 ApiStates == {"pending", "ready", "failed"}
 
@@ -53,6 +55,7 @@ TypeOK ==
   /\ secretEnv \in SecretEnvs
   /\ scannerChanged \in BOOLEAN
   /\ forceScanner \in BOOLEAN
+  /\ skipMigrations \in BOOLEAN
   /\ cliUnpublished \in BOOLEAN
   /\ dbState \in DbStates
   /\ scannerState \in ScannerStates
@@ -68,8 +71,9 @@ TriggerAuthorizationBounds ==
   /\ (secretEnv /= "none" => (authorized /\ secretEnv = "production_main"))
 
 RolloutOrderBounds ==
-  /\ (apiState = "ready" => (authorized /\ dbState = "migrated" /\ scannerState \in {"deployed", "skipped"}))
-  /\ ((workerDeployed \/ appDeployed \/ webDeployed \/ cliPublished) => (authorized /\ dbState = "migrated" /\ apiState = "ready"))
+  /\ (dbState = "skipped" => (authorized /\ triggerKind = "main_dispatch" /\ skipMigrations))
+  /\ (apiState = "ready" => (authorized /\ dbState \in {"migrated", "skipped"} /\ scannerState \in {"deployed", "skipped"}))
+  /\ ((workerDeployed \/ appDeployed \/ webDeployed \/ cliPublished) => (authorized /\ dbState \in {"migrated", "skipped"} /\ apiState = "ready"))
 
 ConditionalTargetBounds ==
   /\ (scannerState = "deployed" => (authorized /\ (scannerChanged \/ forceScanner)))
@@ -84,6 +88,7 @@ Init ==
   /\ secretEnv = "none"
   /\ scannerChanged = FALSE
   /\ forceScanner = FALSE
+  /\ skipMigrations = FALSE
   /\ cliUnpublished = FALSE
   /\ dbState = "pending"
   /\ scannerState = "pending"
@@ -94,10 +99,11 @@ Init ==
   /\ cliPublished = FALSE
   /\ smokePassed = FALSE
 
-EvaluateTrigger(kind, scanDiff, forceScan, cliNew) ==
+EvaluateTrigger(kind, scanDiff, forceScan, skipDb, cliNew) ==
   /\ kind \in TriggerKinds \ {"none"}
   /\ scanDiff \in BOOLEAN
   /\ forceScan \in BOOLEAN
+  /\ skipDb \in BOOLEAN
   /\ cliNew \in BOOLEAN
   /\ LET
        isAuth == kind \in {"main_check_ok", "main_dispatch"}
@@ -108,6 +114,7 @@ EvaluateTrigger(kind, scanDiff, forceScan, cliNew) ==
        /\ secretEnv' = nextEnv
        /\ scannerChanged' = scanDiff
        /\ forceScanner' = forceScan
+       /\ skipMigrations' = skipDb
        /\ cliUnpublished' = cliNew
        /\ dbState' = "pending"
        /\ scannerState' = "pending"
@@ -122,11 +129,14 @@ RunDbMigrate(ok) ==
   /\ authorized
   /\ dbState = "pending"
   /\ ok \in BOOLEAN
-  /\ dbState' = IF ok THEN "migrated" ELSE "failed"
-  /\ UNCHANGED <<
-       triggerKind, authorized, secretEnv, scannerChanged, forceScanner, cliUnpublished,
-       scannerState, apiState, workerDeployed, appDeployed, webDeployed, cliPublished, smokePassed
-     >>
+  /\ LET
+       allowSkipDb == triggerKind = "main_dispatch" /\ skipMigrations
+     IN
+       /\ dbState' = IF allowSkipDb THEN "skipped" ELSE (IF ok THEN "migrated" ELSE "failed")
+       /\ UNCHANGED <<
+            triggerKind, authorized, secretEnv, scannerChanged, forceScanner, skipMigrations, cliUnpublished,
+            scannerState, apiState, workerDeployed, appDeployed, webDeployed, cliPublished, smokePassed
+          >>
 
 RunScanner(ok) ==
   /\ authorized
@@ -137,30 +147,30 @@ RunScanner(ok) ==
      IN
        /\ scannerState' = IF ~needScanner THEN "skipped" ELSE (IF ok THEN "deployed" ELSE "failed")
        /\ UNCHANGED <<
-            triggerKind, authorized, secretEnv, scannerChanged, forceScanner, cliUnpublished,
+            triggerKind, authorized, secretEnv, scannerChanged, forceScanner, skipMigrations, cliUnpublished,
             dbState, apiState, workerDeployed, appDeployed, webDeployed, cliPublished, smokePassed
           >>
 
 DeployApi(ok) ==
   /\ authorized
   /\ LET
-       dbMigrated == dbState = "migrated"
+       dbDone == dbState \in {"migrated", "skipped"}
        scannerDone == scannerState \in {"deployed", "skipped"}
      IN
-       /\ dbMigrated
+       /\ dbDone
        /\ scannerDone
        /\ apiState = "pending"
        /\ ok \in BOOLEAN
        /\ apiState' = IF ok THEN "ready" ELSE "failed"
        /\ UNCHANGED <<
-            triggerKind, authorized, secretEnv, scannerChanged, forceScanner, cliUnpublished,
+            triggerKind, authorized, secretEnv, scannerChanged, forceScanner, skipMigrations, cliUnpublished,
             dbState, scannerState, workerDeployed, appDeployed, webDeployed, cliPublished, smokePassed
           >>
 
 DeployDownstream ==
   /\ authorized
   /\ LET
-       apiReady == dbState = "migrated" /\ apiState = "ready"
+       apiReady == dbState \in {"migrated", "skipped"} /\ apiState = "ready"
        allowCli == cliUnpublished
      IN
        /\ apiReady
@@ -170,7 +180,7 @@ DeployDownstream ==
        /\ webDeployed' = TRUE
        /\ cliPublished' = allowCli
        /\ UNCHANGED <<
-            triggerKind, authorized, secretEnv, scannerChanged, forceScanner, cliUnpublished,
+            triggerKind, authorized, secretEnv, scannerChanged, forceScanner, skipMigrations, cliUnpublished,
             dbState, scannerState, apiState, smokePassed
           >>
 
@@ -183,7 +193,7 @@ RunSmoke ==
        /\ ~smokePassed
        /\ smokePassed' = TRUE
        /\ UNCHANGED <<
-            triggerKind, authorized, secretEnv, scannerChanged, forceScanner, cliUnpublished,
+            triggerKind, authorized, secretEnv, scannerChanged, forceScanner, skipMigrations, cliUnpublished,
             dbState, scannerState, apiState, workerDeployed, appDeployed, webDeployed, cliPublished
           >>
 
@@ -191,8 +201,8 @@ Stutter ==
   UNCHANGED vars
 
 Next ==
-  \/ \E k \in TriggerKinds \ {"none"}, sd \in BOOLEAN, fs \in BOOLEAN, cn \in BOOLEAN :
-       EvaluateTrigger(k, sd, fs, cn)
+  \/ \E k \in TriggerKinds \ {"none"}, sd \in BOOLEAN, fs \in BOOLEAN, sm \in BOOLEAN, cn \in BOOLEAN :
+       EvaluateTrigger(k, sd, fs, sm, cn)
   \/ \E ok \in BOOLEAN : RunDbMigrate(ok)
   \/ \E ok \in BOOLEAN : RunScanner(ok)
   \/ \E ok \in BOOLEAN : DeployApi(ok)

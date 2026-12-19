@@ -43,6 +43,11 @@ export type DeployTriggerAuth =
   | { readonly authorized: true; readonly sha: string }
   | { readonly authorized: false; readonly reason: string };
 
+export interface DatabaseDeployInput {
+  readonly trigger: DeployTriggerInput;
+  readonly skipMigrations: boolean;
+}
+
 export interface ScannerDeployInput {
   readonly changedFiles: readonly string[];
   readonly forceScanner: boolean;
@@ -118,6 +123,13 @@ export function isAuthorizedDeployTrigger(
   }
 }
 
+export function shouldDeployDatabase(input: DatabaseDeployInput): boolean {
+  if (input.trigger.eventName === "workflow_dispatch" && input.skipMigrations) {
+    return false;
+  }
+  return true;
+}
+
 export function shouldDeployScanner(input: ScannerDeployInput): boolean {
   if (input.forceScanner) return true;
   return input.changedFiles.some((file) => file.startsWith(SCANNER_PREFIX));
@@ -152,7 +164,10 @@ export function planProductionDeploy(input: DeployPlanInput): DeployPlan {
     authorized: true,
     sha: auth.sha,
     reason: null,
-    deployDb: !input.skipMigrations,
+    deployDb: shouldDeployDatabase({
+      trigger: input.trigger,
+      skipMigrations: input.skipMigrations,
+    }),
     deployScanner: shouldDeployScanner({
       changedFiles: input.changedFiles,
       forceScanner: input.forceScanner,

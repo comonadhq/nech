@@ -35,7 +35,7 @@
         "modelRef": "TriggerAuthorizationBounds"
       },
       {
-        "name": "Database migrations and scanner updates finish before nech-api deploys, and nech-api passes Readiness Check before worker, web apps, and CLI promote",
+        "name": "Database migrations finish, or skip only on explicit main workflow_dispatch with skip_migrations, and scanner updates finish before nech-api deploys, and nech-api passes Readiness Check before worker, web apps, and CLI promote",
         "modelRef": "RolloutOrderBounds"
       },
       {
@@ -97,7 +97,7 @@
       {
         "concrete": {
           "path": "tooling/deploy.ts",
-          "symbol": "planProductionDeploy"
+          "symbol": "shouldDeployDatabase"
         },
         "modelAction": "RunDbMigrate"
       },
@@ -153,7 +153,7 @@
     ],
     "dependencies": [],
     "bounds": [
-      "Five trigger classes, three secret-environment classes, three database states, four scanner states, three API states, and boolean downstream completion flags."
+      "Five trigger classes, three secret-environment classes, four database states, four scanner states, three API states, and boolean downstream completion flags."
     ],
     "fairness": [],
     "properties": []
@@ -178,16 +178,16 @@
     {
       "file": "formal/DeployPipeline.tla",
       "action": "DeployApi",
-      "original": "dbMigrated == dbState = \"migrated\"",
-      "replacement": "dbMigrated == TRUE",
-      "defect": "N03: deploying nech-api before database migrations succeed violates RolloutOrderBounds",
+      "original": "dbDone == dbState \\in {\"migrated\", \"skipped\"}",
+      "replacement": "dbDone == TRUE",
+      "defect": "N03: deploying nech-api before database migrations finish or skip legitimately violates RolloutOrderBounds",
       "expect": { "kind": "invariant", "name": "RolloutOrderBounds" }
     },
     {
       "file": "formal/DeployPipeline.tla",
       "action": "DeployDownstream",
-      "original": "apiReady == dbState = \"migrated\" /\\ apiState = \"ready\"",
-      "replacement": "apiReady == dbState = \"migrated\"",
+      "original": "apiReady == dbState \\in {\"migrated\", \"skipped\"} /\\ apiState = \"ready\"",
+      "replacement": "apiReady == dbState \\in {\"migrated\", \"skipped\"}",
       "defect": "N04: promoting worker, web apps, and CLI before nech-api passes Readiness Check violates RolloutOrderBounds",
       "expect": { "kind": "invariant", "name": "RolloutOrderBounds" }
     },
@@ -214,6 +214,14 @@
       "replacement": "downstreamDone == apiState = \"ready\"",
       "defect": "N07: completing Release Smoke before worker, app, and web finish deploying violates SmokeCompletionBounds",
       "expect": { "kind": "invariant", "name": "SmokeCompletionBounds" }
+    },
+    {
+      "file": "formal/DeployPipeline.tla",
+      "action": "RunDbMigrate",
+      "original": "allowSkipDb == triggerKind = \"main_dispatch\" /\\ skipMigrations",
+      "replacement": "allowSkipDb == skipMigrations",
+      "defect": "N08: skipping database migrations outside an explicit main workflow_dispatch violates RolloutOrderBounds",
+      "expect": { "kind": "invariant", "name": "RolloutOrderBounds" }
     }
   ],
   "limits": [

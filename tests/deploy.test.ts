@@ -5,6 +5,7 @@ import {
   checkNpmVersionPublished,
   isAuthorizedDeployTrigger,
   planProductionDeploy,
+  shouldDeployDatabase,
   shouldDeployScanner,
   shouldPublishCli,
   verifyApiReadiness,
@@ -104,6 +105,40 @@ describe("production deploy planner and trigger authorization", () => {
     }
 
     expect(
+      shouldDeployDatabase({
+        trigger: {
+          eventName: "workflow_run",
+          workflowName: "check",
+          conclusion: "success",
+          triggeringEvent: "push",
+          headBranch: "main",
+          headSha: VALID_SHA,
+        },
+        skipMigrations: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldDeployDatabase({
+        trigger: {
+          eventName: "workflow_dispatch",
+          refName: "main",
+          sha: VALID_SHA,
+        },
+        skipMigrations: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldDeployDatabase({
+        trigger: {
+          eventName: "workflow_dispatch",
+          refName: "main",
+          sha: VALID_SHA,
+        },
+        skipMigrations: false,
+      }),
+    ).toBe(true);
+
+    expect(
       shouldDeployScanner({
         changedFiles: ["apps/app/src/page.tsx"],
         forceScanner: false,
@@ -180,6 +215,24 @@ describe("production deploy planner and trigger authorization", () => {
       publishCli: false,
       cliVersion: "0.1.0",
     });
+
+    const mainSkipAttemptPlan = planProductionDeploy({
+      trigger: {
+        eventName: "workflow_run",
+        workflowName: "check",
+        conclusion: "success",
+        triggeringEvent: "push",
+        headBranch: "main",
+        headSha: VALID_SHA,
+      },
+      changedFiles: ["apps/api/src/main.ts"],
+      forceScanner: false,
+      skipMigrations: true,
+      enableCliPublish: true,
+      cliVersion: "0.1.0",
+      cliVersionPublished: true,
+    });
+    expect(mainSkipAttemptPlan.deployDb).toBe(true);
 
     const fullForcePlan = planProductionDeploy({
       trigger: {

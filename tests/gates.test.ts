@@ -203,7 +203,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] cicd-auto-deploy/S1 spec-links matrix, ChangeProof, and formal/DeployPipeline reference existing files, all 5 criteria, 5 invariants, 7 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] cicd-auto-deploy/S1 spec-links matrix, ChangeProof, and formal/DeployPipeline reference existing files, all 5 criteria, 5 invariants, 8 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/cicd-auto-deploy.md";
     const linksPath = ".astack/cicd-auto-deploy-s1-links.json";
     const proofPath = ".astack/proof/cicd-auto-deploy-s1.json";
@@ -316,7 +316,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toEqual([...safety].sort());
 
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(7);
+    expect(negatives).toHaveLength(8);
     const defects = new Set<string>();
     for (const [index, item] of negatives.entries()) {
       expect(item.file).toBe(model.module);
