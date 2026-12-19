@@ -105,6 +105,7 @@ export function useArtefactsData({
   const detailQuery = useQuery<GetArtefactResponseDto, Error>({
     queryKey: ["artefact-detail", workspaceSlug, selectedId] as const,
     enabled: selectedId !== null,
+    gcTime: 0,
     retry: false,
     queryFn: ({ signal }) => {
       if (selectedId === null) throw new Error("No artefact selected.");

@@ -132,15 +132,13 @@ export function useRequestsData({
         : undefined,
   });
 
-  const detailQueryKey = ["request-detail", workspaceSlug, selectedId] as const;
   const detailQuery = useQuery<GetRequestStatusResponseDto, Error>({
-    queryKey: detailQueryKey,
+    queryKey: ["request-detail", workspaceSlug, selectedId] as const,
     enabled: selectedId !== null,
+    gcTime: 0,
     retry: false,
     queryFn: ({ signal }) => {
-      if (selectedId === null) {
-        throw new Error("No request selected.");
-      }
+      if (selectedId === null) throw new Error("No request selected.");
       return fetchRequestDetail({
         workspaceSlug,
         requestId: selectedId,
@@ -150,7 +148,15 @@ export function useRequestsData({
   });
 
   const detailData = detailQuery.isError ? undefined : detailQuery.data;
+  const prevSelectedIdRef = React.useRef(selectedId);
   React.useEffect(() => {
+    if (prevSelectedIdRef.current !== selectedId) {
+      prevSelectedIdRef.current = selectedId;
+      rebindNextRef.current = false;
+      setObserved(undefined);
+      setStale(false);
+      setMissing(false);
+    }
     if (detailData === undefined || detailData.request.id !== selectedId) {
       return;
     }
@@ -190,10 +196,6 @@ export function useRequestsData({
   const selectRequest = React.useCallback(
     (nextId: string | null): void => {
       if (selectedIdRef.current === nextId) return;
-      rebindNextRef.current = false;
-      setObserved(undefined);
-      setStale(false);
-      setMissing(false);
       setActionError(null);
       setActionNotice(null);
       setTransitionNote("");
@@ -218,7 +220,8 @@ export function useRequestsData({
       if (selectedId === null) return;
       if (rebind) rebindNextRef.current = true;
       setActionError(null);
-      await detailQuery.refetch();
+      const res = await detailQuery.refetch();
+      if (res.isError) rebindNextRef.current = false;
     },
     [selectedId, detailQuery],
   );

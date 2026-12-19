@@ -123,6 +123,7 @@ export function useHandoffsData({
   const detailQuery = useQuery<GetHandoffResponseDto, Error>({
     queryKey: ["handoff-detail", workspaceSlug, selectedId] as const,
     enabled: selectedId !== null,
+    gcTime: 0,
     retry: false,
     queryFn: ({ signal }) => {
       if (selectedId === null) throw new Error("No handoff selected.");
