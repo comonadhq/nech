@@ -196,7 +196,7 @@ export async function submitHandoffCreate(params: {
   if (parsed === undefined) {
     return {
       ok: false,
-      status: res.status,
+      status: null,
       raw,
       message: "Received an invalid create handoff response.",
     };
@@ -305,7 +305,7 @@ export async function submitHandoffExport(params: {
   if (parsed === undefined) {
     return {
       ok: false,
-      status: res.status,
+      status: null,
       message: "Received an invalid export response.",
     };
   }

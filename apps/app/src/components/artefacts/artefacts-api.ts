@@ -152,7 +152,7 @@ export async function submitArtefactUpload(params: {
   if (parsed === undefined) {
     return {
       ok: false,
-      status: res.status,
+      status: null,
       message: "Received an invalid upload response.",
     };
   }

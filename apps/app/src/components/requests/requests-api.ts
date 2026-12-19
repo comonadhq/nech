@@ -148,7 +148,7 @@ export async function submitRequestCreate(params: {
   if (parsed === undefined) {
     return {
       ok: false,
-      status: res.status,
+      status: null,
       message: "Received an invalid create request response.",
     };
   }

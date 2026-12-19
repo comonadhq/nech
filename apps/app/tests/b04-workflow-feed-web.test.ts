@@ -16,11 +16,16 @@ import {
   buildUploadSignature,
   canDownloadArtefactVersion,
 } from "../src/components/artefacts/artefacts-model";
+import { submitArtefactUpload } from "../src/components/artefacts/artefacts-api";
 import {
   canEditMessageCard,
   isMessageRedacted,
   renderMessageBlock,
 } from "../src/components/feed/message-block-renderer";
+import {
+  submitHandoffCreate,
+  submitHandoffExport,
+} from "../src/components/handoffs/handoffs-api";
 import {
   buildCreateHandoffPayload,
   canSubmitHandoffPinReview,
@@ -37,6 +42,7 @@ import {
   MessageCard,
   MessageFeed,
 } from "../src/components/message-feed";
+import { submitRequestCreate } from "../src/components/requests/requests-api";
 import {
   buildCreateRequestPayload,
   evaluatePoolLeaseGuard,
@@ -50,6 +56,10 @@ import {
   WorkspaceChromeProvider,
   type WorkspaceChromeValue,
 } from "../src/components/workspace-chrome";
+import {
+  isAmbiguousSubmissionStatus,
+  resolveSubmissionKey,
+} from "../src/lib/m4-client-model";
 import type { M4ConversationOption } from "../src/lib/m4-page-context";
 import type {
   WebConversationMessage,
@@ -879,6 +889,61 @@ describe("B04 Requests, Handoffs, Artefacts, and Message Feed refactor", () => {
     for (const filePath of checkedPaths) {
       const lines = readFileSync(filePath, "utf8").split("\n").length;
       expect(lines).toBeLessThanOrEqual(400);
+    }
+  });
+
+  test("retains idempotency key after unparseable 2xx response across all four workflow submission helpers", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      async () =>
+        new Response(JSON.stringify({ unexpected: true }), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        }),
+      { preconnect: originalFetch.preconnect },
+    );
+    try {
+      const file = new File(["hello"], "report.txt", { type: "text/plain" });
+      const results = [
+        await submitRequestCreate({
+          workspaceSlug: "team",
+          payload: { title: "Check" },
+          idempotencyKey: "k1",
+        }),
+        await submitHandoffCreate({
+          workspaceSlug: "team",
+          payload: { title: "Handoff" },
+          idempotencyKey: "k1",
+        }),
+        await submitHandoffExport({
+          workspaceSlug: "team",
+          handoffId: HANDOFF_ID,
+          idempotencyKey: "k1",
+        }),
+        await submitArtefactUpload({
+          workspaceSlug: "team",
+          input: {
+            conversationId: CONV_ID,
+            title: "Report",
+            description: "",
+            file,
+          },
+          idempotencyKey: "k1",
+        }),
+      ];
+
+      for (const result of results) {
+        expect(result.ok).toBe(false);
+        if (result.ok) continue;
+        expect(result.status).toBeNull();
+        expect(isAmbiguousSubmissionStatus(result.status)).toBe(true);
+        const pending = isAmbiguousSubmissionStatus(result.status)
+          ? { signature: "sig", key: "k1" }
+          : null;
+        expect(resolveSubmissionKey(pending, "sig", () => "k2").key).toBe("k1");
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
     }
   });
 });
