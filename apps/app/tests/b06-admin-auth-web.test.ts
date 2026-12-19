@@ -4,14 +4,23 @@ import { join, resolve } from "node:path";
 import type {
   ConnectionSummaryDto,
   CredentialSummaryDto,
+  GetApprovalResponseDto,
+  ListDeliveriesResponseDto,
 } from "@nech/contracts";
 import type {
   GetBillingResponseDto,
   GetRetentionResponseDto,
+  ListAuditEventsResponseDto,
   ListBillingPlansResponseDto,
   ListWorkspaceExportsResponseDto,
 } from "@nech/contracts/schemas";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  InfiniteQueryObserver,
+  MutationObserver,
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+} from "@tanstack/react-query";
 import {
   AppRouterContext,
   type AppRouterInstance,
@@ -20,11 +29,14 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ActivityClient } from "../src/components/activity-client";
+import { fetchAuditEventsPage } from "../src/components/activity/activity-api";
 import { AdaptersClient } from "../src/components/adapters-client";
 import { ApprovalCard, ApprovalContent } from "../src/components/approval-card";
 import { ApprovalsClient } from "../src/components/approvals-client";
+import { fetchApprovalDetailRaw } from "../src/components/approvals/approvals-api";
 import {
   resolveSafeRedirectAndIdempotency,
+  resolveWorkspaceAttemptKey,
   slugifyWorkspaceName,
 } from "../src/components/auth/auth-view-model";
 import { BillingClient } from "../src/components/billing-client";
@@ -32,10 +44,12 @@ import {
   billingStatusText,
   formatQuotaAmount,
   formatQuotaLabel,
+  openBillingSession,
 } from "../src/components/billing/billing-api";
 import { ChannelAuditPanel } from "../src/components/channel-audit-panel";
 import { ConnectRedeemClient } from "../src/components/connect-redeem-client";
 import { ConnectionsAdminClient } from "../src/components/connections-admin-client";
+import { fetchDeliveriesPage } from "../src/components/connections/connections-api";
 import {
   canRotateCredential,
   credentialStatusLabel,
@@ -57,6 +71,7 @@ import { MemberConnectionsClient } from "../src/components/member-connections-cl
 import { OAuthConsentClient } from "../src/components/oauth-consent-client";
 import { buildOAuthDecisionPayload } from "../src/components/oauth/oauth-consent-types";
 import { OnboardingView } from "../src/components/onboarding-view";
+import { createAppQueryClient } from "../src/components/providers";
 import {
   WorkspaceChromeProvider,
   type WorkspaceChromeValue,
@@ -832,5 +847,383 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       const lineCount = readFileSync(filePath, "utf8").split("\n").length;
       expect(lineCount).toBeLessThanOrEqual(400);
     }
+  });
+
+  test("regression: createAppQueryClient sets gcTime 0 and networkMode always for mutations and hydrates duplicate ApprovalCard observers cleanly", async () => {
+    const client = createAppQueryClient();
+    expect(client.getDefaultOptions().mutations?.gcTime).toBe(0);
+    expect(client.getDefaultOptions().mutations?.networkMode).toBe("always");
+
+    const approvalFixture: GetApprovalResponseDto = {
+      approvalId: "00000000-0000-4000-8000-0000000000aa",
+      conversationId: CONV_ID,
+      requesterParticipantId: PART_ID,
+      requiredApproverParticipantId: PART_ID,
+      status: "pending",
+      action: "deploy.prod",
+      parameters: {},
+      parametersSha256: "a".repeat(64),
+      reason: "Deploy release",
+      consequences: "Deploys new build",
+      expiresAt: "2026-12-30T00:00:00.000Z",
+      artefactVersionId: null,
+      artefactSha256: null,
+      requestId: null,
+      handoffId: null,
+      decidedAt: null,
+      consumedAt: null,
+      createdAt: "2026-12-20T00:00:00.000Z",
+      terminalAt: null,
+    };
+
+    const originalFetch = globalThis.fetch;
+    let fetchCount = 0;
+    const mockedFetch: typeof fetch = Object.assign(
+      async () => {
+        fetchCount += 1;
+        return new Response(JSON.stringify(approvalFixture), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+    globalThis.fetch = mockedFetch;
+    try {
+      const key = [
+        "approval-detail",
+        "team",
+        "00000000-0000-4000-8000-0000000000aa",
+      ] as const;
+      const obsA = new QueryObserver(client, {
+        queryKey: key,
+        gcTime: 0,
+        queryFn: ({ signal }) =>
+          fetchApprovalDetailRaw(
+            "team",
+            "00000000-0000-4000-8000-0000000000aa",
+            signal,
+          ),
+      });
+      const obsB = new QueryObserver(client, {
+        queryKey: key,
+        gcTime: 0,
+        queryFn: ({ signal }) =>
+          fetchApprovalDetailRaw(
+            "team",
+            "00000000-0000-4000-8000-0000000000aa",
+            signal,
+          ),
+      });
+      const unsubA = obsA.subscribe(() => {});
+      const unsubB = obsB.subscribe(() => {});
+      await new Promise((resolveDone) => setTimeout(resolveDone, 10));
+      expect(fetchCount).toBe(1);
+      expect(obsA.getCurrentResult().data?.status).toBe(200);
+      expect(obsB.getCurrentResult().data?.status).toBe(200);
+      expect(obsA.getCurrentResult().data?.approval?.approvalId).toBe(
+        approvalFixture.approvalId,
+      );
+      expect(obsB.getCurrentResult().data?.approval?.approvalId).toBe(
+        approvalFixture.approvalId,
+      );
+      unsubA();
+      unsubB();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("regression: per-mount initialData keys prevent stale cache reuse across immediate remounts while prefix invalidation still matches", async () => {
+    const client = createAppQueryClient();
+    const visit1 = new QueryObserver<readonly string[]>(client, {
+      queryKey: ["admin-connections", "team", "mount-1"],
+      initialData: ["conn-a"],
+      staleTime: Infinity,
+      gcTime: 0,
+      queryFn: async () => ["conn-refetched"],
+    });
+    const unsub1 = visit1.subscribe(() => {});
+    expect(visit1.getCurrentResult().data).toEqual(["conn-a"]);
+    unsub1();
+
+    const visit2 = new QueryObserver<readonly string[]>(client, {
+      queryKey: ["admin-connections", "team", "mount-2"],
+      initialData: ["conn-a", "conn-b"],
+      staleTime: Infinity,
+      gcTime: 0,
+      queryFn: async () => ["conn-refetched"],
+    });
+    const unsub2 = visit2.subscribe(() => {});
+    expect(visit2.getCurrentResult().data).toEqual(["conn-a", "conn-b"]);
+    await client.invalidateQueries({
+      queryKey: ["admin-connections", "team"],
+    });
+    expect(visit2.getCurrentResult().data).toEqual(["conn-refetched"]);
+    unsub2();
+  });
+
+  test("regression: failed fetchNextPage keeps loaded deliveries and audit rows visible alongside the error", async () => {
+    const client = createAppQueryClient();
+    const originalFetch = globalThis.fetch;
+    let deliveryCalls = 0;
+    let auditCalls = 0;
+    const mockedFetch: typeof fetch = Object.assign(
+      async (input: string | URL | Request) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.includes("/deliveries")) {
+          deliveryCalls += 1;
+          if (deliveryCalls === 1) {
+            return new Response(
+              JSON.stringify({
+                items: [
+                  {
+                    id: "00000000-0000-4000-8000-0000000000d1",
+                    outboxId: "00000000-0000-4000-8000-0000000000e1",
+                    messageId: "00000000-0000-4000-8000-0000000000e2",
+                    conversationId: CONV_ID,
+                    connectionId: CONN_ID,
+                    recipientParticipantId: PART_ID,
+                    status: "dead_letter",
+                    attempts: 3,
+                    redriveGeneration: 0,
+                    lastFailureCode: null,
+                    deadLetterReason: null,
+                    nextAttemptAt: "2026-12-20T00:05:00.000Z",
+                    expiresAt: "2026-12-21T00:00:00.000Z",
+                    createdAt: "2026-12-20T00:00:00.000Z",
+                    updatedAt: "2026-12-20T00:01:00.000Z",
+                  },
+                ],
+                hasMore: true,
+                nextBeforeDeliveryId: "00000000-0000-4000-8000-0000000000d1",
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            );
+          }
+          return new Response(
+            JSON.stringify({ error: { message: "Deliveries page 2 failed" } }),
+            { status: 500, headers: { "content-type": "application/json" } },
+          );
+        }
+        auditCalls += 1;
+        if (auditCalls === 1) {
+          return new Response(
+            JSON.stringify({
+              events: [
+                {
+                  auditEventId: "00000000-0000-4000-8000-0000000000a1",
+                  actorKind: "human",
+                  actorParticipantId: PART_ID,
+                  entityType: "workspace",
+                  entityId: WS_ID,
+                  eventType: "workspace.updated",
+                  metadata: {},
+                  occurredAt: "2026-12-20T00:00:00.000Z",
+                },
+              ],
+              nextCursor: {
+                id: "00000000-0000-4000-8000-0000000000a1",
+                occurredAt: "2026-12-20T00:00:00.000Z",
+              },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({ error: { message: "Audit page 2 failed" } }),
+          { status: 500, headers: { "content-type": "application/json" } },
+        );
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+    globalThis.fetch = mockedFetch;
+    try {
+      const deliveriesObs = new InfiniteQueryObserver<
+        ListDeliveriesResponseDto,
+        Error,
+        { readonly pages: readonly ListDeliveriesResponseDto[] },
+        readonly string[],
+        string | undefined
+      >(client, {
+        queryKey: ["admin-deliveries", "team", "dead_letter", "all"],
+        gcTime: 0,
+        initialPageParam: undefined,
+        queryFn: ({ pageParam, signal }) =>
+          fetchDeliveriesPage(
+            "team",
+            {
+              status: "dead_letter",
+              connectionId: "all",
+              ...(pageParam !== undefined
+                ? { beforeDeliveryId: pageParam }
+                : {}),
+            },
+            signal,
+          ),
+        getNextPageParam: (last) =>
+          last.hasMore && last.nextBeforeDeliveryId !== null
+            ? last.nextBeforeDeliveryId
+            : undefined,
+      });
+      const unsubDel = deliveriesObs.subscribe(() => {});
+      await deliveriesObs.refetch();
+      await deliveriesObs.fetchNextPage();
+      const delState = deliveriesObs.getCurrentResult();
+      expect(delState.isError).toBe(true);
+      expect(delState.isFetchNextPageError).toBe(true);
+      expect(delState.data?.pages.flatMap((page) => page.items)).toHaveLength(
+        1,
+      );
+      expect(delState.hasNextPage).toBe(true);
+      unsubDel();
+
+      type AuditCursor = { readonly id: string; readonly occurredAt: string };
+      const auditObs = new InfiniteQueryObserver<
+        ListAuditEventsResponseDto,
+        Error,
+        { readonly pages: readonly ListAuditEventsResponseDto[] },
+        readonly string[],
+        AuditCursor | undefined
+      >(client, {
+        queryKey: ["compliance-audit", "team", "limit=20"],
+        gcTime: 0,
+        initialPageParam: undefined,
+        queryFn: ({ pageParam, signal }) =>
+          fetchAuditEventsPage("team", "limit=20", pageParam, signal),
+        getNextPageParam: (last) => last.nextCursor ?? undefined,
+      });
+      const unsubAud = auditObs.subscribe(() => {});
+      await auditObs.refetch();
+      await auditObs.fetchNextPage();
+      const audState = auditObs.getCurrentResult();
+      expect(audState.isError).toBe(true);
+      expect(audState.isFetchNextPageError).toBe(true);
+      expect(audState.data?.pages.flatMap((page) => page.events)).toHaveLength(
+        1,
+      );
+      expect(audState.hasNextPage).toBe(true);
+      unsubAud();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("regression: MutationCache stores zero raw secrets and offline billing returns network error immediately", async () => {
+    const client = createAppQueryClient();
+    const enqueued: string[] = [];
+    let pendingSecret: string | null = "nech_secret_token_once";
+    const secretMutation = new MutationObserver(client, {
+      gcTime: 0,
+      networkMode: "always",
+      mutationFn: async () => {
+        const consumed = pendingSecret;
+        pendingSecret = null;
+        if (consumed !== null) enqueued.push(consumed);
+        return { ok: true as const, status: "active" as const };
+      },
+    });
+    const unsubSecret = secretMutation.subscribe(() => {});
+    await secretMutation.mutate();
+    const serialized = JSON.stringify(
+      client
+        .getMutationCache()
+        .getAll()
+        .map((entry) => entry.state),
+    );
+    expect(enqueued).toEqual(["nech_secret_token_once"]);
+    expect(serialized).not.toContain("nech_secret_token_once");
+    secretMutation.reset();
+    unsubSecret();
+
+    const originalFetch = globalThis.fetch;
+    const failingFetch: typeof fetch = Object.assign(
+      async () => {
+        throw new TypeError("offline");
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+    globalThis.fetch = failingFetch;
+    try {
+      const bareClient = new QueryClient();
+      const billingObs = new MutationObserver(bareClient, {
+        gcTime: 0,
+        networkMode: "always",
+        mutationFn: () =>
+          openBillingSession({
+            workspaceSlug: "team",
+            action: "portal",
+            payload: {},
+            idempotencyKey: "00000000-0000-4000-8000-0000000000f1",
+            origin: "https://app.nech.dev",
+          }),
+      });
+      const unsubBilling = billingObs.subscribe(() => {});
+      const result = await billingObs.mutate();
+      expect(result).toEqual({
+        kind: "error",
+        message: "Cannot reach billing. Check your connection and try again.",
+      });
+      unsubBilling();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("regression: discriminated OAuthDecisionPayload and resolveWorkspaceAttemptKey handle inline/cookie and retry rotation cleanly", () => {
+    const inlineParams = {
+      response_type: "code",
+      client_id: "client-1",
+      redirect_uri: "https://client.example/cb",
+      code_challenge: "challenge-1234567890123456789012345678901234567890123",
+      code_challenge_method: "S256",
+      resource: "https://api.nech.dev/mcp",
+      scope: "messages:read",
+    };
+    const inlineApprove = buildOAuthDecisionPayload({
+      decision: "approve",
+      source: "inline",
+      rawParams: inlineParams,
+      workspaceCount: 1,
+      selectedWorkspaceId: WS_ID,
+      activeRole: "member",
+      selectedScopes: ["messages:read"],
+      targetMode: "create",
+      selectedConnectionId: "",
+      displayName: "Inline Bot",
+      participantKind: "service",
+      provider: "chatgpt",
+    });
+    expect(inlineApprove.ok).toBe(true);
+    if (
+      inlineApprove.ok &&
+      inlineApprove.payload.source === "inline" &&
+      inlineApprove.payload.decision === "approve"
+    ) {
+      expect(inlineApprove.payload.request).toEqual(inlineParams);
+      expect(inlineApprove.payload.target).toEqual({
+        mode: "create",
+        displayName: "Inline Bot",
+        participantKind: "agent",
+        provider: "chatgpt",
+      });
+    }
+
+    expect(
+      resolveWorkspaceAttemptKey({
+        previousFingerprint: "acme|Acme|",
+        previousKey: "key-same",
+        nextFingerprint: "acme|Acme|",
+        freshKey: "key-new",
+      }),
+    ).toBe("key-same");
+    expect(
+      resolveWorkspaceAttemptKey({
+        previousFingerprint: "acme|Acme|",
+        previousKey: "key-same",
+        nextFingerprint: "beta|Beta|",
+        freshKey: "key-new",
+      }),
+    ).toBe("key-new");
   });
 });

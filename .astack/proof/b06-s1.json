@@ -213,15 +213,8 @@
       },
       {
         "concrete": {
-          "path": "apps/app/src/components/connections/connections-view-model.ts",
-          "symbol": "canRotateCredential"
-        },
-        "modelAction": "EvaluateSecretMint"
-      },
-      {
-        "concrete": {
-          "path": "apps/app/src/components/adapters/adapters-api.ts",
-          "symbol": "saveAdapterCredential"
+          "path": "apps/app/src/components/adapters/adapter-credential-dialog.tsx",
+          "symbol": "AdapterCredentialDialog"
         },
         "modelAction": "EvaluateSecretMint"
       },
@@ -241,8 +234,8 @@
       },
       {
         "concrete": {
-          "path": "apps/app/src/components/approvals/approvals-api.ts",
-          "symbol": "submitApprovalAction"
+          "path": "apps/app/src/components/approvals/approval-card.tsx",
+          "symbol": "ApprovalCard"
         },
         "modelAction": "EvaluateGovernanceAndApproval"
       },
@@ -250,6 +243,13 @@
         "concrete": {
           "path": "apps/app/src/components/billing/billing-api.ts",
           "symbol": "openBillingSession"
+        },
+        "modelAction": "EvaluateBillingAndAuthRedirect"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/auth/auth-view-model.ts",
+          "symbol": "resolveWorkspaceAttemptKey"
         },
         "modelAction": "EvaluateBillingAndAuthRedirect"
       },
@@ -354,6 +354,44 @@
       "original": "allowAuthRedirect == ~hasRawToken",
       "replacement": "allowAuthRedirect == TRUE",
       "defect": "N08: passing a raw invite, OAuth, or connect token through a login redirect violates BillingAuthRedirectAndIdempotencyBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "BillingAuthRedirectAndIdempotencyBounds"
+      }
+    },
+    {
+      "file": "formal/B06AdminAuthSurface.tla",
+      "action": "EvaluateSecretMint",
+      "original": "allowAdapterSubmit == cleared",
+      "replacement": "allowAdapterSubmit == TRUE",
+      "defect": "N09: allowing adapter credential submission before clearing the raw secret input violates SecretMintAndCopyOnceBounds",
+      "expect": { "kind": "invariant", "name": "SecretMintAndCopyOnceBounds" }
+    },
+    {
+      "file": "formal/B06AdminAuthSurface.tla",
+      "action": "EvaluateOAuthDecision",
+      "original": "keepCookie == conflict409",
+      "replacement": "keepCookie == FALSE",
+      "defect": "N10: clearing the pending OAuth cookie on a 409 conflict violates OAuthAndMemberRbacBounds",
+      "expect": { "kind": "invariant", "name": "OAuthAndMemberRbacBounds" }
+    },
+    {
+      "file": "formal/B06AdminAuthSurface.tla",
+      "action": "EvaluateGovernanceAndApproval",
+      "original": "allowNav == mode = \"viewing\"",
+      "replacement": "allowNav == mode \\in {\"viewing\", \"editing\"}",
+      "defect": "N11: permitting background scope navigation while a governance draft is being edited violates GovernanceAndApprovalConcurrencyBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "GovernanceAndApprovalConcurrencyBounds"
+      }
+    },
+    {
+      "file": "formal/B06AdminAuthSurface.tla",
+      "action": "EvaluateBillingAndAuthRedirect",
+      "original": "retainWriteKey == outcome = \"ambiguous\"",
+      "replacement": "retainWriteKey == FALSE",
+      "defect": "N12: dropping a write idempotency key after an ambiguous outcome violates BillingAuthRedirectAndIdempotencyBounds",
       "expect": {
         "kind": "invariant",
         "name": "BillingAuthRedirectAndIdempotencyBounds"
