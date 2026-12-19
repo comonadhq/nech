@@ -9,6 +9,12 @@ import { loadOAuthWorkspaces } from "../src/lib/oauth-workspaces";
 import { buildAdminProfilePatch } from "../src/lib/m5-client-model";
 import { OAuthConsentClient } from "../src/components/oauth-consent-client";
 import { MemberConnectionsClient } from "../src/components/member-connections-client";
+import { workspaceViews } from "../src/components/quick-switcher";
+import { OversightEntitiesPanel } from "../src/components/oversight/oversight-entities-panel";
+import { OversightMessageCard } from "../src/components/oversight/oversight-message-blocks";
+import * as shell from "../src/lib/workspace-shell";
+import DmPage from "../src/app/w/[workspaceSlug]/dm/[conversationId]/page";
+import ChannelPage from "../src/app/w/[workspaceSlug]/channels/[channelSlug]/page";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
 import { sanitizeReturnUrl } from "../src/lib/return-url";
 import { handleRealtimeTicketPost } from "../src/lib/realtime-ticket-route";
@@ -1225,5 +1231,277 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
       expectedRevision: 2,
       ownerParticipantId: null,
     });
+  });
+});
+
+describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () => {
+  test("[control:b03-sidebar-agent-dms] exposes Communications view only for Agent Owners and renders read-only oversight cards without write controls", () => {
+    const baseView = {
+      workspace: { id: WS_ID, slug: "team", name: "Team" },
+      viewer: {
+        participantId: OWNER_ID,
+        handle: "owner",
+        kind: "human" as const,
+        role: "member" as const,
+        displayName: "Owner",
+        canManageWorkspace: false,
+        canCreateChannel: true,
+        canCreateDm: true,
+        canSend: true,
+        profileRevision: 0,
+        capabilities: [],
+        knowledgeDomains: [],
+        description: null,
+      },
+      memberships: [],
+      channels: [],
+      activeChannel: null,
+      activeConversation: null,
+      directMessages: [],
+      participants: [],
+      discoverableChannels: [],
+      messages: [],
+      nextBeforeSequence: null,
+    };
+    const withoutOwned = workspaceViews(baseView, {
+      hasOwnedAgents: false,
+    }).map((v) => v.href);
+    const withOwned = workspaceViews(baseView, { hasOwnedAgents: true }).map(
+      (v) => v.href,
+    );
+    expect(withoutOwned).not.toContain("/w/team/communications");
+    expect(withOwned).toContain("/w/team/communications");
+
+    const msgHtml = renderToStaticMarkup(
+      React.createElement(
+        "ol",
+        null,
+        React.createElement(OversightMessageCard, {
+          message: {
+            id: MSG_ID,
+            conversationId: CONV_ID,
+            senderParticipantId: AGENT_ID,
+            senderDisplayName: "Scout Bot",
+            senderHandle: "scout",
+            sequence: "1",
+            postedAt: "2026-12-19T00:00:00.000Z",
+            threadRootMessageId: null,
+            broadcastToChannel: false,
+            replyCount: 2,
+            latestReplyAt: null,
+            latestReply: null,
+            revisionCount: 1,
+            editedAt: "2026-12-19T00:01:00.000Z",
+            deletedAt: null,
+            status: "live",
+            kind: "message",
+            requestId: null,
+            handoffId: null,
+            knowledgeRequestId: null,
+            correlationId: null,
+            causationId: null,
+            blocks: [{ type: "text", text: "Oversight message body" }],
+            mentions: [],
+          },
+          onOpenThread: () => undefined,
+          onOpenRevisions: () => undefined,
+        }),
+      ),
+    );
+    expect(msgHtml).toContain("Oversight message body");
+    expect(msgHtml).toContain("2 replies");
+    expect(msgHtml).toContain("Edit history");
+    expect(msgHtml).not.toContain("Delete");
+    expect(msgHtml).not.toContain("Send message");
+
+    const entitiesHtml = renderToStaticMarkup(
+      React.createElement(OversightEntitiesPanel, {
+        workspaceSlug: "team",
+        tab: "artefacts",
+        loading: false,
+        error: null,
+        entities: {
+          conversationId: CONV_ID,
+          accessScope: "agent_owner",
+          requests: [],
+          handoffs: [],
+          approvals: [],
+          knowledgeRequests: [],
+          memories: [],
+          artefacts: [
+            {
+              id: ARTEFACT_ID,
+              conversationId: CONV_ID,
+              requestId: null,
+              sourceMessageId: null,
+              title: "Restricted Brief",
+              description: "Private target only",
+              createdByParticipantId: AGENT_ID,
+              latestVersionNumber: 1,
+              isRestricted: true,
+              restricted: true,
+              restrictedToParticipantId: PEER_ID,
+              canDownload: false,
+              revokedAt: null,
+              revokedByParticipantId: null,
+              revokeReason: null,
+              createdAt: "2026-12-19T00:00:00.000Z",
+              updatedAt: "2026-12-19T00:00:00.000Z",
+              latestVersion: {
+                id: MSG_ID,
+                artefactId: ARTEFACT_ID,
+                versionNumber: 1,
+                filename: "secret.pdf",
+                declaredMimeType: "application/pdf",
+                detectedMimeType: "application/pdf",
+                sizeBytes: 42,
+                sha256: "a".repeat(64),
+                scanStatus: "clean",
+                scanEngine: "stub",
+                scanVerdict: "clean",
+                scannedAt: "2026-12-19T00:00:00.000Z",
+                uploadedByParticipantId: AGENT_ID,
+                revokedAt: null,
+                revokedByParticipantId: null,
+                revokeReason: null,
+                createdAt: "2026-12-19T00:00:00.000Z",
+                updatedAt: "2026-12-19T00:00:00.000Z",
+              },
+            },
+          ],
+        },
+      }),
+    );
+    expect(entitiesHtml).toContain("Restricted Brief");
+    expect(entitiesHtml).toContain("Restricted binary");
+    expect(entitiesHtml).not.toContain("/oversight/artefacts/");
+  });
+
+  test("[control:b03-oversight-redirects] redirects non-member Agent Owners from /dm/ and /channels/ to /communications/[id] and keeps mismatches 404", async () => {
+    const dmConv = makeConversation(1, {
+      conversationId: CONV_ID,
+      kind: "dm",
+    });
+    const privateChan = makeConversation(2, {
+      conversationId: ARTEFACT_ID,
+      kind: "private_channel",
+      slug: "ops-hidden",
+      name: "Ops Hidden",
+    });
+    const shellSpy = spyOn(shell, "loadWorkspaceShell").mockResolvedValue({
+      kind: "not_found",
+    });
+    const chromeSpy = spyOn(shell, "loadWorkspaceChrome").mockResolvedValue({
+      kind: "ok",
+      accessToken: "jwt-token",
+      viewerRole: "member",
+      view: {
+        workspace: { id: WS_ID, slug: "team", name: "Team" },
+        viewer: {
+          participantId: OWNER_ID,
+          handle: "owner",
+          kind: "human",
+          role: "member",
+          displayName: "Owner",
+          canManageWorkspace: false,
+          canCreateChannel: true,
+          canCreateDm: true,
+          canSend: true,
+          profileRevision: 0,
+          capabilities: [],
+          knowledgeDomains: [],
+          description: null,
+        },
+        memberships: [],
+        channels: [],
+        activeChannel: null,
+        activeConversation: null,
+        directMessages: [],
+        participants: [],
+        discoverableChannels: [],
+        messages: [],
+        nextBeforeSequence: null,
+      },
+    });
+    const getSpy = spyOn(api, "getOversightConversation").mockImplementation(
+      async (_token, _ws, convId) => {
+        if (convId === CONV_ID) {
+          return {
+            ok: true,
+            status: 200,
+            data: { conversation: dmConv, instructions: null },
+          };
+        }
+        if (convId === ARTEFACT_ID) {
+          return {
+            ok: true,
+            status: 200,
+            data: { conversation: privateChan, instructions: null },
+          };
+        }
+        return {
+          ok: false,
+          status: 404,
+          code: "CONVERSATION_UNAVAILABLE",
+          message: "not found",
+        };
+      },
+    );
+    const listSpy = spyOn(api, "listOversightConversations").mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: {
+        conversations: [dmConv, privateChan],
+        hasMore: false,
+        nextCursor: null,
+      },
+    });
+
+    try {
+      await expect(
+        DmPage({
+          params: Promise.resolve({
+            workspaceSlug: "team",
+            conversationId: CONV_ID,
+          }),
+          searchParams: Promise.resolve({ thread: MSG_ID }),
+        }),
+      ).rejects.toThrow(`NEXT_REDIRECT`);
+
+      await expect(
+        DmPage({
+          params: Promise.resolve({
+            workspaceSlug: "team",
+            conversationId: ARTEFACT_ID,
+          }),
+          searchParams: Promise.resolve({}),
+        }),
+      ).rejects.toThrow("404");
+
+      await expect(
+        ChannelPage({
+          params: Promise.resolve({
+            workspaceSlug: "team",
+            channelSlug: "ops-hidden",
+          }),
+          searchParams: Promise.resolve({}),
+        }),
+      ).rejects.toThrow("NEXT_REDIRECT");
+
+      await expect(
+        ChannelPage({
+          params: Promise.resolve({
+            workspaceSlug: "team",
+            channelSlug: "missing-channel",
+          }),
+          searchParams: Promise.resolve({}),
+        }),
+      ).rejects.toThrow("404");
+    } finally {
+      shellSpy.mockRestore();
+      chromeSpy.mockRestore();
+      getSpy.mockRestore();
+      listSpy.mockRestore();
+    }
   });
 });

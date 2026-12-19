@@ -1,11 +1,16 @@
 import { notFound, redirect } from "next/navigation";
 import { WorkspaceShellClient } from "../../../../../components/workspace-shell-client";
 import { WorkspaceUnavailable } from "../../../../../components/workspace-unavailable";
+import { listOversightConversations } from "../../../../../lib/api-client";
+import { resolveOversightRedirect } from "../../../../../lib/oversight-model";
 import {
   CHANNEL_SLUG_PATTERN,
   workspaceTarget,
 } from "../../../../../lib/return-url";
-import { loadWorkspaceShell } from "../../../../../lib/workspace-shell";
+import {
+  loadWorkspaceChrome,
+  loadWorkspaceShell,
+} from "../../../../../lib/workspace-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -52,8 +57,36 @@ export default async function WorkspaceChannelPage({
       );
       redirect(`/login?next=${encodeURIComponent(nextTarget)}`);
     }
-    case "not_found":
+    case "not_found": {
+      const chrome = await loadWorkspaceChrome(workspaceSlug);
+      if (chrome.kind === "ok") {
+        let cursor: string | undefined;
+        for (let page = 0; page < 5; page += 1) {
+          const listed = await listOversightConversations(
+            chrome.accessToken,
+            chrome.view.workspace.id,
+            {
+              includeMemberConversations: false,
+              limit: 100,
+              ...(cursor !== undefined ? { cursor } : {}),
+            },
+          );
+          if (!listed.ok) break;
+          for (const conv of listed.data.conversations) {
+            const decision = resolveOversightRedirect(
+              { routeKind: "channel", workspaceSlug, channelSlug },
+              conv,
+            );
+            if (decision.redirect) {
+              redirect(workspaceTarget(decision.target, await searchParams));
+            }
+          }
+          if (!listed.data.hasMore || listed.data.nextCursor === null) break;
+          cursor = listed.data.nextCursor;
+        }
+      }
       notFound();
+    }
     case "unavailable":
       return <WorkspaceUnavailable message={outcome.message} />;
     default: {

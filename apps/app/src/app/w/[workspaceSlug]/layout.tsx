@@ -19,6 +19,9 @@ export default async function WorkspaceLayout({
               status: "ready",
               sidebar: result.view,
               viewerRole: result.viewerRole,
+              ...(result.initialOversight !== undefined
+                ? { initialOversight: result.initialOversight }
+                : {}),
             }
           : { status: "unavailable", outcome: result }
       }

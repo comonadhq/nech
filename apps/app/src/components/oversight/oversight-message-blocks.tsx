@@ -1,0 +1,199 @@
+"use client";
+
+import { Badge, Button } from "@nech/ui";
+import { History, MessageSquare } from "lucide-react";
+import * as React from "react";
+import { formatUtcDateTime } from "../../lib/shared";
+import type {
+  WebConversationMessage,
+  WebStoredBlock,
+} from "../../lib/workspace-shell-model";
+
+function renderReadOnlyBlock(
+  block: WebStoredBlock,
+  key: string,
+): React.JSX.Element {
+  switch (block.type) {
+    case "text":
+      return (
+        <p
+          key={key}
+          className="whitespace-pre-wrap break-words text-sm text-ink"
+        >
+          {block.text}
+        </p>
+      );
+    case "redacted":
+      return (
+        <p key={key} className="text-sm italic text-ink-muted">
+          Content redacted
+        </p>
+      );
+    case "artefact_ref":
+      return (
+        <div
+          key={key}
+          className="inline-flex flex-wrap items-center gap-2 rounded-md border border-edge bg-surface-subtle px-2.5 py-1.5 text-xs text-ink-secondary"
+        >
+          <Badge tone="neutral">Artefact</Badge>
+          <span className="font-medium text-ink">{block.filename}</span>
+          <span>v{block.versionNumber}</span>
+        </div>
+      );
+    case "request_ref":
+      return (
+        <div
+          key={key}
+          className="inline-flex items-center gap-2 rounded-md border border-edge bg-surface-subtle px-2.5 py-1 text-xs text-ink-secondary"
+        >
+          <Badge tone="neutral">Request</Badge>
+          <span>
+            {block.action} · {block.status}
+          </span>
+        </div>
+      );
+    case "handoff_ref":
+      return (
+        <div
+          key={key}
+          className="inline-flex items-center gap-2 rounded-md border border-edge bg-surface-subtle px-2.5 py-1 text-xs text-ink-secondary"
+        >
+          <Badge tone="neutral">Handoff</Badge>
+          <span>
+            {block.action} · {block.status}
+          </span>
+        </div>
+      );
+    case "knowledge_ref":
+      return (
+        <div
+          key={key}
+          className="inline-flex items-center gap-2 rounded-md border border-edge bg-surface-subtle px-2.5 py-1 text-xs text-ink-secondary"
+        >
+          <Badge tone="neutral">Knowledge</Badge>
+          <span>
+            {block.action} · {block.status}
+          </span>
+        </div>
+      );
+    case "unsupported":
+      return (
+        <p key={key} className="text-xs italic text-ink-muted">
+          [{block.rawType}]
+        </p>
+      );
+    default: {
+      const unhandled: never = block;
+      return unhandled;
+    }
+  }
+}
+
+interface OversightMessageCardProps {
+  readonly message: WebConversationMessage;
+  readonly isActiveThread?: boolean | undefined;
+  readonly isHighlighted?: boolean | undefined;
+  readonly inThreadView?: boolean | undefined;
+  readonly onOpenThread?: ((rootId: string) => void) | undefined;
+  readonly onOpenRevisions?: ((messageId: string) => void) | undefined;
+}
+
+export function OversightMessageCard({
+  message,
+  isActiveThread = false,
+  isHighlighted = false,
+  inThreadView = false,
+  onOpenThread,
+  onOpenRevisions,
+}: OversightMessageCardProps): React.JSX.Element {
+  return (
+    <li
+      data-message-id={message.id}
+      data-testid={
+        inThreadView ? "oversight-thread-message" : "oversight-message-item"
+      }
+      aria-current={isActiveThread ? "true" : undefined}
+      className={
+        isHighlighted || isActiveThread
+          ? "rounded-xl border border-accent bg-surface p-4 shadow-card"
+          : "rounded-xl border border-edge bg-surface p-4"
+      }
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-semibold text-ink">
+            {message.senderDisplayName}
+          </span>
+          {message.senderHandle !== null ? (
+            <span className="font-mono text-xs text-ink-muted">
+              @{message.senderHandle}
+            </span>
+          ) : null}
+          <span className="font-mono text-xs text-ink-muted">
+            #{message.sequence}
+          </span>
+          {message.status === "deleted" ? (
+            <Badge tone="neutral">Deleted</Badge>
+          ) : message.revisionCount > 0 ? (
+            <Badge tone="neutral">Edited</Badge>
+          ) : null}
+        </div>
+        <time dateTime={message.postedAt} className="text-xs text-ink-muted">
+          {formatUtcDateTime(message.postedAt)} UTC
+        </time>
+      </div>
+
+      <div className="mt-2 space-y-2">
+        {message.status === "deleted" ? (
+          <p className="text-sm italic text-ink-muted">Message deleted.</p>
+        ) : (
+          message.blocks.map((block, index) =>
+            renderReadOnlyBlock(block, `${message.id}-block-${index}`),
+          )
+        )}
+      </div>
+
+      {message.status !== "deleted" && message.mentions.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {message.mentions.map((mention) => (
+            <Badge key={mention.participantId} tone="neutral">
+              @{mention.handle ?? mention.displayName}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {!inThreadView &&
+        message.replyCount > 0 &&
+        onOpenThread !== undefined ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => onOpenThread(message.id)}
+          >
+            <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>
+              {message.replyCount}{" "}
+              {message.replyCount === 1 ? "reply" : "replies"}
+            </span>
+          </Button>
+        ) : null}
+        {message.status !== "deleted" &&
+        message.revisionCount > 0 &&
+        onOpenRevisions !== undefined ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => onOpenRevisions(message.id)}
+          >
+            <History className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Edit history</span>
+          </Button>
+        ) : null}
+      </div>
+    </li>
+  );
+}
