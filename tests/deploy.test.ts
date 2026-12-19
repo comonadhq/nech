@@ -331,6 +331,20 @@ describe("deploy workflow security and rollout ordering", () => {
     expect(byName.get("smoke")).toContain(
       "needs: [prepare, deploy-api, deploy-worker, deploy-app, deploy-web, publish-cli]",
     );
+
+    const cliPkg: unknown = JSON.parse(
+      readFileSync(
+        join(REPO_ROOT, "packages", "sdk", "cli", "package.json"),
+        "utf8",
+      ),
+    );
+    expect(cliPkg).toMatchObject({
+      repository: {
+        type: "git",
+        url: "git+https://github.com/comonadhq/nech.git",
+        directory: "packages/sdk/cli",
+      },
+    });
   });
 });
 

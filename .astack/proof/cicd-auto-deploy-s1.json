@@ -8,6 +8,7 @@
     { "path": "docs/runbooks/**", "obligation": "CD-RUNBOOK-01" },
     { "path": "formal/**", "obligation": "CD-PROOF-01" },
     { "path": ".github/workflows/deploy.yml", "obligation": "CD-WORKFLOW-01" },
+    { "path": "packages/sdk/cli/package.json", "obligation": "CD-WORKFLOW-01" },
     { "path": "tooling/deploy.ts", "obligation": "CD-PLAN-01" },
     { "path": "tests/deploy.test.ts", "obligation": "CD-VERIFY-01" },
     { "path": "tests/gates.test.ts", "obligation": "CD-PROOF-01" }

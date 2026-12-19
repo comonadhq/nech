@@ -26,7 +26,7 @@ Done when. `bun run check`, `bun run build`, `astack check-plan --all --strict`,
 
 ## Scope
 
-- In. `.github/workflows/deploy.yml`, `tooling/deploy.ts`, `tests/deploy.test.ts`, `tests/gates.test.ts`, `docs/runbooks/rollout-rollback.md`, `docs/plans/cicd-auto-deploy.md`, `formal/DeployPipeline.{tla,cfg}`, `.astack/{cicd-auto-deploy-s1-links,proof/cicd-auto-deploy-s1}.json`, and retirement of `.astack/proof/b04-s1.json`.
+- In. `.github/workflows/deploy.yml`, `packages/sdk/cli/package.json`, `tooling/deploy.ts`, `tests/deploy.test.ts`, `tests/gates.test.ts`, `docs/runbooks/rollout-rollback.md`, `docs/plans/cicd-auto-deploy.md`, `formal/DeployPipeline.{tla,cfg}`, `.astack/{cicd-auto-deploy-s1-links,proof/cicd-auto-deploy-s1}.json`, and retirement of `.astack/proof/b04-s1.json`.
 - Out. Changes to `.github/workflows/check.yml`, application runtime code, database schemas, or Milestone `M2` (`B05` and `B06`) UI refactors.
 
 ## Decisions
@@ -73,7 +73,7 @@ Baseline. `bun run check` passes 570 unit tests across 106 files with 0 automate
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
 | 1 | Configure GitHub `production` environment locked to `main`, `Protect main` ruleset, non-secret variables, scoped Fly tokens, and deploy secrets, and write `docs/plans/cicd-auto-deploy.md` and `tooling/deploy.ts` | W1 | a | docs/plans/cicd-auto-deploy.md, tooling/deploy.ts, tooling/deploy.ts#isAuthorizedDeployTrigger, tooling/deploy.ts#shouldDeployScanner, tooling/deploy.ts#planProductionDeploy | D1, D2, D3 | `tooling/deploy.ts` passes `bun run check:static` with 0 errors | `bun run check:static` | report |
-| 2 | Add `.github/workflows/deploy.yml` with pinned action SHAs, strict job dependency order, least-privilege tokens, and post-deploy smoke checks, and update `docs/runbooks/rollout-rollback.md` | W2 | a | .github/workflows/deploy.yml, docs/runbooks/rollout-rollback.md | D1, D2, D3 | `tests/deploy.test.ts` and `tests/gates.test.ts` pass with 0 findings | `bun test tests/deploy.test.ts tests/gates.test.ts` | report |
+| 2 | Add `.github/workflows/deploy.yml` with pinned action SHAs, strict job dependency order, least-privilege tokens, npm provenance repository metadata, and post-deploy smoke checks, and update `docs/runbooks/rollout-rollback.md` | W2 | a | .github/workflows/deploy.yml, packages/sdk/cli/package.json, docs/runbooks/rollout-rollback.md | D1, D2, D3 | `tests/deploy.test.ts` and `tests/gates.test.ts` pass with 0 findings | `bun test tests/deploy.test.ts tests/gates.test.ts` | report |
 | 3 | Add `tests/deploy.test.ts`, `formal/DeployPipeline.{tla,cfg}`, `.astack/cicd-auto-deploy-s1-links.json`, `.astack/proof/cicd-auto-deploy-s1.json`, retire `.astack/proof/b04-s1.json`, update `tests/gates.test.ts`, and verify all checks and live deploy | W3 | a | tests/deploy.test.ts, tests/gates.test.ts, formal/DeployPipeline.tla, formal/DeployPipeline.cfg, .astack/cicd-auto-deploy-s1-links.json, .astack/proof/cicd-auto-deploy-s1.json | D1, D2, D3 | All unit tests, static gates, builds, and `astack` gates pass | `bun run check && bun run build && astack check proof --base main` | report |
 
 ## Proof
