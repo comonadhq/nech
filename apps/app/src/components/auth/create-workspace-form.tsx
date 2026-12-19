@@ -1,0 +1,186 @@
+"use client";
+
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Button,
+  Field,
+  FieldDescription,
+  FieldLabel,
+  Input,
+} from "@nech/ui";
+import { useMutation } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
+import * as React from "react";
+import { useOptionalQueryClient } from "../providers";
+import { createWorkspaceRequest } from "./auth-api";
+import {
+  resolveSafeRedirectAndIdempotency,
+  slugifyWorkspaceName,
+} from "./auth-view-model";
+
+export interface CreateWorkspaceFormProps {
+  readonly idPrefix?: string | undefined;
+  readonly onCreated?: ((workspaceSlug: string) => void) | undefined;
+}
+
+export function CreateWorkspaceForm({
+  idPrefix = "create-ws",
+  onCreated,
+}: CreateWorkspaceFormProps): React.JSX.Element {
+  const queryClient = useOptionalQueryClient();
+  const [name, setName] = React.useState("");
+  const [slug, setSlug] = React.useState("");
+  const [slugEdited, setSlugEdited] = React.useState(false);
+  const [displayName, setDisplayName] = React.useState("");
+  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+  const attemptKeyRef = React.useRef<{
+    readonly fingerprint: string;
+    readonly key: string;
+  } | null>(null);
+
+  const createMutation = useMutation(
+    {
+      mutationFn: createWorkspaceRequest,
+    },
+    queryClient,
+  );
+
+  async function handleSubmit(
+    event: React.FormEvent<HTMLFormElement>,
+  ): Promise<void> {
+    event.preventDefault();
+    if (createMutation.isPending) return;
+    setErrorMessage(null);
+
+    const trimmedName = name.trim();
+    const normalizedSlug = slug.trim().toLowerCase();
+    const trimmedDisplay = displayName.trim();
+    if (trimmedName === "" || normalizedSlug === "") {
+      setErrorMessage("Workspace name and URL slug are required.");
+      return;
+    }
+
+    const fingerprint = `${normalizedSlug}|${trimmedName}|${trimmedDisplay}`;
+    const resolved = resolveSafeRedirectAndIdempotency({
+      billingUrl: "",
+      origin: "",
+      rawReturnUrl: "/onboarding",
+      previousFingerprint: attemptKeyRef.current?.fingerprint ?? null,
+      previousKey: attemptKeyRef.current?.key ?? null,
+      nextFingerprint: fingerprint,
+      freshKey: crypto.randomUUID(),
+      succeeded: false,
+    });
+    attemptKeyRef.current = { fingerprint, key: resolved.activeKey };
+
+    const outcome = await createMutation.mutateAsync({
+      slug: normalizedSlug,
+      name: trimmedName,
+      displayName: trimmedDisplay,
+      idempotencyKey: resolved.activeKey,
+    });
+
+    switch (outcome.kind) {
+      case "unauthenticated":
+        window.location.assign("/login?next=%2Fonboarding");
+        return;
+      case "error":
+        setErrorMessage(outcome.message);
+        return;
+      case "created":
+        attemptKeyRef.current = null;
+        if (onCreated !== undefined) {
+          onCreated(outcome.slug);
+        } else {
+          window.location.assign(
+            `/w/${encodeURIComponent(outcome.slug)}/channels/general`,
+          );
+        }
+        return;
+      default: {
+        const unreachable: never = outcome;
+        return unreachable;
+      }
+    }
+  }
+
+  const submitting = createMutation.isPending;
+
+  return (
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+      {errorMessage !== null ? (
+        <Alert tone="danger">
+          <AlertTitle>Could not create workspace</AlertTitle>
+          <AlertDescription>{errorMessage}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      <Field name={`${idPrefix}-name`}>
+        <FieldLabel htmlFor={`${idPrefix}-name`}>Workspace name</FieldLabel>
+        <Input
+          id={`${idPrefix}-name`}
+          name="name"
+          required
+          maxLength={120}
+          placeholder="Acme Robotics"
+          value={name}
+          onChange={(e) => {
+            const nextVal = e.target.value;
+            setName(nextVal);
+            if (!slugEdited) {
+              setSlug(slugifyWorkspaceName(nextVal));
+            }
+          }}
+          disabled={submitting}
+        />
+      </Field>
+
+      <Field name={`${idPrefix}-slug`}>
+        <FieldLabel htmlFor={`${idPrefix}-slug`}>Workspace URL slug</FieldLabel>
+        <Input
+          id={`${idPrefix}-slug`}
+          name="slug"
+          required
+          maxLength={63}
+          placeholder="acme-robotics"
+          value={slug}
+          onChange={(e) => {
+            setSlugEdited(true);
+            setSlug(e.target.value);
+          }}
+          disabled={submitting}
+        />
+        <FieldDescription>
+          Lowercase letters, numbers, and hyphens (2 to 63 characters).
+        </FieldDescription>
+      </Field>
+
+      <Field name={`${idPrefix}-display-name`}>
+        <FieldLabel htmlFor={`${idPrefix}-display-name`}>
+          Your display name (optional)
+        </FieldLabel>
+        <Input
+          id={`${idPrefix}-display-name`}
+          name="displayName"
+          maxLength={120}
+          placeholder="Workspace Owner"
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          disabled={submitting}
+        />
+      </Field>
+
+      <Button
+        type="submit"
+        variant="primary"
+        disabled={submitting || name.trim() === "" || slug.trim() === ""}
+        className="w-full"
+      >
+        <Plus className="h-4 w-4" aria-hidden="true" />
+        <span>{submitting ? "Creating workspace..." : "Create workspace"}</span>
+      </Button>
+    </form>
+  );
+}
