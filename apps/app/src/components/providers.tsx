@@ -9,7 +9,11 @@ import {
   ToastDescription,
   ToastTitle,
 } from "@nech/ui";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientContext,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import * as React from "react";
 import type { PendingSubmission } from "../lib/pending-send";
@@ -68,6 +72,24 @@ export function usePendingThreadReply(
     ),
     clearAllPending: ctx.clearAll,
   };
+}
+
+export function useOptionalQueryClient(): QueryClient {
+  const existing = React.useContext(QueryClientContext);
+  const [fallback] = React.useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            staleTime: 0,
+            gcTime: 60_000,
+            retry: false,
+            refetchOnWindowFocus: false,
+          },
+        },
+      }),
+  );
+  return existing ?? fallback;
 }
 
 export function Providers({
