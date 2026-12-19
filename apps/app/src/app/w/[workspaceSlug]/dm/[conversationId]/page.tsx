@@ -1,8 +1,13 @@
 import { notFound, redirect } from "next/navigation";
 import { WorkspaceShellClient } from "../../../../../components/workspace-shell-client";
 import { WorkspaceUnavailable } from "../../../../../components/workspace-unavailable";
-import { workspaceTarget, UUID_PATTERN } from "../../../../../lib/return-url";
-import { loadWorkspaceShell } from "../../../../../lib/workspace-shell";
+import { getOversightConversation } from "../../../../../lib/api-client";
+import { resolveOversightRedirect } from "../../../../../lib/oversight-model";
+import { UUID_PATTERN, workspaceTarget } from "../../../../../lib/return-url";
+import {
+  loadWorkspaceChrome,
+  loadWorkspaceShell,
+} from "../../../../../lib/workspace-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -49,8 +54,30 @@ export default async function WorkspaceDirectMessagePage({
       );
       redirect(`/login?next=${encodeURIComponent(nextTarget)}`);
     }
-    case "not_found":
+    case "not_found": {
+      const chrome = await loadWorkspaceChrome(workspaceSlug);
+      if (chrome.kind === "ok") {
+        const oversight = await getOversightConversation(
+          chrome.accessToken,
+          chrome.view.workspace.id,
+          normalizedId,
+        );
+        if (oversight.ok) {
+          const decision = resolveOversightRedirect(
+            {
+              routeKind: "dm",
+              workspaceSlug,
+              conversationId: normalizedId,
+            },
+            oversight.data.conversation,
+          );
+          if (decision.redirect) {
+            redirect(workspaceTarget(decision.target, await searchParams));
+          }
+        }
+      }
       notFound();
+    }
     case "unavailable":
       return <WorkspaceUnavailable message={outcome.message} />;
     default: {

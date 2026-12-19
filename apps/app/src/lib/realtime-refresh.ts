@@ -24,11 +24,14 @@ const lists = [
 export type RefreshIntent =
   | (typeof governanceIntents)[number]
   | (typeof lists)[number]
+  | "oversight"
+  | "oversight-detail"
   | "thread"
   | "revisions"
   | "router";
 export interface RefreshContext {
   readonly governance?: boolean;
+  readonly oversight?: boolean;
   readonly approvalId?: string | null;
   readonly conversationId?: string | null;
   readonly threadRootMessageId?: string | null;
@@ -43,10 +46,16 @@ export function planRefresh(
   ctx: RefreshContext,
 ): readonly RefreshIntent[] {
   switch (event.type) {
-    case "approval.updated":
-      return ctx.approvalId === event.approvalId
-        ? ["approvals", "approval-cards", "approval-detail"]
-        : ["approvals", "approval-cards"];
+    case "approval.updated": {
+      const intents: RefreshIntent[] =
+        ctx.approvalId === event.approvalId
+          ? ["approvals", "approval-cards", "approval-detail"]
+          : ["approvals", "approval-cards"];
+      if (ctx.oversight && ctx.conversationId === event.conversationId) {
+        intents.push("oversight-detail");
+      }
+      return intents;
+    }
     case "policy.updated":
       return ["governance", "effective-policy", "held-wakes"];
     case "ready":
@@ -57,6 +66,10 @@ export function planRefresh(
     case "conversation.updated":
     case "resync": {
       const intents: RefreshIntent[] = [...lists];
+      if (ctx.oversight) {
+        intents.push("oversight");
+        if (ctx.conversationId) intents.push("oversight-detail");
+      }
       if (ctx.governance) intents.push(...governanceIntents);
       if (ctx.threadRootMessageId) intents.push("thread");
       if (ctx.messageId) intents.push("revisions");
@@ -68,7 +81,9 @@ export function planRefresh(
     case "message.updated":
     case "message.deleted": {
       const intents: RefreshIntent[] = ["shell"];
+      if (ctx.oversight) intents.push("oversight");
       if (ctx.conversationId === event.conversationId) {
+        if (ctx.oversight) intents.push("oversight-detail");
         if (
           ctx.threadRootMessageId &&
           (ctx.threadRootMessageId === event.messageId ||
@@ -80,25 +95,65 @@ export function planRefresh(
       return intents;
     }
     case "read_cursor.updated":
-    case "channel.updated":
-      return ["shell"];
-    case "request.updated":
-      return event.requestId === ctx.requestId
-        ? ["shell", "requests", "request-detail"]
-        : ["shell", "requests"];
-    case "artefact.updated":
-      return ["shell", "artefacts", "handoffs"];
-    case "handoff.updated":
-      return ["shell", "handoffs"];
-    case "knowledge_request.updated":
-      return event.knowledgeRequestId === ctx.knowledgeRequestId
-        ? ["shell", "knowledge", "knowledge-detail"]
-        : ["shell", "knowledge"];
-    case "memory.updated":
-      return event.memoryId === ctx.memoryId ||
-        event.memoryId === ctx.replacementId
-        ? ["shell", "handoffs", "memory", "memory-detail"]
-        : ["shell", "handoffs", "memory"];
+    case "channel.updated": {
+      const intents: RefreshIntent[] = ["shell"];
+      if (ctx.oversight) {
+        intents.push("oversight");
+        if (ctx.conversationId === event.conversationId) {
+          intents.push("oversight-detail");
+        }
+      }
+      return intents;
+    }
+    case "request.updated": {
+      const intents: RefreshIntent[] =
+        event.requestId === ctx.requestId
+          ? ["shell", "requests", "request-detail"]
+          : ["shell", "requests"];
+      if (ctx.oversight && ctx.conversationId === event.conversationId) {
+        intents.push("oversight-detail");
+      }
+      return intents;
+    }
+    case "artefact.updated": {
+      const intents: RefreshIntent[] = ["shell", "artefacts", "handoffs"];
+      if (ctx.oversight && ctx.conversationId === event.conversationId) {
+        intents.push("oversight-detail");
+      }
+      return intents;
+    }
+    case "handoff.updated": {
+      const intents: RefreshIntent[] = ["shell", "handoffs"];
+      if (ctx.oversight && ctx.conversationId === event.conversationId) {
+        intents.push("oversight-detail");
+      }
+      return intents;
+    }
+    case "knowledge_request.updated": {
+      const intents: RefreshIntent[] =
+        event.knowledgeRequestId === ctx.knowledgeRequestId
+          ? ["shell", "knowledge", "knowledge-detail"]
+          : ["shell", "knowledge"];
+      if (ctx.oversight && ctx.conversationId === event.conversationId) {
+        intents.push("oversight-detail");
+      }
+      return intents;
+    }
+    case "memory.updated": {
+      const intents: RefreshIntent[] =
+        event.memoryId === ctx.memoryId || event.memoryId === ctx.replacementId
+          ? ["shell", "handoffs", "memory", "memory-detail"]
+          : ["shell", "handoffs", "memory"];
+      if (
+        ctx.oversight &&
+        (event.scope === "workspace" ||
+          (event.conversationId !== null &&
+            event.conversationId === ctx.conversationId))
+      ) {
+        intents.push("oversight-detail");
+      }
+      return intents;
+    }
   }
   const unreachable: never = event;
   return unreachable;
@@ -118,6 +173,7 @@ export interface RefreshConsumer {
 
 type ScopeBinding =
   | { readonly kind: "approval-detail"; readonly id: string | null }
+  | { readonly kind: "oversight-detail"; readonly id: string | null }
   | { readonly kind: "unscoped" }
   | { readonly kind: "thread"; readonly id: string | null }
   | { readonly kind: "revisions"; readonly id: string | null }
@@ -134,6 +190,8 @@ function bindingForIntent(
   switch (intent) {
     case "approval-detail":
       return { kind: "approval-detail", id: ctx.approvalId ?? null };
+    case "oversight-detail":
+      return { kind: "oversight-detail", id: ctx.conversationId ?? null };
     case "thread":
       return { kind: "thread", id: ctx.threadRootMessageId ?? null };
     case "revisions":
@@ -153,6 +211,7 @@ function bindingForIntent(
     case "effective-policy":
     case "held-wakes":
     case "shell":
+    case "oversight":
     case "requests":
     case "artefacts":
     case "handoffs":
@@ -175,6 +234,8 @@ function bindingMatchesContext(
   switch (binding.kind) {
     case "approval-detail":
       return (ctx.approvalId ?? null) === binding.id;
+    case "oversight-detail":
+      return (ctx.conversationId ?? null) === binding.id;
     case "unscoped":
       return true;
     case "thread":
@@ -204,6 +265,9 @@ export function createRefreshConsumer(
       for (const intent of planRefresh(event, {
         ...target.context,
         governance: governanceIntents.some((i) => target.intents.includes(i)),
+        oversight:
+          target.intents.includes("oversight") ||
+          target.intents.includes("oversight-detail"),
       })) {
         if (!target.intents.includes(intent)) continue;
         const binding = bindingForIntent(intent, event, target.context);

@@ -10,7 +10,7 @@ import {
   readJsonBody,
   relayApiResult,
   requireSameOrigin,
-  resolveWorkspaceAdminRouteContext,
+  resolveWorkspaceRouteContext,
 } from "../../../../../lib/route-helpers";
 import { isRecord } from "../../../../../lib/shared";
 
@@ -34,7 +34,7 @@ export async function GET(
   context: ConnectionsRouteParams,
 ): Promise<NextResponse> {
   const { workspaceSlug } = await context.params;
-  const resolved = await resolveWorkspaceAdminRouteContext(
+  const resolved = await resolveWorkspaceRouteContext(
     workspaceSlug,
     request.signal,
   );
@@ -56,7 +56,7 @@ export async function POST(
   if (originDenied !== null) return originDenied;
 
   const { workspaceSlug } = await context.params;
-  const resolved = await resolveWorkspaceAdminRouteContext(
+  const resolved = await resolveWorkspaceRouteContext(
     workspaceSlug,
     request.signal,
   );

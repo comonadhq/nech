@@ -30,7 +30,7 @@ test("[control:b21-web-return-url] only known filters and valid ids survive", ()
     }
   }
 });
-test("[control:b21-web-nav] all members see governance and admins see Connections", () => {
+test("[control:b21-web-nav] all members see governance and Connections while admins see Activity", () => {
   for (const canManageWorkspace of [true, false]) {
     const view: WorkspaceShellView = {
       workspace: { id, slug: "team", name: "Team" },
@@ -60,8 +60,8 @@ test("[control:b21-web-nav] all members see governance and admins see Connection
       nextBeforeSequence: null,
     };
     const links = workspaceViews(view).map((v) => v.href);
-    for (const path of ["approvals", "governance", "adapters"])
+    for (const path of ["approvals", "governance", "adapters", "connections"])
       expect(links).toContain("/w/team/" + path);
-    expect(links.includes("/w/team/connections")).toBe(canManageWorkspace);
+    expect(links.includes("/w/team/activity")).toBe(canManageWorkspace);
   }
 });

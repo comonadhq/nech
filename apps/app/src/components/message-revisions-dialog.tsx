@@ -1,5 +1,4 @@
 "use client";
-import { formatUtcDateTime } from "../lib/shared";
 
 import type { ListMessageRevisionsResponseDto } from "@nech/contracts";
 import {
@@ -14,8 +13,9 @@ import {
   DialogTitle,
   ScrollArea,
 } from "@nech/ui";
+import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
-import { readApiError } from "../lib/shared";
+import { formatUtcDateTime, readApiError, readJsonSafe } from "../lib/shared";
 import { parseListMessageRevisionsResponse } from "../lib/workspace-shell-model";
 
 interface MessageRevisionsDialogProps {
@@ -23,6 +23,7 @@ interface MessageRevisionsDialogProps {
   readonly conversationId: string;
   readonly messageId: string | null;
   readonly refreshTick?: number | undefined;
+  readonly oversight?: boolean | undefined;
   readonly onClose: () => void;
 }
 
@@ -31,84 +32,67 @@ export function MessageRevisionsDialog({
   conversationId,
   messageId,
   refreshTick = 0,
+  oversight = false,
   onClose,
 }: MessageRevisionsDialogProps): React.JSX.Element {
-  const [loading, setLoading] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  const [data, setData] =
-    React.useState<ListMessageRevisionsResponseDto | null>(null);
-  const loadedMessageIdRef = React.useRef<string | null>(null);
-
-  React.useEffect(() => {
-    if (messageId === null) {
-      loadedMessageIdRef.current = null;
-      setData(null);
-      setError(null);
-      setLoading(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    let active = true;
-    const isSameMessage = loadedMessageIdRef.current === messageId;
-    if (!isSameMessage) {
-      setLoading(true);
-      setData(null);
-    }
-    setError(null);
-
-    const url = new URL(
-      `/api/workspaces/${encodeURIComponent(workspaceSlug)}/messages/revisions`,
-      window.location.origin,
-    );
-    url.searchParams.set("conversationId", conversationId);
-    url.searchParams.set("messageId", messageId);
-
-    void fetch(url.toString(), {
-      method: "GET",
-      cache: "no-store",
-      headers: { accept: "application/json" },
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!active) return;
-        if (response.status === 401) {
-          window.location.assign("/login");
-          return;
-        }
-        let payload: unknown;
-        try {
-          payload = await response.json();
-        } catch {
-          payload = undefined;
-        }
-        if (!active) return;
-        if (!response.ok) {
-          setError(readApiError(payload, "Unable to load edit history."));
-          return;
-        }
-        const parsed = parseListMessageRevisionsResponse(payload);
-        if (parsed === undefined) {
-          setError("Received an invalid revision history payload.");
-          return;
-        }
-        loadedMessageIdRef.current = messageId;
-        setData(parsed);
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setError("Network error while loading edit history.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+  const revisionsQuery = useQuery<ListMessageRevisionsResponseDto>({
+    queryKey: [
+      oversight ? "oversight-revisions" : "message-revisions",
+      workspaceSlug,
+      conversationId,
+      messageId,
+      refreshTick,
+    ],
+    enabled: messageId !== null,
+    placeholderData: (previousData, previousQuery) => {
+      const prevKey = previousQuery?.queryKey;
+      if (
+        Array.isArray(prevKey) &&
+        prevKey[1] === workspaceSlug &&
+        prevKey[2] === conversationId &&
+        prevKey[3] === messageId
+      ) {
+        return previousData;
+      }
+      return undefined;
+    },
+    queryFn: async ({ signal }) => {
+      if (messageId === null) {
+        throw new Error("No message selected.");
+      }
+      const encodedSlug = encodeURIComponent(workspaceSlug);
+      const targetUrl = oversight
+        ? `/api/workspaces/${encodedSlug}/oversight/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/revisions`
+        : `/api/workspaces/${encodedSlug}/messages/revisions?conversationId=${encodeURIComponent(conversationId)}&messageId=${encodeURIComponent(messageId)}`;
+      const response = await fetch(targetUrl, {
+        method: "GET",
+        cache: "no-store",
+        headers: { accept: "application/json" },
+        signal,
       });
+      if (response.status === 401) {
+        window.location.assign("/login");
+        throw new Error("Session expired.");
+      }
+      const payload = await readJsonSafe(response);
+      if (!response.ok) {
+        throw new Error(readApiError(payload, "Unable to load edit history."));
+      }
+      const parsed = parseListMessageRevisionsResponse(payload);
+      if (parsed === undefined) {
+        throw new Error("Received an invalid revision history payload.");
+      }
+      return parsed;
+    },
+  });
 
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [workspaceSlug, conversationId, messageId, refreshTick]);
+  const data = revisionsQuery.data ?? null;
+  const error = revisionsQuery.isError
+    ? revisionsQuery.error instanceof Error
+      ? revisionsQuery.error.message
+      : "Unable to load edit history."
+    : null;
+  const loading = revisionsQuery.isPending && data === null;
 
   return (
     <Dialog

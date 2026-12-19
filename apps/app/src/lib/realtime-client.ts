@@ -622,6 +622,7 @@ export type RealtimeFetch = (
 
 export interface RealtimeStreamLoopOptions {
   readonly ticketUrl: string;
+  readonly includeOversight?: boolean | undefined;
   readonly fetchImpl?: RealtimeFetch | undefined;
   readonly onEvent: (event: RealtimeEvent) => void;
   readonly onStatusChange?:
@@ -701,7 +702,9 @@ export function startRealtimeStreamLoop(
           "content-type": "application/json",
           accept: "application/json",
         },
-        body: "{}",
+        body: options.includeOversight
+          ? JSON.stringify({ includeOversight: true })
+          : "{}",
         cache: "no-store",
         signal: controller.signal,
       });

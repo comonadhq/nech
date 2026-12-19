@@ -33,6 +33,7 @@ import {
   readApiErrorDto,
 } from "../src/lib/shared";
 import { NextRequest } from "next/server";
+import { MemberConnectionsClient } from "../src/components/member-connections-client";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
 import * as requestDetail from "../src/app/api/workspaces/[workspaceSlug]/requests/[requestId]/route";
 import type { RealtimeEvent } from "../src/lib/realtime-client";
@@ -1731,11 +1732,32 @@ test("canonical routes request distinct strict selectors and reject fallback res
         { allowFallback: false },
       ]),
     );
-    await expect(
-      ConnectionsPage({
+    const connectionsSpy = spyOn(api, "listConnections").mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      data: { connections: [] },
+    });
+    try {
+      const memberConnectionsEl = await ConnectionsPage({
         params: Promise.resolve({ workspaceSlug: "team" }),
-      }),
-    ).rejects.toThrow("403");
+      });
+      expect(memberConnectionsEl.type).toBe(MemberConnectionsClient);
+      expect(memberConnectionsEl.props.workspaceSlug).toBe("team");
+      expect(memberConnectionsEl.props.initialConnections).toEqual([]);
+      connectionsSpy.mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+        code: "FORBIDDEN",
+        message: "forbidden",
+      });
+      await expect(
+        ConnectionsPage({
+          params: Promise.resolve({ workspaceSlug: "team" }),
+        }),
+      ).rejects.toThrow("403");
+    } finally {
+      connectionsSpy.mockRestore();
+    }
   } finally {
     lookup.mockRestore();
     chrome.mockRestore();

@@ -239,27 +239,62 @@ const isProfilePatch = exact<ProfilePatch>(profilePatchFields);
 export function parseProfilePatch(raw: unknown): ProfilePatch | undefined {
   return isProfilePatch(raw) && Object.keys(raw).length > 1 ? raw : undefined;
 }
+function arraysDiffer(
+  before: readonly string[],
+  after: readonly string[],
+): boolean {
+  return (
+    before.length !== after.length ||
+    before.some((item, index) => after[index] !== item)
+  );
+}
+
 export function buildProfilePatch(
   observed: Dto.ParticipantProfileDto,
   edited: Dto.ParticipantProfileDto,
 ): ProfilePatch | undefined {
   if (observed.participantId !== edited.participantId) return undefined;
-  const changed = (before: readonly string[], after: readonly string[]) =>
-    before.length !== after.length ||
-    before.some((item, index) => after[index] !== item);
   return parseProfilePatch({
     expectedRevision: observed.profileRevision,
     ...(observed.handle !== edited.handle ? { handle: edited.handle } : {}),
     ...(observed.description !== edited.description
       ? { description: edited.description }
       : {}),
-    ...(changed(observed.capabilities, edited.capabilities)
+    ...(arraysDiffer(observed.capabilities, edited.capabilities)
       ? { capabilities: edited.capabilities }
       : {}),
-    ...(changed(observed.knowledgeDomains, edited.knowledgeDomains)
+    ...(arraysDiffer(observed.knowledgeDomains, edited.knowledgeDomains)
       ? { knowledgeDomains: edited.knowledgeDomains }
       : {}),
   });
+}
+
+export function buildAdminProfilePatch(
+  observed: Dto.ParticipantProfileDto,
+  edited: Dto.ParticipantProfileDto,
+):
+  | (Omit<Dto.AdminUpdateParticipantProfileInputDto, "participantId"> & {
+      readonly expectedRevision: number;
+    })
+  | undefined {
+  if (observed.participantId !== edited.participantId) return undefined;
+  const fields: Record<string, unknown> = {
+    expectedRevision: observed.profileRevision,
+    ...(observed.handle !== edited.handle ? { handle: edited.handle } : {}),
+    ...(observed.description !== edited.description
+      ? { description: edited.description }
+      : {}),
+    ...(arraysDiffer(observed.capabilities, edited.capabilities)
+      ? { capabilities: edited.capabilities }
+      : {}),
+    ...(arraysDiffer(observed.knowledgeDomains, edited.knowledgeDomains)
+      ? { knowledgeDomains: edited.knowledgeDomains }
+      : {}),
+    ...(observed.ownerParticipantId !== edited.ownerParticipantId
+      ? { ownerParticipantId: edited.ownerParticipantId }
+      : {}),
+  };
+  return parseAdminProfilePatchBody(fields);
 }
 
 const adminProfilePatchFields = {
@@ -271,6 +306,16 @@ const isAdminProfilePatch = exact<
     readonly expectedRevision: number;
   }
 >(adminProfilePatchFields);
+
+export function parseAdminProfilePatchBody(raw: unknown):
+  | (Omit<Dto.AdminUpdateParticipantProfileInputDto, "participantId"> & {
+      readonly expectedRevision: number;
+    })
+  | undefined {
+  return isAdminProfilePatch(raw) && Object.keys(raw).length > 1
+    ? raw
+    : undefined;
+}
 
 export function parseAdminUpdateParticipantProfileInput(
   raw: unknown,
@@ -537,6 +582,7 @@ const knowledgeSummary = exact<Dto.KnowledgeRequestSummaryDto>({
   expiresAt: timestamp,
   expiryTrigger: nullable(oneOf("lazy", "sweep")),
 });
+export const parseKnowledgeRequestSummary = parser(knowledgeSummary);
 export const parseAskKnowledgeInput = parser(
   exact<Dto.AskKnowledgeInputDto>({
     conversationId: id,
@@ -740,6 +786,7 @@ const record = exact<Dto.MemoryRecordDto>({
   updatedAt: timestamp,
   terminalAt: nullable(timestamp),
 });
+export const parseMemoryRecord = parser(record);
 const snapshot = exact<Dto.MemoryVersionSnapshotDto>({
   ...recordFields,
   version: positive,

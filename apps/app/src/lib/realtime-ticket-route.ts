@@ -115,22 +115,39 @@ function parseTicketBody(
     return { ok: false, message: "request body must be a JSON object" };
   }
   for (const key of Object.keys(parsed)) {
-    if (key !== "conversationId") {
+    if (key !== "conversationId" && key !== "includeOversight") {
       return { ok: false, message: "unsupported field in ticket request" };
     }
   }
-  if (parsed.conversationId === undefined) {
-    return { ok: true, input: {} };
+  let includeOversight: boolean | undefined;
+  if (parsed.includeOversight !== undefined) {
+    if (typeof parsed.includeOversight !== "boolean") {
+      return { ok: false, message: "includeOversight must be a boolean" };
+    }
+    includeOversight = parsed.includeOversight;
   }
-  if (
-    typeof parsed.conversationId !== "string" ||
-    !UUID_PATTERN.test(parsed.conversationId.trim())
-  ) {
-    return { ok: false, message: "conversationId must be a valid UUID" };
+  let conversationId: string | undefined;
+  if (parsed.conversationId !== undefined) {
+    if (
+      typeof parsed.conversationId !== "string" ||
+      !UUID_PATTERN.test(parsed.conversationId.trim())
+    ) {
+      return { ok: false, message: "conversationId must be a valid UUID" };
+    }
+    conversationId = parsed.conversationId.trim().toLowerCase();
+  }
+  if (includeOversight === true && conversationId !== undefined) {
+    return {
+      ok: false,
+      message: "includeOversight cannot be combined with conversationId",
+    };
   }
   return {
     ok: true,
-    input: { conversationId: parsed.conversationId.trim().toLowerCase() },
+    input: {
+      ...(conversationId !== undefined ? { conversationId } : {}),
+      ...(includeOversight !== undefined ? { includeOversight } : {}),
+    },
   };
 }
 
@@ -231,6 +248,7 @@ export async function handleRealtimeTicketPost(
       expiresAt: issued.data.expiresAt,
       streamExpiresAt: issued.data.streamExpiresAt,
       conversationId: issued.data.conversationId,
+      includeOversight: issued.data.includeOversight,
     },
     {
       status: 201,

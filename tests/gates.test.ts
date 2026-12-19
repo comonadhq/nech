@@ -203,14 +203,14 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] B02/S1 spec-links matrix, ChangeProof, Fly VM config, and formal/AgentOversight reference existing files, all 18 criteria, 6 invariants, 5 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/admin-dms-ui-sdk/B02.md";
-    const linksPath = ".astack/b02-s1-links.json";
-    const proofPath = ".astack/proof/b02-s1.json";
+  test("[control:spec-trace-valid] B03/S1 spec-links matrix, ChangeProof, and formal/B03OversightSurface reference existing files, all 11 criteria, 5 invariants, 6 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/admin-dms-ui-sdk/B03.md";
+    const linksPath = ".astack/b03-s1-links.json";
+    const proofPath = ".astack/proof/b03-s1.json";
     for (const path of [planPath, linksPath, proofPath]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
-    expect(existsSync(join(REPO_ROOT, ".astack/proof/b01-s1.json"))).toBe(
+    expect(existsSync(join(REPO_ROOT, ".astack/proof/b02-s1.json"))).toBe(
       false,
     );
 
@@ -221,12 +221,10 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(flyToml).toMatch(/memory\s*=\s*"1gb"/);
 
     const plan = read(planPath);
-    const criteria = [
-      ...plan.matchAll(/\[criterion:((?:B02|OV)-[A-Z0-9-]+)\]/g),
-    ]
+    const criteria = [...plan.matchAll(/\[criterion:(B03-[A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
-    expect(criteria).toHaveLength(18);
+    expect(criteria).toHaveLength(11);
     expect(new Set(criteria).size).toBe(criteria.length);
 
     const matrix = record(JSON.parse(read(linksPath)));
@@ -258,15 +256,15 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "b02-domain-oversight",
-      "b02-oversight-privacy-and-oauth",
-      "b02-oversight-audit-dedup",
-      "b02-oversight-sql-restore",
+      "b03-oversight-model",
+      "b03-oversight-bff",
+      "b03-member-connections-bff",
+      "b03-realtime-oversight",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
-    expect(exemptions).toHaveLength(10);
+    expect(exemptions).toHaveLength(4);
     const exempt = exemptions.map((entry) => {
       const id = textValue(entry.control);
       expect(entry.kind).toBe("regression");
@@ -282,27 +280,27 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("b02-s1");
-    expect(proof.base).toBe("4580398585d0313914225b937208705cd15cc636");
+    expect(proof.change).toBe("b03-s1");
+    expect(proof.base).toBe("4440bff317ff56e0e56890a7d5ff87175fc40a06");
     const domain = record(proof.domain);
-    expect(domain.context).toBe("Communication");
+    expect(domain.context).toBe("Surface");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "packages/domain/src/oversight.ts",
-      symbol: "OversightAccessState",
+      path: "apps/app/src/lib/oversight-model.ts",
+      symbol: "OversightSurfaceState",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/AgentOversight.tla");
-    expect(model.config).toBe("formal/AgentOversight.cfg");
+    expect(model.module).toBe("formal/B03OversightSurface.tla");
+    expect(model.config).toBe("formal/B03OversightSurface.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(6);
+    expect(invariants).toHaveLength(5);
     expect(invariants[0]).toBe("TypeOK");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
@@ -310,7 +308,7 @@ describe("PR CI workflow security and pin invariants", () => {
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter((id) => id !== "TypeOK");
-    expect(safety).toHaveLength(5);
+    expect(safety).toHaveLength(4);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -318,7 +316,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toEqual([...safety].sort());
 
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(5);
+    expect(negatives).toHaveLength(6);
     const defects = new Set<string>();
     for (const [index, item] of negatives.entries()) {
       expect(item.file).toBe(model.module);
@@ -362,7 +360,7 @@ describe("PR CI workflow security and pin invariants", () => {
     checkExport(record(domain.aggregate));
 
     const relation = rows(record(proof.abstraction).relation);
-    expect(relation).toHaveLength(6);
+    expect(relation).toHaveLength(7);
     const actions = new Set(
       [...module.matchAll(/^(\w+)(?:\([^)]*\))?\s*==/gm)].map((match) =>
         textValue(match[1]),

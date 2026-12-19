@@ -23,7 +23,26 @@ const detailFields = {
   agents: "participantId",
   knowledge: "knowledgeRequestId",
   memory: "memoryId",
+  communications: "",
 };
+export const oversightConversationTabs = [
+  "messages",
+  "requests",
+  "handoffs",
+  "approvals",
+  "knowledge",
+  "memory",
+  "artefacts",
+  "members",
+  "instructions",
+] as const;
+export const oversightConversationKinds = [
+  "all",
+  "dm",
+  "group_dm",
+  "public_channel",
+  "private_channel",
+] as const;
 export const conversationViews = [
   "threads",
   "tasks",
@@ -46,6 +65,8 @@ const WORKSPACE_CHANNEL_PATH_PATTERN =
   /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/channels\/([a-z0-9][a-z0-9-]{0,62})$/;
 const WORKSPACE_DM_PATH_PATTERN =
   /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/dm\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+const WORKSPACE_COMMUNICATIONS_DETAIL_PATH_PATTERN =
+  /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/communications\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const ENCODED_TRAVERSAL_PATTERN = /%(?:2f|5c|2e)/i;
 
 function hasUnsafeControlOrBackslash(value: string): boolean {
@@ -156,8 +177,23 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
       }
       if (view === "connections")
         keepEnum("tab", ["connections", "deliveries", "held"]);
+      if (view === "communications") {
+        keepEnum("kind", oversightConversationKinds);
+        keepId("agent");
+      }
       return target(parsed.pathname);
     }
+  }
+  const commDetail = WORKSPACE_COMMUNICATIONS_DETAIL_PATH_PATTERN.exec(
+    parsed.pathname,
+  );
+  if (commDetail && commDetail[1] && commDetail[2]) {
+    keepEnum("tab", oversightConversationTabs);
+    keepId("thread");
+    if (kept.has("thread")) keepId("message");
+    return target(
+      `/w/${commDetail[1]}/communications/${commDetail[2].toLowerCase()}`,
+    );
   }
   const dm = WORKSPACE_DM_PATH_PATTERN.exec(parsed.pathname);
   if (WORKSPACE_CHANNEL_PATH_PATTERN.test(parsed.pathname) || dm) {
