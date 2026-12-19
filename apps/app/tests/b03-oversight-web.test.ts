@@ -26,6 +26,8 @@ import { ConversationComposerFooter } from "../src/components/shell/conversation
 import { Resizable, ResizableHandle, ResizablePanel } from "@nech/ui";
 import { OversightEntitiesPanel } from "../src/components/oversight/oversight-entities-panel";
 import { OversightMessageCard } from "../src/components/oversight/oversight-message-blocks";
+import { purgeOversightConversationCache } from "../src/components/oversight/oversight-conversation-client";
+import { isOversightThreadAccessLoss } from "../src/components/oversight/oversight-thread-drawer";
 import * as shell from "../src/lib/workspace-shell";
 import DmPage from "../src/app/w/[workspaceSlug]/dm/[conversationId]/page";
 import ChannelPage from "../src/app/w/[workspaceSlug]/channels/[channelSlug]/page";
@@ -1416,6 +1418,64 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
     expect(entitiesHtml).toContain("Restricted Brief");
     expect(entitiesHtml).toContain("Restricted binary");
     expect(entitiesHtml).not.toContain("/oversight/artefacts/");
+
+    const cache = new QueryClient();
+    cache.setQueryData(["oversight", "team", "detail", CONV_ID], { id: 1 });
+    cache.setQueryData(["oversight", "team", "messages", CONV_ID], {
+      pages: [],
+      pageParams: [],
+    });
+    cache.setQueryData(["oversight", "team", "entities", CONV_ID], { id: 2 });
+    cache.setQueryData(["oversight", "team", "thread", CONV_ID, MSG_ID], {
+      pages: [],
+      pageParams: [],
+    });
+    cache.setQueryData(["oversight-revisions", "team", CONV_ID, MSG_ID, 0], {
+      revisions: [],
+    });
+    cache.setQueryData(["oversight", "team", "search", "secret", ""], {
+      query: "secret",
+      hits: [],
+    });
+    const invalidateSpy = spyOn(cache, "invalidateQueries");
+
+    purgeOversightConversationCache(cache, "team", CONV_ID);
+
+    expect(
+      cache.getQueryData(["oversight", "team", "detail", CONV_ID]),
+    ).toBeUndefined();
+    expect(
+      cache.getQueryData(["oversight", "team", "messages", CONV_ID]),
+    ).toBeUndefined();
+    expect(
+      cache.getQueryData(["oversight", "team", "entities", CONV_ID]),
+    ).toBeUndefined();
+    expect(
+      cache.getQueryData(["oversight", "team", "thread", CONV_ID, MSG_ID]),
+    ).toBeUndefined();
+    expect(
+      cache.getQueryData(["oversight-revisions", "team", CONV_ID, MSG_ID, 0]),
+    ).toBeUndefined();
+    expect(
+      cache.getQueryData(["oversight", "team", "search", "secret", ""]),
+    ).toBeUndefined();
+    expect(invalidateSpy.mock.calls.map((call) => call[0]?.queryKey)).toEqual([
+      ["oversight", "team", "sidebar"],
+      ["oversight", "team", "list"],
+    ]);
+    invalidateSpy.mockRestore();
+
+    expect(
+      isOversightThreadAccessLoss(404, {
+        error: { code: "CONVERSATION_UNAVAILABLE", message: "not found" },
+      }),
+    ).toBe(true);
+    expect(
+      isOversightThreadAccessLoss(404, {
+        error: { code: "MESSAGE_UNAVAILABLE", message: "thread missing" },
+      }),
+    ).toBe(false);
+    expect(isOversightThreadAccessLoss(503, undefined)).toBe(false);
   });
 
   test("[control:b03-oversight-redirects] redirects non-member Agent Owners from /dm/ and /channels/ to /communications/[id] and keeps mismatches 404", async () => {

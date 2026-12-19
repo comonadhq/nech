@@ -29,6 +29,7 @@ import {
   useInfiniteQuery,
   useQuery,
   useQueryClient,
+  type QueryClient,
 } from "@tanstack/react-query";
 import { ArrowLeft, Eye, RefreshCw } from "lucide-react";
 import Link from "next/link";
@@ -68,6 +69,37 @@ class OversightHttpError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+export function purgeOversightConversationCache(
+  queryClient: Pick<QueryClient, "removeQueries" | "invalidateQueries">,
+  workspaceSlug: string,
+  conversationId: string,
+): void {
+  queryClient.removeQueries({
+    queryKey: ["oversight", workspaceSlug, "detail", conversationId],
+  });
+  queryClient.removeQueries({
+    queryKey: ["oversight", workspaceSlug, "messages", conversationId],
+  });
+  queryClient.removeQueries({
+    queryKey: ["oversight", workspaceSlug, "entities", conversationId],
+  });
+  queryClient.removeQueries({
+    queryKey: ["oversight", workspaceSlug, "thread", conversationId],
+  });
+  queryClient.removeQueries({
+    queryKey: ["oversight-revisions", workspaceSlug, conversationId],
+  });
+  queryClient.removeQueries({
+    queryKey: ["oversight", workspaceSlug, "search"],
+  });
+  void queryClient.invalidateQueries({
+    queryKey: ["oversight", workspaceSlug, "sidebar"],
+  });
+  void queryClient.invalidateQueries({
+    queryKey: ["oversight", workspaceSlug, "list"],
+  });
 }
 
 export function OversightConversationClient({
@@ -114,29 +146,21 @@ export function OversightConversationClient({
 
   const markAccessLost = React.useCallback(() => {
     setAccessLost(true);
-    queryClient.removeQueries({
-      queryKey: ["oversight", workspaceSlug, "detail", conversationId],
-    });
-    queryClient.removeQueries({
-      queryKey: ["oversight", workspaceSlug, "messages", conversationId],
-    });
-    queryClient.removeQueries({
-      queryKey: ["oversight", workspaceSlug, "entities", conversationId],
-    });
-    queryClient.removeQueries({
-      queryKey: ["oversight", workspaceSlug, "thread", conversationId],
-    });
-    void queryClient.invalidateQueries({
-      queryKey: ["oversight", workspaceSlug, "sidebar"],
-    });
+    setRevisionsMessageId(null);
+    purgeOversightConversationCache(queryClient, workspaceSlug, conversationId);
   }, [queryClient, workspaceSlug, conversationId]);
+
+  React.useEffect(() => {
+    if (!accessLost) return;
+    purgeOversightConversationCache(queryClient, workspaceSlug, conversationId);
+  }, [accessLost, queryClient, workspaceSlug, conversationId]);
 
   const detailQuery = useQuery<
     OversightGetConversationResponseDto,
     OversightHttpError
   >({
     queryKey: ["oversight", workspaceSlug, "detail", conversationId],
-    initialData: initialDetail,
+    ...(accessLost ? {} : { initialData: initialDetail }),
     enabled: !accessLost,
     retry: false,
     queryFn: async ({ signal }) => {
@@ -180,7 +204,9 @@ export function OversightConversationClient({
   >({
     queryKey: ["oversight", workspaceSlug, "messages", conversationId],
     initialPageParam,
-    initialData: { pages: [initialMessages], pageParams: [undefined] },
+    ...(accessLost
+      ? {}
+      : { initialData: { pages: [initialMessages], pageParams: [undefined] } }),
     enabled: !accessLost,
     retry: false,
     queryFn: async ({ pageParam, signal }) => {

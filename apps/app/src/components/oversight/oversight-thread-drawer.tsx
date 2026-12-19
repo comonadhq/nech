@@ -19,7 +19,7 @@ import {
   parseOversightListThreadResponse,
   type WebOversightListThreadResponse,
 } from "../../lib/oversight-model";
-import { readApiError, readJsonSafe } from "../../lib/shared";
+import { readApiError, readApiErrorDto, readJsonSafe } from "../../lib/shared";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
 import { OversightMessageCard } from "./oversight-message-blocks";
 
@@ -40,6 +40,14 @@ class OversightThreadFetchError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+export function isOversightThreadAccessLoss(
+  status: number,
+  payload: unknown,
+): boolean {
+  if (status !== 404) return false;
+  return readApiErrorDto(payload)?.code !== "MESSAGE_UNAVAILABLE";
 }
 
 export function OversightThreadDrawer({
@@ -95,7 +103,9 @@ export function OversightThreadDrawer({
       }
       const raw = await readJsonSafe(response);
       if (!response.ok) {
-        if (response.status === 404) onAccessLost();
+        if (isOversightThreadAccessLoss(response.status, raw)) {
+          onAccessLost();
+        }
         throw new OversightThreadFetchError(
           response.status,
           readApiError(raw, "Unable to load thread."),

@@ -218,6 +218,13 @@
       },
       {
         "concrete": {
+          "path": "apps/app/src/lib/connections-bff-routes.ts",
+          "symbol": "handleRevokeSigningSecretPost"
+        },
+        "modelAction": "EvaluateMemberConnectionAction"
+      },
+      {
+        "concrete": {
           "path": "apps/app/src/lib/realtime-ticket-route.ts",
           "symbol": "handleRealtimeTicketPost"
         },
@@ -225,8 +232,8 @@
       },
       {
         "concrete": {
-          "path": "apps/app/src/lib/realtime-refresh.ts",
-          "symbol": "planRefresh"
+          "path": "apps/app/src/components/oversight/oversight-conversation-client.tsx",
+          "symbol": "purgeOversightConversationCache"
         },
         "modelAction": "LoseOwnedAgentAccess"
       }
