@@ -1,0 +1,376 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import {
+  checkNpmVersionPublished,
+  isAuthorizedDeployTrigger,
+  planProductionDeploy,
+  shouldDeployScanner,
+  shouldPublishCli,
+  verifyApiReadiness,
+  verifyLiveHealthAndReadiness,
+} from "../tooling/deploy";
+
+const REPO_ROOT = resolve(import.meta.dir, "..");
+const VALID_SHA = "6d42260be57bc191862da1be71a6884dce0f1ace";
+
+describe("production deploy planner and trigger authorization", () => {
+  test("[control:cd-plan-logic] authorizes only main check-success pushes or main workflow_dispatch, gates scanner on diff or force, and gates CLI on unpublished semver", () => {
+    expect(
+      isAuthorizedDeployTrigger({
+        eventName: "workflow_run",
+        workflowName: "check",
+        conclusion: "success",
+        triggeringEvent: "push",
+        headBranch: "main",
+        headSha: VALID_SHA,
+      }),
+    ).toEqual({ authorized: true, sha: VALID_SHA });
+
+    expect(
+      isAuthorizedDeployTrigger({
+        eventName: "workflow_dispatch",
+        refName: "main",
+        sha: VALID_SHA,
+      }),
+    ).toEqual({ authorized: true, sha: VALID_SHA });
+
+    for (const denied of [
+      {
+        eventName: "workflow_run" as const,
+        workflowName: "check",
+        conclusion: "failure",
+        triggeringEvent: "push",
+        headBranch: "main",
+        headSha: VALID_SHA,
+      },
+      {
+        eventName: "workflow_run" as const,
+        workflowName: "check",
+        conclusion: "success",
+        triggeringEvent: "pull_request",
+        headBranch: "main",
+        headSha: VALID_SHA,
+      },
+      {
+        eventName: "workflow_run" as const,
+        workflowName: "check",
+        conclusion: "success",
+        triggeringEvent: "push",
+        headBranch: "feature/x",
+        headSha: VALID_SHA,
+      },
+      {
+        eventName: "workflow_run" as const,
+        workflowName: "other",
+        conclusion: "success",
+        triggeringEvent: "push",
+        headBranch: "main",
+        headSha: VALID_SHA,
+      },
+      {
+        eventName: "workflow_run" as const,
+        workflowName: "check",
+        conclusion: "success",
+        triggeringEvent: "push",
+        headBranch: "main",
+        headSha: "not-a-sha",
+      },
+      {
+        eventName: "workflow_dispatch" as const,
+        refName: "cocode/branch",
+        sha: VALID_SHA,
+      },
+      { eventName: "other" as const },
+    ]) {
+      const plan = planProductionDeploy({
+        trigger: denied,
+        changedFiles: ["infrastructure/scanner/server.ts"],
+        forceScanner: true,
+        skipMigrations: false,
+        enableCliPublish: true,
+        cliVersion: "0.2.0",
+        cliVersionPublished: false,
+      });
+      expect(plan.authorized).toBe(false);
+      expect(plan.sha).toBeNull();
+      expect(plan.deployDb).toBe(false);
+      expect(plan.deployScanner).toBe(false);
+      expect(plan.deployApi).toBe(false);
+      expect(plan.deployWorker).toBe(false);
+      expect(plan.deployApp).toBe(false);
+      expect(plan.deployWeb).toBe(false);
+      expect(plan.publishCli).toBe(false);
+    }
+
+    expect(
+      shouldDeployScanner({
+        changedFiles: ["apps/app/src/page.tsx"],
+        forceScanner: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldDeployScanner({
+        changedFiles: ["infrastructure/scanner/Dockerfile"],
+        forceScanner: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldDeployScanner({
+        changedFiles: ["apps/app/src/page.tsx"],
+        forceScanner: true,
+      }),
+    ).toBe(true);
+
+    expect(
+      shouldPublishCli({
+        enabled: true,
+        version: "0.2.0",
+        alreadyPublished: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldPublishCli({
+        enabled: true,
+        version: "0.1.0",
+        alreadyPublished: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldPublishCli({
+        enabled: false,
+        version: "0.2.0",
+        alreadyPublished: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldPublishCli({
+        enabled: true,
+        version: "not-semver",
+        alreadyPublished: false,
+      }),
+    ).toBe(false);
+
+    const normalMainPlan = planProductionDeploy({
+      trigger: {
+        eventName: "workflow_run",
+        workflowName: "check",
+        conclusion: "success",
+        triggeringEvent: "push",
+        headBranch: "main",
+        headSha: VALID_SHA,
+      },
+      changedFiles: ["apps/api/src/main.ts"],
+      forceScanner: false,
+      skipMigrations: false,
+      enableCliPublish: true,
+      cliVersion: "0.1.0",
+      cliVersionPublished: true,
+    });
+    expect(normalMainPlan).toEqual({
+      authorized: true,
+      sha: VALID_SHA,
+      reason: null,
+      deployDb: true,
+      deployScanner: false,
+      deployApi: true,
+      deployWorker: true,
+      deployApp: true,
+      deployWeb: true,
+      publishCli: false,
+      cliVersion: "0.1.0",
+    });
+
+    const fullForcePlan = planProductionDeploy({
+      trigger: {
+        eventName: "workflow_dispatch",
+        refName: "main",
+        sha: VALID_SHA,
+      },
+      changedFiles: [],
+      forceScanner: true,
+      skipMigrations: true,
+      enableCliPublish: true,
+      cliVersion: "0.2.0",
+      cliVersionPublished: false,
+    });
+    expect(fullForcePlan.deployDb).toBe(false);
+    expect(fullForcePlan.deployScanner).toBe(true);
+    expect(fullForcePlan.publishCli).toBe(true);
+  });
+});
+
+describe("deploy workflow security and rollout ordering", () => {
+  test("[control:cd-workflow-security] pins every action SHA and CLI version, locks secrets to production env, serializes runs, and preserves rollout order", () => {
+    const deployYml = readFileSync(
+      join(REPO_ROOT, ".github", "workflows", "deploy.yml"),
+      "utf8",
+    );
+    const checkYml = readFileSync(
+      join(REPO_ROOT, ".github", "workflows", "check.yml"),
+      "utf8",
+    );
+
+    expect(checkYml).not.toMatch(/\$\{\{\s*secrets\./);
+
+    expect(deployYml).toContain("workflow_run:");
+    expect(deployYml).toContain('workflows: ["check"]');
+    expect(deployYml).toContain("workflow_dispatch:");
+    expect(deployYml).not.toContain("pull_request");
+    expect(deployYml).toContain("group: deploy-production");
+    expect(deployYml).toContain("cancel-in-progress: false");
+    expect(deployYml).toMatch(/^permissions:\s*\n\s*contents:\s*read/m);
+
+    const usesMatches = [...deployYml.matchAll(/uses:\s*([^\s#]+)/g)].map(
+      (match) => match[1] ?? "",
+    );
+    expect(usesMatches.length).toBeGreaterThanOrEqual(15);
+    for (const actionRef of usesMatches) {
+      expect(actionRef).toMatch(/^[^@]+@[0-9a-f]{40}$/);
+    }
+    expect(deployYml).not.toContain("@latest");
+
+    expect(deployYml).toContain('version: "3.7.0"');
+    expect(deployYml).toContain('version: "0.5.38"');
+    expect(deployYml).toContain("trigger.dev@4.9.1");
+    expect(deployYml).toContain("vercel@54.14.2");
+    expect(deployYml).toContain("FLY_API_TOKEN_API");
+    expect(deployYml).toContain("FLY_API_TOKEN_SCANNER");
+    expect(deployYml).toContain("npm publish --provenance --access public");
+    expect(deployYml).toContain("bun tooling/release-smoke.ts");
+    expect(deployYml).toContain("bun tooling/deploy.ts verify-api");
+    expect(deployYml).toContain("bun tooling/deploy.ts verify");
+
+    const parsed: unknown = Bun.YAML.parse(deployYml);
+    expect(typeof parsed).toBe("object");
+    expect(parsed).not.toBeNull();
+    const jobSections = deployYml.split(/\n  (?=[a-z0-9-]+:\n)/).slice(1);
+    expect(jobSections).toHaveLength(9);
+    const byName = new Map<string, string>();
+    for (const section of jobSections) {
+      const name = section.split(":", 1)[0] ?? "";
+      byName.set(name, section.replace(/\s+/g, " "));
+      if (section.includes("secrets.")) {
+        expect(section).toContain("environment: production");
+      }
+    }
+
+    expect(byName.get("prepare")).not.toContain("secrets.");
+    expect(byName.get("db-migrate")).toContain("needs: [prepare]");
+    expect(byName.get("deploy-scanner")).toContain("needs: [prepare]");
+    expect(byName.get("deploy-api")).toContain(
+      "needs: [prepare, db-migrate, deploy-scanner]",
+    );
+    expect(byName.get("deploy-worker")).toContain(
+      "needs: [prepare, db-migrate, deploy-api]",
+    );
+    expect(byName.get("deploy-app")).toContain("needs: [prepare, deploy-api]");
+    expect(byName.get("deploy-web")).toContain("needs: [prepare, deploy-api]");
+    expect(byName.get("publish-cli")).toContain("needs: [prepare, deploy-api]");
+    expect(byName.get("publish-cli")).toContain("id-token: write");
+    expect(byName.get("smoke")).toContain(
+      "needs: [prepare, deploy-api, deploy-worker, deploy-app, deploy-web, publish-cli]",
+    );
+  });
+});
+
+describe("live health, readiness, npm registry, and runbook checks", () => {
+  test("[control:cd-live-verify] verifies healthy probes, rejects degraded services, and fails closed on npm errors", async () => {
+    const mockFetch = async (input: string | URL): Promise<Response> => {
+      const url = input.toString();
+      if (url === "https://api.nech.ai/health") {
+        return Response.json({ ok: true }, { status: 200 });
+      }
+      if (url === "https://api.nech.ai/ready") {
+        return Response.json(
+          {
+            ok: true,
+            checks: {
+              db: true,
+              realtime: true,
+              storage: true,
+              draining: false,
+            },
+          },
+          { status: 200 },
+        );
+      }
+      if (url === "https://app.nech.ai/api/health") {
+        return Response.json({ ok: true }, { status: 200 });
+      }
+      if (url === "https://app.nech.ai/api/ready") {
+        return Response.json(
+          { ok: true, checks: { api: true } },
+          { status: 200 },
+        );
+      }
+      if (url === "https://nech.ai/api/health") {
+        return Response.json({ ok: true }, { status: 200 });
+      }
+      if (url === "https://nech.ai/api/ready") {
+        return Response.json(
+          { ok: true, checks: { reference: true } },
+          { status: 200 },
+        );
+      }
+      if (url === "https://registry.npmjs.org/%40nech%2Fcli/0.1.0") {
+        return new Response("{}", { status: 200 });
+      }
+      if (url === "https://registry.npmjs.org/%40nech%2Fcli/0.2.0") {
+        return new Response("{}", { status: 404 });
+      }
+      return new Response("{}", { status: 503 });
+    };
+
+    await verifyLiveHealthAndReadiness(
+      {
+        api: "https://api.nech.ai",
+        app: "https://app.nech.ai",
+        web: "https://nech.ai",
+      },
+      mockFetch,
+    );
+
+    await expect(
+      verifyApiReadiness("https://api.nech.ai", async (input) => {
+        if (input.toString().endsWith("/health")) {
+          return Response.json({ ok: true }, { status: 200 });
+        }
+        return Response.json(
+          {
+            ok: true,
+            checks: { db: true, realtime: true, storage: true, draining: true },
+          },
+          { status: 200 },
+        );
+      }),
+    ).rejects.toThrow("service checks are not healthy");
+
+    await expect(
+      verifyApiReadiness("http://api.nech.ai", mockFetch),
+    ).rejects.toThrow("Expected clean HTTPS origin");
+
+    expect(await checkNpmVersionPublished("0.1.0", mockFetch)).toBe(true);
+    expect(await checkNpmVersionPublished("0.2.0", mockFetch)).toBe(false);
+    await expect(checkNpmVersionPublished("0.3.0", mockFetch)).rejects.toThrow(
+      "HTTP 503",
+    );
+  });
+
+  test("[control:cd-runbook] rollout-rollback runbook documents automated main deploy order and rollback commands", () => {
+    const runbook = readFileSync(
+      join(REPO_ROOT, "docs", "runbooks", "rollout-rollback.md"),
+      "utf8",
+    );
+    expect(runbook).toContain(".github/workflows/deploy.yml");
+    expect(runbook).toContain("Protect main");
+    expect(runbook).toContain("supabase db push");
+    expect(runbook).toContain("nech-scanner");
+    expect(runbook).toContain("nech-api");
+    expect(runbook).toContain("Trigger.dev");
+    expect(runbook).toContain("comonad/nech-app");
+    expect(runbook).toContain("comonad/nech-web");
+    expect(runbook).toContain("npm publish --provenance --access public");
+    expect(runbook).toContain("vercel rollback");
+  });
+});
