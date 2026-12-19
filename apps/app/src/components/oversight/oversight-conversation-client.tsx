@@ -114,10 +114,22 @@ export function OversightConversationClient({
 
   const markAccessLost = React.useCallback(() => {
     setAccessLost(true);
+    queryClient.removeQueries({
+      queryKey: ["oversight", workspaceSlug, "detail", conversationId],
+    });
+    queryClient.removeQueries({
+      queryKey: ["oversight", workspaceSlug, "messages", conversationId],
+    });
+    queryClient.removeQueries({
+      queryKey: ["oversight", workspaceSlug, "entities", conversationId],
+    });
+    queryClient.removeQueries({
+      queryKey: ["oversight", workspaceSlug, "thread", conversationId],
+    });
     void queryClient.invalidateQueries({
       queryKey: ["oversight", workspaceSlug, "sidebar"],
     });
-  }, [queryClient, workspaceSlug]);
+  }, [queryClient, workspaceSlug, conversationId]);
 
   const detailQuery = useQuery<
     OversightGetConversationResponseDto,
@@ -290,10 +302,10 @@ export function OversightConversationClient({
   ]);
 
   useWorkspaceEvent(
-    ["oversight", "oversight-detail", "thread", "revisions"],
+    ["oversight-detail", "thread", "revisions"],
     (matched) => {
       if (accessLost) return;
-      if (matched.has("oversight-detail") || matched.has("oversight")) {
+      if (matched.has("oversight-detail")) {
         void detailQuery.refetch();
         void messagesQuery.refetch();
         if (isEntityTab) void entitiesQuery.refetch();

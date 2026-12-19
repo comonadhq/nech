@@ -216,27 +216,23 @@ function LiveWorkspace({
           { signal, cache: "no-store" },
         ),
       ]);
-      let hasOwnedAgents = false;
-      if (agentsRes.ok) {
-        const agentsParsed = parseFindAgentsResponse(
-          await readJsonSafe(agentsRes),
-        );
-        if (agentsParsed !== undefined) {
-          hasOwnedAgents = agentsParsed.agents.some(
-            (agent) =>
-              agent.active && agent.ownerParticipantId === viewerParticipantId,
-          );
-        }
+      if (!agentsRes.ok || !convsRes.ok) {
+        throw new Error("Unable to refresh oversight sidebar");
       }
-      let conversations: readonly OversightConversationSummary[] = [];
-      if (convsRes.ok) {
-        const convsParsed = parseOversightListConversationsResponse(
-          await readJsonSafe(convsRes),
-        );
-        if (convsParsed !== undefined) {
-          conversations = convsParsed.conversations;
-        }
+      const agentsParsed = parseFindAgentsResponse(
+        await readJsonSafe(agentsRes),
+      );
+      const convsParsed = parseOversightListConversationsResponse(
+        await readJsonSafe(convsRes),
+      );
+      if (agentsParsed === undefined || convsParsed === undefined) {
+        throw new Error("Invalid oversight sidebar payload");
       }
+      const hasOwnedAgents = agentsParsed.agents.some(
+        (agent) =>
+          agent.active && agent.ownerParticipantId === viewerParticipantId,
+      );
+      const conversations = convsParsed.conversations;
       return {
         hasOwnedAgents: hasOwnedAgents || conversations.length > 0,
         conversations,
@@ -305,7 +301,10 @@ function LiveWorkspace({
             if (plan.has("shell")) void refreshSidebar();
             if (plan.has("oversight")) {
               void queryClient.invalidateQueries({
-                queryKey: ["oversight", workspaceSlug],
+                queryKey: ["oversight", workspaceSlug, "sidebar"],
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ["oversight", workspaceSlug, "list"],
               });
             }
             if (plan.has("router")) router.refresh();
