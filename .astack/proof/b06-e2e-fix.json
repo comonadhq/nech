@@ -1,126 +1,21 @@
 {
   "version": 1,
-  "change": "b06-s1",
-  "base": "195e865c7e2f0d5a389f2ccce21d305dcb593a7e",
+  "change": "b06-e2e-fix",
+  "base": "2bf06b62296bcfde50507ff214053a018aaa49e1",
   "scope": [
     { "path": ".astack/**", "obligation": "B06-PROOF-01" },
-    { "path": "docs/plans/admin-dms-ui-sdk/**", "obligation": "B06-PROOF-01" },
-    { "path": "formal/**", "obligation": "B06-PROOF-01" },
     {
-      "path": "apps/app/src/components/providers.tsx",
-      "obligation": "B06-CONNECTIONS-01"
+      "path": "apps/app/e2e/b21-approvals.spec.ts",
+      "obligation": "B06-E2E-01"
     },
     {
-      "path": "apps/app/src/components/connections-admin-client.tsx",
-      "obligation": "B06-CONNECTIONS-01"
+      "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "B06-E2E-01"
     },
+    { "path": "apps/app/e2e/web-shell.spec.ts", "obligation": "B06-E2E-01" },
     {
-      "path": "apps/app/src/components/member-connections-client.tsx",
-      "obligation": "B06-CONNECTIONS-01"
-    },
-    {
-      "path": "apps/app/src/components/held-wakes-panel.tsx",
-      "obligation": "B06-CONNECTIONS-01"
-    },
-    {
-      "path": "apps/app/src/components/connections/**",
-      "obligation": "B06-CONNECTIONS-01"
-    },
-    {
-      "path": "apps/app/src/components/oauth-consent-client.tsx",
+      "path": "apps/app/src/components/approvals/approvals-view.tsx",
       "obligation": "B06-OAUTH-GOV-01"
-    },
-    {
-      "path": "apps/app/src/components/oauth/**",
-      "obligation": "B06-OAUTH-GOV-01"
-    },
-    {
-      "path": "apps/app/src/components/contacts-client.tsx",
-      "obligation": "B06-OAUTH-GOV-01"
-    },
-    {
-      "path": "apps/app/src/components/contacts/**",
-      "obligation": "B06-OAUTH-GOV-01"
-    },
-    {
-      "path": "apps/app/src/components/governance-client.tsx",
-      "obligation": "B06-OAUTH-GOV-01"
-    },
-    {
-      "path": "apps/app/src/components/governance/**",
-      "obligation": "B06-OAUTH-GOV-01"
-    },
-    {
-      "path": "apps/app/src/components/adapters-client.tsx",
-      "obligation": "B06-OPS-BILLING-01"
-    },
-    {
-      "path": "apps/app/src/components/adapters/**",
-      "obligation": "B06-OPS-BILLING-01"
-    },
-    {
-      "path": "apps/app/src/components/activity-client.tsx",
-      "obligation": "B06-OPS-BILLING-01"
-    },
-    {
-      "path": "apps/app/src/components/channel-audit-panel.tsx",
-      "obligation": "B06-OPS-BILLING-01"
-    },
-    {
-      "path": "apps/app/src/components/activity/**",
-      "obligation": "B06-OPS-BILLING-01"
-    },
-    {
-      "path": "apps/app/src/components/approvals-client.tsx",
-      "obligation": "B06-OPS-BILLING-01"
-    },
-    {
-      "path": "apps/app/src/components/approval-card.tsx",
-      "obligation": "B06-OPS-BILLING-01"
-    },
-    {
-      "path": "apps/app/src/components/approvals/**",
-      "obligation": "B06-OPS-BILLING-01"
-    },
-    {
-      "path": "apps/app/src/components/billing-client.tsx",
-      "obligation": "B06-OPS-BILLING-01"
-    },
-    {
-      "path": "apps/app/src/components/billing/**",
-      "obligation": "B06-OPS-BILLING-01"
-    },
-    {
-      "path": "apps/app/src/components/login-form.tsx",
-      "obligation": "B06-AUTH-CONNECT-01"
-    },
-    {
-      "path": "apps/app/src/components/onboarding-view.tsx",
-      "obligation": "B06-AUTH-CONNECT-01"
-    },
-    {
-      "path": "apps/app/src/components/create-workspace-form.tsx",
-      "obligation": "B06-AUTH-CONNECT-01"
-    },
-    {
-      "path": "apps/app/src/components/invite-accept-view.tsx",
-      "obligation": "B06-AUTH-CONNECT-01"
-    },
-    {
-      "path": "apps/app/src/components/auth/**",
-      "obligation": "B06-AUTH-CONNECT-01"
-    },
-    {
-      "path": "apps/app/src/components/connect-redeem-client.tsx",
-      "obligation": "B06-AUTH-CONNECT-01"
-    },
-    {
-      "path": "apps/app/src/components/connect/**",
-      "obligation": "B06-AUTH-CONNECT-01"
-    },
-    {
-      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
-      "obligation": "B06-SIZE-01"
     },
     { "path": "tests/gates.test.ts", "obligation": "B06-PROOF-01" }
   ],
@@ -186,21 +81,16 @@
     ]
   },
   "abstraction": {
-    "hides": "React Query infinite pagination, nuqs query parameter hooks, optimistic DOM state, copy-once clipboard queues, and HTTP BFF JSON response parsing.",
+    "hides": "Playwright locator timing and SSE route interception lifecycle inside apps/app E2E suites.",
     "callersKnow": [
-      "All 17 top-level B06 client entry files keep their exact exported symbols and prop contracts.",
-      "Standalone SSR tests without QueryClientProvider continue to render via useOptionalQueryClient while production pages share Providers' QueryClient.",
-      "Secret mint locks, copy-once queues, governance 409 drafts, approval key ledgers, and workspace or export or billing idempotency keys remain outside React Query cache."
+      "Inline approval E2E asserts that every rendered approval card transitions away from pending to approved.",
+      "Thread refresh 503 E2E holds the simulated 503 route across the assertion window and unroutes it in finally."
     ],
-    "deletionTest": "Removing the B06 domain modules reverts apps/app to monolithic raw-fetch and useWorkspaceRead views including the 2,464-line connections-admin-client monolith.",
+    "deletionTest": "Removing the two E2E fixes restores strict-mode failure when both approval_request and approval_response cards hydrate together and restores the one-shot 503 SSE race in thread refresh.",
     "alternatives": [
       {
-        "name": "Split only the five files over 400 lines and leave the remaining six B06 views on manual fetch and useState",
-        "rejectedBecause": "Index.md D8 standardizes all 11 B06 views onto React Query and nuqs for unified caching, gcTime hygiene, and URL sync."
-      },
-      {
-        "name": "Delete top-level entry files and update every page and test import",
-        "rejectedBecause": "Index.md D11 keeps thin top-level files to preserve page, shell, and test imports with zero consumer churn."
+        "name": "Add arbitrary sleep waits before assertions in both E2E specs",
+        "rejectedBecause": "Sleeps mask races instead of fixing locator and route lifecycle determinism."
       }
     ],
     "relation": [
@@ -262,7 +152,7 @@
       }
     ],
     "omitted": [
-      "Browser focus traps, clipboard permissions, axe-core contrast checks, network latency, and Playwright SSE timing are verified by b10, b18, b21, b22, b23, b03, and web-shell E2E suites rather than in TLC."
+      "Playwright browser DOM hydration timing and SSE network interception are verified directly by web-e2e."
     ]
   },
   "model": {
@@ -399,8 +289,8 @@
     }
   ],
   "limits": [
-    "Bounded to single-surface state transitions over representative secret lock, OAuth RBAC, governance conflict, approval key, billing redirect, and auth return-URL states.",
-    "Browser DOM interaction, React Query timing, axe-core checks, and live API responses are verified by unit and Playwright E2E suites rather than in TLC.",
+    "Bounded to single-surface state transitions over representative B06 surface invariants.",
+    "Browser DOM hydration timing and SSE route interception are verified by Playwright E2E suites.",
     "The model checks safety invariants only and specifies no liveness PROPERTIES."
   ]
 }

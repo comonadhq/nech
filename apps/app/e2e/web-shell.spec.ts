@@ -432,9 +432,16 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     await expect(guestRow.getByRole("button", { name: "Remove" })).toBeVisible({
       timeout: 2000,
     });
+    const removeRefreshRsc = page.waitForResponse(
+      (res) =>
+        res.url().includes(`/w/${fixture.wsASlug}/channels/engineering`) &&
+        res.request().headers().rsc === "1",
+    );
     await guestRow.getByRole("button", { name: "Remove" }).click();
     await expect(guestRow).toHaveCount(0);
+    await removeRefreshRsc;
 
+    await page.goto("about:blank");
     await page.goto(`/w/${fixture.wsASlug}?channel=engineering`);
     await expect(page).toHaveURL(
       `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/engineering`,
@@ -3224,32 +3231,32 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(drawer.getByTestId("thread-load-more-error")).toHaveCount(0);
 
       allowSimulated503Console = true;
-      await alicePage.route(
-        (url) =>
-          url.pathname ===
-            `/api/workspaces/${fixture.wsASlug}/messages/thread` &&
-          !url.searchParams.has("afterSequence"),
-        async (route) => {
-          await route.fulfill({
-            status: 503,
-            contentType: "application/json",
-            body: JSON.stringify({
-              error: {
-                code: "STORAGE_UNAVAILABLE",
-                message: "Simulated 503 for thread refresh preservation.",
-              },
-            }),
-          });
-        },
-        { times: 1 },
-      );
-      await alicePage.getByRole("button", { name: "Refresh" }).click();
-      await expect(
-        drawer.getByText("Simulated 503 for thread refresh preservation."),
-      ).toBeVisible({ timeout: 10_000 });
-      await expect(drawer.getByText(repA1Token)).toBeVisible();
-      await expect(drawer.getByText(repA102Token)).toBeVisible();
-      allowSimulated503Console = false;
+      const refresh503Matcher = (url: URL) =>
+        url.pathname === `/api/workspaces/${fixture.wsASlug}/messages/thread` &&
+        !url.searchParams.has("afterSequence");
+      await alicePage.route(refresh503Matcher, async (route) => {
+        await route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: {
+              code: "STORAGE_UNAVAILABLE",
+              message: "Simulated 503 for thread refresh preservation.",
+            },
+          }),
+        });
+      });
+      try {
+        await alicePage.getByRole("button", { name: "Refresh" }).click();
+        await expect(
+          drawer.getByText("Simulated 503 for thread refresh preservation."),
+        ).toBeVisible({ timeout: 10_000 });
+        await expect(drawer.getByText(repA1Token)).toBeVisible();
+        await expect(drawer.getByText(repA102Token)).toBeVisible();
+      } finally {
+        await alicePage.unroute(refresh503Matcher);
+        allowSimulated503Console = false;
+      }
 
       await drawer.getByRole("button", { name: "Close thread" }).click();
 
