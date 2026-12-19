@@ -125,7 +125,11 @@ export function ConversationMembersPanel({
       if (input.kind === "add") {
         setSelectedParticipantId("");
       }
-      await onMutated();
+      try {
+        await onMutated();
+      } catch {
+        setErrorMessage("Unable to refresh conversation members.");
+      }
     },
     onSettled: () => {
       setBusyKey(null);

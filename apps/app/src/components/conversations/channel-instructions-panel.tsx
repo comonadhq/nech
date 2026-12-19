@@ -62,7 +62,11 @@ export function ChannelInstructionsPanel({
         setErrorMessage(result.message);
         return;
       }
-      await onPublished();
+      try {
+        await onPublished();
+      } catch {
+        setErrorMessage("Unable to refresh channel instructions.");
+      }
     },
   });
 

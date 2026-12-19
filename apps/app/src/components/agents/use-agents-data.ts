@@ -175,13 +175,19 @@ export function useAgentsData({
       if (normalized !== prevSelectedIdRef.current) {
         pendingInternalIdRef.current = normalized;
       }
+      if (!own) {
+        queryClient.removeQueries({
+          queryKey: ["agent-self", workspaceSlug],
+          exact: true,
+        });
+      }
       setSelf(own);
       onSelect(normalized);
       setEditing(null);
       setAsking(false);
       setWriteError("");
     },
-    [onSelect],
+    [onSelect, queryClient, workspaceSlug],
   );
 
   const startEdit = React.useCallback((item: ParticipantProfileDto) => {
@@ -252,7 +258,7 @@ export function useAgentsData({
   const reloadProfile = React.useCallback(async () => {
     setWriteError("");
     const result = self ? await meQuery.refetch() : await detailQuery.refetch();
-    if (result.data && editing !== null) {
+    if (!result.isError && result.data !== undefined && editing !== null) {
       startEdit(result.data.participant);
     }
   }, [self, meQuery, detailQuery, editing, startEdit]);
@@ -291,6 +297,10 @@ export function useAgentsData({
     setAsking,
     open,
     openSelfProfile: (viewerParticipantId: string) => {
+      queryClient.removeQueries({
+        queryKey: ["agent-self", workspaceSlug],
+        exact: true,
+      });
       open(viewerParticipantId, true);
       if (self) void meQuery.refetch();
     },

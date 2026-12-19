@@ -89,7 +89,6 @@ export function AskQuestion({
               ok: false as const,
               status: dmResult.status,
               message: dmResult.message,
-              trackKey: false,
             };
           }
           targetConversationId = dmResult.data;
@@ -104,7 +103,6 @@ export function AskQuestion({
           ok: false as const,
           status: 400,
           message: "Select a conversation first.",
-          trackKey: false,
         };
       }
       const payload = {
@@ -139,7 +137,6 @@ export function AskQuestion({
         ok: false as const,
         status: result.status,
         message: result.message,
-        trackKey: true,
       };
     },
     onMutate: () => {

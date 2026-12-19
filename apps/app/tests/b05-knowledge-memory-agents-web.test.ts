@@ -47,6 +47,7 @@ import {
 } from "../src/components/knowledge-client";
 import {
   submitKnowledgeAnswer,
+  submitKnowledgeCancel,
   submitKnowledgeQuestion,
 } from "../src/components/knowledge/knowledge-api";
 import {
@@ -684,10 +685,17 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
       ),
     ).toBe(false);
 
+    const capturedBodies: unknown[] = [];
     const prevFetch = globalThis.fetch;
     globalThis.fetch = Object.assign(
-      async () =>
-        new Response(JSON.stringify({ unexpected: true }), { status: 201 }),
+      async (_input: string | URL | Request, init?: RequestInit) => {
+        if (typeof init?.body === "string") {
+          capturedBodies.push(JSON.parse(init.body));
+        }
+        return new Response(JSON.stringify({ unexpected: true }), {
+          status: 201,
+        });
+      },
       { preconnect: prevFetch.preconnect },
     );
     try {
@@ -702,6 +710,10 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
         payload: { action: "answer", outcome: "declined" },
         idempotencyKey: "k2",
       });
+      await submitKnowledgeCancel({
+        workspaceSlug: "team",
+        knowledgeRequestId: KNOWLEDGE_ID,
+      });
       for (const res of [askRes, ansRes]) {
         expect(res.ok).toBe(false);
         if (!res.ok) {
@@ -709,6 +721,12 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
           expect(isAmbiguousSubmissionStatus(res.status)).toBe(true);
         }
       }
+      expect(capturedBodies[1]).toEqual({
+        action: "answer",
+        outcome: "declined",
+        idempotencyKey: "k2",
+      });
+      expect(capturedBodies[2]).toEqual({ action: "cancel" });
     } finally {
       globalThis.fetch = prevFetch;
     }
