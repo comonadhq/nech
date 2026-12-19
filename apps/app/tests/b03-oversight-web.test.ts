@@ -1,5 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { NextRequest } from "next/server";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -10,6 +11,19 @@ import { buildAdminProfilePatch } from "../src/lib/m5-client-model";
 import { OAuthConsentClient } from "../src/components/oauth-consent-client";
 import { MemberConnectionsClient } from "../src/components/member-connections-client";
 import { workspaceViews } from "../src/components/quick-switcher";
+import { SearchDialog } from "../src/components/search-dialog";
+import { MessageRevisionsDialog } from "../src/components/message-revisions-dialog";
+import { ThreadDrawer } from "../src/components/thread-drawer";
+import {
+  ChannelSettingsDialog,
+  CreateChannelDialog,
+  NewDirectMessageDialog,
+  WorkspaceInvitesDialog,
+  WorkspaceSwitcherDialog,
+} from "../src/components/workspace-dialogs";
+import { ConversationHeader } from "../src/components/shell/conversation-header";
+import { ConversationComposerFooter } from "../src/components/shell/conversation-composer-footer";
+import { Resizable, ResizableHandle, ResizablePanel } from "@nech/ui";
 import { OversightEntitiesPanel } from "../src/components/oversight/oversight-entities-panel";
 import { OversightMessageCard } from "../src/components/oversight/oversight-message-blocks";
 import * as shell from "../src/lib/workspace-shell";
@@ -1503,5 +1517,230 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       getSpy.mockRestore();
       listSpy.mockRestore();
     }
+  });
+
+  test("[control:b03-shell-refactor] refactored shell, dialogs, search, revisions, and thread drawer SSR cleanly", () => {
+    const queryClient = new QueryClient();
+    const channelDto = {
+      conversationId: CONV_ID,
+      slug: "general",
+      name: "General",
+      purpose: "Workspace updates",
+      kind: "public_channel" as const,
+      archivedAt: null,
+      lastSequence: "1",
+      lastReadSequence: "1",
+      unreadCount: 0,
+      unreadMentionCount: 0,
+      viewerRole: "owner" as const,
+      instructionVersion: 1,
+    };
+    const memberDto = {
+      participantId: OWNER_ID,
+      displayName: "Alice",
+      handle: "alice",
+      kind: "human" as const,
+      workspaceRole: "owner" as const,
+      conversationRole: "owner" as const,
+    };
+    const instructionVersion = {
+      id: MSG_ID,
+      conversationId: CONV_ID,
+      version: 1,
+      body: "Be concise.",
+      createdAt: "2026-12-19T10:00:00.000Z",
+      authorParticipantId: OWNER_ID,
+      authorDisplayName: "Alice",
+    };
+    const shellView = {
+      workspace: {
+        id: WS_ID,
+        slug: "team",
+        name: "Team",
+      },
+      viewer: {
+        participantId: OWNER_ID,
+        displayName: "Alice",
+        handle: "alice",
+        kind: "human" as const,
+        role: "owner" as const,
+        canCreateChannel: true,
+        canCreateDm: true,
+        canManageWorkspace: true,
+        canSend: true,
+        capabilities: [],
+        description: null,
+        knowledgeDomains: [],
+        profileRevision: 1,
+      },
+      memberships: [
+        {
+          workspaceId: WS_ID,
+          workspaceSlug: "team",
+          workspaceName: "Team",
+          participantId: OWNER_ID,
+          role: "owner" as const,
+        },
+      ],
+      channels: [channelDto],
+      discoverableChannels: [],
+      directMessages: [],
+      participants: [
+        {
+          participantId: OWNER_ID,
+          displayName: "Alice",
+          handle: "alice",
+          kind: "human" as const,
+          role: "owner" as const,
+        },
+      ],
+      activeChannel: channelDto,
+      activeConversation: {
+        kind: "channel" as const,
+        channel: channelDto,
+        members: [memberDto],
+        instructions: {
+          conversationId: CONV_ID,
+          latest: instructionVersion,
+          versions: [instructionVersion],
+        },
+      },
+      messages: [],
+      nextBeforeSequence: null,
+    };
+
+    const inner = React.createElement(
+      QueryClientProvider,
+      { client: queryClient },
+      React.createElement(
+        "div",
+        null,
+        React.createElement(WorkspaceSwitcherDialog, { view: shellView }),
+        React.createElement(WorkspaceInvitesDialog, { view: shellView }),
+        React.createElement(CreateChannelDialog, {
+          view: shellView,
+          onCreated: () => undefined,
+        }),
+        React.createElement(NewDirectMessageDialog, {
+          view: shellView,
+          onOpened: () => undefined,
+        }),
+        React.createElement(ChannelSettingsDialog, {
+          workspaceSlug: "team",
+          channel: channelDto,
+          onUpdated: () => undefined,
+          onArchived: () => undefined,
+        }),
+        React.createElement(SearchDialog, {
+          workspaceSlug: "team",
+          activeConversationId: CONV_ID,
+          activeConversationLabel: "#general",
+          onSelectHit: () => undefined,
+        }),
+        React.createElement(MessageRevisionsDialog, {
+          workspaceSlug: "team",
+          conversationId: CONV_ID,
+          messageId: null,
+          onClose: () => undefined,
+        }),
+        React.createElement(ConversationHeader, {
+          workspaceSlug: "team",
+          activeLabel: "#general",
+          activeConvId: CONV_ID,
+          activeChannel: channelDto,
+          activeDm: null,
+          activeIsArchived: false,
+          activeUnreadCount: 0,
+          canMarkLoadedRead: false,
+          markingRead: false,
+          canManageActiveChannel: true,
+          hasActiveConversation: true,
+          onSelectSearchHit: () => undefined,
+          onMarkActiveRead: () => undefined,
+          onChannelUpdated: () => undefined,
+          onChannelArchived: () => undefined,
+          onRefresh: () => undefined,
+          onNewThread: () => undefined,
+        }),
+        React.createElement(
+          Resizable,
+          { orientation: "horizontal" },
+          React.createElement(
+            ResizablePanel,
+            { id: "workspace-feed-panel", minSize: 35 },
+            React.createElement(ConversationComposerFooter, {
+              activeLabel: "#general",
+              activeIsArchived: false,
+              canSend: true,
+              conversationReady: true,
+              activeMemberOptions: [memberDto],
+              attachableArtefacts: [],
+              draftText: "",
+              selectedArtefactVersionIds: [],
+              pendingSend: null,
+              composerError: null,
+              isSending: false,
+              onDraftChange: () => undefined,
+              onSelectedArtefactsChange: () => undefined,
+              onRetryPending: () => undefined,
+              onDiscardPending: () => undefined,
+              onSubmit: () => undefined,
+            }),
+          ),
+          React.createElement(ResizableHandle, {
+            "aria-label": "Resize thread panel",
+          }),
+          React.createElement(
+            ResizablePanel,
+            { id: "workspace-thread-panel", defaultSize: 40, minSize: 25 },
+            React.createElement(ThreadDrawer, {
+              workspaceSlug: "team",
+              view: shellView,
+              conversationId: CONV_ID,
+              threadRootMessageId: MSG_ID,
+              isChannel: true,
+              isArchived: false,
+              isMobile: false,
+              members: [memberDto],
+              onClose: () => undefined,
+              onOpenRevisions: () => undefined,
+              onMutated: async () => undefined,
+            }),
+          ),
+        ),
+        React.createElement(ThreadDrawer, {
+          workspaceSlug: "team",
+          view: shellView,
+          conversationId: CONV_ID,
+          threadRootMessageId: MSG_ID,
+          isChannel: true,
+          isArchived: false,
+          isMobile: true,
+          members: [memberDto],
+          onClose: () => undefined,
+          onOpenRevisions: () => undefined,
+          onMutated: async () => undefined,
+        }),
+      ),
+    );
+
+    const markup = renderToStaticMarkup(
+      React.createElement(NuqsTestingAdapter, {
+        searchParams: { thread: MSG_ID },
+        children: inner,
+      }),
+    );
+
+    expect(markup).toContain('data-testid="open-search-button"');
+    expect(markup).toContain('data-testid="thread-drawer"');
+    expect(markup).toContain('aria-label="Resize thread panel"');
+    expect(markup).toContain('data-slot="resizable-handle"');
+    expect(markup).toContain('data-slot="resizable-panel"');
+    expect(markup).toContain('aria-label="Invite members"');
+    expect(markup).toContain('aria-label="Create channel"');
+    expect(markup).toContain('aria-label="New direct message"');
+    expect(markup).toContain('aria-label="Channel settings"');
+    expect(markup).toContain('aria-label="Close thread"');
+    expect(markup).toContain("#general");
   });
 });

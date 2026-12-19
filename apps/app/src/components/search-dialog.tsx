@@ -17,9 +17,10 @@ import {
   Label,
   ScrollArea,
 } from "@nech/ui";
+import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import * as React from "react";
-import { readApiError } from "../lib/shared";
+import { readApiError, readJsonSafe } from "../lib/shared";
 import {
   parseSearchMessagesResponse,
   type WebSearchMessageHit,
@@ -32,6 +33,12 @@ interface SearchDialogProps {
   readonly activeConversationId: string | null;
   readonly activeConversationLabel: string;
   readonly onSelectHit: (hit: WebSearchMessageHit) => void;
+}
+
+interface SubmittedSearch {
+  readonly query: string;
+  readonly conversationId: string | null;
+  readonly seq: number;
 }
 
 export function SearchDialog({
@@ -48,95 +55,91 @@ export function SearchDialog({
   }, [open, onClose]);
   const [queryText, setQueryText] = React.useState(initialQuery ?? "");
   const [currentRoomOnly, setCurrentRoomOnly] = React.useState(false);
-  const [loading, setLoading] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  const [hits, setHits] = React.useState<readonly WebSearchMessageHit[] | null>(
+  const [validationError, setValidationError] = React.useState<string | null>(
     null,
   );
-
-  const abortRef = React.useRef<AbortController | null>(null);
-  const requestSeqRef = React.useRef(0);
+  const [submittedSearch, setSubmittedSearch] =
+    React.useState<SubmittedSearch | null>(null);
 
   React.useEffect(() => {
-    requestSeqRef.current += 1;
-    abortRef.current?.abort();
-    setHits(null);
-    setError(null);
-    setLoading(false);
-    return () => {
-      requestSeqRef.current += 1;
-      abortRef.current?.abort();
-    };
+    setSubmittedSearch(null);
+    setValidationError(null);
   }, [workspaceSlug, open]);
 
-  async function runSearch(
-    event: React.FormEvent<HTMLFormElement>,
-  ): Promise<void> {
-    event.preventDefault();
-    const trimmed = queryText.trim();
-    if (trimmed === "") {
-      setError("Enter search terms first.");
-      return;
-    }
+  const searchQuery = useQuery<readonly WebSearchMessageHit[], Error>({
+    queryKey: [
+      "workspace-search",
+      workspaceSlug,
+      submittedSearch?.query ?? "",
+      submittedSearch?.conversationId ?? "",
+      submittedSearch?.seq ?? 0,
+    ],
+    enabled: open && submittedSearch !== null,
+    retry: false,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      if (submittedSearch === null) return [];
+      const url = new URL(
+        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/messages/search`,
+        window.location.origin,
+      );
+      url.searchParams.set("query", submittedSearch.query);
+      if (submittedSearch.conversationId !== null) {
+        url.searchParams.set("conversationId", submittedSearch.conversationId);
+      }
+      url.searchParams.set("limit", "25");
 
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    const reqId = ++requestSeqRef.current;
+      let response: Response;
+      try {
+        response = await fetch(url.toString(), {
+          method: "GET",
+          cache: "no-store",
+          headers: { accept: "application/json" },
+          signal,
+        });
+      } catch (err: unknown) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          throw err;
+        }
+        throw new Error("Network error while searching messages.");
+      }
 
-    setLoading(true);
-    setError(null);
-
-    const url = new URL(
-      `/api/workspaces/${encodeURIComponent(workspaceSlug)}/messages/search`,
-      window.location.origin,
-    );
-    url.searchParams.set("query", trimmed);
-    if (currentRoomOnly && activeConversationId !== null) {
-      url.searchParams.set("conversationId", activeConversationId);
-    }
-    url.searchParams.set("limit", "25");
-
-    try {
-      const response = await fetch(url.toString(), {
-        method: "GET",
-        cache: "no-store",
-        headers: { accept: "application/json" },
-        signal: controller.signal,
-      });
-      if (requestSeqRef.current !== reqId) return;
       if (response.status === 401) {
         window.location.assign("/login");
-        return;
+        throw new Error("Session expired.");
       }
-      let payload: unknown;
-      try {
-        payload = await response.json();
-      } catch {
-        payload = undefined;
-      }
-      if (requestSeqRef.current !== reqId) return;
+      const payload = await readJsonSafe(response);
       if (!response.ok) {
-        setError(readApiError(payload, "Search failed."));
-        return;
+        throw new Error(readApiError(payload, "Search failed."));
       }
       const parsed = parseSearchMessagesResponse(payload);
       if (parsed === undefined) {
-        setError("Received an invalid search payload.");
-        return;
+        throw new Error("Received an invalid search payload.");
       }
-      setHits(parsed.hits);
-    } catch (err: unknown) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
-      if (requestSeqRef.current === reqId) {
-        setError("Network error while searching messages.");
-      }
-    } finally {
-      if (requestSeqRef.current === reqId) {
-        setLoading(false);
-      }
+      return parsed.hits;
+    },
+  });
+
+  function runSearch(event: React.FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    const trimmed = queryText.trim();
+    if (trimmed === "") {
+      setValidationError("Enter search terms first.");
+      return;
     }
+    setValidationError(null);
+    setSubmittedSearch((prev) => ({
+      query: trimmed,
+      conversationId: currentRoomOnly ? activeConversationId : null,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
   }
+
+  const loading = searchQuery.isFetching;
+  const error =
+    validationError ?? (searchQuery.isError ? searchQuery.error.message : null);
+  const hits =
+    submittedSearch !== null && searchQuery.isSuccess ? searchQuery.data : null;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -158,7 +161,7 @@ export function SearchDialog({
           row-level security.
         </DialogDescription>
 
-        <form onSubmit={(e) => void runSearch(e)} className="mt-4 space-y-3">
+        <form onSubmit={runSearch} className="mt-4 space-y-3">
           <div className="space-y-1.5">
             <Label htmlFor="workspace-search-input">Search query</Label>
             <div className="flex gap-2">

@@ -510,34 +510,10 @@ export function OversightConversationClient({
           value="messages"
           className="mt-0 flex min-h-0 flex-1 flex-row"
         >
-          {activeThreadRootId !== null && !isMobile ? (
-            <Resizable orientation="horizontal" className="min-h-0 flex-1">
-              <ResizablePanel id="oversight-feed" defaultSize={60} minSize={35}>
-                {messagesFeedContent}
-              </ResizablePanel>
-              <ResizableHandle aria-label="Resize oversight thread panel" />
-              <ResizablePanel
-                id="oversight-thread"
-                defaultSize={40}
-                minSize={25}
-                maxSize={60}
-              >
-                <OversightThreadDrawer
-                  workspaceSlug={workspaceSlug}
-                  conversationId={conversationId}
-                  threadRootMessageId={activeThreadRootId}
-                  targetMessageId={activeTargetMessageId}
-                  isMobile={false}
-                  onClose={() => void setUrlState({ thread: "", message: "" })}
-                  onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
-                  onAccessLost={markAccessLost}
-                />
-              </ResizablePanel>
-            </Resizable>
-          ) : (
+          {isMobile ? (
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               {messagesFeedContent}
-              {activeThreadRootId !== null && isMobile ? (
+              {activeThreadRootId !== null ? (
                 <OversightThreadDrawer
                   workspaceSlug={workspaceSlug}
                   conversationId={conversationId}
@@ -550,6 +526,41 @@ export function OversightConversationClient({
                 />
               ) : null}
             </div>
+          ) : (
+            <Resizable orientation="horizontal" className="min-h-0 flex-1">
+              <ResizablePanel
+                id="oversight-feed"
+                minSize={35}
+                className="flex min-h-0 flex-col"
+              >
+                {messagesFeedContent}
+              </ResizablePanel>
+              {activeThreadRootId !== null ? (
+                <>
+                  <ResizableHandle aria-label="Resize oversight thread panel" />
+                  <ResizablePanel
+                    id="oversight-thread"
+                    defaultSize={40}
+                    minSize={25}
+                    maxSize={60}
+                    className="flex min-h-0 flex-col border-l border-edge"
+                  >
+                    <OversightThreadDrawer
+                      workspaceSlug={workspaceSlug}
+                      conversationId={conversationId}
+                      threadRootMessageId={activeThreadRootId}
+                      targetMessageId={activeTargetMessageId}
+                      isMobile={false}
+                      onClose={() =>
+                        void setUrlState({ thread: "", message: "" })
+                      }
+                      onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
+                      onAccessLost={markAccessLost}
+                    />
+                  </ResizablePanel>
+                </>
+              ) : null}
+            </Resizable>
           )}
         </TabsPanel>
 
