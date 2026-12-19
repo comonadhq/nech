@@ -9,7 +9,13 @@ import {
   ToastDescription,
   ToastTitle,
 } from "@nech/ui";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientContext,
+  QueryClientProvider,
+  useQuery,
+  type UseQueryResult,
+} from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import * as React from "react";
 import type { PendingSubmission } from "../lib/pending-send";
@@ -70,24 +76,84 @@ export function usePendingThreadReply(
   };
 }
 
+export function createAppQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 0,
+        gcTime: 60_000,
+        retry: false,
+        refetchOnWindowFocus: false,
+      },
+      mutations: {
+        gcTime: 0,
+        networkMode: "always",
+      },
+    },
+  });
+}
+
+export function useOptionalQueryClient(): QueryClient {
+  const existing = React.useContext(QueryClientContext);
+  const [fallback] = React.useState(createAppQueryClient);
+  return existing ?? fallback;
+}
+
+export function useServerSeededQuery<TData>(options: {
+  readonly queryClient: QueryClient;
+  readonly queryKeyPrefix: readonly [string, string];
+  readonly initialData: TData | undefined;
+  readonly enabled?: boolean;
+  readonly queryFn: (context: {
+    readonly signal: AbortSignal;
+  }) => Promise<TData>;
+}): UseQueryResult<TData, Error> {
+  const { queryClient, queryKeyPrefix, initialData, enabled, queryFn } =
+    options;
+  const [prefixKind, prefixScope] = queryKeyPrefix;
+  const mountId = React.useId();
+  const queryKey = React.useMemo(
+    () => [prefixKind, prefixScope, mountId] as const,
+    [prefixKind, prefixScope, mountId],
+  );
+  const prevInitialRef = React.useRef(initialData);
+  const clientFetchedRef = React.useRef(false);
+
+  const query = useQuery<TData, Error>(
+    {
+      queryKey,
+      ...(enabled !== undefined ? { enabled } : {}),
+      ...(initialData !== undefined ? { initialData } : {}),
+      staleTime: Infinity,
+      gcTime: 0,
+      queryFn: async ({ signal }) => {
+        const result = await queryFn({ signal });
+        clientFetchedRef.current = true;
+        return result;
+      },
+    },
+    queryClient,
+  );
+
+  React.useEffect(() => {
+    if (prevInitialRef.current === initialData) return;
+    prevInitialRef.current = initialData;
+    if (clientFetchedRef.current) {
+      void queryClient.invalidateQueries({ queryKey });
+    } else if (initialData !== undefined) {
+      queryClient.setQueryData(queryKey, initialData);
+    }
+  }, [initialData, queryClient, queryKey]);
+
+  return query;
+}
+
 export function Providers({
   children,
 }: {
   readonly children: React.ReactNode;
 }): React.JSX.Element {
-  const [queryClient] = React.useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: {
-            staleTime: 0,
-            gcTime: 60_000,
-            retry: false,
-            refetchOnWindowFocus: false,
-          },
-        },
-      }),
-  );
+  const [queryClient] = React.useState(createAppQueryClient);
 
   const [pendingByWorkspace, setPendingByWorkspace] = React.useState<
     Readonly<Record<string, PendingSubmission>>

@@ -1,0 +1,178 @@
+"use client";
+
+import {
+  Field,
+  FieldLabel,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectLabel,
+  SelectList,
+  SelectTrigger,
+  SelectValue,
+} from "@nech/ui";
+import type * as React from "react";
+import type { OAuthWorkspaceOption } from "../../lib/oauth-workspaces";
+
+export interface OAuthTargetSelectorProps {
+  readonly activeWorkspace: OAuthWorkspaceOption | null;
+  readonly activeCanCreateService: boolean;
+  readonly targetMode: "create" | "existing";
+  readonly setTargetMode: (mode: "create" | "existing") => void;
+  readonly selectedConnectionId: string;
+  readonly setSelectedConnectionId: (id: string) => void;
+  readonly displayName: string;
+  readonly setDisplayName: (value: string) => void;
+  readonly participantKind: "agent" | "service";
+  readonly setParticipantKind: (kind: "agent" | "service") => void;
+  readonly provider: string;
+  readonly setProvider: (value: string) => void;
+  readonly submitting: boolean;
+}
+
+export function OAuthTargetSelector({
+  activeWorkspace,
+  activeCanCreateService,
+  targetMode,
+  setTargetMode,
+  selectedConnectionId,
+  setSelectedConnectionId,
+  displayName,
+  setDisplayName,
+  participantKind,
+  setParticipantKind,
+  provider,
+  setProvider,
+  submitting,
+}: OAuthTargetSelectorProps): React.JSX.Element {
+  return (
+    <div className="space-y-3">
+      <Select
+        value={targetMode}
+        onValueChange={(value) => {
+          if (value === "create" || value === "existing") {
+            setTargetMode(value);
+          }
+        }}
+      >
+        <SelectLabel className="mb-1.5 block text-sm font-medium text-ink">
+          MCP connection target
+        </SelectLabel>
+        <SelectTrigger disabled={submitting}>
+          <SelectValue placeholder="Choose connection target" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectList>
+            <SelectItem value="create">Create a new MCP connection</SelectItem>
+            {activeWorkspace !== null &&
+            activeWorkspace.mcpConnections.length > 0 ? (
+              <SelectItem value="existing">
+                Bind an existing MCP connection
+              </SelectItem>
+            ) : null}
+          </SelectList>
+        </SelectContent>
+      </Select>
+
+      {targetMode === "existing" &&
+      activeWorkspace !== null &&
+      activeWorkspace.mcpConnections.length > 0 ? (
+        <Select
+          value={selectedConnectionId}
+          onValueChange={(value) => {
+            if (typeof value === "string") setSelectedConnectionId(value);
+          }}
+        >
+          <SelectLabel className="mb-1.5 block text-sm font-medium text-ink">
+            Existing MCP connection
+          </SelectLabel>
+          <SelectTrigger disabled={submitting}>
+            <SelectValue placeholder="Select MCP connection" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectList>
+              {activeWorkspace.mcpConnections.map((conn) => {
+                const optionLabel = `${conn.participantDisplayName} (${conn.provider})`;
+                return (
+                  <SelectItem
+                    key={conn.connectionId}
+                    value={conn.connectionId}
+                    label={optionLabel}
+                  >
+                    {optionLabel}
+                  </SelectItem>
+                );
+              })}
+            </SelectList>
+          </SelectContent>
+        </Select>
+      ) : (
+        <div className="space-y-3 rounded-lg border border-edge bg-surface-subtle p-3">
+          <Field name="oauth-connection-name">
+            <FieldLabel htmlFor="oauth-connection-name">
+              Participant display name
+            </FieldLabel>
+            <Input
+              id="oauth-connection-name"
+              value={displayName}
+              maxLength={120}
+              onChange={(e) => setDisplayName(e.target.value)}
+              disabled={submitting}
+              placeholder="Claude Desktop MCP"
+            />
+          </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Select
+              value={activeCanCreateService ? participantKind : "agent"}
+              onValueChange={(value) => {
+                if (
+                  value === "agent" ||
+                  (activeCanCreateService && value === "service")
+                ) {
+                  setParticipantKind(value);
+                }
+              }}
+            >
+              <SelectLabel className="mb-1.5 block text-sm font-medium text-ink">
+                Participant kind
+              </SelectLabel>
+              <SelectTrigger disabled={submitting || !activeCanCreateService}>
+                <SelectValue placeholder="Kind" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectList>
+                  <SelectItem value="agent">Agent</SelectItem>
+                  {activeCanCreateService ? (
+                    <SelectItem value="service">Service</SelectItem>
+                  ) : null}
+                </SelectList>
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={provider}
+              onValueChange={(value) => {
+                if (typeof value === "string") setProvider(value);
+              }}
+            >
+              <SelectLabel className="mb-1.5 block text-sm font-medium text-ink">
+                Provider label
+              </SelectLabel>
+              <SelectTrigger disabled={submitting}>
+                <SelectValue placeholder="Provider" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectList>
+                  <SelectItem value="chatgpt">chatgpt</SelectItem>
+                  <SelectItem value="grok">grok</SelectItem>
+                  <SelectItem value="custom">custom</SelectItem>
+                </SelectList>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

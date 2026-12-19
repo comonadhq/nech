@@ -1,0 +1,58 @@
+"use client";
+
+import type { ListWorkspaceExportsResponseDto } from "@nech/contracts/schemas";
+import { Button } from "@nech/ui";
+import { complianceBase } from "./activity-api";
+
+export function ExportsTabPanel({
+  workspaceSlug,
+  viewerParticipantId,
+  exportsList,
+  busy,
+  onCreate,
+  onRefresh,
+}: {
+  readonly workspaceSlug: string;
+  readonly viewerParticipantId: string;
+  readonly exportsList: ListWorkspaceExportsResponseDto["exports"];
+  readonly busy: boolean;
+  readonly onCreate: () => Promise<void>;
+  readonly onRefresh: () => Promise<void>;
+}) {
+  const base = complianceBase(workspaceSlug);
+  return (
+    <div className="space-y-3">
+      <Button disabled={busy} onClick={() => void onCreate()}>
+        Create export
+      </Button>
+      <Button disabled={busy} onClick={() => void onRefresh()}>
+        Refresh exports
+      </Button>
+      {exportsList.map((row) => (
+        <section key={row.exportId}>
+          <h2>{row.status}</h2>
+          <p>
+            Created {row.createdAt}. Expires {row.expiresAt ?? "pending"}.
+          </p>
+          <p>SHA-256 {row.sha256 ?? "pending"}</p>
+          <p>Binaries truncated: {String(row.binariesTruncated)}</p>
+          {row.status === "ready" &&
+            (row.requestedByParticipantId === viewerParticipantId ? (
+              <Button
+                render={
+                  <a
+                    href={base + "/exports/" + row.exportId + "/download"}
+                    download
+                  />
+                }
+              >
+                Download ZIP
+              </Button>
+            ) : (
+              <p>Only the requesting admin can download this archive.</p>
+            ))}
+        </section>
+      ))}
+    </div>
+  );
+}

@@ -71,8 +71,8 @@ Proof. `bun run check && bun run build && bun run test:e2e:ui`
 Depends on. M1.
 Blocks.
 - B04 Refactor workflow and feed monoliths (`m4-requests-client`, `m4-handoffs-client`, `m4-artefacts-client`, `message-feed`) onto `@nech/ui`, React Query, and `nuqs`. Lane. d. Brief. done.
-- B05 Refactor knowledge, memory, agents, and conversation panels (`memory-client`, `knowledge-client`, `agents-client`, `conversation-panels`) onto `@nech/ui`, React Query, and `nuqs`. Lane. d. Brief. B05.md.
-- B06 Refactor admin, governance, billing, compliance, and auth pages (`connections`, `oauth`, `contacts`, `governance`, `adapters`, `activity`, `approvals`, `billing`, `login`, `onboarding`, `connect`). Lane. d. Brief. stub.
+- B05 Refactor knowledge, memory, agents, and conversation panels (`memory-client`, `knowledge-client`, `agents-client`, `conversation-panels`) onto `@nech/ui`, React Query, and `nuqs`. Lane. d. Brief. done.
+- B06 Refactor admin, governance, billing, compliance, and auth pages (`connections`, `oauth`, `contacts`, `governance`, `adapters`, `activity`, `approvals`, `billing`, `login`, `onboarding`, `connect`). Lane. d. Brief. B06.md.
 
 ## Not yet specified
 

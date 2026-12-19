@@ -1,0 +1,406 @@
+{
+  "version": 1,
+  "change": "b06-s1",
+  "base": "195e865c7e2f0d5a389f2ccce21d305dcb593a7e",
+  "scope": [
+    { "path": ".astack/**", "obligation": "B06-PROOF-01" },
+    { "path": "docs/plans/admin-dms-ui-sdk/**", "obligation": "B06-PROOF-01" },
+    { "path": "formal/**", "obligation": "B06-PROOF-01" },
+    {
+      "path": "apps/app/src/components/providers.tsx",
+      "obligation": "B06-CONNECTIONS-01"
+    },
+    {
+      "path": "apps/app/src/components/connections-admin-client.tsx",
+      "obligation": "B06-CONNECTIONS-01"
+    },
+    {
+      "path": "apps/app/src/components/member-connections-client.tsx",
+      "obligation": "B06-CONNECTIONS-01"
+    },
+    {
+      "path": "apps/app/src/components/held-wakes-panel.tsx",
+      "obligation": "B06-CONNECTIONS-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/**",
+      "obligation": "B06-CONNECTIONS-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth-consent-client.tsx",
+      "obligation": "B06-OAUTH-GOV-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/**",
+      "obligation": "B06-OAUTH-GOV-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts-client.tsx",
+      "obligation": "B06-OAUTH-GOV-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/**",
+      "obligation": "B06-OAUTH-GOV-01"
+    },
+    {
+      "path": "apps/app/src/components/governance-client.tsx",
+      "obligation": "B06-OAUTH-GOV-01"
+    },
+    {
+      "path": "apps/app/src/components/governance/**",
+      "obligation": "B06-OAUTH-GOV-01"
+    },
+    {
+      "path": "apps/app/src/components/adapters-client.tsx",
+      "obligation": "B06-OPS-BILLING-01"
+    },
+    {
+      "path": "apps/app/src/components/adapters/**",
+      "obligation": "B06-OPS-BILLING-01"
+    },
+    {
+      "path": "apps/app/src/components/activity-client.tsx",
+      "obligation": "B06-OPS-BILLING-01"
+    },
+    {
+      "path": "apps/app/src/components/channel-audit-panel.tsx",
+      "obligation": "B06-OPS-BILLING-01"
+    },
+    {
+      "path": "apps/app/src/components/activity/**",
+      "obligation": "B06-OPS-BILLING-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals-client.tsx",
+      "obligation": "B06-OPS-BILLING-01"
+    },
+    {
+      "path": "apps/app/src/components/approval-card.tsx",
+      "obligation": "B06-OPS-BILLING-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/**",
+      "obligation": "B06-OPS-BILLING-01"
+    },
+    {
+      "path": "apps/app/src/components/billing-client.tsx",
+      "obligation": "B06-OPS-BILLING-01"
+    },
+    {
+      "path": "apps/app/src/components/billing/**",
+      "obligation": "B06-OPS-BILLING-01"
+    },
+    {
+      "path": "apps/app/src/components/login-form.tsx",
+      "obligation": "B06-AUTH-CONNECT-01"
+    },
+    {
+      "path": "apps/app/src/components/onboarding-view.tsx",
+      "obligation": "B06-AUTH-CONNECT-01"
+    },
+    {
+      "path": "apps/app/src/components/create-workspace-form.tsx",
+      "obligation": "B06-AUTH-CONNECT-01"
+    },
+    {
+      "path": "apps/app/src/components/invite-accept-view.tsx",
+      "obligation": "B06-AUTH-CONNECT-01"
+    },
+    {
+      "path": "apps/app/src/components/auth/**",
+      "obligation": "B06-AUTH-CONNECT-01"
+    },
+    {
+      "path": "apps/app/src/components/connect-redeem-client.tsx",
+      "obligation": "B06-AUTH-CONNECT-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/**",
+      "obligation": "B06-AUTH-CONNECT-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "B06-SIZE-01"
+    },
+    { "path": "tests/gates.test.ts", "obligation": "B06-PROOF-01" }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/admin-dms-ui-sdk/B06.md",
+    "aggregate": {
+      "path": "apps/app/src/components/connections/connections-view-model.ts",
+      "symbol": "AdminAuthSurfaceState"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Audit Event",
+      "Read-Only Lock",
+      "Agent Owner",
+      "UI SDK Gate"
+    ],
+    "invariants": [
+      {
+        "name": "Cross-connection secret mint locks block concurrent PAT and outbound mints, generated secrets always enqueue copy-once, imported secrets never open copy-once, and adapter secrets clear before submit",
+        "modelRef": "SecretMintAndCopyOnceBounds"
+      },
+      {
+        "name": "Member OAuth locks participantKind to agent, zero-workspace sessions never approve, 409 cookie conflicts keep the cookie, and member connections never expose admin controls",
+        "modelRef": "OAuthAndMemberRbacBounds"
+      },
+      {
+        "name": "Governance drafts survive SSE refreshes and 409 conflicts until explicit reload or discard, and approval decisions keep one idempotency key per signature across ambiguous errors",
+        "modelRef": "GovernanceAndApprovalConcurrencyBounds"
+      },
+      {
+        "name": "Billing redirects allow only Stripe or same-origin billing paths, keyed writes retain keys across ambiguous errors, and auth redirects never leak raw invite, OAuth, or connect tokens",
+        "modelRef": "BillingAuthRedirectAndIdempotencyBounds"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b06-s1-links.json",
+      "criteria": [
+        "B06-CONNECTIONS-01",
+        "B06-OAUTH-GOV-01",
+        "B06-OPS-BILLING-01",
+        "B06-AUTH-CONNECT-01",
+        "B06-SIZE-01",
+        "B06-E2E-01",
+        "B06-PROOF-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0026-agent-oversight-ownership-and-member-mcp-oauth.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D1"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "React Query infinite pagination, nuqs query parameter hooks, optimistic DOM state, copy-once clipboard queues, and HTTP BFF JSON response parsing.",
+    "callersKnow": [
+      "All 17 top-level B06 client entry files keep their exact exported symbols and prop contracts.",
+      "Standalone SSR tests without QueryClientProvider continue to render via useOptionalQueryClient while production pages share Providers' QueryClient.",
+      "Secret mint locks, copy-once queues, governance 409 drafts, approval key ledgers, and workspace or export or billing idempotency keys remain outside React Query cache."
+    ],
+    "deletionTest": "Removing the B06 domain modules reverts apps/app to monolithic raw-fetch and useWorkspaceRead views including the 2,464-line connections-admin-client monolith.",
+    "alternatives": [
+      {
+        "name": "Split only the five files over 400 lines and leave the remaining six B06 views on manual fetch and useState",
+        "rejectedBecause": "Index.md D8 standardizes all 11 B06 views onto React Query and nuqs for unified caching, gcTime hygiene, and URL sync."
+      },
+      {
+        "name": "Delete top-level entry files and update every page and test import",
+        "rejectedBecause": "Index.md D11 keeps thin top-level files to preserve page, shell, and test imports with zero consumer churn."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/connections/connections-view-model.ts",
+          "symbol": "evaluateSecretMintLock"
+        },
+        "modelAction": "EvaluateSecretMint"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/adapters/adapter-credential-dialog.tsx",
+          "symbol": "AdapterCredentialDialog"
+        },
+        "modelAction": "EvaluateSecretMint"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/oauth/oauth-consent-types.ts",
+          "symbol": "buildOAuthDecisionPayload"
+        },
+        "modelAction": "EvaluateOAuthDecision"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/governance/governance-view-model.ts",
+          "symbol": "evaluateGovernanceEditGuard"
+        },
+        "modelAction": "EvaluateGovernanceAndApproval"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/approvals/approval-card.tsx",
+          "symbol": "ApprovalCard"
+        },
+        "modelAction": "EvaluateGovernanceAndApproval"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/billing/billing-api.ts",
+          "symbol": "openBillingSession"
+        },
+        "modelAction": "EvaluateBillingAndAuthRedirect"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/auth/auth-view-model.ts",
+          "symbol": "resolveWorkspaceAttemptKey"
+        },
+        "modelAction": "EvaluateBillingAndAuthRedirect"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/auth/auth-view-model.ts",
+          "symbol": "resolveSafeRedirectAndIdempotency"
+        },
+        "modelAction": "EvaluateBillingAndAuthRedirect"
+      }
+    ],
+    "omitted": [
+      "Browser focus traps, clipboard permissions, axe-core contrast checks, network latency, and Playwright SSE timing are verified by b10, b18, b21, b22, b23, b03, and web-shell E2E suites rather than in TLC."
+    ]
+  },
+  "model": {
+    "module": "formal/B06AdminAuthSurface.tla",
+    "config": "formal/B06AdminAuthSurface.cfg",
+    "invariants": [
+      "TypeOK",
+      "SecretMintAndCopyOnceBounds",
+      "OAuthAndMemberRbacBounds",
+      "GovernanceAndApprovalConcurrencyBounds",
+      "BillingAuthRedirectAndIdempotencyBounds"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Two secret modes, two OAuth roles, two participant kinds, three governance draft modes, two approval outcomes, and two write outcomes."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/B06AdminAuthSurface.tla",
+      "action": "EvaluateSecretMint",
+      "original": "allowMint == ~lockHeld",
+      "replacement": "allowMint == TRUE",
+      "defect": "N01: permitting concurrent secret minting while a cross-connection mint lock is held violates SecretMintAndCopyOnceBounds",
+      "expect": { "kind": "invariant", "name": "SecretMintAndCopyOnceBounds" }
+    },
+    {
+      "file": "formal/B06AdminAuthSurface.tla",
+      "action": "EvaluateSecretMint",
+      "original": "enqueueCopy == mode = \"generate\" /\\ returned",
+      "replacement": "enqueueCopy == returned",
+      "defect": "N02: opening copy-once on an imported outbound signing secret violates SecretMintAndCopyOnceBounds",
+      "expect": { "kind": "invariant", "name": "SecretMintAndCopyOnceBounds" }
+    },
+    {
+      "file": "formal/B06AdminAuthSurface.tla",
+      "action": "EvaluateOAuthDecision",
+      "original": "allowApprove == hasWs /\\ hasScopes",
+      "replacement": "allowApprove == hasScopes",
+      "defect": "N03: permitting OAuth approval with zero active workspace memberships violates OAuthAndMemberRbacBounds",
+      "expect": { "kind": "invariant", "name": "OAuthAndMemberRbacBounds" }
+    },
+    {
+      "file": "formal/B06AdminAuthSurface.tla",
+      "action": "EvaluateOAuthDecision",
+      "original": "effectiveKind == IF role = \"member\" THEN \"agent\" ELSE reqKind",
+      "replacement": "effectiveKind == reqKind",
+      "defect": "N04: allowing a member OAuth approval to create a service participant violates OAuthAndMemberRbacBounds",
+      "expect": { "kind": "invariant", "name": "OAuthAndMemberRbacBounds" }
+    },
+    {
+      "file": "formal/B06AdminAuthSurface.tla",
+      "action": "EvaluateGovernanceAndApproval",
+      "original": "allowSave == mode = \"editing\"",
+      "replacement": "allowSave == mode \\in {\"editing\", \"conflict\"}",
+      "defect": "N05: allowing a governance save while unresolved 409 conflict exists violates GovernanceAndApprovalConcurrencyBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "GovernanceAndApprovalConcurrencyBounds"
+      }
+    },
+    {
+      "file": "formal/B06AdminAuthSurface.tla",
+      "action": "EvaluateGovernanceAndApproval",
+      "original": "retainApprovalKey == outcome = \"ambiguous\"",
+      "replacement": "retainApprovalKey == FALSE",
+      "defect": "N06: clearing approval decision idempotency keys on an ambiguous network outcome violates GovernanceAndApprovalConcurrencyBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "GovernanceAndApprovalConcurrencyBounds"
+      }
+    },
+    {
+      "file": "formal/B06AdminAuthSurface.tla",
+      "action": "EvaluateBillingAndAuthRedirect",
+      "original": "allowBillingNav == urlAllowed",
+      "replacement": "allowBillingNav == TRUE",
+      "defect": "N07: navigating to an unallowlisted external billing redirect URL violates BillingAuthRedirectAndIdempotencyBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "BillingAuthRedirectAndIdempotencyBounds"
+      }
+    },
+    {
+      "file": "formal/B06AdminAuthSurface.tla",
+      "action": "EvaluateBillingAndAuthRedirect",
+      "original": "allowAuthRedirect == ~hasRawToken",
+      "replacement": "allowAuthRedirect == TRUE",
+      "defect": "N08: passing a raw invite, OAuth, or connect token through a login redirect violates BillingAuthRedirectAndIdempotencyBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "BillingAuthRedirectAndIdempotencyBounds"
+      }
+    },
+    {
+      "file": "formal/B06AdminAuthSurface.tla",
+      "action": "EvaluateSecretMint",
+      "original": "allowAdapterSubmit == cleared",
+      "replacement": "allowAdapterSubmit == TRUE",
+      "defect": "N09: allowing adapter credential submission before clearing the raw secret input violates SecretMintAndCopyOnceBounds",
+      "expect": { "kind": "invariant", "name": "SecretMintAndCopyOnceBounds" }
+    },
+    {
+      "file": "formal/B06AdminAuthSurface.tla",
+      "action": "EvaluateOAuthDecision",
+      "original": "keepCookie == conflict409",
+      "replacement": "keepCookie == FALSE",
+      "defect": "N10: clearing the pending OAuth cookie on a 409 conflict violates OAuthAndMemberRbacBounds",
+      "expect": { "kind": "invariant", "name": "OAuthAndMemberRbacBounds" }
+    },
+    {
+      "file": "formal/B06AdminAuthSurface.tla",
+      "action": "EvaluateGovernanceAndApproval",
+      "original": "allowNav == mode = \"viewing\"",
+      "replacement": "allowNav == mode \\in {\"viewing\", \"editing\"}",
+      "defect": "N11: permitting background scope navigation while a governance draft is being edited violates GovernanceAndApprovalConcurrencyBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "GovernanceAndApprovalConcurrencyBounds"
+      }
+    },
+    {
+      "file": "formal/B06AdminAuthSurface.tla",
+      "action": "EvaluateBillingAndAuthRedirect",
+      "original": "retainWriteKey == outcome = \"ambiguous\"",
+      "replacement": "retainWriteKey == FALSE",
+      "defect": "N12: dropping a write idempotency key after an ambiguous outcome violates BillingAuthRedirectAndIdempotencyBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "BillingAuthRedirectAndIdempotencyBounds"
+      }
+    }
+  ],
+  "limits": [
+    "Bounded to single-surface state transitions over representative secret lock, OAuth RBAC, governance conflict, approval key, billing redirect, and auth return-URL states.",
+    "Browser DOM interaction, React Query timing, axe-core checks, and live API responses are verified by unit and Playwright E2E suites rather than in TLC.",
+    "The model checks safety invariants only and specifies no liveness PROPERTIES."
+  ]
+}
