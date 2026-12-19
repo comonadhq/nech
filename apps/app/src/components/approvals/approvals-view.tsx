@@ -90,27 +90,46 @@ export function ApprovalsClient({
   const [nextCursor, setNextCursor] = useState<string | null>(
     initialNextCursor,
   );
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState("");
   const filterVersionRef = useRef(0);
+  const loadMoreAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    loadMoreAbortRef.current?.abort();
+    loadMoreAbortRef.current = null;
     setExtraItems([]);
     setNextCursor(initialNextCursor);
+    setLoadingMore(false);
     setLoadError("");
     filterVersionRef.current += 1;
   }, [items, initialNextCursor, statusFilter, conversationFilter]);
 
+  useEffect(() => {
+    return () => {
+      loadMoreAbortRef.current?.abort();
+      loadMoreAbortRef.current = null;
+    };
+  }, []);
+
   const loadMoreMutation = useMutation(
     {
+      gcTime: 0,
+      networkMode: "always",
       mutationFn: (input: {
         readonly cursor: string;
         readonly version: number;
+        readonly signal: AbortSignal;
       }) =>
-        fetchApprovalsMorePage(workspaceSlug, {
-          cursor: input.cursor,
-          statusFilter,
-          conversationFilter,
-        }).then((data) => ({ data, version: input.version })),
+        fetchApprovalsMorePage(
+          workspaceSlug,
+          {
+            cursor: input.cursor,
+            statusFilter,
+            conversationFilter,
+          },
+          input.signal,
+        ).then((data) => ({ data, version: input.version })),
     },
     queryClient,
   );
@@ -122,15 +141,25 @@ export function ApprovalsClient({
   );
 
   async function loadMore() {
-    if (!nextCursor || loadMoreMutation.isPending) return;
+    if (!nextCursor || loadingMore) return;
+    loadMoreAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadMoreAbortRef.current = controller;
     const version = filterVersionRef.current;
+    setLoadingMore(true);
     setLoadError("");
     try {
       const result = await loadMoreMutation.mutateAsync({
         cursor: nextCursor,
         version,
+        signal: controller.signal,
       });
-      if (result.version !== filterVersionRef.current) return;
+      if (
+        controller.signal.aborted ||
+        result.version !== filterVersionRef.current
+      ) {
+        return;
+      }
       setExtraItems((prev) =>
         mergeApprovalCards(
           prev,
@@ -139,11 +168,18 @@ export function ApprovalsClient({
       );
       setNextCursor(result.data.nextCursor);
     } catch (err) {
+      if (controller.signal.aborted || version !== filterVersionRef.current) {
+        return;
+      }
       setLoadError(
         err instanceof Error
           ? err.message
           : "Unable to load more approvals. Try again.",
       );
+    } finally {
+      if (version === filterVersionRef.current) {
+        setLoadingMore(false);
+      }
     }
   }
 
@@ -214,10 +250,10 @@ export function ApprovalsClient({
           {nextCursor ? (
             <Button
               variant="secondary"
-              disabled={loadMoreMutation.isPending}
+              disabled={loadingMore}
               onClick={() => void loadMore()}
             >
-              {loadMoreMutation.isPending ? "Loading more…" : "Load more"}
+              {loadingMore ? "Loading more…" : "Load more"}
             </Button>
           ) : null}
         </TabsPanel>

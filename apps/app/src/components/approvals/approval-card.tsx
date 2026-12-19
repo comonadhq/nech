@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   applyApprovalReadFailure,
   applyApprovalSnapshot,
@@ -20,6 +20,10 @@ import { useWorkspaceEvent } from "../workspace-chrome";
 import { ApprovalContent } from "./approval-content";
 import { fetchApprovalDetailRaw, submitApprovalAction } from "./approvals-api";
 
+type ApprovalDetailSnapshot = Awaited<
+  ReturnType<typeof fetchApprovalDetailRaw>
+>;
+
 export function ApprovalCard({
   approvalId,
   workspaceSlug,
@@ -37,42 +41,45 @@ export function ApprovalCard({
   const [notice, setNotice] = useState("");
   const seq = useRef(0);
   const ledger = useRef<DecisionKeyLedger>({ approvalId, keys: new Map() });
+  const pendingBodyRef = useRef<unknown>({});
 
-  const detailQuery = useQuery<number, Error>(
+  const detailQuery = useQuery<ApprovalDetailSnapshot, Error>(
     {
       queryKey: ["approval-detail", workspaceSlug, approvalId],
       gcTime: 0,
-      queryFn: async ({ signal }) => {
-        const loadedSeq = ++seq.current;
-        const { status, data, approval } = await fetchApprovalDetailRaw(
-          workspaceSlug,
-          approvalId,
-          signal,
-        );
-        if (approval !== null) {
-          setView((v) =>
-            applyApprovalSnapshot(v, toApprovalCard(approval, loadedSeq)),
-          );
-          return loadedSeq;
-        }
-        const result = classifyDecisionResponse(status, data);
-        if (result.kind === "forbidden" || result.kind === "unavailable") {
-          setView((v) =>
-            applyApprovalReadFailure(v, { loadedSeq, reason: result.kind }),
-          );
-          if (loadedSeq === seq.current) {
-            ledger.current = settleDecisionKeys(ledger.current, result);
-            setNote("");
-            setNotice("");
-          }
-        } else if (loadedSeq === seq.current) {
-          setNotice("Unable to refresh. Try again.");
-        }
-        return loadedSeq;
-      },
+      networkMode: "always",
+      queryFn: ({ signal }) =>
+        fetchApprovalDetailRaw(workspaceSlug, approvalId, signal),
     },
     queryClient,
   );
+
+  useEffect(() => {
+    const snapshot = detailQuery.data;
+    if (snapshot === undefined) return;
+    const loadedSeq = ++seq.current;
+    if (snapshot.approval !== null) {
+      const approval = snapshot.approval;
+      setView((v) =>
+        applyApprovalSnapshot(v, toApprovalCard(approval, loadedSeq)),
+      );
+      setNotice((prev) =>
+        prev === "Unable to refresh. Try again." ? "" : prev,
+      );
+      return;
+    }
+    const result = classifyDecisionResponse(snapshot.status, snapshot.data);
+    if (result.kind === "forbidden" || result.kind === "unavailable") {
+      setView((v) =>
+        applyApprovalReadFailure(v, { loadedSeq, reason: result.kind }),
+      );
+      ledger.current = settleDecisionKeys(ledger.current, result);
+      setNote("");
+      setNotice("");
+    } else {
+      setNotice("Unable to refresh. Try again.");
+    }
+  }, [detailQuery.data, detailQuery.dataUpdatedAt]);
 
   const load = useCallback(async () => {
     await detailQuery.refetch();
@@ -86,16 +93,13 @@ export function ApprovalCard({
 
   const actionMutation = useMutation(
     {
-      mutationFn: (input: {
-        readonly action: "decide" | "cancel";
-        readonly body: unknown;
-      }) =>
-        submitApprovalAction(
-          workspaceSlug,
-          approvalId,
-          input.action,
-          input.body,
-        ),
+      gcTime: 0,
+      networkMode: "always",
+      mutationFn: (action: "decide" | "cancel") => {
+        const body = pendingBodyRef.current;
+        pendingBodyRef.current = {};
+        return submitApprovalAction(workspaceSlug, approvalId, action, body);
+      },
     },
     queryClient,
   );
@@ -116,10 +120,19 @@ export function ApprovalCard({
         ...(note ? { note } : {}),
       };
     }
-    const { status, data } = await actionMutation.mutateAsync({
-      action: decision === "cancel" ? "cancel" : "decide",
-      body,
-    });
+    pendingBodyRef.current = body;
+    let status: number | null;
+    let data: unknown;
+    try {
+      const result = await actionMutation.mutateAsync(
+        decision === "cancel" ? "cancel" : "decide",
+      );
+      status = result.status;
+      data = result.data;
+    } finally {
+      pendingBodyRef.current = {};
+      actionMutation.reset();
+    }
     const cancelled =
       decision === "cancel" &&
       status === 200 &&
