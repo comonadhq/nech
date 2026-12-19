@@ -1,0 +1,202 @@
+"use client";
+
+import type { ParticipantProfileDto } from "@nech/contracts";
+import { Alert, Badge, Button } from "@nech/ui";
+import * as React from "react";
+import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { AskQuestion } from "../knowledge/ask-question-dialog";
+import { Choice, MultiChoice, TextField } from "../workspace-chrome";
+import {
+  canAdminEditProfile,
+  canMessageOrAskProfile,
+  formatAgentOwnerLabel,
+} from "./agents-model";
+
+export function AgentProfileCard({
+  view,
+  profile,
+  editing,
+  self,
+  asking,
+  profileError,
+  writeError,
+  writeBusy,
+  onStartEdit,
+  onChangeEditing,
+  onSave,
+  onCancelEdit,
+  onMessage,
+  onOpenAsk,
+  onCloseAsk,
+  onAskCreated,
+  onReloadProfile,
+}: {
+  readonly view: WorkspaceShellView;
+  readonly profile: ParticipantProfileDto | undefined;
+  readonly editing: ParticipantProfileDto | null;
+  readonly self: boolean;
+  readonly asking: boolean;
+  readonly profileError: string;
+  readonly writeError: string;
+  readonly writeBusy: boolean;
+  readonly onStartEdit: (profile: ParticipantProfileDto) => void;
+  readonly onChangeEditing: (next: ParticipantProfileDto) => void;
+  readonly onSave: () => Promise<void>;
+  readonly onCancelEdit: (participantId: string) => void;
+  readonly onMessage: (participantId: string) => Promise<void>;
+  readonly onOpenAsk: () => void;
+  readonly onCloseAsk: () => void;
+  readonly onAskCreated: (knowledgeRequestId: string) => void;
+  readonly onReloadProfile: () => Promise<void>;
+}): React.JSX.Element {
+  const admin = canAdminEditProfile(
+    view.viewer.canManageWorkspace,
+    profile?.kind,
+  );
+  const humanOwners = view.participants.filter(
+    (participant) => participant.kind === "human",
+  );
+
+  return (
+    <section className="space-y-4 rounded-xl border border-edge bg-surface p-5">
+      {profile ? (
+        <>
+          <h2 className="text-xl font-semibold">
+            {profile.displayName} · @{profile.handle}
+          </h2>
+          <Badge>
+            {profile.kind} · {profile.role} ·{" "}
+            {profile.active ? "Active" : "Inactive"}
+          </Badge>
+          <p className="text-sm text-ink-muted">
+            Revision {profile.profileRevision}
+          </p>
+          {editing ? (
+            <>
+              <TextField
+                label="Handle"
+                value={editing.handle}
+                disabled={editing.kind !== "human"}
+                onChange={(handle) => onChangeEditing({ ...editing, handle })}
+              />
+              <TextField
+                label="Description"
+                multiline
+                value={editing.description ?? ""}
+                onChange={(description) =>
+                  onChangeEditing({
+                    ...editing,
+                    description: description || null,
+                  })
+                }
+              />
+              <MultiChoice
+                label="Profile capabilities"
+                limit={32}
+                values={editing.capabilities}
+                onChange={(capabilities) =>
+                  onChangeEditing({ ...editing, capabilities })
+                }
+              />
+              <MultiChoice
+                label="Knowledge domains"
+                limit={32}
+                values={editing.knowledgeDomains}
+                onChange={(knowledgeDomains) =>
+                  onChangeEditing({ ...editing, knowledgeDomains })
+                }
+              />
+              {!self &&
+              (editing.kind === "agent" || editing.kind === "service") ? (
+                <Choice
+                  label="Agent owner"
+                  value={editing.ownerParticipantId ?? "__unassigned__"}
+                  options={[
+                    { id: "__unassigned__", label: "Unassigned" },
+                    ...humanOwners.map((human) => ({
+                      id: human.participantId,
+                      label: `${human.displayName} (@${human.handle})`,
+                    })),
+                  ]}
+                  onChange={(nextOwner) =>
+                    onChangeEditing({
+                      ...editing,
+                      ownerParticipantId:
+                        nextOwner === "__unassigned__" ? null : nextOwner,
+                    })
+                  }
+                />
+              ) : null}
+              <Button disabled={writeBusy} onClick={() => void onSave()}>
+                Save profile
+              </Button>{" "}
+              <Button
+                variant="secondary"
+                onClick={() => onCancelEdit(profile.participantId)}
+              >
+                Cancel
+              </Button>
+            </>
+          ) : (
+            <>
+              <p>{profile.description}</p>
+              <p>Capabilities · {profile.capabilities.join(", ") || "None"}</p>
+              <p>
+                Knowledge domains ·{" "}
+                {profile.knowledgeDomains.join(", ") || "None"}
+              </p>
+              {profile.kind === "agent" || profile.kind === "service" ? (
+                <p>
+                  Owner ·{" "}
+                  {formatAgentOwnerLabel(
+                    profile.ownerParticipantId,
+                    view.participants,
+                  )}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                {admin ? (
+                  <Button
+                    variant="secondary"
+                    onClick={() => onStartEdit(profile)}
+                  >
+                    Edit participant
+                  </Button>
+                ) : null}
+                {canMessageOrAskProfile(profile, view.viewer.participantId) ? (
+                  <>
+                    <Button
+                      disabled={writeBusy}
+                      onClick={() => void onMessage(profile.participantId)}
+                    >
+                      Message
+                    </Button>
+                    <Button variant="secondary" onClick={onOpenAsk}>
+                      Ask question
+                    </Button>
+                  </>
+                ) : null}
+              </div>
+              {asking ? (
+                <AskQuestion
+                  view={view}
+                  recipient={profile}
+                  onClose={onCloseAsk}
+                  onCreated={onAskCreated}
+                />
+              ) : null}
+            </>
+          )}
+        </>
+      ) : (
+        <p>{profileError || "Select a participant to see their profile."}</p>
+      )}
+      {writeError ? (
+        <Alert tone="danger">
+          {writeError}{" "}
+          <Button onClick={() => void onReloadProfile()}>Reload profile</Button>
+        </Alert>
+      ) : null}
+    </section>
+  );
+}
