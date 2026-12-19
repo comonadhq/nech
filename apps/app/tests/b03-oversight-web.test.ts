@@ -13,7 +13,10 @@ import { MemberConnectionsClient } from "../src/components/member-connections-cl
 import { workspaceViews } from "../src/components/quick-switcher";
 import { SearchDialog } from "../src/components/search-dialog";
 import { MessageRevisionsDialog } from "../src/components/message-revisions-dialog";
-import { ThreadDrawer } from "../src/components/thread-drawer";
+import {
+  resolveDisplayedThread,
+  ThreadDrawer,
+} from "../src/components/thread-drawer";
 import {
   ChannelSettingsDialog,
   CreateChannelDialog,
@@ -1829,5 +1832,67 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
     expect(markup).toContain('aria-label="Channel settings"');
     expect(markup).toContain('aria-label="Close thread"');
     expect(markup).toContain("#general");
+
+    const sampleRoot = {
+      id: MSG_ID,
+      conversationId: CONV_ID,
+      senderParticipantId: OWNER_ID,
+      senderDisplayName: "Alice",
+      senderHandle: "alice",
+      sequence: "1",
+      postedAt: "2026-12-19T10:00:00.000Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 1,
+      latestReplyAt: "2026-12-19T10:01:00.000Z",
+      latestReply: null,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      status: "live" as const,
+      kind: "message" as const,
+      requestId: null,
+      handoffId: null,
+      knowledgeRequestId: null,
+      correlationId: null,
+      causationId: null,
+      blocks: [{ type: "text" as const, text: "Root thread message" }],
+      mentions: [],
+    };
+    const loadedThread = {
+      root: sampleRoot,
+      replies: [],
+      hasMore: false,
+      nextAfterSequence: null,
+    };
+    const threadKey = `team:${CONV_ID}:${MSG_ID}`;
+    expect(
+      resolveDisplayedThread({
+        liveThread: null,
+        retained: { threadKey, thread: loadedThread },
+        threadKey,
+      }),
+    ).toEqual(loadedThread);
+    expect(
+      resolveDisplayedThread({
+        liveThread: null,
+        retained: { threadKey, thread: loadedThread },
+        threadKey: `team:${CONV_ID}:${ARTEFACT_ID}`,
+      }),
+    ).toBeNull();
+    expect(
+      resolveDisplayedThread({
+        liveThread: null,
+        retained: null,
+        threadKey,
+      }),
+    ).toBeNull();
+    expect(
+      resolveDisplayedThread({
+        liveThread: loadedThread,
+        retained: null,
+        threadKey,
+      }),
+    ).toEqual(loadedThread);
   });
 });

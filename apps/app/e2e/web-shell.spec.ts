@@ -3222,6 +3222,35 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         timeout: 10_000,
       });
       await expect(drawer.getByTestId("thread-load-more-error")).toHaveCount(0);
+
+      allowSimulated503Console = true;
+      await alicePage.route(
+        (url) =>
+          url.pathname ===
+            `/api/workspaces/${fixture.wsASlug}/messages/thread` &&
+          !url.searchParams.has("afterSequence"),
+        async (route) => {
+          await route.fulfill({
+            status: 503,
+            contentType: "application/json",
+            body: JSON.stringify({
+              error: {
+                code: "STORAGE_UNAVAILABLE",
+                message: "Simulated 503 for thread refresh preservation.",
+              },
+            }),
+          });
+        },
+        { times: 1 },
+      );
+      await alicePage.getByRole("button", { name: "Refresh" }).click();
+      await expect(
+        drawer.getByText("Simulated 503 for thread refresh preservation."),
+      ).toBeVisible({ timeout: 10_000 });
+      await expect(drawer.getByText(repA1Token)).toBeVisible();
+      await expect(drawer.getByText(repA102Token)).toBeVisible();
+      allowSimulated503Console = false;
+
       await drawer.getByRole("button", { name: "Close thread" }).click();
 
       const abortAfterSeqMatcher = (url: URL) =>

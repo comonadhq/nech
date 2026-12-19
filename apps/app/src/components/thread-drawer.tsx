@@ -121,6 +121,26 @@ async function fetchThreadPage(params: {
   return { ok: true, data: parsed };
 }
 
+export interface RetainedThreadSnapshot {
+  readonly threadKey: string;
+  readonly thread: WebListThreadMessagesResponse;
+}
+
+export function resolveDisplayedThread(params: {
+  readonly liveThread: WebListThreadMessagesResponse | null;
+  readonly retained: RetainedThreadSnapshot | null;
+  readonly threadKey: string;
+}): WebListThreadMessagesResponse | null {
+  if (params.liveThread !== null) return params.liveThread;
+  if (
+    params.retained !== null &&
+    params.retained.threadKey === params.threadKey
+  ) {
+    return params.retained.thread;
+  }
+  return null;
+}
+
 interface ThreadSnapshot {
   readonly thread: WebListThreadMessagesResponse;
   readonly pageError: string | null;
@@ -200,6 +220,8 @@ export function ThreadDrawer({
     Array<{ readonly targetTick: number; readonly resolve: () => void }>
   >([]);
   const threadRef = React.useRef<WebListThreadMessagesResponse | null>(null);
+  const retainedThreadRef = React.useRef<RetainedThreadSnapshot | null>(null);
+  const resetSendReplyRef = React.useRef<() => void>(() => undefined);
 
   const resolveRefreshWaiters = React.useCallback(
     (completedTick?: number): void => {
@@ -248,8 +270,15 @@ export function ThreadDrawer({
   React.useEffect(() => {
     replySeqRef.current += 1;
     replyAbortRef.current?.abort();
+    resetSendReplyRef.current();
     loadMoreSeqRef.current += 1;
     loadMoreAbortRef.current?.abort();
+    if (
+      retainedThreadRef.current !== null &&
+      retainedThreadRef.current.threadKey !== threadIdentityKey
+    ) {
+      retainedThreadRef.current = null;
+    }
     loadingMoreRef.current = { threadKey: threadIdentityKey, active: false };
     drainRequestRef.current = { threadKey: threadIdentityKey, ticket: 0 };
     drainDoneRef.current = { threadKey: threadIdentityKey, ticket: 0 };
@@ -448,12 +477,28 @@ export function ThreadDrawer({
   });
 
   const snapshot = threadQuery.data;
-  const thread =
+  const liveThread =
     snapshot !== undefined &&
     snapshot.thread.root.conversationId === conversationId &&
     snapshot.thread.root.id === threadRootMessageId
       ? snapshot.thread
       : null;
+  if (liveThread !== null) {
+    retainedThreadRef.current = {
+      threadKey: threadIdentityKey,
+      thread: liveThread,
+    };
+  } else if (
+    retainedThreadRef.current !== null &&
+    retainedThreadRef.current.threadKey !== threadIdentityKey
+  ) {
+    retainedThreadRef.current = null;
+  }
+  const thread = resolveDisplayedThread({
+    liveThread,
+    retained: retainedThreadRef.current,
+    threadKey: threadIdentityKey,
+  });
   threadRef.current = thread;
 
   const loading = threadQuery.isFetching;
@@ -515,7 +560,12 @@ export function ThreadDrawer({
         }
         const parsed = result.data;
         queryClient.setQueryData<ThreadSnapshot>(threadQueryKey, (prev) => {
-          if (prev === undefined) {
+          const baseThread =
+            prev?.thread ??
+            (retainedThreadRef.current?.threadKey === threadIdentityKey
+              ? retainedThreadRef.current.thread
+              : null);
+          if (baseThread === null) {
             return {
               thread: parsed,
               pageError: null,
@@ -524,8 +574,8 @@ export function ThreadDrawer({
               completedTick: refreshTick,
             };
           }
-          const seen = new Set(prev.thread.replies.map((reply) => reply.id));
-          const nextReplies = [...prev.thread.replies];
+          const seen = new Set(baseThread.replies.map((reply) => reply.id));
+          const nextReplies = [...baseThread.replies];
           for (const reply of parsed.replies) {
             if (!seen.has(reply.id)) {
               seen.add(reply.id);
@@ -533,14 +583,17 @@ export function ThreadDrawer({
             }
           }
           return {
-            ...prev,
             thread: {
-              root: preferNewerThreadRoot(prev.thread.root, parsed.root),
+              root: preferNewerThreadRoot(baseThread.root, parsed.root),
               replies: nextReplies,
               hasMore: parsed.hasMore,
               nextAfterSequence: parsed.nextAfterSequence,
             },
             pageError: null,
+            firstPageNextAfterSequence:
+              prev?.firstPageNextAfterSequence ?? parsed.nextAfterSequence,
+            wasLoadingMore: prev?.wasLoadingMore ?? false,
+            completedTick: prev?.completedTick ?? refreshTick,
           };
         });
       } catch (err: unknown) {
@@ -813,6 +866,7 @@ export function ThreadDrawer({
     },
   });
 
+  resetSendReplyRef.current = sendReplyMutation.reset;
   const sending = sendReplyMutation.isPending;
 
   function handleReplySubmit(event: React.FormEvent<HTMLFormElement>): void {
