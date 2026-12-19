@@ -73,6 +73,7 @@ import {
 } from "../src/app/api/workspaces/[workspaceSlug]/connections/[connectionId]/credentials/route";
 import {
   handleRevokeCredentialPost,
+  handleRevokeSigningSecretPost,
   handleRotateCredentialPost,
   handleSetSigningSecretPost,
 } from "../src/lib/connections-bff-routes";
@@ -975,6 +976,28 @@ describe("B03 oversight and member connection BFF routes", () => {
           { workspaceSlug: "team", connectionId: CONN_ID },
         );
         expect(secretRes.status).toBe(403);
+
+        const listSecretsSpy = spyOn(api, "listConnectionSigningSecrets");
+        const revokeSecretSpy = spyOn(api, "revokeConnectionSigningSecret");
+        try {
+          const revokeSecretRes = await handleRevokeSigningSecretPost(
+            makeRequest(`connections/${CONN_ID}/secrets/${CRED_ID}/revoke`, {
+              method: "POST",
+              body: {},
+            }),
+            {
+              workspaceSlug: "team",
+              connectionId: CONN_ID,
+              secretId: CRED_ID,
+            },
+          );
+          expect(revokeSecretRes.status).toBe(403);
+          expect(listSecretsSpy).not.toHaveBeenCalled();
+          expect(revokeSecretSpy).not.toHaveBeenCalled();
+        } finally {
+          listSecretsSpy.mockRestore();
+          revokeSecretSpy.mockRestore();
+        }
       },
     );
   });

@@ -272,8 +272,7 @@ export async function handleRevokeSigningSecretPost(
     return jsonError(400, "INVALID_INPUT", "invalid connectionId or secretId");
   }
 
-  const resolveCaller = deps.resolveMember ?? deps.resolveAdmin;
-  const resolved = await resolveCaller(workspaceSlug, request.signal);
+  const resolved = await deps.resolveAdmin(workspaceSlug, request.signal);
   if (!resolved.ok) return resolved.response;
 
   const listed = await deps.listSigningSecrets(
