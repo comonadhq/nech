@@ -117,8 +117,13 @@ export function useDeliveriesAdmin(
     setDeliveryConnectionFilter(next);
   }
 
+  React.useEffect(() => {
+    setDeliveriesActionError(null);
+  }, [activeTab]);
+
   const reloadCurrentDeliveries = React.useCallback(
     async (filters: DeliveryFilterState): Promise<void> => {
+      setDeliveriesActionError(null);
       await queryClient.invalidateQueries({
         queryKey: [
           "admin-deliveries",
@@ -217,7 +222,9 @@ export function useDeliveriesAdmin(
       ? (connectionById.get(deliveryConnectionFilter) ?? null)
       : null;
 
-  const deliveries: readonly DeliverySummaryDto[] = deliveriesQuery.isError
+  const hideDeliveriesOnError =
+    deliveriesQuery.isError && !deliveriesQuery.isFetchNextPageError;
+  const deliveries: readonly DeliverySummaryDto[] = hideDeliveriesOnError
     ? []
     : (deliveriesQuery.data?.pages.flatMap((page) => page.items) ?? []);
   const deliveriesError =
@@ -232,7 +239,9 @@ export function useDeliveriesAdmin(
     deliveries,
     loadingDeliveries:
       deliveriesQuery.isPending || deliveriesQuery.isFetchingNextPage,
-    deliveriesHasMore: Boolean(deliveriesQuery.hasNextPage),
+    deliveriesHasMore: hideDeliveriesOnError
+      ? false
+      : Boolean(deliveriesQuery.hasNextPage),
     deliveriesError,
     redriveSummary,
     redrivingKey,

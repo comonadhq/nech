@@ -7,7 +7,7 @@ import type {
 import { Alert, Tabs, TabsList, TabsPanel, TabsTab } from "@nech/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
-import { useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { retentionBound } from "../../lib/compliance-model";
 import { useOptionalQueryClient } from "../providers";
 import {
@@ -60,15 +60,29 @@ export function ActivityClient({
   const [error, setError] = useState("");
   const exportKeyRef = useRef<string | null>(null);
 
+  const mountId = useId();
+  const exportsQueryKey = useMemo(
+    () => ["compliance-exports", workspaceSlug, mountId] as const,
+    [workspaceSlug, mountId],
+  );
+  const prevInitialExportsRef = useRef(initialExports);
+
   const exportsQuery = useQuery<ListWorkspaceExportsResponseDto, Error>(
     {
-      queryKey: ["compliance-exports", workspaceSlug],
+      queryKey: exportsQueryKey,
       initialData: initialExports,
       staleTime: Infinity,
+      gcTime: 0,
       queryFn: ({ signal }) => fetchComplianceExports(workspaceSlug, signal),
     },
     queryClient,
   );
+
+  useEffect(() => {
+    if (prevInitialExportsRef.current === initialExports) return;
+    prevInitialExportsRef.current = initialExports;
+    queryClient.setQueryData(exportsQueryKey, initialExports);
+  }, [exportsQueryKey, initialExports, queryClient]);
 
   const retentionMutation = useMutation(
     {

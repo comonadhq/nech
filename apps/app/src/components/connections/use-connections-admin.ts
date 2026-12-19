@@ -80,15 +80,29 @@ export function useConnectionsAdmin(
   const { enqueue: enqueueEphemeralSecretItem, dialog: copyOnceDialog } =
     useCopyOnce();
 
+  const mountId = React.useId();
+  const connectionsQueryKey = React.useMemo(
+    () => ["admin-connections", workspaceSlug, mountId] as const,
+    [workspaceSlug, mountId],
+  );
+  const prevInitialConnectionsRef = React.useRef(initialConnections);
+
   const connectionsQuery = useQuery<readonly ConnectionSummaryDto[], Error>(
     {
-      queryKey: ["admin-connections", workspaceSlug],
+      queryKey: connectionsQueryKey,
       initialData: initialConnections,
       staleTime: Infinity,
+      gcTime: 0,
       queryFn: ({ signal }) => fetchAdminConnections(workspaceSlug, signal),
     },
     queryClient,
   );
+
+  React.useEffect(() => {
+    if (prevInitialConnectionsRef.current === initialConnections) return;
+    prevInitialConnectionsRef.current = initialConnections;
+    queryClient.setQueryData(connectionsQueryKey, initialConnections);
+  }, [connectionsQueryKey, initialConnections, queryClient]);
 
   const connections = connectionsQuery.data ?? initialConnections;
   const selectedConnection =

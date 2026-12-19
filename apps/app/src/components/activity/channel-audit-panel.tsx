@@ -80,7 +80,10 @@ export function ChannelAuditPanel({
     queryClient,
   );
 
-  const pages = auditQuery.isError ? undefined : auditQuery.data?.pages;
+  const pages =
+    auditQuery.isError && !auditQuery.isFetchNextPageError
+      ? undefined
+      : auditQuery.data?.pages;
   const events = pages?.flatMap((page) => page.events);
   const detail =
     selectedEventId !== null && !detailQuery.isError
@@ -127,7 +130,7 @@ export function ChannelAuditPanel({
       {events !== undefined && events.length === 0 && (
         <p>No audit events match.</p>
       )}
-      {auditQuery.hasNextPage && (
+      {pages !== undefined && auditQuery.hasNextPage && (
         <Button disabled={busy} onClick={() => void auditQuery.fetchNextPage()}>
           Load more
         </Button>
