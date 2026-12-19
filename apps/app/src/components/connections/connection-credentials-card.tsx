@@ -141,9 +141,10 @@ export function ConnectionCredentialsCard({
         ) : (
           <ul className="space-y-2">
             {credentials.map((cred) => {
+              const nowMs = Date.now();
               const isMcp = cred.tokenPrefix === "nech_mcp_";
-              const status = credentialStatusLabel(cred);
-              const rotatable = canRotateCredential(connection, cred);
+              const status = credentialStatusLabel(cred, nowMs);
+              const rotatable = canRotateCredential(connection, cred, nowMs);
               return (
                 <li
                   key={cred.credentialId}

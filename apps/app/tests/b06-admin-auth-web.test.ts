@@ -249,22 +249,34 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }),
     ).toEqual({ blocked: true, shouldEnqueueCopyOnce: false });
 
-    expect(canRotateCredential(SAMPLE_CONN, SAMPLE_CRED)).toBe(true);
+    const nowMs = Date.parse("2026-12-19T12:00:00.000Z");
+    expect(canRotateCredential(SAMPLE_CONN, SAMPLE_CRED, nowMs)).toBe(true);
     expect(
-      canRotateCredential(SAMPLE_CONN, {
-        ...SAMPLE_CRED,
-        tokenPrefix: "nech_mcp_",
-      }),
+      canRotateCredential(
+        SAMPLE_CONN,
+        {
+          ...SAMPLE_CRED,
+          tokenPrefix: "nech_mcp_",
+        },
+        nowMs,
+      ),
     ).toBe(false);
     expect(
-      canRotateCredential({ ...SAMPLE_CONN, status: "revoked" }, SAMPLE_CRED),
+      canRotateCredential(
+        { ...SAMPLE_CONN, status: "revoked" },
+        SAMPLE_CRED,
+        nowMs,
+      ),
     ).toBe(false);
-    expect(credentialStatusLabel(SAMPLE_CRED).label).toBe("Active");
+    expect(credentialStatusLabel(SAMPLE_CRED, nowMs).label).toBe("Active");
     expect(
-      memberCredentialStatus({
-        ...SAMPLE_CRED,
-        revokedAt: "2026-12-19T01:00:00Z",
-      }).label,
+      memberCredentialStatus(
+        {
+          ...SAMPLE_CRED,
+          revokedAt: "2026-12-19T01:00:00Z",
+        },
+        nowMs,
+      ).label,
     ).toBe("Revoked");
     expect(isAdminConnectionsTab("held")).toBe(true);
     expect(isAdminConnectionsTab("unknown")).toBe(false);
@@ -501,10 +513,11 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         conversationId: CONV_ID,
         effective: null,
       }),
-      { chrome: SAMPLE_CHROME },
+      { chrome: SAMPLE_CHROME, searchParams: "?scope=request" },
     );
     expect(govHtml).toContain("Governance");
     expect(govHtml).toContain("Edit policy");
+    expect(govHtml).not.toContain("Load request");
 
     const contactsHtml = renderWithProviders(
       React.createElement(ContactsClient, {

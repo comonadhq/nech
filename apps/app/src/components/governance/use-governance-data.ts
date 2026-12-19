@@ -49,7 +49,7 @@ export interface GovernanceClientProps {
 export function useGovernanceData(props: GovernanceClientProps) {
   const router = useRouter();
   const queryClient = useOptionalQueryClient();
-  const [urlState, setUrlState] = useQueryStates(
+  const [, setUrlState] = useQueryStates(
     {
       scope: parseAsStringLiteral(GOVERNANCE_SCOPES),
       conversationId: parseAsString,
@@ -60,15 +60,13 @@ export function useGovernanceData(props: GovernanceClientProps) {
   );
 
   const params = new URLSearchParams(props.query);
-  const rawScope = urlState.scope ?? params.get("scope");
+  const rawScope = params.get("scope");
   const scope: GovernanceScope = isGovernanceScope(rawScope)
     ? rawScope
     : "workspace";
   const participantId =
-    urlState.participantId ??
-    params.get("participantId") ??
-    props.participants[0]?.participantId;
-  const requestId = urlState.requestId ?? params.get("requestId");
+    params.get("participantId") ?? props.participants[0]?.participantId;
+  const requestId = params.get("requestId");
   const [request, setRequest] = useState(requestId ?? "");
 
   const viewer: PolicyViewer = {

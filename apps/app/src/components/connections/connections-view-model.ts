@@ -59,17 +59,17 @@ export function isAdminConnectionsTab(
   return value === "connections" || value === "deliveries" || value === "held";
 }
 
-export function credentialStatusLabel(cred: CredentialSummaryDto): {
+export function credentialStatusLabel(
+  cred: CredentialSummaryDto,
+  nowMs: number,
+): {
   readonly label: string;
   readonly tone: "success" | "warning" | "danger" | "neutral";
 } {
   if (cred.revokedAt !== null) {
     return { label: "Revoked", tone: "danger" };
   }
-  if (
-    cred.expiresAt !== null &&
-    new Date(cred.expiresAt).getTime() <= Date.now()
-  ) {
+  if (cred.expiresAt !== null && new Date(cred.expiresAt).getTime() <= nowMs) {
     return { label: "Expired", tone: "neutral" };
   }
   if (cred.rotatedAt !== null) {
@@ -78,17 +78,17 @@ export function credentialStatusLabel(cred: CredentialSummaryDto): {
   return { label: "Active", tone: "success" };
 }
 
-export function memberCredentialStatus(cred: CredentialSummaryDto): {
+export function memberCredentialStatus(
+  cred: CredentialSummaryDto,
+  nowMs: number,
+): {
   readonly label: string;
   readonly tone: "success" | "danger" | "neutral";
 } {
   if (cred.revokedAt !== null) {
     return { label: "Revoked", tone: "danger" };
   }
-  if (
-    cred.expiresAt !== null &&
-    new Date(cred.expiresAt).getTime() <= Date.now()
-  ) {
+  if (cred.expiresAt !== null && new Date(cred.expiresAt).getTime() <= nowMs) {
     return { label: "Expired", tone: "neutral" };
   }
   return { label: "Active", tone: "success" };
@@ -97,14 +97,12 @@ export function memberCredentialStatus(cred: CredentialSummaryDto): {
 export function canRotateCredential(
   conn: ConnectionSummaryDto,
   cred: CredentialSummaryDto,
+  nowMs: number,
 ): boolean {
   if (conn.status !== "active") return false;
   if (cred.tokenPrefix === "nech_mcp_") return false;
   if (cred.revokedAt !== null || cred.rotatedAt !== null) return false;
-  if (
-    cred.expiresAt !== null &&
-    new Date(cred.expiresAt).getTime() <= Date.now()
-  ) {
+  if (cred.expiresAt !== null && new Date(cred.expiresAt).getTime() <= nowMs) {
     return false;
   }
   return true;

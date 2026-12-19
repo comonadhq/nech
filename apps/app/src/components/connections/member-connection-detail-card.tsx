@@ -161,7 +161,7 @@ export function MemberConnectionDetailCard({
                 ) : (
                   <ul className="space-y-2.5">
                     {credentials.map((cred) => {
-                      const status = memberCredentialStatus(cred);
+                      const status = memberCredentialStatus(cred, Date.now());
                       return (
                         <li
                           key={cred.credentialId}
