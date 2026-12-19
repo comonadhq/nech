@@ -2,6 +2,11 @@
   "name": "@nech/cli",
   "version": "0.1.0",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/comonadhq/nech.git",
+    "directory": "packages/sdk/cli"
+  },
   "type": "module",
   "private": false,
   "bin": {

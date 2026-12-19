@@ -2,26 +2,29 @@
 
 ## When
 
-Use this procedure to deploy B24 or to recover the previous release.
+Use this procedure for automated `main` releases through `.github/workflows/deploy.yml`, manual dispatch releases, or rollbacks to the previous release.
 
 ## Steps
 
-1. Run `bun test packages/db/tests/b24-rollout.test.ts` against the local stack. It applies 19 additive migrations and compares the catalogs.
-2. Save the current Fly configuration and image reference. Record the current Vercel deployment URL for each web project.
-3. Examine `infrastructure/fly/fly.toml`. The 30-second `kill_timeout` gives the API its 10-second drain (`NECH_DRAIN_SECONDS`) plus time to close connections.
-4. Start two Fly machines in `lhr`. Deploy the API from the repository root with `fly deploy -a <app> -c infrastructure/fly/fly.toml`.
-5. Examine `/ready` on the new machines. Promote the web deployment in `lhr1` when the API returns HTTP 200.
-6. Run `bun tooling/release-smoke.ts --target <https-api-origin> --docs <https-docs-origin>`. The public probe tests the Connect rate limit from your IP address.
-7. If the release fails, deploy the recorded Fly image with `fly deploy -a <app> -c <previous-fly-config> --image <previous-image>`.
-8. Restore each affected Vercel deployment with `vercel rollback <previous-deployment-url>` in its linked project.
-9. Keep the B23 database schema. There are no new migrations in B24. A rollback to B23 needs no down migration.
+1. Merge verified pull requests into `main` after `.github/workflows/check.yml` passes (`static`, `test`, `rls`, `web-e2e`, `secret-scan`, `check`). The `Protect main` ruleset enforces the `check` status and blocks force pushes.
+2. GitHub Actions automatically triggers `.github/workflows/deploy.yml` through `workflow_run` when `check` succeeds on a `main` push. All deploy credentials live inside the GitHub `production` environment locked to branch `main`.
+3. `deploy.yml` serializes runs with `concurrency: deploy-production` (`cancel-in-progress: false`) and rolls out one verified SHA in order:
+   - `prepare` resolves the last successful `deploy.yml` run SHA on `main` and runs `bun tooling/deploy.ts plan` to check trigger authorization, `infrastructure/scanner/**` diffs, and unpublished `@nech/cli` semver versions.
+   - `db-migrate` runs `supabase db push --workdir packages/supabase --remote "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --yes`.
+   - `deploy-scanner` deploys `nech-scanner` (`infrastructure/scanner/fly.toml`) when `infrastructure/scanner/**` changed since the last successful deploy, when no prior deploy SHA exists, or when `force_scanner` is true.
+   - `deploy-api` deploys `nech-api` (`infrastructure/fly/fly.toml`, two `lhr` machines with 30-second `kill_timeout` and 10-second `NECH_DRAIN_SECONDS`) and runs `bun tooling/deploy.ts verify-api`.
+   - `deploy-worker` deploys `apps/worker` (`node-22`) to Trigger.dev prod.
+   - `deploy-app` and `deploy-web` deploy `comonad/nech-app` and `comonad/nech-web` to Vercel `lhr1` in parallel.
+   - `publish-cli` builds, runs `bun run test:pack`, and runs `npm publish --provenance --access public` in `packages/sdk/cli` only when the package version is not yet on npm.
+   - `smoke` runs `bun tooling/release-smoke.ts --target https://api.nech.ai --docs https://docs.nech.ai` and `bun tooling/deploy.ts verify`.
+4. To trigger a manual release on `main`, run `workflow_dispatch` on `deploy.yml` with `force_scanner`, `skip_migrations`, or `publish_cli` inputs as needed. Set `publish_cli` to `false` if an npm outage blocks the registry lookup. Set `force_scanner` to `true` to redeploy `nech-scanner`.
+5. If a release fails, restore the previous Fly image with `fly deploy -a nech-api -c infrastructure/fly/fly.toml --image <previous-image>` and revert `nech-scanner` if it changed.
+6. Restore each affected Vercel deployment with `vercel rollback <previous-deployment-url>` in `comonad/nech-app` or `comonad/nech-web`. In `apps/worker`, promote the previous Trigger.dev version with `npx trigger.dev@4.9.1 promote <previous-version> --env prod`.
+7. Keep additive database migrations in place unless a separate forward-fix migration is approved.
 
 ## Verify
 
-Examine the active Fly image and Vercel deployment against the recorded versions.
-Examine the probes that the restored release supports.
-For B24, require a successful public smoke run. For B23, require HTTP 200 from `/health`.
+Examine the GitHub Actions `deploy` run summary and confirm `smoke` passed on the target commit SHA.
+Confirm `bun tooling/release-smoke.ts --target https://api.nech.ai --docs https://docs.nech.ai` and `bun tooling/deploy.ts verify --api https://api.nech.ai --app https://app.nech.ai --web https://nech.ai` return exit code `0`.
 
-For the local round trip, set `NECH_TOKEN` to a local human access token.
-Run `bun tooling/release-smoke.ts` after you start the local API and export workers.
-The run creates a workspace for the drill.
+For a local round trip, set `NECH_TOKEN` to a local human access token and run `bun tooling/release-smoke.ts` after starting the local API and export workers.

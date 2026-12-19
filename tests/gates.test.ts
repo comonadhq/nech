@@ -203,14 +203,14 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] B04/S1 spec-links matrix, ChangeProof, and formal/B04WorkflowFeedSurface reference existing files, all 7 criteria, 5 invariants, 8 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/admin-dms-ui-sdk/B04.md";
-    const linksPath = ".astack/b04-s1-links.json";
-    const proofPath = ".astack/proof/b04-s1.json";
+  test("[control:spec-trace-valid] cicd-auto-deploy/S1 spec-links matrix, ChangeProof, and formal/DeployPipeline reference existing files, all 5 criteria, 5 invariants, 8 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/cicd-auto-deploy.md";
+    const linksPath = ".astack/cicd-auto-deploy-s1-links.json";
+    const proofPath = ".astack/proof/cicd-auto-deploy-s1.json";
     for (const path of [planPath, linksPath, proofPath]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
-    expect(existsSync(join(REPO_ROOT, ".astack/proof/b03-s1.json"))).toBe(
+    expect(existsSync(join(REPO_ROOT, ".astack/proof/b04-s1.json"))).toBe(
       false,
     );
 
@@ -221,10 +221,10 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(flyToml).toMatch(/memory\s*=\s*"1gb"/);
 
     const plan = read(planPath);
-    const criteria = [...plan.matchAll(/\[criterion:(B04-[A-Z0-9-]+)\]/g)]
+    const criteria = [...plan.matchAll(/\[criterion:(CD-[A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
-    expect(criteria).toHaveLength(7);
+    expect(criteria).toHaveLength(5);
     expect(new Set(criteria).size).toBe(criteria.length);
 
     const matrix = record(JSON.parse(read(linksPath)));
@@ -256,10 +256,10 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "b04-requests-model",
-      "b04-handoffs-model",
-      "b04-artefacts-model",
-      "b04-feed-model",
+      "cd-plan-logic",
+      "cd-workflow-security",
+      "cd-plan-logic",
+      "cd-live-verify",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
@@ -280,23 +280,23 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("b04-s1");
-    expect(proof.base).toBe("7ae900c51940f38c8902f2b57f2a3c96f3226a72");
+    expect(proof.change).toBe("cicd-auto-deploy-s1");
+    expect(proof.base).toBe("6d42260be57bc191862da1be71a6884dce0f1ace");
     const domain = record(proof.domain);
-    expect(domain.context).toBe("Surface");
+    expect(domain.context).toBe("Platform");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "apps/app/src/components/requests/requests-model.ts",
-      symbol: "WorkflowFeedSurfaceState",
+      path: "tooling/deploy.ts",
+      symbol: "DeploySurfaceState",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/B04WorkflowFeedSurface.tla");
-    expect(model.config).toBe("formal/B04WorkflowFeedSurface.cfg");
+    expect(model.module).toBe("formal/DeployPipeline.tla");
+    expect(model.config).toBe("formal/DeployPipeline.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
