@@ -300,9 +300,11 @@ function LiveWorkspace({
             rootIntents.clear();
             if (plan.has("shell")) void refreshSidebar();
             if (plan.has("oversight")) {
-              void queryClient.invalidateQueries({
-                queryKey: ["oversight", workspaceSlug, "sidebar"],
-              });
+              if (!plan.has("shell")) {
+                void queryClient.invalidateQueries({
+                  queryKey: ["oversight", workspaceSlug, "sidebar"],
+                });
+              }
               void queryClient.invalidateQueries({
                 queryKey: ["oversight", workspaceSlug, "list"],
               });

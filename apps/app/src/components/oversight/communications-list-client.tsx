@@ -54,7 +54,6 @@ import {
   readApiError,
   readJsonSafe,
 } from "../../lib/shared";
-import { useWorkspaceEvent } from "../workspace-chrome";
 
 interface CommunicationsListClientProps {
   readonly workspaceSlug: string;
@@ -194,10 +193,6 @@ export function CommunicationsListClient({
       }
       return parsed;
     },
-  });
-
-  useWorkspaceEvent(["oversight"], () => {
-    void listQuery.refetch();
   });
 
   const conversations = React.useMemo(() => {

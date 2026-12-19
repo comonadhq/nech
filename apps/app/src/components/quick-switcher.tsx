@@ -239,7 +239,8 @@ export function QuickSwitcher({
   });
 
   const remoteGroupNames = ["Agents", "Messages", "Memories"] as const;
-  const remote: Group[] = remoteEnabled
+  const showRemote = remoteEnabled && debouncedQuery === query.trim();
+  const remote: Group[] = showRemote
     ? remoteQueries.flatMap((result, index): Group[] => {
         const name = remoteGroupNames[index];
         if (name === undefined) return [];

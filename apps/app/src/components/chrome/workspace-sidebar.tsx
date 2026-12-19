@@ -81,17 +81,20 @@ export function WorkspaceSidebar({
       readonly conversationId: string;
       readonly slug: string;
     }) => {
-      const response = await fetch(
-        `/api/workspaces/${encodedSlug}/channels/join`,
-        {
+      setJoinError(null);
+      let response: Response;
+      try {
+        response = await fetch(`/api/workspaces/${encodedSlug}/channels/join`, {
           method: "POST",
           headers: {
             "content-type": "application/json",
             accept: "application/json",
           },
           body: JSON.stringify({ conversationId: input.conversationId }),
-        },
-      );
+        });
+      } catch {
+        throw new Error("Network error while joining channel.");
+      }
       const payload = await readJsonSafe(response);
       if (!response.ok) {
         throw new Error(readApiError(payload, "Unable to join channel."));

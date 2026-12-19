@@ -108,20 +108,23 @@ export async function lookupWorkspaceChrome(
         limit: 50,
       }).catch(() => undefined),
     ]);
-    const hasOwnedAgents =
-      agentsRes !== undefined && agentsRes.ok
-        ? agentsRes.data.agents.some(
-            (agent) =>
-              agent.active &&
-              agent.ownerParticipantId === loaded.data.viewer.participantId,
-          )
-        : false;
-    const conversations =
-      convsRes !== undefined && convsRes.ok ? convsRes.data.conversations : [];
-    initialOversight = {
-      hasOwnedAgents: hasOwnedAgents || conversations.length > 0,
-      conversations,
-    };
+    if (
+      agentsRes !== undefined &&
+      agentsRes.ok &&
+      convsRes !== undefined &&
+      convsRes.ok
+    ) {
+      const hasOwnedAgents = agentsRes.data.agents.some(
+        (agent) =>
+          agent.active &&
+          agent.ownerParticipantId === loaded.data.viewer.participantId,
+      );
+      const conversations = convsRes.data.conversations;
+      initialOversight = {
+        hasOwnedAgents: hasOwnedAgents || conversations.length > 0,
+        conversations,
+      };
+    }
   }
   return {
     kind: "ok",
