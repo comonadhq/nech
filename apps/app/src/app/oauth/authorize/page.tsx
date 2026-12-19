@@ -1,14 +1,8 @@
 import { redirect } from "next/navigation";
-import {
-  OAuthConsentClient,
-  type OAuthAdminWorkspaceOption,
-} from "../../../components/oauth-consent-client";
-import {
-  listConnections,
-  listWorkspaces,
-  validateOAuthAuthorize,
-} from "../../../lib/api-client";
+import { OAuthConsentClient } from "../../../components/oauth-consent-client";
+import { validateOAuthAuthorize } from "../../../lib/api-client";
 import type { PendingOAuthRequestParams } from "../../../lib/oauth-cookie";
+import { loadOAuthWorkspaces } from "../../../lib/oauth-workspaces";
 import { getAccessToken } from "../../../lib/supabase-server";
 
 export const dynamic = "force-dynamic";
@@ -33,36 +27,6 @@ function readUniqueParam(
     return { ok: true, value: undefined };
   }
   return { ok: true, value: raw };
-}
-
-async function loadAdminWorkspaces(
-  accessToken: string,
-): Promise<readonly OAuthAdminWorkspaceOption[] | null> {
-  const discovered = await listWorkspaces(accessToken);
-  if (!discovered.ok) {
-    return null;
-  }
-  const admins = discovered.data.workspaces.filter(
-    (ws): ws is typeof ws & { readonly role: "owner" | "admin" } =>
-      ws.role === "owner" || ws.role === "admin",
-  );
-  const options: OAuthAdminWorkspaceOption[] = [];
-  for (const ws of admins) {
-    const listed = await listConnections(accessToken, ws.workspaceId);
-    const mcpConnections = listed.ok
-      ? listed.data.connections.filter(
-          (conn) => conn.status === "active" && conn.transport === "mcp",
-        )
-      : [];
-    options.push({
-      workspaceId: ws.workspaceId,
-      workspaceSlug: ws.workspaceSlug,
-      workspaceName: ws.workspaceName,
-      role: ws.role,
-      mcpConnections,
-    });
-  }
-  return options;
 }
 
 export default async function OAuthAuthorizePage({
@@ -164,8 +128,8 @@ export default async function OAuthAuthorizePage({
     );
   }
 
-  const adminWorkspaces = await loadAdminWorkspaces(session.accessToken);
-  if (adminWorkspaces === null) {
+  const workspaces = await loadOAuthWorkspaces(session.accessToken);
+  if (workspaces === null) {
     return (
       <OAuthConsentClient
         state={{
@@ -185,7 +149,7 @@ export default async function OAuthAuthorizePage({
         source: "inline",
         summary: validated.data,
         rawParams: pendingParams,
-        adminWorkspaces,
+        workspaces,
       }}
     />
   );

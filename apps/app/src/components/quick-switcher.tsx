@@ -56,14 +56,12 @@ export function workspaceViews(view: WorkspaceShellView) {
     { name: "Artefacts", icon: FileArchive },
     { name: "Handoffs", icon: Package },
     { name: "Billing", icon: CreditCard },
+    { name: "Connections", icon: Plug },
   ];
   if (canOpenContactsView(view))
     views.push({ name: "Contacts", icon: UserPlus });
   if (view.viewer.canManageWorkspace)
-    views.push(
-      { name: "Connections", icon: Plug },
-      { name: "Activity", icon: ShieldCheck },
-    );
+    views.push({ name: "Activity", icon: ShieldCheck });
   return views.map((item) => ({
     ...item,
     href: "/w/" + view.workspace.slug + "/" + item.name.toLowerCase(),

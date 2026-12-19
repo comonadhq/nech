@@ -1,7 +1,14 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextRequest } from "next/server";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import * as auth from "../src/lib/supabase-server";
 import * as api from "../src/lib/api-client";
+import { loadOAuthWorkspaces } from "../src/lib/oauth-workspaces";
+import { buildAdminProfilePatch } from "../src/lib/m5-client-model";
+import { OAuthConsentClient } from "../src/components/oauth-consent-client";
+import { MemberConnectionsClient } from "../src/components/member-connections-client";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
 import { sanitizeReturnUrl } from "../src/lib/return-url";
 import { handleRealtimeTicketPost } from "../src/lib/realtime-ticket-route";
@@ -1051,5 +1058,172 @@ describe("B03 oversight and member connection BFF routes", () => {
         { conversationId: CONV_ID, oversight: true },
       ),
     ).toContain("oversight-detail");
+  });
+});
+
+describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
+  test("[control:b03-member-oauth-ui] loads active member workspaces for OAuth consent and renders Approve for members while blocking zero-workspace callers", async () => {
+    const sampleConnection = {
+      connectionId: CONN_ID,
+      workspaceId: WS_ID,
+      participantId: AGENT_ID,
+      participantDisplayName: "Member Bot",
+      participantKind: "agent" as const,
+      ownerParticipantId: OWNER_ID,
+      transport: "mcp" as const,
+      provider: "chatgpt",
+      status: "active" as const,
+      destinationUrl: null,
+      activeInboundSecretCount: 0,
+      activeOutboundSecretCount: 0,
+      createdAt: "2026-12-19T00:00:00.000Z",
+      updatedAt: "2026-12-19T00:00:00.000Z",
+      revokedAt: null,
+      revokeReason: null,
+    };
+    const loaded = await loadOAuthWorkspaces("jwt-token", {
+      listWorkspaces: async () => ({
+        ok: true,
+        status: 200,
+        data: {
+          workspaces: [
+            {
+              workspaceId: WS_ID,
+              workspaceSlug: "team",
+              workspaceName: "Team",
+              participantId: OWNER_ID,
+              role: "member",
+            },
+          ],
+        },
+      }),
+      listConnections: async () => ({
+        ok: true,
+        status: 200,
+        data: {
+          connections: [
+            sampleConnection,
+            {
+              ...sampleConnection,
+              connectionId: MSG_ID,
+              transport: "webhook" as const,
+            },
+          ],
+        },
+      }),
+    });
+    expect(loaded).not.toBeNull();
+    expect(loaded).toHaveLength(1);
+    expect(loaded?.[0]?.role).toBe("member");
+    expect(loaded?.[0]?.mcpConnections).toHaveLength(1);
+
+    const summary = {
+      clientId: "client-1",
+      clientName: "MCP Desktop",
+      redirectUri: "http://127.0.0.1:9999/cb",
+      resource: "https://api.nech.test/mcp",
+      codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+      scopes: ["messages:read", "messages:send"] as const,
+    };
+    const memberHtml = renderToStaticMarkup(
+      React.createElement(OAuthConsentClient, {
+        state: {
+          kind: "ready",
+          source: "cookie",
+          requestFingerprint: "fp-1",
+          summary,
+          workspaces: loaded ?? [],
+        },
+      }),
+    );
+    expect(memberHtml).toContain("Approve");
+    expect(memberHtml).toContain("Active members authorize MCP access");
+    expect(memberHtml).not.toContain("Admin role required");
+
+    const outsiderHtml = renderToStaticMarkup(
+      React.createElement(OAuthConsentClient, {
+        state: {
+          kind: "ready",
+          source: "cookie",
+          requestFingerprint: "fp-2",
+          summary,
+          workspaces: [],
+        },
+      }),
+    );
+    expect(outsiderHtml).toContain("Workspace membership required");
+    expect(outsiderHtml).toContain("Deny request");
+    expect(outsiderHtml).not.toContain(">Approve<");
+  });
+
+  test("[control:b03-member-connections-ui] renders member-scoped MCP Connections without admin PAT, secret, or delivery controls and builds admin owner patches", () => {
+    const sampleConnection = {
+      connectionId: CONN_ID,
+      workspaceId: WS_ID,
+      participantId: AGENT_ID,
+      participantDisplayName: "Scout MCP",
+      participantKind: "agent" as const,
+      ownerParticipantId: OWNER_ID,
+      transport: "mcp" as const,
+      provider: "chatgpt",
+      status: "active" as const,
+      destinationUrl: null,
+      activeInboundSecretCount: 0,
+      activeOutboundSecretCount: 0,
+      createdAt: "2026-12-19T00:00:00.000Z",
+      updatedAt: "2026-12-19T00:00:00.000Z",
+      revokedAt: null,
+      revokeReason: null,
+    };
+    const queryClient = new QueryClient();
+    const html = renderToStaticMarkup(
+      React.createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        React.createElement(MemberConnectionsClient, {
+          workspaceSlug: "team",
+          initialConnections: [sampleConnection],
+        }),
+      ),
+    );
+    expect(html).toContain("My Agent Connections");
+    expect(html).toContain("Scout MCP");
+    expect(html).toContain("Revoke connection");
+    expect(html).not.toContain("Issue PAT credential");
+    expect(html).not.toContain("Dead-Letter");
+    expect(html).not.toContain("Generate outbound secret");
+
+    const baseProfile = {
+      participantId: AGENT_ID,
+      workspaceId: WS_ID,
+      handle: "scout",
+      displayName: "Scout MCP",
+      kind: "agent" as const,
+      role: "member" as const,
+      active: true,
+      ownerParticipantId: OWNER_ID,
+      description: "Agent",
+      capabilities: [],
+      knowledgeDomains: [],
+      profileRevision: 2,
+    };
+    expect(
+      buildAdminProfilePatch(baseProfile, {
+        ...baseProfile,
+        ownerParticipantId: PEER_ID,
+      }),
+    ).toEqual({
+      expectedRevision: 2,
+      ownerParticipantId: PEER_ID,
+    });
+    expect(
+      buildAdminProfilePatch(baseProfile, {
+        ...baseProfile,
+        ownerParticipantId: null,
+      }),
+    ).toEqual({
+      expectedRevision: 2,
+      ownerParticipantId: null,
+    });
   });
 });

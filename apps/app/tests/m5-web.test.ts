@@ -1731,11 +1731,31 @@ test("canonical routes request distinct strict selectors and reject fallback res
         { allowFallback: false },
       ]),
     );
-    await expect(
-      ConnectionsPage({
+    const connectionsSpy = spyOn(api, "listConnections").mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      data: { connections: [] },
+    });
+    try {
+      const memberConnectionsEl = await ConnectionsPage({
         params: Promise.resolve({ workspaceSlug: "team" }),
-      }),
-    ).rejects.toThrow("403");
+      });
+      expect(memberConnectionsEl.props.workspaceSlug).toBe("team");
+      expect(memberConnectionsEl.props.initialConnections).toEqual([]);
+      connectionsSpy.mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+        code: "FORBIDDEN",
+        message: "forbidden",
+      });
+      await expect(
+        ConnectionsPage({
+          params: Promise.resolve({ workspaceSlug: "team" }),
+        }),
+      ).rejects.toThrow("403");
+    } finally {
+      connectionsSpy.mockRestore();
+    }
   } finally {
     lookup.mockRestore();
     chrome.mockRestore();

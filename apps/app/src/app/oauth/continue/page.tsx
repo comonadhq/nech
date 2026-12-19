@@ -1,19 +1,13 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import {
-  OAuthConsentClient,
-  type OAuthAdminWorkspaceOption,
-} from "../../../components/oauth-consent-client";
-import {
-  listConnections,
-  listWorkspaces,
-  validateOAuthAuthorize,
-} from "../../../lib/api-client";
+import { OAuthConsentClient } from "../../../components/oauth-consent-client";
+import { validateOAuthAuthorize } from "../../../lib/api-client";
 import {
   computePendingOAuthRequestFingerprint,
   decodePendingOAuthCookie,
   getPendingOAuthCookieName,
 } from "../../../lib/oauth-cookie";
+import { loadOAuthWorkspaces } from "../../../lib/oauth-workspaces";
 import { getAccessToken } from "../../../lib/supabase-server";
 
 export const dynamic = "force-dynamic";
@@ -72,38 +66,18 @@ export default async function OAuthContinuePage() {
     );
   }
 
-  const discovered = await listWorkspaces(session.accessToken);
-  if (!discovered.ok) {
+  const workspaces = await loadOAuthWorkspaces(session.accessToken);
+  if (workspaces === null) {
     return (
       <OAuthConsentClient
         state={{
           kind: "invalid",
           title: "Unable to load workspaces",
-          message: discovered.message,
+          message:
+            "Workspace lookup is temporarily unavailable. Try again shortly.",
         }}
       />
     );
-  }
-
-  const admins = discovered.data.workspaces.filter(
-    (ws): ws is typeof ws & { readonly role: "owner" | "admin" } =>
-      ws.role === "owner" || ws.role === "admin",
-  );
-  const adminWorkspaces: OAuthAdminWorkspaceOption[] = [];
-  for (const ws of admins) {
-    const listed = await listConnections(session.accessToken, ws.workspaceId);
-    const mcpConnections = listed.ok
-      ? listed.data.connections.filter(
-          (conn) => conn.status === "active" && conn.transport === "mcp",
-        )
-      : [];
-    adminWorkspaces.push({
-      workspaceId: ws.workspaceId,
-      workspaceSlug: ws.workspaceSlug,
-      workspaceName: ws.workspaceName,
-      role: ws.role,
-      mcpConnections,
-    });
   }
 
   return (
@@ -115,7 +89,7 @@ export default async function OAuthContinuePage() {
           decoded.value,
         ),
         summary: validated.data,
-        adminWorkspaces,
+        workspaces,
       }}
     />
   );

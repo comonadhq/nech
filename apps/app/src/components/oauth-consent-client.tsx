@@ -1,6 +1,5 @@
 "use client";
 
-import type { ConnectionSummaryDto } from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -37,15 +36,11 @@ import Link from "next/link";
 import * as React from "react";
 import type { ParticipantScopeDto } from "../lib/connections-model";
 import type { PendingOAuthRequestParams } from "../lib/oauth-cookie";
+import type { OAuthWorkspaceOption } from "../lib/oauth-workspaces";
 import { isRecord, readApiError } from "../lib/shared";
 
-export interface OAuthAdminWorkspaceOption {
-  readonly workspaceId: string;
-  readonly workspaceSlug: string;
-  readonly workspaceName: string;
-  readonly role: "owner" | "admin";
-  readonly mcpConnections: readonly ConnectionSummaryDto[];
-}
+export type { OAuthWorkspaceOption };
+export type OAuthAdminWorkspaceOption = OAuthWorkspaceOption;
 
 export interface VerifiedOAuthSummary {
   readonly clientId: string;
@@ -73,14 +68,14 @@ export type OAuthConsentState =
       readonly source: "inline";
       readonly summary: VerifiedOAuthSummary;
       readonly rawParams: PendingOAuthRequestParams;
-      readonly adminWorkspaces: readonly OAuthAdminWorkspaceOption[];
+      readonly workspaces: readonly OAuthWorkspaceOption[];
     }
   | {
       readonly kind: "ready";
       readonly source: "cookie";
       readonly requestFingerprint: string;
       readonly summary: VerifiedOAuthSummary;
-      readonly adminWorkspaces: readonly OAuthAdminWorkspaceOption[];
+      readonly workspaces: readonly OAuthWorkspaceOption[];
     };
 
 const SCOPE_DESCRIPTIONS: Readonly<Record<ParticipantScopeDto, string>> = {
@@ -113,7 +108,7 @@ export function OAuthConsentClient({
   state,
 }: OAuthConsentClientProps): React.JSX.Element {
   const initialWorkspace =
-    state.kind === "ready" ? (state.adminWorkspaces[0] ?? null) : null;
+    state.kind === "ready" ? (state.workspaces[0] ?? null) : null;
   const [selectedWorkspaceId, setSelectedWorkspaceId] = React.useState(
     initialWorkspace?.workspaceId ?? "",
   );
@@ -140,17 +135,23 @@ export function OAuthConsentClient({
 
   const activeWorkspace =
     state.kind === "ready"
-      ? (state.adminWorkspaces.find(
+      ? (state.workspaces.find(
           (item) => item.workspaceId === selectedWorkspaceId,
         ) ?? null)
       : null;
+  const activeCanCreateService =
+    activeWorkspace !== null &&
+    (activeWorkspace.role === "owner" || activeWorkspace.role === "admin");
 
   function handleWorkspaceChange(nextWorkspaceId: string): void {
     setSelectedWorkspaceId(nextWorkspaceId);
     if (state.kind !== "ready") return;
-    const nextWs = state.adminWorkspaces.find(
+    const nextWs = state.workspaces.find(
       (item) => item.workspaceId === nextWorkspaceId,
     );
+    if (nextWs !== undefined && nextWs.role === "member") {
+      setParticipantKind("agent");
+    }
     if (nextWs !== undefined && nextWs.mcpConnections.length > 0) {
       setTargetMode("existing");
       setSelectedConnectionId(nextWs.mcpConnections[0]?.connectionId ?? "");
@@ -210,7 +211,7 @@ export function OAuthConsentClient({
     if (state.kind !== "ready" || submitting) return;
     if (decision === "approve") {
       if (selectedWorkspaceId === "") {
-        setErrorMessage("Select a workspace where you are an owner or admin.");
+        setErrorMessage("Select an active workspace.");
         return;
       }
       if (selectedScopes.length === 0) {
@@ -230,13 +231,14 @@ export function OAuthConsentClient({
     setSubmitting(true);
     setErrorMessage(null);
     try {
+      const effectiveKind = activeCanCreateService ? participantKind : "agent";
       const target =
         targetMode === "existing"
           ? { mode: "existing" as const, connectionId: selectedConnectionId }
           : {
               mode: "create" as const,
               displayName: displayName.trim(),
-              participantKind,
+              participantKind: effectiveKind,
               provider,
             };
       const response = await fetch("/api/oauth/decision", {
@@ -345,8 +347,7 @@ export function OAuthConsentClient({
                 Sign in to authorize {state.summary.clientName}
               </CardTitle>
               <CardDescription>
-                An active workspace owner or admin must sign in before granting
-                MCP access.
+                Sign in to an active Nech workspace before granting MCP access.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -431,14 +432,14 @@ export function OAuthConsentClient({
                 </Alert>
               ) : null}
 
-              {state.adminWorkspaces.length === 0 ? (
+              {state.workspaces.length === 0 ? (
                 <div className="space-y-4">
                   <Alert tone="warning">
-                    <AlertTitle>Admin role required</AlertTitle>
+                    <AlertTitle>Workspace membership required</AlertTitle>
                     <AlertDescription>
-                      Your account does not hold an owner or admin role in any
-                      workspace. Only workspace owners and admins can approve
-                      MCP OAuth connections.
+                      Your account does not belong to an active workspace yet.
+                      Join or create a workspace before authorizing MCP
+                      connections.
                     </AlertDescription>
                   </Alert>
                   <Button
@@ -471,7 +472,7 @@ export function OAuthConsentClient({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectList>
-                        {state.adminWorkspaces.map((ws) => {
+                        {state.workspaces.map((ws) => {
                           const optionLabel = `${ws.workspaceName} (/${ws.workspaceSlug} · ${ws.role})`;
                           return (
                             <SelectItem
@@ -486,6 +487,16 @@ export function OAuthConsentClient({
                       </SelectList>
                     </SelectContent>
                   </Select>
+                  {activeWorkspace !== null &&
+                  activeWorkspace.role === "member" ? (
+                    <Alert tone="info">
+                      <AlertDescription>
+                        Active members authorize MCP access for their own agent
+                        connections. You can inspect its conversations and
+                        revoke tokens at any time.
+                      </AlertDescription>
+                    </Alert>
+                  ) : null}
 
                   <Separator />
 
@@ -570,9 +581,14 @@ export function OAuthConsentClient({
                         </Field>
                         <div className="grid gap-3 sm:grid-cols-2">
                           <Select
-                            value={participantKind}
+                            value={
+                              activeCanCreateService ? participantKind : "agent"
+                            }
                             onValueChange={(value) => {
-                              if (value === "agent" || value === "service") {
+                              if (
+                                value === "agent" ||
+                                (activeCanCreateService && value === "service")
+                              ) {
                                 setParticipantKind(value);
                               }
                             }}
@@ -580,13 +596,19 @@ export function OAuthConsentClient({
                             <SelectLabel className="mb-1.5 block text-sm font-medium text-ink">
                               Participant kind
                             </SelectLabel>
-                            <SelectTrigger disabled={submitting}>
+                            <SelectTrigger
+                              disabled={submitting || !activeCanCreateService}
+                            >
                               <SelectValue placeholder="Kind" />
                             </SelectTrigger>
                             <SelectContent>
                               <SelectList>
                                 <SelectItem value="agent">Agent</SelectItem>
-                                <SelectItem value="service">Service</SelectItem>
+                                {activeCanCreateService ? (
+                                  <SelectItem value="service">
+                                    Service
+                                  </SelectItem>
+                                ) : null}
                               </SelectList>
                             </SelectContent>
                           </Select>

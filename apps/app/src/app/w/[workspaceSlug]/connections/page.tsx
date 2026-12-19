@@ -1,5 +1,6 @@
 import { forbidden, notFound, redirect } from "next/navigation";
 import { ConnectionsAdminClient } from "../../../../components/connections-admin-client";
+import { MemberConnectionsClient } from "../../../../components/member-connections-client";
 import { WorkspaceUnavailable } from "../../../../components/workspace-unavailable";
 import { listConnections } from "../../../../lib/api-client";
 import { sanitizeReturnUrl } from "../../../../lib/return-url";
@@ -29,7 +30,6 @@ export default async function WorkspaceConnectionsPage({
   if (outcome.kind === "not_found") notFound();
   if (outcome.kind === "unavailable")
     return <WorkspaceUnavailable message={outcome.message} />;
-  if (outcome.viewerRole === "member") forbidden();
   const listed = await listConnections(
     outcome.accessToken,
     outcome.view.workspace.id,
@@ -39,6 +39,15 @@ export default async function WorkspaceConnectionsPage({
       forbidden();
     }
     return <WorkspaceUnavailable message={listed.message} />;
+  }
+
+  if (outcome.viewerRole === "member") {
+    return (
+      <MemberConnectionsClient
+        workspaceSlug={workspaceSlug}
+        initialConnections={listed.data.connections}
+      />
+    );
   }
 
   return (

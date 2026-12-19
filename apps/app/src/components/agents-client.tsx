@@ -17,6 +17,7 @@ import { pinFirstSelection } from "../lib/list-sync";
 import * as model from "../lib/m5-client-model";
 import {
   Check,
+  Choice,
   MultiChoice,
   TextField,
   useWorkspaceChrome,
@@ -113,7 +114,9 @@ export function AgentsClient({ view }: { readonly view: WorkspaceShellView }) {
   }, [self, me.data, editing]);
   async function save() {
     if (!original.current || !editing) return;
-    const patch = model.buildProfilePatch(original.current, editing);
+    const patch = self
+      ? model.buildProfilePatch(original.current, editing)
+      : model.buildAdminProfilePatch(original.current, editing);
     if (!patch) {
       write.setError("Change a field and check the handle and tags.");
       return;
@@ -135,6 +138,14 @@ export function AgentsClient({ view }: { readonly view: WorkspaceShellView }) {
     refresh();
     if (chrome.status === "ready") void chrome.refreshSidebar();
   }
+  const humanOwners = view.participants.filter(
+    (participant) => participant.kind === "human",
+  );
+  const ownerLabel = (ownerId: string | null): string => {
+    if (ownerId === null) return "Unassigned";
+    const owner = view.participants.find((p) => p.participantId === ownerId);
+    return owner ? `${owner.displayName} (@${owner.handle})` : ownerId;
+  };
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-6">
       <div className="flex items-center justify-between">
@@ -256,6 +267,27 @@ export function AgentsClient({ view }: { readonly view: WorkspaceShellView }) {
                       setEditing({ ...editing, knowledgeDomains })
                     }
                   />
+                  {!self &&
+                  (editing.kind === "agent" || editing.kind === "service") ? (
+                    <Choice
+                      label="Agent owner"
+                      value={editing.ownerParticipantId ?? "__unassigned__"}
+                      options={[
+                        { id: "__unassigned__", label: "Unassigned" },
+                        ...humanOwners.map((human) => ({
+                          id: human.participantId,
+                          label: `${human.displayName} (@${human.handle})`,
+                        })),
+                      ]}
+                      onChange={(nextOwner) =>
+                        setEditing({
+                          ...editing,
+                          ownerParticipantId:
+                            nextOwner === "__unassigned__" ? null : nextOwner,
+                        })
+                      }
+                    />
+                  ) : null}
                   <Button disabled={write.busy} onClick={() => void save()}>
                     Save profile
                   </Button>{" "}
@@ -276,6 +308,9 @@ export function AgentsClient({ view }: { readonly view: WorkspaceShellView }) {
                     Knowledge domains ·{" "}
                     {profile.knowledgeDomains.join(", ") || "None"}
                   </p>
+                  {profile.kind === "agent" || profile.kind === "service" ? (
+                    <p>Owner · {ownerLabel(profile.ownerParticipantId)}</p>
+                  ) : null}
                   <div className="flex flex-wrap gap-2">
                     {admin ? (
                       <Button variant="secondary" onClick={() => edit(profile)}>
