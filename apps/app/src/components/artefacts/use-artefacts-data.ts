@@ -125,7 +125,7 @@ export function useArtefactsData({
   }, [listQuery.data?.pages]);
 
   const activeDetail = resolveActiveDetail(
-    detailQuery.data ?? null,
+    detailQuery.isError ? null : (detailQuery.data ?? null),
     selectedId,
     (d) => d.artefact.id,
   );

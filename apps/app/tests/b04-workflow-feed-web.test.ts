@@ -3,6 +3,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type {
   ArtefactListItemDto,
+  GetArtefactResponseDto,
+  GetHandoffResponseDto,
+  GetRequestStatusResponseDto,
   HandoffSummaryDto,
   MemoryRecordDto,
   RequestSummaryDto,
@@ -945,5 +948,177 @@ describe("B04 Requests, Handoffs, Artefacts, and Message Feed refactor", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  test("hides stale request, handoff, and artefact detail content after a failed refetch", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const requestDetail: GetRequestStatusResponseDto = {
+      historyTruncated: false,
+      request: {
+        ...makeRequestSummary(),
+        body: "Sensitive request secret body",
+        input: {},
+      },
+      responses: [],
+      transitions: [],
+    };
+    const handoffSummary = makeHandoffSummary();
+    const returnConversation = {
+      id: CONV_ID,
+      kind: "public_channel" as const,
+      name: "general",
+      slug: "general",
+    };
+    const handoffDetail: GetHandoffResponseDto = {
+      handoff: {
+        ...handoffSummary,
+        summary: "Confidential handoff summary body",
+      },
+      returnConversation,
+      items: [],
+      transitions: [],
+      exports: [],
+      markdown: "# Confidential handoff markdown",
+      manifest: {
+        schemaVersion: "nech.handoff.v1",
+        handoff: {
+          ...handoffSummary,
+          summary: "Confidential handoff summary body",
+        },
+        returnConversation,
+        items: [],
+        redactedItemCount: 0,
+        transitions: [],
+      },
+    };
+    const artefactItem = makeArtefactItem();
+    const artefactDetail: GetArtefactResponseDto = {
+      artefact: {
+        id: artefactItem.id,
+        conversationId: artefactItem.conversationId,
+        createdByParticipantId: artefactItem.createdByParticipantId,
+        title: artefactItem.title,
+        description: artefactItem.description,
+        latestVersionNumber: artefactItem.latestVersionNumber,
+        requestId: artefactItem.requestId,
+        sourceMessageId: artefactItem.sourceMessageId,
+        revokeReason: artefactItem.revokeReason,
+        revokedAt: artefactItem.revokedAt,
+        revokedByParticipantId: artefactItem.revokedByParticipantId,
+        isRestricted: artefactItem.isRestricted,
+        createdAt: artefactItem.createdAt,
+        updatedAt: artefactItem.updatedAt,
+      },
+      versions: artefactItem.latestVersion ? [artefactItem.latestVersion] : [],
+      content: "Confidential artefact preview payload",
+      contentEncoding: "utf8",
+      contentTruncated: false,
+      contentVersionNumber: 1,
+      previewUnavailableReason: null,
+    };
+
+    const seedAndFail = async <T>(
+      queryKey: readonly unknown[],
+      value: T,
+      errorMessage: string,
+    ): Promise<void> => {
+      await queryClient.fetchQuery({
+        queryKey,
+        queryFn: async () => value,
+      });
+      await queryClient
+        .fetchQuery({
+          queryKey,
+          queryFn: async () => {
+            throw new Error(errorMessage);
+          },
+          staleTime: 0,
+        })
+        .catch(() => undefined);
+    };
+
+    await seedAndFail(
+      ["request-detail", "team", REQ_ID],
+      requestDetail,
+      "Request access revoked",
+    );
+    await seedAndFail(
+      ["handoff-detail", "team", HANDOFF_ID],
+      handoffDetail,
+      "Handoff access revoked",
+    );
+    await seedAndFail(
+      ["artefact-detail", "team", ARTEFACT_ID],
+      artefactDetail,
+      "Artefact access revoked",
+    );
+
+    const renderWithExistingClient = (
+      element: React.ReactElement,
+      searchParams: Record<string, string>,
+    ): string =>
+      renderToStaticMarkup(
+        React.createElement(NuqsTestingAdapter, {
+          searchParams,
+          children: React.createElement(
+            QueryClientProvider,
+            { client: queryClient },
+            React.createElement(
+              WorkspaceChromeProvider,
+              { value: CHROME_VALUE },
+              element,
+            ),
+          ),
+        }),
+      );
+
+    const requestHtml = renderWithExistingClient(
+      React.createElement(RequestsPanel, {
+        workspaceSlug: "team",
+        viewerParticipantId: VIEWER_ID,
+        canManageWorkspace: true,
+        conversations: CONVERSATIONS,
+        participants: PARTICIPANTS,
+        initialRequests: [makeRequestSummary()],
+        initialSelectedRequestId: REQ_ID,
+      }),
+      { requestId: REQ_ID },
+    );
+    expect(requestHtml).toContain("Request access revoked");
+    expect(requestHtml).not.toContain("Sensitive request secret body");
+
+    const handoffHtml = renderWithExistingClient(
+      React.createElement(M4HandoffsClient, {
+        workspaceSlug: "team",
+        viewerParticipantId: VIEWER_ID,
+        canManageWorkspace: true,
+        conversations: CONVERSATIONS,
+        participants: PARTICIPANTS,
+        initialHandoffs: [handoffSummary],
+        initialRequests: [makeRequestSummary()],
+        initialArtefacts: [artefactItem],
+        initialSelectedHandoffId: HANDOFF_ID,
+      }),
+      { handoffId: HANDOFF_ID },
+    );
+    expect(handoffHtml).toContain("Handoff access revoked");
+    expect(handoffHtml).not.toContain("Confidential handoff summary body");
+
+    const artefactHtml = renderWithExistingClient(
+      React.createElement(M4ArtefactsClient, {
+        workspaceSlug: "team",
+        viewerParticipantId: VIEWER_ID,
+        canManageWorkspace: true,
+        conversations: CONVERSATIONS,
+        initialArtefacts: [artefactItem],
+        initialSelectedArtefactId: ARTEFACT_ID,
+      }),
+      { artefactId: ARTEFACT_ID },
+    );
+    expect(artefactHtml).toContain("Artefact access revoked");
+    expect(artefactHtml).not.toContain("Confidential artefact preview payload");
   });
 });

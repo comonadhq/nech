@@ -46,6 +46,21 @@ export interface UseRequestsDataParams {
   readonly onSelectRequest: (nextId: string | null) => void;
 }
 
+function requestListQueryKey(
+  workspaceSlug: string,
+  lockedId: string | undefined,
+  filter: RequestListFilter,
+) {
+  return [
+    "requests",
+    workspaceSlug,
+    lockedId ?? "",
+    filter.role,
+    filter.status,
+    filter.match,
+  ] as const;
+}
+
 export function useRequestsData({
   workspaceSlug,
   lockedId,
@@ -82,14 +97,7 @@ export function useRequestsData({
     filter.status === INITIAL_REQUEST_FILTER.status &&
     filter.match === INITIAL_REQUEST_FILTER.match;
 
-  const listQueryKey = [
-    "requests",
-    workspaceSlug,
-    lockedId ?? "",
-    filter.role,
-    filter.status,
-    filter.match,
-  ] as const;
+  const listQueryKey = requestListQueryKey(workspaceSlug, lockedId, filter);
 
   const listQuery = useInfiniteQuery({
     queryKey: listQueryKey,
@@ -141,20 +149,22 @@ export function useRequestsData({
     },
   });
 
+  const detailData = detailQuery.isError ? undefined : detailQuery.data;
   React.useEffect(() => {
-    const data = detailQuery.data;
-    if (data === undefined || data.request.id !== selectedId) return;
+    if (detailData === undefined || detailData.request.id !== selectedId) {
+      return;
+    }
     if (rebindNextRef.current) {
       rebindNextRef.current = false;
-      setObserved(data.request.lease?.token ?? null);
+      setObserved(detailData.request.lease?.token ?? null);
       setStale(false);
       setMissing(false);
       return;
     }
     setObserved((prev) =>
-      prev === undefined ? (data.request.lease?.token ?? null) : prev,
+      prev === undefined ? (detailData.request.lease?.token ?? null) : prev,
     );
-  }, [detailQuery.data, detailQuery.dataUpdatedAt, selectedId]);
+  }, [detailData, detailQuery.dataUpdatedAt, selectedId]);
 
   const requests = React.useMemo(() => {
     let merged: readonly RequestSummaryDto[] = [];
@@ -165,7 +175,7 @@ export function useRequestsData({
   }, [listQuery.data?.pages]);
 
   const activeDetail = resolveActiveDetail(
-    detailQuery.data ?? null,
+    detailData ?? null,
     selectedId,
     (d) => d.request.id,
   );
@@ -196,14 +206,7 @@ export function useRequestsData({
   const applyFilter = React.useCallback(
     (nextFilter: RequestListFilter): void => {
       queryClient.removeQueries({
-        queryKey: [
-          "requests",
-          workspaceSlug,
-          lockedId ?? "",
-          nextFilter.role,
-          nextFilter.status,
-          nextFilter.match,
-        ],
+        queryKey: requestListQueryKey(workspaceSlug, lockedId, nextFilter),
       });
       setFilter(nextFilter);
     },
@@ -305,10 +308,7 @@ export function useRequestsData({
         extra: params.extra,
       });
       if (!result.ok) {
-        if (
-          result.status !== null &&
-          !isAmbiguousSubmissionStatus(result.status)
-        ) {
+        if (!isAmbiguousSubmissionStatus(result.status)) {
           pendingTransitionRef.current = null;
         }
         if (selectedIdRef.current === params.targetRequestId) {

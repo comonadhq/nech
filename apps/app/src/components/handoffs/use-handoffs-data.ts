@@ -164,7 +164,7 @@ export function useHandoffsData({
   }, [listQuery.data?.pages]);
 
   const activeDetail = resolveActiveDetail(
-    detailQuery.data ?? null,
+    detailQuery.isError ? null : (detailQuery.data ?? null),
     selectedId,
     (d) => d.handoff.id,
   );
