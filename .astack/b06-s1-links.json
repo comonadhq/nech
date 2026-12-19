@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/admin-dms-ui-sdk/B06.md"],
+  "tests": [
+    "apps/app/tests/b06-admin-auth-web.test.ts",
+    "apps/app/e2e/b10-oauth-connections.spec.ts",
+    "apps/app/e2e/b18-contacts.spec.ts",
+    "apps/app/e2e/b18-connect.spec.ts",
+    "apps/app/e2e/b21-governance.spec.ts",
+    "apps/app/e2e/b21-approvals.spec.ts",
+    "apps/app/e2e/b21-adapters.spec.ts",
+    "apps/app/e2e/b21-connections.spec.ts",
+    "apps/app/e2e/b22-billing.spec.ts",
+    "apps/app/e2e/b23-compliance.spec.ts",
+    "apps/app/e2e/b03-oversight.spec.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "B06-CONNECTIONS-01",
+      "controls": ["b06-connections-model"]
+    },
+    {
+      "criterion": "B06-OAUTH-GOV-01",
+      "controls": ["b06-oauth-model", "b06-governance-approvals-model"]
+    },
+    {
+      "criterion": "B06-OPS-BILLING-01",
+      "controls": ["b06-billing-auth-model"]
+    },
+    {
+      "criterion": "B06-AUTH-CONNECT-01",
+      "controls": ["b06-auth-connect-ui"]
+    },
+    {
+      "criterion": "B06-SIZE-01",
+      "controls": ["b06-module-size"]
+    },
+    {
+      "criterion": "B06-E2E-01",
+      "controls": [
+        "b10-oauth-web-handoff",
+        "b10-web-a11y-oauth",
+        "b10-web-connections-edge",
+        "b10-web-a11y-connections",
+        "b18-e2e-contacts",
+        "b18-e2e-connect",
+        "b21-e2e-governance",
+        "b21-e2e-approvals",
+        "b21-e2e-adapters",
+        "b21-e2e-held-wakes",
+        "b22-e2e-billing-beta",
+        "b22-e2e-billing-lock",
+        "b22-e2e-billing-quota",
+        "b22-e2e-billing-trial-expired",
+        "b23-e2e-compliance",
+        "b03-oversight-e2e"
+      ]
+    },
+    {
+      "criterion": "B06-PROOF-01",
+      "controls": ["spec-trace-valid"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

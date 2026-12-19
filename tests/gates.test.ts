@@ -203,16 +203,16 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] B05/S1 spec-links matrix, ChangeProof, and formal/B05KnowledgeMemoryAgentsSurface reference existing files, all 7 criteria, 5 invariants, 8 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/admin-dms-ui-sdk/B05.md";
-    const linksPath = ".astack/b05-s1-links.json";
-    const proofPath = ".astack/proof/b05-s1.json";
+  test("[control:spec-trace-valid] B06/S1 spec-links matrix, ChangeProof, and formal/B06AdminAuthSurface reference existing files, all 7 criteria, 5 invariants, 8 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/admin-dms-ui-sdk/B06.md";
+    const linksPath = ".astack/b06-s1-links.json";
+    const proofPath = ".astack/proof/b06-s1.json";
     for (const path of [planPath, linksPath, proofPath]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
-    expect(
-      existsSync(join(REPO_ROOT, ".astack/proof/cicd-auto-deploy-s1.json")),
-    ).toBe(false);
+    expect(existsSync(join(REPO_ROOT, ".astack/proof/b05-s1.json"))).toBe(
+      false,
+    );
 
     const flyToml = read("infrastructure/fly/fly.toml");
     expect(flyToml).toMatch(/\[\[vm\]\]/);
@@ -221,7 +221,7 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(flyToml).toMatch(/memory\s*=\s*"1gb"/);
 
     const plan = read(planPath);
-    const criteria = [...plan.matchAll(/\[criterion:(B05-[A-Z0-9-]+)\]/g)]
+    const criteria = [...plan.matchAll(/\[criterion:(B06-[A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
     expect(criteria).toHaveLength(7);
@@ -256,10 +256,10 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "b05-memory-model",
-      "b05-knowledge-model",
-      "b05-agents-model",
-      "b05-conversations-model",
+      "b06-connections-model",
+      "b06-oauth-model",
+      "b06-governance-approvals-model",
+      "b06-billing-auth-model",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
@@ -280,23 +280,23 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("b05-s1");
-    expect(proof.base).toBe("3dfd0f3845e7c90990d33a55538f6914e02594f6");
+    expect(proof.change).toBe("b06-s1");
+    expect(proof.base).toBe("195e865c7e2f0d5a389f2ccce21d305dcb593a7e");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Surface");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "apps/app/src/components/memory/memory-model.ts",
-      symbol: "KnowledgeMemoryAgentsSurfaceState",
+      path: "apps/app/src/components/connections/connections-view-model.ts",
+      symbol: "AdminAuthSurfaceState",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/B05KnowledgeMemoryAgentsSurface.tla");
-    expect(model.config).toBe("formal/B05KnowledgeMemoryAgentsSurface.cfg");
+    expect(model.module).toBe("formal/B06AdminAuthSurface.tla");
+    expect(model.config).toBe("formal/B06AdminAuthSurface.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
