@@ -5,7 +5,7 @@ import type {
   ListContactsResponseDto,
   ListInvitationsResponseDto,
 } from "@nech/contracts";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import * as React from "react";
 import {
   managedConversationIds,
@@ -14,7 +14,7 @@ import {
 } from "../../lib/contacts-model";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { useCopyOnce } from "../copy-once-dialog";
-import { useOptionalQueryClient } from "../providers";
+import { useOptionalQueryClient, useServerSeededQuery } from "../providers";
 import { useWorkspaceChrome, useWorkspaceEvent } from "../workspace-chrome";
 import {
   deleteWorkspaceContact,
@@ -44,76 +44,27 @@ export function useContactsData(
   const [writeError, setWriteError] = React.useState<string | null>(null);
   const { enqueue, dialog } = useCopyOnce();
 
-  const mountId = React.useId();
-  const contactsQueryKey = React.useMemo(
-    () => ["workspace-contacts", slug, mountId] as const,
-    [slug, mountId],
-  );
-  const invitationsQueryKey = React.useMemo(
-    () => ["workspace-invitations", slug, mountId] as const,
-    [slug, mountId],
-  );
-  const limitsQueryKey = React.useMemo(
-    () => ["workspace-connect-limits", slug, mountId] as const,
-    [slug, mountId],
-  );
-  const prevInitialContactsRef = React.useRef(initialContacts);
-  const prevInitialInvitationsRef = React.useRef(initialInvitations);
-  const prevInitialLimitsRef = React.useRef(initialLimits);
-
-  const contactsQuery = useQuery<ListContactsResponseDto, Error>(
-    {
-      queryKey: contactsQueryKey,
-      initialData: initialContacts,
-      staleTime: Infinity,
-      gcTime: 0,
-      queryFn: ({ signal }) => fetchWorkspaceContacts(slug, signal),
-    },
+  const contactsQuery = useServerSeededQuery<ListContactsResponseDto>({
     queryClient,
-  );
+    queryKeyPrefix: ["workspace-contacts", slug],
+    initialData: initialContacts,
+    queryFn: ({ signal }) => fetchWorkspaceContacts(slug, signal),
+  });
 
-  const invitationsQuery = useQuery<ListInvitationsResponseDto, Error>(
-    {
-      queryKey: invitationsQueryKey,
-      initialData: initialInvitations,
-      staleTime: Infinity,
-      gcTime: 0,
-      queryFn: ({ signal }) => fetchWorkspaceInvitations(slug, signal),
-    },
+  const invitationsQuery = useServerSeededQuery<ListInvitationsResponseDto>({
     queryClient,
-  );
+    queryKeyPrefix: ["workspace-invitations", slug],
+    initialData: initialInvitations,
+    queryFn: ({ signal }) => fetchWorkspaceInvitations(slug, signal),
+  });
 
-  const limitsQuery = useQuery<GetConnectLimitsResponseDto, Error>(
-    {
-      queryKey: limitsQueryKey,
-      enabled: admin,
-      ...(initialLimits !== null ? { initialData: initialLimits } : {}),
-      staleTime: Infinity,
-      gcTime: 0,
-      queryFn: ({ signal }) => fetchConnectLimits(slug, signal),
-    },
+  const limitsQuery = useServerSeededQuery<GetConnectLimitsResponseDto>({
     queryClient,
-  );
-
-  React.useEffect(() => {
-    if (prevInitialContactsRef.current === initialContacts) return;
-    prevInitialContactsRef.current = initialContacts;
-    queryClient.setQueryData(contactsQueryKey, initialContacts);
-  }, [contactsQueryKey, initialContacts, queryClient]);
-
-  React.useEffect(() => {
-    if (prevInitialInvitationsRef.current === initialInvitations) return;
-    prevInitialInvitationsRef.current = initialInvitations;
-    queryClient.setQueryData(invitationsQueryKey, initialInvitations);
-  }, [invitationsQueryKey, initialInvitations, queryClient]);
-
-  React.useEffect(() => {
-    if (prevInitialLimitsRef.current === initialLimits) return;
-    prevInitialLimitsRef.current = initialLimits;
-    if (initialLimits !== null) {
-      queryClient.setQueryData(limitsQueryKey, initialLimits);
-    }
-  }, [initialLimits, limitsQueryKey, queryClient]);
+    queryKeyPrefix: ["workspace-connect-limits", slug],
+    enabled: admin,
+    initialData: initialLimits ?? undefined,
+    queryFn: ({ signal }) => fetchConnectLimits(slug, signal),
+  });
 
   const refreshContacts = React.useCallback(() => {
     void contactsQuery.refetch();
@@ -281,8 +232,8 @@ export function useContactsData(
   return {
     current,
     admin,
-    contacts: contactsQuery.data,
-    invitations: invitationsQuery.data,
+    contacts: contactsQuery.data ?? initialContacts,
+    invitations: invitationsQuery.data ?? initialInvitations,
     limits: limitsQuery.data,
     managed,
     channelName,

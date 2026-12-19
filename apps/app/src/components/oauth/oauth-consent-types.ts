@@ -88,18 +88,22 @@ type OAuthDecisionSourceDraft =
   | { readonly source: "inline"; readonly rawParams: PendingOAuthRequestParams }
   | { readonly source: "cookie"; readonly requestFingerprint: string };
 
-export type OAuthDecisionDraftInput = OAuthDecisionSourceDraft & {
-  readonly decision: "approve" | "deny";
-  readonly workspaceCount: number;
-  readonly selectedWorkspaceId: string;
-  readonly activeRole: "owner" | "admin" | "member" | null;
-  readonly selectedScopes: readonly ParticipantScopeDto[];
-  readonly targetMode: "create" | "existing";
-  readonly selectedConnectionId: string;
-  readonly displayName: string;
-  readonly participantKind: "agent" | "service";
-  readonly provider: string;
-};
+export type OAuthDecisionDraftInput = OAuthDecisionSourceDraft &
+  (
+    | { readonly decision: "deny" }
+    | {
+        readonly decision: "approve";
+        readonly workspaceCount: number;
+        readonly selectedWorkspaceId: string;
+        readonly activeRole: "owner" | "admin" | "member" | null;
+        readonly selectedScopes: readonly ParticipantScopeDto[];
+        readonly targetMode: "create" | "existing";
+        readonly selectedConnectionId: string;
+        readonly displayName: string;
+        readonly participantKind: "agent" | "service";
+        readonly provider: string;
+      }
+  );
 
 export type OAuthDecisionDraftResult =
   | { readonly ok: true; readonly payload: OAuthDecisionPayload }

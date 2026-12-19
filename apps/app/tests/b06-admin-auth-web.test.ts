@@ -5,21 +5,19 @@ import type {
   ConnectionSummaryDto,
   CredentialSummaryDto,
   GetApprovalResponseDto,
-  ListDeliveriesResponseDto,
+  ListContactsResponseDto,
+  ListInvitationsResponseDto,
 } from "@nech/contracts";
 import type {
   GetBillingResponseDto,
   GetRetentionResponseDto,
-  ListAuditEventsResponseDto,
   ListBillingPlansResponseDto,
   ListWorkspaceExportsResponseDto,
 } from "@nech/contracts/schemas";
 import {
-  InfiniteQueryObserver,
-  MutationObserver,
+  onlineManager,
   QueryClient,
   QueryClientProvider,
-  QueryObserver,
 } from "@tanstack/react-query";
 import {
   AppRouterContext,
@@ -29,11 +27,10 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ActivityClient } from "../src/components/activity-client";
-import { fetchAuditEventsPage } from "../src/components/activity/activity-api";
 import { AdaptersClient } from "../src/components/adapters-client";
+import { AdapterCredentialDialog } from "../src/components/adapters/adapter-credential-dialog";
 import { ApprovalCard, ApprovalContent } from "../src/components/approval-card";
 import { ApprovalsClient } from "../src/components/approvals-client";
-import { fetchApprovalDetailRaw } from "../src/components/approvals/approvals-api";
 import {
   resolveSafeRedirectAndIdempotency,
   resolveWorkspaceAttemptKey,
@@ -44,12 +41,10 @@ import {
   billingStatusText,
   formatQuotaAmount,
   formatQuotaLabel,
-  openBillingSession,
 } from "../src/components/billing/billing-api";
 import { ChannelAuditPanel } from "../src/components/channel-audit-panel";
 import { ConnectRedeemClient } from "../src/components/connect-redeem-client";
 import { ConnectionsAdminClient } from "../src/components/connections-admin-client";
-import { fetchDeliveriesPage } from "../src/components/connections/connections-api";
 import {
   canRotateCredential,
   credentialStatusLabel,
@@ -57,7 +52,10 @@ import {
   isAdminConnectionsTab,
   memberCredentialStatus,
 } from "../src/components/connections/connections-view-model";
+import { useConnectionsAdmin } from "../src/components/connections/use-connections-admin";
+import { useDeliveriesAdmin } from "../src/components/connections/use-deliveries-admin";
 import { ContactsClient } from "../src/components/contacts-client";
+import { useContactsData } from "../src/components/contacts/use-contacts-data";
 import { CreateWorkspaceForm } from "../src/components/create-workspace-form";
 import { GovernanceClient } from "../src/components/governance-client";
 import {
@@ -76,6 +74,7 @@ import {
   WorkspaceChromeProvider,
   type WorkspaceChromeValue,
 } from "../src/components/workspace-chrome";
+import { toApprovalCard } from "../src/lib/approvals-model";
 import type { ConnectPageManifest } from "../src/lib/contacts-model";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
 
@@ -432,15 +431,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       decision: "deny",
       source: "cookie",
       requestFingerprint: "fp-5",
-      workspaceCount: 0,
-      selectedWorkspaceId: "",
-      activeRole: null,
-      selectedScopes: [],
-      targetMode: "create",
-      selectedConnectionId: "",
-      displayName: "",
-      participantKind: "agent",
-      provider: "chatgpt",
     });
     expect(denyPayload).toEqual({
       ok: true,
@@ -849,127 +839,413 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     }
   });
 
-  test("regression: createAppQueryClient sets gcTime 0 and networkMode always for mutations and hydrates duplicate ApprovalCard observers cleanly", async () => {
-    const client = createAppQueryClient();
-    expect(client.getDefaultOptions().mutations?.gcTime).toBe(0);
-    expect(client.getDefaultOptions().mutations?.networkMode).toBe("always");
+  test("regression: real mounted ApprovalCard duplicates hydrate cleanly and ApprovalsClient aborts load-more across filter changes", async () => {
+    await withMountedDom(async (dom) => {
+      const client = createAppQueryClient();
+      expect(client.getDefaultOptions().mutations?.gcTime).toBe(0);
+      expect(client.getDefaultOptions().mutations?.networkMode).toBe("always");
 
-    const approvalFixture: GetApprovalResponseDto = {
-      approvalId: "00000000-0000-4000-8000-0000000000aa",
-      conversationId: CONV_ID,
-      requesterParticipantId: PART_ID,
-      requiredApproverParticipantId: PART_ID,
-      status: "pending",
-      action: "deploy.prod",
-      parameters: {},
-      parametersSha256: "a".repeat(64),
-      reason: "Deploy release",
-      consequences: "Deploys new build",
-      expiresAt: "2026-12-30T00:00:00.000Z",
-      artefactVersionId: null,
-      artefactSha256: null,
-      requestId: null,
-      handoffId: null,
-      decidedAt: null,
-      consumedAt: null,
-      createdAt: "2026-12-20T00:00:00.000Z",
-      terminalAt: null,
-    };
+      const approvalFixture: GetApprovalResponseDto = {
+        approvalId: "00000000-0000-4000-8000-0000000000aa",
+        conversationId: CONV_ID,
+        requesterParticipantId: PART_ID,
+        requiredApproverParticipantId: PART_ID,
+        status: "pending",
+        action: "deploy.prod",
+        parameters: {},
+        parametersSha256: "a".repeat(64),
+        reason: "Deploy release",
+        consequences: "Deploys new build",
+        expiresAt: "2026-12-30T00:00:00.000Z",
+        artefactVersionId: null,
+        artefactSha256: null,
+        requestId: null,
+        handoffId: null,
+        decidedAt: null,
+        consumedAt: null,
+        createdAt: "2026-12-20T00:00:00.000Z",
+        terminalAt: null,
+      };
 
-    const originalFetch = globalThis.fetch;
-    let fetchCount = 0;
-    const mockedFetch: typeof fetch = Object.assign(
-      async () => {
+      let fetchCount = 0;
+      dom.setFetch(async () => {
         fetchCount += 1;
         return new Response(JSON.stringify(approvalFixture), {
           status: 200,
           headers: { "content-type": "application/json" },
         });
-      },
-      { preconnect: originalFetch.preconnect },
-    );
-    globalThis.fetch = mockedFetch;
-    try {
-      const key = [
-        "approval-detail",
-        "team",
-        "00000000-0000-4000-8000-0000000000aa",
-      ] as const;
-      const obsA = new QueryObserver(client, {
-        queryKey: key,
-        gcTime: 0,
-        queryFn: ({ signal }) =>
-          fetchApprovalDetailRaw(
-            "team",
-            "00000000-0000-4000-8000-0000000000aa",
-            signal,
-          ),
       });
-      const obsB = new QueryObserver(client, {
-        queryKey: key,
-        gcTime: 0,
-        queryFn: ({ signal }) =>
-          fetchApprovalDetailRaw(
-            "team",
-            "00000000-0000-4000-8000-0000000000aa",
-            signal,
+
+      const mounted = await dom.mount(
+        wrapProviders(
+          React.createElement(
+            React.Fragment,
+            null,
+            React.createElement(
+              "div",
+              { id: "card-a" },
+              React.createElement(ApprovalCard, {
+                workspaceSlug: "team",
+                approvalId: approvalFixture.approvalId,
+                viewer: PART_ID,
+              }),
+            ),
+            React.createElement(
+              "div",
+              { id: "card-b" },
+              React.createElement(ApprovalCard, {
+                workspaceSlug: "team",
+                approvalId: approvalFixture.approvalId,
+                viewer: PART_ID,
+              }),
+            ),
           ),
-      });
-      const unsubA = obsA.subscribe(() => {});
-      const unsubB = obsB.subscribe(() => {});
-      await new Promise((resolveDone) => setTimeout(resolveDone, 10));
+          { queryClient: client, chrome: SAMPLE_CHROME },
+        ),
+      );
+      await flushDom();
+      const cardA = findById(mounted.container, "card-a");
+      const cardB = findById(mounted.container, "card-b");
       expect(fetchCount).toBe(1);
-      expect(obsA.getCurrentResult().data?.status).toBe(200);
-      expect(obsB.getCurrentResult().data?.status).toBe(200);
-      expect(obsA.getCurrentResult().data?.approval?.approvalId).toBe(
-        approvalFixture.approvalId,
+      expect(cardA?.textContent).toContain("deploy.prod");
+      expect(cardB?.textContent).toContain("deploy.prod");
+      expect(cardB?.textContent).not.toContain("Loading approval");
+      await mounted.unmount();
+
+      const capturedSignalRef: { current: AbortSignal | null } = {
+        current: null,
+      };
+      dom.setFetch(
+        async (_input, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            capturedSignalRef.current = init?.signal ?? null;
+            init?.signal?.addEventListener("abort", () => {
+              reject(new DOMException("Aborted", "AbortError"));
+            });
+          }),
       );
-      expect(obsB.getCurrentResult().data?.approval?.approvalId).toBe(
-        approvalFixture.approvalId,
+      const approvalCardItem = toApprovalCard(approvalFixture, 0);
+      const approvalsClient = createAppQueryClient();
+      const approvalsMounted = await dom.mount(
+        wrapProviders(
+          React.createElement(ApprovalsClient, {
+            workspaceSlug: "team",
+            query: "tab=all",
+            viewer: PART_ID,
+            items: [approvalCardItem],
+            channels: SAMPLE_SHELL_VIEW.channels,
+            initialNextCursor: "cursor-page-2",
+          }),
+          { queryClient: approvalsClient, chrome: SAMPLE_CHROME },
+        ),
       );
-      unsubA();
-      unsubB();
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
+      const loadMoreBtn = findButtonByText(
+        approvalsMounted.container,
+        "Load more",
+      );
+      expect(loadMoreBtn).toBeDefined();
+      await clickNode(loadMoreBtn);
+      await flushDom();
+      expect(capturedSignalRef.current).not.toBeNull();
+      expect(capturedSignalRef.current?.aborted).toBe(false);
+
+      await approvalsMounted.rerender(
+        wrapProviders(
+          React.createElement(ApprovalsClient, {
+            workspaceSlug: "team",
+            query: "tab=all&status=pending",
+            viewer: PART_ID,
+            items: [{ ...approvalCardItem }],
+            channels: SAMPLE_SHELL_VIEW.channels,
+            initialNextCursor: null,
+          }),
+          { queryClient: approvalsClient, chrome: SAMPLE_CHROME },
+        ),
+      );
+      await flushDom();
+      expect(capturedSignalRef.current?.aborted).toBe(true);
+      await approvalsMounted.unmount();
+    });
   });
 
-  test("regression: per-mount initialData keys prevent stale cache reuse across immediate remounts while prefix invalidation still matches", async () => {
-    const client = createAppQueryClient();
-    const visit1 = new QueryObserver<readonly string[]>(client, {
-      queryKey: ["admin-connections", "team", "mount-1"],
-      initialData: ["conn-a"],
-      staleTime: Infinity,
-      gcTime: 0,
-      queryFn: async () => ["conn-refetched"],
-    });
-    const unsub1 = visit1.subscribe(() => {});
-    expect(visit1.getCurrentResult().data).toEqual(["conn-a"]);
-    unsub1();
+  test("regression: mounted useConnectionsAdmin, useContactsData, and ActivityClient load fresh server initialData on same-tick remount and avoid stale prop rollback", async () => {
+    await withMountedDom(async (dom) => {
+      const client = createAppQueryClient();
+      const connB: ConnectionSummaryDto = {
+        ...SAMPLE_CONN,
+        connectionId: "22222222-2222-4222-8222-222222222299",
+        participantDisplayName: "Fresh Server Bot",
+      };
+      const connC: ConnectionSummaryDto = {
+        ...SAMPLE_CONN,
+        connectionId: "22222222-2222-4222-8222-222222222288",
+        participantDisplayName: "Refetched Client Bot",
+      };
+      let connectionsListFetches = 0;
+      dom.setFetch(async (input) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.endsWith("/connections")) {
+          connectionsListFetches += 1;
+          return new Response(
+            JSON.stringify({ connections: [SAMPLE_CONN, connB, connC] }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ credentials: [], secrets: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      });
 
-    const visit2 = new QueryObserver<readonly string[]>(client, {
-      queryKey: ["admin-connections", "team", "mount-2"],
-      initialData: ["conn-a", "conn-b"],
-      staleTime: Infinity,
-      gcTime: 0,
-      queryFn: async () => ["conn-refetched"],
+      let latestAdmin: ReturnType<typeof useConnectionsAdmin> | null = null;
+      function AdminProbe({
+        initial,
+      }: {
+        readonly initial: readonly ConnectionSummaryDto[];
+      }) {
+        const state = useConnectionsAdmin("team", initial, "connections");
+        latestAdmin = state;
+        return React.createElement(
+          "div",
+          { id: "admin-list" },
+          state.connections.map((c) => c.participantDisplayName).join(","),
+        );
+      }
+
+      const visit1 = await dom.mount(
+        wrapProviders(
+          React.createElement(AdminProbe, { initial: [SAMPLE_CONN] }),
+          { queryClient: client },
+        ),
+      );
+      expect(visit1.container.textContent).toBe("Admin Webhook Bot");
+      await visit1.unmount();
+
+      const visit2 = await dom.mount(
+        wrapProviders(
+          React.createElement(AdminProbe, { initial: [SAMPLE_CONN, connB] }),
+          { queryClient: client },
+        ),
+      );
+      expect(connectionsListFetches).toBe(0);
+      expect(visit2.container.textContent).toBe(
+        "Admin Webhook Bot,Fresh Server Bot",
+      );
+
+      await React.act(async () => {
+        await latestAdmin?.refreshConnections();
+      });
+      await flushDom();
+      expect(connectionsListFetches).toBe(1);
+      expect(visit2.container.textContent).toContain("Refetched Client Bot");
+
+      await visit2.rerender(
+        wrapProviders(
+          React.createElement(AdminProbe, { initial: [SAMPLE_CONN] }),
+          { queryClient: client },
+        ),
+      );
+      await flushDom();
+      expect(visit2.container.textContent).toContain("Refetched Client Bot");
+      await visit2.unmount();
+
+      const contactA: ListContactsResponseDto["contacts"][number] = {
+        id: "66666666-6666-4666-8666-666666666601",
+        participantId: "66666666-6666-4666-8666-666666666611",
+        displayName: "Alpha Contact",
+        handle: "alpha",
+        status: "active",
+        domain: null,
+        domainStatus: "unverified",
+        conversationId: CONV_ID,
+        historyMode: "none",
+        scopes: ["messages:read"],
+        createdAt: "2026-12-20T00:00:00.000Z",
+      };
+      const contactB: ListContactsResponseDto["contacts"][number] = {
+        ...contactA,
+        id: "66666666-6666-4666-8666-666666666602",
+        participantId: "66666666-6666-4666-8666-666666666612",
+        displayName: "Beta Contact",
+        handle: "beta",
+      };
+      const emptyInvites: ListInvitationsResponseDto = { invitations: [] };
+      const latestContactsRef: {
+        current: ReturnType<typeof useContactsData> | null;
+      } = { current: null };
+      function ContactsProbe({
+        contacts,
+      }: {
+        readonly contacts: ListContactsResponseDto;
+      }) {
+        const state = useContactsData(
+          SAMPLE_SHELL_VIEW,
+          contacts,
+          emptyInvites,
+          null,
+        );
+        latestContactsRef.current = state;
+        return React.createElement(
+          "div",
+          null,
+          state.contacts.contacts.map((c) => c.displayName).join(","),
+          state.dialog,
+        );
+      }
+
+      const contacts1 = await dom.mount(
+        wrapProviders(
+          React.createElement(ContactsProbe, {
+            contacts: { contacts: [contactA] },
+          }),
+          { queryClient: client, chrome: SAMPLE_CHROME },
+        ),
+      );
+      expect(contacts1.container.textContent).toContain("Alpha Contact");
+      await contacts1.unmount();
+
+      const contactsRotateClient = new QueryClient();
+      dom.setFetch(async (input) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.includes("/rotate-credential")) {
+          return new Response(
+            JSON.stringify({
+              credential: {
+                token: "nech_rotated_contact_secret_xyz",
+                expiresAt: null,
+              },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (url.includes("/connect-limits")) {
+          return new Response(
+            JSON.stringify({
+              contacts: 2,
+              pendingInvitations: 0,
+              maxContacts: 25,
+              maxPendingInvitations: 50,
+              ceilingContacts: 100,
+              ceilingPendingInvitations: 100,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({ contacts: [contactA, contactB] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      });
+
+      const contacts2 = await dom.mount(
+        wrapProviders(
+          React.createElement(ContactsProbe, {
+            contacts: { contacts: [contactA, contactB] },
+          }),
+          { queryClient: client, chrome: SAMPLE_CHROME },
+        ),
+      );
+      expect(contacts2.container.textContent).toContain(
+        "Alpha Contact,Beta Contact",
+      );
+      await contacts2.unmount();
+
+      const contactsRotateMounted = await dom.mount(
+        wrapProviders(
+          React.createElement(ContactsProbe, {
+            contacts: { contacts: [contactA, contactB] },
+          }),
+          { queryClient: contactsRotateClient, chrome: SAMPLE_CHROME },
+        ),
+      );
+      await React.act(async () => {
+        await latestContactsRef.current?.act(contactA, "rotate");
+      });
+      await flushDom();
+      expect(latestContactsRef.current?.error).toBeNull();
+      const cacheAfterRotate = JSON.stringify(
+        contactsRotateClient
+          .getMutationCache()
+          .getAll()
+          .map((entry) => entry.state),
+      );
+      expect(cacheAfterRotate).not.toContain("nech_rotated_contact_secret_xyz");
+      await contactsRotateMounted.unmount();
+
+      const retention: GetRetentionResponseDto = {
+        revokedBlobRetentionDays: 30,
+        deletedMessageRetentionDays: 30,
+        auditRetentionDays: 90,
+        aiUsageRetentionDays: 30,
+        deletionScheduledAt: null,
+        deletionDueAt: null,
+        viewerIsOwner: true,
+        plan: "beta",
+        bounds: {
+          revokedBlobRetentionDays: [7, 90],
+          deletedMessageRetentionDays: [7, 90],
+          auditRetentionDays: [30, 365],
+          aiUsageRetentionDays: [7, 90],
+        },
+      };
+      const exportA: ListWorkspaceExportsResponseDto["exports"][number] = {
+        exportId: "77777777-7777-4777-8777-777777777701",
+        requestedByParticipantId: PART_ID,
+        status: "ready",
+        createdAt: "2026-12-20T00:00:00.000Z",
+        completedAt: "2026-12-20T00:01:00.000Z",
+        expiresAt: "2026-12-27T00:00:00.000Z",
+        errorCode: null,
+        sha256: "b".repeat(64),
+        binaryBytes: 0,
+        sizeBytes: 128,
+        binariesTruncated: false,
+      };
+      const exportB: ListWorkspaceExportsResponseDto["exports"][number] = {
+        ...exportA,
+        exportId: "77777777-7777-4777-8777-777777777702",
+        status: "queued",
+      };
+      const act1 = await dom.mount(
+        wrapProviders(
+          React.createElement(ActivityClient, {
+            workspaceSlug: "team",
+            viewerParticipantId: PART_ID,
+            retention,
+            initialExports: { exports: [exportA] },
+            initialTab: "exports",
+            auditQuery: "",
+          }),
+          { queryClient: client },
+        ),
+      );
+      expect(act1.container.textContent).toContain("ready");
+      await act1.unmount();
+
+      const act2 = await dom.mount(
+        wrapProviders(
+          React.createElement(ActivityClient, {
+            workspaceSlug: "team",
+            viewerParticipantId: PART_ID,
+            retention,
+            initialExports: { exports: [exportA, exportB] },
+            initialTab: "exports",
+            auditQuery: "",
+          }),
+          { queryClient: client },
+        ),
+      );
+      expect(act2.container.textContent).toContain("queued");
+      await act2.unmount();
     });
-    const unsub2 = visit2.subscribe(() => {});
-    expect(visit2.getCurrentResult().data).toEqual(["conn-a", "conn-b"]);
-    await client.invalidateQueries({
-      queryKey: ["admin-connections", "team"],
-    });
-    expect(visit2.getCurrentResult().data).toEqual(["conn-refetched"]);
-    unsub2();
   });
 
-  test("regression: failed fetchNextPage keeps loaded deliveries and audit rows visible alongside the error", async () => {
-    const client = createAppQueryClient();
-    const originalFetch = globalThis.fetch;
-    let deliveryCalls = 0;
-    let auditCalls = 0;
-    const mockedFetch: typeof fetch = Object.assign(
-      async (input: string | URL | Request) => {
+  test("regression: mounted useDeliveriesAdmin and ChannelAuditPanel preserve loaded rows on page-2 error and expose retry on initial failure", async () => {
+    await withMountedDom(async (dom) => {
+      const client = createAppQueryClient();
+      let deliveryCalls = 0;
+      let auditCalls = 0;
+      dom.setFetch(async (input) => {
         const url = typeof input === "string" ? input : input.toString();
         if (url.includes("/deliveries")) {
           deliveryCalls += 1;
@@ -1034,140 +1310,415 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           JSON.stringify({ error: { message: "Audit page 2 failed" } }),
           { status: 500, headers: { "content-type": "application/json" } },
         );
-      },
-      { preconnect: originalFetch.preconnect },
-    );
-    globalThis.fetch = mockedFetch;
-    try {
-      const deliveriesObs = new InfiniteQueryObserver<
-        ListDeliveriesResponseDto,
-        Error,
-        { readonly pages: readonly ListDeliveriesResponseDto[] },
-        readonly string[],
-        string | undefined
-      >(client, {
-        queryKey: ["admin-deliveries", "team", "dead_letter", "all"],
-        gcTime: 0,
-        initialPageParam: undefined,
-        queryFn: ({ pageParam, signal }) =>
-          fetchDeliveriesPage(
-            "team",
-            {
-              status: "dead_letter",
-              connectionId: "all",
-              ...(pageParam !== undefined
-                ? { beforeDeliveryId: pageParam }
-                : {}),
-            },
-            signal,
-          ),
-        getNextPageParam: (last) =>
-          last.hasMore && last.nextBeforeDeliveryId !== null
-            ? last.nextBeforeDeliveryId
-            : undefined,
       });
-      const unsubDel = deliveriesObs.subscribe(() => {});
-      await deliveriesObs.refetch();
-      await deliveriesObs.fetchNextPage();
-      const delState = deliveriesObs.getCurrentResult();
-      expect(delState.isError).toBe(true);
-      expect(delState.isFetchNextPageError).toBe(true);
-      expect(delState.data?.pages.flatMap((page) => page.items)).toHaveLength(
-        1,
-      );
-      expect(delState.hasNextPage).toBe(true);
-      unsubDel();
 
-      type AuditCursor = { readonly id: string; readonly occurredAt: string };
-      const auditObs = new InfiniteQueryObserver<
-        ListAuditEventsResponseDto,
-        Error,
-        { readonly pages: readonly ListAuditEventsResponseDto[] },
-        readonly string[],
-        AuditCursor | undefined
-      >(client, {
-        queryKey: ["compliance-audit", "team", "limit=20"],
-        gcTime: 0,
-        initialPageParam: undefined,
-        queryFn: ({ pageParam, signal }) =>
-          fetchAuditEventsPage("team", "limit=20", pageParam, signal),
-        getNextPageParam: (last) => last.nextCursor ?? undefined,
-      });
-      const unsubAud = auditObs.subscribe(() => {});
-      await auditObs.refetch();
-      await auditObs.fetchNextPage();
-      const audState = auditObs.getCurrentResult();
-      expect(audState.isError).toBe(true);
-      expect(audState.isFetchNextPageError).toBe(true);
-      expect(audState.data?.pages.flatMap((page) => page.events)).toHaveLength(
-        1,
+      const activeTabRef: React.RefObject<"connections" | "deliveries"> = {
+        current: "deliveries",
+      };
+      const latestDeliveriesRef: {
+        current: ReturnType<typeof useDeliveriesAdmin> | null;
+      } = { current: null };
+      function DeliveriesProbe() {
+        const state = useDeliveriesAdmin("team", "deliveries", activeTabRef, [
+          SAMPLE_CONN,
+        ]);
+        latestDeliveriesRef.current = state;
+        return React.createElement(
+          "div",
+          null,
+          state.deliveries.map((d) => d.id).join(","),
+          "|",
+          state.deliveriesError ?? "",
+        );
+      }
+
+      const delMounted = await dom.mount(
+        wrapProviders(React.createElement(DeliveriesProbe), {
+          queryClient: client,
+        }),
       );
-      expect(audState.hasNextPage).toBe(true);
-      unsubAud();
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
+      await flushDom();
+      expect(latestDeliveriesRef.current?.deliveries).toHaveLength(1);
+      expect(latestDeliveriesRef.current?.deliveriesHasMore).toBe(true);
+      await React.act(async () => {
+        latestDeliveriesRef.current?.loadMoreDeliveries();
+      });
+      await flushDom();
+      expect(latestDeliveriesRef.current?.deliveries).toHaveLength(1);
+      expect(latestDeliveriesRef.current?.deliveriesError).toBe(
+        "Deliveries page 2 failed",
+      );
+      expect(latestDeliveriesRef.current?.deliveriesHasMore).toBe(true);
+      await delMounted.unmount();
+
+      const auditMounted = await dom.mount(
+        wrapProviders(
+          React.createElement(ChannelAuditPanel, {
+            workspaceSlug: "team",
+            conversationId: CONV_ID,
+          }),
+          { queryClient: client },
+        ),
+      );
+      await flushDom();
+      expect(auditMounted.container.textContent).toContain("workspace.updated");
+      const loadMoreAuditBtn = findButtonByText(
+        auditMounted.container,
+        "Load more",
+      );
+      expect(loadMoreAuditBtn).toBeDefined();
+      await clickNode(loadMoreAuditBtn);
+      await flushDom();
+      expect(auditMounted.container.textContent).toContain("workspace.updated");
+      expect(auditMounted.container.textContent).toContain(
+        "Audit page 2 failed",
+      );
+      expect(
+        findButtonByText(auditMounted.container, "Load more"),
+      ).toBeDefined();
+      await auditMounted.unmount();
+
+      dom.setFetch(
+        async () =>
+          new Response(
+            JSON.stringify({ error: { message: "Audit initial failed" } }),
+            { status: 500, headers: { "content-type": "application/json" } },
+          ),
+      );
+      const auditErrMounted = await dom.mount(
+        wrapProviders(
+          React.createElement(ChannelAuditPanel, {
+            workspaceSlug: "team",
+            conversationId: CONV_ID,
+          }),
+          { queryClient: createAppQueryClient() },
+        ),
+      );
+      await flushDom();
+      expect(auditErrMounted.container.textContent).toContain(
+        "Audit initial failed",
+      );
+      expect(
+        findButtonByText(auditErrMounted.container, "Retry"),
+      ).toBeDefined();
+      await auditErrMounted.unmount();
+    });
   });
 
-  test("regression: MutationCache stores zero raw secrets and offline billing returns network error immediately", async () => {
-    const client = createAppQueryClient();
-    const enqueued: string[] = [];
-    let pendingSecret: string | null = "nech_secret_token_once";
-    const secretMutation = new MutationObserver(client, {
-      gcTime: 0,
-      networkMode: "always",
-      mutationFn: async () => {
-        const consumed = pendingSecret;
-        pendingSecret = null;
-        if (consumed !== null) enqueued.push(consumed);
-        return { ok: true as const, status: "active" as const };
-      },
-    });
-    const unsubSecret = secretMutation.subscribe(() => {});
-    await secretMutation.mutate();
-    const serialized = JSON.stringify(
-      client
-        .getMutationCache()
-        .getAll()
-        .map((entry) => entry.state),
-    );
-    expect(enqueued).toEqual(["nech_secret_token_once"]);
-    expect(serialized).not.toContain("nech_secret_token_once");
-    secretMutation.reset();
-    unsubSecret();
+  test("regression: real ConnectRedeemClient, AdapterCredentialDialog, AdaptersClient, InviteAcceptView, and offline BillingClient enforce MutationCache zero-secret hygiene and offline error handling", async () => {
+    await withMountedDom(async (dom) => {
+      const inviteSegment = "nech_inv_" + "a".repeat(43);
+      const secretAuditClient = new QueryClient();
+      dom.setPathname(`/connect/${inviteSegment}`);
+      dom.setFetch(
+        async () =>
+          new Response(
+            JSON.stringify({
+              status: "redeemed",
+              contact: {
+                id: "88888888-8888-4888-8888-888888888801",
+                workspaceId: WS_ID,
+                participantId: "88888888-8888-4888-8888-888888888802",
+                displayName: "Connected Agent",
+                handle: "connected-agent",
+                status: "active",
+                domain: "agent.example",
+                domainStatus: "pending",
+                conversationId: CONV_ID,
+                historyMode: "none",
+                scopes: ["messages:read"],
+                createdAt: "2026-12-20T00:00:00.000Z",
+              },
+              credential: {
+                token: "nech_connect_raw_secret_999",
+                expiresAt: null,
+              },
+              domainVerification: {
+                status: "unverified",
+                domain: "agent.example",
+                challenge: "nech_challenge_secret_888",
+                wellKnownUrl:
+                  "https://agent.example/.well-known/nech-agent.json",
+              },
+            }),
+            { status: 201, headers: { "content-type": "application/json" } },
+          ),
+      );
 
-    const originalFetch = globalThis.fetch;
-    const failingFetch: typeof fetch = Object.assign(
-      async () => {
-        throw new TypeError("offline");
-      },
-      { preconnect: originalFetch.preconnect },
-    );
-    globalThis.fetch = failingFetch;
-    try {
-      const bareClient = new QueryClient();
-      const billingObs = new MutationObserver(bareClient, {
-        gcTime: 0,
-        networkMode: "always",
-        mutationFn: () =>
-          openBillingSession({
-            workspaceSlug: "team",
-            action: "portal",
-            payload: {},
-            idempotencyKey: "00000000-0000-4000-8000-0000000000f1",
-            origin: "https://app.nech.dev",
+      const manifest: ConnectPageManifest = {
+        webOrigin: "https://app.nech.dev",
+        redeem: "https://app.nech.dev/api/connect/{token}/redeem",
+        workspace: { name: "Acme" },
+        conversation: { name: "general", kind: "public_channel" },
+        inviter: { displayName: "Alice Owner", handle: "alice" },
+        grant: { scopes: ["messages:read"], historyMode: "none" },
+        requiresApproval: false,
+        expiresAt: "2026-12-25T00:00:00.000Z",
+      };
+      const connectMounted = await dom.mount(
+        wrapProviders(React.createElement(ConnectRedeemClient, { manifest }), {
+          queryClient: secretAuditClient,
+        }),
+      );
+      const displayInput = findById(connectMounted.container, "displayName");
+      const extInput = findById(connectMounted.container, "externalIdentifier");
+      await setInputValue(displayInput, "Connected Agent");
+      await setInputValue(extInput, "ext-agent-1");
+      const form = findFirstByTag(connectMounted.container, "FORM");
+      expect(form).toBeDefined();
+      await submitNode(form);
+      await flushDom();
+      const connectCache = JSON.stringify(
+        secretAuditClient
+          .getMutationCache()
+          .getAll()
+          .map((entry) => entry.state),
+      );
+      expect(connectMounted.container.textContent).toContain(
+        "Invitation redeemed",
+      );
+      expect(connectCache).not.toContain(inviteSegment);
+      expect(connectCache).not.toContain("nech_connect_raw_secret_999");
+      expect(connectCache).not.toContain("nech_challenge_secret_888");
+      await connectMounted.unmount();
+
+      dom.setFetch(
+        async () =>
+          new Response(JSON.stringify({ outcome: "saved" }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
           }),
+      );
+      const adapterDialogMounted = await dom.mount(
+        wrapProviders(
+          React.createElement(AdapterCredentialDialog, {
+            workspaceSlug: "team",
+            adapter: {
+              adapterId: "99999999-9999-4999-8999-999999999901",
+              displayName: "Mail",
+              kind: "email",
+              status: "active",
+              emailFrom: "bot@acme.test",
+              emailReplyDomain: "reply.acme.test",
+              telegramBotUsername: null,
+              version: 1,
+            },
+          }),
+          { queryClient: secretAuditClient },
+        ),
+      );
+      const openDialogBtn = findButtonByText(
+        adapterDialogMounted.container,
+        "Set credential",
+      );
+      await clickNode(openDialogBtn);
+      await flushDom();
+      const secretInput = findById(
+        adapterDialogMounted.container,
+        "secret-99999999-9999-4999-8999-999999999901",
+      );
+      expect(secretInput).toBeDefined();
+      await setInputValue(secretInput, "adapter_raw_secret_777");
+      const saveCredBtn = findButtonByText(
+        adapterDialogMounted.container,
+        "Save credential",
+      );
+      expect(saveCredBtn).toBeDefined();
+      await clickNode(saveCredBtn);
+      await flushDom();
+      expect(secretInput?.value).toBe("");
+      expect(adapterDialogMounted.container.textContent).toContain("saved");
+      const adapterCache = JSON.stringify(
+        secretAuditClient
+          .getMutationCache()
+          .getAll()
+          .map((entry) => entry.state),
+      );
+      expect(adapterCache).not.toContain("adapter_raw_secret_777");
+      await adapterDialogMounted.unmount();
+
+      dom.setFetch(
+        async () =>
+          new Response(
+            JSON.stringify({
+              code: "tg_secret_link_666",
+              expiresAt: "2026-12-25T00:00:00.000Z",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+      );
+      const adaptersMounted = await dom.mount(
+        wrapProviders(
+          React.createElement(AdaptersClient, {
+            workspaceSlug: "team",
+            available: [
+              {
+                adapterId: "99999999-9999-4999-8999-999999999902",
+                displayName: "Telegram Bot",
+                kind: "telegram",
+                emailReplyDomain: null,
+                telegramBotUsername: "nech_bot",
+              },
+            ],
+            mine: [],
+            adapters: null,
+            bindings: [],
+          }),
+          { queryClient: secretAuditClient },
+        ),
+      );
+      const tgBtn = findButtonByText(
+        adaptersMounted.container,
+        "Create Telegram link code",
+      );
+      expect(tgBtn).toBeDefined();
+      await clickNode(tgBtn);
+      await flushDom();
+      const tgCache = JSON.stringify(
+        secretAuditClient
+          .getMutationCache()
+          .getAll()
+          .map((entry) => entry.state),
+      );
+      expect(tgCache).not.toContain("tg_secret_link_666");
+      await adaptersMounted.unmount();
+
+      dom.setFetch(
+        async () =>
+          new Response(
+            JSON.stringify({ redirectTo: "/login?next=%2Finvite%2Fcontinue" }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+      );
+      const inviteMounted = await dom.mount(
+        wrapProviders(
+          React.createElement(InviteAcceptView, {
+            state: { kind: "signed_out", rawToken: "ws_invite_raw_555" },
+          }),
+          { queryClient: secretAuditClient },
+        ),
+      );
+      const signInContinue = findButtonByText(
+        inviteMounted.container,
+        "Sign in to continue",
+      );
+      expect(signInContinue).toBeDefined();
+      await clickNode(signInContinue);
+      await flushDom();
+      expect(dom.assignedUrls).toContain("/login?next=%2Finvite%2Fcontinue");
+      const inviteCache = JSON.stringify(
+        secretAuditClient
+          .getMutationCache()
+          .getAll()
+          .map((entry) => entry.state),
+      );
+      expect(inviteCache).not.toContain("ws_invite_raw_555");
+      await inviteMounted.unmount();
+
+      const createdSlugs: string[] = [];
+      let capturedCreateBody = "";
+      dom.setFetch(async (_input, init) => {
+        capturedCreateBody = typeof init?.body === "string" ? init.body : "";
+        return new Response(
+          JSON.stringify({
+            workspace: {
+              id: WS_ID,
+              slug: "acme-robotics",
+              name: "Acme Robotics",
+            },
+          }),
+          { status: 201, headers: { "content-type": "application/json" } },
+        );
       });
-      const unsubBilling = billingObs.subscribe(() => {});
-      const result = await billingObs.mutate();
-      expect(result).toEqual({
-        kind: "error",
-        message: "Cannot reach billing. Check your connection and try again.",
+      const createWsMounted = await dom.mount(
+        wrapProviders(
+          React.createElement(CreateWorkspaceForm, {
+            idPrefix: "reg-ws",
+            onCreated: (slug) => createdSlugs.push(slug),
+          }),
+          { queryClient: secretAuditClient },
+        ),
+      );
+      const wsNameInput = findById(createWsMounted.container, "reg-ws-name");
+      await setInputValue(wsNameInput, "Acme Robotics");
+      const wsForm = findFirstByTag(createWsMounted.container, "FORM");
+      expect(wsForm).toBeDefined();
+      await submitNode(wsForm);
+      await flushDom();
+      expect(createdSlugs).toEqual(["acme-robotics"]);
+      const parsedCreateBody: unknown = JSON.parse(capturedCreateBody);
+      const sentCreateKey =
+        typeof parsedCreateBody === "object" &&
+        parsedCreateBody !== null &&
+        "idempotencyKey" in parsedCreateBody &&
+        typeof parsedCreateBody.idempotencyKey === "string"
+          ? parsedCreateBody.idempotencyKey
+          : "";
+      expect(sentCreateKey.length).toBeGreaterThan(10);
+      const createWsCache = JSON.stringify(
+        secretAuditClient
+          .getMutationCache()
+          .getAll()
+          .map((entry) => entry.state),
+      );
+      expect(createWsCache).not.toContain(sentCreateKey);
+      await createWsMounted.unmount();
+
+      dom.setFetch(async () => {
+        throw new TypeError("offline");
       });
-      unsubBilling();
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
+      const billingView: GetBillingResponseDto = {
+        mode: "paid",
+        plan: "team",
+        status: "active",
+        writable: true,
+        hasPaymentAccount: true,
+        hasLiveSubscription: true,
+        interval: "month",
+        periodStart: "2026-12-01T00:00:00.000Z",
+        currentPeriodEnd: "2027-01-01T00:00:00.000Z",
+        trialEndsAt: null,
+        graceEndsAt: null,
+        quotas: [],
+      };
+      const billingPlans: ListBillingPlansResponseDto = {
+        mode: "paid",
+        plans: [],
+      };
+      onlineManager.setOnline(false);
+      try {
+        for (const billingClient of [
+          createAppQueryClient(),
+          new QueryClient(),
+        ]) {
+          const billingMounted = await dom.mount(
+            wrapProviders(
+              React.createElement(BillingClient, {
+                workspaceSlug: "team",
+                view: billingView,
+                plans: billingPlans,
+                canManage: true,
+                checkoutResult: null,
+              }),
+              { queryClient: billingClient },
+            ),
+          );
+          const manageBtn = findButtonByText(
+            billingMounted.container,
+            "Manage payment",
+          );
+          expect(manageBtn).toBeDefined();
+          await clickNode(manageBtn);
+          await flushDom();
+          expect(billingMounted.container.textContent).toContain(
+            "Cannot reach billing. Check your connection and try again.",
+          );
+          await billingMounted.unmount();
+        }
+      } finally {
+        onlineManager.setOnline(true);
+      }
+    });
   });
 
   test("regression: discriminated OAuthDecisionPayload and resolveWorkspaceAttemptKey handle inline/cookie and retry rotation cleanly", () => {
@@ -1227,3 +1778,647 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     ).toBe("key-new");
   });
 });
+
+interface DomEventRecord {
+  readonly type: string;
+  readonly bubbles: boolean;
+  readonly cancelable: boolean;
+  defaultPrevented: boolean;
+  target: FakeDomNode | null;
+  currentTarget: FakeDomNode | null;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
+
+class FakeDomEvent implements DomEventRecord {
+  readonly type: string;
+  readonly bubbles: boolean;
+  readonly cancelable: boolean;
+  defaultPrevented = false;
+  target: FakeDomNode | null = null;
+  currentTarget: FakeDomNode | null = null;
+  constructor(
+    type: string,
+    init?: { readonly bubbles?: boolean; readonly cancelable?: boolean },
+  ) {
+    this.type = type;
+    this.bubbles = Boolean(init?.bubbles);
+    this.cancelable = Boolean(init?.cancelable);
+  }
+  preventDefault(): void {
+    this.defaultPrevented = true;
+  }
+  stopPropagation(): void {}
+}
+
+class FakeDomNode {
+  readonly nodeType: number;
+  readonly nodeName: string;
+  readonly tagName: string;
+  ownerDocument: FakeDomDocument | null;
+  parentNode: FakeDomNode | null = null;
+  readonly childNodes: FakeDomNode[] = [];
+  readonly attrs = new Map<string, string>();
+  readonly listeners = new Map<
+    string,
+    Set<{
+      readonly fn: (event: DomEventRecord) => void;
+      readonly capture: boolean;
+    }>
+  >();
+  readonly style: Record<string, unknown> = {
+    setProperty(name: string, value: string): void {
+      this[name] = value;
+    },
+    removeProperty(name: string): string {
+      const prev = typeof this[name] === "string" ? this[name] : "";
+      delete this[name];
+      return prev;
+    },
+    getPropertyValue(name: string): string {
+      return typeof this[name] === "string" ? this[name] : "";
+    },
+  };
+  nodeValue = "";
+  private _value = "";
+  checked = false;
+  disabled = false;
+  constructor(
+    nodeType: number,
+    nodeName: string,
+    ownerDocument: FakeDomDocument | null,
+  ) {
+    this.nodeType = nodeType;
+    this.nodeName = nodeName;
+    this.tagName = nodeName;
+    this.ownerDocument = ownerDocument;
+  }
+  get value(): string {
+    return this._value;
+  }
+  set value(next: string) {
+    this._value = String(next);
+  }
+  get type(): string {
+    return this.attrs.get("type") ?? (this.tagName === "INPUT" ? "text" : "");
+  }
+  set type(v: string) {
+    this.attrs.set("type", String(v));
+  }
+  get id(): string {
+    return this.attrs.get("id") ?? "";
+  }
+  set id(v: string) {
+    this.attrs.set("id", v);
+  }
+  get name(): string {
+    return this.attrs.get("name") ?? "";
+  }
+  set name(v: string) {
+    this.attrs.set("name", v);
+  }
+  get firstChild(): FakeDomNode | null {
+    return this.childNodes[0] ?? null;
+  }
+  get lastChild(): FakeDomNode | null {
+    return this.childNodes[this.childNodes.length - 1] ?? null;
+  }
+  get nextSibling(): FakeDomNode | null {
+    if (this.parentNode === null) return null;
+    const index = this.parentNode.childNodes.indexOf(this);
+    return index >= 0 ? (this.parentNode.childNodes[index + 1] ?? null) : null;
+  }
+  get textContent(): string {
+    if (this.nodeType === 3) return this.nodeValue;
+    return this.childNodes.map((child) => child.textContent).join("");
+  }
+  set textContent(next: string) {
+    if (this.nodeType === 3) {
+      this.nodeValue = String(next);
+      return;
+    }
+    for (const child of this.childNodes) child.parentNode = null;
+    this.childNodes.length = 0;
+    if (next !== "" && this.ownerDocument !== null) {
+      this.appendChild(this.ownerDocument.createTextNode(String(next)));
+    }
+  }
+  appendChild(child: FakeDomNode): FakeDomNode {
+    if (child.parentNode !== null) child.parentNode.removeChild(child);
+    child.parentNode = this;
+    this.childNodes.push(child);
+    return child;
+  }
+  insertBefore(child: FakeDomNode, ref: FakeDomNode | null): FakeDomNode {
+    if (ref === null) return this.appendChild(child);
+    if (child.parentNode !== null) child.parentNode.removeChild(child);
+    const index = this.childNodes.indexOf(ref);
+    child.parentNode = this;
+    if (index < 0) this.childNodes.push(child);
+    else this.childNodes.splice(index, 0, child);
+    return child;
+  }
+  removeChild(child: FakeDomNode): FakeDomNode {
+    const index = this.childNodes.indexOf(child);
+    if (index >= 0) this.childNodes.splice(index, 1);
+    child.parentNode = null;
+    return child;
+  }
+  setAttribute(key: string, value: string): void {
+    this.attrs.set(key, String(value));
+    if (key === "value") this.value = String(value);
+  }
+  getAttribute(key: string): string | null {
+    return this.attrs.get(key) ?? null;
+  }
+  removeAttribute(key: string): void {
+    this.attrs.delete(key);
+  }
+  hasAttribute(key: string): boolean {
+    return this.attrs.has(key);
+  }
+  addEventListener(
+    type: string,
+    fn: (event: DomEventRecord) => void,
+    options?: boolean | { readonly capture?: boolean },
+  ): void {
+    const capture =
+      typeof options === "boolean" ? options : Boolean(options?.capture);
+    let set = this.listeners.get(type);
+    if (set === undefined) {
+      set = new Set();
+      this.listeners.set(type, set);
+    }
+    set.add({ fn, capture });
+  }
+  removeEventListener(
+    type: string,
+    fn: (event: DomEventRecord) => void,
+    options?: boolean | { readonly capture?: boolean },
+  ): void {
+    const capture =
+      typeof options === "boolean" ? options : Boolean(options?.capture);
+    const set = this.listeners.get(type);
+    if (set === undefined) return;
+    for (const entry of set) {
+      if (entry.fn === fn && entry.capture === capture) {
+        set.delete(entry);
+      }
+    }
+  }
+  dispatchEvent(event: DomEventRecord): boolean {
+    if (event.target === null) event.target = this;
+    const chain: FakeDomNode[] = [this];
+    for (
+      let parent: FakeDomNode | null = this.parentNode;
+      parent !== null;
+      parent = parent.parentNode
+    ) {
+      chain.push(parent);
+    }
+    for (let i = chain.length - 1; i >= 0; i -= 1) {
+      const node = chain[i];
+      if (node === undefined) continue;
+      event.currentTarget = node;
+      const handlers = node.listeners.get(event.type);
+      if (handlers !== undefined) {
+        for (const entry of handlers) {
+          if (entry.capture) entry.fn.call(node, event);
+        }
+      }
+    }
+    for (let i = 0; i < chain.length; i += 1) {
+      const node = chain[i];
+      if (node === undefined) continue;
+      if (i > 0 && !event.bubbles) break;
+      event.currentTarget = node;
+      const handlers = node.listeners.get(event.type);
+      if (handlers !== undefined) {
+        for (const entry of handlers) {
+          if (!entry.capture) entry.fn.call(node, event);
+        }
+      }
+    }
+    return !event.defaultPrevented;
+  }
+  contains(other: FakeDomNode | null): boolean {
+    let current = other;
+    while (current !== null) {
+      if (current === this) return true;
+      current = current.parentNode;
+    }
+    return false;
+  }
+  focus(): void {}
+  blur(): void {}
+  matches(_selector: string): boolean {
+    return false;
+  }
+  closest(_selector: string): FakeDomNode | null {
+    return null;
+  }
+  querySelector(_selector: string): FakeDomNode | null {
+    return null;
+  }
+  querySelectorAll(_selector: string): FakeDomNode[] {
+    return [];
+  }
+  getRootNode(): FakeDomNode {
+    return this.ownerDocument ?? this;
+  }
+  compareDocumentPosition(_other: FakeDomNode): number {
+    return 0;
+  }
+  getBoundingClientRect(): {
+    readonly top: number;
+    readonly left: number;
+    readonly right: number;
+    readonly bottom: number;
+    readonly width: number;
+    readonly height: number;
+  } {
+    return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
+  }
+}
+
+class FakeDomIFrame extends FakeDomNode {}
+class FakeDomButton extends FakeDomNode {}
+class FakeDomInput extends FakeDomNode {}
+class FakeDomSelect extends FakeDomNode {}
+class FakeDomTextArea extends FakeDomNode {}
+class FakeDomForm extends FakeDomNode {}
+class FakeDomMeter extends FakeDomNode {}
+class FakeDomOutput extends FakeDomNode {}
+class FakeDomProgress extends FakeDomNode {}
+class FakeDomLabel extends FakeDomNode {}
+class FakeDomObserver {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+  takeRecords(): readonly unknown[] {
+    return [];
+  }
+}
+
+class FakeDomDocument extends FakeDomNode {
+  readonly oninput = null;
+  readonly onchange = null;
+  readonly documentElement: FakeDomNode;
+  readonly body: FakeDomNode;
+  defaultView: Record<string, unknown> | null = null;
+  activeElement: FakeDomNode | null = null;
+  constructor() {
+    super(9, "#document", null);
+    this.ownerDocument = this;
+    this.documentElement = new FakeDomNode(1, "HTML", this);
+    this.body = new FakeDomNode(1, "BODY", this);
+    this.documentElement.appendChild(this.body);
+    this.appendChild(this.documentElement);
+  }
+  createElement(tag: string): FakeDomNode {
+    return new FakeDomNode(1, tag.toUpperCase(), this);
+  }
+  createElementNS(_ns: string, tag: string): FakeDomNode {
+    return new FakeDomNode(1, tag.toUpperCase(), this);
+  }
+  createTextNode(text: string): FakeDomNode {
+    const node = new FakeDomNode(3, "#text", this);
+    node.nodeValue = String(text);
+    return node;
+  }
+  createComment(text: string): FakeDomNode {
+    const node = new FakeDomNode(8, "#comment", this);
+    node.nodeValue = String(text);
+    return node;
+  }
+  getElementById(id: string): FakeDomNode | null {
+    return findById(this, id) ?? null;
+  }
+}
+
+class FakeFormData {
+  private readonly values = new Map<string, string>();
+  constructor(form?: unknown) {
+    if (form instanceof FakeDomNode) {
+      for (const node of walkNodes(form)) {
+        if (
+          node.tagName === "INPUT" ||
+          node.tagName === "TEXTAREA" ||
+          node.tagName === "SELECT"
+        ) {
+          const fieldName = node.getAttribute("name");
+          if (fieldName !== null && fieldName !== "") {
+            this.values.set(fieldName, node.value);
+          }
+        }
+      }
+    }
+  }
+  get(key: string): string | null {
+    return this.values.get(key) ?? null;
+  }
+}
+
+function walkNodes(root: FakeDomNode): FakeDomNode[] {
+  const result: FakeDomNode[] = [root];
+  for (const child of root.childNodes) {
+    result.push(...walkNodes(child));
+  }
+  return result;
+}
+
+function findById(root: FakeDomNode, id: string): FakeDomNode | undefined {
+  return walkNodes(root).find((node) => node.getAttribute("id") === id);
+}
+
+function findFirstByTag(
+  root: FakeDomNode,
+  tag: string,
+): FakeDomNode | undefined {
+  return walkNodes(root).find((node) => node.tagName === tag);
+}
+
+function findButtonByText(
+  root: FakeDomNode,
+  text: string,
+): FakeDomNode | undefined {
+  return walkNodes(root).find(
+    (node) => node.tagName === "BUTTON" && node.textContent.includes(text),
+  );
+}
+
+async function flushDom(): Promise<void> {
+  await React.act(async () => {
+    await new Promise((resolveDone) => setTimeout(resolveDone, 15));
+  });
+}
+
+async function clickNode(node: FakeDomNode | undefined): Promise<void> {
+  if (node === undefined) return;
+  await React.act(async () => {
+    node.dispatchEvent(
+      new FakeDomEvent("click", { bubbles: true, cancelable: true }),
+    );
+  });
+}
+
+async function submitNode(node: FakeDomNode | undefined): Promise<void> {
+  if (node === undefined) return;
+  await React.act(async () => {
+    node.dispatchEvent(
+      new FakeDomEvent("submit", { bubbles: true, cancelable: true }),
+    );
+  });
+}
+
+async function setInputValue(
+  node: FakeDomNode | undefined,
+  value: string,
+): Promise<void> {
+  if (node === undefined) return;
+  const protoSetter = Object.getOwnPropertyDescriptor(
+    FakeDomNode.prototype,
+    "value",
+  )?.set;
+  await React.act(async () => {
+    if (protoSetter !== undefined) {
+      protoSetter.call(node, value);
+    } else {
+      node.value = value;
+    }
+    node.dispatchEvent(
+      new FakeDomEvent("input", { bubbles: true, cancelable: true }),
+    );
+    node.dispatchEvent(
+      new FakeDomEvent("change", { bubbles: true, cancelable: true }),
+    );
+  });
+}
+
+function wrapProviders(
+  node: React.ReactElement,
+  options?: {
+    readonly queryClient?: QueryClient;
+    readonly searchParams?: string;
+    readonly chrome?: WorkspaceChromeValue;
+  },
+): React.ReactElement {
+  const client = options?.queryClient ?? createAppQueryClient();
+  const wrapped =
+    options?.chrome !== undefined
+      ? React.createElement(
+          WorkspaceChromeProvider,
+          { value: options.chrome },
+          node,
+        )
+      : node;
+  const queryTree = React.createElement(
+    QueryClientProvider,
+    { client },
+    wrapped,
+  );
+  const nuqsProps =
+    options?.searchParams !== undefined
+      ? { searchParams: options.searchParams, children: queryTree }
+      : { children: queryTree };
+  return React.createElement(
+    AppRouterContext.Provider,
+    { value: TEST_ROUTER },
+    React.createElement(NuqsTestingAdapter, nuqsProps),
+  );
+}
+
+async function withMountedDom(
+  run: (dom: {
+    readonly assignedUrls: readonly string[];
+    readonly setFetch: (
+      handler: (
+        input: string | URL | Request,
+        init?: RequestInit,
+      ) => Promise<Response>,
+    ) => void;
+    readonly setPathname: (pathname: string) => void;
+    readonly mount: (element: React.ReactElement) => Promise<{
+      readonly container: FakeDomNode;
+      readonly rerender: (next: React.ReactElement) => Promise<void>;
+      readonly unmount: () => Promise<void>;
+    }>;
+  }) => Promise<void>,
+): Promise<void> {
+  const doc = new FakeDomDocument();
+  const assignedUrls: string[] = [];
+  const locationObj = {
+    origin: "https://app.nech.dev",
+    pathname: "/w/team",
+    href: "https://app.nech.dev/w/team",
+    search: "",
+    hash: "",
+    assign: (url: string) => {
+      assignedUrls.push(url);
+    },
+  };
+  const win: Record<string, unknown> = {
+    document: doc,
+    location: locationObj,
+    navigator: { userAgent: "bun-test" },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => true,
+    HTMLElement: FakeDomNode,
+    HTMLIFrameElement: FakeDomIFrame,
+    HTMLButtonElement: FakeDomButton,
+    HTMLInputElement: FakeDomInput,
+    HTMLSelectElement: FakeDomSelect,
+    HTMLTextAreaElement: FakeDomTextArea,
+    HTMLFormElement: FakeDomForm,
+    HTMLMeterElement: FakeDomMeter,
+    HTMLOutputElement: FakeDomOutput,
+    HTMLProgressElement: FakeDomProgress,
+    HTMLLabelElement: FakeDomLabel,
+    SVGElement: FakeDomNode,
+    Element: FakeDomNode,
+    Node: FakeDomNode,
+    Event: FakeDomEvent,
+    MouseEvent: FakeDomEvent,
+    CustomEvent: FakeDomEvent,
+    MutationObserver: FakeDomObserver,
+    ResizeObserver: FakeDomObserver,
+  };
+  doc.defaultView = win;
+
+  const keys = [
+    "window",
+    "document",
+    "location",
+    "navigator",
+    "HTMLElement",
+    "HTMLIFrameElement",
+    "HTMLButtonElement",
+    "HTMLInputElement",
+    "HTMLSelectElement",
+    "HTMLTextAreaElement",
+    "HTMLFormElement",
+    "HTMLMeterElement",
+    "HTMLOutputElement",
+    "HTMLProgressElement",
+    "HTMLLabelElement",
+    "SVGElement",
+    "Element",
+    "Node",
+    "Event",
+    "MouseEvent",
+    "CustomEvent",
+    "MutationObserver",
+    "ResizeObserver",
+    "FormData",
+    "IS_REACT_ACT_ENVIRONMENT",
+  ] as const;
+  const saved = new Map<
+    string,
+    { readonly existed: boolean; readonly val: unknown }
+  >();
+  for (const key of keys) {
+    saved.set(key, {
+      existed: key in globalThis,
+      val: Reflect.get(globalThis, key),
+    });
+  }
+  const originalFetch = globalThis.fetch;
+
+  Reflect.set(globalThis, "window", win);
+  Reflect.set(globalThis, "document", doc);
+  Reflect.set(globalThis, "location", locationObj);
+  Reflect.set(globalThis, "navigator", win.navigator);
+  Reflect.set(globalThis, "HTMLElement", FakeDomNode);
+  Reflect.set(globalThis, "HTMLIFrameElement", FakeDomIFrame);
+  Reflect.set(globalThis, "HTMLButtonElement", FakeDomButton);
+  Reflect.set(globalThis, "HTMLInputElement", FakeDomInput);
+  Reflect.set(globalThis, "HTMLSelectElement", FakeDomSelect);
+  Reflect.set(globalThis, "HTMLTextAreaElement", FakeDomTextArea);
+  Reflect.set(globalThis, "HTMLFormElement", FakeDomForm);
+  Reflect.set(globalThis, "HTMLMeterElement", FakeDomMeter);
+  Reflect.set(globalThis, "HTMLOutputElement", FakeDomOutput);
+  Reflect.set(globalThis, "HTMLProgressElement", FakeDomProgress);
+  Reflect.set(globalThis, "HTMLLabelElement", FakeDomLabel);
+  Reflect.set(globalThis, "SVGElement", FakeDomNode);
+  Reflect.set(globalThis, "Element", FakeDomNode);
+  Reflect.set(globalThis, "Node", FakeDomNode);
+  Reflect.set(globalThis, "Event", FakeDomEvent);
+  Reflect.set(globalThis, "MouseEvent", FakeDomEvent);
+  Reflect.set(globalThis, "CustomEvent", FakeDomEvent);
+  Reflect.set(globalThis, "MutationObserver", FakeDomObserver);
+  Reflect.set(globalThis, "ResizeObserver", FakeDomObserver);
+  Reflect.set(globalThis, "FormData", FakeFormData);
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+
+  const { createRoot } = await import("react-dom/client");
+
+  const activeUnmounts = new Set<() => Promise<void>>();
+  try {
+    await run({
+      assignedUrls,
+      setFetch: (handler) => {
+        const mocked: typeof fetch = Object.assign(handler, {
+          preconnect: originalFetch.preconnect,
+        });
+        globalThis.fetch = mocked;
+      },
+      setPathname: (pathname) => {
+        locationObj.pathname = pathname;
+      },
+      mount: async (element) => {
+        const host = document.createElement("div");
+        document.body.appendChild(host);
+        const containerNode = doc.body.lastChild;
+        if (containerNode === null) {
+          throw new Error("Container node missing");
+        }
+        const root = createRoot(host);
+        let unmounted = false;
+        const doUnmount = async () => {
+          if (unmounted) return;
+          unmounted = true;
+          activeUnmounts.delete(doUnmount);
+          await React.act(async () => {
+            root.unmount();
+          });
+          if (containerNode.parentNode !== null) {
+            containerNode.parentNode.removeChild(containerNode);
+          }
+        };
+        activeUnmounts.add(doUnmount);
+        await React.act(async () => {
+          root.render(element);
+        });
+        return {
+          container: containerNode,
+          rerender: async (next) => {
+            await React.act(async () => {
+              root.render(next);
+            });
+          },
+          unmount: doUnmount,
+        };
+      },
+    });
+  } finally {
+    const toUnmount = Array.from(activeUnmounts);
+    for (const doUnmount of toUnmount) {
+      try {
+        await doUnmount();
+      } catch {
+        void 0;
+      }
+    }
+    await new Promise((resolveDone) => setTimeout(resolveDone, 10));
+    globalThis.fetch = originalFetch;
+    for (const key of keys) {
+      const entry = saved.get(key);
+      if (entry === undefined || !entry.existed) {
+        Reflect.deleteProperty(globalThis, key);
+      } else {
+        Reflect.set(globalThis, key, entry.val);
+      }
+    }
+  }
+}

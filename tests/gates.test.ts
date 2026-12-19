@@ -315,11 +315,20 @@ describe("PR CI workflow security and pin invariants", () => {
         .sort(),
     ).toEqual([...safety].sort());
 
+    const actions = new Set(
+      [...module.matchAll(/^(\w+)(?:\([^)]*\))?\s*==/gm)].map((match) =>
+        textValue(match[1]),
+      ),
+    );
     const negatives = rows(proof.negative);
     expect(negatives).toHaveLength(12);
     const defects = new Set<string>();
     for (const [index, item] of negatives.entries()) {
       expect(item.file).toBe(model.module);
+      expect(actions.has(textValue(item.action))).toBe(true);
+      const original = textValue(item.original);
+      expect(original.length).toBeGreaterThan(0);
+      expect(module.split(original).length - 1).toBe(1);
       const expected = record(item.expect);
       expect(expected.kind).toBe("invariant");
       const name = textValue(expected.name);
@@ -361,11 +370,6 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const relation = rows(record(proof.abstraction).relation);
     expect(relation).toHaveLength(8);
-    const actions = new Set(
-      [...module.matchAll(/^(\w+)(?:\([^)]*\))?\s*==/gm)].map((match) =>
-        textValue(match[1]),
-      ),
-    );
     for (const row of relation) {
       const concrete = record(row.concrete);
       checkExport(concrete);

@@ -229,7 +229,9 @@ export function useDeliveriesAdmin(
     : (deliveriesQuery.data?.pages.flatMap((page) => page.items) ?? []);
   const deliveriesError =
     deliveriesActionError ??
-    (deliveriesQuery.isError ? deliveriesQuery.error.message : null);
+    (deliveriesQuery.isError && !deliveriesQuery.isRefetching
+      ? deliveriesQuery.error.message
+      : null);
 
   return {
     deliveryStatusFilter,
@@ -238,7 +240,9 @@ export function useDeliveriesAdmin(
     handleConnectionFilterChange,
     deliveries,
     loadingDeliveries:
-      deliveriesQuery.isPending || deliveriesQuery.isFetchingNextPage,
+      deliveriesQuery.isPending ||
+      deliveriesQuery.isFetchingNextPage ||
+      deliveriesQuery.isRefetching,
     deliveriesHasMore: hideDeliveriesOnError
       ? false
       : Boolean(deliveriesQuery.hasNextPage),

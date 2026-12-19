@@ -5,11 +5,11 @@ import type {
   ListWorkspaceExportsResponseDto,
 } from "@nech/contracts/schemas";
 import { Alert, Tabs, TabsList, TabsPanel, TabsTab } from "@nech/ui";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { retentionBound } from "../../lib/compliance-model";
-import { useOptionalQueryClient } from "../providers";
+import { useOptionalQueryClient, useServerSeededQuery } from "../providers";
 import {
   ACTIVITY_TABS,
   createComplianceExport,
@@ -60,29 +60,12 @@ export function ActivityClient({
   const [error, setError] = useState("");
   const exportKeyRef = useRef<string | null>(null);
 
-  const mountId = useId();
-  const exportsQueryKey = useMemo(
-    () => ["compliance-exports", workspaceSlug, mountId] as const,
-    [workspaceSlug, mountId],
-  );
-  const prevInitialExportsRef = useRef(initialExports);
-
-  const exportsQuery = useQuery<ListWorkspaceExportsResponseDto, Error>(
-    {
-      queryKey: exportsQueryKey,
-      initialData: initialExports,
-      staleTime: Infinity,
-      gcTime: 0,
-      queryFn: ({ signal }) => fetchComplianceExports(workspaceSlug, signal),
-    },
+  const exportsQuery = useServerSeededQuery<ListWorkspaceExportsResponseDto>({
     queryClient,
-  );
-
-  useEffect(() => {
-    if (prevInitialExportsRef.current === initialExports) return;
-    prevInitialExportsRef.current = initialExports;
-    queryClient.setQueryData(exportsQueryKey, initialExports);
-  }, [exportsQueryKey, initialExports, queryClient]);
+    queryKeyPrefix: ["compliance-exports", workspaceSlug],
+    initialData: initialExports,
+    queryFn: ({ signal }) => fetchComplianceExports(workspaceSlug, signal),
+  });
 
   const retentionMutation = useMutation(
     {
@@ -214,7 +197,7 @@ export function ActivityClient({
           <ExportsTabPanel
             workspaceSlug={workspaceSlug}
             viewerParticipantId={viewerParticipantId}
-            exportsList={exportsQuery.data.exports}
+            exportsList={(exportsQuery.data ?? initialExports).exports}
             busy={busy}
             onCreate={handleCreateExport}
             onRefresh={refreshExports}

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ConnectionSummaryDto } from "@nech/contracts";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import * as React from "react";
 import {
@@ -9,7 +9,7 @@ import {
   runGuardedConnectionEffect,
 } from "../../lib/connections-model";
 import { useCopyOnce } from "../copy-once-dialog";
-import { useOptionalQueryClient } from "../providers";
+import { useOptionalQueryClient, useServerSeededQuery } from "../providers";
 import {
   createAdminConnection,
   fetchAdminConnections,
@@ -80,29 +80,14 @@ export function useConnectionsAdmin(
   const { enqueue: enqueueEphemeralSecretItem, dialog: copyOnceDialog } =
     useCopyOnce();
 
-  const mountId = React.useId();
-  const connectionsQueryKey = React.useMemo(
-    () => ["admin-connections", workspaceSlug, mountId] as const,
-    [workspaceSlug, mountId],
-  );
-  const prevInitialConnectionsRef = React.useRef(initialConnections);
-
-  const connectionsQuery = useQuery<readonly ConnectionSummaryDto[], Error>(
-    {
-      queryKey: connectionsQueryKey,
-      initialData: initialConnections,
-      staleTime: Infinity,
-      gcTime: 0,
-      queryFn: ({ signal }) => fetchAdminConnections(workspaceSlug, signal),
-    },
+  const connectionsQuery = useServerSeededQuery<
+    readonly ConnectionSummaryDto[]
+  >({
     queryClient,
-  );
-
-  React.useEffect(() => {
-    if (prevInitialConnectionsRef.current === initialConnections) return;
-    prevInitialConnectionsRef.current = initialConnections;
-    queryClient.setQueryData(connectionsQueryKey, initialConnections);
-  }, [connectionsQueryKey, initialConnections, queryClient]);
+    queryKeyPrefix: ["admin-connections", workspaceSlug],
+    initialData: initialConnections,
+    queryFn: ({ signal }) => fetchAdminConnections(workspaceSlug, signal),
+  });
 
   const connections = connectionsQuery.data ?? initialConnections;
   const selectedConnection =

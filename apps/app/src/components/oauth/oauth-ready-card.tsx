@@ -128,19 +128,23 @@ export function OAuthReadyCard({
             source: "cookie",
             requestFingerprint: state.requestFingerprint,
           } as const);
-    const built = buildOAuthDecisionPayload({
-      ...sourceDraft,
-      decision,
-      workspaceCount: state.workspaces.length,
-      selectedWorkspaceId,
-      activeRole: activeWorkspace?.role ?? null,
-      selectedScopes,
-      targetMode,
-      selectedConnectionId,
-      displayName,
-      participantKind,
-      provider,
-    });
+    const built = buildOAuthDecisionPayload(
+      decision === "deny"
+        ? { ...sourceDraft, decision: "deny" }
+        : {
+            ...sourceDraft,
+            decision: "approve",
+            workspaceCount: state.workspaces.length,
+            selectedWorkspaceId,
+            activeRole: activeWorkspace?.role ?? null,
+            selectedScopes,
+            targetMode,
+            selectedConnectionId,
+            displayName,
+            participantKind,
+            provider,
+          },
+    );
     if (!built.ok) {
       setErrorMessage(built.error);
       return;

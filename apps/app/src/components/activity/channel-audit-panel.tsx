@@ -116,7 +116,20 @@ export function ChannelAuditPanel({
           ))}
         </div>
       )}
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && (
+        <div className="space-y-2">
+          <Alert tone="danger">{error}</Alert>
+          {auditQuery.isError && !auditQuery.isFetchNextPageError && (
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => void auditQuery.refetch()}
+            >
+              Retry
+            </Button>
+          )}
+        </div>
+      )}
       {events?.map((row) => (
         <div key={row.auditEventId}>
           <Button
