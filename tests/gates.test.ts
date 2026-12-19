@@ -203,7 +203,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] B03/S1 spec-links matrix, ChangeProof, Fly VM config, and formal/B03OversightSurface reference existing files, all 11 criteria, 5 invariants, 4 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] B03/S1 spec-links matrix, ChangeProof, and formal/B03OversightSurface reference existing files, all 11 criteria, 5 invariants, 6 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/admin-dms-ui-sdk/B03.md";
     const linksPath = ".astack/b03-s1-links.json";
     const proofPath = ".astack/proof/b03-s1.json";
@@ -316,7 +316,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toEqual([...safety].sort());
 
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(4);
+    expect(negatives).toHaveLength(6);
     const defects = new Set<string>();
     for (const [index, item] of negatives.entries()) {
       expect(item.file).toBe(model.module);

@@ -4,12 +4,12 @@ EXTENDS Naturals
 VARIABLES
   ownedActiveAgent,
   sidebarCount,
-  sidebarHasMemberOrChannel,
+  sidebarAdmittedKind,
   redirectProbeKind,
   redirectTargetKind,
   redirectOutcome,
   oversightPageOpen,
-  writeControlsVisible,
+  oversightControl,
   artefactRestricted,
   artefactDownloadAllowed,
   memberActionKind,
@@ -19,12 +19,12 @@ VARIABLES
 vars == <<
   ownedActiveAgent,
   sidebarCount,
-  sidebarHasMemberOrChannel,
+  sidebarAdmittedKind,
   redirectProbeKind,
   redirectTargetKind,
   redirectOutcome,
   oversightPageOpen,
-  writeControlsVisible,
+  oversightControl,
   artefactRestricted,
   artefactDownloadAllowed,
   memberActionKind,
@@ -36,18 +36,19 @@ ProbeKinds == {"dm_route", "channel_route"}
 TargetKinds == {"dm", "group_dm", "public_channel", "private_channel"}
 RedirectOutcomes == {"none", "communications", "not_found"}
 SidebarCandidateKinds == {"non_member_dm", "member_or_channel"}
+SurfaceControls == {"read_view", "write_composer"}
 CandidateCounts == {0, 5, 15, 16}
 MemberActions == {"owned_mcp", "pat_issue", "rotate", "secrets", "patch_dest"}
 
 TypeOK ==
   /\ ownedActiveAgent \in BOOLEAN
   /\ sidebarCount \in 0..16
-  /\ sidebarHasMemberOrChannel \in BOOLEAN
+  /\ sidebarAdmittedKind \in {"none"} \cup SidebarCandidateKinds
   /\ redirectProbeKind \in ProbeKinds
   /\ redirectTargetKind \in TargetKinds
   /\ redirectOutcome \in RedirectOutcomes
   /\ oversightPageOpen \in BOOLEAN
-  /\ writeControlsVisible \in BOOLEAN
+  /\ oversightControl \in {"none"} \cup SurfaceControls
   /\ artefactRestricted \in BOOLEAN
   /\ artefactDownloadAllowed \in BOOLEAN
   /\ memberActionKind \in {"none"} \cup MemberActions
@@ -56,16 +57,17 @@ TypeOK ==
 
 SidebarAndRedirectBounds ==
   /\ sidebarCount <= 15
-  /\ ~sidebarHasMemberOrChannel
-  /\ (sidebarCount > 0 => ownedActiveAgent)
+  /\ sidebarAdmittedKind \in {"none", "non_member_dm"}
+  /\ (sidebarCount > 0 => (ownedActiveAgent /\ sidebarAdmittedKind = "non_member_dm"))
   /\ (redirectOutcome = "communications") =>
        /\ ownedActiveAgent
        /\ ( \/ (redirectProbeKind = "dm_route" /\ redirectTargetKind \in {"dm", "group_dm"})
             \/ (redirectProbeKind = "channel_route" /\ redirectTargetKind \in {"public_channel", "private_channel"}) )
 
 ReadOnlyAndArtefactBounds ==
-  /\ ~writeControlsVisible
+  /\ oversightControl \in {"none", "read_view"}
   /\ (oversightPageOpen => ownedActiveAgent)
+  /\ (oversightControl /= "none" => ownedActiveAgent)
   /\ (artefactDownloadAllowed => (ownedActiveAgent /\ ~artefactRestricted))
 
 MemberConnectionBounds ==
@@ -78,12 +80,12 @@ SingleOversightStream ==
 Init ==
   /\ ownedActiveAgent = TRUE
   /\ sidebarCount = 0
-  /\ sidebarHasMemberOrChannel = FALSE
+  /\ sidebarAdmittedKind = "none"
   /\ redirectProbeKind = "dm_route"
   /\ redirectTargetKind = "dm"
   /\ redirectOutcome = "none"
   /\ oversightPageOpen = FALSE
-  /\ writeControlsVisible = FALSE
+  /\ oversightControl = "none"
   /\ artefactRestricted = FALSE
   /\ artefactDownloadAllowed = FALSE
   /\ memberActionKind = "none"
@@ -94,13 +96,14 @@ SelectSidebarDms(n, kind) ==
   /\ n \in CandidateCounts
   /\ kind \in SidebarCandidateKinds
   /\ LET
-       capped == IF ownedActiveAgent /\ kind = "non_member_dm" THEN (IF n > 15 THEN 15 ELSE n) ELSE 0
+       admitCandidate == ownedActiveAgent /\ kind = "non_member_dm"
+       capped == IF admitCandidate THEN (IF n > 15 THEN 15 ELSE n) ELSE 0
      IN
        /\ sidebarCount' = capped
-       /\ sidebarHasMemberOrChannel' = FALSE
+       /\ sidebarAdmittedKind' = IF admitCandidate /\ capped > 0 THEN kind ELSE "none"
        /\ UNCHANGED <<
             ownedActiveAgent, redirectProbeKind, redirectTargetKind, redirectOutcome,
-            oversightPageOpen, writeControlsVisible, artefactRestricted, artefactDownloadAllowed,
+            oversightPageOpen, oversightControl, artefactRestricted, artefactDownloadAllowed,
             memberActionKind, sseStreamCount, sseHasConversationScope
           >>
 
@@ -117,22 +120,24 @@ ResolveRouteRedirect(probe, target) ==
        /\ redirectTargetKind' = target
        /\ redirectOutcome' = IF kindMatches THEN "communications" ELSE "not_found"
        /\ UNCHANGED <<
-            ownedActiveAgent, sidebarCount, sidebarHasMemberOrChannel,
-            oversightPageOpen, writeControlsVisible, artefactRestricted, artefactDownloadAllowed,
+            ownedActiveAgent, sidebarCount, sidebarAdmittedKind,
+            oversightPageOpen, oversightControl, artefactRestricted, artefactDownloadAllowed,
             memberActionKind, sseStreamCount, sseHasConversationScope
           >>
 
-CheckArtefactDownload(restricted) ==
+CheckArtefactDownload(control, restricted) ==
+  /\ control \in SurfaceControls
   /\ restricted \in BOOLEAN
   /\ LET
+       allowControl == ownedActiveAgent /\ control = "read_view"
        allowBinary == ownedActiveAgent /\ ~restricted
      IN
        /\ oversightPageOpen' = ownedActiveAgent
-       /\ writeControlsVisible' = FALSE
+       /\ oversightControl' = IF allowControl THEN control ELSE "none"
        /\ artefactRestricted' = restricted
        /\ artefactDownloadAllowed' = allowBinary
        /\ UNCHANGED <<
-            ownedActiveAgent, sidebarCount, sidebarHasMemberOrChannel,
+            ownedActiveAgent, sidebarCount, sidebarAdmittedKind,
             redirectProbeKind, redirectTargetKind, redirectOutcome,
             memberActionKind, sseStreamCount, sseHasConversationScope
           >>
@@ -144,9 +149,9 @@ EvaluateMemberConnectionAction(action) ==
      IN
        /\ memberActionKind' = IF allowedMemberAction THEN action ELSE "none"
        /\ UNCHANGED <<
-            ownedActiveAgent, sidebarCount, sidebarHasMemberOrChannel,
+            ownedActiveAgent, sidebarCount, sidebarAdmittedKind,
             redirectProbeKind, redirectTargetKind, redirectOutcome,
-            oversightPageOpen, writeControlsVisible, artefactRestricted, artefactDownloadAllowed,
+            oversightPageOpen, oversightControl, artefactRestricted, artefactDownloadAllowed,
             sseStreamCount, sseHasConversationScope
           >>
 
@@ -160,9 +165,9 @@ OpenOversightStream(scoped) ==
                /\ sseHasConversationScope' = scoped
           ELSE UNCHANGED <<sseStreamCount, sseHasConversationScope>>
        /\ UNCHANGED <<
-            ownedActiveAgent, sidebarCount, sidebarHasMemberOrChannel,
+            ownedActiveAgent, sidebarCount, sidebarAdmittedKind,
             redirectProbeKind, redirectTargetKind, redirectOutcome,
-            oversightPageOpen, writeControlsVisible, artefactRestricted, artefactDownloadAllowed,
+            oversightPageOpen, oversightControl, artefactRestricted, artefactDownloadAllowed,
             memberActionKind
           >>
 
@@ -170,10 +175,10 @@ LoseOwnedAgentAccess ==
   /\ ownedActiveAgent = TRUE
   /\ ownedActiveAgent' = FALSE
   /\ sidebarCount' = 0
-  /\ sidebarHasMemberOrChannel' = FALSE
+  /\ sidebarAdmittedKind' = "none"
   /\ redirectOutcome' = "not_found"
   /\ oversightPageOpen' = FALSE
-  /\ writeControlsVisible' = FALSE
+  /\ oversightControl' = "none"
   /\ artefactDownloadAllowed' = FALSE
   /\ UNCHANGED <<
        redirectProbeKind, redirectTargetKind, artefactRestricted,
@@ -184,9 +189,9 @@ RegainOwnedAgentAccess ==
   /\ ownedActiveAgent = FALSE
   /\ ownedActiveAgent' = TRUE
   /\ UNCHANGED <<
-       sidebarCount, sidebarHasMemberOrChannel,
+       sidebarCount, sidebarAdmittedKind,
        redirectProbeKind, redirectTargetKind, redirectOutcome,
-       oversightPageOpen, writeControlsVisible, artefactRestricted, artefactDownloadAllowed,
+       oversightPageOpen, oversightControl, artefactRestricted, artefactDownloadAllowed,
        memberActionKind, sseStreamCount, sseHasConversationScope
      >>
 
@@ -196,7 +201,7 @@ Stutter ==
 Next ==
   \/ \E n \in CandidateCounts, k \in SidebarCandidateKinds : SelectSidebarDms(n, k)
   \/ \E p \in ProbeKinds, t \in TargetKinds : ResolveRouteRedirect(p, t)
-  \/ \E r \in BOOLEAN : CheckArtefactDownload(r)
+  \/ \E c \in SurfaceControls, r \in BOOLEAN : CheckArtefactDownload(c, r)
   \/ \E a \in MemberActions : EvaluateMemberConnectionAction(a)
   \/ \E s \in BOOLEAN : OpenOversightStream(s)
   \/ LoseOwnedAgentAccess

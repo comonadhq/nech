@@ -247,7 +247,7 @@
     ],
     "dependencies": [],
     "bounds": [
-      "One active-agent ownership toggle, sidebar candidate counts in {0, 5, 15, 16}, two route probe kinds across four conversation kinds, restricted binary flag, five member connection action kinds, and SSE stream count bounded in 0..2 with conversationId scope toggle."
+      "One active-agent ownership toggle, sidebar candidate counts in {0, 5, 15, 16} across two candidate kinds, two route probe kinds across four conversation kinds, read-only vs write surface controls with restricted binary flag, five member connection action kinds, and SSE stream count bounded in 0..2 with conversationId scope toggle."
     ],
     "fairness": [],
     "properties": []
@@ -256,9 +256,17 @@
     {
       "file": "formal/B03OversightSurface.tla",
       "action": "SelectSidebarDms",
-      "original": "capped == IF ownedActiveAgent /\\ kind = \"non_member_dm\" THEN (IF n > 15 THEN 15 ELSE n) ELSE 0",
-      "replacement": "capped == IF ownedActiveAgent /\\ kind = \"non_member_dm\" THEN n ELSE 0",
+      "original": "capped == IF admitCandidate THEN (IF n > 15 THEN 15 ELSE n) ELSE 0",
+      "replacement": "capped == IF admitCandidate THEN n ELSE 0",
       "defect": "N01: omitting the 15-item Agent DMs cap allows 16 sidebar items and violates SidebarAndRedirectBounds",
+      "expect": { "kind": "invariant", "name": "SidebarAndRedirectBounds" }
+    },
+    {
+      "file": "formal/B03OversightSurface.tla",
+      "action": "SelectSidebarDms",
+      "original": "admitCandidate == ownedActiveAgent /\\ kind = \"non_member_dm\"",
+      "replacement": "admitCandidate == ownedActiveAgent",
+      "defect": "N02: omitting the non_member_dm kind filter admits member or channel items into Agent DMs and violates SidebarAndRedirectBounds",
       "expect": { "kind": "invariant", "name": "SidebarAndRedirectBounds" }
     },
     {
@@ -266,7 +274,15 @@
       "action": "CheckArtefactDownload",
       "original": "allowBinary == ownedActiveAgent /\\ ~restricted",
       "replacement": "allowBinary == ownedActiveAgent",
-      "defect": "N02: permitting binary download of a restricted artefact violates ReadOnlyAndArtefactBounds",
+      "defect": "N03: permitting binary download of a restricted artefact violates ReadOnlyAndArtefactBounds",
+      "expect": { "kind": "invariant", "name": "ReadOnlyAndArtefactBounds" }
+    },
+    {
+      "file": "formal/B03OversightSurface.tla",
+      "action": "CheckArtefactDownload",
+      "original": "allowControl == ownedActiveAgent /\\ control = \"read_view\"",
+      "replacement": "allowControl == ownedActiveAgent",
+      "defect": "N04: omitting the read_view surface guard exposes write_composer controls and violates ReadOnlyAndArtefactBounds",
       "expect": { "kind": "invariant", "name": "ReadOnlyAndArtefactBounds" }
     },
     {
@@ -274,7 +290,7 @@
       "action": "EvaluateMemberConnectionAction",
       "original": "allowedMemberAction == action = \"owned_mcp\"",
       "replacement": "allowedMemberAction == action \\in {\"owned_mcp\", \"pat_issue\"}",
-      "defect": "N03: permitting member PAT issuance violates MemberConnectionBounds",
+      "defect": "N05: permitting member PAT issuance violates MemberConnectionBounds",
       "expect": { "kind": "invariant", "name": "MemberConnectionBounds" }
     },
     {
@@ -282,7 +298,7 @@
       "action": "OpenOversightStream",
       "original": "acceptTicket == ~scoped /\\ sseStreamCount = 0",
       "replacement": "acceptTicket == sseStreamCount < 2",
-      "defect": "N04: accepting conversation-scoped or duplicate oversight SSE streams violates SingleOversightStream",
+      "defect": "N06: accepting conversation-scoped or duplicate oversight SSE streams violates SingleOversightStream",
       "expect": { "kind": "invariant", "name": "SingleOversightStream" }
     }
   ],
