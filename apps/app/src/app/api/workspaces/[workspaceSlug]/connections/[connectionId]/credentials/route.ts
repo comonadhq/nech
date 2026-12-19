@@ -12,6 +12,7 @@ import {
   relayApiResult,
   requireSameOrigin,
   resolveWorkspaceAdminRouteContext,
+  resolveWorkspaceRouteContext,
 } from "../../../../../../../lib/route-helpers";
 import { isRecord } from "../../../../../../../lib/shared";
 
@@ -35,7 +36,7 @@ export async function GET(
     return jsonError(400, "INVALID_INPUT", "invalid connectionId");
   }
 
-  const resolved = await resolveWorkspaceAdminRouteContext(
+  const resolved = await resolveWorkspaceRouteContext(
     workspaceSlug,
     request.signal,
   );

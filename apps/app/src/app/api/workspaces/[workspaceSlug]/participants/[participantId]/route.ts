@@ -51,7 +51,7 @@ export async function PATCH(request: NextRequest, context: RouteParams) {
     return jsonError(400, "INVALID_INPUT", "Invalid path id");
   const payload = await readJsonBody(request);
   if (!payload.ok) return payload.response;
-  const input = model.parseProfilePatch(payload.body);
+  const input = model.parseAdminProfilePatchBody(payload.body);
   if (!input)
     return jsonError(
       400,

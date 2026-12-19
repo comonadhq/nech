@@ -21,6 +21,7 @@ import {
   relayApiResult,
   requireSameOrigin,
   resolveWorkspaceAdminRouteContext,
+  resolveWorkspaceRouteContext,
 } from "./route-helpers";
 import { isRecord } from "./shared";
 
@@ -30,6 +31,7 @@ const SECRET_RESPONSE_HEADERS: Readonly<Record<string, string>> = {
 
 export interface ConnectionsBffDeps {
   readonly resolveAdmin: typeof resolveWorkspaceAdminRouteContext;
+  readonly resolveMember?: typeof resolveWorkspaceRouteContext;
   readonly listCredentials: (
     accessToken: string,
     workspaceId: string,
@@ -78,6 +80,7 @@ export interface ConnectionsBffDeps {
 
 const DEFAULT_DEPS: ConnectionsBffDeps = {
   resolveAdmin: resolveWorkspaceAdminRouteContext,
+  resolveMember: resolveWorkspaceRouteContext,
   listCredentials: listConnectionCredentials,
   listSigningSecrets: listConnectionSigningSecrets,
   rotateCredential: rotateConnectionCredential,
@@ -196,7 +199,8 @@ export async function handleRevokeCredentialPost(
     );
   }
 
-  const resolved = await deps.resolveAdmin(workspaceSlug, request.signal);
+  const resolveCaller = deps.resolveMember ?? deps.resolveAdmin;
+  const resolved = await resolveCaller(workspaceSlug, request.signal);
   if (!resolved.ok) return resolved.response;
 
   let reason: string | undefined;
@@ -268,7 +272,8 @@ export async function handleRevokeSigningSecretPost(
     return jsonError(400, "INVALID_INPUT", "invalid connectionId or secretId");
   }
 
-  const resolved = await deps.resolveAdmin(workspaceSlug, request.signal);
+  const resolveCaller = deps.resolveMember ?? deps.resolveAdmin;
+  const resolved = await resolveCaller(workspaceSlug, request.signal);
   if (!resolved.ok) return resolved.response;
 
   const listed = await deps.listSigningSecrets(

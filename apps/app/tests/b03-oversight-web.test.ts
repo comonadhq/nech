@@ -1,0 +1,1055 @@
+import { describe, expect, spyOn, test } from "bun:test";
+import { NextRequest } from "next/server";
+import * as auth from "../src/lib/supabase-server";
+import * as api from "../src/lib/api-client";
+import { getCanonicalWebOrigin } from "../src/lib/origin";
+import { sanitizeReturnUrl } from "../src/lib/return-url";
+import { handleRealtimeTicketPost } from "../src/lib/realtime-ticket-route";
+import { planRefresh } from "../src/lib/realtime-refresh";
+import {
+  canDownloadOversightArtefact,
+  formatOversightConversationLabel,
+  parseOversightGetConversationResponse,
+  parseOversightListConversationsResponse,
+  parseOversightListEntitiesResponse,
+  parseOversightListMessagesResponse,
+  parseOversightListRevisionsResponse,
+  parseOversightListThreadResponse,
+  parseOversightSearchMessagesResponse,
+  resolveOversightRedirect,
+  selectSidebarAgentDms,
+  type OversightConversationSummary,
+} from "../src/lib/oversight-model";
+import { GET as listOversightConversationsRoute } from "../src/app/api/workspaces/[workspaceSlug]/oversight/conversations/route";
+import { GET as getOversightConversationRoute } from "../src/app/api/workspaces/[workspaceSlug]/oversight/conversations/[conversationId]/route";
+import { GET as listOversightMessagesRoute } from "../src/app/api/workspaces/[workspaceSlug]/oversight/conversations/[conversationId]/messages/route";
+import { GET as listOversightThreadRoute } from "../src/app/api/workspaces/[workspaceSlug]/oversight/conversations/[conversationId]/threads/[threadRootMessageId]/route";
+import { GET as listOversightRevisionsRoute } from "../src/app/api/workspaces/[workspaceSlug]/oversight/conversations/[conversationId]/messages/[messageId]/revisions/route";
+import { GET as listOversightEntitiesRoute } from "../src/app/api/workspaces/[workspaceSlug]/oversight/conversations/[conversationId]/entities/route";
+import { GET as searchOversightRoute } from "../src/app/api/workspaces/[workspaceSlug]/oversight/search/route";
+import {
+  GET as downloadOversightArtefactRoute,
+  HEAD as headOversightArtefactRoute,
+} from "../src/app/api/workspaces/[workspaceSlug]/oversight/artefacts/[artefactId]/download/route";
+import {
+  GET as listConnectionsRoute,
+  POST as createConnectionRoute,
+} from "../src/app/api/workspaces/[workspaceSlug]/connections/route";
+import {
+  DELETE as deleteConnectionRoute,
+  PATCH as patchConnectionRoute,
+} from "../src/app/api/workspaces/[workspaceSlug]/connections/[connectionId]/route";
+import {
+  GET as listCredentialsRoute,
+  POST as issueCredentialRoute,
+} from "../src/app/api/workspaces/[workspaceSlug]/connections/[connectionId]/credentials/route";
+import {
+  handleRevokeCredentialPost,
+  handleRotateCredentialPost,
+  handleSetSigningSecretPost,
+} from "../src/lib/connections-bff-routes";
+
+const WS_ID = "11111111-1111-4111-8111-111111111111";
+const OWNER_ID = "22222222-2222-4222-8222-222222222222";
+const AGENT_ID = "33333333-3333-4333-8333-333333333333";
+const PEER_ID = "44444444-4444-4444-8444-444444444444";
+const CONV_ID = "55555555-5555-4555-8555-555555555555";
+const MSG_ID = "66666666-6666-4666-8666-666666666666";
+const ARTEFACT_ID = "77777777-7777-4777-8777-777777777777";
+const CONN_ID = "88888888-8888-4888-8888-888888888888";
+const CRED_ID = "99999999-9999-4999-8999-999999999999";
+const ORIGIN = getCanonicalWebOrigin();
+
+function makeConversation(
+  index: number,
+  overrides: Partial<OversightConversationSummary> = {},
+): OversightConversationSummary {
+  const padded = String(index).padStart(2, "0");
+  return {
+    conversationId: `55555555-5555-4555-8555-5555555555${padded}`,
+    workspaceId: WS_ID,
+    kind: "dm",
+    slug: null,
+    name: null,
+    purpose: null,
+    archivedAt: null,
+    lastSequence: String(index),
+    lastMessageAt: `2026-12-19T00:${padded}:00.000Z`,
+    createdAt: "2026-12-18T00:00:00.000Z",
+    updatedAt: `2026-12-19T00:${padded}:00.000Z`,
+    accessScope: "agent_owner",
+    ownedAgentParticipantIds: [AGENT_ID],
+    members: [
+      {
+        participantId: AGENT_ID,
+        handle: "scout",
+        displayName: "Scout Bot",
+        kind: "agent",
+        workspaceRole: "member",
+        conversationRole: "member",
+        active: true,
+        ownerParticipantId: OWNER_ID,
+      },
+      {
+        participantId: PEER_ID,
+        handle: "peer",
+        displayName: "Peer Human",
+        kind: "human",
+        workspaceRole: "member",
+        conversationRole: "member",
+        active: true,
+        ownerParticipantId: null,
+      },
+    ],
+    latestMessagePreview: {
+      messageId: MSG_ID,
+      sequence: String(index),
+      senderParticipantId: AGENT_ID,
+      senderDisplayName: "Scout Bot",
+      senderHandle: "scout",
+      postedAt: `2026-12-19T00:${padded}:00.000Z`,
+      snippet: `Preview ${index}`,
+    },
+    ...overrides,
+  };
+}
+
+function makeRequest(
+  path: string,
+  options: {
+    readonly method?: "GET" | "POST" | "PATCH" | "DELETE";
+    readonly body?: unknown;
+    readonly origin?: string;
+  } = {},
+): NextRequest {
+  return new NextRequest(`${ORIGIN}/api/workspaces/team/${path}`, {
+    method: options.method ?? "GET",
+    headers: {
+      origin: options.origin ?? ORIGIN,
+      ...(options.body !== undefined
+        ? { "content-type": "application/json" }
+        : {}),
+    },
+    ...(options.body !== undefined
+      ? { body: JSON.stringify(options.body) }
+      : {}),
+  });
+}
+
+async function withMockSession(
+  role: "owner" | "admin" | "member",
+  fetchReply: (url: string, init?: RequestInit) => Response | Promise<Response>,
+  run: () => Promise<void>,
+): Promise<void> {
+  const sessionSpy = spyOn(auth, "getAccessToken").mockResolvedValue({
+    authenticated: true,
+    userId: OWNER_ID,
+    accessToken: "jwt-token",
+    email: "owner@nech.test",
+  });
+  const workspacesSpy = spyOn(api, "listWorkspaces").mockResolvedValue({
+    ok: true,
+    status: 200,
+    data: {
+      workspaces: [
+        {
+          workspaceId: WS_ID,
+          workspaceSlug: "team",
+          workspaceName: "Team",
+          participantId: OWNER_ID,
+          role,
+        },
+      ],
+    },
+  });
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+        fetchReply(
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url,
+          init,
+        ),
+      { preconnect: originalFetch.preconnect },
+    );
+    await run();
+  } finally {
+    globalThis.fetch = originalFetch;
+    sessionSpy.mockRestore();
+    workspacesSpy.mockRestore();
+  }
+}
+
+describe("B03 oversight model and return-url rules", () => {
+  test("[control:b03-oversight-model] selects top 15 non-member Agent DMs, enforces redirect kind parity, and checks restricted downloads", () => {
+    const seeded: OversightConversationSummary[] = [];
+    for (let index = 1; index <= 20; index += 1) {
+      seeded.push(
+        makeConversation(index, {
+          kind: index % 2 === 0 ? "group_dm" : "dm",
+        }),
+      );
+    }
+    seeded.push(
+      makeConversation(21, { accessScope: "member", kind: "dm" }),
+      makeConversation(22, {
+        accessScope: "agent_owner",
+        kind: "private_channel",
+        slug: "secret-ops",
+        name: "Secret Ops",
+      }),
+      makeConversation(23, {
+        accessScope: "agent_owner",
+        kind: "public_channel",
+        slug: "general",
+        name: "General",
+      }),
+    );
+
+    const sidebarDms = selectSidebarAgentDms(seeded);
+    expect(sidebarDms).toHaveLength(15);
+    expect(sidebarDms[0]?.lastSequence).toBe("20");
+    expect(sidebarDms[14]?.lastSequence).toBe("6");
+    expect(
+      sidebarDms.every(
+        (item) =>
+          item.accessScope === "agent_owner" &&
+          (item.kind === "dm" || item.kind === "group_dm"),
+      ),
+    ).toBe(true);
+
+    const dmConv = makeConversation(1, { kind: "dm" });
+    const groupDmConv = makeConversation(2, { kind: "group_dm" });
+    const chanConv = makeConversation(3, {
+      kind: "private_channel",
+      slug: "ops-private",
+      name: "Ops Private",
+    });
+
+    expect(
+      resolveOversightRedirect(
+        {
+          routeKind: "dm",
+          workspaceSlug: "team",
+          conversationId: dmConv.conversationId,
+        },
+        dmConv,
+      ),
+    ).toEqual({
+      redirect: true,
+      target: `/w/team/communications/${dmConv.conversationId}`,
+    });
+    expect(
+      resolveOversightRedirect(
+        {
+          routeKind: "dm",
+          workspaceSlug: "team",
+          conversationId: groupDmConv.conversationId,
+        },
+        groupDmConv,
+      ),
+    ).toEqual({
+      redirect: true,
+      target: `/w/team/communications/${groupDmConv.conversationId}`,
+    });
+    expect(
+      resolveOversightRedirect(
+        {
+          routeKind: "dm",
+          workspaceSlug: "team",
+          conversationId: chanConv.conversationId,
+        },
+        chanConv,
+      ),
+    ).toEqual({ redirect: false });
+    expect(
+      resolveOversightRedirect(
+        {
+          routeKind: "channel",
+          workspaceSlug: "team",
+          channelSlug: "ops-private",
+        },
+        chanConv,
+      ),
+    ).toEqual({
+      redirect: true,
+      target: `/w/team/communications/${chanConv.conversationId}`,
+    });
+    expect(
+      resolveOversightRedirect(
+        {
+          routeKind: "channel",
+          workspaceSlug: "team",
+          channelSlug: "wrong-slug",
+        },
+        chanConv,
+      ),
+    ).toEqual({ redirect: false });
+
+    expect(formatOversightConversationLabel(chanConv)).toBe("#ops-private");
+    expect(formatOversightConversationLabel(dmConv)).toBe(
+      "Scout Bot, Peer Human",
+    );
+
+    const baseArtefact = {
+      id: ARTEFACT_ID,
+      conversationId: CONV_ID,
+      requestId: null,
+      sourceMessageId: null,
+      title: "Report",
+      description: null,
+      createdByParticipantId: AGENT_ID,
+      latestVersionNumber: 1,
+      isRestricted: false,
+      restricted: false,
+      restrictedToParticipantId: null,
+      canDownload: true,
+      revokedAt: null,
+      revokedByParticipantId: null,
+      revokeReason: null,
+      createdAt: "2026-12-19T00:00:00.000Z",
+      updatedAt: "2026-12-19T00:00:00.000Z",
+      latestVersion: {
+        id: MSG_ID,
+        artefactId: ARTEFACT_ID,
+        versionNumber: 1,
+        filename: "report.txt",
+        declaredMimeType: "text/plain",
+        detectedMimeType: "text/plain",
+        sizeBytes: 12,
+        sha256: "a".repeat(64),
+        scanStatus: "clean" as const,
+        scanEngine: "stub",
+        scanVerdict: "clean",
+        scannedAt: "2026-12-19T00:00:00.000Z",
+        uploadedByParticipantId: AGENT_ID,
+        revokedAt: null,
+        revokedByParticipantId: null,
+        revokeReason: null,
+        createdAt: "2026-12-19T00:00:00.000Z",
+        updatedAt: "2026-12-19T00:00:00.000Z",
+      },
+    };
+    expect(canDownloadOversightArtefact(baseArtefact)).toBe(true);
+    expect(
+      canDownloadOversightArtefact({
+        ...baseArtefact,
+        restricted: true,
+        isRestricted: true,
+        canDownload: false,
+      }),
+    ).toBe(false);
+    expect(
+      canDownloadOversightArtefact({
+        ...baseArtefact,
+        latestVersion: {
+          ...baseArtefact.latestVersion,
+          scanStatus: "quarantined",
+        },
+      }),
+    ).toBe(false);
+    expect(
+      canDownloadOversightArtefact({
+        ...baseArtefact,
+        revokedAt: "2026-12-19T01:00:00.000Z",
+      }),
+    ).toBe(false);
+
+    expect(
+      parseOversightListConversationsResponse({
+        conversations: [dmConv],
+        hasMore: false,
+        nextCursor: null,
+      })?.conversations,
+    ).toHaveLength(1);
+    expect(
+      parseOversightListConversationsResponse({ conversations: "bad" }),
+    ).toBeUndefined();
+    expect(
+      parseOversightGetConversationResponse({
+        conversation: dmConv,
+        instructions: null,
+      })?.conversation.conversationId,
+    ).toBe(dmConv.conversationId);
+    expect(
+      parseOversightListMessagesResponse({
+        conversationId: CONV_ID,
+        accessScope: "agent_owner",
+        messages: [],
+        hasMore: false,
+        nextBeforeSequence: null,
+      })?.accessScope,
+    ).toBe("agent_owner");
+    expect(
+      parseOversightListThreadResponse({
+        conversationId: CONV_ID,
+        accessScope: "agent_owner",
+        root: {
+          id: MSG_ID,
+          conversationId: CONV_ID,
+          senderParticipantId: AGENT_ID,
+          senderDisplayName: "Scout Bot",
+          senderHandle: "scout",
+          sequence: "1",
+          postedAt: "2026-12-19T00:00:00.000Z",
+          threadRootMessageId: null,
+          broadcastToChannel: false,
+          replyCount: 0,
+          latestReplyAt: null,
+          latestReply: null,
+          revisionCount: 0,
+          editedAt: null,
+          deletedAt: null,
+          status: "live",
+          kind: "message",
+          requestId: null,
+          handoffId: null,
+          knowledgeRequestId: null,
+          correlationId: null,
+          causationId: null,
+          blocks: [{ type: "text", text: "Root" }],
+          mentions: [],
+        },
+        replies: [],
+        hasMore: false,
+        nextAfterSequence: null,
+      })?.root.id,
+    ).toBe(MSG_ID);
+    expect(
+      parseOversightListRevisionsResponse({
+        conversationId: CONV_ID,
+        accessScope: "agent_owner",
+        messageId: MSG_ID,
+        revisionCount: 0,
+        editedAt: null,
+        currentBlocks: [{ type: "text", text: "Hello" }],
+        revisions: [],
+      })?.messageId,
+    ).toBe(MSG_ID);
+    expect(
+      parseOversightListEntitiesResponse({
+        conversationId: CONV_ID,
+        accessScope: "agent_owner",
+        requests: [],
+        handoffs: [],
+        approvals: [],
+        knowledgeRequests: [],
+        memories: [],
+        artefacts: [baseArtefact],
+      })?.artefacts,
+    ).toHaveLength(1);
+    expect(
+      parseOversightSearchMessagesResponse({
+        query: "hello",
+        hits: [],
+      })?.query,
+    ).toBe("hello");
+  });
+
+  test("[control:b03-return-url] allowlists /communications and /communications/[id] query parameters safely", () => {
+    expect(sanitizeReturnUrl("/w/team/communications")).toBe(
+      "/w/team/communications",
+    );
+    expect(
+      sanitizeReturnUrl(
+        `/w/team/communications?kind=dm&agent=${AGENT_ID.toUpperCase()}&evil=1`,
+      ),
+    ).toBe(`/w/team/communications?kind=dm&agent=${AGENT_ID}`);
+    expect(sanitizeReturnUrl("/w/team/communications?kind=invalid")).toBe(
+      "/w/team/communications",
+    );
+    expect(
+      sanitizeReturnUrl(
+        `/w/team/communications/${CONV_ID.toUpperCase()}?tab=artefacts&thread=${MSG_ID}&message=${ARTEFACT_ID}`,
+      ),
+    ).toBe(
+      `/w/team/communications/${CONV_ID}?tab=artefacts&thread=${MSG_ID}&message=${ARTEFACT_ID}`,
+    );
+    expect(
+      sanitizeReturnUrl(
+        `/w/team/communications/${CONV_ID}?tab=invalid&message=${ARTEFACT_ID}`,
+      ),
+    ).toBe(`/w/team/communications/${CONV_ID}`);
+    expect(sanitizeReturnUrl("/w/team/communications/not-a-uuid")).toBe(
+      "/onboarding",
+    );
+  });
+});
+
+describe("B03 oversight and member connection BFF routes", () => {
+  test("[control:b03-oversight-bff] validates UUIDs, query parameters, and sandbox headers across all 8 oversight BFF routes", async () => {
+    const requestedUrls: string[] = [];
+    const sampleConv = makeConversation(1);
+    const sampleRootMessage = {
+      id: MSG_ID,
+      conversationId: CONV_ID,
+      senderParticipantId: AGENT_ID,
+      senderDisplayName: "Scout Bot",
+      senderHandle: "scout",
+      sequence: "1",
+      postedAt: "2026-12-19T00:00:00.000Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 0,
+      latestReplyAt: null,
+      latestReply: null,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      status: "live",
+      kind: "message",
+      requestId: null,
+      handoffId: null,
+      knowledgeRequestId: null,
+      correlationId: null,
+      causationId: null,
+      blocks: [{ type: "text", text: "Hello from agent" }],
+      mentions: [],
+    };
+    await withMockSession(
+      "member",
+      (url) => {
+        requestedUrls.push(url);
+        if (url.includes("/v1/oversight/artefacts/")) {
+          return new Response("hello-oversight", {
+            status: 200,
+            headers: {
+              "content-type": "text/plain",
+              "content-disposition": 'attachment; filename="report.txt"',
+              "content-length": "15",
+              "x-nech-sha256": "b".repeat(64),
+              "x-nech-artefact-version": "2",
+            },
+          });
+        }
+        if (url.includes("/v1/oversight/search")) {
+          return Response.json({ query: "invoice", hits: [] }, { status: 200 });
+        }
+        if (url.includes("/revisions")) {
+          return Response.json(
+            {
+              conversationId: CONV_ID,
+              accessScope: "agent_owner",
+              messageId: MSG_ID,
+              revisionCount: 0,
+              editedAt: null,
+              currentBlocks: [{ type: "text", text: "Hello from agent" }],
+              revisions: [],
+            },
+            { status: 200 },
+          );
+        }
+        if (url.includes("/threads/")) {
+          return Response.json(
+            {
+              conversationId: CONV_ID,
+              accessScope: "agent_owner",
+              root: sampleRootMessage,
+              replies: [],
+              hasMore: false,
+              nextAfterSequence: null,
+            },
+            { status: 200 },
+          );
+        }
+        if (url.includes("/messages")) {
+          return Response.json(
+            {
+              conversationId: CONV_ID,
+              accessScope: "agent_owner",
+              messages: [sampleRootMessage],
+              hasMore: false,
+              nextBeforeSequence: null,
+            },
+            { status: 200 },
+          );
+        }
+        if (url.includes("/entities")) {
+          return Response.json(
+            {
+              conversationId: CONV_ID,
+              accessScope: "agent_owner",
+              requests: [],
+              handoffs: [],
+              approvals: [],
+              knowledgeRequests: [],
+              memories: [],
+              artefacts: [],
+            },
+            { status: 200 },
+          );
+        }
+        if (url.includes(`/v1/oversight/conversations/${CONV_ID}`)) {
+          return Response.json(
+            { conversation: sampleConv, instructions: null },
+            { status: 200 },
+          );
+        }
+        return Response.json(
+          {
+            conversations: [sampleConv],
+            hasMore: false,
+            nextCursor: null,
+          },
+          { status: 200 },
+        );
+      },
+      async () => {
+        const badKind = await listOversightConversationsRoute(
+          makeRequest("oversight/conversations?kind=bogus"),
+          { params: Promise.resolve({ workspaceSlug: "team" }) },
+        );
+        expect(badKind.status).toBe(400);
+
+        const badAgent = await listOversightConversationsRoute(
+          makeRequest("oversight/conversations?agentParticipantId=not-a-uuid"),
+          { params: Promise.resolve({ workspaceSlug: "team" }) },
+        );
+        expect(badAgent.status).toBe(400);
+
+        const okList = await listOversightConversationsRoute(
+          makeRequest(
+            `oversight/conversations?kind=dm&agentParticipantId=${AGENT_ID}&includeMemberConversations=false&limit=15`,
+          ),
+          { params: Promise.resolve({ workspaceSlug: "team" }) },
+        );
+        expect(okList.status).toBe(200);
+        expect(okList.headers.get("cache-control")).toContain("no-store");
+
+        const badConv = await getOversightConversationRoute(
+          makeRequest("oversight/conversations/not-a-uuid"),
+          {
+            params: Promise.resolve({
+              workspaceSlug: "team",
+              conversationId: "not-a-uuid",
+            }),
+          },
+        );
+        expect(badConv.status).toBe(400);
+
+        const unexpectedQuery = await getOversightConversationRoute(
+          makeRequest(`oversight/conversations/${CONV_ID}?recordAudit=false`),
+          {
+            params: Promise.resolve({
+              workspaceSlug: "team",
+              conversationId: CONV_ID,
+            }),
+          },
+        );
+        expect(unexpectedQuery.status).toBe(400);
+
+        const okGet = await getOversightConversationRoute(
+          makeRequest(`oversight/conversations/${CONV_ID}`),
+          {
+            params: Promise.resolve({
+              workspaceSlug: "team",
+              conversationId: CONV_ID,
+            }),
+          },
+        );
+        expect(okGet.status).toBe(200);
+
+        const badSeq = await listOversightMessagesRoute(
+          makeRequest(
+            `oversight/conversations/${CONV_ID}/messages?beforeSequence=abc`,
+          ),
+          {
+            params: Promise.resolve({
+              workspaceSlug: "team",
+              conversationId: CONV_ID,
+            }),
+          },
+        );
+        expect(badSeq.status).toBe(400);
+
+        const okMsgs = await listOversightMessagesRoute(
+          makeRequest(`oversight/conversations/${CONV_ID}/messages?limit=50`),
+          {
+            params: Promise.resolve({
+              workspaceSlug: "team",
+              conversationId: CONV_ID,
+            }),
+          },
+        );
+        expect(okMsgs.status).toBe(200);
+
+        const badThread = await listOversightThreadRoute(
+          makeRequest(`oversight/conversations/${CONV_ID}/threads/not-a-uuid`),
+          {
+            params: Promise.resolve({
+              workspaceSlug: "team",
+              conversationId: CONV_ID,
+              threadRootMessageId: "not-a-uuid",
+            }),
+          },
+        );
+        expect(badThread.status).toBe(400);
+
+        const okThread = await listOversightThreadRoute(
+          makeRequest(
+            `oversight/conversations/${CONV_ID}/threads/${MSG_ID}?limit=50`,
+          ),
+          {
+            params: Promise.resolve({
+              workspaceSlug: "team",
+              conversationId: CONV_ID,
+              threadRootMessageId: MSG_ID,
+            }),
+          },
+        );
+        expect(okThread.status).toBe(200);
+
+        const okRevisions = await listOversightRevisionsRoute(
+          makeRequest(
+            `oversight/conversations/${CONV_ID}/messages/${MSG_ID}/revisions`,
+          ),
+          {
+            params: Promise.resolve({
+              workspaceSlug: "team",
+              conversationId: CONV_ID,
+              messageId: MSG_ID,
+            }),
+          },
+        );
+        expect(okRevisions.status).toBe(200);
+
+        const okEntities = await listOversightEntitiesRoute(
+          makeRequest(`oversight/conversations/${CONV_ID}/entities?limit=50`),
+          {
+            params: Promise.resolve({
+              workspaceSlug: "team",
+              conversationId: CONV_ID,
+            }),
+          },
+        );
+        expect(okEntities.status).toBe(200);
+
+        const emptySearch = await searchOversightRoute(
+          makeRequest("oversight/search?query=%20"),
+          { params: Promise.resolve({ workspaceSlug: "team" }) },
+        );
+        expect(emptySearch.status).toBe(400);
+
+        const okSearch = await searchOversightRoute(
+          makeRequest(
+            `oversight/search?query=invoice&agentParticipantId=${AGENT_ID}&limit=20`,
+          ),
+          { params: Promise.resolve({ workspaceSlug: "team" }) },
+        );
+        expect(okSearch.status).toBe(200);
+
+        const headResp = await headOversightArtefactRoute();
+        expect(headResp.status).toBe(405);
+        expect(headResp.headers.get("allow")).toBe("GET");
+
+        const dlResp = await downloadOversightArtefactRoute(
+          makeRequest(`oversight/artefacts/${ARTEFACT_ID}/download?version=2`),
+          {
+            params: Promise.resolve({
+              workspaceSlug: "team",
+              artefactId: ARTEFACT_ID,
+            }),
+          },
+        );
+        expect(dlResp.status).toBe(200);
+        expect(dlResp.headers.get("content-security-policy")).toBe("sandbox");
+        expect(dlResp.headers.get("x-content-type-options")).toBe("nosniff");
+        expect(dlResp.headers.get("cache-control")).toBe("no-store, private");
+        expect(dlResp.headers.get("referrer-policy")).toBe("no-referrer");
+        expect(await dlResp.text()).toBe("hello-oversight");
+      },
+    );
+    expect(
+      requestedUrls.some((url) => url.includes("/v1/oversight/search")),
+    ).toBe(true);
+  });
+
+  test("[control:b03-member-connections-bff] permits member read and revoke on owned MCP connections while keeping PAT, rotate, secrets, and PATCH admin-only", async () => {
+    const sampleConnection = {
+      connectionId: CONN_ID,
+      workspaceId: WS_ID,
+      participantId: AGENT_ID,
+      participantDisplayName: "Scout Bot",
+      participantKind: "agent",
+      ownerParticipantId: OWNER_ID,
+      transport: "mcp",
+      provider: "chatgpt",
+      status: "active",
+      destinationUrl: null,
+      activeInboundSecretCount: 0,
+      activeOutboundSecretCount: 0,
+      createdAt: "2026-12-19T00:00:00.000Z",
+      updatedAt: "2026-12-19T00:00:00.000Z",
+      revokedAt: null,
+      revokeReason: null,
+    };
+    const sampleCredential = {
+      credentialId: CRED_ID,
+      workspaceId: WS_ID,
+      connectionId: CONN_ID,
+      participantId: AGENT_ID,
+      tokenPrefix: "nech_mcp_",
+      tokenHint: "mcp1",
+      scopes: ["messages:read"],
+      createdAt: "2026-12-19T00:00:00.000Z",
+      expiresAt: "2026-12-20T00:00:00.000Z",
+      rotatedAt: null,
+      rotatedFromCredentialId: null,
+      revokedAt: null,
+      revokeReason: null,
+    };
+    await withMockSession(
+      "member",
+      (url, init) => {
+        if (
+          url.includes("/v1/connection-credentials") &&
+          init?.method === "DELETE"
+        ) {
+          return Response.json({
+            credentialId: CRED_ID,
+            revokedAt: "2026-12-19T01:00:00.000Z",
+            alreadyRevoked: false,
+            revokedRefreshTokens: 1,
+          });
+        }
+        if (url.includes("/v1/connection-credentials")) {
+          return Response.json({
+            connectionId: CONN_ID,
+            credentials: [sampleCredential],
+          });
+        }
+        if (url.includes("/v1/connections") && init?.method === "POST") {
+          return Response.json(sampleConnection, { status: 201 });
+        }
+        if (url.includes("/v1/connections") && init?.method === "DELETE") {
+          return Response.json({
+            connectionId: CONN_ID,
+            revokedAt: "2026-12-19T01:00:00.000Z",
+            alreadyRevoked: false,
+            revokedCredentials: 1,
+            revokedSecrets: 0,
+            revokedRefreshTokens: 1,
+          });
+        }
+        return Response.json(
+          { connections: [sampleConnection] },
+          { status: 200 },
+        );
+      },
+      async () => {
+        const listRes = await listConnectionsRoute(makeRequest("connections"), {
+          params: Promise.resolve({ workspaceSlug: "team" }),
+        });
+        expect(listRes.status).toBe(200);
+
+        const createRes = await createConnectionRoute(
+          makeRequest("connections", {
+            method: "POST",
+            body: {
+              transport: "mcp",
+              provider: "chatgpt",
+              displayName: "My Bot",
+              participantKind: "agent",
+            },
+          }),
+          { params: Promise.resolve({ workspaceSlug: "team" }) },
+        );
+        expect(createRes.status).toBe(201);
+
+        const deleteRes = await deleteConnectionRoute(
+          makeRequest(`connections/${CONN_ID}`, { method: "DELETE" }),
+          {
+            params: Promise.resolve({
+              workspaceSlug: "team",
+              connectionId: CONN_ID,
+            }),
+          },
+        );
+        expect(deleteRes.status).toBe(200);
+
+        const listCredsRes = await listCredentialsRoute(
+          makeRequest(`connections/${CONN_ID}/credentials`),
+          {
+            params: Promise.resolve({
+              workspaceSlug: "team",
+              connectionId: CONN_ID,
+            }),
+          },
+        );
+        expect(listCredsRes.status).toBe(200);
+
+        const revokeCredRes = await handleRevokeCredentialPost(
+          makeRequest(`connections/${CONN_ID}/credentials/${CRED_ID}/revoke`, {
+            method: "POST",
+            body: {},
+          }),
+          {
+            workspaceSlug: "team",
+            connectionId: CONN_ID,
+            credentialId: CRED_ID,
+          },
+        );
+        expect(revokeCredRes.status).toBe(200);
+
+        const patchRes = await patchConnectionRoute(
+          makeRequest(`connections/${CONN_ID}`, {
+            method: "PATCH",
+            body: { destinationUrl: "https://example.com/hook" },
+          }),
+          {
+            params: Promise.resolve({
+              workspaceSlug: "team",
+              connectionId: CONN_ID,
+            }),
+          },
+        );
+        expect(patchRes.status).toBe(403);
+
+        const issuePatRes = await issueCredentialRoute(
+          makeRequest(`connections/${CONN_ID}/credentials`, {
+            method: "POST",
+            body: { scopes: ["messages:read"] },
+          }),
+          {
+            params: Promise.resolve({
+              workspaceSlug: "team",
+              connectionId: CONN_ID,
+            }),
+          },
+        );
+        expect(issuePatRes.status).toBe(403);
+
+        const rotateRes = await handleRotateCredentialPost(
+          makeRequest(`connections/${CONN_ID}/credentials/${CRED_ID}/rotate`, {
+            method: "POST",
+            body: {},
+          }),
+          {
+            workspaceSlug: "team",
+            connectionId: CONN_ID,
+            credentialId: CRED_ID,
+          },
+        );
+        expect(rotateRes.status).toBe(403);
+
+        const secretRes = await handleSetSigningSecretPost(
+          makeRequest(`connections/${CONN_ID}/secrets`, {
+            method: "POST",
+            body: { purpose: "outbound_sign" },
+          }),
+          { workspaceSlug: "team", connectionId: CONN_ID },
+        );
+        expect(secretRes.status).toBe(403);
+      },
+    );
+  });
+
+  test("[control:b03-realtime-oversight] accepts workspace-wide includeOversight tickets, rejects scoped oversight tickets, and maps live events to oversight refresh intents", async () => {
+    const issuedInputs: unknown[] = [];
+    const deps = {
+      resolvePublicUrl: () => ({
+        ok: true as const,
+        origin: "https://api.nech.test",
+      }),
+      resolveContext: async () => ({
+        ok: true as const,
+        accessToken: "jwt-token",
+        workspaceId: WS_ID,
+        participantId: OWNER_ID,
+        role: "member" as const,
+        canManageWorkspace: false,
+      }),
+      issueTicket: async (_token: string, _wsId: string, input: unknown) => {
+        issuedInputs.push(input);
+        return {
+          ok: true as const,
+          status: 201,
+          data: {
+            ticket: "nech_rt_testtoken",
+            expiresAt: "2026-12-19T00:05:00.000Z",
+            streamExpiresAt: "2026-12-19T01:00:00.000Z",
+            conversationId: null,
+            includeOversight: true,
+          },
+        };
+      },
+    };
+
+    const rejectedScoped = await handleRealtimeTicketPost(
+      makeRequest("realtime/ticket", {
+        method: "POST",
+        body: { conversationId: CONV_ID, includeOversight: true },
+      }),
+      "team",
+      deps,
+    );
+    expect(rejectedScoped.status).toBe(400);
+
+    const rejectedType = await handleRealtimeTicketPost(
+      makeRequest("realtime/ticket", {
+        method: "POST",
+        body: { includeOversight: "yes" },
+      }),
+      "team",
+      deps,
+    );
+    expect(rejectedType.status).toBe(400);
+
+    const okOversight = await handleRealtimeTicketPost(
+      makeRequest("realtime/ticket", {
+        method: "POST",
+        body: { includeOversight: true },
+      }),
+      "team",
+      deps,
+    );
+    expect(okOversight.status).toBe(201);
+    const body: unknown = await okOversight.json();
+    expect(body).toMatchObject({
+      ticket: "nech_rt_testtoken",
+      includeOversight: true,
+      conversationId: null,
+    });
+    expect(issuedInputs).toEqual([{ includeOversight: true }]);
+
+    expect(
+      planRefresh(
+        {
+          type: "message.created",
+          workspaceId: WS_ID,
+          conversationId: CONV_ID,
+          messageId: MSG_ID,
+          sequence: "5",
+        },
+        { conversationId: CONV_ID, oversight: true },
+      ),
+    ).toContain("oversight");
+    expect(
+      planRefresh(
+        {
+          type: "message.created",
+          workspaceId: WS_ID,
+          conversationId: CONV_ID,
+          messageId: MSG_ID,
+          sequence: "5",
+        },
+        { conversationId: CONV_ID, oversight: true },
+      ),
+    ).toContain("oversight-detail");
+    expect(
+      planRefresh(
+        {
+          type: "approval.updated",
+          workspaceId: WS_ID,
+          conversationId: CONV_ID,
+          approvalId: MSG_ID,
+        },
+        { conversationId: CONV_ID, oversight: true },
+      ),
+    ).toContain("oversight-detail");
+  });
+});

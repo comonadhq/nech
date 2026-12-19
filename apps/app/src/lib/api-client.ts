@@ -1,4 +1,18 @@
 import {
+  parseOversightGetConversationResponse,
+  parseOversightListConversationsResponse,
+  parseOversightListEntitiesResponse,
+  parseOversightListMessagesResponse,
+  parseOversightListRevisionsResponse,
+  parseOversightListThreadResponse,
+  parseOversightSearchMessagesResponse,
+  type WebOversightListMessagesResponse,
+  type WebOversightListRevisionsResponse,
+  type WebOversightListThreadResponse,
+  type WebOversightSearchResponse,
+} from "./oversight-model";
+import { parseFindAgentsResponse } from "./m5-client-model";
+import {
   parseContactResult,
   parseContacts,
   parseCreatedInvitation,
@@ -16,6 +30,16 @@ import {
   type ClientLimiter,
 } from "./connect-route";
 import {
+  type OversightGetConversationResponseDto,
+  type OversightListConversationsInputDto,
+  type OversightListConversationsResponseDto,
+  type OversightListEntitiesInputDto,
+  type OversightListEntitiesResponseDto,
+  type OversightListMessagesInputDto,
+  type OversightListRevisionsInputDto,
+  type OversightListThreadInputDto,
+  type OversightSearchMessagesInputDto,
+  type FindAgentsResponseDto,
   type ApproveContactInputDto,
   type BlockContactInputDto,
   type UnblockContactInputDto,
@@ -3367,4 +3391,210 @@ export function cancelDeletion(
     parse: compliance.parseDeletion,
     malformedMessage: "Invalid cancelDeletion response",
   });
+}
+
+export async function listWorkspaceAgents(
+  accessToken: string,
+  workspaceId: string,
+  options?: {
+    readonly limit?: number | undefined;
+    readonly signal?: AbortSignal | undefined;
+  },
+): Promise<ApiCallResult<FindAgentsResponseDto>> {
+  const query = new URLSearchParams({
+    kinds: "agent,service",
+    limit: String(options?.limit ?? 100),
+  });
+  return callApi({
+    method: "GET",
+    path: `/v1/participants/agents?${query.toString()}`,
+    accessToken,
+    workspaceId,
+    parse: parseFindAgentsResponse,
+    malformedMessage: "malformed list workspace agents response",
+    signal: options?.signal,
+  });
+}
+
+export async function listOversightConversations(
+  accessToken: string,
+  workspaceId: string,
+  input: OversightListConversationsInputDto = {},
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<OversightListConversationsResponseDto>> {
+  const query = new URLSearchParams();
+  if (input.kind !== undefined) query.set("kind", input.kind);
+  if (input.agentParticipantId !== undefined) {
+    query.set("agentParticipantId", input.agentParticipantId);
+  }
+  if (input.includeMemberConversations !== undefined) {
+    query.set(
+      "includeMemberConversations",
+      String(input.includeMemberConversations),
+    );
+  }
+  if (input.limit !== undefined) query.set("limit", String(input.limit));
+  if (input.cursor !== undefined) query.set("cursor", input.cursor);
+  const qs = query.toString();
+  return callApi({
+    method: "GET",
+    path:
+      qs === ""
+        ? "/v1/oversight/conversations"
+        : `/v1/oversight/conversations?${qs}`,
+    accessToken,
+    workspaceId,
+    parse: parseOversightListConversationsResponse,
+    malformedMessage: "malformed oversight conversations response",
+    signal: options?.signal,
+  });
+}
+
+export async function getOversightConversation(
+  accessToken: string,
+  workspaceId: string,
+  conversationId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<OversightGetConversationResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: `/v1/oversight/conversations/${encodeURIComponent(conversationId)}`,
+    accessToken,
+    workspaceId,
+    parse: parseOversightGetConversationResponse,
+    malformedMessage: "malformed oversight conversation response",
+    signal: options?.signal,
+  });
+}
+
+export async function listOversightMessages(
+  accessToken: string,
+  workspaceId: string,
+  input: OversightListMessagesInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<WebOversightListMessagesResponse>> {
+  const query = new URLSearchParams();
+  if (input.beforeSequence !== undefined) {
+    query.set("beforeSequence", input.beforeSequence);
+  }
+  if (input.limit !== undefined) query.set("limit", String(input.limit));
+  const qs = query.toString();
+  return callApi({
+    method: "GET",
+    path:
+      qs === ""
+        ? `/v1/oversight/conversations/${encodeURIComponent(input.conversationId)}/messages`
+        : `/v1/oversight/conversations/${encodeURIComponent(input.conversationId)}/messages?${qs}`,
+    accessToken,
+    workspaceId,
+    parse: parseOversightListMessagesResponse,
+    malformedMessage: "malformed oversight messages response",
+    signal: options?.signal,
+  });
+}
+
+export async function listOversightThread(
+  accessToken: string,
+  workspaceId: string,
+  input: OversightListThreadInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<WebOversightListThreadResponse>> {
+  const query = new URLSearchParams();
+  if (input.afterSequence !== undefined) {
+    query.set("afterSequence", input.afterSequence);
+  }
+  if (input.limit !== undefined) query.set("limit", String(input.limit));
+  const qs = query.toString();
+  const basePath = `/v1/oversight/conversations/${encodeURIComponent(input.conversationId)}/threads/${encodeURIComponent(input.threadRootMessageId)}`;
+  return callApi({
+    method: "GET",
+    path: qs === "" ? basePath : `${basePath}?${qs}`,
+    accessToken,
+    workspaceId,
+    parse: parseOversightListThreadResponse,
+    malformedMessage: "malformed oversight thread response",
+    signal: options?.signal,
+  });
+}
+
+export async function listOversightRevisions(
+  accessToken: string,
+  workspaceId: string,
+  input: OversightListRevisionsInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<WebOversightListRevisionsResponse>> {
+  return callApi({
+    method: "GET",
+    path: `/v1/oversight/conversations/${encodeURIComponent(input.conversationId)}/messages/${encodeURIComponent(input.messageId)}/revisions`,
+    accessToken,
+    workspaceId,
+    parse: parseOversightListRevisionsResponse,
+    malformedMessage: "malformed oversight revisions response",
+    signal: options?.signal,
+  });
+}
+
+export async function listOversightEntities(
+  accessToken: string,
+  workspaceId: string,
+  input: OversightListEntitiesInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<OversightListEntitiesResponseDto>> {
+  const query = new URLSearchParams();
+  if (input.limit !== undefined) query.set("limit", String(input.limit));
+  const qs = query.toString();
+  const basePath = `/v1/oversight/conversations/${encodeURIComponent(input.conversationId)}/entities`;
+  return callApi({
+    method: "GET",
+    path: qs === "" ? basePath : `${basePath}?${qs}`,
+    accessToken,
+    workspaceId,
+    parse: parseOversightListEntitiesResponse,
+    malformedMessage: "malformed oversight entities response",
+    signal: options?.signal,
+  });
+}
+
+export async function searchOversightMessages(
+  accessToken: string,
+  workspaceId: string,
+  input: OversightSearchMessagesInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<WebOversightSearchResponse>> {
+  const query = new URLSearchParams({ query: input.query });
+  if (input.conversationId !== undefined) {
+    query.set("conversationId", input.conversationId);
+  }
+  if (input.agentParticipantId !== undefined) {
+    query.set("agentParticipantId", input.agentParticipantId);
+  }
+  if (input.senderParticipantId !== undefined) {
+    query.set("senderParticipantId", input.senderParticipantId);
+  }
+  if (input.limit !== undefined) query.set("limit", String(input.limit));
+  return callApi({
+    method: "GET",
+    path: `/v1/oversight/search?${query.toString()}`,
+    accessToken,
+    workspaceId,
+    parse: parseOversightSearchMessagesResponse,
+    malformedMessage: "malformed oversight search response",
+    signal: options?.signal,
+  });
+}
+
+export async function downloadOversightArtefactBinary(
+  accessToken: string,
+  workspaceId: string,
+  artefactId: string,
+  versionNumber?: number,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<DownloadedArtefactBinary>> {
+  return downloadBinary(
+    accessToken,
+    workspaceId,
+    `/v1/oversight/artefacts/${encodeURIComponent(artefactId)}/download`,
+    versionNumber,
+    options?.signal,
+  );
 }

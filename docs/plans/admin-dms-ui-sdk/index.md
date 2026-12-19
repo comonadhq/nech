@@ -8,7 +8,7 @@ delegate: off
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
-reviewed: 2026-12-18
+reviewed: 2026-12-19
 terms: [Workspace, Participant, Connection, Conversation, Channel, Message, Thread, Mention, Message Revision, Request, Knowledge Request, Memory Record, Handoff, Artefact, Audit Event, Read-Only Lock, Stream Ticket, Agent Owner, Agent Oversight, Agent DM, UI SDK Gate]
 ---
 
@@ -52,6 +52,7 @@ Done when. `M1` and `M2` exit with pgTAP RLS isolation, `R4` oversight proof, ze
 | D6 | decision | Show top 15 active Agent DMs in the sidebar for Agent Owners, route oversight to `/communications/[conversationId]` with redirects, open `/oauth/authorize` to members, and add 7 MIT `@nech/cli` commands | Mixing all DMs into personal sidebar or coupling member routes | two-way | user R4 | ADR 0026 D4 |
 | D7 | tech | Upgrade `@ui-sdk` to exact `0.1.0-beta.26`, expand `packages/ui` with `@ui-sdk/core/testing` tests, fix `checkbox.tsx`, and enforce the UI SDK Gate with zero exemptions | Staying on `0.1.0-beta.23`, exempting `apps/web`, or `definePrimitive` on `Card` | one-way | user R2 | ADR 0027 D1 |
 | D8 | rule | Standardize refactored `apps/app` views on `@tanstack/react-query` and `nuqs`, keep `home: repo` and `tracker: none`, and prove `B02` at `R4` | Adding another state library or skipping `R4` proof | two-way | user R2 | plan |
+| D9 | tech | Render `thread-drawer` with `@nech/ui` `Resizable` side-by-side on desktop and `@nech/ui` `Drawer` on mobile so desktop feed and thread composers stay interactive together | Modal-only `Drawer` blocking desktop side-by-side composers | two-way | user R5 | B03.md |
 
 ## Milestones
 
@@ -63,8 +64,8 @@ Proof. `bun run check && bun run test:rls && bun run test:e2e:ui && bun run test
 Depends on. None.
 Blocks.
 - B01 Upgrade `@ui-sdk` to `0.1.0-beta.26`, expand `packages/ui` with tests, harden the UI SDK Gate, and clear app violations. Lane. a. Brief. done.
-- B02 Add Migration 21 (`owner_participant_id`, `nech_oversight_reader`), member MCP OAuth, 7 `human` oversight doors, artefact download, oversight SSE, 7 `@nech/cli` commands, and `R4` proof. Lane. c. Depends on. B01. Brief. B02.md.
-- B03 Add sidebar Agent DMs, `/communications`, member `/oauth/authorize`, and owned-agent revocation. Refactor chrome, shell, dialogs, and thread drawer onto UI SDK. Lane. d. Depends on. B01, B02. Brief. stub.
+- B02 Add Migration 21 (`owner_participant_id`, `nech_oversight_reader`), member MCP OAuth, 7 `human` oversight doors, artefact download, oversight SSE, 7 `@nech/cli` commands, and `R4` proof. Lane. c. Depends on. B01. Brief. done.
+- B03 Add sidebar Agent DMs, `/communications`, member `/oauth/authorize`, and owned-agent revocation. Refactor chrome, shell, dialogs, and thread drawer onto UI SDK. Lane. d. Depends on. B01, B02. Brief. B03.md.
 
 ### M2 Refactor remaining apps/app monoliths onto UI SDK and React Query
 
@@ -81,7 +82,6 @@ Blocks.
 
 - File-size target and folder layout for each `M2` view (`B04` through `B06`). Settles after `B03` proves the core shell pattern.
 - Whether `M2` exposes `@ui-sdk/react/agent` browser bridge hooks on `apps/app` after `M1` exits.
-- Whether `B03` uses `@ui-sdk/react/resizable` on desktop beside `Drawer` on mobile for `thread-drawer`.
 
 ## Unresolved questions
 
