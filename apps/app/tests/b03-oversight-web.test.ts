@@ -1,7 +1,8 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { isRecord } from "../src/lib/shared";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as auth from "../src/lib/supabase-server";
@@ -982,27 +983,74 @@ describe("B03 oversight and member connection BFF routes", () => {
         );
         expect(secretRes.status).toBe(403);
 
-        const listSecretsSpy = spyOn(api, "listConnectionSigningSecrets");
-        const revokeSecretSpy = spyOn(api, "revokeConnectionSigningSecret");
-        try {
-          const revokeSecretRes = await handleRevokeSigningSecretPost(
-            makeRequest(`connections/${CONN_ID}/secrets/${CRED_ID}/revoke`, {
-              method: "POST",
-              body: {},
+        const revokeSecretDefaultRes = await handleRevokeSigningSecretPost(
+          makeRequest(`connections/${CONN_ID}/secrets/${CRED_ID}/revoke`, {
+            method: "POST",
+            body: {},
+          }),
+          {
+            workspaceSlug: "team",
+            connectionId: CONN_ID,
+            secretId: CRED_ID,
+          },
+        );
+        expect(revokeSecretDefaultRes.status).toBe(403);
+
+        const backendCalls: string[] = [];
+        const revokeSecretInjectedRes = await handleRevokeSigningSecretPost(
+          makeRequest(`connections/${CONN_ID}/secrets/${CRED_ID}/revoke`, {
+            method: "POST",
+            body: {},
+          }),
+          {
+            workspaceSlug: "team",
+            connectionId: CONN_ID,
+            secretId: CRED_ID,
+          },
+          {
+            resolveAdmin: async () => ({
+              ok: false,
+              response: NextResponse.json(
+                { error: { code: "FORBIDDEN", message: "admin required" } },
+                { status: 403 },
+              ),
             }),
-            {
-              workspaceSlug: "team",
-              connectionId: CONN_ID,
-              secretId: CRED_ID,
+            resolveMember: async () => ({
+              ok: true,
+              accessToken: "jwt-token",
+              workspaceId: WS_ID,
+              participantId: OWNER_ID,
+              role: "member",
+              canManageWorkspace: false,
+            }),
+            listCredentials: async () => {
+              backendCalls.push("listCredentials");
+              return { ok: true, status: 200, data: { credentials: [] } };
             },
-          );
-          expect(revokeSecretRes.status).toBe(403);
-          expect(listSecretsSpy).not.toHaveBeenCalled();
-          expect(revokeSecretSpy).not.toHaveBeenCalled();
-        } finally {
-          listSecretsSpy.mockRestore();
-          revokeSecretSpy.mockRestore();
-        }
+            listSigningSecrets: async () => {
+              backendCalls.push("listSigningSecrets");
+              return {
+                ok: true,
+                status: 200,
+                data: { secrets: [{ secretId: CRED_ID }] },
+              };
+            },
+            rotateCredential: async () => {
+              backendCalls.push("rotateCredential");
+              return { ok: true, status: 200, data: {} };
+            },
+            revokeCredential: async () => {
+              backendCalls.push("revokeCredential");
+              return { ok: true, status: 200, data: {} };
+            },
+            revokeSigningSecret: async () => {
+              backendCalls.push("revokeSigningSecret");
+              return { ok: true, status: 200, data: {} };
+            },
+          },
+        );
+        expect(revokeSecretInjectedRes.status).toBe(403);
+        expect(backendCalls).toEqual([]);
       },
     );
   });
@@ -1561,16 +1609,35 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       },
     });
 
+    async function captureRedirectTarget(
+      call: Promise<unknown>,
+    ): Promise<string> {
+      try {
+        await call;
+      } catch (err: unknown) {
+        if (isRecord(err) && typeof err.digest === "string") {
+          const parts = err.digest.split(";");
+          if (parts[0] === "NEXT_REDIRECT" && typeof parts[2] === "string") {
+            return parts[2];
+          }
+        }
+        throw err;
+      }
+      throw new Error("Expected NEXT_REDIRECT error");
+    }
+
     try {
-      await expect(
-        DmPage({
-          params: Promise.resolve({
-            workspaceSlug: "team",
-            conversationId: CONV_ID,
+      expect(
+        await captureRedirectTarget(
+          DmPage({
+            params: Promise.resolve({
+              workspaceSlug: "team",
+              conversationId: CONV_ID,
+            }),
+            searchParams: Promise.resolve({ thread: MSG_ID }),
           }),
-          searchParams: Promise.resolve({ thread: MSG_ID }),
-        }),
-      ).rejects.toThrow(`NEXT_REDIRECT`);
+        ),
+      ).toBe(`/w/team/communications/${CONV_ID}?thread=${MSG_ID}`);
 
       await expect(
         DmPage({
@@ -1582,15 +1649,17 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
         }),
       ).rejects.toThrow("404");
 
-      await expect(
-        ChannelPage({
-          params: Promise.resolve({
-            workspaceSlug: "team",
-            channelSlug: "ops-hidden",
+      expect(
+        await captureRedirectTarget(
+          ChannelPage({
+            params: Promise.resolve({
+              workspaceSlug: "team",
+              channelSlug: "ops-hidden",
+            }),
+            searchParams: Promise.resolve({}),
           }),
-          searchParams: Promise.resolve({}),
-        }),
-      ).rejects.toThrow("NEXT_REDIRECT");
+        ),
+      ).toBe(`/w/team/communications/${ARTEFACT_ID}`);
 
       await expect(
         ChannelPage({

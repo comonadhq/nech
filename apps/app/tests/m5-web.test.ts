@@ -33,6 +33,7 @@ import {
   readApiErrorDto,
 } from "../src/lib/shared";
 import { NextRequest } from "next/server";
+import { MemberConnectionsClient } from "../src/components/member-connections-client";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
 import * as requestDetail from "../src/app/api/workspaces/[workspaceSlug]/requests/[requestId]/route";
 import type { RealtimeEvent } from "../src/lib/realtime-client";
@@ -1740,6 +1741,7 @@ test("canonical routes request distinct strict selectors and reject fallback res
       const memberConnectionsEl = await ConnectionsPage({
         params: Promise.resolve({ workspaceSlug: "team" }),
       });
+      expect(memberConnectionsEl.type).toBe(MemberConnectionsClient);
       expect(memberConnectionsEl.props.workspaceSlug).toBe("team");
       expect(memberConnectionsEl.props.initialConnections).toEqual([]);
       connectionsSpy.mockResolvedValueOnce({
