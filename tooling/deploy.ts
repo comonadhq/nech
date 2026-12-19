@@ -8,6 +8,7 @@ const SHA_PATTERN = /^[0-9a-f]{40}$/u;
 const SEMVER_PATTERN =
   /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u;
 const SCANNER_PREFIX = "infrastructure/scanner/";
+const DEPLOY_TITLE_PREFIX = "deploy ";
 const CLI_PACKAGE_NAME = "@nech/cli";
 
 export interface DeploySurfaceState {
@@ -49,7 +50,7 @@ export interface DatabaseDeployInput {
 }
 
 export interface ScannerDeployInput {
-  readonly changedFiles: readonly string[];
+  readonly changedFiles: readonly string[] | null;
   readonly forceScanner: boolean;
 }
 
@@ -61,7 +62,7 @@ export interface CliPublishInput {
 
 export interface DeployPlanInput {
   readonly trigger: DeployTriggerInput;
-  readonly changedFiles: readonly string[];
+  readonly changedFiles: readonly string[] | null;
   readonly forceScanner: boolean;
   readonly skipMigrations: boolean;
   readonly enableCliPublish: boolean;
@@ -130,8 +131,18 @@ export function shouldDeployDatabase(input: DatabaseDeployInput): boolean {
   return true;
 }
 
+export function resolveScannerDiffBase(
+  lastDeployedRef: string | undefined,
+): string | null {
+  const trimmed = lastDeployedRef?.trim() ?? "";
+  const candidate = trimmed.startsWith(DEPLOY_TITLE_PREFIX)
+    ? trimmed.slice(DEPLOY_TITLE_PREFIX.length).trim()
+    : trimmed;
+  return SHA_PATTERN.test(candidate) ? candidate : null;
+}
+
 export function shouldDeployScanner(input: ScannerDeployInput): boolean {
-  if (input.forceScanner) return true;
+  if (input.forceScanner || input.changedFiles === null) return true;
   return input.changedFiles.some((file) => file.startsWith(SCANNER_PREFIX));
 }
 
@@ -306,24 +317,31 @@ function readCliVersion(repoRoot: string): string {
   return raw.version;
 }
 
-function readChangedFilesFromGit(repoRoot: string): readonly string[] {
+export function readChangedFilesSinceBase(
+  repoRoot: string,
+  lastDeployedRef: string | undefined,
+): readonly string[] | null {
+  const baseSha = resolveScannerDiffBase(lastDeployedRef);
+  if (baseSha === null) {
+    return null;
+  }
   try {
-    execFileSync("git", ["rev-parse", "--verify", "HEAD~1"], {
+    execFileSync("git", ["merge-base", "--is-ancestor", baseSha, "HEAD"], {
       cwd: repoRoot,
       stdio: "ignore",
     });
+    const output = execFileSync(
+      "git",
+      ["diff", "--name-only", baseSha, "HEAD"],
+      { cwd: repoRoot, encoding: "utf8" },
+    );
+    return output
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
   } catch {
-    return [];
+    return null;
   }
-  const output = execFileSync(
-    "git",
-    ["diff", "--name-only", "HEAD~1", "HEAD"],
-    { cwd: repoRoot, encoding: "utf8" },
-  );
-  return output
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
 }
 
 function readTriggerFromEnv(env: NodeJS.ProcessEnv): DeployTriggerInput {
@@ -373,7 +391,9 @@ async function runCli(argv: readonly string[]): Promise<void> {
         : true;
     const plan = planProductionDeploy({
       trigger,
-      changedFiles: auth.authorized ? readChangedFilesFromGit(repoRoot) : [],
+      changedFiles: auth.authorized
+        ? readChangedFilesSinceBase(repoRoot, process.env.LAST_DEPLOYED_SHA)
+        : [],
       forceScanner: process.env.FORCE_SCANNER === "true",
       skipMigrations: process.env.SKIP_MIGRATIONS === "true",
       enableCliPublish,

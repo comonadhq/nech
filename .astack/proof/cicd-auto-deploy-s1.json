@@ -39,7 +39,7 @@
         "modelRef": "RolloutOrderBounds"
       },
       {
-        "name": "Live Scanner deploys only when infrastructure/scanner files change or force_scanner is true, and @nech/cli publishes only when its semver is unpublished on npm",
+        "name": "Live Scanner deploys only when infrastructure/scanner files change since the last successful deploy, the diff base is unavailable, or force_scanner is true, and @nech/cli publishes only when its semver is unpublished on npm",
         "modelRef": "ConditionalTargetBounds"
       },
       {

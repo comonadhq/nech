@@ -1,10 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   checkNpmVersionPublished,
   isAuthorizedDeployTrigger,
   planProductionDeploy,
+  readChangedFilesSinceBase,
+  resolveScannerDiffBase,
   shouldDeployDatabase,
   shouldDeployScanner,
   shouldPublishCli,
@@ -156,6 +166,90 @@ describe("production deploy planner and trigger authorization", () => {
         forceScanner: true,
       }),
     ).toBe(true);
+    expect(
+      shouldDeployScanner({
+        changedFiles: null,
+        forceScanner: false,
+      }),
+    ).toBe(true);
+
+    expect(resolveScannerDiffBase(VALID_SHA)).toBe(VALID_SHA);
+    expect(resolveScannerDiffBase(`deploy ${VALID_SHA}`)).toBe(VALID_SHA);
+    expect(resolveScannerDiffBase("deploy skipped")).toBeNull();
+    expect(resolveScannerDiffBase("")).toBeNull();
+    expect(resolveScannerDiffBase(undefined)).toBeNull();
+
+    const tempRepo = mkdtempSync(join(tmpdir(), "nech-deploy-diff-"));
+    try {
+      const git = (...args: string[]): string =>
+        execFileSync("git", args, {
+          cwd: tempRepo,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            GIT_AUTHOR_NAME: "Test",
+            GIT_AUTHOR_EMAIL: "test@example.com",
+            GIT_COMMITTER_NAME: "Test",
+            GIT_COMMITTER_EMAIL: "test@example.com",
+          },
+        }).trim();
+      git("init", "-b", "main");
+      writeFileSync(join(tempRepo, "README.md"), "base\n", "utf8");
+      git("add", ".");
+      git("commit", "-m", "base");
+      const baseSha = git("rev-parse", "HEAD");
+
+      mkdirSync(join(tempRepo, "infrastructure", "scanner"), {
+        recursive: true,
+      });
+      writeFileSync(
+        join(tempRepo, "infrastructure", "scanner", "server.ts"),
+        "export const v = 1;\n",
+        "utf8",
+      );
+      git("add", ".");
+      git("commit", "-m", "scanner change");
+      const scannerSha = git("rev-parse", "HEAD");
+
+      writeFileSync(join(tempRepo, "README.md"), "web change\n", "utf8");
+      git("add", ".");
+      git("commit", "-m", "docs follow-up");
+
+      const multiCommitFiles = readChangedFilesSinceBase(tempRepo, baseSha);
+      expect(multiCommitFiles).toContain("infrastructure/scanner/server.ts");
+      expect(
+        shouldDeployScanner({
+          changedFiles: multiCommitFiles,
+          forceScanner: false,
+        }),
+      ).toBe(true);
+
+      const postScannerFiles = readChangedFilesSinceBase(tempRepo, scannerSha);
+      expect(postScannerFiles).toEqual(["README.md"]);
+      expect(
+        shouldDeployScanner({
+          changedFiles: postScannerFiles,
+          forceScanner: false,
+        }),
+      ).toBe(false);
+
+      expect(readChangedFilesSinceBase(tempRepo, "")).toBeNull();
+      expect(
+        readChangedFilesSinceBase(
+          tempRepo,
+          "0000000000000000000000000000000000000000",
+        ),
+      ).toBeNull();
+    } finally {
+      rmSync(tempRepo, { recursive: true, force: true });
+    }
+
+    const nonGitDir = mkdtempSync(join(tmpdir(), "nech-deploy-nogit-"));
+    try {
+      expect(readChangedFilesSinceBase(nonGitDir, VALID_SHA)).toBeNull();
+    } finally {
+      rmSync(nonGitDir, { recursive: true, force: true });
+    }
 
     expect(
       shouldPublishCli({
@@ -369,6 +463,11 @@ describe("deploy workflow security and rollout ordering", () => {
     }
 
     expect(byName.get("prepare")).not.toContain("secrets.");
+    expect(byName.get("prepare")).toContain("fetch-depth: 0");
+    expect(byName.get("prepare")).toContain("actions: read");
+    expect(byName.get("prepare")).toContain("LAST_DEPLOYED_SHA");
+    expect(deployYml).toContain("run-name:");
+    expect(deployYml).not.toContain("fetch-depth: 2");
     expect(byName.get("db-migrate")).toContain("needs: [prepare]");
     expect(byName.get("deploy-scanner")).toContain("needs: [prepare]");
     expect(byName.get("deploy-api")).toContain(

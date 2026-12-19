@@ -44,7 +44,7 @@ context Platform
 agg  DeploySurfaceState @ tooling/deploy.ts: DeploySurfaceState
 inv  CD1 DeploySurfaceState: production deploy runs only after check succeeds on main push or explicit main workflow_dispatch, never on pull requests or failed checks
 inv  CD2 DeploySurfaceState: database migrations finish, or skip only on explicit main workflow_dispatch with skip_migrations, and scanner updates finish before nech-api deploys, and nech-api passes Readiness Check before worker, web apps, and CLI promote
-inv  CD3 DeploySurfaceState: Live Scanner deploys only when infrastructure/scanner files change or force_scanner is true, and @nech/cli publishes only when its semver is unpublished on npm
+inv  CD3 DeploySurfaceState: Live Scanner deploys only when infrastructure/scanner files change since the last successful deploy, the diff base is unavailable, or force_scanner is true, and @nech/cli publishes only when its semver is unpublished on npm
 inv  CD4 DeploySurfaceState: deploy.yml pins every action to a 40-char SHA, isolates all deploy secrets inside the production environment, serializes runs with cancel-in-progress false, and keeps check.yml secret-free
 cap  DeployTargets [network] @ tooling/deploy.ts: checkNpmVersionPublished(read), verifyApiReadiness(read), verifyLiveHealthAndReadiness(read)
 step isAuthorizedDeployTrigger : DeployTriggerInput -> DeployTriggerAuth
