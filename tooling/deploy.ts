@@ -332,7 +332,7 @@ export function readChangedFilesSinceBase(
     });
     const output = execFileSync(
       "git",
-      ["diff", "--name-only", baseSha, "HEAD"],
+      ["diff", "--name-only", "--no-renames", baseSha, "HEAD"],
       { cwd: repoRoot, encoding: "utf8" },
     );
     return output

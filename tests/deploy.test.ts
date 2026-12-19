@@ -233,6 +233,19 @@ describe("production deploy planner and trigger authorization", () => {
         }),
       ).toBe(false);
 
+      const preRenameSha = git("rev-parse", "HEAD");
+      mkdirSync(join(tempRepo, "docs"), { recursive: true });
+      git("mv", "infrastructure/scanner/server.ts", "docs/server.ts");
+      git("commit", "-m", "move scanner file out");
+      const movedFiles = readChangedFilesSinceBase(tempRepo, preRenameSha);
+      expect(movedFiles).toContain("infrastructure/scanner/server.ts");
+      expect(
+        shouldDeployScanner({
+          changedFiles: movedFiles,
+          forceScanner: false,
+        }),
+      ).toBe(true);
+
       expect(readChangedFilesSinceBase(tempRepo, "")).toBeNull();
       expect(
         readChangedFilesSinceBase(
@@ -364,7 +377,8 @@ describe("deploy workflow security and rollout ordering", () => {
     expect(deployYml).toContain('workflows: ["check"]');
     expect(deployYml).toContain("workflow_dispatch:");
     expect(deployYml).not.toContain("pull_request");
-    expect(deployYml).toContain("group: deploy-production");
+    expect(deployYml).toContain("'deploy-production'");
+    expect(deployYml).toContain("format('deploy-skipped-{0}', github.run_id)");
     expect(deployYml).toContain("cancel-in-progress: false");
     expect(deployYml).toMatch(/^permissions:\s*\n\s*contents:\s*read/m);
 
@@ -451,6 +465,21 @@ describe("deploy workflow security and rollout ordering", () => {
         expect(meta.ifExpr).toContain("needs.prepare.result == 'success'");
       }
     }
+    expect(jobs.get("deploy-api")?.ifExpr).toContain(
+      "(needs.db-migrate.result == 'success' || needs.db-migrate.result == 'skipped')",
+    );
+    expect(jobs.get("deploy-api")?.ifExpr).toContain(
+      "(needs.deploy-scanner.result == 'success' || needs.deploy-scanner.result == 'skipped')",
+    );
+    expect(jobs.get("deploy-worker")?.ifExpr).toContain(
+      "needs.deploy-api.result == 'success'",
+    );
+    expect(jobs.get("deploy-worker")?.ifExpr).not.toContain(
+      "needs.deploy-api.result == 'skipped'",
+    );
+    expect(jobs.get("smoke")?.ifExpr).toContain(
+      "(needs.publish-cli.result == 'success' || needs.publish-cli.result == 'skipped')",
+    );
     const jobSections = deployYml.split(/\n  (?=[a-z0-9-]+:\n)/).slice(1);
     expect(jobSections).toHaveLength(9);
     const byName = new Map<string, string>();
