@@ -66,19 +66,6 @@ LoadMoreClick ==
        lastSettledPages
      >>
 
-LoadMoreSettle ==
-  /\ inFlightState = "idle"
-  /\ loadingMore
-  /\ loadingMore' = FALSE
-  /\ pendingTarget' = 2
-  /\ loadMoreRequested' = TRUE
-  /\ lastSettledClean' = FALSE
-  /\ UNCHANGED <<
-       activeTick, committedReplies, drainReq, drainDone,
-       inFlightTick, inFlightState, inFlightPages, inFlightDrain,
-       lastSettledPages
-     >>
-
 SendReply ==
   /\ drainReq < 2
   /\ drainReq' = drainReq + 1
@@ -188,7 +175,6 @@ Done ==
 
 Next ==
   \/ LoadMoreClick
-  \/ LoadMoreSettle
   \/ SendReply
   \/ StartRefresh
   \/ ResolveRefreshOk

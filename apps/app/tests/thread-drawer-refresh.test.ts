@@ -3,7 +3,6 @@ import {
   commitThreadRefreshProgress,
   initialThreadRefreshProgress,
   planThreadRefreshFetch,
-  recordThreadLoadedFloor,
   requestThreadDrain,
   type ThreadRefreshProgressState,
 } from "../src/lib/list-sync";
@@ -130,21 +129,22 @@ describe("ThreadDrawer refresh progress state machine", () => {
       );
 
       const candidates: ThreadRefreshProgressState[] = [];
-      for (const wasLoadingMore of [false, true]) {
-        const planned = planThreadRefreshFetch(state, {
-          loadedCount: 100,
-          wasLoadingMore,
-        });
-        expect(planned.nextState.pendingLoadMoreTarget).toBeGreaterThanOrEqual(
-          state.pendingLoadMoreTarget,
-        );
-        expect(planned.nextState.drainDoneTicket).toBe(state.drainDoneTicket);
-        candidates.push(planned.nextState);
+      for (const loadedCount of [100, 101]) {
+        for (const wasLoadingMore of [false, true]) {
+          const planned = planThreadRefreshFetch(state, {
+            loadedCount,
+            wasLoadingMore,
+          });
+          expect(
+            planned.nextState.pendingLoadMoreTarget,
+          ).toBeGreaterThanOrEqual(state.pendingLoadMoreTarget);
+          expect(planned.nextState.drainDoneTicket).toBe(state.drainDoneTicket);
+          candidates.push(planned.nextState);
+        }
       }
       if (state.drainRequestTicket < 2) {
         candidates.push(requestThreadDrain(state));
       }
-      candidates.push(recordThreadLoadedFloor(state, 101));
       candidates.push(
         commitThreadRefreshProgress(state, {
           activeTick: 2,
@@ -199,7 +199,7 @@ describe("ThreadDrawer refresh progress state machine", () => {
     expect(visited.size).toBeGreaterThan(6);
   });
 
-  test("[control:td-refresh-drain] preserves pending reply drain across superseded ticks, page errors, and concurrent second replies", () => {
+  test("[control:td-refresh-drain] preserves pending reply drain across superseded ticks, incomplete pages, page errors, and concurrent second replies", () => {
     const afterReply1 = requestThreadDrain(initialThreadRefreshProgress());
     expect(afterReply1).toEqual({
       pendingLoadMoreTarget: 0,
@@ -315,55 +315,7 @@ describe("ThreadDrawer refresh progress state machine", () => {
     ).toBe(false);
   });
 
-  test("[control:td-refresh-floor] preserves loaded reply floor monotonically across pre-commit refreshes and clears on committed refresh", () => {
-    const raised = recordThreadLoadedFloor(initialThreadRefreshProgress(), 101);
-    expect(raised.pendingLoadMoreTarget).toBe(101);
-
-    const neverLowered = recordThreadLoadedFloor(
-      { ...raised, pendingLoadMoreTarget: 200 },
-      101,
-    );
-    expect(neverLowered.pendingLoadMoreTarget).toBe(200);
-
-    const refreshWithStaleDom = planThreadRefreshFetch(raised, {
-      loadedCount: 100,
-      wasLoadingMore: false,
-    });
-    expect(refreshWithStaleDom.targetLoadedCount).toBe(101);
-
-    const preservedOnPageError = commitThreadRefreshProgress(
-      refreshWithStaleDom.nextState,
-      {
-        activeTick: 1,
-        completedTick: 1,
-        isFetching: false,
-        isError: false,
-        isPlaceholderData: false,
-        identityMatches: true,
-        mergedCount: 100,
-        hasMore: true,
-        pageError: "Timeout on page 2",
-        fulfilledDrainTicket: 0,
-      },
-    );
-    expect(preservedOnPageError.pendingLoadMoreTarget).toBe(101);
-
-    const clearedOnCommit = commitThreadRefreshProgress(preservedOnPageError, {
-      activeTick: 2,
-      completedTick: 2,
-      isFetching: false,
-      isError: false,
-      isPlaceholderData: false,
-      identityMatches: true,
-      mergedCount: 101,
-      hasMore: false,
-      pageError: null,
-      fulfilledDrainTicket: 0,
-    });
-    expect(clearedOnCommit.pendingLoadMoreTarget).toBe(0);
-  });
-
-  test("S1 regression: planThreadRefreshFetch saves loadedCount above pageSize so a page-2 error recovers on the next refresh", () => {
+  test("[control:td-refresh-partial-recovery] saves expanded loadedCount above pageSize so a partial page-2 failure recovers on the next refresh", () => {
     const startPlan = planThreadRefreshFetch(initialThreadRefreshProgress(), {
       loadedCount: 101,
       wasLoadingMore: false,

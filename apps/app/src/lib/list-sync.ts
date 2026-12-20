@@ -197,17 +197,6 @@ export function requestThreadDrain(
   };
 }
 
-export function recordThreadLoadedFloor(
-  state: ThreadRefreshProgressState,
-  loadedCount: number,
-): ThreadRefreshProgressState {
-  if (loadedCount <= state.pendingLoadMoreTarget) return state;
-  return {
-    ...state,
-    pendingLoadMoreTarget: loadedCount,
-  };
-}
-
 export function commitThreadRefreshProgress(
   state: ThreadRefreshProgressState,
   params: {

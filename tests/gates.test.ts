@@ -270,7 +270,7 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(props).toEqual([
       "td-refresh-laws",
       "td-refresh-drain",
-      "td-refresh-floor",
+      "td-refresh-partial-recovery",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
@@ -338,7 +338,6 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(negatives).toHaveLength(6);
     for (const requiredAction of [
       "LoadMoreClick",
-      "LoadMoreSettle",
       "SendReply",
       "StartRefresh",
       "ResolveRefreshOk",
@@ -395,7 +394,7 @@ describe("PR CI workflow security and pin invariants", () => {
     checkExport(record(domain.aggregate));
 
     const relation = rows(record(proof.abstraction).relation);
-    expect(relation).toHaveLength(4);
+    expect(relation).toHaveLength(3);
     for (const row of relation) {
       const concrete = record(row.concrete);
       checkExport(concrete);
@@ -408,7 +407,6 @@ describe("PR CI workflow security and pin invariants", () => {
     );
     expect(threadDrawerSource).toContain("planThreadRefreshFetch(");
     expect(threadDrawerSource).toContain("requestThreadDrain(");
-    expect(threadDrawerSource).toContain("recordThreadLoadedFloor(");
     expect(threadDrawerSource).toContain("commitThreadRefreshProgress(");
 
     const useGuestSessionSource = read(

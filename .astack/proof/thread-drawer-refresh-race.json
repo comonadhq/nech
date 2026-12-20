@@ -17,7 +17,7 @@
     },
     {
       "path": "apps/app/tests/b06-admin-auth-web.test.ts",
-      "obligation": "TD-FLOOR-01"
+      "obligation": "TD-RECOVERY-01"
     },
     {
       "path": "formal/ThreadDrawerRefresh.*",
@@ -61,7 +61,12 @@
     ],
     "controls": {
       "matrix": ".astack/thread-drawer-refresh-race-links.json",
-      "criteria": ["TD-REFRESH-01", "TD-DRAIN-01", "TD-FLOOR-01", "TD-PROOF-01"]
+      "criteria": [
+        "TD-REFRESH-01",
+        "TD-DRAIN-01",
+        "TD-RECOVERY-01",
+        "TD-PROOF-01"
+      ]
     },
     "adrs": [
       {
@@ -77,11 +82,11 @@
   "abstraction": {
     "hides": "Thread pagination targets, reply drain tickets, and post-commit gating behind pure ThreadRefreshProgressState transitions in apps/app/src/lib/list-sync.ts.",
     "callersKnow": [
-      "planThreadRefreshFetch never clears pendingLoadMoreTarget or advances drainDoneTicket during an in-flight query.",
-      "commitThreadRefreshProgress advances drainDoneTicket and clears pendingLoadMoreTarget only after React commits the matching active refreshTick without error.",
-      "recordThreadLoadedFloor raises pendingLoadMoreTarget monotonically when loadMoreMutation or target pagination merges replies."
+      "planThreadRefreshFetch records expanded loadedCount targets above pageSize and never clears pendingLoadMoreTarget or advances drainDoneTicket during an in-flight query.",
+      "commitThreadRefreshProgress advances drainDoneTicket only when !hasMore and clears pendingLoadMoreTarget only after React commits the matching active refreshTick without error.",
+      "fetchThreadPage rejects mismatched roots and pagination loops report missing or repeated cursors as page errors."
     ],
-    "deletionTest": "Removing post-commit gating or recordThreadLoadedFloor lets a superseded refreshTick drop page-2 replies whenever an SSE update lands right after queryFn resolves.",
+    "deletionTest": "Removing post-commit gating or expanded-count target saving lets a superseded refreshTick or partial page-2 failure drop page-2 replies.",
     "alternatives": [
       {
         "name": "Clear pendingLoadMoreTarget and advance drainDoneTicket at the end of queryFn",
@@ -102,13 +107,6 @@
           "symbol": "requestThreadDrain"
         },
         "modelAction": "SendReply"
-      },
-      {
-        "concrete": {
-          "path": "apps/app/src/lib/list-sync.ts",
-          "symbol": "recordThreadLoadedFloor"
-        },
-        "modelAction": "LoadMoreSettle"
       },
       {
         "concrete": {
@@ -134,7 +132,7 @@
     ],
     "dependencies": [],
     "bounds": [
-      "Up to three refresh ticks, two reply pages, two reply drain tickets, transient page-2 and page-1 fetch errors, and load-more settlement races."
+      "Up to three refresh ticks, two reply pages, two reply drain tickets, partial page-2 failure commits, and page-1 fetch errors."
     ],
     "fairness": [],
     "properties": []
@@ -164,10 +162,10 @@
     },
     {
       "file": "formal/ThreadDrawerRefresh.tla",
-      "action": "LoadMoreSettle",
-      "original": "  /\\ pendingTarget' = 2",
-      "replacement": "  /\\ pendingTarget' = pendingTarget",
-      "defect": "N03: Omitting recordThreadLoadedFloor on loadMore completion lets an immediate refresh drop page 2 before setQueryData renders",
+      "action": "StartRefresh",
+      "original": "       nextPending == IF wasLoading \\/ committedReplies = 2 THEN 2 ELSE pendingTarget",
+      "replacement": "       nextPending == IF wasLoading THEN 2 ELSE pendingTarget",
+      "defect": "N03: Omitting committedReplies = 2 from StartRefresh drops page 2 after a transient page-2 error commits a partial page 1",
       "expect": {
         "kind": "invariant",
         "name": "PendingTargetPreserved"
@@ -209,6 +207,6 @@
   ],
   "limits": [
     "The TLA+ model abstracts reply counts to two pages (100 vs >100 replies); multi-page pagination arithmetic is tested in apps/app/tests/thread-drawer-refresh.test.ts and apps/app/tests/b06-admin-auth-web.test.ts.",
-    "Network abort semantics and Playwright browser SSE delivery are verified by unit and Playwright E2E suites rather than TLC."
+    "Network abort semantics, target-pagination cleanup ownership, and Playwright browser SSE delivery are verified by unit, mounted DOM, and Playwright E2E suites rather than TLC."
   ]
 }

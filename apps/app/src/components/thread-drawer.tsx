@@ -20,7 +20,6 @@ import {
   commitThreadRefreshProgress,
   initialThreadRefreshProgress,
   planThreadRefreshFetch,
-  recordThreadLoadedFloor,
   requestThreadDrain,
   type ThreadRefreshProgressState,
 } from "../lib/list-sync";
@@ -584,15 +583,6 @@ export function ThreadDrawer({
               : null);
           if (baseThread === null) {
             threadRef.current = parsed;
-            if (refreshProgressRef.current.threadKey === threadIdentityKey) {
-              refreshProgressRef.current = {
-                threadKey: threadIdentityKey,
-                state: recordThreadLoadedFloor(
-                  refreshProgressRef.current.state,
-                  parsed.replies.length,
-                ),
-              };
-            }
             return {
               thread: parsed,
               pageError: null,
@@ -617,15 +607,6 @@ export function ThreadDrawer({
             nextAfterSequence: parsed.nextAfterSequence,
           };
           threadRef.current = nextThread;
-          if (refreshProgressRef.current.threadKey === threadIdentityKey) {
-            refreshProgressRef.current = {
-              threadKey: threadIdentityKey,
-              state: recordThreadLoadedFloor(
-                refreshProgressRef.current.state,
-                nextThread.replies.length,
-              ),
-            };
-          }
           return {
             thread: nextThread,
             pageError: null,
@@ -748,15 +729,6 @@ export function ThreadDrawer({
               nextAfterSequence,
             };
             threadRef.current = nextThread;
-            if (refreshProgressRef.current.threadKey === threadIdentityKey) {
-              refreshProgressRef.current = {
-                threadKey: threadIdentityKey,
-                state: recordThreadLoadedFloor(
-                  refreshProgressRef.current.state,
-                  nextThread.replies.length,
-                ),
-              };
-            }
             return {
               thread: nextThread,
               pageError: null,

@@ -15,8 +15,8 @@
       "controls": ["td-refresh-drain"]
     },
     {
-      "criterion": "TD-FLOOR-01",
-      "controls": ["td-refresh-floor"]
+      "criterion": "TD-RECOVERY-01",
+      "controls": ["td-refresh-partial-recovery"]
     },
     {
       "criterion": "TD-PROOF-01",
