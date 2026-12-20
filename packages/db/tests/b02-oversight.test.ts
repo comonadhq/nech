@@ -61,12 +61,13 @@ function must<T>(result: Result<T, unknown>): T {
 describe("B02 Agent Ownership, Agent Oversight, and member MCP OAuth SQL", () => {
   test("[control:ov-sql-mig21] Migration 21 backfills agent ownership cleanly and supports idempotent double-apply", async () => {
     await withMigrationDatabase(async (db, _name, files, apply) => {
-      expect(files).toHaveLength(21);
-      const mig21 = files.at(-1);
-      expect(mig21).toBe("20261222000100_agent_oversight.sql");
+      expect(files).toHaveLength(22);
+      const mig21Index = files.indexOf("20261222000100_agent_oversight.sql");
+      expect(mig21Index).toBe(20);
+      const mig21 = files[mig21Index];
       if (mig21 === undefined) return;
 
-      for (const file of files.slice(0, -1)) {
+      for (const file of files.slice(0, mig21Index)) {
         await apply(file);
       }
 
@@ -580,9 +581,9 @@ describe("B02 Agent Ownership, Agent Oversight, and member MCP OAuth SQL", () =>
       const memberCreds = must(
         await listConnectionCredentials(rlsDb, member, memberConn.connectionId),
       );
-      expect(memberCreds.map((c) => c.credentialId)).toEqual([
-        exchanged.token.credentialId,
-      ]);
+      expect(memberCreds.map((c) => c.credentialId).sort()).toEqual(
+        [exchanged.token.credentialId, pat.credentialId].sort(),
+      );
 
       const forbiddenOtherConn = await getWorkspaceConnection(
         rlsDb,
@@ -604,23 +605,41 @@ describe("B02 Agent Ownership, Agent Oversight, and member MCP OAuth SQL", () =>
         expect(missingConn.error._tag).toBe("ConnectionUnavailable");
       }
 
-      const forbiddenSigningSecrets = await listSigningSecrets(
+      const ownedSigningSecrets = await listSigningSecrets(
         rlsDb,
         member,
         memberConn.connectionId,
+      );
+      expect(ownedSigningSecrets.ok).toBe(true);
+
+      const forbiddenSigningSecrets = await listSigningSecrets(
+        rlsDb,
+        member,
+        adminConn.connectionId,
       );
       expect(forbiddenSigningSecrets.ok).toBe(false);
       if (!forbiddenSigningSecrets.ok) {
         expect(forbiddenSigningSecrets.error._tag).toBe("Forbidden");
       }
 
+      const adminPat = must(
+        await issueCredential(rlsDb, owner, {
+          connectionId: adminConn.connectionId,
+          scopes: ["messages:read"],
+        }),
+      );
       const forbiddenPatRevoke = await revokeCredential(rlsDb, member, {
-        credentialId: pat.credentialId,
+        credentialId: adminPat.credentialId,
       });
       expect(forbiddenPatRevoke.ok).toBe(false);
       if (!forbiddenPatRevoke.ok) {
         expect(forbiddenPatRevoke.error._tag).toBe("Forbidden");
       }
+
+      const ownedPatRevoke = await revokeCredential(rlsDb, member, {
+        credentialId: pat.credentialId,
+      });
+      expect(ownedPatRevoke.ok).toBe(true);
 
       const forbiddenAdminOAuth = await issueCode(rlsDb, member, {
         clientId: registered.client.clientId,

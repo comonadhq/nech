@@ -28,10 +28,12 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(21);
+    expect(files).toHaveLength(22);
     const last = files.at(-1);
-    if (last !== "20261222000100_agent_oversight.sql")
-      throw new Error("expected Agent Oversight as migration 21");
+    if (
+      last !== "20261223000100_member_multi_transport_and_agent_onboarding.sql"
+    )
+      throw new Error("expected Member Onboarding as migration 22");
     for (const file of files.slice(0, -1)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();

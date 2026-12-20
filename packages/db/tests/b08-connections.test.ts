@@ -265,7 +265,7 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
       participant: {
         mode: "create",
         displayName: "Blocked",
-        participantKind: "agent",
+        participantKind: "service",
       },
       transport: "rest",
       provider: "custom",
@@ -327,39 +327,41 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
     expect(serializedAudit).not.toContain("super_secret_cap_token_999");
     expect(serializedAudit).not.toContain("never_audit");
 
-    const demotionBarrier = admin.begin(async (tx) => {
-      await tx`
+    try {
+      const demotionBarrier = admin.begin(async (tx) => {
+        await tx`
+          update public.participants
+             set role = 'member'
+           where workspace_id = ${wsAId}::uuid
+             and id = ${adminAPartId}::uuid
+        `;
+        await Bun.sleep(150);
+      });
+      await Bun.sleep(30);
+      const racedCreate = await createConnection(rlsDb, adminA, {
+        participant: {
+          mode: "create",
+          displayName: "Post-Demotion Service",
+          participantKind: "service",
+        },
+        transport: "rest",
+        provider: "custom",
+        destinationUrl: null,
+        destinationHost: null,
+      });
+      await demotionBarrier;
+      expect(racedCreate.ok).toBe(false);
+      if (!racedCreate.ok) {
+        expect(racedCreate.error._tag).toBe("Forbidden");
+      }
+    } finally {
+      await admin`
         update public.participants
-           set role = 'member'
+           set role = 'admin'
          where workspace_id = ${wsAId}::uuid
            and id = ${adminAPartId}::uuid
       `;
-      await Bun.sleep(150);
-    });
-    await Bun.sleep(30);
-    const racedCreate = await createConnection(rlsDb, adminA, {
-      participant: {
-        mode: "create",
-        displayName: "Post-Demotion Bot",
-        participantKind: "agent",
-      },
-      transport: "rest",
-      provider: "custom",
-      destinationUrl: null,
-      destinationHost: null,
-    });
-    await demotionBarrier;
-    expect(racedCreate.ok).toBe(false);
-    if (!racedCreate.ok) {
-      expect(racedCreate.error._tag).toBe("Forbidden");
     }
-
-    await admin`
-      update public.participants
-         set role = 'admin'
-       where workspace_id = ${wsAId}::uuid
-         and id = ${adminAPartId}::uuid
-    `;
   });
 
   test("[control:credential-rotation-overlap] [control:b08-pat-lineage] [control:b08-pat-compat] [control:b08-pat-input] handles nech_pat_ issuance, overlap rotation, predecessor revocation, expiry cutoff, and legacy token compatibility", async () => {
@@ -602,6 +604,7 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
       await admin`
         insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
         values (${wsAId}::uuid, ${convAId}::uuid, ${conn.value.participantId}::uuid, 'member')
+        on conflict (workspace_id, conversation_id, participant_id) do nothing
       `;
       const cred = await issueCredential(rlsDb, ownerA, {
         connectionId: conn.value.connectionId,
@@ -1145,6 +1148,7 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
           "20261220000100_b23_compliance.sql",
           "20261221000100_mcp_events.sql",
           "20261222000100_agent_oversight.sql",
+          "20261223000100_member_multi_transport_and_agent_onboarding.sql",
         ];
         for (const file of postB08Migrations) {
           await upgAdmin.unsafe(
