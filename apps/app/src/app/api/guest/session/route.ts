@@ -13,6 +13,7 @@ import {
 import {
   GUEST_CONTACT_HEADER,
   GUEST_EXPIRES_AT_HEADER,
+  isTransientGuestBootError,
   parseContactSelfDto,
   parseGuestGrantScopes,
   shouldPurgeGuestCookieForApiError,
@@ -85,6 +86,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         502,
         "MALFORMED_RESPONSE",
         "Invalid guest contact profile.",
+        {
+          [GUEST_CONTACT_HEADER]: session.contactId,
+          [GUEST_EXPIRES_AT_HEADER]: session.hardExpiresAt,
+        },
       );
     }
     if (contact.status === "revoked" || contact.status === "blocked") {
@@ -151,7 +156,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   }
 
   const retryAfter = upstream.headers.get("Retry-After");
-  const isTransient = upstream.status === 429 || upstream.status >= 500;
+  const isTransient = isTransientGuestBootError(upstream.status, error.code);
   const extraHeaders: Record<string, string> = {};
   if (retryAfter !== null) extraHeaders["Retry-After"] = retryAfter;
   if (isTransient) {

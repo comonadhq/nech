@@ -901,6 +901,38 @@ describe("shareable-webmcp-links S2", () => {
       );
       expect(throttledSession.headers.get("set-cookie")).toBeNull();
 
+      nextHandlers = [() => Response.json({ invalid: true }, { status: 200 })];
+      const malformedSession = await guestSessionGet(
+        new NextRequest(`${ORIGIN}/api/guest/session`, {
+          headers: { cookie: cookieHeader },
+        }),
+      );
+      expect(malformedSession.status).toBe(502);
+      expect(malformedSession.headers.get(GUEST_CONTACT_HEADER)).toBe(
+        CONTACT_ID,
+      );
+      expect(malformedSession.headers.get(GUEST_EXPIRES_AT_HEADER)).toBe(
+        liveExpiry,
+      );
+
+      nextHandlers = [
+        () =>
+          Response.json(
+            { error: { code: "REQUEST_TIMEOUT", message: "timeout" } },
+            { status: 408 },
+          ),
+      ];
+      const timeoutSession = await guestSessionGet(
+        new NextRequest(`${ORIGIN}/api/guest/session`, {
+          headers: { cookie: cookieHeader },
+        }),
+      );
+      expect(timeoutSession.status).toBe(408);
+      expect(timeoutSession.headers.get(GUEST_CONTACT_HEADER)).toBe(CONTACT_ID);
+      expect(timeoutSession.headers.get(GUEST_EXPIRES_AT_HEADER)).toBe(
+        liveExpiry,
+      );
+
       nextHandlers = [
         () =>
           Response.json(
