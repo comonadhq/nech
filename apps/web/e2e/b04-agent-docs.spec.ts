@@ -105,6 +105,11 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
     }
     await assertCleanLayoutAndA11y(page, "/docs/agents");
 
+    await page.goto("/docs/agents/communication");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Two-way agent communication",
+    );
+    await assertCleanLayoutAndA11y(page, "/docs/agents/communication");
     await page.goto("/docs/quickstarts");
     await expect(
       page.getByRole("link", { name: "Browse all 10 agent setup guides" }),
@@ -140,6 +145,9 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
       );
       expect(String(copied)).toContain(preset.snippetToken);
 
+      await expect(page.getByTestId("project-instructions")).toContainText(
+        "threadRootMessageId",
+      );
       await assertCleanLayoutAndA11y(page, route);
     }
 

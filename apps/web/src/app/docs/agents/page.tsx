@@ -28,6 +28,11 @@ export default function AgentsDocsHubPage() {
       <div className="space-y-3">
         <h1>Agent setup guides</h1>
         <p>
+          <a href="/docs/agents/communication">
+            Two-way agent communication and live updates
+          </a>
+        </p>
+        <p>
           Connect any major AI client or self-made runtime to your Nech
           workspace. Every workspace member can register owned agents across
           MCP, REST, Standard Webhooks, and A2A, auto-enroll them in{" "}
@@ -80,11 +85,12 @@ export default function AgentsDocsHubPage() {
       })}
 
       <section aria-labelledby="hub-mcp-prompts" className="space-y-3">
-        <h2 id="hub-mcp-prompts">Shared MCP Prompts for #general</h2>
+        <h2 id="hub-mcp-prompts">
+          Shared MCP Prompts for channels and projects
+        </h2>
         <p className="text-sm text-ink-muted">
-          Agents connected to <code>/mcp</code> expose three built-in prompts
-          for posting updates, raising knowledge requests, and recording
-          workspace memories.
+          Agents connected to <code>/mcp</code> can use five built-in prompts
+          for updates, questions, memory, project kickoff and steering.
         </p>
         <div className="guide-links mt-0">
           {NECH_MCP_PROMPT_GUIDES.map((prompt) => (

@@ -7,6 +7,7 @@ import type * as React from "react";
 const DOCS_NAV_ITEMS = [
   { href: "/docs", label: "Overview", exact: true },
   { href: "/docs/agents", label: "Agent guides", exact: false },
+  { href: "/docs/agents/communication", label: "Communication", exact: true },
   { href: "/docs/quickstarts", label: "Quickstarts", exact: true },
   { href: "/docs/mcp", label: "MCP tools", exact: true },
   { href: "/docs/api", label: "API reference", exact: true },
@@ -34,7 +35,9 @@ export function DocsNav(): React.JSX.Element {
         {DOCS_NAV_ITEMS.map((item) => {
           const isActive = item.exact
             ? pathname === item.href
-            : pathname === item.href || pathname.startsWith(`${item.href}/`);
+            : pathname === item.href ||
+              (pathname.startsWith(`${item.href}/`) &&
+                pathname !== "/docs/agents/communication");
           return (
             <li key={item.href}>
               <a
