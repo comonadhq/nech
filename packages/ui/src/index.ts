@@ -75,6 +75,9 @@ export {
   ShellHeader,
   ShellMain,
   ShellSidebar,
+  type ShellFrameProps,
+  type ShellSidebarMode,
+  type ShellSidebarProps,
 } from "./components/shell-layout";
 export {
   Tabs,

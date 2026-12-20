@@ -155,8 +155,8 @@ import {
   type WorkspaceShellInputDto,
 } from "@nech/contracts";
 import {
-  isConnectionTransport,
   isSigningSecretPurpose,
+  parseCreateConnectionClientResponse,
   parseListConnectionsResponse,
   parseListCredentialsResponse,
   parseListDeliveriesResponse,
@@ -1148,42 +1148,6 @@ export async function submitShellMessage(
 
 export type { ParticipantScopeDto };
 
-function parseCreateConnectionResponse(
-  raw: unknown,
-): CreateConnectionResponseDto | undefined {
-  if (
-    !isRecord(raw) ||
-    typeof raw.connectionId !== "string" ||
-    typeof raw.workspaceId !== "string" ||
-    typeof raw.participantId !== "string" ||
-    typeof raw.participantDisplayName !== "string" ||
-    (raw.participantKind !== "agent" && raw.participantKind !== "service") ||
-    (raw.ownerParticipantId !== undefined &&
-      raw.ownerParticipantId !== null &&
-      typeof raw.ownerParticipantId !== "string") ||
-    !isConnectionTransport(raw.transport) ||
-    typeof raw.provider !== "string" ||
-    (raw.status !== "active" && raw.status !== "revoked") ||
-    (raw.destinationUrl !== null && typeof raw.destinationUrl !== "string") ||
-    typeof raw.createdAt !== "string"
-  ) {
-    return undefined;
-  }
-  return {
-    connectionId: raw.connectionId,
-    workspaceId: raw.workspaceId,
-    participantId: raw.participantId,
-    participantDisplayName: raw.participantDisplayName,
-    participantKind: raw.participantKind,
-    ownerParticipantId: raw.ownerParticipantId ?? null,
-    transport: raw.transport,
-    provider: raw.provider,
-    status: raw.status,
-    destinationUrl: raw.destinationUrl,
-    createdAt: raw.createdAt,
-  };
-}
-
 function parseUpdateConnectionResponse(
   raw: unknown,
 ): UpdateConnectionResponseDto | undefined {
@@ -1520,7 +1484,7 @@ export async function createConnection(
     accessToken,
     workspaceId,
     body: input,
-    parse: parseCreateConnectionResponse,
+    parse: parseCreateConnectionClientResponse,
     malformedMessage: "malformed create connection response",
     signal: options?.signal,
   });

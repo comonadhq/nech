@@ -23,6 +23,7 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { ShieldCheck, ShieldX } from "lucide-react";
 import * as React from "react";
+import { inferOAuthPresetSlug } from "../../lib/agent-onboarding-model";
 import type { ParticipantScopeDto } from "../../lib/connections-model";
 import { useOptionalQueryClient } from "../providers";
 import { submitOAuthDecision } from "./oauth-api";
@@ -60,7 +61,9 @@ export function OAuthReadyCard({
   const [participantKind, setParticipantKind] = React.useState<
     "agent" | "service"
   >("agent");
-  const [provider, setProvider] = React.useState("chatgpt");
+  const [provider, setProvider] = React.useState<string>(() =>
+    inferOAuthPresetSlug(state.summary.clientName, state.summary.redirectUri),
+  );
   const [selectedScopes, setSelectedScopes] = React.useState<
     readonly ParticipantScopeDto[]
   >([...state.summary.scopes]);

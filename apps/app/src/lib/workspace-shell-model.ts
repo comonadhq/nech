@@ -69,6 +69,8 @@ export type WebConversationMessage =
       readonly blocks: readonly [WebStoredBlock, ...WebStoredBlock[]];
       readonly mentions: readonly MessageMentionDto[];
       readonly senderHandle: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
+      readonly senderPrimaryProvider?: string | null;
       readonly latestReply: WebThreadReplyPreview | null;
     }
   | {
@@ -96,6 +98,8 @@ export type WebConversationMessage =
       readonly blocks: readonly [];
       readonly mentions: readonly [];
       readonly senderHandle: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
+      readonly senderPrimaryProvider?: string | null;
       readonly latestReply: WebThreadReplyPreview | null;
     };
 
@@ -759,11 +763,16 @@ export function parseConversationMessage(
     !isNonNegativeInt(value.revisionCount) ||
     (value.editedAt !== null && typeof value.editedAt !== "string") ||
     !isNullableString(value.senderHandle) ||
+    (value.senderKind !== undefined && !isParticipantKind(value.senderKind)) ||
+    (value.senderPrimaryProvider !== undefined &&
+      !isNullableString(value.senderPrimaryProvider)) ||
     (value.latestReply !== null && !isThreadReplyPreview(value.latestReply))
   ) {
     return undefined;
   }
   const senderHandle = value.senderHandle;
+  const senderKind = value.senderKind;
+  const senderPrimaryProvider = value.senderPrimaryProvider;
   const latestReply = value.latestReply;
 
   const kind = parseMessageKind(value.kind);
@@ -828,6 +837,8 @@ export function parseConversationMessage(
       blocks,
       mentions,
       senderHandle,
+      ...(senderKind === undefined ? {} : { senderKind }),
+      ...(senderPrimaryProvider === undefined ? {} : { senderPrimaryProvider }),
       latestReply,
     };
   }
@@ -873,6 +884,8 @@ export function parseConversationMessage(
       blocks: [],
       mentions: [],
       senderHandle,
+      ...(senderKind === undefined ? {} : { senderKind }),
+      ...(senderPrimaryProvider === undefined ? {} : { senderPrimaryProvider }),
       latestReply,
     };
   }

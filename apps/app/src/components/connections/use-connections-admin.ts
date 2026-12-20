@@ -11,7 +11,6 @@ import {
 import { useCopyOnce } from "../copy-once-dialog";
 import { useOptionalQueryClient, useServerSeededQuery } from "../providers";
 import {
-  createAdminConnection,
   fetchAdminConnections,
   revokeAdminConnection,
   updateConnectionDestination,
@@ -58,16 +57,6 @@ export function useConnectionsAdmin(
   const [connectionsNotice, setConnectionsNotice] = React.useState<
     string | null
   >(null);
-  const [createDisplayName, setCreateDisplayName] = React.useState("");
-  const [createKind, setCreateKind] = React.useState<"agent" | "service">(
-    "agent",
-  );
-  const [createTransport, setCreateTransport] = React.useState<
-    "webhook" | "mcp" | "rest" | "a2a"
-  >("webhook");
-  const [createProvider, setCreateProvider] = React.useState("custom");
-  const [createDestinationUrl, setCreateDestinationUrl] = React.useState("");
-  const [createError, setCreateError] = React.useState<string | null>(null);
   const [editDestinationUrl, setEditDestinationUrl] = React.useState(
     initialConnections[0]?.destinationUrl ?? "",
   );
@@ -190,13 +179,6 @@ export function useConnectionsAdmin(
     returnedSecret: undefined,
   }).blocked;
 
-  const createMutation = useMutation(
-    {
-      mutationFn: (body: Parameters<typeof createAdminConnection>[1]) =>
-        createAdminConnection(workspaceSlug, body),
-    },
-    queryClient,
-  );
   const destinationMutation = useMutation(
     {
       mutationFn: (input: {
@@ -236,36 +218,6 @@ export function useConnectionsAdmin(
     activeTabRef.current =
       nextTab === "deliveries" ? "deliveries" : "connections";
     void setUrlTab(nextTab);
-  }
-
-  async function handleCreateConnection(
-    event: React.FormEvent<HTMLFormElement>,
-  ): Promise<void> {
-    event.preventDefault();
-    if (createMutation.isPending) return;
-    setCreateError(null);
-    setConnectionsNotice(null);
-    const trimmedName = createDisplayName.trim();
-    if (trimmedName === "") {
-      setCreateError("Display name is required.");
-      return;
-    }
-    const trimmedDest = createDestinationUrl.trim();
-    const outcome = await createMutation.mutateAsync({
-      displayName: trimmedName,
-      participantKind: createKind,
-      transport: createTransport,
-      provider: createProvider,
-      ...(trimmedDest !== "" ? { destinationUrl: trimmedDest } : {}),
-    });
-    if (!outcome.ok) {
-      setCreateError(outcome.error);
-      return;
-    }
-    setCreateDisplayName("");
-    setCreateDestinationUrl("");
-    setConnectionsNotice("Connection created.");
-    await refreshConnections(outcome.data.connectionId);
   }
 
   async function handleUpdateDestination(
@@ -347,21 +299,9 @@ export function useConnectionsAdmin(
     selectedConnection,
     handleSelectConnection,
     refreshConnections,
+    refreshDetails,
     connectionsError,
     connectionsNotice,
-    createDisplayName,
-    setCreateDisplayName,
-    createKind,
-    setCreateKind,
-    createTransport,
-    setCreateTransport,
-    createProvider,
-    setCreateProvider,
-    createDestinationUrl,
-    setCreateDestinationUrl,
-    creatingConnection: createMutation.isPending,
-    createError,
-    handleCreateConnection,
     editDestinationUrl,
     setEditDestinationUrl,
     updatingDestination: destinationMutation.isPending,
@@ -372,6 +312,9 @@ export function useConnectionsAdmin(
     revokingConn: revokeConnMutation.isPending,
     handleRevokeConnection,
     isSecretMintBusy,
+    secretMintPendingRef,
+    setSecretMintPending,
+    enqueueEphemeralSecretItem,
     copyOnceDialog,
     ...credentialsState,
     ...secretsState,

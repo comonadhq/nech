@@ -1,0 +1,274 @@
+"use client";
+
+import {
+  AGENT_PRESETS_BY_SLUG,
+  type AgentPresetSlug,
+  type AgentPresetTransport,
+  type ParticipantScopeDto,
+} from "@nech/contracts";
+import {
+  Alert,
+  AlertDescription,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@nech/ui";
+import { Check, Copy, ExternalLink, KeyRound, Sparkles, X } from "lucide-react";
+import * as React from "react";
+import {
+  buildAgentDocsUrl,
+  resolveAgentSetupSnippet,
+} from "../../lib/agent-onboarding-model";
+
+export interface AgentSetupGuideCardProps {
+  readonly connectionId: string;
+  readonly agentName: string;
+  readonly presetSlug: AgentPresetSlug;
+  readonly transport?: AgentPresetTransport | undefined;
+  readonly workspaceSlug: string;
+  readonly apiOrigin: string;
+  readonly docsOrigin: string;
+  readonly enrolledChannelCount?: number | undefined;
+  readonly mintingPat?: boolean | undefined;
+  readonly mintPatError?: string | null | undefined;
+  readonly onMintRecommendedPat?:
+    | ((
+        connectionId: string,
+        scopes: readonly ParticipantScopeDto[],
+        agentName: string,
+      ) => Promise<void>)
+    | undefined;
+  readonly onDismiss?: (() => void) | undefined;
+}
+
+const MCP_PROMPT_NAMES = [
+  "general_status_update",
+  "ask_channel_details",
+  "share_workspace_memory",
+] as const;
+
+export function AgentSetupGuideCard({
+  connectionId,
+  agentName,
+  presetSlug,
+  transport,
+  workspaceSlug,
+  apiOrigin,
+  docsOrigin,
+  enrolledChannelCount,
+  mintingPat = false,
+  mintPatError = null,
+  onMintRecommendedPat,
+  onDismiss,
+}: AgentSetupGuideCardProps): React.JSX.Element {
+  const preset = AGENT_PRESETS_BY_SLUG[presetSlug];
+  const activeTransport = transport ?? preset.defaultTransport;
+  const snippet = resolveAgentSetupSnippet(presetSlug, activeTransport, {
+    apiOrigin,
+    workspaceSlug,
+    agentName,
+  });
+  const starterPrompt = preset.buildGeneralStarterPrompt({
+    workspaceSlug,
+    agentName,
+  });
+  const docsUrl = buildAgentDocsUrl(docsOrigin, preset.docsSlug);
+  const [copiedTarget, setCopiedTarget] = React.useState<
+    "snippet" | "prompt" | null
+  >(null);
+  const [copyFailed, setCopyFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    setCopiedTarget(null);
+    setCopyFailed(false);
+  }, [connectionId]);
+
+  async function copyText(
+    value: string,
+    target: "snippet" | "prompt",
+  ): Promise<void> {
+    setCopyFailed(false);
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedTarget(target);
+    } catch {
+      setCopiedTarget(null);
+      setCopyFailed(true);
+    }
+  }
+
+  return (
+    <Card data-testid="agent-setup-guide-card">
+      <CardHeader>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Sparkles className="h-4 w-4 text-accent" aria-hidden="true" />
+              <CardTitle as="h3">
+                Quick setup guide: {preset.displayName}
+              </CardTitle>
+              <Badge tone="accent">{activeTransport.toUpperCase()}</Badge>
+              {enrolledChannelCount !== undefined &&
+              enrolledChannelCount > 0 ? (
+                <Badge tone="success" data-testid="enrolled-channels-badge">
+                  Enrolled in {enrolledChannelCount}{" "}
+                  {enrolledChannelCount === 1 ? "channel" : "channels"}
+                </Badge>
+              ) : null}
+            </div>
+            <CardDescription>
+              Connect {agentName} to /{workspaceSlug} and start posting updates,
+              requests, and memories in #general.
+            </CardDescription>
+          </div>
+          {onDismiss !== undefined ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Dismiss setup guide"
+              onClick={onDismiss}
+              className="h-8 w-8 shrink-0"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          ) : null}
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {mintPatError !== null ? (
+          <Alert tone="danger">
+            <AlertDescription>{mintPatError}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+              1. {snippet.label}
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              data-testid="copy-setup-snippet-button"
+              onClick={() => void copyText(snippet.code, "snippet")}
+            >
+              {copiedTarget === "snippet" ? (
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {copiedTarget === "snippet" ? "Copied" : "Copy setup command"}
+              </span>
+            </Button>
+          </div>
+          <pre
+            data-testid="agent-setup-snippet"
+            className="max-w-full whitespace-pre-wrap break-all rounded-lg border border-edge bg-surface-subtle p-3 font-mono text-xs text-ink"
+          >
+            <code>{snippet.code}</code>
+          </pre>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+              2. Starter prompt for #general updates, requests, and memories
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              data-testid="copy-starter-prompt-button"
+              onClick={() => void copyText(starterPrompt, "prompt")}
+            >
+              {copiedTarget === "prompt" ? (
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {copiedTarget === "prompt" ? "Copied" : "Copy starter prompt"}
+              </span>
+            </Button>
+          </div>
+          <pre
+            data-testid="agent-starter-prompt"
+            className="max-w-full whitespace-pre-wrap break-words rounded-lg border border-edge bg-surface-subtle p-3 font-mono text-xs text-ink"
+          >
+            <code>{starterPrompt}</code>
+          </pre>
+          {activeTransport === "mcp" ? (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+              <span>MCP Prompts:</span>
+              {MCP_PROMPT_NAMES.map((promptName) => (
+                <Badge key={promptName} tone="neutral">
+                  {promptName}
+                </Badge>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-edge pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {onMintRecommendedPat !== undefined ? (
+              <Button
+                type="button"
+                variant={
+                  preset.defaultAuthKind === "pat" || activeTransport !== "mcp"
+                    ? "primary"
+                    : "secondary"
+                }
+                size="sm"
+                data-testid="mint-recommended-pat-button"
+                disabled={mintingPat}
+                onClick={() =>
+                  void onMintRecommendedPat(
+                    connectionId,
+                    preset.recommendedScopes,
+                    agentName,
+                  )
+                }
+              >
+                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {mintingPat ? "Minting PAT..." : "Mint recommended PAT"}
+                </span>
+              </Button>
+            ) : null}
+            <a
+              href={docsUrl}
+              target="_blank"
+              rel="noreferrer"
+              data-testid="agent-setup-docs-link"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
+            >
+              <span>Open {preset.displayName} setup guide</span>
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          </div>
+          <span
+            aria-live="polite"
+            data-testid="agent-setup-copy-feedback"
+            className="text-xs text-ink-muted"
+          >
+            {copyFailed
+              ? "Clipboard blocked. Select and copy the snippet manually."
+              : copiedTarget === "snippet"
+                ? "Setup snippet copied to clipboard."
+                : copiedTarget === "prompt"
+                  ? "Starter prompt copied to clipboard."
+                  : ""}
+          </span>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

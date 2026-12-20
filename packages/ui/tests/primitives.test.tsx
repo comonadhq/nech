@@ -811,4 +811,39 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     expect(layoutHtml).toContain("max-h-[calc(100dvh-2rem)]");
     expect(layoutHtml).toContain("overflow-y-auto");
   });
+
+  test("[control:b03-shell-sidebar-modes] ShellFrame and ShellSidebar switch cleanly between expanded, minimized, and collapsed desktop modes", () => {
+    const expandedHtml = renderToStaticMarkup(
+      <ShellFrame sidebarMode="expanded">
+        <ShellSidebar mode="expanded">Nav</ShellSidebar>
+        <ShellMain>Body</ShellMain>
+      </ShellFrame>,
+    );
+    expect(expandedHtml).toContain('data-sidebar-mode="expanded"');
+    expect(expandedHtml).toContain(
+      "md:grid-cols-[var(--nech-space-sidebar-width)_minmax(0,1fr)]",
+    );
+
+    const minimizedHtml = renderToStaticMarkup(
+      <ShellFrame sidebarMode="minimized">
+        <ShellSidebar mode="minimized">Rail</ShellSidebar>
+        <ShellMain>Body</ShellMain>
+      </ShellFrame>,
+    );
+    expect(minimizedHtml).toContain('data-sidebar-mode="minimized"');
+    expect(minimizedHtml).toContain("md:grid-cols-[4rem_minmax(0,1fr)]");
+    expect(minimizedHtml).toContain("md:w-16");
+
+    const collapsedHtml = renderToStaticMarkup(
+      <ShellFrame sidebarMode="collapsed">
+        <ShellMain>Body</ShellMain>
+      </ShellFrame>,
+    );
+    expect(collapsedHtml).toContain('data-sidebar-mode="collapsed"');
+    expect(collapsedHtml).toContain("md:grid-cols-1");
+    expect(collapsedHtml).not.toContain("md:grid-cols-[4rem_minmax(0,1fr)]");
+    expect(collapsedHtml).not.toContain(
+      "md:grid-cols-[var(--nech-space-sidebar-width)_minmax(0,1fr)]",
+    );
+  });
 });

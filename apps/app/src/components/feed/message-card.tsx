@@ -31,6 +31,7 @@ import {
   submitMessageRedaction,
 } from "./message-card-api";
 import { MessageEditForm } from "./message-edit-form";
+import { SenderBadge } from "./sender-badge";
 
 export interface MessageCardProps {
   readonly workspaceSlug: string;
@@ -248,6 +249,10 @@ export function MessageCard({
             <span className="text-sm font-semibold text-ink">
               {message.senderDisplayName}
             </span>
+            <SenderBadge
+              senderKind={message.senderKind}
+              senderPrimaryProvider={message.senderPrimaryProvider}
+            />
             <span className="font-mono text-xs text-ink-muted">
               {message.senderHandle
                 ? "@" + message.senderHandle

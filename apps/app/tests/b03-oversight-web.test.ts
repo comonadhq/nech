@@ -807,7 +807,7 @@ describe("B03 oversight and member connection BFF routes", () => {
     ).toBe(true);
   });
 
-  test("[control:b03-member-connections-bff] permits member read and revoke on owned MCP connections while keeping PAT, rotate, secrets, and PATCH admin-only", async () => {
+  test("[control:b03-member-connections-bff] permits member PATCH, PAT issue and rotate, signing secrets, and credential revoke with no-referrer headers", async () => {
     const sampleConnection = {
       connectionId: CONN_ID,
       workspaceId: WS_ID,
@@ -855,10 +855,94 @@ describe("B03 oversight and member connection BFF routes", () => {
             revokedRefreshTokens: 1,
           });
         }
+        if (
+          url.includes("/v1/connection-credentials/rotate") &&
+          init?.method === "POST"
+        ) {
+          return Response.json({
+            newCredentialId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            oldCredentialId: CRED_ID,
+            connectionId: CONN_ID,
+            participantId: AGENT_ID,
+            rawToken: "nech_pat_rotated_secret",
+            tokenPrefix: "nech_pat_",
+            tokenHint: "rot1",
+            scopes: ["messages:read"],
+            createdAt: "2026-12-19T01:00:00.000Z",
+            oldExpiresAt: null,
+            oldRevokedAt: "2026-12-19T01:00:00.000Z",
+          });
+        }
+        if (
+          url.includes("/v1/connection-credentials") &&
+          init?.method === "POST"
+        ) {
+          return Response.json({
+            credentialId: CRED_ID,
+            connectionId: CONN_ID,
+            participantId: AGENT_ID,
+            rawToken: "nech_pat_test_secret_value",
+            tokenPrefix: "nech_pat_",
+            tokenHint: "pat1",
+            scopes: ["messages:read"],
+            createdAt: "2026-12-19T01:00:00.000Z",
+            expiresAt: null,
+          });
+        }
         if (url.includes("/v1/connection-credentials")) {
           return Response.json({
             connectionId: CONN_ID,
             credentials: [sampleCredential],
+          });
+        }
+        if (
+          url.includes("/v1/connection-signing-secrets") &&
+          init?.method === "DELETE"
+        ) {
+          return Response.json({
+            secretId: CRED_ID,
+            revokedAt: "2026-12-19T01:00:00.000Z",
+          });
+        }
+        if (
+          url.includes("/v1/connection-signing-secrets") &&
+          init?.method === "POST"
+        ) {
+          return Response.json({
+            secretId: CRED_ID,
+            connectionId: CONN_ID,
+            purpose: "outbound_sign",
+            version: 1,
+            keyId: "key-1",
+            createdAt: "2026-12-19T00:00:00.000Z",
+            previousSecretId: null,
+            previousNotAfter: null,
+            signingSecret: "whsec_test_generated",
+          });
+        }
+        if (url.includes("/v1/connection-signing-secrets")) {
+          return Response.json({
+            connectionId: CONN_ID,
+            secrets: [
+              {
+                secretId: CRED_ID,
+                connectionId: CONN_ID,
+                workspaceId: WS_ID,
+                purpose: "outbound_sign",
+                version: 1,
+                status: "active",
+                createdAt: "2026-12-19T00:00:00.000Z",
+                expiresAt: null,
+                revokedAt: null,
+              },
+            ],
+          });
+        }
+        if (url.includes("/v1/connections") && init?.method === "PATCH") {
+          return Response.json({
+            connectionId: CONN_ID,
+            destinationUrl: "https://example.com/hook",
+            updatedAt: "2026-12-19T01:00:00.000Z",
           });
         }
         if (url.includes("/v1/connections") && init?.method === "POST") {
@@ -946,7 +1030,7 @@ describe("B03 oversight and member connection BFF routes", () => {
             }),
           },
         );
-        expect(patchRes.status).toBe(403);
+        expect(patchRes.status).toBe(200);
 
         const issuePatRes = await issueCredentialRoute(
           makeRequest(`connections/${CONN_ID}/credentials`, {
@@ -960,7 +1044,8 @@ describe("B03 oversight and member connection BFF routes", () => {
             }),
           },
         );
-        expect(issuePatRes.status).toBe(403);
+        expect(issuePatRes.status).toBe(200);
+        expect(issuePatRes.headers.get("referrer-policy")).toBe("no-referrer");
 
         const rotateRes = await handleRotateCredentialPost(
           makeRequest(`connections/${CONN_ID}/credentials/${CRED_ID}/rotate`, {
@@ -973,7 +1058,8 @@ describe("B03 oversight and member connection BFF routes", () => {
             credentialId: CRED_ID,
           },
         );
-        expect(rotateRes.status).toBe(403);
+        expect(rotateRes.status).toBe(200);
+        expect(rotateRes.headers.get("referrer-policy")).toBe("no-referrer");
 
         const secretRes = await handleSetSigningSecretPost(
           makeRequest(`connections/${CONN_ID}/secrets`, {
@@ -982,7 +1068,8 @@ describe("B03 oversight and member connection BFF routes", () => {
           }),
           { workspaceSlug: "team", connectionId: CONN_ID },
         );
-        expect(secretRes.status).toBe(403);
+        expect(secretRes.status).toBe(200);
+        expect(secretRes.headers.get("referrer-policy")).toBe("no-referrer");
 
         const revokeSecretDefaultRes = await handleRevokeSigningSecretPost(
           makeRequest(`connections/${CONN_ID}/secrets/${CRED_ID}/revoke`, {
@@ -995,7 +1082,7 @@ describe("B03 oversight and member connection BFF routes", () => {
             secretId: CRED_ID,
           },
         );
-        expect(revokeSecretDefaultRes.status).toBe(403);
+        expect(revokeSecretDefaultRes.status).toBe(200);
 
         const backendCalls: string[] = [];
         const revokeSecretInjectedRes = await handleRevokeSigningSecretPost(
@@ -1050,8 +1137,11 @@ describe("B03 oversight and member connection BFF routes", () => {
             },
           },
         );
-        expect(revokeSecretInjectedRes.status).toBe(403);
-        expect(backendCalls).toEqual([]);
+        expect(revokeSecretInjectedRes.status).toBe(200);
+        expect(backendCalls).toEqual([
+          "listSigningSecrets",
+          "revokeSigningSecret",
+        ]);
       },
     );
   });
@@ -1257,7 +1347,7 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
     expect(outsiderHtml).not.toContain(">Approve<");
   });
 
-  test("[control:b03-member-connections-ui] renders member-scoped MCP Connections without admin PAT, secret, or delivery controls and builds admin owner patches", () => {
+  test("[control:b03-member-connections-ui] renders full-transport member Connections with 10 presets, PATs, secrets, deliveries, agent-only lock, and builds admin owner patches", () => {
     const sampleConnection = {
       connectionId: CONN_ID,
       workspaceId: WS_ID,
@@ -1266,7 +1356,7 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
       participantKind: "agent" as const,
       ownerParticipantId: OWNER_ID,
       transport: "mcp" as const,
-      provider: "chatgpt",
+      provider: "claude-code",
       status: "active" as const,
       destinationUrl: null,
       activeInboundSecretCount: 0,
@@ -1279,20 +1369,27 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
     const queryClient = new QueryClient();
     const html = renderToStaticMarkup(
       React.createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        React.createElement(MemberConnectionsClient, {
-          workspaceSlug: "team",
-          initialConnections: [sampleConnection],
-        }),
+        NuqsTestingAdapter,
+        null,
+        React.createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          React.createElement(MemberConnectionsClient, {
+            workspaceSlug: "team",
+            initialConnections: [sampleConnection],
+          }),
+        ),
       ),
     );
     expect(html).toContain("My Agent Connections");
     expect(html).toContain("Scout MCP");
     expect(html).toContain("Revoke connection");
-    expect(html).not.toContain("Issue PAT credential");
-    expect(html).not.toContain("Dead-Letter");
-    expect(html).not.toContain("Generate outbound secret");
+    expect(html).toContain("Issue PAT credential");
+    expect(html).toContain("Dead-Letter");
+    expect(html).toContain("Held wakes");
+    expect(html).toContain("Generate outbound secret");
+    expect(html).toContain("Join #general automatically");
+    expect(html).not.toContain('data-value="service"');
 
     const baseProfile = {
       participantId: AGENT_ID,

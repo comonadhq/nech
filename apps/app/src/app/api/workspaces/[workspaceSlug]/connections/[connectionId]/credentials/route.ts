@@ -11,7 +11,6 @@ import {
   readJsonBody,
   relayApiResult,
   requireSameOrigin,
-  resolveWorkspaceAdminRouteContext,
   resolveWorkspaceRouteContext,
 } from "../../../../../../../lib/route-helpers";
 import { isRecord } from "../../../../../../../lib/shared";
@@ -68,7 +67,7 @@ export async function POST(
     );
   }
 
-  const resolved = await resolveWorkspaceAdminRouteContext(
+  const resolved = await resolveWorkspaceRouteContext(
     workspaceSlug,
     request.signal,
     SECRET_RESPONSE_HEADERS,

@@ -16,12 +16,19 @@ import {
 import {
   DESKTOP_MEDIA_QUERY,
   INITIAL_MOBILE_NAV_STATE,
+  parseDesktopSidebarMode,
   reduceMobileNavState,
+  resolveDesktopSidebarRenderMode,
   resolveMobileHeaderTitle,
   shouldMountDesktopSidebar,
+  SIDEBAR_MODE_STORAGE_KEY,
   type MobileNavEvent,
   type MobileNavState,
 } from "../src/components/chrome/mobile-shell-model";
+import {
+  DesktopSidebarRestoreBar,
+  SidebarRail,
+} from "../src/components/chrome/sidebar-rail";
 import { WorkspaceChrome } from "../src/components/workspace-chrome";
 import type { OversightConversationSummary } from "../src/lib/oversight-model";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
@@ -210,6 +217,11 @@ const ALL_EVENTS: readonly MobileNavEvent[] = [
   { type: "channel_join_succeeded" },
   { type: "channel_join_failed" },
   { type: "drawer_exited" },
+  { type: "desktop_sidebar_set", mode: "expanded" },
+  { type: "desktop_sidebar_set", mode: "minimized" },
+  { type: "desktop_sidebar_set", mode: "collapsed" },
+  { type: "desktop_sidebar_toggle_collapse" },
+  { type: "desktop_sidebar_toggle_minimize" },
 ];
 
 function nextPrng(seed: number): number {
@@ -224,6 +236,8 @@ describe("B01 mobile shell model and chrome", () => {
       drawerOpen: false,
       drawerMounted: false,
       quickOpen: false,
+      desktopSidebarMode: "expanded",
+      lastOpenDesktopSidebarMode: "expanded",
     });
 
     const assertTransitionInvariants = (
@@ -240,6 +254,15 @@ describe("B01 mobile shell model and chrome", () => {
       expect(next.drawerOpen && next.quickOpen).toBe(false);
       expect(shouldMountDesktopSidebar(next)).toBe(
         !next.drawerOpen && !next.drawerMounted,
+      );
+      expect(["expanded", "minimized", "collapsed"]).toContain(
+        next.desktopSidebarMode,
+      );
+      expect(["expanded", "minimized"]).toContain(
+        next.lastOpenDesktopSidebarMode,
+      );
+      expect(resolveDesktopSidebarRenderMode(next)).toBe(
+        shouldMountDesktopSidebar(next) ? next.desktopSidebarMode : "unmounted",
       );
 
       if (
@@ -262,7 +285,7 @@ describe("B01 mobile shell model and chrome", () => {
     };
 
     const stateKey = (item: MobileNavState): string =>
-      `${item.viewport}:${String(item.drawerOpen)}:${String(item.drawerMounted)}:${String(item.quickOpen)}`;
+      `${item.viewport}:${String(item.drawerOpen)}:${String(item.drawerMounted)}:${String(item.quickOpen)}:${item.desktopSidebarMode}:${item.lastOpenDesktopSidebarMode}`;
     const visited = new Map<string, MobileNavState>([
       [stateKey(INITIAL_MOBILE_NAV_STATE), INITIAL_MOBILE_NAV_STATE],
     ]);
@@ -283,8 +306,8 @@ describe("B01 mobile shell model and chrome", () => {
         }
       }
     }
-    expect(visited.size).toBe(9);
-    expect(transitionsChecked).toBe(9 * ALL_EVENTS.length);
+    expect(visited.size).toBe(36);
+    expect(transitionsChecked).toBe(36 * ALL_EVENTS.length);
 
     let seed = 0x51a7b01;
     let state: MobileNavState = INITIAL_MOBILE_NAV_STATE;
@@ -310,6 +333,8 @@ describe("B01 mobile shell model and chrome", () => {
       drawerOpen: true,
       drawerMounted: true,
       quickOpen: false,
+      desktopSidebarMode: "expanded",
+      lastOpenDesktopSidebarMode: "expanded",
     });
     expect(shouldMountDesktopSidebar(mobileOpen)).toBe(false);
 
@@ -321,6 +346,8 @@ describe("B01 mobile shell model and chrome", () => {
       drawerOpen: false,
       drawerMounted: true,
       quickOpen: true,
+      desktopSidebarMode: "expanded",
+      lastOpenDesktopSidebarMode: "expanded",
     });
     expect(shouldMountDesktopSidebar(switchedToQuick)).toBe(false);
 
@@ -332,6 +359,8 @@ describe("B01 mobile shell model and chrome", () => {
       drawerOpen: false,
       drawerMounted: false,
       quickOpen: true,
+      desktopSidebarMode: "expanded",
+      lastOpenDesktopSidebarMode: "expanded",
     });
     expect(shouldMountDesktopSidebar(quickAfterExit)).toBe(true);
 
@@ -344,6 +373,8 @@ describe("B01 mobile shell model and chrome", () => {
       drawerOpen: false,
       drawerMounted: false,
       quickOpen: true,
+      desktopSidebarMode: "expanded",
+      lastOpenDesktopSidebarMode: "expanded",
     });
 
     const resizedWithDrawer = reduceMobileNavState(mobileOpen, {
@@ -355,6 +386,8 @@ describe("B01 mobile shell model and chrome", () => {
       drawerOpen: false,
       drawerMounted: true,
       quickOpen: false,
+      desktopSidebarMode: "expanded",
+      lastOpenDesktopSidebarMode: "expanded",
     });
     expect(shouldMountDesktopSidebar(resizedWithDrawer)).toBe(false);
 
@@ -366,6 +399,8 @@ describe("B01 mobile shell model and chrome", () => {
       drawerOpen: false,
       drawerMounted: false,
       quickOpen: false,
+      desktopSidebarMode: "expanded",
+      lastOpenDesktopSidebarMode: "expanded",
     });
     expect(shouldMountDesktopSidebar(desktopAfterExit)).toBe(true);
 
@@ -488,6 +523,12 @@ describe("B01 mobile shell model and chrome", () => {
       }),
     );
     expect(chromeHtml).toContain('data-testid="mobile-nav-trigger"');
+    expect(chromeHtml).toContain('data-testid="sidebar-minimize-button"');
+    expect(chromeHtml).toContain('data-testid="sidebar-collapse-button"');
+    expect(chromeHtml).toContain('data-testid="sidebar-section-channels"');
+    expect(chromeHtml).toContain('data-testid="sidebar-section-dms"');
+    expect(chromeHtml).toContain('data-testid="sidebar-section-agent-dms"');
+    expect(chromeHtml).toContain('data-testid="sidebar-section-workspace"');
     expect(chromeHtml).toContain("hidden md:flex");
     expect(
       chromeHtml.match(/<nav[^>]*aria-label="Workspace navigation"/g),
@@ -496,15 +537,151 @@ describe("B01 mobile shell model and chrome", () => {
     expect(chromeHtml.match(/data-testid="unread-badge"/g)).toHaveLength(2);
   });
 
+  test("[control:b03-sidebar-collapse-model] desktop sidebar transitions cleanly across expanded, minimized icon rail, and collapsed modes with Cmd/Ctrl+B memory", () => {
+    expect(SIDEBAR_MODE_STORAGE_KEY).toBe("nech.sidebar.mode");
+    expect(parseDesktopSidebarMode("expanded")).toBe("expanded");
+    expect(parseDesktopSidebarMode("minimized")).toBe("minimized");
+    expect(parseDesktopSidebarMode("collapsed")).toBe("collapsed");
+    expect(parseDesktopSidebarMode("invalid")).toBe("expanded");
+    expect(parseDesktopSidebarMode(null)).toBe("expanded");
+    expect(parseDesktopSidebarMode(undefined)).toBe("expanded");
+
+    const minimized = reduceMobileNavState(INITIAL_MOBILE_NAV_STATE, {
+      type: "desktop_sidebar_set",
+      mode: "minimized",
+    });
+    expect(minimized.desktopSidebarMode).toBe("minimized");
+    expect(minimized.lastOpenDesktopSidebarMode).toBe("minimized");
+    expect(resolveDesktopSidebarRenderMode(minimized)).toBe("minimized");
+
+    const collapsedFromRail = reduceMobileNavState(minimized, {
+      type: "desktop_sidebar_toggle_collapse",
+    });
+    expect(collapsedFromRail.desktopSidebarMode).toBe("collapsed");
+    expect(collapsedFromRail.lastOpenDesktopSidebarMode).toBe("minimized");
+    expect(resolveDesktopSidebarRenderMode(collapsedFromRail)).toBe(
+      "collapsed",
+    );
+
+    const restoredToRail = reduceMobileNavState(collapsedFromRail, {
+      type: "desktop_sidebar_toggle_collapse",
+    });
+    expect(restoredToRail.desktopSidebarMode).toBe("minimized");
+    expect(resolveDesktopSidebarRenderMode(restoredToRail)).toBe("minimized");
+
+    const expandedFromRail = reduceMobileNavState(restoredToRail, {
+      type: "desktop_sidebar_toggle_minimize",
+    });
+    expect(expandedFromRail.desktopSidebarMode).toBe("expanded");
+    expect(expandedFromRail.lastOpenDesktopSidebarMode).toBe("expanded");
+
+    const mobileWithDrawer = reduceMobileNavState(
+      reduceMobileNavState(minimized, {
+        type: "viewport_changed",
+        viewport: "mobile",
+      }),
+      { type: "drawer_set", open: true },
+    );
+    expect(resolveDesktopSidebarRenderMode(mobileWithDrawer)).toBe("unmounted");
+
+    const railHtml = renderWithAppContext(
+      React.createElement(SidebarRail, {
+        workspaceSlug: "acme",
+        view: SAMPLE_VIEW,
+        hasOwnedAgents: true,
+        agentDms: [SAMPLE_AGENT_DM],
+        realtimeStatus: "connected",
+        signingOut: false,
+        onOpenQuickSwitch: () => {},
+        onExpandSidebar: () => {},
+        onCollapseSidebar: () => {},
+        onSignOut: async () => {},
+      }),
+    );
+    expect(railHtml).toContain('data-testid="desktop-sidebar-rail"');
+    expect(railHtml).toContain('data-sidebar-mode="minimized"');
+    expect(railHtml).toContain('data-testid="sidebar-expand-button"');
+    expect(railHtml).toContain(
+      'data-testid="sidebar-collapse-from-rail-button"',
+    );
+    expect(
+      railHtml.match(/<nav[^>]*aria-label="Workspace navigation"/g),
+    ).toHaveLength(1);
+    expect(railHtml).toContain('data-testid="realtime-status"');
+
+    const restoreBarHtml = renderWithAppContext(
+      React.createElement(DesktopSidebarRestoreBar, {
+        workspaceName: "Acme HQ",
+        realtimeStatus: "connected",
+        onExpandSidebar: () => {},
+        onMinimizeSidebar: () => {},
+        onOpenQuickSwitch: () => {},
+      }),
+    );
+    expect(restoreBarHtml).toContain(
+      'data-testid="desktop-sidebar-restore-bar"',
+    );
+    expect(restoreBarHtml).toContain('data-testid="sidebar-restore-button"');
+    expect(restoreBarHtml).toContain('data-testid="sidebar-rail-button"');
+    expect(restoreBarHtml).toContain("Show sidebar");
+    expect(restoreBarHtml).toContain("hidden md:flex");
+  });
+
   test("[control:b01-module-size] keeps mobile shell modules and workspace-chrome at or below 400 lines", () => {
     const files = [
       join(APP_COMPONENTS_ROOT, "chrome", "mobile-shell-model.ts"),
       join(APP_COMPONENTS_ROOT, "chrome", "mobile-shell-bar.tsx"),
+      join(APP_COMPONENTS_ROOT, "chrome", "sidebar-rail.tsx"),
       join(APP_COMPONENTS_ROOT, "workspace-chrome.tsx"),
     ];
     for (const file of files) {
       const lines = readFileSync(file, "utf8").split("\n").length;
       expect(lines, `${file} has ${lines} lines`).toBeLessThanOrEqual(400);
     }
+  });
+
+  test("F3 regression: Cmd/Ctrl+B shortcut ignores mobile viewports and disables allowInInput", () => {
+    const mobileState = reduceMobileNavState(INITIAL_MOBILE_NAV_STATE, {
+      type: "viewport_changed",
+      viewport: "mobile",
+    });
+    const afterMobileToggle = reduceMobileNavState(mobileState, {
+      type: "desktop_sidebar_toggle_collapse",
+    });
+    expect(afterMobileToggle.desktopSidebarMode).toBe("expanded");
+
+    const shellBarSource = readFileSync(
+      join(APP_COMPONENTS_ROOT, "chrome", "mobile-shell-bar.tsx"),
+      "utf8",
+    );
+    expect(shellBarSource).toContain("allowInInput: false");
+    expect(shellBarSource).toContain('viewportRef.current === "desktop"');
+  });
+
+  test("F5 regression: ShellFrame uses collapsed grid mode while desktop sidebar is unmounted during drawer exit", () => {
+    const shellBarSource = readFileSync(
+      join(APP_COMPONENTS_ROOT, "chrome", "mobile-shell-bar.tsx"),
+      "utf8",
+    );
+    expect(shellBarSource).toContain('desktopRenderMode === "unmounted"');
+    expect(shellBarSource).toContain('? "collapsed"');
+  });
+
+  test("F7 regression: SidebarRail includes unread counts in channel aria-label", () => {
+    const railHtml = renderWithAppContext(
+      React.createElement(SidebarRail, {
+        workspaceSlug: "acme",
+        view: SAMPLE_VIEW,
+        hasOwnedAgents: false,
+        agentDms: [],
+        realtimeStatus: "connected",
+        signingOut: false,
+        onOpenQuickSwitch: () => {},
+        onExpandSidebar: () => {},
+        onCollapseSidebar: () => {},
+        onSignOut: async () => {},
+      }),
+    );
+    expect(railHtml).toContain('aria-label="#general, 2 unread"');
   });
 });

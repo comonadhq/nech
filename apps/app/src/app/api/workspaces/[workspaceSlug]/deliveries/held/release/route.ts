@@ -4,7 +4,7 @@ import {
   governanceInputs,
 } from "../../../../../../../lib/api-client";
 import {
-  resolveWorkspaceAdminRouteContext,
+  resolveWorkspaceRouteContext,
   requireSameOrigin,
   readJsonBody,
   jsonError,
@@ -21,10 +21,7 @@ export async function POST(request: NextRequest, { params }: Params) {
   const invalid = () =>
     jsonError(400, "INVALID_INPUT", "Invalid ReleaseHeldWake input");
 
-  const ctx = await resolveWorkspaceAdminRouteContext(
-    workspaceSlug,
-    request.signal,
-  );
+  const ctx = await resolveWorkspaceRouteContext(workspaceSlug, request.signal);
   if (!ctx.ok) {
     return ctx.response;
   }

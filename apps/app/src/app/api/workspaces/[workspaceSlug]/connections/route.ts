@@ -1,5 +1,6 @@
 import type { CreateConnectionInputDto } from "@nech/contracts";
 import type { NextRequest, NextResponse } from "next/server";
+import { MAX_AGENT_ENROLLMENT_CHANNELS } from "../../../../../lib/agent-onboarding-model";
 import {
   createConnection,
   listConnections,
@@ -108,6 +109,44 @@ export async function POST(
     );
   }
 
+  let joinGeneral: boolean | undefined;
+  if (body.joinGeneral !== undefined) {
+    if (typeof body.joinGeneral !== "boolean") {
+      return jsonError(400, "INVALID_INPUT", "joinGeneral must be a boolean");
+    }
+    joinGeneral = body.joinGeneral;
+  }
+
+  let channelIds: readonly string[] | undefined;
+  if (body.channelIds !== undefined) {
+    if (!Array.isArray(body.channelIds)) {
+      return jsonError(400, "INVALID_INPUT", "channelIds must be an array");
+    }
+    if (body.channelIds.length > MAX_AGENT_ENROLLMENT_CHANNELS) {
+      return jsonError(
+        400,
+        "INVALID_INPUT",
+        `channelIds supports at most ${MAX_AGENT_ENROLLMENT_CHANNELS} channels`,
+      );
+    }
+    const deduped: string[] = [];
+    const seen = new Set<string>();
+    for (const item of body.channelIds) {
+      if (typeof item !== "string" || !UUID_PATTERN.test(item)) {
+        return jsonError(
+          400,
+          "INVALID_INPUT",
+          "invalid channelId in channelIds",
+        );
+      }
+      if (!seen.has(item)) {
+        seen.add(item);
+        deduped.push(item);
+      }
+    }
+    channelIds = deduped;
+  }
+
   const result = await createConnection(
     resolved.accessToken,
     resolved.workspaceId,
@@ -118,6 +157,8 @@ export async function POST(
       ...(displayName !== undefined ? { displayName } : {}),
       ...(participantKind !== undefined ? { participantKind } : {}),
       ...(destinationUrl !== undefined ? { destinationUrl } : {}),
+      ...(joinGeneral !== undefined ? { joinGeneral } : {}),
+      ...(channelIds !== undefined ? { channelIds } : {}),
     },
     { signal: request.signal },
   );

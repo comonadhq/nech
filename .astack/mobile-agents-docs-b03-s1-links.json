@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/mobile-agents-docs/B03.md"],
+  "tests": [
+    "packages/ui/tests/primitives.test.tsx",
+    "apps/app/tests/b01-mobile-shell.test.ts",
+    "apps/app/tests/b03-agent-onboarding.test.ts",
+    "apps/app/e2e/b01-mobile.spec.ts",
+    "apps/app/e2e/b03-agent-onboarding.spec.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "B03-SIDEBAR-COLLAPSE-01",
+      "controls": ["b03-shell-sidebar-modes", "b03-sidebar-collapse-model"]
+    },
+    {
+      "criterion": "B03-BFF-MEMBER-01",
+      "controls": ["b03-member-bff"]
+    },
+    {
+      "criterion": "B03-ONBOARDING-UX-01",
+      "controls": ["b03-agent-onboarding-model"]
+    },
+    {
+      "criterion": "B03-MEMBER-UI-01",
+      "controls": ["b03-onboarding-ui-ssr"]
+    },
+    {
+      "criterion": "B03-SENDER-BADGE-01",
+      "controls": ["b03-sender-badge-model"]
+    },
+    {
+      "criterion": "B03-E2E-01",
+      "controls": [
+        "b03-desktop-sidebar-e2e",
+        "b03-guided-onboarding-e2e",
+        "b03-mobile-onboarding-390"
+      ]
+    },
+    {
+      "criterion": "B03-PROOF-01",
+      "controls": ["spec-trace-valid"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b01-token-fix",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/ui/tests/primitives.test.tsx."
+    },
+    {
+      "control": "b01-ui-primitives",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/ui/tests/primitives.test.tsx."
+    },
+    {
+      "control": "b01-ui-ssr",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/ui/tests/primitives.test.tsx."
+    },
+    {
+      "control": "b01-ui-responsive-primitives",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/ui/tests/primitives.test.tsx."
+    },
+    {
+      "control": "b01-mobile-nav-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b01-mobile-shell.test.ts."
+    },
+    {
+      "control": "b01-mobile-shell-ssr",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b01-mobile-shell.test.ts."
+    },
+    {
+      "control": "b01-module-size",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b01-mobile-shell.test.ts."
+    },
+    {
+      "control": "b01-mobile-overflow-app",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/b01-mobile.spec.ts."
+    },
+    {
+      "control": "b01-same-route-drawer-close",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/b01-mobile.spec.ts."
+    },
+    {
+      "control": "b01-resize-drawer-race",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/b01-mobile.spec.ts."
+    },
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

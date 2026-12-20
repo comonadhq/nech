@@ -5,6 +5,9 @@ import {
   AvatarFallback,
   Badge,
   Button,
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
   Dialog,
   DialogBackdrop,
   DialogClose,
@@ -17,12 +20,15 @@ import {
 } from "@nech/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  ChevronDown,
+  ChevronsLeft,
   Eye,
   Hash,
   Info,
   Lock,
   LogOut,
   MessageCircle,
+  PanelLeftClose,
   Search,
   Users,
 } from "lucide-react";
@@ -57,6 +63,8 @@ export interface WorkspaceSidebarContentProps {
   readonly onNavigate?: (() => void) | undefined;
   readonly onChannelJoinResult?:
     ((outcome: "succeeded" | "failed") => void) | undefined;
+  readonly onMinimizeSidebar?: (() => void) | undefined;
+  readonly onCollapseSidebar?: (() => void) | undefined;
   readonly headerAction?: React.ReactNode | undefined;
 }
 
@@ -71,6 +79,8 @@ export function WorkspaceSidebarContent({
   onSignOut,
   onNavigate,
   onChannelJoinResult,
+  onMinimizeSidebar,
+  onCollapseSidebar,
   headerAction,
 }: WorkspaceSidebarContentProps): React.JSX.Element {
   const pathname = usePathname();
@@ -135,16 +145,49 @@ export function WorkspaceSidebarContent({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-between gap-2 border-b border-sidebar-border px-4 py-3.5">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-sidebar-ink">
-            {view.workspace.name}
-          </p>
-          <p className="truncate font-mono text-xs text-sidebar-muted">
-            /{view.workspace.slug}
-          </p>
+      <div className="space-y-2 border-b border-sidebar-border px-4 py-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-sidebar-ink">
+              {view.workspace.name}
+            </p>
+            <p className="truncate font-mono text-xs text-sidebar-muted">
+              /{view.workspace.slug}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            {onMinimizeSidebar !== undefined ? (
+              <Button
+                type="button"
+                variant="sidebar"
+                size="icon"
+                aria-label="Minimize sidebar"
+                title="Minimize sidebar to icon rail"
+                data-testid="sidebar-minimize-button"
+                onClick={onMinimizeSidebar}
+                className="h-7 w-7 shrink-0 justify-center text-sidebar-muted hover:text-sidebar-ink"
+              >
+                <ChevronsLeft className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            ) : null}
+            {onCollapseSidebar !== undefined ? (
+              <Button
+                type="button"
+                variant="sidebar"
+                size="icon"
+                aria-label="Collapse sidebar"
+                title="Collapse sidebar"
+                data-testid="sidebar-collapse-button"
+                onClick={onCollapseSidebar}
+                className="h-7 w-7 shrink-0 justify-center text-sidebar-muted hover:text-sidebar-ink"
+              >
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            ) : null}
+            {headerAction ?? null}
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex items-center gap-1">
           {view.viewer.canManageWorkspace ? (
             <WorkspaceInvitesDialog view={view} />
           ) : null}
@@ -196,7 +239,6 @@ export function WorkspaceSidebarContent({
               </div>
             </DialogContent>
           </Dialog>
-          {headerAction ?? null}
         </div>
       </div>
 
@@ -214,11 +256,18 @@ export function WorkspaceSidebarContent({
         aria-label="Workspace navigation"
         className="flex-1 space-y-5 overflow-y-auto px-3 py-4"
       >
-        <div>
-          <div className="flex items-center justify-between px-2 pb-2">
-            <p className="text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
-              Channels
-            </p>
+        <Collapsible defaultOpen>
+          <div className="flex items-center justify-between gap-1 px-2 pb-1">
+            <CollapsibleTrigger
+              data-testid="sidebar-section-channels"
+              className="w-auto justify-start gap-1.5 py-1 text-xs font-semibold uppercase tracking-wider text-sidebar-muted hover:text-sidebar-ink"
+            >
+              <ChevronDown
+                className="h-3.5 w-3.5 shrink-0"
+                aria-hidden="true"
+              />
+              <span>Channels</span>
+            </CollapsibleTrigger>
             {view.viewer.canCreateChannel ? (
               <CreateChannelDialog
                 view={view}
@@ -235,68 +284,70 @@ export function WorkspaceSidebarContent({
             ) : null}
           </div>
 
-          {view.channels.length === 0 ? (
-            <p className="px-2 text-xs text-sidebar-muted">
-              No joined channels yet.
-            </p>
-          ) : (
-            <ul className="space-y-1">
-              {view.channels.map((channel) => {
-                const isActive =
-                  pathname === base + "/channels/" + channel.slug;
-                return (
-                  <li key={channel.conversationId}>
-                    <Button
-                      variant="sidebar"
-                      size="sm"
-                      data-active={isActive ? "true" : "false"}
-                      aria-current={isActive ? "page" : undefined}
-                      render={
-                        <Link
-                          href={`/w/${encodedSlug}/channels/${encodeURIComponent(channel.slug)}`}
-                          onClick={handleLinkClick}
-                        />
-                      }
-                      className="justify-between px-2.5"
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        {channel.kind === "private_channel" ? (
-                          <Lock
-                            className="h-3.5 w-3.5 shrink-0"
-                            aria-hidden="true"
+          <CollapsiblePanel className="mt-1">
+            {view.channels.length === 0 ? (
+              <p className="px-2 text-xs text-sidebar-muted">
+                No joined channels yet.
+              </p>
+            ) : (
+              <ul className="space-y-1">
+                {view.channels.map((channel) => {
+                  const isActive =
+                    pathname === base + "/channels/" + channel.slug;
+                  return (
+                    <li key={channel.conversationId}>
+                      <Button
+                        variant="sidebar"
+                        size="sm"
+                        data-active={isActive ? "true" : "false"}
+                        aria-current={isActive ? "page" : undefined}
+                        render={
+                          <Link
+                            href={`/w/${encodedSlug}/channels/${encodeURIComponent(channel.slug)}`}
+                            onClick={handleLinkClick}
                           />
-                        ) : (
-                          <Hash
-                            className="h-3.5 w-3.5 shrink-0"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span className="truncate">{channel.slug}</span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-1">
-                        {channel.unreadCount > 0 ? (
-                          <Badge
-                            tone="accent"
-                            data-testid="unread-badge"
-                            data-conversation-id={channel.conversationId}
-                          >
-                            {channel.unreadCount}
-                            {channel.unreadMentionCount > 0
-                              ? ` (@${channel.unreadMentionCount})`
-                              : ""}
-                          </Badge>
-                        ) : null}
-                        {channel.archivedAt ? (
-                          <Badge tone="sidebar">Archived</Badge>
-                        ) : null}
-                      </span>
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+                        }
+                        className="justify-between px-2.5"
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          {channel.kind === "private_channel" ? (
+                            <Lock
+                              className="h-3.5 w-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Hash
+                              className="h-3.5 w-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="truncate">{channel.slug}</span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1">
+                          {channel.unreadCount > 0 ? (
+                            <Badge
+                              tone="accent"
+                              data-testid="unread-badge"
+                              data-conversation-id={channel.conversationId}
+                            >
+                              {channel.unreadCount}
+                              {channel.unreadMentionCount > 0
+                                ? ` (@${channel.unreadMentionCount})`
+                                : ""}
+                            </Badge>
+                          ) : null}
+                          {channel.archivedAt ? (
+                            <Badge tone="sidebar">Archived</Badge>
+                          ) : null}
+                        </span>
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </CollapsiblePanel>
+        </Collapsible>
 
         {browseableChannels.length > 0 ? (
           <div>
@@ -350,11 +401,18 @@ export function WorkspaceSidebarContent({
           </div>
         ) : null}
 
-        <div>
-          <div className="flex items-center justify-between px-2 pb-2">
-            <p className="text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
-              Direct messages
-            </p>
+        <Collapsible defaultOpen>
+          <div className="flex items-center justify-between gap-1 px-2 pb-1">
+            <CollapsibleTrigger
+              data-testid="sidebar-section-dms"
+              className="w-auto justify-start gap-1.5 py-1 text-xs font-semibold uppercase tracking-wider text-sidebar-muted hover:text-sidebar-ink"
+            >
+              <ChevronDown
+                className="h-3.5 w-3.5 shrink-0"
+                aria-hidden="true"
+              />
+              <span>Direct messages</span>
+            </CollapsibleTrigger>
             {view.viewer.canCreateDm ? (
               <NewDirectMessageDialog
                 view={view}
@@ -371,75 +429,85 @@ export function WorkspaceSidebarContent({
             ) : null}
           </div>
 
-          {view.directMessages.length === 0 ? (
-            <p className="px-2 text-xs text-sidebar-muted">
-              No direct messages yet.
-            </p>
-          ) : (
-            <ul className="space-y-1">
-              {view.directMessages.map((dm) => {
-                const isActive = pathname === base + "/dm/" + dm.conversationId;
-                const label = formatDirectMessageLabel(
-                  dm,
-                  view.viewer.participantId,
-                );
-                return (
-                  <li key={dm.conversationId}>
-                    <Button
-                      variant="sidebar"
-                      size="sm"
-                      data-active={isActive ? "true" : "false"}
-                      aria-current={isActive ? "page" : undefined}
-                      render={
-                        <Link
-                          href={`/w/${encodedSlug}/dm/${encodeURIComponent(dm.conversationId)}`}
-                          onClick={handleLinkClick}
-                        />
-                      }
-                      className="justify-between px-2.5"
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        {dm.kind === "group_dm" ? (
-                          <Users
-                            className="h-3.5 w-3.5 shrink-0"
-                            aria-hidden="true"
+          <CollapsiblePanel className="mt-1">
+            {view.directMessages.length === 0 ? (
+              <p className="px-2 text-xs text-sidebar-muted">
+                No direct messages yet.
+              </p>
+            ) : (
+              <ul className="space-y-1">
+                {view.directMessages.map((dm) => {
+                  const isActive =
+                    pathname === base + "/dm/" + dm.conversationId;
+                  const label = formatDirectMessageLabel(
+                    dm,
+                    view.viewer.participantId,
+                  );
+                  return (
+                    <li key={dm.conversationId}>
+                      <Button
+                        variant="sidebar"
+                        size="sm"
+                        data-active={isActive ? "true" : "false"}
+                        aria-current={isActive ? "page" : undefined}
+                        render={
+                          <Link
+                            href={`/w/${encodedSlug}/dm/${encodeURIComponent(dm.conversationId)}`}
+                            onClick={handleLinkClick}
                           />
-                        ) : (
-                          <MessageCircle
-                            className="h-3.5 w-3.5 shrink-0"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span className="truncate">{label}</span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-1">
-                        {dm.unreadCount > 0 ? (
-                          <Badge
-                            tone="accent"
-                            data-testid="unread-badge"
-                            data-conversation-id={dm.conversationId}
-                          >
-                            {dm.unreadCount}
-                            {dm.unreadMentionCount > 0
-                              ? ` (@${dm.unreadMentionCount})`
-                              : ""}
-                          </Badge>
-                        ) : null}
-                      </span>
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+                        }
+                        className="justify-between px-2.5"
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          {dm.kind === "group_dm" ? (
+                            <Users
+                              className="h-3.5 w-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <MessageCircle
+                              className="h-3.5 w-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="truncate">{label}</span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1">
+                          {dm.unreadCount > 0 ? (
+                            <Badge
+                              tone="accent"
+                              data-testid="unread-badge"
+                              data-conversation-id={dm.conversationId}
+                            >
+                              {dm.unreadCount}
+                              {dm.unreadMentionCount > 0
+                                ? ` (@${dm.unreadMentionCount})`
+                                : ""}
+                            </Badge>
+                          ) : null}
+                        </span>
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </CollapsiblePanel>
+        </Collapsible>
 
         {showAgentDms ? (
-          <div data-testid="sidebar-agent-dms-section">
-            <div className="flex items-center justify-between px-2 pb-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
-                Agent DMs
-              </p>
+          <Collapsible defaultOpen data-testid="sidebar-agent-dms-section">
+            <div className="flex items-center justify-between gap-1 px-2 pb-1">
+              <CollapsibleTrigger
+                data-testid="sidebar-section-agent-dms"
+                className="w-auto justify-start gap-1.5 py-1 text-xs font-semibold uppercase tracking-wider text-sidebar-muted hover:text-sidebar-ink"
+              >
+                <ChevronDown
+                  className="h-3.5 w-3.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>Agent DMs</span>
+              </CollapsibleTrigger>
               <Link
                 href={`/w/${encodedSlug}/communications`}
                 onClick={handleLinkClick}
@@ -448,75 +516,97 @@ export function WorkspaceSidebarContent({
                 View all
               </Link>
             </div>
-            {agentDms.length === 0 ? (
-              <p className="px-2 text-xs text-sidebar-muted">
-                No agent DMs yet.
-              </p>
-            ) : (
-              <ul className="space-y-1">
-                {agentDms.map((dm) => {
-                  const href = `/w/${encodedSlug}/communications/${encodeURIComponent(dm.conversationId)}`;
-                  const isActive =
-                    pathname === base + "/communications/" + dm.conversationId;
-                  const label = formatOversightConversationLabel(dm);
-                  return (
-                    <li key={dm.conversationId}>
-                      <Button
-                        variant="sidebar"
-                        size="sm"
-                        data-testid="sidebar-agent-dm"
-                        data-conversation-id={dm.conversationId}
-                        data-active={isActive ? "true" : "false"}
-                        aria-current={isActive ? "page" : undefined}
-                        render={<Link href={href} onClick={handleLinkClick} />}
-                        className="justify-between px-2.5"
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <Eye
-                            className="h-3.5 w-3.5 shrink-0"
-                            aria-hidden="true"
-                          />
-                          <span className="truncate">{label}</span>
-                        </span>
-                        <Badge tone="sidebar">
-                          {dm.kind === "group_dm" ? "Group" : "DM"}
-                        </Badge>
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
+            <CollapsiblePanel className="mt-1">
+              {agentDms.length === 0 ? (
+                <p className="px-2 text-xs text-sidebar-muted">
+                  No agent DMs yet.
+                </p>
+              ) : (
+                <ul className="space-y-1">
+                  {agentDms.map((dm) => {
+                    const href = `/w/${encodedSlug}/communications/${encodeURIComponent(dm.conversationId)}`;
+                    const isActive =
+                      pathname ===
+                      base + "/communications/" + dm.conversationId;
+                    const label = formatOversightConversationLabel(dm);
+                    return (
+                      <li key={dm.conversationId}>
+                        <Button
+                          variant="sidebar"
+                          size="sm"
+                          data-testid="sidebar-agent-dm"
+                          data-conversation-id={dm.conversationId}
+                          data-active={isActive ? "true" : "false"}
+                          aria-current={isActive ? "page" : undefined}
+                          render={
+                            <Link href={href} onClick={handleLinkClick} />
+                          }
+                          className="justify-between px-2.5"
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <Eye
+                              className="h-3.5 w-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{label}</span>
+                          </span>
+                          <Badge tone="sidebar">
+                            {dm.kind === "group_dm" ? "Group" : "DM"}
+                          </Badge>
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </CollapsiblePanel>
+          </Collapsible>
         ) : null}
 
-        <div className="border-t border-sidebar-border pt-3">
-          {navViews.map(({ name, icon: Icon, href }) => (
-            <React.Fragment key={href}>
-              {name === "Approvals" ? (
-                <p className="mt-4 px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
-                  Governance and access
-                </p>
-              ) : null}
-              {name === "Requests" ? (
-                <p className="mt-4 px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
-                  Workflows
-                </p>
-              ) : null}
-              <Button
-                variant="sidebar"
-                size="sm"
-                data-active={pathname === href}
-                aria-current={pathname === href ? "page" : undefined}
-                render={<Link href={href} onClick={handleLinkClick} />}
-                className="justify-start px-2.5"
-              >
-                <Icon className="h-4 w-4" aria-hidden />
-                {name}
-              </Button>
-            </React.Fragment>
-          ))}
-        </div>
+        <Collapsible
+          defaultOpen
+          className="border-t border-sidebar-border pt-3"
+        >
+          <div className="px-2 pb-1">
+            <CollapsibleTrigger
+              data-testid="sidebar-section-workspace"
+              className="w-auto justify-start gap-1.5 py-1 text-xs font-semibold uppercase tracking-wider text-sidebar-muted hover:text-sidebar-ink"
+            >
+              <ChevronDown
+                className="h-3.5 w-3.5 shrink-0"
+                aria-hidden="true"
+              />
+              <span>Workspace</span>
+            </CollapsibleTrigger>
+          </div>
+          <CollapsiblePanel className="mt-1">
+            {navViews.map(({ name, icon: Icon, href }) => (
+              <React.Fragment key={href}>
+                {name === "Approvals" ? (
+                  <p className="mt-3 px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
+                    Governance and access
+                  </p>
+                ) : null}
+                {name === "Requests" ? (
+                  <p className="mt-4 px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
+                    Workflows
+                  </p>
+                ) : null}
+                <Button
+                  variant="sidebar"
+                  size="sm"
+                  data-active={pathname === href}
+                  aria-current={pathname === href ? "page" : undefined}
+                  render={<Link href={href} onClick={handleLinkClick} />}
+                  className="justify-start px-2.5"
+                >
+                  <Icon className="h-4 w-4" aria-hidden />
+                  {name}
+                </Button>
+              </React.Fragment>
+            ))}
+          </CollapsiblePanel>
+        </Collapsible>
       </nav>
 
       <div className="border-t border-sidebar-border p-3">

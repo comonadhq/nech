@@ -1,16 +1,18 @@
 "use client";
 
-import type { ConnectionSummaryDto } from "@nech/contracts";
+import { getAgentPreset, type ConnectionSummaryDto } from "@nech/contracts";
 import { Badge, Button, Card, CardContent } from "@nech/ui";
 import type * as React from "react";
 
 export interface ConnectionsListSidebarProps {
+  readonly heading?: string | undefined;
   readonly connections: readonly ConnectionSummaryDto[];
   readonly selectedConnectionId: string | null;
   readonly onSelect: (connectionId: string) => void;
 }
 
 export function ConnectionsListSidebar({
+  heading = "Workspace connections",
   connections,
   selectedConnectionId,
   onSelect,
@@ -18,7 +20,7 @@ export function ConnectionsListSidebar({
   return (
     <div className="space-y-3 lg:col-span-4">
       <h2 className="text-sm font-semibold uppercase tracking-wider text-ink-muted">
-        Workspace connections
+        {heading}
       </h2>
       {connections.length === 0 ? (
         <Card>
@@ -52,7 +54,10 @@ export function ConnectionsListSidebar({
                   <span className="flex flex-wrap items-center gap-1.5 text-xs opacity-80">
                     <span>{conn.transport}</span>
                     <span>·</span>
-                    <span>{conn.provider}</span>
+                    <span>
+                      {getAgentPreset(conn.provider)?.displayName ??
+                        conn.provider}
+                    </span>
                     <span>·</span>
                     <span>
                       secrets: {conn.activeInboundSecretCount} in /{" "}

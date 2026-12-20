@@ -82,42 +82,6 @@ export async function fetchConnectionCredentials(
   return parsed.credentials;
 }
 
-export async function createAdminConnection(
-  workspaceSlug: string,
-  body: {
-    readonly displayName: string;
-    readonly participantKind: "agent" | "service";
-    readonly transport: "webhook" | "mcp" | "rest" | "a2a";
-    readonly provider: string;
-    readonly destinationUrl?: string;
-  },
-): Promise<ApiOutcome<{ readonly connectionId: string | undefined }>> {
-  try {
-    const res = await fetch(connectionsBase(workspaceSlug), {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json",
-      },
-      body: JSON.stringify(body),
-    });
-    const data = await readJsonSafe(res);
-    if (!res.ok) {
-      return {
-        ok: false,
-        error: readApiError(data, "Unable to create connection."),
-      };
-    }
-    const connectionId =
-      isRecord(data) && typeof data.connectionId === "string"
-        ? data.connectionId
-        : undefined;
-    return { ok: true, data: { connectionId } };
-  } catch {
-    return { ok: false, error: "Network error while creating connection." };
-  }
-}
-
 export async function updateConnectionDestination(
   workspaceSlug: string,
   connectionId: string,

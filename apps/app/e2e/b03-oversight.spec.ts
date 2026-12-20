@@ -452,15 +452,9 @@ test.describe("[control:b03-oversight-e2e]", () => {
         .getByRole("button", { name: /Bob Oversight Agent/ })
         .click();
       await bobPage
-        .getByRole("button", { name: "Revoke token" })
+        .getByRole("button", { name: "Revoke family" })
         .first()
         .click();
-      await bobPage
-        .getByRole("button", { name: "Confirm token revoke" })
-        .click();
-      await expect(
-        bobPage.getByRole("button", { name: "Confirm token revoke" }),
-      ).toHaveCount(0);
       await expect(bobPage.getByText("Revoked").first()).toBeVisible();
 
       const revokedMcpRes = await fetch(String(prmJson.resource), {
