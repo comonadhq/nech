@@ -5766,6 +5766,136 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }
     });
   });
+
+  test("regression (issue #44 S3): MemoryEditor ignores late save completion after Cancel and reopen without invoking onSaved", async () => {
+    await withMountedDom(async (dom) => {
+      const client = createAppQueryClient();
+      const memoryId = "88888888-8888-4888-8888-888888888802";
+      const detail: GetMemoryResponseDto = {
+        latestSources: [],
+        openConflict: null,
+        record: {
+          id: memoryId,
+          workspaceId: WS_ID,
+          scope: "workspace",
+          conversationId: null,
+          ownerParticipantId: null,
+          kind: "fact",
+          status: "active",
+          origin: "direct",
+          title: "Stale save guard",
+          summary: "Check cancel reopen",
+          body: "Ignore late save after cancel",
+          tags: ["security"],
+          knowledgeDomains: ["web"],
+          currentVersion: 1,
+          confirmedAt: "2026-12-20T00:00:00.000Z",
+          confirmedByParticipantId: PART_ID,
+          replacesMemoryId: null,
+          supersededByMemoryId: null,
+          terminalAt: null,
+          createdAt: "2026-12-20T00:00:00.000Z",
+          updatedAt: "2026-12-20T00:00:00.000Z",
+        },
+      };
+      const writeResponse: MemoryWriteResponseDto = {
+        record: {
+          id: memoryId,
+          workspaceId: WS_ID,
+          scope: "workspace",
+          conversationId: null,
+          ownerParticipantId: null,
+          kind: "fact",
+          status: "active",
+          origin: "direct",
+          title: "Stale save guard",
+          summary: "Check cancel reopen",
+          body: "Ignore late save after cancel",
+          tags: ["security"],
+          knowledgeDomains: ["web"],
+          version: 2,
+          authorParticipantId: PART_ID,
+          confirmedAt: "2026-12-20T00:00:00.000Z",
+          confirmedByParticipantId: PART_ID,
+          replacesMemoryId: null,
+          supersededByMemoryId: null,
+          recordCreatedAt: "2026-12-20T00:00:00.000Z",
+          versionCreatedAt: "2026-12-20T00:00:01.000Z",
+        },
+        replaced: null,
+        replayed: false,
+      };
+
+      let resolveFirstSave: ((res: Response) => void) | null = null;
+      let savedCount = 0;
+      let setEditorOpenRef: ((open: boolean) => void) | null = null;
+
+      dom.setFetch(async () => {
+        return new Promise<Response>((resolve) => {
+          resolveFirstSave = resolve;
+        });
+      });
+
+      function S3Harness() {
+        const [editorOpen, setEditorOpen] = React.useState(true);
+        setEditorOpenRef = setEditorOpen;
+        if (!editorOpen) {
+          return React.createElement("div", null, "Editor closed");
+        }
+        return React.createElement(MemoryEditor, {
+          detail,
+          target: null,
+          action: "update",
+          onClose: () => setEditorOpen(false),
+          onSaved: () => {
+            savedCount += 1;
+            setEditorOpen(false);
+          },
+          reload: async () => undefined,
+          unavailable: false,
+        });
+      }
+
+      const mounted = await dom.mount(
+        wrapProviders(React.createElement(S3Harness), {
+          queryClient: client,
+          chrome: SAMPLE_CHROME,
+        }),
+      );
+
+      await clickNode(findButtonByText(mounted.container, "Save update"));
+      await flushDom();
+      expect(resolveFirstSave).not.toBeNull();
+
+      await clickNode(findButtonByText(mounted.container, "Cancel"));
+      await flushDom();
+      expect(mounted.container.textContent).toContain("Editor closed");
+
+      await React.act(async () => {
+        setEditorOpenRef?.(true);
+        await Promise.resolve();
+      });
+      await flushDom();
+      expect(findButtonByText(mounted.container, "Save update")).toBeDefined();
+
+      await React.act(async () => {
+        resolveFirstSave?.(
+          new Response(JSON.stringify(writeResponse), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+        await Promise.resolve();
+      });
+      await flushDom();
+      await flushDom();
+
+      expect(savedCount).toBe(0);
+      expect(findButtonByText(mounted.container, "Save update")).toBeDefined();
+      expect(client.getMutationCache().getAll()).toHaveLength(0);
+      await mounted.unmount();
+    });
+  });
 });
 
 interface DomEventRecord {

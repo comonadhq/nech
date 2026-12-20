@@ -69,17 +69,28 @@ export function MemoryEditor({
     action === "update" || (action === "resolve" && resolution === "updated");
   const hidden = latestSources.filter((source) => source.redacted).length;
 
+  const mountedRef = React.useRef(true);
+  const resetSubmitRef = React.useRef<() => void>(() => undefined);
   const submitSlotRef = React.useRef<
     EphemeralMutationState<model.PendingAmbiguousMemoryWrite>
   >(initialEphemeralMutationState());
 
   React.useEffect(() => {
+    mountedRef.current = true;
     return () => {
-      submitSlotRef.current = cancelEphemeralMutation(
-        submitSlotRef.current,
-      ).state;
+      mountedRef.current = false;
     };
   }, []);
+
+  React.useEffect(() => {
+    return () => {
+      const cancelled = cancelEphemeralMutation(submitSlotRef.current);
+      submitSlotRef.current = cancelled.state;
+      if (cancelled.shouldResetMutation) {
+        resetSubmitRef.current();
+      }
+    };
+  }, [workspaceSlug, record.id, action]);
 
   const submitMutation = useMutation<
     Awaited<ReturnType<typeof submitMemoryAction>>,
@@ -111,6 +122,8 @@ export function MemoryEditor({
     },
   });
 
+  resetSubmitRef.current = submitMutation.reset;
+
   const guard = evaluateMemoryVersionGuard({
     conflictVersion: conflict,
     observedVersion: expectedVersion,
@@ -134,6 +147,7 @@ export function MemoryEditor({
     const started = beginEphemeralMutation(submitSlotRef.current, submission);
     if (!started.accepted) return;
     submitSlotRef.current = started.state;
+    let settledActive = false;
     let result: Awaited<ReturnType<typeof submitMemoryAction>>;
     try {
       result = await submitMutation.mutateAsync(started.runId);
@@ -143,10 +157,12 @@ export function MemoryEditor({
         started.runId,
       );
       submitSlotRef.current = settled.state;
+      settledActive = settled.shouldResetMutation;
       if (settled.shouldResetMutation) {
         submitMutation.reset();
       }
     }
+    if (!settledActive || !mountedRef.current) return;
     if (result.ok) {
       setPendingWrite(null);
       onSaved();
@@ -172,9 +188,13 @@ export function MemoryEditor({
       try {
         await reload();
       } finally {
-        setRecovering(false);
+        if (mountedRef.current) {
+          setRecovering(false);
+        }
       }
-      setErrorMessage("");
+      if (mountedRef.current) {
+        setErrorMessage("");
+      }
       return;
     }
     setErrorMessage(result.message);
