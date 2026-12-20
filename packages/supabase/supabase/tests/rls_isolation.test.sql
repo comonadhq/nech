@@ -1,6 +1,6 @@
 begin;
 
-select plan(998);
+select plan(1013);
 
 select is(
   (
@@ -9420,6 +9420,190 @@ select is(
   )),
   'unavailable',
   '[control:sl-agent-sql] redeem_invitation_in_tx fails closed after agent ownership transfer'
+);
+reset role;
+
+select is(
+  (select count(*)::integer from pg_constraint c
+     join pg_class t on t.oid = c.conrelid
+     join pg_namespace n on n.oid = t.relnamespace
+    where n.nspname = 'private'
+      and t.relname = 'oauth_clients'
+      and c.conname in (
+        'oauth_clients_logo_uri_check',
+        'oauth_clients_client_uri_check',
+        'oauth_clients_policy_uri_check',
+        'oauth_clients_tos_uri_check'
+      )
+      and c.convalidated = true),
+  4,
+  '[control:mcp-client-metadata-sql] all four oauth_clients metadata CHECK constraints exist and are validated'
+);
+
+select is(
+  (select count(*)::integer from pg_proc p
+     join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private'
+      and p.proname = 'register_oauth_client'),
+  1,
+  '[control:mcp-client-metadata-sql] old 5-arg register_oauth_client overload is dropped leaving one 9-arg signature'
+);
+
+select is(
+  (select count(*)::integer from pg_proc p
+    where p.oid in (
+      'private.register_oauth_client(text,text[],text[],text[],text[],text,text,text,text)'::regprocedure,
+      'private.lookup_oauth_client(uuid)'::regprocedure
+    )
+      and p.prosecdef
+      and pg_get_userbyid(p.proowner) = 'nech_oauth_writer'
+      and p.proconfig && array['search_path=', 'search_path=""']
+      and p.proacl::text = '{nech_oauth_writer=X/nech_oauth_writer,nech_runtime=X/nech_oauth_writer}'),
+  2,
+  '[control:mcp-client-metadata-sql] register_oauth_client and lookup_oauth_client preserve nech_oauth_writer owner, empty search_path, and nech_runtime execute ACL'
+);
+
+select is(
+  (select count(*)::integer from pg_proc p
+    where p.oid = 'private.is_valid_public_https_uri(text,boolean)'::regprocedure
+      and not p.prosecdef
+      and pg_get_userbyid(p.proowner) = 'nech_oauth_writer'
+      and p.proconfig && array['search_path=', 'search_path=""']
+      and p.proacl::text = '{nech_oauth_writer=X/nech_oauth_writer}'),
+  1,
+  '[control:mcp-client-metadata-sql] is_valid_public_https_uri is security invoker owned by nech_oauth_writer with empty search_path'
+);
+
+set local role nech_runtime;
+select throws_ok(
+  $$select private.is_valid_public_https_uri('https://example.com', true)$$,
+  '42501',
+  null,
+  '[control:mcp-client-metadata-sql] nech_runtime cannot invoke private.is_valid_public_https_uri directly'
+);
+
+select set_config('nech.meta_legacy_client', client_id::text, true)
+  from private.register_oauth_client(
+    'Legacy 5-Arg Caller',
+    array['http://127.0.0.1/cb'],
+    array['authorization_code', 'refresh_token'],
+    array['code'],
+    array['messages:read']
+  );
+
+select is(
+  (select (client_name = 'Legacy 5-Arg Caller' and logo_uri is null and client_uri is null and policy_uri is null and tos_uri is null)
+     from private.lookup_oauth_client(current_setting('nech.meta_legacy_client')::uuid)),
+  true,
+  '[control:mcp-client-metadata-sql] legacy 5-arg register_oauth_client and lookup_oauth_client default metadata columns to null'
+);
+
+select is(
+  (select client_name from (
+     select client_id, client_name, redirect_uris, grant_types, response_types, token_endpoint_auth_method, scopes, created_at, revoked_at
+       from private.lookup_oauth_client(current_setting('nech.meta_legacy_client')::uuid)
+   ) legacy_proj),
+  'Legacy 5-Arg Caller',
+  '[control:mcp-client-metadata-sql] legacy 9-column explicit projection on lookup_oauth_client remains compatible'
+);
+
+select set_config('nech.meta_full_client', client_id::text, true)
+  from private.register_oauth_client(
+    'Metadata Full Client',
+    array['cursor://anysphere.cursor-mcp/oauth/callback'],
+    array['authorization_code', 'refresh_token'],
+    array['code'],
+    array['messages:read', 'messages:send'],
+    'https://cdn.example.com/logo.png',
+    'https://example.com/#about',
+    'https://example.com/legal#privacy',
+    'https://xn--bcher-kva.com:8443/terms#top'
+  );
+
+select is(
+  (select (
+     logo_uri = 'https://cdn.example.com/logo.png'
+     and client_uri = 'https://example.com/#about'
+     and policy_uri = 'https://example.com/legal#privacy'
+     and tos_uri = 'https://xn--bcher-kva.com:8443/terms#top'
+   )
+     from private.lookup_oauth_client(current_setting('nech.meta_full_client')::uuid)),
+  true,
+  '[control:mcp-client-metadata-sql] 9-arg register_oauth_client persists validated HTTPS metadata alongside Cursor callback'
+);
+
+select is(
+  (select outcome from private.register_oauth_client(
+    'Logo Fragment', array['http://127.0.0.1/cb'], array['authorization_code'], array['code'], array['messages:read'],
+    'https://example.com/logo.png#frag', null, null, null
+  )),
+  'invalid_input',
+  '[control:mcp-client-metadata-sql] register_oauth_client rejects logo_uri fragment'
+);
+
+select is(
+  (select bool_and(outcome = 'invalid_input') from (values
+    ('http://example.com/a'),
+    ('javascript:alert(1)'),
+    ('data:image/png;base64,AAAA'),
+    ('https://127.0.0.1/a'),
+    ('https://[::1]/a'),
+    ('https://0x7f.0x0.0x0.0x1/a'),
+    ('https://service.local/a'),
+    ('https://user:pass@example.com/a'),
+    ('https://bücher.com/a'),
+    ('https://example.com:0443/a'),
+    ('https://example.com:65536/a'),
+    ('https://example.com/<script>'),
+    (U&'https://example.com/a\0085b')
+  ) as bad(uri)
+  cross join lateral private.register_oauth_client(
+    'Hostile Client', array['http://127.0.0.1/cb'], array['authorization_code'], array['code'], array['messages:read'],
+    null, bad.uri, null, null
+  )),
+  true,
+  '[control:mcp-client-metadata-sql] register_oauth_client rejects every hostile scheme, IP, reserved host, Unicode, control, and bad port'
+);
+reset role;
+
+select throws_ok(
+  $$insert into private.oauth_clients (client_name, redirect_uris, scopes, logo_uri)
+    values ('Bad Logo Check', array['http://127.0.0.1/cb'], array['messages:read'], 'https://example.com/logo.png#frag')$$,
+  '23514',
+  null,
+  '[control:mcp-client-metadata-sql] oauth_clients_logo_uri_check blocks fragment on direct insert'
+);
+
+select throws_ok(
+  $$insert into private.oauth_clients (client_name, redirect_uris, scopes, client_uri)
+    values ('Bad Client Check', array['http://127.0.0.1/cb'], array['messages:read'], 'http://example.com')$$,
+  '23514',
+  null,
+  '[control:mcp-client-metadata-sql] oauth_clients_client_uri_check blocks http:// on direct insert'
+);
+
+select throws_ok(
+  $$insert into private.oauth_clients (client_name, redirect_uris, scopes, policy_uri)
+    values ('Bad Policy Check', array['http://127.0.0.1/cb'], array['messages:read'], 'https://169.254.169.254/policy')$$,
+  '23514',
+  null,
+  '[control:mcp-client-metadata-sql] oauth_clients_policy_uri_check blocks IP literal on direct insert'
+);
+
+select throws_ok(
+  $$insert into private.oauth_clients (client_name, redirect_uris, scopes, tos_uri)
+    values ('Bad Tos Check', array['http://127.0.0.1/cb'], array['messages:read'], 'https://service.local/tos')$$,
+  '23514',
+  null,
+  '[control:mcp-client-metadata-sql] oauth_clients_tos_uri_check blocks reserved host on direct insert'
+);
+
+set local role nech_tenant;
+select throws_ok(
+  $$select * from private.register_oauth_client('Tenant Blocked', array['http://127.0.0.1/cb'], array['authorization_code'], array['code'], array['messages:read'], null, null, null, null)$$,
+  '42501',
+  null,
+  '[control:mcp-client-metadata-sql] nech_tenant remains blocked from register_oauth_client'
 );
 reset role;
 

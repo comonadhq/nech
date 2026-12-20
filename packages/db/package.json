@@ -11,11 +11,9 @@
   },
   "dependencies": {
     "@nech/auth": "workspace:*",
+    "@nech/contracts": "workspace:*",
     "drizzle-orm": "catalog:",
     "postgres": "catalog:"
-  },
-  "devDependencies": {
-    "@nech/contracts": "workspace:*"
   },
   "scripts": {
     "test": "bun test tests",
