@@ -5055,6 +5055,12 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
               resolveInvitePost = resolve;
             });
           }
+          if (url.includes("/team-b/invites") && method === "POST") {
+            return new Response(
+              JSON.stringify({ rawToken: "ws_b_control_unkeyed_token" }),
+              { status: 201, headers: { "content-type": "application/json" } },
+            );
+          }
           return new Response(JSON.stringify({}), {
             status: 200,
             headers: { "content-type": "application/json" },
@@ -5119,13 +5125,46 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await flushDom();
         await flushDom();
 
+        const findInviteLinkInput = (root: FakeDomNode) =>
+          walkNodes(root).find(
+            (node) =>
+              node.tagName === "INPUT" &&
+              node.getAttribute("aria-label") === "Generated invite link",
+          );
+        const allInputValues = (root: FakeDomNode) =>
+          walkNodes(root)
+            .filter((node) => node.tagName === "INPUT")
+            .map((node) => node.value);
+
         expect(toastSpy).toHaveBeenCalledTimes(0);
         expect(invalidateSpy).toHaveBeenCalledWith({
           queryKey: ["workspace-invites", "team-a"],
         });
+        expect(findInviteLinkInput(mounted.container)).toBeUndefined();
+        expect(allInputValues(mounted.container).join("\n")).not.toContain(
+          "ws_a_late_toast_token",
+        );
         expect(mounted.container.textContent).not.toContain(
           "ws_a_late_toast_token",
         );
+        const triggerInB = walkNodes(mounted.container).find(
+          (node) =>
+            node.tagName === "BUTTON" &&
+            node.getAttribute("aria-label") === "Invite members",
+        );
+        await clickNode(triggerInB);
+        await flushDom();
+        expect(findInviteLinkInput(mounted.container)).toBeUndefined();
+        expect(allInputValues(mounted.container).join("\n")).not.toContain(
+          "ws_a_late_toast_token",
+        );
+        await submitNode(findFirstByTag(mounted.container, "FORM"));
+        await flushDom();
+        await flushDom();
+        expect(findInviteLinkInput(mounted.container)?.value).toBe(
+          "https://app.nech.dev/invite/ws_b_control_unkeyed_token",
+        );
+        expect(toastSpy).toHaveBeenCalledTimes(1);
         expect(client.getMutationCache().getAll()).toHaveLength(0);
         await mounted.unmount();
 
@@ -5145,6 +5184,12 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             return new Promise<Response>((resolve) => {
               resolveKeyedPost = resolve;
             });
+          }
+          if (url.includes("/team-b/invites") && method === "POST") {
+            return new Response(
+              JSON.stringify({ rawToken: "ws_b_control_keyed_token" }),
+              { status: 201, headers: { "content-type": "application/json" } },
+            );
           }
           return new Response(JSON.stringify({}), {
             status: 200,
@@ -5214,9 +5259,31 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expect(invalidateSpy).toHaveBeenCalledWith({
           queryKey: ["workspace-invites", "team-a"],
         });
+        expect(findInviteLinkInput(keyedMounted.container)).toBeUndefined();
+        expect(allInputValues(keyedMounted.container).join("\n")).not.toContain(
+          "ws_a_keyed_late_toast_token",
+        );
         expect(keyedMounted.container.textContent).not.toContain(
           "ws_a_keyed_late_toast_token",
         );
+        const keyedTriggerInB = walkNodes(keyedMounted.container).find(
+          (node) =>
+            node.tagName === "BUTTON" &&
+            node.getAttribute("aria-label") === "Invite members",
+        );
+        await clickNode(keyedTriggerInB);
+        await flushDom();
+        expect(findInviteLinkInput(keyedMounted.container)).toBeUndefined();
+        expect(allInputValues(keyedMounted.container).join("\n")).not.toContain(
+          "ws_a_keyed_late_toast_token",
+        );
+        await submitNode(findFirstByTag(keyedMounted.container, "FORM"));
+        await flushDom();
+        await flushDom();
+        expect(findInviteLinkInput(keyedMounted.container)?.value).toBe(
+          "https://app.nech.dev/invite/ws_b_control_keyed_token",
+        );
+        expect(toastSpy).toHaveBeenCalledTimes(1);
         expect(client.getMutationCache().getAll()).toHaveLength(0);
         await keyedMounted.unmount();
       } finally {
