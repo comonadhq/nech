@@ -51,8 +51,12 @@
         "modelRef": "DrainTicketBound"
       },
       {
-        "name": "Uncommitted or errored refresh ticks preserve pending load-more targets and open reply drains until page 2 commits",
-        "modelRef": "PendingTargetPreserved"
+        "name": "Pending load-more targets stay preserved independently of open reply drains until page 2 commits",
+        "modelRef": "LoadMoreTargetPreserved"
+      },
+      {
+        "name": "Reply drain tickets advance only after a complete page-2 commit with no page error",
+        "modelRef": "DrainObligationPreserved"
       },
       {
         "name": "Cleanly committed refreshes preserve expanded page-2 replies once load-more or reply drain was requested",
@@ -126,13 +130,14 @@
     "invariants": [
       "TypeOK",
       "DrainTicketBound",
-      "PendingTargetPreserved",
+      "LoadMoreTargetPreserved",
+      "DrainObligationPreserved",
       "NoPageDropOnCleanCommit",
       "ThreadDrawerRefreshSafety"
     ],
     "dependencies": [],
     "bounds": [
-      "Up to three refresh ticks, two reply pages, two reply drain tickets, partial page-2 failure commits, and page-1 fetch errors."
+      "Up to three refresh ticks, two reply pages, two reply drain tickets, independent load-more and drain obligation tracking, partial page-2 failure commits, and page-1 fetch errors."
     ],
     "fairness": [],
     "properties": []
@@ -142,22 +147,22 @@
       "file": "formal/ThreadDrawerRefresh.tla",
       "action": "ResolveRefreshOk",
       "original": "  /\\ inFlightState' = \"resolved\"\n  /\\ pendingTarget' = pendingTarget",
-      "replacement": "  /\\ inFlightState' = \"resolved\"\n  /\\ pendingTarget' = 0",
-      "defect": "N01: Clearing pendingLoadMoreTarget in queryFn before React commits drops page 2 when tick 2 supersedes tick 1",
+      "replacement": "  /\\ inFlightState' = \"resolved\"\n  /\\ pendingTarget' = IF drainReq > drainDone THEN 0 ELSE pendingTarget",
+      "defect": "N01: Clearing pendingLoadMoreTarget in queryFn while an open reply drain is also active still violates LoadMoreTargetPreserved",
       "expect": {
         "kind": "invariant",
-        "name": "PendingTargetPreserved"
+        "name": "LoadMoreTargetPreserved"
       }
     },
     {
       "file": "formal/ThreadDrawerRefresh.tla",
       "action": "ResolveRefreshOk",
       "original": "  /\\ pendingTarget' = pendingTarget\n  /\\ drainDone' = drainDone",
-      "replacement": "  /\\ pendingTarget' = pendingTarget\n  /\\ drainDone' = IF inFlightDrain > drainDone THEN inFlightDrain ELSE drainDone",
-      "defect": "N02: Advancing drainDoneTicket in queryFn before React commits drops a newly sent page-2 reply when tick 2 supersedes tick 1",
+      "replacement": "  /\\ pendingTarget' = pendingTarget\n  /\\ drainDone' = IF pendingTarget = 2 /\\ inFlightDrain > drainDone THEN inFlightDrain ELSE drainDone",
+      "defect": "N02: Advancing drainDoneTicket in queryFn while pendingLoadMoreTarget is also active still violates DrainObligationPreserved",
       "expect": {
         "kind": "invariant",
-        "name": "PendingTargetPreserved"
+        "name": "DrainObligationPreserved"
       }
     },
     {
@@ -168,7 +173,7 @@
       "defect": "N03: Omitting committedReplies = 2 from StartRefresh drops page 2 after a transient page-2 error commits a partial page 1",
       "expect": {
         "kind": "invariant",
-        "name": "PendingTargetPreserved"
+        "name": "LoadMoreTargetPreserved"
       }
     },
     {
@@ -179,15 +184,26 @@
       "defect": "N04: Clearing pendingLoadMoreTarget on a transient page-2 error drops page 2 on the next refresh",
       "expect": {
         "kind": "invariant",
-        "name": "PendingTargetPreserved"
+        "name": "LoadMoreTargetPreserved"
       }
     },
     {
       "file": "formal/ThreadDrawerRefresh.tla",
       "action": "CommitRefresh",
-      "original": "             IF inFlightDrain > drainDone /\\ inFlightDrain <= drainReq\n               THEN inFlightDrain\n               ELSE drainDone",
+      "original": "        /\\ committedReplies' = inFlightPages\n        /\\ pendingTarget' = pendingTarget\n        /\\ drainDone' = drainDone",
+      "replacement": "        /\\ committedReplies' = inFlightPages\n        /\\ pendingTarget' = pendingTarget\n        /\\ drainDone' = IF drainReq > drainDone THEN drainReq ELSE drainDone",
+      "defect": "N05: Closing drainDoneTicket on an incomplete page-2 error violates DrainObligationPreserved",
+      "expect": {
+        "kind": "invariant",
+        "name": "DrainObligationPreserved"
+      }
+    },
+    {
+      "file": "formal/ThreadDrawerRefresh.tla",
+      "action": "CommitRefresh",
+      "original": "             IF inFlightPages = 2 /\\ inFlightDrain > drainDone /\\ inFlightDrain <= drainReq\n               THEN inFlightDrain\n               ELSE drainDone",
       "replacement": "             IF drainDone < 2 THEN drainDone + 1 ELSE drainDone",
-      "defect": "N05: Advancing drainDoneTicket without bounding by drainRequestTicket violates the drain ticket bound",
+      "defect": "N06: Advancing drainDoneTicket without bounding by drainRequestTicket violates DrainTicketBound",
       "expect": {
         "kind": "invariant",
         "name": "DrainTicketBound"
@@ -198,7 +214,7 @@
       "action": "StartRefresh",
       "original": "         \\/ (nextPending = 2)",
       "replacement": "         \\/ FALSE",
-      "defect": "N06: Ignoring pendingLoadMoreTarget when planning tick 2 drops page-2 replies on clean commit",
+      "defect": "N07: Ignoring pendingLoadMoreTarget when planning tick 2 drops page-2 replies on clean commit",
       "expect": {
         "kind": "invariant",
         "name": "NoPageDropOnCleanCommit"

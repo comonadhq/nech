@@ -36,7 +36,7 @@ Done when. `bun run check`, `bun tooling/run-web-e2e.ts e2e/web-shell.spec.ts`, 
 |---|---|---|---|---|---|---|
 | D1 | tech | Move `pendingLoadMoreTarget` clearing and `drainDoneTicket` advancement out of `queryFn` into a pure `commitThreadRefreshProgress` transition invoked only from the post-commit `useEffect` | Clearing refs at the end of `queryFn` or adding artificial delays to `web-shell.spec.ts` | two-way | user R1 | plan |
 | D2 | tech | Unify `pendingLoadMoreTarget`, `drainRequestTicket`, and `drainDoneTicket` in `ThreadRefreshProgressState`, save `loadedCount` above `pageSize` on refresh start, guard target-pagination cleanup by `reqSeq`, reject incomplete cursors, and reject mismatched roots in `fetchThreadPage` | Keeping three separate mutable refs or ignoring partial page-2 errors on already-expanded threads | two-way | user R1 | plan |
-| D3 | tech | Model the multi-tick supersede, partial page-2 failure recovery, and reply-drain races in `formal/ThreadDrawerRefresh.tla` with six negative controls verified by TLC and `tests/gates.test.ts` | Shipping without an `R4` formal proof or keeping a stale proof manifest | two-way | user R1 | plan |
+| D3 | tech | Model multi-tick supersede, partial page-2 recovery, and independent load-more vs drain obligations in `formal/ThreadDrawerRefresh.tla` with seven negative controls verified by TLC and `tests/gates.test.ts` | Sharing one disjunctive invariant where an open drain hides a lost pending target | two-way | user R1 | plan |
 
 ## Domain and effects
 
@@ -44,15 +44,17 @@ Done when. `bun run check`, `bun tooling/run-web-e2e.ts e2e/web-shell.spec.ts`, 
 context Surface
 agg  ThreadRefreshProgressState @ apps/app/src/lib/list-sync.ts: ThreadRefreshProgressState
 inv  TDR1 ThreadRefreshProgressState: Pending reply drain tickets never exceed requested drain tickets
-inv  TDR2 ThreadRefreshProgressState: Uncommitted or errored refresh ticks preserve pending load-more targets and open reply drains until page 2 commits
-inv  TDR3 ThreadRefreshProgressState: Cleanly committed refreshes preserve expanded page-2 replies once load-more or reply drain was requested
+inv  TDR2 ThreadRefreshProgressState: Pending load-more targets stay preserved independently of open reply drains until page 2 commits
+inv  TDR3 ThreadRefreshProgressState: Reply drain tickets advance only after a complete page-2 commit with no page error
+inv  TDR4 ThreadRefreshProgressState: Cleanly committed refreshes preserve expanded page-2 replies once load-more or reply drain was requested
 cap  ThreadDrawerRefresh [network, clock, random] @ apps/app/src/components/thread-drawer.tsx: ThreadDrawer(read)
 step planThreadRefreshFetch : ThreadRefreshProgressState -> ThreadRefreshPlan
 step requestThreadDrain : ThreadRefreshProgressState -> ThreadRefreshProgressState
 step commitThreadRefreshProgress : ThreadRefreshProgressState -> ThreadRefreshProgressState
 law  L1 TDR1 drain tickets stay bounded and non-committed snapshots are identity   check: prop td-refresh-laws
-law  L2 TDR2 superseded refreshes, incomplete cursors, and page errors retain open reply drains   check: prop td-refresh-drain
-law  L3 TDR3 expanded loaded counts survive partial page-2 errors until clean commit   check: prop td-refresh-partial-recovery
+law  L2 TDR3 superseded refreshes, incomplete cursors, and page errors retain open reply drains   check: prop td-refresh-drain
+law  L3 TDR2 expanded loaded counts survive partial page-2 errors until clean commit   check: prop td-refresh-partial-recovery
+law  L4 TDR4 clean commits preserve page-2 replies once load-more or drain was requested   check: prop td-refresh-laws
 rung R4
 ```
 

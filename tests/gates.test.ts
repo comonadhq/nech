@@ -206,7 +206,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] thread-drawer-refresh-race spec-links matrix, ChangeProof, and formal/ThreadDrawerRefresh reference existing files, all 4 criteria, 5 invariants, 6 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] thread-drawer-refresh-race spec-links matrix, ChangeProof, and formal/ThreadDrawerRefresh reference existing files, all 4 criteria, 6 invariants, 7 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/thread-drawer-refresh-race.md";
     const linksPath = ".astack/thread-drawer-refresh-race-links.json";
     const proofPath = ".astack/proof/thread-drawer-refresh-race.json";
@@ -271,6 +271,7 @@ describe("PR CI workflow security and pin invariants", () => {
       "td-refresh-laws",
       "td-refresh-drain",
       "td-refresh-partial-recovery",
+      "td-refresh-laws",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
@@ -311,7 +312,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(5);
+    expect(invariants).toHaveLength(6);
     expect(invariants[0]).toBe("TypeOK");
     expect(invariants.at(-1)).toBe("ThreadDrawerRefreshSafety");
     expect(new Set(invariants).size).toBe(invariants.length);
@@ -322,7 +323,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const safety = invariants.filter(
       (id) => id !== "TypeOK" && id !== "ThreadDrawerRefreshSafety",
     );
-    expect(safety).toHaveLength(3);
+    expect(safety).toHaveLength(4);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -335,7 +336,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(6);
+    expect(negatives).toHaveLength(7);
     for (const requiredAction of [
       "LoadMoreClick",
       "SendReply",

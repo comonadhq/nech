@@ -8,11 +8,12 @@ VARIABLES
   pendingTarget,
   drainReq,
   drainDone,
+  drainSatisfiedTicket,
   inFlightTick,
   inFlightState,
   inFlightPages,
   inFlightDrain,
-  loadMoreRequested,
+  page2TargetRequested,
   lastSettledClean,
   lastSettledPages
 
@@ -23,11 +24,12 @@ vars == <<
   pendingTarget,
   drainReq,
   drainDone,
+  drainSatisfiedTicket,
   inFlightTick,
   inFlightState,
   inFlightPages,
   inFlightDrain,
-  loadMoreRequested,
+  page2TargetRequested,
   lastSettledClean,
   lastSettledPages
 >>
@@ -45,11 +47,12 @@ Init ==
   /\ pendingTarget = 0
   /\ drainReq = 0
   /\ drainDone = 0
+  /\ drainSatisfiedTicket = 0
   /\ inFlightTick = 0
   /\ inFlightState = "idle"
   /\ inFlightPages = 0
   /\ inFlightDrain = 0
-  /\ loadMoreRequested = FALSE
+  /\ page2TargetRequested = FALSE
   /\ lastSettledClean = FALSE
   /\ lastSettledPages = 1
 
@@ -58,23 +61,22 @@ LoadMoreClick ==
   /\ committedReplies = 1
   /\ ~loadingMore
   /\ loadingMore' = TRUE
-  /\ loadMoreRequested' = TRUE
+  /\ page2TargetRequested' = TRUE
   /\ lastSettledClean' = FALSE
   /\ UNCHANGED <<
        activeTick, committedReplies, pendingTarget, drainReq, drainDone,
-       inFlightTick, inFlightState, inFlightPages, inFlightDrain,
-       lastSettledPages
+       drainSatisfiedTicket, inFlightTick, inFlightState, inFlightPages,
+       inFlightDrain, lastSettledPages
      >>
 
 SendReply ==
   /\ drainReq < 2
   /\ drainReq' = drainReq + 1
-  /\ loadMoreRequested' = TRUE
   /\ lastSettledClean' = FALSE
   /\ UNCHANGED <<
        activeTick, committedReplies, loadingMore, pendingTarget, drainDone,
-       inFlightTick, inFlightState, inFlightPages, inFlightDrain,
-       lastSettledPages
+       drainSatisfiedTicket, inFlightTick, inFlightState, inFlightPages,
+       inFlightDrain, page2TargetRequested, lastSettledPages
      >>
 
 StartRefresh ==
@@ -99,8 +101,8 @@ StartRefresh ==
        /\ inFlightDrain' = nextDrain
        /\ lastSettledClean' = FALSE
   /\ UNCHANGED <<
-       committedReplies, drainReq, drainDone,
-       loadMoreRequested, lastSettledPages
+       committedReplies, drainReq, drainDone, drainSatisfiedTicket,
+       page2TargetRequested, lastSettledPages
      >>
 
 ResolveRefreshOk ==
@@ -110,8 +112,8 @@ ResolveRefreshOk ==
   /\ drainDone' = drainDone
   /\ UNCHANGED <<
        activeTick, committedReplies, loadingMore, drainReq,
-       inFlightTick, inFlightPages, inFlightDrain,
-       loadMoreRequested, lastSettledClean, lastSettledPages
+       drainSatisfiedTicket, inFlightTick, inFlightPages, inFlightDrain,
+       page2TargetRequested, lastSettledClean, lastSettledPages
      >>
 
 ResolveRefreshPageErr ==
@@ -122,8 +124,8 @@ ResolveRefreshPageErr ==
   /\ inFlightDrain' = 0
   /\ UNCHANGED <<
        activeTick, committedReplies, loadingMore, pendingTarget,
-       drainReq, drainDone, inFlightTick,
-       loadMoreRequested, lastSettledClean, lastSettledPages
+       drainReq, drainDone, drainSatisfiedTicket, inFlightTick,
+       page2TargetRequested, lastSettledClean, lastSettledPages
      >>
 
 ResolveRefreshFetchErr ==
@@ -133,8 +135,8 @@ ResolveRefreshFetchErr ==
   /\ inFlightDrain' = 0
   /\ UNCHANGED <<
        activeTick, committedReplies, loadingMore, pendingTarget,
-       drainReq, drainDone, inFlightTick,
-       loadMoreRequested, lastSettledClean, lastSettledPages
+       drainReq, drainDone, drainSatisfiedTicket, inFlightTick,
+       page2TargetRequested, lastSettledClean, lastSettledPages
      >>
 
 CommitRefresh ==
@@ -143,9 +145,14 @@ CommitRefresh ==
         /\ committedReplies' = inFlightPages
         /\ pendingTarget' = IF inFlightPages = 2 THEN 0 ELSE pendingTarget
         /\ drainDone' =
-             IF inFlightDrain > drainDone /\ inFlightDrain <= drainReq
+             IF inFlightPages = 2 /\ inFlightDrain > drainDone /\ inFlightDrain <= drainReq
                THEN inFlightDrain
                ELSE drainDone
+        /\ drainSatisfiedTicket' =
+             IF inFlightPages = 2 /\ inFlightDrain > drainSatisfiedTicket /\ inFlightDrain <= drainReq
+               THEN inFlightDrain
+               ELSE drainSatisfiedTicket
+        /\ page2TargetRequested' = (page2TargetRequested \/ (inFlightPages = 2))
         /\ inFlightState' = "idle"
         /\ lastSettledClean' = TRUE
         /\ lastSettledPages' = inFlightPages
@@ -153,6 +160,8 @@ CommitRefresh ==
         /\ committedReplies' = inFlightPages
         /\ pendingTarget' = pendingTarget
         /\ drainDone' = drainDone
+        /\ drainSatisfiedTicket' = drainSatisfiedTicket
+        /\ page2TargetRequested' = page2TargetRequested
         /\ inFlightState' = "idle"
         /\ lastSettledClean' = FALSE
         /\ lastSettledPages' = lastSettledPages
@@ -160,12 +169,14 @@ CommitRefresh ==
         /\ committedReplies' = committedReplies
         /\ pendingTarget' = pendingTarget
         /\ drainDone' = drainDone
+        /\ drainSatisfiedTicket' = drainSatisfiedTicket
+        /\ page2TargetRequested' = page2TargetRequested
         /\ inFlightState' = "idle"
         /\ lastSettledClean' = FALSE
         /\ lastSettledPages' = lastSettledPages
   /\ UNCHANGED <<
        activeTick, loadingMore, drainReq,
-       inFlightTick, inFlightPages, inFlightDrain, loadMoreRequested
+       inFlightTick, inFlightPages, inFlightDrain
      >>
 
 Done ==
@@ -192,27 +203,32 @@ TypeOK ==
   /\ pendingTarget \in Targets
   /\ drainReq \in DrainTickets
   /\ drainDone \in DrainTickets
+  /\ drainSatisfiedTicket \in DrainTickets
   /\ inFlightTick \in Ticks
   /\ inFlightState \in FetchStates
   /\ inFlightPages \in 0..2
   /\ inFlightDrain \in DrainTickets
-  /\ loadMoreRequested \in BOOLEAN
+  /\ page2TargetRequested \in BOOLEAN
   /\ lastSettledClean \in BOOLEAN
   /\ lastSettledPages \in Pages
 
 DrainTicketBound ==
   drainDone <= drainReq
 
-PendingTargetPreserved ==
-  (loadMoreRequested /\ committedReplies < 2 /\ ~loadingMore)
-    => (pendingTarget = 2 \/ drainDone < drainReq)
+LoadMoreTargetPreserved ==
+  (page2TargetRequested /\ committedReplies < 2 /\ ~loadingMore)
+    => (pendingTarget = 2)
+
+DrainObligationPreserved ==
+  drainDone <= drainSatisfiedTicket
 
 NoPageDropOnCleanCommit ==
-  (lastSettledClean /\ loadMoreRequested /\ drainDone = drainReq)
+  (lastSettledClean /\ (page2TargetRequested \/ drainReq > 0) /\ drainDone = drainReq)
     => (committedReplies = 2 /\ lastSettledPages = 2)
 
 ThreadDrawerRefreshSafety ==
   /\ DrainTicketBound
-  /\ PendingTargetPreserved
+  /\ LoadMoreTargetPreserved
+  /\ DrainObligationPreserved
   /\ NoPageDropOnCleanCommit
 ====
