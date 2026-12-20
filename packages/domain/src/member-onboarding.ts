@@ -326,10 +326,10 @@ export function planAgentChannelEnrollment(
       channel.kind !== "public_channel" &&
       channel.kind !== "private_channel"
     ) {
+      if (channel.callerMemberRole === null) {
+        return { _tag: "Rejected", reason: "channel_not_found", channelId };
+      }
       return { _tag: "Rejected", reason: "not_a_channel", channelId };
-    }
-    if (channel.archived) {
-      return { _tag: "Rejected", reason: "channel_archived", channelId };
     }
 
     const isGeneral =
@@ -339,6 +339,9 @@ export function planAgentChannelEnrollment(
       (channel.kind === "public_channel" && isWorkspaceManager);
 
     if (channel.kind === "private_channel") {
+      if (channel.callerMemberRole === null) {
+        return { _tag: "Rejected", reason: "channel_not_found", channelId };
+      }
       if (channel.callerMemberRole !== "owner") {
         return {
           _tag: "Rejected",
@@ -357,6 +360,10 @@ export function planAgentChannelEnrollment(
         reason: "caller_not_channel_member",
         channelId,
       };
+    }
+
+    if (channel.archived) {
+      return { _tag: "Rejected", reason: "channel_archived", channelId };
     }
 
     if (

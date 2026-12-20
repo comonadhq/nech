@@ -405,6 +405,60 @@ describe("B02 pure member multi-transport onboarding, enrollment, OAuth, and MCP
       });
     }
 
+    const hiddenArchivedPrivId = randomUUID();
+    const hiddenForeignDmId = randomUUID();
+    expect(
+      planAgentChannelEnrollment({
+        state: makeCaller({
+          callerRole: "owner",
+          callerParticipantId: OWNER_ID,
+        }),
+        mode: "create",
+        targetParticipantKind: "agent",
+        joinGeneral: false,
+        requestedChannelIds: [hiddenArchivedPrivId],
+        channels: [
+          ...baseChannels,
+          {
+            conversationId: hiddenArchivedPrivId,
+            slug: "hidden-archived-priv",
+            kind: "private_channel",
+            archived: true,
+            callerMemberRole: null,
+            targetMembershipStatus: "none",
+          },
+        ],
+      }),
+    ).toEqual({
+      _tag: "Rejected",
+      reason: "channel_not_found",
+      channelId: hiddenArchivedPrivId,
+    });
+    expect(
+      planAgentChannelEnrollment({
+        state: makeCaller(),
+        mode: "create",
+        targetParticipantKind: "agent",
+        joinGeneral: false,
+        requestedChannelIds: [hiddenForeignDmId],
+        channels: [
+          ...baseChannels,
+          {
+            conversationId: hiddenForeignDmId,
+            slug: null,
+            kind: "dm",
+            archived: false,
+            callerMemberRole: null,
+            targetMembershipStatus: "none",
+          },
+        ],
+      }),
+    ).toEqual({
+      _tag: "Rejected",
+      reason: "channel_not_found",
+      channelId: hiddenForeignDmId,
+    });
+
     const overCapIds = Array.from(
       { length: MAX_AGENT_ENROLLMENT_CHANNELS + 1 },
       () => randomUUID(),

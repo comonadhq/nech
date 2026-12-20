@@ -1,6 +1,6 @@
 begin;
 
-select plan(963);
+select plan(964);
 
 select is(
   (
@@ -8822,20 +8822,31 @@ select is(
     false,
     array['70000000-0000-4000-8000-00000000c024']::uuid[]
   )),
-  'forbidden',
-  'enroll_owned_agent_channels_in_tx rejects unowned private channel'
+  'channel_not_found',
+  'enroll_owned_agent_channels_in_tx conceals unjoined private channel as channel_not_found'
+);
+select is(
+  (select outcome from private.enroll_owned_agent_channels_in_tx(
+    '20000000-0000-4000-8000-00000000c023',
+    false,
+    array['70000000-0000-4000-8000-00000000c027']::uuid[]
+  )),
+  'channel_not_found',
+  'enroll_owned_agent_channels_in_tx conceals foreign DM as channel_not_found'
 );
 select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000c021', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-00000000c021', true);
 select is(
   (select outcome from private.enroll_owned_agent_channels_in_tx(
     '20000000-0000-4000-8000-00000000c024',
     false,
     array['70000000-0000-4000-8000-00000000c023']::uuid[]
   )),
-  'forbidden',
+  'channel_not_found',
   'workspace owner cannot enroll agent into another human private channel'
 );
 select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000c022', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-00000000c022', true);
 select is(
   (select outcome from private.enroll_owned_agent_channels_in_tx(
     '20000000-0000-4000-8000-00000000c023',

@@ -200,7 +200,7 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
       });
       expect(forbiddenPriv.ok).toBe(false);
       if (!forbiddenPriv.ok) {
-        expect(forbiddenPriv.error._tag).toBe("Forbidden");
+        expect(forbiddenPriv.error._tag).toBe("InvalidInput");
       }
       const leakedRows = await fx.admin`
         select id from public.participants
@@ -220,8 +220,93 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
       });
       expect(ownerUnownedPriv.ok).toBe(false);
       if (!ownerUnownedPriv.ok) {
-        expect(ownerUnownedPriv.error._tag).toBe("Forbidden");
+        expect(ownerUnownedPriv.error._tag).toBe("InvalidInput");
       }
+      const missingProbe = await createConnection(fx.rlsDb, fx.member, {
+        participant: {
+          mode: "create",
+          displayName: "Missing Channel Bot",
+          participantKind: "agent",
+        },
+        transport: "rest",
+        provider: "custom",
+        joinGeneral: false,
+        channelIds: [must(parseConversationId(randomUUID()))],
+      });
+      expect(missingProbe.ok).toBe(false);
+
+      const bystanderPart = must(parseParticipantId(randomUUID()));
+      await fx.admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+        (${bystanderPart}, ${fx.wsId}, 'human', 'member', ${randomUUID()}, 'Bystander Member')`;
+      const archivedOwnerPrivId = must(parseConversationId(randomUUID()));
+      const foreignDmId = must(parseConversationId(randomUUID()));
+      const memberJoinedPrivId = must(parseConversationId(randomUUID()));
+      await fx.admin`insert into public.conversations (id, workspace_id, kind, dm_pair_key, archived_at) values
+        (${archivedOwnerPrivId}, ${fx.wsId}, 'private_channel', null, now()),
+        (${foreignDmId}, ${fx.wsId}, 'dm', ${[fx.ownerPart, bystanderPart].sort().join(":")}, null),
+        (${memberJoinedPrivId}, ${fx.wsId}, 'private_channel', null, now())`;
+      await fx.admin`insert into public.channels (conversation_id, workspace_id, slug, name) values
+        (${archivedOwnerPrivId}, ${fx.wsId}, 'archived-owner-priv', 'Archived Owner Priv'),
+        (${memberJoinedPrivId}, ${fx.wsId}, 'joined-archived-priv', 'Joined Archived Priv')`;
+      await fx.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+        (${fx.wsId}, ${archivedOwnerPrivId}, ${fx.ownerPart}, 'owner'),
+        (${fx.wsId}, ${foreignDmId}, ${fx.ownerPart}, 'member'),
+        (${fx.wsId}, ${foreignDmId}, ${bystanderPart}, 'member'),
+        (${fx.wsId}, ${memberJoinedPrivId}, ${fx.ownerPart}, 'owner'),
+        (${fx.wsId}, ${memberJoinedPrivId}, ${fx.memberPart}, 'member')`;
+
+      const archivedPrivProbe = await createConnection(fx.rlsDb, fx.member, {
+        participant: {
+          mode: "create",
+          displayName: "Archived Priv Probe Bot",
+          participantKind: "agent",
+        },
+        transport: "rest",
+        provider: "custom",
+        joinGeneral: false,
+        channelIds: [archivedOwnerPrivId],
+      });
+      const foreignDmProbe = await createConnection(fx.rlsDb, fx.member, {
+        participant: {
+          mode: "create",
+          displayName: "Foreign DM Probe Bot",
+          participantKind: "agent",
+        },
+        transport: "rest",
+        provider: "custom",
+        joinGeneral: false,
+        channelIds: [foreignDmId],
+      });
+      const joinedArchivedPrivProbe = await createConnection(
+        fx.rlsDb,
+        fx.member,
+        {
+          participant: {
+            mode: "create",
+            displayName: "Joined Archived Priv Bot",
+            participantKind: "agent",
+          },
+          transport: "rest",
+          provider: "custom",
+          joinGeneral: false,
+          channelIds: [memberJoinedPrivId],
+        },
+      );
+      expect(missingProbe.ok).toBe(false);
+      expect(archivedPrivProbe.ok).toBe(false);
+      expect(foreignDmProbe.ok).toBe(false);
+      expect(joinedArchivedPrivProbe.ok).toBe(false);
+      if (
+        !missingProbe.ok &&
+        !archivedPrivProbe.ok &&
+        !foreignDmProbe.ok &&
+        !joinedArchivedPrivProbe.ok
+      ) {
+        expect(archivedPrivProbe.error).toEqual(missingProbe.error);
+        expect(foreignDmProbe.error).toEqual(missingProbe.error);
+        expect(joinedArchivedPrivProbe.error._tag).toBe("Forbidden");
+      }
+
       const leakedAdminBypass = await fx.admin`
         select id from public.participants
         where workspace_id = ${fx.wsId}::uuid and display_name = 'Admin Priv Bypass Bot'`;

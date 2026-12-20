@@ -272,7 +272,20 @@ begin
       return;
     end if;
 
+    select cm.role
+      into v_caller_cm_role
+      from public.conversation_members cm
+     where cm.workspace_id = v_workspace_id
+       and cm.conversation_id = v_conv_id
+       and cm.participant_id = v_caller_id
+       and cm.revoked_at is null;
+    v_caller_cm_found := found;
+
     if v_conv.kind not in ('public_channel', 'private_channel') then
+      if not v_caller_cm_found then
+        return query select 'channel_not_found'::text, '{}'::uuid[];
+        return;
+      end if;
       return query select 'not_a_channel'::text, '{}'::uuid[];
       return;
     end if;
@@ -288,30 +301,27 @@ begin
       return;
     end if;
 
-    if v_conv.archived_at is not null then
-      return query select 'channel_archived'::text, '{}'::uuid[];
-      return;
-    end if;
-
-    select cm.role
-      into v_caller_cm_role
-      from public.conversation_members cm
-     where cm.workspace_id = v_workspace_id
-       and cm.conversation_id = v_conv_id
-       and cm.participant_id = v_caller_id
-       and cm.revoked_at is null;
-    v_caller_cm_found := found;
-
     v_is_channel_manager := (v_caller_cm_found and v_caller_cm_role = 'owner')
       or (v_conv.kind = 'public_channel' and v_is_admin);
 
-    if v_conv.kind = 'private_channel' and (not v_caller_cm_found or v_caller_cm_role <> 'owner') then
-      return query select 'forbidden'::text, '{}'::uuid[];
-      return;
+    if v_conv.kind = 'private_channel' then
+      if not v_caller_cm_found then
+        return query select 'channel_not_found'::text, '{}'::uuid[];
+        return;
+      end if;
+      if v_caller_cm_role <> 'owner' then
+        return query select 'forbidden'::text, '{}'::uuid[];
+        return;
+      end if;
     end if;
 
     if not v_is_admin and v_conv.kind = 'public_channel' and v_channel_slug <> 'general' and not v_caller_cm_found then
       return query select 'forbidden'::text, '{}'::uuid[];
+      return;
+    end if;
+
+    if v_conv.archived_at is not null then
+      return query select 'channel_archived'::text, '{}'::uuid[];
       return;
     end if;
 
