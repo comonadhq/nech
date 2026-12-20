@@ -203,6 +203,9 @@ export function ThreadDrawer({
   const [loadMoreError, setLoadMoreError] = React.useState<string | null>(null);
   const loadMoreErrorRef = React.useRef<string | null>(null);
   loadMoreErrorRef.current = loadMoreError;
+  const loadMoreErrorSourceRef = React.useRef<"snapshot" | "manual" | null>(
+    null,
+  );
 
   const refreshProgressRef = React.useRef<{
     threadKey: string;
@@ -288,6 +291,7 @@ export function ThreadDrawer({
     const restored = pendingReplyRef.current;
     setLoadingMore(false);
     setLoadMoreError(null);
+    loadMoreErrorSourceRef.current = null;
     setReplyText(restored?.text ?? "");
     setBroadcast(restored?.broadcastToChannel === true);
     setSendError(restored?.errorMessage ?? null);
@@ -339,6 +343,7 @@ export function ThreadDrawer({
       setLoadingMore(false);
       if (wasLoadingMore) {
         setLoadMoreError(null);
+        loadMoreErrorSourceRef.current = null;
       }
 
       const currentProgress =
@@ -389,7 +394,7 @@ export function ThreadDrawer({
           latestRoot.id !== wantedTargetId &&
           !seen.has(wantedTargetId));
 
-      if (hasMore && nextAfterSequence === null && needsMoreReplies()) {
+      if (hasMore && nextAfterSequence === null) {
         pageError = "Unable to load more replies.";
       }
 
@@ -413,6 +418,14 @@ export function ThreadDrawer({
           break;
         }
         const nextPage = nextResult.data;
+        if (
+          nextPage.hasMore &&
+          (nextPage.nextAfterSequence === null ||
+            nextPage.nextAfterSequence === prevCursor)
+        ) {
+          pageError = "Unable to load more replies.";
+          break;
+        }
         latestRoot = preferNewerThreadRoot(latestRoot, nextPage.root);
         for (const reply of nextPage.replies) {
           if (!seen.has(reply.id)) {
@@ -422,13 +435,6 @@ export function ThreadDrawer({
         }
         hasMore = nextPage.hasMore;
         nextAfterSequence = nextPage.nextAfterSequence;
-        if (
-          hasMore &&
-          (nextAfterSequence === null || nextAfterSequence === prevCursor)
-        ) {
-          pageError = "Unable to load more replies.";
-          break;
-        }
       }
 
       if (signal.aborted) {
@@ -489,6 +495,7 @@ export function ThreadDrawer({
     if (threadQuery.isFetching) return;
     if (threadQuery.isError) {
       setLoadMoreError(null);
+      loadMoreErrorSourceRef.current = null;
       resolveRefreshWaiters(refreshTick);
       return;
     }
@@ -521,12 +528,15 @@ export function ThreadDrawer({
       }
       if (
         snapshot.pageError !== null ||
+        loadMoreErrorSourceRef.current === "snapshot" ||
         !snapshot.thread.hasMore ||
         snapshot.thread.nextAfterSequence !==
           snapshot.firstPageNextAfterSequence ||
         snapshot.wasLoadingMore
       ) {
         loadMoreErrorRef.current = snapshot.pageError;
+        loadMoreErrorSourceRef.current =
+          snapshot.pageError !== null ? "snapshot" : null;
         setLoadMoreError(snapshot.pageError);
       }
       resolveRefreshWaiters(snapshot.completedTick);
@@ -563,6 +573,7 @@ export function ThreadDrawer({
         });
         if (loadMoreSeqRef.current !== reqSeq) return;
         if (!result.ok) {
+          loadMoreErrorSourceRef.current = "manual";
           setLoadMoreError(result.error);
           return;
         }
@@ -572,6 +583,7 @@ export function ThreadDrawer({
           (parsed.nextAfterSequence === null ||
             parsed.nextAfterSequence === afterSequence)
         ) {
+          loadMoreErrorSourceRef.current = "manual";
           setLoadMoreError("Unable to load more replies.");
           return;
         }
@@ -620,6 +632,7 @@ export function ThreadDrawer({
       } catch (err: unknown) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         if (loadMoreSeqRef.current === reqSeq) {
+          loadMoreErrorSourceRef.current = "manual";
           setLoadMoreError("Network error while loading more replies.");
         }
       } finally {
