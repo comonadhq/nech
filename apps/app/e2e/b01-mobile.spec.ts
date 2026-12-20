@@ -195,6 +195,18 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     expect(overflowAfterResize.bodyOverflow).not.toBe("hidden");
     expect(overflowAfterResize.docOverflow).not.toBe("hidden");
 
+    await page.setViewportSize({ width: 767, height: 844 });
+    await expect(page.getByTestId("mobile-nav-trigger")).toBeVisible();
+    await page.getByTestId("mobile-nav-trigger").click();
+    await expect(drawer).toBeVisible();
+
+    await page.setViewportSize({ width: 768, height: 844 });
+    await expect(drawer).not.toBeVisible();
+    await expect(
+      page.locator('aside[aria-label="Workspace navigation"]'),
+    ).toBeVisible();
+    await assertSingleNavLandmark(page);
+
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByTestId("mobile-nav-trigger")).toBeVisible();
     await page.getByTestId("mobile-nav-trigger").click();

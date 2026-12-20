@@ -14,8 +14,8 @@ import {
   MobileShellBar,
 } from "../src/components/chrome/mobile-shell-bar";
 import {
+  DESKTOP_MEDIA_QUERY,
   INITIAL_MOBILE_NAV_STATE,
-  MOBILE_MEDIA_QUERY,
   reduceMobileNavState,
   resolveMobileHeaderTitle,
   shouldMountDesktopSidebar,
@@ -217,7 +217,7 @@ function nextPrng(seed: number): number {
 
 describe("B01 mobile shell model and chrome", () => {
   test("[control:b01-mobile-nav-model] enforces MS1 and MS2 invariants across random MobileNavEvent sequences and race paths", () => {
-    expect(MOBILE_MEDIA_QUERY).toBe("(max-width: 767px)");
+    expect(DESKTOP_MEDIA_QUERY).toBe("(min-width: 48rem)");
     expect(INITIAL_MOBILE_NAV_STATE).toEqual({
       viewport: "desktop",
       drawerOpen: false,

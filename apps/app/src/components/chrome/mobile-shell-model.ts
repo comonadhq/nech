@@ -18,7 +18,7 @@ export function formatDirectMessageLabel(
   return others.map((member) => member.displayName).join(", ");
 }
 
-export const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
+export const DESKTOP_MEDIA_QUERY = "(min-width: 48rem)";
 
 export type ViewportBand = "mobile" | "desktop";
 

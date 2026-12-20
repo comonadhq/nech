@@ -51,6 +51,7 @@ import {
   readJsonSafe,
 } from "../../lib/shared";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
+import { DESKTOP_MEDIA_QUERY } from "../chrome/mobile-shell-model";
 import { MessageRevisionsDialog } from "../message-revisions-dialog";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import { OversightEntitiesPanel } from "./oversight-entities-panel";
@@ -129,9 +130,10 @@ export function OversightConversationClient({
   const [isMobile, setIsMobile] = React.useState(false);
 
   React.useEffect(() => {
-    const media = window.matchMedia("(max-width: 767px)");
-    setIsMobile(media.matches);
-    const onChange = (event: MediaQueryListEvent) => setIsMobile(event.matches);
+    const media = window.matchMedia(DESKTOP_MEDIA_QUERY);
+    setIsMobile(!media.matches);
+    const onChange = (event: MediaQueryListEvent) =>
+      setIsMobile(!event.matches);
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
   }, []);

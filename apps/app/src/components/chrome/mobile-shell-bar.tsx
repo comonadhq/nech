@@ -22,8 +22,8 @@ import type { RealtimeConnectionStatus } from "../../lib/realtime-client";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { QuickSwitcher } from "../quick-switcher";
 import {
+  DESKTOP_MEDIA_QUERY,
   INITIAL_MOBILE_NAV_STATE,
-  MOBILE_MEDIA_QUERY,
   reduceMobileNavState,
   resolveMobileHeaderTitle,
   shouldMountDesktopSidebar,
@@ -191,11 +191,11 @@ export function WorkspaceChromeShell({
   useShortcut("mod+k", () => dispatchNav({ type: "quick_toggled" }));
 
   React.useEffect(() => {
-    const media = window.matchMedia(MOBILE_MEDIA_QUERY);
+    const media = window.matchMedia(DESKTOP_MEDIA_QUERY);
     const syncViewport = () => {
       dispatchNav({
         type: "viewport_changed",
-        viewport: media.matches ? "mobile" : "desktop",
+        viewport: media.matches ? "desktop" : "mobile",
       });
     };
     syncViewport();

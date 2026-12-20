@@ -45,6 +45,7 @@ import {
   type WebSearchMessageHit,
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
+import { DESKTOP_MEDIA_QUERY } from "./chrome/mobile-shell-model";
 import { ChannelAuditPanel } from "./channel-audit-panel";
 import {
   ChannelInstructionsPanel,
@@ -81,8 +82,8 @@ function useIsMobileViewport(): boolean {
       typeof window.matchMedia !== "function"
     )
       return;
-    const mq = window.matchMedia("(max-width: 767px)");
-    const update = (): void => setIsMobile(mq.matches);
+    const mq = window.matchMedia(DESKTOP_MEDIA_QUERY);
+    const update = (): void => setIsMobile(!mq.matches);
     update();
     mq.addEventListener("change", update);
     return () => mq.removeEventListener("change", update);
