@@ -294,6 +294,12 @@ function parseContact(raw: unknown): ContactRow | undefined {
     domainStatus,
     handle,
     historyMode,
+    pinnedThreadRootId:
+      typeof raw.pinnedThreadRootId === "string"
+        ? raw.pinnedThreadRootId
+        : null,
+    hardExpiresAt:
+      typeof raw.hardExpiresAt === "string" ? raw.hardExpiresAt : null,
     id,
     participantId,
     status,
@@ -362,12 +368,33 @@ function parseInvitation(raw: unknown): InvitationRow | undefined {
       status !== "revoked")
   )
     return;
+  const accessMode =
+    raw.accessMode === "web_view" || raw.accessMode === "api"
+      ? raw.accessMode
+      : "api";
+  const createdByParticipantId =
+    typeof raw.createdByParticipantId === "string"
+      ? raw.createdByParticipantId
+      : "00000000-0000-0000-0000-000000000000";
+  const authorizedByParticipantId =
+    typeof raw.authorizedByParticipantId === "string"
+      ? raw.authorizedByParticipantId
+      : createdByParticipantId;
   return {
     id,
     conversationId,
+    accessMode,
+    createdByParticipantId,
+    authorizedByParticipantId,
     createdAt,
     expiresAt,
+    hardExpiresAt:
+      typeof raw.hardExpiresAt === "string" ? raw.hardExpiresAt : null,
     historyMode,
+    pinnedThreadRootId:
+      typeof raw.pinnedThreadRootId === "string"
+        ? raw.pinnedThreadRootId
+        : null,
     requireApproval,
     scopes,
     status,
@@ -528,6 +555,8 @@ export function parseRedemption(
   )
     return;
   const verification = raw.domainVerification;
+  const accessMode: "api" | "web_view" =
+    raw.contact.accessMode === "web_view" ? "web_view" : "api";
   const contact = {
     id,
     conversationId,
@@ -535,8 +564,17 @@ export function parseRedemption(
     workspaceId,
     handle,
     status,
+    accessMode,
     scopes,
     historyMode,
+    pinnedThreadRootId:
+      typeof raw.contact.pinnedThreadRootId === "string"
+        ? raw.contact.pinnedThreadRootId
+        : null,
+    hardExpiresAt:
+      typeof raw.contact.hardExpiresAt === "string"
+        ? raw.contact.hardExpiresAt
+        : null,
   };
   if (verification === null)
     return {

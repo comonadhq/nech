@@ -268,7 +268,7 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
   test("[control:b11-request-matrix] SQL private.request_next_status matches TS nextRequestState across all 7,560 combinations and SQL scopes match PARTICIPANT_SCOPES", async () => {
     const scopeRows = await admin<{ readonly scopes: readonly string[] }[]>`
       select private.participant_scopes() as scopes`;
-    expect(scopeRows[0]?.scopes).toHaveLength(16);
+    expect(scopeRows[0]?.scopes).toHaveLength(17);
     expect(scopeRows[0]?.scopes).toEqual([...PARTICIPANT_SCOPES]);
 
     const awaitingCases: readonly (RequestAwaiting | null)[] = [

@@ -167,6 +167,7 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
       agentConnect: 1,
       ...result.value,
       expiresAt: result.value.expiresAt.toISOString(),
+      hardExpiresAt: result.value.hardExpiresAt?.toISOString() ?? null,
       transports: ["rest-polling", "mcp", "webhook"],
       endpoints: {
         redeem,
@@ -295,7 +296,10 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
       "~standard"
     ].validate({
       status: redeemed.status,
-      contact: redeemed.contact,
+      contact: {
+        ...redeemed.contact,
+        hardExpiresAt: redeemed.contact.hardExpiresAt?.toISOString() ?? null,
+      },
       credential: {
         token: credential.rawToken,
         expiresAt: redeemed.credentialExpiresAt?.toISOString() ?? null,

@@ -1061,6 +1061,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         domainStatus: "unverified",
         conversationId: CONV_ID,
         historyMode: "none",
+        pinnedThreadRootId: null,
+        hardExpiresAt: null,
         scopes: ["messages:read"],
         createdAt: "2026-12-20T00:00:00.000Z",
       };

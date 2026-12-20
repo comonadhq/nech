@@ -262,7 +262,7 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
     const scopeRows = await admin<{ readonly scopes: string[] }[]>`
       select private.participant_scopes() as scopes`;
     expect(scopeRows[0]?.scopes).toEqual([...PARTICIPANT_SCOPES]);
-    expect(scopeRows[0]?.scopes).toHaveLength(16);
+    expect(scopeRows[0]?.scopes).toHaveLength(17);
 
     const checkRows = await admin<{ readonly def: string }[]>`
       select pg_get_constraintdef(c.oid) as def

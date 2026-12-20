@@ -720,11 +720,16 @@ export interface CreateInvitationInputDto {
 
 export interface CreateInvitationResponseDto {
   readonly invitation: {
+    readonly accessMode: "api" | "web_view";
+    readonly authorizedByParticipantId: string;
     readonly conversationId: string;
     readonly createdAt: string;
+    readonly createdByParticipantId: string;
     readonly expiresAt: string;
+    readonly hardExpiresAt: string | null;
     readonly historyMode: "none" | "selected" | "authorised" | "thread_only";
     readonly id: string;
+    readonly pinnedThreadRootId: string | null;
     readonly requireApproval: boolean;
     readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "approvals:read" | "approvals:write")[];
     readonly status: "live" | "redeemed" | "revoked" | "expired";
@@ -739,11 +744,16 @@ export interface ListInvitationsInputDto {
 
 export interface ListInvitationsResponseDto {
   readonly invitations: readonly ({
+    readonly accessMode: "api" | "web_view";
+    readonly authorizedByParticipantId: string;
     readonly conversationId: string;
     readonly createdAt: string;
+    readonly createdByParticipantId: string;
     readonly expiresAt: string;
+    readonly hardExpiresAt: string | null;
     readonly historyMode: "none" | "selected" | "authorised" | "thread_only";
     readonly id: string;
+    readonly pinnedThreadRootId: string | null;
     readonly requireApproval: boolean;
     readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "approvals:read" | "approvals:write")[];
     readonly status: "live" | "redeemed" | "revoked" | "expired";
@@ -768,9 +778,11 @@ export interface ListContactsResponseDto {
     readonly domain: string | null;
     readonly domainStatus: "unverified" | "pending" | "verified" | "failed";
     readonly handle: string;
+    readonly hardExpiresAt: string | null;
     readonly historyMode: "none" | "selected" | "authorised" | "thread_only";
     readonly id: string;
     readonly participantId: string;
+    readonly pinnedThreadRootId: string | null;
     readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write" | "invitations:write")[];
     readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   })[];
@@ -788,9 +800,11 @@ export interface ApproveContactResponseDto {
     readonly domain: string | null;
     readonly domainStatus: "unverified" | "pending" | "verified" | "failed";
     readonly handle: string;
+    readonly hardExpiresAt: string | null;
     readonly historyMode: "none" | "selected" | "authorised" | "thread_only";
     readonly id: string;
     readonly participantId: string;
+    readonly pinnedThreadRootId: string | null;
     readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write" | "invitations:write")[];
     readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   };
@@ -809,9 +823,11 @@ export interface BlockContactResponseDto {
     readonly domain: string | null;
     readonly domainStatus: "unverified" | "pending" | "verified" | "failed";
     readonly handle: string;
+    readonly hardExpiresAt: string | null;
     readonly historyMode: "none" | "selected" | "authorised" | "thread_only";
     readonly id: string;
     readonly participantId: string;
+    readonly pinnedThreadRootId: string | null;
     readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write" | "invitations:write")[];
     readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   };
@@ -829,9 +845,11 @@ export interface UnblockContactResponseDto {
     readonly domain: string | null;
     readonly domainStatus: "unverified" | "pending" | "verified" | "failed";
     readonly handle: string;
+    readonly hardExpiresAt: string | null;
     readonly historyMode: "none" | "selected" | "authorised" | "thread_only";
     readonly id: string;
     readonly participantId: string;
+    readonly pinnedThreadRootId: string | null;
     readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write" | "invitations:write")[];
     readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   };
@@ -850,9 +868,11 @@ export interface RevokeContactResponseDto {
     readonly domain: string | null;
     readonly domainStatus: "unverified" | "pending" | "verified" | "failed";
     readonly handle: string;
+    readonly hardExpiresAt: string | null;
     readonly historyMode: "none" | "selected" | "authorised" | "thread_only";
     readonly id: string;
     readonly participantId: string;
+    readonly pinnedThreadRootId: string | null;
     readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write" | "invitations:write")[];
     readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   };
@@ -888,9 +908,11 @@ export interface GetContactSelfResponseDto {
   readonly domainChallenge: string | null;
   readonly domainStatus: "unverified" | "pending" | "verified" | "failed";
   readonly handle: string;
+  readonly hardExpiresAt: string | null;
   readonly historyMode: "none" | "selected" | "authorised" | "thread_only";
   readonly id: string;
   readonly participantId: string;
+  readonly pinnedThreadRootId: string | null;
   readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write" | "invitations:write")[];
   readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   readonly webhook: {
@@ -933,9 +955,11 @@ export interface SetContactDomainResponseDto {
   readonly domainChallenge: string | null;
   readonly domainStatus: "unverified" | "pending" | "verified" | "failed";
   readonly handle: string;
+  readonly hardExpiresAt: string | null;
   readonly historyMode: "none" | "selected" | "authorised" | "thread_only";
   readonly id: string;
   readonly participantId: string;
+  readonly pinnedThreadRootId: string | null;
   readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write" | "invitations:write")[];
   readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   readonly webhook: {
@@ -972,6 +996,7 @@ export interface SetConnectLimitsResponseDto {
 }
 
 export interface InvitationManifestDto {
+  readonly accessMode: "api" | "web_view";
   readonly agentConnect: 1;
   readonly conversation: {
     readonly kind: "public_channel" | "private_channel";
@@ -988,10 +1013,12 @@ export interface InvitationManifestDto {
     readonly historyMode: "none" | "selected" | "authorised" | "thread_only";
     readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "approvals:read" | "approvals:write")[];
   };
+  readonly hardExpiresAt: string | null;
   readonly inviter: {
     readonly displayName: string;
     readonly handle: string;
   };
+  readonly pinnedThreadRootId: string | null;
   readonly redeemRequest: {
     readonly optional: readonly ["handle", "description", "domain"];
     readonly required: readonly ["idempotencyKey", "displayName", "externalIdentifier"];
@@ -1014,11 +1041,14 @@ export interface RedeemInvitationInputDto {
 
 export type RedeemInvitationResponseDto = {
   readonly contact: {
+    readonly accessMode: "api" | "web_view";
     readonly conversationId: string;
     readonly handle: string;
+    readonly hardExpiresAt: string | null;
     readonly historyMode: "none" | "selected" | "authorised" | "thread_only";
     readonly id: string;
     readonly participantId: string;
+    readonly pinnedThreadRootId: string | null;
     readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "approvals:read" | "approvals:write")[];
     readonly status: "pending_approval" | "active" | "blocked" | "revoked";
     readonly workspaceId: string;
