@@ -301,6 +301,7 @@ export interface ApiContext {
   readonly auth: ApiAuthState;
   readonly signal?: AbortSignal | undefined;
   readonly canonicalMcpResource?: string | undefined;
+  readonly doorTransport?: "rest" | "trpc" | "mcp" | undefined;
 }
 
 const t = initTRPC
@@ -537,13 +538,29 @@ export function createAppRouter() {
         })
         .input(createInvitationContract.inputStandardSchema)
         .output(createInvitationContract.outputStandardSchema)
-        .mutation(async ({ ctx, input }) =>
-          unwrapResult(
-            await ctx.runtime.runCreateInvitation(ctx.principal, input, {
-              signal: ctx.signal,
-            }),
-          ),
-        ),
+        .mutation(async ({ ctx, input }) => {
+          if (ctx.doorTransport === "mcp" && input.accessMode === "api") {
+            throw toTrpcError({
+              code: "INVALID_INPUT",
+              message: "create_share_link only supports web_view Share Links",
+              httpStatus: 400,
+              trpcCode: "BAD_REQUEST",
+            });
+          }
+          const effectiveInput =
+            ctx.doorTransport === "mcp"
+              ? { ...input, accessMode: "web_view" as const }
+              : input;
+          return unwrapResult(
+            await ctx.runtime.runCreateInvitation(
+              ctx.principal,
+              effectiveInput,
+              {
+                signal: ctx.signal,
+              },
+            ),
+          );
+        }),
       list: authorizedProcedure
         .meta({
           access: "participant",

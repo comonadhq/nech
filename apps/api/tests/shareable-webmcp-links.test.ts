@@ -355,4 +355,57 @@ test("[control:sl-api-mcp-doors] MCP share-link tools, secretResponse projection
       arguments: { invitationId: invId2 },
     });
     expect(readToolPayload(mcpRevoked.body)).toEqual({ status: "revoked" });
+
+    const humanMcpDefault = await mcpCall(f.request, memberJwt, "tools/call", {
+      name: "create_share_link",
+      arguments: {
+        conversationId: memberChannel,
+        historyMode: "none",
+      },
+    });
+    const humanMcpInv = record(
+      readToolPayload(humanMcpDefault.body).invitation,
+    );
+    expect(humanMcpInv.accessMode).toBe("web_view");
+    expect(humanMcpInv.hardExpiresAt).toBe(humanMcpInv.expiresAt);
+
+    const humanMcpRejectApi = await mcpCall(
+      f.request,
+      memberJwt,
+      "tools/call",
+      {
+        name: "create_share_link",
+        arguments: {
+          conversationId: memberChannel,
+          accessMode: "api",
+        },
+      },
+    );
+    expect(readToolErrorCode(humanMcpRejectApi.body)).toBe("INVALID_INPUT");
+
+    const humanRestDefaultApi = await f.request(
+      "/v1/invitations",
+      memberJwt,
+      "POST",
+      { conversationId: memberChannel },
+    );
+    expect(humanRestDefaultApi.status).toBe(201);
+    const restApiInv = record(
+      record(await humanRestDefaultApi.json()).invitation,
+    );
+    expect(restApiInv.accessMode).toBe("api");
+    expect(restApiInv.hardExpiresAt).toBeNull();
+
+    const mismatchedExpiryRes = await f.request(
+      "/v1/invitations",
+      memberJwt,
+      "POST",
+      {
+        conversationId: memberChannel,
+        accessMode: "web_view",
+        credentialTtlSeconds: 7200,
+        expiresInSeconds: 3600,
+      },
+    );
+    expect(mismatchedExpiryRes.status).toBe(400);
   }));

@@ -452,7 +452,7 @@ function registerNechMcpHandlers(
 
     try {
       const output = await door.invoke(
-        procedureContext,
+        { ...procedureContext, doorTransport: "mcp" },
         request.params.arguments ?? {},
       );
       const structured = isRecord(output) ? { ...output } : { result: output };
