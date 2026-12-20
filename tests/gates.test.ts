@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] thread-drawer-refresh-race spec-links matrix, ChangeProof, and formal/ThreadDrawerRefresh reference existing files, all 4 criteria, 6 invariants, 7 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/thread-drawer-refresh-race.md";
-    const linksPath = ".astack/thread-drawer-refresh-race-links.json";
-    const proofPath = ".astack/proof/thread-drawer-refresh-race.json";
+  test("[control:spec-trace-valid] mutation-cache-secrets spec-links matrix, ChangeProof, and formal/EphemeralMutationCache reference existing files, all 4 criteria, 6 invariants, 7 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/mutation-cache-secrets.md";
+    const linksPath = ".astack/mutation-cache-secrets-links.json";
+    const proofPath = ".astack/proof/mutation-cache-secrets.json";
     for (const path of [
       planPath,
       linksPath,
@@ -217,12 +217,13 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/shareable-webmcp-links-s1.json",
       ".astack/archive/shareable-webmcp-links-s2.json",
       ".astack/archive/agent-identity.json",
+      ".astack/archive/thread-drawer-refresh-race.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
     expect(
       existsSync(
-        join(REPO_ROOT, ".astack/proof/shareable-webmcp-links-s2.json"),
+        join(REPO_ROOT, ".astack/proof/thread-drawer-refresh-race.json"),
       ),
     ).toBe(false);
 
@@ -233,7 +234,7 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(flyToml).toMatch(/memory\s*=\s*"1gb"/);
 
     const plan = read(planPath);
-    const criteria = [...plan.matchAll(/\[criterion:(TD-[A-Z0-9-]+)\]/g)]
+    const criteria = [...plan.matchAll(/\[criterion:(MC-[A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
     expect(criteria).toHaveLength(4);
@@ -268,10 +269,10 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "td-refresh-laws",
-      "td-refresh-drain",
-      "td-refresh-partial-recovery",
-      "td-refresh-laws",
+      "mc-idem-slot",
+      "mc-cancel-reset",
+      "mc-invite-session",
+      "mc-idem-slot",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
@@ -292,36 +293,36 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("thread-drawer-refresh-race");
-    expect(proof.base).toBe("d94ab0377a4b2efbc28452a77df23e50f34bd3fc");
+    expect(proof.change).toBe("mutation-cache-secrets");
+    expect(proof.base).toBe("734a705d9da9950859f647b1f97f2d6b5c8ae92f");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Surface");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "apps/app/src/lib/list-sync.ts",
-      symbol: "ThreadRefreshProgressState",
+      path: "apps/app/src/lib/ephemeral-mutation.ts",
+      symbol: "EphemeralMutationState",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/ThreadDrawerRefresh.tla");
-    expect(model.config).toBe("formal/ThreadDrawerRefresh.cfg");
+    expect(model.module).toBe("formal/EphemeralMutationCache.tla");
+    expect(model.config).toBe("formal/EphemeralMutationCache.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
     expect(invariants).toHaveLength(6);
     expect(invariants[0]).toBe("TypeOK");
-    expect(invariants.at(-1)).toBe("ThreadDrawerRefreshSafety");
+    expect(invariants.at(-1)).toBe("EphemeralMutationSafety");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
       (match) => textValue(match[1]),
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter(
-      (id) => id !== "TypeOK" && id !== "ThreadDrawerRefreshSafety",
+      (id) => id !== "TypeOK" && id !== "EphemeralMutationSafety",
     );
     expect(safety).toHaveLength(4);
     expect(
@@ -338,13 +339,13 @@ describe("PR CI workflow security and pin invariants", () => {
     const negatives = rows(proof.negative);
     expect(negatives).toHaveLength(7);
     for (const requiredAction of [
-      "LoadMoreClick",
-      "SendReply",
-      "StartRefresh",
-      "ResolveRefreshOk",
-      "ResolveRefreshPageErr",
-      "ResolveRefreshFetchErr",
-      "CommitRefresh",
+      "OpenDialog",
+      "CloseDialog",
+      "BeginMutation",
+      "ConsumePayload",
+      "ReceiveInviteToken",
+      "CancelActiveRun",
+      "SettleRun",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -395,13 +396,31 @@ describe("PR CI workflow security and pin invariants", () => {
     checkExport(record(domain.aggregate));
 
     const relation = rows(record(proof.abstraction).relation);
-    expect(relation).toHaveLength(3);
+    expect(relation).toHaveLength(6);
     for (const row of relation) {
       const concrete = record(row.concrete);
       checkExport(concrete);
       const action = textValue(row.modelAction);
       expect(actions.has(action)).toBe(true);
     }
+
+    for (const path of [
+      "apps/app/src/components/dialogs/workspace-invites-dialog.tsx",
+      "apps/app/src/components/workspace-shell-client.tsx",
+      "apps/app/src/components/thread-drawer.tsx",
+      "apps/app/src/components/memory/memory-editor.tsx",
+    ]) {
+      const source = read(path);
+      expect(source).toContain("EPHEMERAL_MUTATION_OPTIONS");
+      expect(source).toContain("beginEphemeralMutation(");
+      expect(source).toContain("consumeEphemeralMutation(");
+      expect(source).toContain("settleEphemeralMutation(");
+    }
+    const invitesDialogSource = read(
+      "apps/app/src/components/dialogs/workspace-invites-dialog.tsx",
+    );
+    expect(invitesDialogSource).toContain("receiveIssuedInviteLink(");
+    expect(invitesDialogSource).toContain("closeInviteSecretSession");
 
     const threadDrawerSource = read(
       "apps/app/src/components/thread-drawer.tsx",
