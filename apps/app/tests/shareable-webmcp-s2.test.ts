@@ -606,6 +606,47 @@ describe("shareable-webmcp-links S2", () => {
             { error: { code: "INVITE_UNAVAILABLE", message: "gone" } },
             { status: 404 },
           ),
+      ];
+      const unavailableRes = await redeemPost(
+        new NextRequest(`${ORIGIN}/api/connect/${INVITE_TOKEN}/redeem`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            "x-real-ip": "manifest-404-no-burn",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            idempotencyKey: "11111111-1111-4111-8111-111111111111",
+            displayName: "Partner Agent",
+            externalIdentifier: "partner@example.test",
+          }),
+        }),
+        { params: Promise.resolve({ token: INVITE_TOKEN }) },
+      );
+      expect(unavailableRes.status).toBe(404);
+      expect(calls).toHaveLength(1);
+
+      calls.length = 0;
+      nextHandlers = [
+        () =>
+          Response.json({
+            agentConnect: 1,
+            accessMode: "web_view",
+            workspace: { name: "Acme Team" },
+            conversation: { kind: "public_channel", name: "general" },
+            inviter: { displayName: "Alice", handle: "alice" },
+            grant: {
+              historyMode: "thread_only",
+              scopes: ["messages:read", "messages:send"],
+            },
+            hardExpiresAt: liveExpiry,
+            pinnedThreadRootId: PINNED_ROOT_ID,
+            requiresApproval: true,
+            expiresAt: liveExpiry,
+            endpoints: {
+              redeem: "http://127.0.0.1:3701/v1/connect/{token}/redeem",
+            },
+          }),
         () =>
           Response.json(
             { status: "already_redeemed", contactStatus: "pending_approval" },
@@ -617,7 +658,7 @@ describe("shareable-webmcp-links S2", () => {
           method: "POST",
           headers: {
             origin: ORIGIN,
-            "x-real-ip": "replay-after-404",
+            "x-real-ip": "concurrent-already-redeemed",
             "content-type": "application/json",
           },
           body: JSON.stringify({

@@ -112,29 +112,6 @@ export async function POST(
   const canonicalOrigin = getCanonicalWebOrigin();
 
   const manifestResult = await getConnectManifest(token, request.signal);
-  if (manifestResult.status === 404) {
-    const upstreamBody = hasBffWrapper ? stripGuestBffFields(body) : body;
-    const replay = await redeemConnectInvitation(
-      token,
-      upstreamBody,
-      request.signal,
-    );
-    if (replay.status === 201) {
-      const parsedReplay = parseRedemption(replay.body);
-      if (
-        parsedReplay === undefined ||
-        (parsedReplay.status === "redeemed" &&
-          parsedReplay.contact.accessMode === "web_view")
-      ) {
-        return guestJsonError(
-          503,
-          "GUEST_SESSION_UNAVAILABLE",
-          "Could not verify guest link metadata before redemption.",
-        );
-      }
-    }
-    return relayConnectResult(replay);
-  }
   if (manifestResult.status !== 200) {
     return relayConnectResult(manifestResult);
   }
