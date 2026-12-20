@@ -119,7 +119,11 @@ async function fetchThreadPage(params: {
     };
   }
   const parsed = parseListThreadMessagesResponse(payload);
-  if (parsed === undefined) {
+  if (
+    parsed === undefined ||
+    parsed.root.conversationId !== params.conversationId ||
+    parsed.root.id !== params.threadRootMessageId
+  ) {
     return { ok: false, error: "Received an invalid thread response." };
   }
   return { ok: true, data: parsed };

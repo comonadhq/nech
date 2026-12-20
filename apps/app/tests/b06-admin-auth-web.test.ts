@@ -4235,6 +4235,185 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }
     });
   });
+
+  test("regression (S4): fetchThreadPage rejects mismatched thread root so refresh waiters settle and drain progress survives", async () => {
+    await withMountedDom(async (dom) => {
+      const rootId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7";
+      const wrongRootId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaa999";
+      const sentReplyText = "Reply 101 S4 waiter token";
+      const makeMsg = (
+        seq: number,
+        text: string,
+        opts?: { readonly id?: string; readonly isRoot?: boolean },
+      ) => ({
+        id:
+          opts?.id ??
+          (opts?.isRoot
+            ? rootId
+            : `22222222-3333-4444-8555-${String(seq).padStart(12, "0")}`),
+        conversationId: CONV_ID,
+        senderParticipantId: PART_ID,
+        senderDisplayName: "Alice",
+        senderHandle: "alice",
+        sequence: String(seq),
+        postedAt: "2026-12-20T10:00:00.000Z",
+        threadRootMessageId: opts?.isRoot ? null : rootId,
+        broadcastToChannel: false,
+        replyCount: opts?.isRoot ? 101 : 0,
+        latestReplyAt: opts?.isRoot ? "2026-12-20T10:05:00.000Z" : null,
+        latestReply: null,
+        revisionCount: 0,
+        editedAt: null,
+        deletedAt: null,
+        status: "live" as const,
+        kind: "message" as const,
+        requestId: null,
+        handoffId: null,
+        knowledgeRequestId: null,
+        correlationId: null,
+        causationId: null,
+        blocks: [{ type: "text" as const, text }],
+        mentions: [],
+      });
+      const rootMsg = makeMsg(1, "S4 root message", { isRoot: true });
+      const wrongRootMsg = makeMsg(1, "Wrong root message", {
+        id: wrongRootId,
+        isRoot: true,
+      });
+      const page1Replies = Array.from({ length: 100 }, (_, idx) =>
+        makeMsg(idx + 2, `Reply ${idx + 1}`),
+      );
+      const sentReply = makeMsg(102, sentReplyText);
+
+      let returnWrongRoot = false;
+      const afterSeqRequests: string[] = [];
+
+      dom.setFetch(async (input, init) => {
+        const rawUrl = typeof input === "string" ? input : input.toString();
+        const url = new URL(rawUrl, "http://127.0.0.1:3700");
+        if (
+          url.pathname === "/api/workspaces/team/messages" &&
+          init?.method === "POST"
+        ) {
+          returnWrongRoot = true;
+          return Response.json(
+            {
+              id: sentReply.id,
+              conversationId: CONV_ID,
+              sequence: "102",
+              postedAt: sentReply.postedAt,
+              inboxCount: 1,
+              replayed: false,
+              threadRootMessageId: rootId,
+              broadcastToChannel: false,
+              mentionParticipantIds: [],
+            },
+            { status: 201 },
+          );
+        }
+        if (url.pathname === "/api/workspaces/team/messages/thread") {
+          const afterSeq = url.searchParams.get("afterSequence");
+          if (afterSeq === null) {
+            return Response.json({
+              root: returnWrongRoot ? wrongRootMsg : rootMsg,
+              replies: page1Replies,
+              hasMore: true,
+              nextAfterSequence: "101",
+            });
+          }
+          afterSeqRequests.push(afterSeq);
+          return Response.json({
+            root: returnWrongRoot ? wrongRootMsg : rootMsg,
+            replies: [sentReply],
+            hasMore: false,
+            nextAfterSequence: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const setTickRef: {
+        current: React.Dispatch<React.SetStateAction<number>> | null;
+      } = { current: null };
+
+      function ThreadDrawerS4Harness() {
+        const [tick, setTick] = React.useState(0);
+        setTickRef.current = setTick;
+        return React.createElement(ThreadDrawer, {
+          workspaceSlug: "team",
+          view: SAMPLE_SHELL_VIEW,
+          conversationId: CONV_ID,
+          threadRootMessageId: rootId,
+          refreshTick: tick,
+          isChannel: true,
+          isArchived: false,
+          isMobile: false,
+          members: [],
+          onClose: () => undefined,
+          onOpenRevisions: () => undefined,
+          onMutated: async () => {
+            setTick((prev) => prev + 1);
+          },
+        });
+      }
+
+      const queryClient = createAppQueryClient();
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origRaf = window.requestAnimationFrame;
+      const origCancelRaf = window.cancelAnimationFrame;
+      Reflect.set(window, "setTimeout", globalThis.setTimeout);
+      Reflect.set(window, "clearTimeout", globalThis.clearTimeout);
+      Reflect.set(window, "requestAnimationFrame", () => 1);
+      Reflect.set(window, "cancelAnimationFrame", () => undefined);
+      try {
+        const mounted = await dom.mount(
+          wrapProviders(React.createElement(ThreadDrawerS4Harness), {
+            queryClient,
+            chrome: SAMPLE_CHROME,
+          }),
+        );
+        await flushDom();
+        await flushDom();
+
+        const textarea = walkNodes(mounted.container).find(
+          (node) => node.id === "thread-reply-input",
+        );
+        expect(textarea).toBeDefined();
+        await setInputValue(textarea, sentReplyText);
+        const form = walkNodes(mounted.container).find(
+          (node) => node.tagName === "FORM",
+        );
+        expect(form).toBeDefined();
+        await submitNode(form);
+        await flushDom();
+        await flushDom();
+
+        expect(mounted.container.textContent).toContain("Send reply");
+        expect(mounted.container.textContent).not.toContain("Sending...");
+        expect(mounted.container.textContent).toContain(
+          "Received an invalid thread response.",
+        );
+
+        returnWrongRoot = false;
+        await React.act(async () => {
+          setTickRef.current?.(2);
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+
+        expect(afterSeqRequests).toEqual(["101"]);
+        expect(mounted.container.textContent).toContain(sentReplyText);
+        await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.requestAnimationFrame = origRaf;
+        window.cancelAnimationFrame = origCancelRaf;
+      }
+    });
+  });
 });
 
 interface DomEventRecord {
