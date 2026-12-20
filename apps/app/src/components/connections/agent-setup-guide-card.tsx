@@ -19,7 +19,10 @@ import {
 } from "@nech/ui";
 import { Check, Copy, ExternalLink, KeyRound, Sparkles, X } from "lucide-react";
 import * as React from "react";
-import { buildAgentDocsUrl } from "../../lib/agent-onboarding-model";
+import {
+  buildAgentDocsUrl,
+  resolveAgentSetupSnippet,
+} from "../../lib/agent-onboarding-model";
 
 export interface AgentSetupGuideCardProps {
   readonly connectionId: string;
@@ -64,7 +67,7 @@ export function AgentSetupGuideCard({
 }: AgentSetupGuideCardProps): React.JSX.Element {
   const preset = AGENT_PRESETS_BY_SLUG[presetSlug];
   const activeTransport = transport ?? preset.defaultTransport;
-  const snippet = preset.buildSetupSnippet({
+  const snippet = resolveAgentSetupSnippet(presetSlug, activeTransport, {
     apiOrigin,
     workspaceSlug,
     agentName,
@@ -73,7 +76,7 @@ export function AgentSetupGuideCard({
     workspaceSlug,
     agentName,
   });
-  const docsUrl = buildAgentDocsUrl(docsOrigin, preset.slug);
+  const docsUrl = buildAgentDocsUrl(docsOrigin, preset.docsSlug);
   const [copiedTarget, setCopiedTarget] = React.useState<
     "snippet" | "prompt" | null
   >(null);
@@ -219,7 +222,9 @@ export function AgentSetupGuideCard({
               <Button
                 type="button"
                 variant={
-                  preset.defaultAuthKind === "pat" ? "primary" : "secondary"
+                  preset.defaultAuthKind === "pat" || activeTransport !== "mcp"
+                    ? "primary"
+                    : "secondary"
                 }
                 size="sm"
                 data-testid="mint-recommended-pat-button"

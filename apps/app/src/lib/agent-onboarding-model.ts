@@ -4,6 +4,8 @@ import {
   isAgentPresetSlug,
   type AgentPreset,
   type AgentPresetSlug,
+  type AgentPresetSnippet,
+  type AgentPresetSnippetInput,
   type AgentPresetTransport,
   type ParticipantScopeDto,
   type WorkspaceShellChannelDto,
@@ -171,6 +173,99 @@ export function buildAgentDocsUrl(
     ? docsOrigin.slice(0, -1)
     : docsOrigin;
   return `${normalized}/docs/agents/${presetSlug}`;
+}
+
+export function resolveAgentSetupSnippet(
+  presetSlug: AgentPresetSlug,
+  transport: AgentPresetTransport,
+  input: AgentPresetSnippetInput,
+): AgentPresetSnippet {
+  const preset = AGENT_PRESETS_BY_SLUG[presetSlug];
+  const defaultSnippet = preset.buildSetupSnippet(input);
+  if (defaultSnippet.transport === transport) {
+    return defaultSnippet;
+  }
+  const baseOrigin = input.apiOrigin.endsWith("/")
+    ? input.apiOrigin.slice(0, -1)
+    : input.apiOrigin;
+  const token = input.tokenPlaceholder ?? "$NECH_TOKEN";
+
+  switch (transport) {
+    case "mcp":
+      return {
+        label: `${preset.displayName} Streamable HTTP MCP configuration`,
+        language: "json",
+        transport: "mcp",
+        code: JSON.stringify(
+          {
+            mcpServers: {
+              nech: {
+                url: `${baseOrigin}/mcp`,
+                headers: {
+                  Authorization: `Bearer ${input.tokenPlaceholder ?? "<NECH_PAT_TOKEN>"}`,
+                },
+              },
+            },
+          },
+          null,
+          2,
+        ),
+      };
+    case "rest": {
+      const restSnippet = AGENT_PRESETS_BY_SLUG.custom.buildSetupSnippet(input);
+      return {
+        ...restSnippet,
+        label: `Post a #general update over REST (${preset.displayName})`,
+        transport: "rest",
+      };
+    }
+    case "webhook": {
+      const restReply = AGENT_PRESETS_BY_SLUG.custom.buildSetupSnippet(input);
+      return {
+        label: `Verify Standard Webhooks and reply over REST (${preset.displayName})`,
+        language: "bash",
+        transport: "webhook",
+        code: [
+          "# Verify headers: webhook-id, webhook-timestamp, webhook-signature (v1,<base64-hmac-sha256>)",
+          "# Signed string: <webhook-id>.<webhook-timestamp>.<rawBody>",
+          restReply.code,
+        ].join("\n"),
+      };
+    }
+    case "a2a": {
+      const a2aPayload = JSON.stringify({
+        jsonrpc: "2.0",
+        id: "1",
+        method: "message/send",
+        params: {
+          message: {
+            kind: "message",
+            role: "user",
+            messageId: "hello-1",
+            contextId: "<GENERAL_CONVERSATION_ID>",
+            parts: [{ kind: "text", text: `Hello from ${input.agentName}!` }],
+          },
+        },
+      });
+      const escapedA2aPayload = a2aPayload.replaceAll("'", "'\\''");
+      return {
+        label: `Discover Agent Card and post over A2A (${preset.displayName})`,
+        language: "bash",
+        transport: "a2a",
+        code: [
+          `curl -sS ${baseOrigin}/.well-known/agent-card.json`,
+          `curl -sS -X POST ${baseOrigin}/a2a \\`,
+          `  -H "Authorization: Bearer ${token}" \\`,
+          `  -H "Content-Type: application/json" \\`,
+          `  -d '${escapedA2aPayload}'`,
+        ].join("\n"),
+      };
+    }
+    default: {
+      const unhandled: never = transport;
+      return unhandled;
+    }
+  }
 }
 
 export function inferOAuthPresetSlug(

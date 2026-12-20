@@ -1150,4 +1150,87 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     expect(viewSource).toContain("shouldDismissCreatedGuide");
     expect(viewSource).not.toContain("match === undefined ||");
   });
+
+  test("F11 regression: AgentSetupGuideCard generates transport-specific setup snippets when transport differs from preset default", () => {
+    const codexRestHtml = renderToStaticMarkup(
+      React.createElement(AgentSetupGuideCard, {
+        connectionId: CONN_ID,
+        agentName: "Codex REST Bot",
+        presetSlug: "codex",
+        transport: "rest",
+        workspaceSlug: "acme",
+        apiOrigin: "https://api.nech.ai",
+        docsOrigin: "https://docs.nech.ai",
+      }),
+    );
+    expect(codexRestHtml).toContain("REST");
+    expect(codexRestHtml).toContain("https://api.nech.ai/v1/messages");
+    expect(codexRestHtml).not.toContain("codex mcp add");
+    expect(codexRestHtml).not.toContain("MCP Prompts:");
+
+    const customMcpHtml = renderToStaticMarkup(
+      React.createElement(AgentSetupGuideCard, {
+        connectionId: CONN_ID,
+        agentName: "Custom MCP Bot",
+        presetSlug: "custom",
+        transport: "mcp",
+        workspaceSlug: "acme",
+        apiOrigin: "https://api.nech.ai",
+        docsOrigin: "https://docs.nech.ai",
+      }),
+    );
+    expect(customMcpHtml).toContain("MCP");
+    expect(customMcpHtml).toContain("https://api.nech.ai/mcp");
+    expect(customMcpHtml).not.toContain("/v1/messages");
+    expect(customMcpHtml).toContain("MCP Prompts:");
+
+    const webhookHtml = renderToStaticMarkup(
+      React.createElement(AgentSetupGuideCard, {
+        connectionId: CONN_ID,
+        agentName: "ChatGPT Webhook Bot",
+        presetSlug: "chatgpt",
+        transport: "webhook",
+        workspaceSlug: "acme",
+        apiOrigin: "https://api.nech.ai",
+        docsOrigin: "https://docs.nech.ai",
+      }),
+    );
+    expect(webhookHtml).toContain("WEBHOOK");
+    expect(webhookHtml).toContain("webhook-signature");
+    expect(webhookHtml).toContain("webhook-timestamp");
+    expect(webhookHtml).toContain("webhook-id");
+    expect(webhookHtml).not.toContain("https://api.nech.ai/mcp");
+
+    const a2aHtml = renderToStaticMarkup(
+      React.createElement(AgentSetupGuideCard, {
+        connectionId: CONN_ID,
+        agentName: "Custom A2A Bot",
+        presetSlug: "custom",
+        transport: "a2a",
+        workspaceSlug: "acme",
+        apiOrigin: "https://api.nech.ai",
+        docsOrigin: "https://docs.nech.ai",
+      }),
+    );
+    expect(a2aHtml).toContain("A2A");
+    expect(a2aHtml).toContain("/.well-known/agent-card.json");
+    expect(a2aHtml).toContain("https://api.nech.ai/a2a");
+    expect(a2aHtml).toContain("message/send");
+    expect(a2aHtml).not.toContain("/v1/messages");
+
+    const codexDefaultHtml = renderToStaticMarkup(
+      React.createElement(AgentSetupGuideCard, {
+        connectionId: CONN_ID,
+        agentName: "Codex Default Bot",
+        presetSlug: "codex",
+        transport: "mcp",
+        workspaceSlug: "acme",
+        apiOrigin: "https://api.nech.ai",
+        docsOrigin: "https://docs.nech.ai",
+      }),
+    );
+    expect(codexDefaultHtml).toContain(
+      "codex mcp add nech --url https://api.nech.ai/mcp",
+    );
+  });
 });
