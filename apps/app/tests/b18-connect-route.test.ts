@@ -196,6 +196,9 @@ test("[control:b18-connect-manifest-bff] relay only valid reads and limit page a
   };
   expect(parseConnectPageManifest(manifest, origin)).toEqual({
     ...preview,
+    accessMode: "api",
+    hardExpiresAt: null,
+    pinnedThreadRootId: null,
     redeem,
     webOrigin: origin,
   });

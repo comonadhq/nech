@@ -8,6 +8,7 @@ const DOCS_NAV_ITEMS = [
   { href: "/docs", label: "Overview", exact: true },
   { href: "/docs/agents", label: "Agent guides", exact: false },
   { href: "/docs/agents/communication", label: "Communication", exact: true },
+  { href: "/docs/shareable-links", label: "Shareable links", exact: true },
   { href: "/docs/quickstarts", label: "Quickstarts", exact: true },
   { href: "/docs/mcp", label: "MCP tools", exact: true },
   { href: "/docs/api", label: "API reference", exact: true },

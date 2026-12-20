@@ -11,7 +11,6 @@ import {
   Alert,
   AlertDescription,
   AlertTitle,
-  Button,
   Card,
   CardContent,
   Tabs,
@@ -19,7 +18,6 @@ import {
   TabsPanel,
   TabsTab,
 } from "@nech/ui";
-import { RefreshCw } from "lucide-react";
 import * as React from "react";
 import {
   shouldDismissCreatedGuide,
@@ -31,6 +29,7 @@ import { ConnectionIdentity } from "./connection-identity";
 import { ConnectionCredentialsCard } from "./connection-credentials-card";
 import { ConnectionDestinationCard } from "./connection-destination-card";
 import { ConnectionSecretsCard } from "./connection-secrets-card";
+import { ConnectionsHeaderBar } from "./connections-header-bar";
 import { ConnectionsListSidebar } from "./connections-list-sidebar";
 import {
   shouldSelectRefreshedConnection,
@@ -136,23 +135,14 @@ export function ConnectionsWorkspaceView({
   return (
     <div className="min-h-[calc(100dvh-3rem)] bg-canvas text-ink md:min-h-screen">
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-4 sm:px-6 sm:py-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold">{heading}</h1>
-            {subtitle !== undefined ? (
-              <p className="text-xs text-ink-muted">{subtitle}</p>
-            ) : null}
-          </div>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => void admin.refreshConnections()}
-          >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            <span>Refresh</span>
-          </Button>
-        </div>
+        <ConnectionsHeaderBar
+          workspaceSlug={workspaceSlug}
+          viewerRole={viewerRole}
+          heading={heading}
+          subtitle={subtitle}
+          channels={channels}
+          onRefresh={() => void admin.refreshConnections()}
+        />
 
         <Tabs value={admin.activeTab} onValueChange={admin.handleTabChange}>
           <TabsList>

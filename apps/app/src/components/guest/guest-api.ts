@@ -1,0 +1,329 @@
+import type {
+  GetArtefactResponseDto,
+  ListArtefactsResponseDto,
+  PublishArtefactResponseDto,
+  SendMessageResponseDto,
+} from "@nech/contracts";
+import {
+  GUEST_CONTACT_HEADER,
+  parseGuestSessionPublicView,
+  type GuestSessionPublicView,
+} from "../../lib/guest-session-model";
+import {
+  parseGetArtefactResponse,
+  parseListArtefactsResponse,
+  parsePublishArtefactResponse,
+} from "../../lib/m4-client-model";
+import {
+  parseListMessagesResponse,
+  type WebListMessagesResponse,
+} from "../../lib/m5-client-model";
+import {
+  parseListThreadMessagesResponse,
+  parseSendMessageResponse,
+  type WebListThreadMessagesResponse,
+} from "../../lib/workspace-shell-model";
+import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
+
+export type GuestApiResult<T> =
+  | { readonly ok: true; readonly data: T }
+  | {
+      readonly ok: false;
+      readonly status: number;
+      readonly code: string;
+      readonly message: string;
+      readonly retryAfterSeconds: number | null;
+    };
+
+function parseRetryAfter(response: Response): number | null {
+  const raw = response.headers.get("Retry-After");
+  if (raw === null) return null;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function parseErrorCode(raw: unknown, fallback: string): string {
+  if (
+    isRecord(raw) &&
+    isRecord(raw.error) &&
+    typeof raw.error.code === "string"
+  ) {
+    return raw.error.code;
+  }
+  return fallback;
+}
+
+async function callGuestJson<T>(
+  url: string,
+  init: RequestInit,
+  contactId: string | null,
+  parse: (raw: unknown) => T | undefined,
+  fallbackError: string,
+): Promise<GuestApiResult<T>> {
+  const headers = new Headers(init.headers);
+  headers.set("accept", "application/json");
+  if (contactId !== null) {
+    headers.set(GUEST_CONTACT_HEADER, contactId);
+  }
+  try {
+    const response = await fetch(url, {
+      ...init,
+      headers,
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    const raw = await readJsonSafe(response);
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        code: parseErrorCode(raw, "REQUEST_FAILED"),
+        message: readApiError(raw, fallbackError),
+        retryAfterSeconds: parseRetryAfter(response),
+      };
+    }
+    const parsed = parse(raw);
+    if (parsed === undefined) {
+      return {
+        ok: false,
+        status: 502,
+        code: "MALFORMED_RESPONSE",
+        message: fallbackError,
+        retryAfterSeconds: null,
+      };
+    }
+    return { ok: true, data: parsed };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      code: "NETWORK_ERROR",
+      message: "Network error contacting Nech.",
+      retryAfterSeconds: null,
+    };
+  }
+}
+
+export function fetchGuestSession(
+  contactId: string | null,
+  signal?: AbortSignal,
+): Promise<GuestApiResult<GuestSessionPublicView>> {
+  return callGuestJson(
+    "/api/guest/session",
+    { method: "GET", ...(signal ? { signal } : {}) },
+    contactId,
+    parseGuestSessionPublicView,
+    "Unable to read guest session.",
+  );
+}
+
+export async function logoutGuestSession(): Promise<void> {
+  try {
+    await fetch("/api/guest/session", {
+      method: "DELETE",
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+  } catch {
+    return;
+  }
+}
+
+export function fetchGuestMessages(
+  contactId: string,
+  options?: {
+    readonly limit?: number | undefined;
+    readonly beforeSequence?: string | undefined;
+    readonly signal?: AbortSignal | undefined;
+  },
+): Promise<GuestApiResult<WebListMessagesResponse>> {
+  const query = new URLSearchParams();
+  if (options?.limit !== undefined) query.set("limit", String(options.limit));
+  if (options?.beforeSequence !== undefined) {
+    query.set("beforeSequence", options.beforeSequence);
+  }
+  const suffix = query.toString();
+  return callGuestJson(
+    `/api/guest/messages${suffix ? `?${suffix}` : ""}`,
+    { method: "GET", ...(options?.signal ? { signal: options.signal } : {}) },
+    contactId,
+    parseListMessagesResponse,
+    "Unable to load guest messages.",
+  );
+}
+
+export function fetchGuestThread(
+  contactId: string,
+  threadRootMessageId: string,
+  options?: {
+    readonly limit?: number | undefined;
+    readonly afterSequence?: string | undefined;
+    readonly signal?: AbortSignal | undefined;
+  },
+): Promise<GuestApiResult<WebListThreadMessagesResponse>> {
+  const query = new URLSearchParams({ threadRootMessageId });
+  if (options?.limit !== undefined) query.set("limit", String(options.limit));
+  if (options?.afterSequence !== undefined) {
+    query.set("afterSequence", options.afterSequence);
+  }
+  return callGuestJson(
+    `/api/guest/thread?${query.toString()}`,
+    { method: "GET", ...(options?.signal ? { signal: options.signal } : {}) },
+    contactId,
+    parseListThreadMessagesResponse,
+    "Unable to load thread messages.",
+  );
+}
+
+export function postGuestMessage(
+  contactId: string,
+  input: {
+    readonly text: string;
+    readonly threadRootMessageId?: string | undefined;
+    readonly artefactVersionIds?: readonly string[] | undefined;
+    readonly idempotencyKey?: string | undefined;
+  },
+): Promise<GuestApiResult<SendMessageResponseDto>> {
+  return callGuestJson(
+    "/api/guest/messages",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+    },
+    contactId,
+    parseSendMessageResponse,
+    "Unable to send message.",
+  );
+}
+
+export function fetchGuestArtefacts(
+  contactId: string,
+  options?: {
+    readonly limit?: number | undefined;
+    readonly cursor?: string | undefined;
+    readonly signal?: AbortSignal | undefined;
+  },
+): Promise<GuestApiResult<ListArtefactsResponseDto>> {
+  const query = new URLSearchParams();
+  if (options?.limit !== undefined) query.set("limit", String(options.limit));
+  if (options?.cursor !== undefined) query.set("cursor", options.cursor);
+  const suffix = query.toString();
+  return callGuestJson(
+    `/api/guest/artefacts${suffix ? `?${suffix}` : ""}`,
+    { method: "GET", ...(options?.signal ? { signal: options.signal } : {}) },
+    contactId,
+    parseListArtefactsResponse,
+    "Unable to load artefacts.",
+  );
+}
+
+export function fetchGuestArtefactDetail(
+  contactId: string,
+  artefactId: string,
+  includePreview = false,
+): Promise<GuestApiResult<GetArtefactResponseDto>> {
+  const query = new URLSearchParams({ artefactId });
+  if (includePreview) query.set("includePreview", "true");
+  return callGuestJson(
+    `/api/guest/artefacts?${query.toString()}`,
+    { method: "GET" },
+    contactId,
+    parseGetArtefactResponse,
+    "Unable to inspect artefact.",
+  );
+}
+
+export function publishGuestArtefactJson(
+  contactId: string,
+  input: {
+    readonly filename: string;
+    readonly content: string;
+    readonly encoding: "utf8" | "base64";
+    readonly title?: string | undefined;
+    readonly description?: string | undefined;
+    readonly mimeType?: string | undefined;
+  },
+): Promise<GuestApiResult<PublishArtefactResponseDto>> {
+  return callGuestJson(
+    "/api/guest/artefacts",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ...input,
+        title: input.title?.trim() || input.filename,
+        idempotencyKey: crypto.randomUUID(),
+      }),
+    },
+    contactId,
+    parsePublishArtefactResponse,
+    "Unable to publish artefact.",
+  );
+}
+
+export function uploadGuestArtefactMultipart(
+  contactId: string,
+  input: {
+    readonly conversationId: string;
+    readonly file: File;
+    readonly title?: string | undefined;
+    readonly description?: string | undefined;
+  },
+): Promise<GuestApiResult<PublishArtefactResponseDto>> {
+  const form = new FormData();
+  form.set("conversationId", input.conversationId);
+  form.set("idempotencyKey", crypto.randomUUID());
+  form.set("file", input.file);
+  form.set("title", input.title?.trim() || input.file.name);
+  if (input.description?.trim()) {
+    form.set("description", input.description.trim());
+  }
+  return callGuestJson(
+    "/api/guest/artefacts",
+    {
+      method: "POST",
+      body: form,
+    },
+    contactId,
+    parsePublishArtefactResponse,
+    "Unable to upload file.",
+  );
+}
+
+export function fetchGuestKnowledgeRequests(
+  contactId: string,
+  options?: {
+    readonly status?: string | undefined;
+    readonly limit?: number | undefined;
+  },
+): Promise<GuestApiResult<unknown>> {
+  const query = new URLSearchParams();
+  if (options?.status) query.set("status", options.status);
+  if (options?.limit !== undefined) query.set("limit", String(options.limit));
+  const suffix = query.toString();
+  return callGuestJson(
+    `/api/guest/knowledge${suffix ? `?${suffix}` : ""}`,
+    { method: "GET" },
+    contactId,
+    (raw) => (isRecord(raw) ? raw : undefined),
+    "Unable to load knowledge requests.",
+  );
+}
+
+export function postGuestKnowledgeAction(
+  contactId: string,
+  payload: Readonly<Record<string, unknown>>,
+): Promise<GuestApiResult<unknown>> {
+  return callGuestJson(
+    "/api/guest/knowledge",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    contactId,
+    (raw) => (isRecord(raw) ? raw : undefined),
+    "Unable to submit knowledge request.",
+  );
+}

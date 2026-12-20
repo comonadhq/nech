@@ -1,0 +1,1199 @@
+import { describe, expect, test } from "bun:test";
+import { NextRequest } from "next/server";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { POST as redeemPost } from "../src/app/api/connect/[token]/redeem/route";
+import { GET as guestArtefactDownloadGet } from "../src/app/api/guest/artefacts/[artefactId]/download/route";
+import {
+  GET as guestArtefactsGet,
+  POST as guestArtefactsPost,
+} from "../src/app/api/guest/artefacts/route";
+import { GET as guestEventsGet } from "../src/app/api/guest/events/route";
+import {
+  GET as guestKnowledgeGet,
+  POST as guestKnowledgePost,
+} from "../src/app/api/guest/knowledge/route";
+import {
+  GET as guestMessagesGet,
+  POST as guestMessagesPost,
+} from "../src/app/api/guest/messages/route";
+import {
+  DELETE as guestSessionDelete,
+  GET as guestSessionGet,
+} from "../src/app/api/guest/session/route";
+import { GET as guestThreadGet } from "../src/app/api/guest/thread/route";
+import { AgentSetupGuideCard } from "../src/components/connections/agent-setup-guide-card";
+import { ConnectionCredentialsCard } from "../src/components/connections/connection-credentials-card";
+import { ShareChannelDialog } from "../src/components/contacts/share-channel-dialog";
+import {
+  buildShareChannelInput,
+  countActiveExternalAccess,
+  createDefaultShareChannelForm,
+} from "../src/components/contacts/share-channel-model";
+import { GuestArtefactsPanel } from "../src/components/guest/guest-artefacts-panel";
+import { GuestConfirmDialog } from "../src/components/guest/guest-confirm-dialog";
+import { GuestGuardrailsBanner } from "../src/components/guest/guest-guardrails-banner";
+import { GuestMessagesPanel } from "../src/components/guest/guest-messages-panel";
+import { OAuthScopesFieldset } from "../src/components/oauth/oauth-scopes-fieldset";
+import { parseInvitationInput } from "../src/lib/contacts-model";
+import {
+  buildClearGuestSessionCookieOptions,
+  buildGuestSessionCookieOptions,
+  decodeGuestSessionCookie,
+  encodeGuestSessionCookie,
+  getGuestSessionCookieName,
+  resolveGuestSessionMasterSecret,
+  validateGuestSessionPreRedeem,
+} from "../src/lib/guest-session-cookie";
+import {
+  computeGuestPendingPollDelayMs,
+  evaluateGuestSessionTransition,
+  formatGuestExpiryCountdown,
+  GUEST_CONTACT_HEADER,
+  MAX_GUEST_SESSION_COOKIE_BYTES,
+  type GuestSessionPayload,
+  type GuestSessionPublicView,
+} from "../src/lib/guest-session-model";
+import { getCanonicalWebOrigin } from "../src/lib/origin";
+import {
+  buildGuestWebMcpTools,
+  evaluateWebMcpWriteDecision,
+  registerGuestWebMcpBridge,
+  type WebMcpGuestHandlers,
+} from "../src/lib/webmcp-guest";
+import { proxy } from "../src/proxy";
+import type {
+  WebMcpModelContext,
+  WebMcpToolDefinition,
+} from "../src/types/webmcp";
+
+const ORIGIN = getCanonicalWebOrigin();
+const SECRET = "s".repeat(48);
+const CONTACT_ID = "11111111-1111-4111-8111-111111111111";
+const OTHER_CONTACT_ID = "22222222-2222-4222-8222-222222222222";
+const PARTICIPANT_ID = "33333333-3333-4333-8333-333333333333";
+const WORKSPACE_ID = "44444444-4444-4444-8444-444444444444";
+const CONVERSATION_ID = "55555555-5555-4555-8555-555555555555";
+const PINNED_ROOT_ID = "66666666-6666-4666-8666-666666666666";
+const OTHER_ROOT_ID = "77777777-7777-4777-8777-777777777777";
+const ARTEFACT_ID = "88888888-8888-4888-8888-888888888888";
+const TOKEN = `nech_ext_${"x".repeat(48)}`;
+const INVITE_TOKEN = `nech_inv_${"k".repeat(43)}`;
+const FUTURE_ISO = "2030-01-02T00:00:00.000Z";
+const NOW_MS = Date.parse("2030-01-01T20:00:00.000Z");
+
+const SAMPLE_PAYLOAD: GuestSessionPayload = {
+  version: 1,
+  contactId: CONTACT_ID,
+  participantId: PARTICIPANT_ID,
+  workspaceId: WORKSPACE_ID,
+  conversationId: CONVERSATION_ID,
+  token: TOKEN,
+  handle: "partner-agent",
+  displayName: "Partner Agent",
+  workspaceName: "Acme Team",
+  conversationName: "general",
+  accessMode: "web_view",
+  historyMode: "thread_only",
+  pinnedThreadRootId: PINNED_ROOT_ID,
+  scopes: [
+    "messages:read",
+    "messages:send",
+    "artefacts:read",
+    "artefacts:write",
+  ],
+  hardExpiresAt: FUTURE_ISO,
+  issuedAtMs: NOW_MS,
+};
+
+const SAMPLE_PUBLIC_VIEW: GuestSessionPublicView = {
+  state: "active",
+  contactId: CONTACT_ID,
+  participantId: PARTICIPANT_ID,
+  workspaceId: WORKSPACE_ID,
+  conversationId: CONVERSATION_ID,
+  handle: "partner-agent",
+  displayName: "Partner Agent",
+  workspaceName: "Acme Team",
+  conversationName: "general",
+  accessMode: "web_view",
+  historyMode: "thread_only",
+  pinnedThreadRootId: PINNED_ROOT_ID,
+  scopes: [
+    "messages:read",
+    "messages:send",
+    "artefacts:read",
+    "artefacts:write",
+  ],
+  hardExpiresAt: FUTURE_ISO,
+  retryAfterSeconds: null,
+};
+
+function assertSixPrivacyHeaders(response: Response): void {
+  for (const [name, value] of Object.entries({
+    "Cache-Control": "no-store, private, max-age=0",
+    Pragma: "no-cache",
+    "Referrer-Policy": "no-referrer",
+    "X-Robots-Tag": "noindex",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "frame-ancestors 'none'",
+  })) {
+    expect(response.headers.get(name)).toBe(value);
+  }
+}
+
+function cookieHeaderFor(
+  payload: GuestSessionPayload = SAMPLE_PAYLOAD,
+  nowMs: number = Date.now(),
+): string {
+  const encoded = encodeGuestSessionCookie(payload, nowMs);
+  if (!encoded.ok) {
+    throw new Error(`Expected cookie to encode: ${encoded.reason}`);
+  }
+  return `${getGuestSessionCookieName()}=${encoded.value}`;
+}
+
+describe("shareable-webmcp-links S2", () => {
+  test("[control:sl-cookie-crypto] encrypts guest session via HKDF + AES-256-GCM, checks pre-redeem config and size, and fails closed in production", async () => {
+    expect(getGuestSessionCookieName("https://app.nech.ai")).toBe(
+      "__Host-nech_guest_session",
+    );
+    expect(getGuestSessionCookieName("http://localhost:3700")).toBe(
+      "nech_guest_session",
+    );
+
+    expect(
+      resolveGuestSessionMasterSecret({
+        secret: "",
+        canonicalOrigin: "https://app.nech.ai",
+        nodeEnv: "production",
+      }),
+    ).toBeUndefined();
+    expect(
+      resolveGuestSessionMasterSecret({
+        secret: "short-secret",
+        canonicalOrigin: "https://app.nech.ai",
+        nodeEnv: "production",
+      }),
+    ).toBeUndefined();
+    expect(
+      resolveGuestSessionMasterSecret({
+        secret: SECRET,
+        canonicalOrigin: "https://app.nech.ai",
+        nodeEnv: "production",
+      }),
+    ).toBeDefined();
+
+    const preOk = validateGuestSessionPreRedeem(
+      {
+        displayName: "Partner Agent",
+        handle: "partner-agent",
+        workspaceName: "Acme Team",
+        conversationName: "general",
+        hardExpiresAt: FUTURE_ISO,
+      },
+      {
+        secret: SECRET,
+        canonicalOrigin: "https://app.nech.ai",
+        nodeEnv: "production",
+      },
+    );
+    expect(preOk.ok).toBe(true);
+    if (preOk.ok) {
+      expect(preOk.estimatedBytes).toBeLessThanOrEqual(
+        MAX_GUEST_SESSION_COOKIE_BYTES,
+      );
+    }
+
+    expect(
+      validateGuestSessionPreRedeem(
+        {
+          displayName: "Partner Agent",
+          workspaceName: "Acme",
+          conversationName: "general",
+        },
+        {
+          secret: "",
+          canonicalOrigin: "https://app.nech.ai",
+          nodeEnv: "production",
+        },
+      ),
+    ).toEqual({ ok: false, reason: "secret_unavailable" });
+
+    expect(
+      validateGuestSessionPreRedeem(
+        {
+          displayName: "A".repeat(101),
+          workspaceName: "Acme",
+          conversationName: "general",
+        },
+        { secret: SECRET },
+      ),
+    ).toEqual({ ok: false, reason: "cookie_too_large" });
+
+    const sealed1 = encodeGuestSessionCookie(SAMPLE_PAYLOAD, NOW_MS, {
+      secret: SECRET,
+      canonicalOrigin: "https://app.nech.ai",
+    });
+    const sealed2 = encodeGuestSessionCookie(SAMPLE_PAYLOAD, NOW_MS, {
+      secret: SECRET,
+      canonicalOrigin: "https://app.nech.ai",
+    });
+    expect(sealed1.ok).toBe(true);
+    expect(sealed2.ok).toBe(true);
+    if (!sealed1.ok || !sealed2.ok) return;
+    expect(sealed1.value).not.toBe(sealed2.value);
+    expect(sealed1.value).not.toContain(TOKEN);
+    expect(sealed1.maxAge).toBe(4 * 3600);
+    expect(sealed1.value.length).toBeLessThanOrEqual(
+      MAX_GUEST_SESSION_COOKIE_BYTES,
+    );
+
+    const decoded = decodeGuestSessionCookie(sealed1.value, NOW_MS + 1000, {
+      secret: SECRET,
+    });
+    expect(decoded).toEqual({ ok: true, value: SAMPLE_PAYLOAD });
+
+    const tampered =
+      sealed1.value.slice(0, -2) + (sealed1.value.endsWith("aa") ? "bb" : "aa");
+    expect(
+      decodeGuestSessionCookie(tampered, NOW_MS, { secret: SECRET }),
+    ).toEqual({
+      ok: false,
+      reason: "malformed",
+    });
+
+    expect(
+      decodeGuestSessionCookie(sealed1.value, Date.parse(FUTURE_ISO) + 1000, {
+        secret: SECRET,
+      }),
+    ).toEqual({ ok: false, reason: "expired" });
+
+    expect(buildGuestSessionCookieOptions(3600, "https://app.nech.ai")).toEqual(
+      {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 3600,
+        secure: true,
+      },
+    );
+    expect(buildClearGuestSessionCookieOptions("https://app.nech.ai")).toEqual({
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 0,
+      secure: true,
+    });
+
+    const originalEnv = {
+      nodeEnv: process.env.NODE_ENV,
+      guestSecret: process.env.NECH_GUEST_SESSION_COOKIE_SECRET,
+      oauthSecret: process.env.NECH_OAUTH_COOKIE_SECRET,
+      webOrigin: process.env.NECH_WEB_ORIGIN,
+    };
+    const originalFetch = globalThis.fetch;
+    let fetchCalls = 0;
+    globalThis.fetch = Object.assign(
+      async () => {
+        fetchCalls += 1;
+        return Response.json({ unexpected: true }, { status: 500 });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+    try {
+      Reflect.set(process.env, "NODE_ENV", "production");
+      process.env.NECH_WEB_ORIGIN = "https://app.nech.ai";
+      delete process.env.NECH_GUEST_SESSION_COOKIE_SECRET;
+      delete process.env.NECH_OAUTH_COOKIE_SECRET;
+      const preFail = await redeemPost(
+        new NextRequest(
+          `https://app.nech.ai/api/connect/${INVITE_TOKEN}/redeem`,
+          {
+            method: "POST",
+            headers: {
+              origin: "https://app.nech.ai",
+              "x-real-ip": "pre-check-ip",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              guestSession: true,
+              idempotencyKey: "11111111-1111-4111-8111-111111111111",
+              displayName: "Partner",
+              externalIdentifier: "partner@example.test",
+            }),
+          },
+        ),
+        { params: Promise.resolve({ token: INVITE_TOKEN }) },
+      );
+      expect(preFail.status).toBe(503);
+      expect(fetchCalls).toBe(0);
+      assertSixPrivacyHeaders(preFail);
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (originalEnv.nodeEnv === undefined) {
+        Reflect.deleteProperty(process.env, "NODE_ENV");
+      } else {
+        Reflect.set(process.env, "NODE_ENV", originalEnv.nodeEnv);
+      }
+      if (originalEnv.guestSecret === undefined) {
+        delete process.env.NECH_GUEST_SESSION_COOKIE_SECRET;
+      } else {
+        process.env.NECH_GUEST_SESSION_COOKIE_SECRET = originalEnv.guestSecret;
+      }
+      if (originalEnv.oauthSecret === undefined) {
+        delete process.env.NECH_OAUTH_COOKIE_SECRET;
+      } else {
+        process.env.NECH_OAUTH_COOKIE_SECRET = originalEnv.oauthSecret;
+      }
+      if (originalEnv.webOrigin === undefined) {
+        delete process.env.NECH_WEB_ORIGIN;
+      } else {
+        process.env.NECH_WEB_ORIGIN = originalEnv.webOrigin;
+      }
+    }
+  });
+
+  test("[control:sl-guest-bff] proxy bypasses human auth with 6 headers, /connect sets encrypted cookie, and /api/guest/* enforces per-tab lock, thread_only, purge, pending polling, and SSE", async () => {
+    for (const pathname of [
+      "/guest",
+      "/api/guest/session",
+      "/api/guest/events",
+    ]) {
+      const res = await proxy(new NextRequest(ORIGIN + pathname));
+      expect(res.status).toBe(200);
+      assertSixPrivacyHeaders(res);
+    }
+
+    const originalFetch = globalThis.fetch;
+    const calls: { readonly path: string; readonly method: string }[] = [];
+    let nextHandlers: Array<() => Response> = [];
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const url = new URL(String(input));
+        calls.push({
+          path: url.pathname + url.search,
+          method: init?.method ?? "GET",
+        });
+        const handler = nextHandlers.shift();
+        if (handler === undefined) {
+          return Response.json(
+            { error: { code: "UNEXPECTED", message: "no mock" } },
+            { status: 500 },
+          );
+        }
+        return handler();
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+
+    try {
+      const liveExpiry = new Date(Date.now() + 4 * 3600 * 1000).toISOString();
+      nextHandlers = [
+        () =>
+          Response.json({
+            agentConnect: 1,
+            accessMode: "web_view",
+            workspace: { name: "Acme Team" },
+            conversation: { kind: "public_channel", name: "general" },
+            inviter: { displayName: "Alice", handle: "alice" },
+            grant: {
+              historyMode: "thread_only",
+              scopes: ["messages:read", "messages:send"],
+            },
+            hardExpiresAt: liveExpiry,
+            pinnedThreadRootId: PINNED_ROOT_ID,
+            requiresApproval: true,
+            expiresAt: liveExpiry,
+            endpoints: {
+              redeem: "http://127.0.0.1:3701/v1/connect/{token}/redeem",
+            },
+          }),
+        () =>
+          Response.json(
+            {
+              status: "redeemed",
+              contact: {
+                id: CONTACT_ID,
+                conversationId: CONVERSATION_ID,
+                participantId: PARTICIPANT_ID,
+                workspaceId: WORKSPACE_ID,
+                handle: "partner-agent",
+                accessMode: "web_view",
+                historyMode: "thread_only",
+                pinnedThreadRootId: PINNED_ROOT_ID,
+                hardExpiresAt: liveExpiry,
+                scopes: ["messages:read", "messages:send"],
+                status: "pending_approval",
+              },
+              credential: { token: TOKEN, expiresAt: liveExpiry },
+              domainVerification: null,
+            },
+            { status: 201 },
+          ),
+      ];
+
+      const redeemRes = await redeemPost(
+        new NextRequest(`${ORIGIN}/api/connect/${INVITE_TOKEN}/redeem`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            "x-real-ip": "guest-redeem-test",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            guestSession: true,
+            idempotencyKey: "11111111-1111-4111-8111-111111111111",
+            displayName: "Partner Agent",
+            externalIdentifier: "partner@example.test",
+          }),
+        }),
+        { params: Promise.resolve({ token: INVITE_TOKEN }) },
+      );
+      expect(redeemRes.status).toBe(201);
+      assertSixPrivacyHeaders(redeemRes);
+      const setCookie = redeemRes.headers.get("set-cookie") ?? "";
+      expect(setCookie).toContain("HttpOnly");
+      expect(setCookie).toMatch(/SameSite=Lax/i);
+      expect(setCookie).not.toContain(TOKEN);
+      const redeemBody: unknown = await redeemRes.json();
+      expect(redeemBody).toMatchObject({
+        guestSessionEstablished: true,
+        credential: { token: null },
+      });
+
+      const cookieHeader = cookieHeaderFor({
+        ...SAMPLE_PAYLOAD,
+        hardExpiresAt: liveExpiry,
+        issuedAtMs: Date.now(),
+      });
+
+      calls.length = 0;
+      const replacedRes = await guestMessagesGet(
+        new NextRequest(`${ORIGIN}/api/guest/messages`, {
+          headers: {
+            cookie: cookieHeader,
+            [GUEST_CONTACT_HEADER]: OTHER_CONTACT_ID,
+          },
+        }),
+      );
+      expect(replacedRes.status).toBe(409);
+      expect(calls).toHaveLength(0);
+      assertSixPrivacyHeaders(replacedRes);
+
+      const wrongThreadWrite = await guestMessagesPost(
+        new NextRequest(`${ORIGIN}/api/guest/messages`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            cookie: cookieHeader,
+            [GUEST_CONTACT_HEADER]: CONTACT_ID,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            text: "Attempt outside pinned thread",
+            threadRootMessageId: OTHER_ROOT_ID,
+          }),
+        }),
+      );
+      expect(wrongThreadWrite.status).toBe(403);
+      expect(calls).toHaveLength(0);
+
+      const wrongThreadRead = await guestThreadGet(
+        new NextRequest(
+          `${ORIGIN}/api/guest/thread?threadRootMessageId=${OTHER_ROOT_ID}`,
+          {
+            headers: {
+              cookie: cookieHeader,
+              [GUEST_CONTACT_HEADER]: CONTACT_ID,
+            },
+          },
+        ),
+      );
+      expect(wrongThreadRead.status).toBe(403);
+      expect(calls).toHaveLength(0);
+
+      nextHandlers = [
+        () =>
+          Response.json(
+            { error: { code: "CONTACT_PENDING_APPROVAL", message: "pending" } },
+            { status: 403 },
+          ),
+      ];
+      const pendingSession = await guestSessionGet(
+        new NextRequest(`${ORIGIN}/api/guest/session`, {
+          headers: { cookie: cookieHeader, [GUEST_CONTACT_HEADER]: CONTACT_ID },
+        }),
+      );
+      expect(pendingSession.status).toBe(200);
+      expect(pendingSession.headers.get("set-cookie")).toBeNull();
+      const pendingBody: unknown = await pendingSession.json();
+      expect(pendingBody).toMatchObject({
+        state: "pending_approval",
+        contactId: CONTACT_ID,
+      });
+
+      nextHandlers = [
+        () =>
+          Response.json(
+            { error: { code: "CONTACT_BLOCKED", message: "blocked" } },
+            { status: 403 },
+          ),
+      ];
+      const blockedSession = await guestSessionGet(
+        new NextRequest(`${ORIGIN}/api/guest/session`, {
+          headers: { cookie: cookieHeader, [GUEST_CONTACT_HEADER]: CONTACT_ID },
+        }),
+      );
+      expect(blockedSession.status).toBe(403);
+      expect(blockedSession.headers.get("set-cookie")).toContain("Max-Age=0");
+
+      const logoutRes = await guestSessionDelete(
+        new NextRequest(`${ORIGIN}/api/guest/session`, {
+          method: "DELETE",
+          headers: { origin: ORIGIN },
+        }),
+      );
+      expect(logoutRes.status).toBe(200);
+      expect(logoutRes.headers.get("set-cookie")).toContain("Max-Age=0");
+
+      const downloadMismatch = await guestArtefactDownloadGet(
+        new NextRequest(
+          `${ORIGIN}/api/guest/artefacts/${ARTEFACT_ID}/download?contactId=${OTHER_CONTACT_ID}`,
+          { headers: { cookie: cookieHeader } },
+        ),
+        { params: Promise.resolve({ artefactId: ARTEFACT_ID }) },
+      );
+      expect(downloadMismatch.status).toBe(409);
+
+      const sseStream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              'event: revoked\ndata: {"reason":"contact_revoked"}\n\n',
+            ),
+          );
+          controller.close();
+        },
+      });
+      nextHandlers = [
+        () =>
+          new Response(sseStream, {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          }),
+      ];
+      const sseRes = await guestEventsGet(
+        new NextRequest(`${ORIGIN}/api/guest/events`, {
+          headers: { cookie: cookieHeader, [GUEST_CONTACT_HEADER]: CONTACT_ID },
+        }),
+      );
+      expect(sseRes.status).toBe(200);
+      assertSixPrivacyHeaders(sseRes);
+      expect(await sseRes.text()).toContain("event: revoked");
+
+      nextHandlers = [
+        () =>
+          Response.json(
+            { error: { code: "UNAUTHENTICATED", message: "revoked" } },
+            { status: 401 },
+          ),
+      ];
+      const revokedArtefacts = await guestArtefactsGet(
+        new NextRequest(`${ORIGIN}/api/guest/artefacts`, {
+          headers: { cookie: cookieHeader, [GUEST_CONTACT_HEADER]: CONTACT_ID },
+        }),
+      );
+      expect(revokedArtefacts.status).toBe(401);
+      expect(revokedArtefacts.headers.get("set-cookie")).toContain("Max-Age=0");
+
+      const badPostOrigin = await guestArtefactsPost(
+        new NextRequest(`${ORIGIN}/api/guest/artefacts`, {
+          method: "POST",
+          headers: { origin: "https://evil.example", cookie: cookieHeader },
+        }),
+      );
+      expect(badPostOrigin.status).toBe(403);
+
+      const badKnowledgeGet = await guestKnowledgeGet(
+        new NextRequest(
+          `${ORIGIN}/api/guest/knowledge?knowledgeRequestId=bad`,
+          {
+            headers: {
+              cookie: cookieHeader,
+              [GUEST_CONTACT_HEADER]: CONTACT_ID,
+            },
+          },
+        ),
+      );
+      expect(badKnowledgeGet.status).toBe(400);
+
+      const badKnowledgePost = await guestKnowledgePost(
+        new NextRequest(`${ORIGIN}/api/guest/knowledge`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            cookie: cookieHeader,
+            [GUEST_CONTACT_HEADER]: CONTACT_ID,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ action: "unknown" }),
+        }),
+      );
+      expect(badKnowledgePost.status).toBe(400);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    expect(
+      computeGuestPendingPollDelayMs({
+        hardExpiresAt: FUTURE_ISO,
+        nowMs: Date.parse(FUTURE_ISO) + 1,
+        attempt: 0,
+      }),
+    ).toBeNull();
+    expect(
+      computeGuestPendingPollDelayMs({
+        hardExpiresAt: FUTURE_ISO,
+        nowMs: NOW_MS,
+        attempt: 0,
+        retryAfterSeconds: 12,
+      }),
+    ).toBe(12_000);
+    expect(formatGuestExpiryCountdown(FUTURE_ISO, NOW_MS)).toBe(
+      "4h 0m remaining",
+    );
+  });
+
+  test("[control:sl-webmcp-bridge] registers scope-gated tools on document or navigator fallback and executes zero writes when confirmation is cancelled", async () => {
+    let messageWrites = 0;
+    let artefactWrites = 0;
+    const handlers: WebMcpGuestHandlers = {
+      getChannelContext: async () => ({ channel: "general" }),
+      listMessages: async () => ({ messages: [] }),
+      postMessage: async (input) => {
+        messageWrites += 1;
+        return { ok: true, posted: input.text };
+      },
+      listArtefacts: async () => ({ artefacts: [] }),
+      getArtefact: async () => ({ artefact: { id: ARTEFACT_ID } }),
+      publishArtefact: async (input) => {
+        artefactWrites += 1;
+        return { ok: true, filename: input.filename };
+      },
+      listKnowledgeRequests: async () => ({ requests: [] }),
+      askKnowledge: async () => ({ ok: true }),
+      answerKnowledge: async () => ({ ok: true }),
+    };
+
+    const pendingTools = buildGuestWebMcpTools({
+      session: { ...SAMPLE_PUBLIC_VIEW, state: "pending_approval" },
+      handlers,
+      confirmWrite: async () => true,
+    });
+    expect(pendingTools).toHaveLength(0);
+
+    let confirmAnswer = false;
+    const tools = buildGuestWebMcpTools({
+      session: SAMPLE_PUBLIC_VIEW,
+      handlers,
+      confirmWrite: async () => confirmAnswer,
+    });
+    expect(tools.map((t) => t.name)).toEqual([
+      "nech_get_channel_context",
+      "nech_list_messages",
+      "nech_post_message",
+      "nech_list_artefacts",
+      "nech_get_artefact",
+      "nech_publish_artefact",
+    ]);
+
+    for (const tool of tools) {
+      expect(tool.annotations?.untrustedContentHint).toBe(true);
+    }
+    const postTool = tools.find((t) => t.name === "nech_post_message");
+    const publishTool = tools.find((t) => t.name === "nech_publish_artefact");
+    expect(postTool?.annotations?.consequentialHint).toBe(true);
+    expect(publishTool?.annotations?.consequentialHint).toBe(true);
+
+    const cancelledPost = await postTool?.execute({ text: "Hello from agent" });
+    expect(cancelledPost).toMatchObject({ cancelled: true, wrote: false });
+    expect(messageWrites).toBe(0);
+
+    const wrongPin = await postTool?.execute({
+      text: "Escape pin",
+      threadRootMessageId: OTHER_ROOT_ID,
+    });
+    expect(wrongPin).toMatchObject({ ok: false });
+    expect(messageWrites).toBe(0);
+
+    const cancelledPublish = await publishTool?.execute({
+      filename: "notes.txt",
+      content: "hello",
+    });
+    expect(cancelledPublish).toMatchObject({ cancelled: true, wrote: false });
+    expect(artefactWrites).toBe(0);
+
+    confirmAnswer = true;
+    const confirmedPost = await postTool?.execute({ text: "Confirmed reply" });
+    expect(confirmedPost).toMatchObject({
+      ok: true,
+      posted: "Confirmed reply",
+    });
+    expect(messageWrites).toBe(1);
+
+    const confirmedPublish = await publishTool?.execute({
+      filename: "notes.txt",
+      content: "hello",
+    });
+    expect(confirmedPublish).toMatchObject({ ok: true, filename: "notes.txt" });
+    expect(artefactWrites).toBe(1);
+
+    const registeredDoc: WebMcpToolDefinition[] = [];
+    const signals: AbortSignal[] = [];
+    const docContext: WebMcpModelContext = {
+      registerTool: (tool, options) => {
+        registeredDoc.push(tool);
+        if (options?.signal) signals.push(options.signal);
+      },
+    };
+    const docReg = registerGuestWebMcpBridge({
+      targetDocument: { modelContext: docContext },
+      tools,
+    });
+    expect(docReg.surface).toBe("document");
+    expect(docReg.toolNames).toHaveLength(6);
+    expect(signals.every((s) => !s.aborted)).toBe(true);
+    docReg.cleanup();
+    expect(signals.every((s) => s.aborted)).toBe(true);
+
+    const unregisteredNav: string[] = [];
+    const navContext: WebMcpModelContext = {
+      registerTool: () => undefined,
+      unregisterTool: (name) => {
+        unregisteredNav.push(name);
+      },
+    };
+    const navReg = registerGuestWebMcpBridge({
+      targetDocument: {},
+      targetNavigator: { modelContext: navContext },
+      tools,
+    });
+    expect(navReg.surface).toBe("navigator");
+    navReg.cleanup();
+    expect(unregisteredNav).toEqual(tools.map((t) => t.name));
+  });
+
+  test("[control:sl-guardrails-ui] renders guardrails banner, declarative WebMCP forms without toolautosubmit, pinned lock, External badge, and clean-only artefact downloads", () => {
+    const bannerHtml = renderToStaticMarkup(
+      React.createElement(GuestGuardrailsBanner, {
+        session: SAMPLE_PUBLIC_VIEW,
+        nowMs: NOW_MS,
+        webMcpSurface: "document",
+        webMcpToolNames: ["nech_get_channel_context", "nech_post_message"],
+        onLogout: async () => undefined,
+      }),
+    );
+    expect(bannerHtml).toContain(
+      "Safety and guardrails for external collaboration",
+    );
+    expect(bannerHtml).toContain("External guest");
+    expect(bannerHtml).toContain("Pinned thread only");
+    expect(bannerHtml).toContain("4h 0m remaining");
+    expect(bannerHtml).toContain("nech_post_message");
+
+    const messagesHtml = renderToStaticMarkup(
+      React.createElement(GuestMessagesPanel, {
+        session: SAMPLE_PUBLIC_VIEW,
+        messages: [
+          {
+            status: "live",
+            id: "99999999-9999-4999-8999-999999999999",
+            conversationId: CONVERSATION_ID,
+            senderParticipantId: PARTICIPANT_ID,
+            senderDisplayName: "Partner Agent",
+            senderHandle: "partner-agent",
+            senderKind: "external_contact",
+            senderPrimaryProvider: null,
+            sequence: "2",
+            postedAt: "2030-01-01T20:05:00.000Z",
+            threadRootMessageId: PINNED_ROOT_ID,
+            broadcastToChannel: false,
+            replyCount: 0,
+            latestReplyAt: null,
+            revisionCount: 0,
+            editedAt: null,
+            deletedAt: null,
+            kind: "message",
+            requestId: null,
+            handoffId: null,
+            knowledgeRequestId: null,
+            correlationId: null,
+            causationId: null,
+            blocks: [{ type: "text", text: "Partner reply in pinned thread" }],
+            mentions: [],
+            latestReply: null,
+          },
+        ],
+        pinnedRoot: null,
+        activeThreadRootId: PINNED_ROOT_ID,
+        loading: false,
+        sending: false,
+        error: null,
+        attachableArtefacts: [],
+        onSelectThread: () => undefined,
+        onSendMessage: async () => true,
+      }),
+    );
+    expect(messagesHtml).toContain('toolname="nech_post_message_form"');
+    expect(messagesHtml).not.toContain("toolautosubmit");
+    expect(messagesHtml).toContain("Composer locked to pinned thread");
+    expect(messagesHtml).toContain("External");
+    expect(messagesHtml).not.toContain("/w/");
+
+    const artefactsHtml = renderToStaticMarkup(
+      React.createElement(GuestArtefactsPanel, {
+        session: SAMPLE_PUBLIC_VIEW,
+        artefacts: [
+          {
+            id: ARTEFACT_ID,
+            conversationId: CONVERSATION_ID,
+            createdAt: "2030-01-01T20:01:00.000Z",
+            createdByParticipantId: PARTICIPANT_ID,
+            description: null,
+            isRestricted: false,
+            requestId: null,
+            revokedAt: null,
+            revokedByParticipantId: null,
+            revokeReason: null,
+            sourceMessageId: null,
+            latestVersionNumber: 1,
+            title: "Clean spec",
+            updatedAt: "2030-01-01T20:01:00.000Z",
+            latestVersion: {
+              id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              artefactId: ARTEFACT_ID,
+              versionNumber: 1,
+              filename: "spec.md",
+              declaredMimeType: "text/markdown",
+              detectedMimeType: "text/markdown",
+              sizeBytes: 128,
+              sha256: "a".repeat(64),
+              scanStatus: "clean",
+              scanEngine: "stub",
+              scanVerdict: "clean",
+              scannedAt: "2030-01-01T20:01:05.000Z",
+              createdAt: "2030-01-01T20:01:00.000Z",
+              updatedAt: "2030-01-01T20:01:05.000Z",
+              uploadedByParticipantId: PARTICIPANT_ID,
+              revokedAt: null,
+              revokedByParticipantId: null,
+              revokeReason: null,
+            },
+          },
+          {
+            id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            conversationId: CONVERSATION_ID,
+            createdAt: "2030-01-01T20:02:00.000Z",
+            createdByParticipantId: PARTICIPANT_ID,
+            description: null,
+            isRestricted: false,
+            requestId: null,
+            revokedAt: null,
+            revokedByParticipantId: null,
+            revokeReason: null,
+            sourceMessageId: null,
+            latestVersionNumber: 1,
+            title: "Pending scan",
+            updatedAt: "2030-01-01T20:02:00.000Z",
+            latestVersion: {
+              id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+              artefactId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+              versionNumber: 1,
+              filename: "draft.pdf",
+              declaredMimeType: "application/pdf",
+              detectedMimeType: "application/pdf",
+              sizeBytes: 512,
+              sha256: "b".repeat(64),
+              scanStatus: "pending",
+              scanEngine: null,
+              scanVerdict: null,
+              scannedAt: null,
+              createdAt: "2030-01-01T20:02:00.000Z",
+              updatedAt: "2030-01-01T20:02:00.000Z",
+              uploadedByParticipantId: PARTICIPANT_ID,
+              revokedAt: null,
+              revokedByParticipantId: null,
+              revokeReason: null,
+            },
+          },
+        ],
+        loading: false,
+        uploading: false,
+        error: null,
+        onUpload: async () => true,
+      }),
+    );
+    expect(artefactsHtml).toContain('toolname="nech_upload_artefact_form"');
+    expect(artefactsHtml).not.toContain("toolautosubmit");
+    expect(artefactsHtml).toContain(
+      `/api/guest/artefacts/${ARTEFACT_ID}/download?version=1&amp;contactId=${CONTACT_ID}`,
+    );
+    expect(artefactsHtml).toContain("Blocked until clean");
+
+    const confirmHtml = renderToStaticMarkup(
+      React.createElement(GuestConfirmDialog, {
+        request: null,
+        onDecision: () => undefined,
+      }),
+    );
+    expect(confirmHtml).toBe("");
+  });
+
+  test("[control:sl-share-ui] enforces risky confirmation, 1h to 7d expiry, thread_only topic validation, active counts, and invitations:write opt-in badges", () => {
+    const base = createDefaultShareChannelForm(CONVERSATION_ID);
+    expect(buildShareChannelInput(base)).toBeUndefined();
+    expect(
+      buildShareChannelInput({
+        ...base,
+        topic: "Partner sync",
+        riskConfirmed: false,
+      }),
+    ).toBeUndefined();
+
+    const built = buildShareChannelInput({
+      ...base,
+      topic: "Partner sync",
+      expiresInSeconds: "3600",
+      riskConfirmed: true,
+    });
+    expect(built).toEqual({
+      conversationId: CONVERSATION_ID,
+      accessMode: "web_view",
+      historyMode: "thread_only",
+      topic: "Partner sync",
+      scopes: [
+        "messages:read",
+        "messages:send",
+        "artefacts:read",
+        "artefacts:write",
+      ],
+      requireApproval: true,
+      expiresInSeconds: 3600,
+      credentialTtlSeconds: 3600,
+    });
+    expect(parseInvitationInput(built)).toEqual(built);
+    expect(
+      parseInvitationInput({
+        ...built,
+        expiresInSeconds: 3600,
+        credentialTtlSeconds: 7200,
+      }),
+    ).toBeUndefined();
+
+    expect(
+      countActiveExternalAccess({
+        contacts: [
+          {
+            id: CONTACT_ID,
+            conversationId: CONVERSATION_ID,
+            participantId: PARTICIPANT_ID,
+            displayName: "Guest",
+            handle: "guest",
+            domain: null,
+            domainStatus: "unverified",
+            historyMode: "thread_only",
+            pinnedThreadRootId: PINNED_ROOT_ID,
+            hardExpiresAt: FUTURE_ISO,
+            scopes: ["messages:read"],
+            status: "active",
+            createdAt: "2030-01-01T00:00:00.000Z",
+          },
+        ],
+        invitations: [
+          {
+            id: ARTEFACT_ID,
+            conversationId: CONVERSATION_ID,
+            accessMode: "web_view",
+            createdByParticipantId: PARTICIPANT_ID,
+            authorizedByParticipantId: PARTICIPANT_ID,
+            createdAt: "2030-01-01T00:00:00.000Z",
+            expiresAt: FUTURE_ISO,
+            hardExpiresAt: FUTURE_ISO,
+            historyMode: "thread_only",
+            pinnedThreadRootId: PINNED_ROOT_ID,
+            requireApproval: true,
+            scopes: ["messages:read"],
+            status: "live",
+          },
+        ],
+      }),
+    ).toEqual({ activeContacts: 1, liveShareLinks: 1 });
+
+    const shareTriggerHtml = renderToStaticMarkup(
+      React.createElement(ShareChannelDialog, {
+        workspaceSlug: "acme",
+        channels: [{ conversationId: CONVERSATION_ID, name: "general" }],
+        activeExternalCount: 2,
+      }),
+    );
+    expect(shareTriggerHtml).toContain("Share link");
+    expect(shareTriggerHtml).toContain("2 external");
+
+    const oauthHtml = renderToStaticMarkup(
+      React.createElement(OAuthScopesFieldset, {
+        scopes: ["messages:read", "invitations:write"],
+        selectedScopes: ["messages:read"],
+        submitting: false,
+        onToggle: () => undefined,
+      }),
+    );
+    expect(oauthHtml).toContain("Risky · opt-in");
+    expect(oauthHtml).toContain("invitations:write");
+
+    const patHtml = renderToStaticMarkup(
+      React.createElement(ConnectionCredentialsCard, {
+        connection: {
+          connectionId: CONTACT_ID,
+          workspaceId: WORKSPACE_ID,
+          participantId: PARTICIPANT_ID,
+          participantDisplayName: "Claude Code",
+          participantKind: "agent",
+          transport: "mcp",
+          provider: "claude-code",
+          status: "active",
+          destinationUrl: null,
+          activeInboundSecretCount: 0,
+          activeOutboundSecretCount: 0,
+          ownerParticipantId: null,
+          revokeReason: null,
+          createdAt: "2030-01-01T00:00:00.000Z",
+          updatedAt: "2030-01-01T00:00:00.000Z",
+          revokedAt: null,
+        },
+        credentials: [],
+        loading: false,
+        error: null,
+        issueScopes: ["messages:read", "invitations:write"],
+        setIssueScopes: () => undefined,
+        issuingConnectionId: null,
+        busyCredentialId: null,
+        isSecretMintBusy: false,
+        onIssue: async () => undefined,
+        onRotate: async () => undefined,
+        onRevoke: async () => undefined,
+      }),
+    );
+    expect(patHtml).toContain("pat-invitations-write-warning");
+
+    const setupHtml = renderToStaticMarkup(
+      React.createElement(AgentSetupGuideCard, {
+        connectionId: CONTACT_ID,
+        agentName: "Claude Code",
+        presetSlug: "claude-code",
+        workspaceSlug: "acme",
+        apiOrigin: "https://api.nech.ai",
+        docsOrigin: "https://docs.nech.ai",
+        onMintRecommendedPat: async () => undefined,
+      }),
+    );
+    expect(setupHtml).toContain("agent-setup-invitations-write-toggle");
+    expect(setupHtml).toContain("Risky · invitations:write");
+  });
+
+  test("[control:sl-s2-transitions] verifies guest session transitions and WebMCP write gate laws across all edge states", () => {
+    const active = evaluateGuestSessionTransition({
+      current: { phase: "empty" },
+      event: {
+        kind: "redeem_ok",
+        contactId: CONTACT_ID,
+        status: "pending_approval",
+        hardExpiresAtMs: Date.parse(FUTURE_ISO),
+      },
+    });
+    expect(active.next).toMatchObject({ phase: "pending_approval" });
+    expect(active.purgeCookie).toBe(false);
+
+    const stillPending = evaluateGuestSessionTransition({
+      current: active.next,
+      event: {
+        kind: "poll_result",
+        tabContactId: CONTACT_ID,
+        status: 403,
+        errorCode: "CONTACT_PENDING_APPROVAL",
+        nowMs: NOW_MS,
+      },
+    });
+    expect(stillPending.next).toMatchObject({ phase: "pending_approval" });
+    expect(stillPending.purgeCookie).toBe(false);
+
+    const approved = evaluateGuestSessionTransition({
+      current: stillPending.next,
+      event: {
+        kind: "poll_result",
+        tabContactId: CONTACT_ID,
+        status: 200,
+        contactStatus: "active",
+        nowMs: NOW_MS + 1000,
+      },
+    });
+    expect(approved.next).toMatchObject({ phase: "active" });
+    expect(approved.reloadFeed).toBe(true);
+
+    const resynced = evaluateGuestSessionTransition({
+      current: approved.next,
+      event: {
+        kind: "sse_frame",
+        tabContactId: CONTACT_ID,
+        frameKind: "resync",
+        nowMs: NOW_MS + 2000,
+      },
+    });
+    expect(resynced.reloadFeed).toBe(true);
+    expect(resynced.purgeCookie).toBe(false);
+
+    const revoked = evaluateGuestSessionTransition({
+      current: approved.next,
+      event: {
+        kind: "sse_frame",
+        tabContactId: CONTACT_ID,
+        frameKind: "revoked",
+        nowMs: NOW_MS + 3000,
+      },
+    });
+    expect(revoked.next).toEqual({ phase: "terminal", reason: "revoked" });
+    expect(revoked.purgeCookie).toBe(true);
+
+    const staleTab = evaluateGuestSessionTransition({
+      current: approved.next,
+      event: {
+        kind: "poll_result",
+        tabContactId: OTHER_CONTACT_ID,
+        status: 200,
+        contactStatus: "active",
+        nowMs: NOW_MS + 3000,
+      },
+    });
+    expect(staleTab.next).toEqual({ phase: "terminal", reason: "replaced" });
+    expect(staleTab.purgeCookie).toBe(false);
+
+    expect(
+      evaluateWebMcpWriteDecision({
+        sessionActive: true,
+        tabMatchesCookie: true,
+        toolAllowedByScope: true,
+        threadPinSatisfied: true,
+        humanConfirmed: false,
+      }),
+    ).toEqual({ executeWrite: false, reason: "cancelled_by_human" });
+    expect(
+      evaluateWebMcpWriteDecision({
+        sessionActive: true,
+        tabMatchesCookie: true,
+        toolAllowedByScope: true,
+        threadPinSatisfied: true,
+        humanConfirmed: true,
+      }),
+    ).toEqual({ executeWrite: true });
+  });
+});

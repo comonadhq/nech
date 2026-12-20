@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/shareable-webmcp-links.md"],
+  "tests": [
+    "packages/domain/tests/share-links.test.ts",
+    "packages/db/tests/shareable-webmcp-links.test.ts",
+    "packages/db/tests/b17-schema-counts.test.ts",
+    "apps/api/tests/shareable-webmcp-links.test.ts",
+    "apps/app/tests/shareable-webmcp-s2.test.ts",
+    "apps/app/e2e/shareable-webmcp-links.spec.ts",
+    "apps/web/tests/b24-web.test.ts",
+    "apps/web/e2e/b04-agent-docs.spec.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "SL-DOMAIN-01",
+      "controls": [
+        "sl-thread-only-and-ttl",
+        "sl-agent-mcp-guardrails",
+        "sl-channel-owner-revoke"
+      ]
+    },
+    {
+      "criterion": "SL-SQL-01",
+      "controls": ["b17-schema-counts"]
+    },
+    {
+      "criterion": "SL-THREAD-ONLY-01",
+      "controls": ["sl-thread-only-db"]
+    },
+    {
+      "criterion": "SL-REVOKE-01",
+      "controls": ["sl-channel-owner-revoke-db"]
+    },
+    {
+      "criterion": "SL-AGENT-MCP-01",
+      "controls": ["sl-agent-mcp-db"]
+    },
+    {
+      "criterion": "SL-ATOMIC-TOPIC-01",
+      "controls": ["sl-atomic-topic"]
+    },
+    {
+      "criterion": "SL-API-MCP-01",
+      "controls": ["sl-api-mcp-doors"]
+    },
+    {
+      "criterion": "SL-PROOF-01",
+      "controls": ["spec-trace-valid"]
+    },
+    {
+      "criterion": "SL-COOKIE-01",
+      "controls": ["sl-cookie-crypto"]
+    },
+    {
+      "criterion": "SL-BFF-01",
+      "controls": ["sl-guest-bff", "sl-s2-transitions"]
+    },
+    {
+      "criterion": "SL-WEBMCP-01",
+      "controls": ["sl-webmcp-bridge"]
+    },
+    {
+      "criterion": "SL-GUARDRAILS-01",
+      "controls": ["sl-guardrails-ui"]
+    },
+    {
+      "criterion": "SL-SHARE-UI-01",
+      "controls": ["sl-share-ui"]
+    },
+    {
+      "criterion": "SL-E2E-01",
+      "controls": ["sl-e2e-human-guest", "sl-e2e-mcp-agent"]
+    },
+    {
+      "criterion": "SL-DOCS-01",
+      "controls": ["b24-web-site", "sl-docs-e2e"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b23-sql-counts",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b17-schema-counts.test.ts."
+    },
+    {
+      "control": "b17-rollout-readers",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b17-schema-counts.test.ts."
+    },
+    {
+      "control": "b24-web-health",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/web/tests/b24-web.test.ts."
+    },
+    {
+      "control": "b24-status-page",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/web/tests/b24-web.test.ts."
+    },
+    {
+      "control": "b04-agent-docs-e2e",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/web/e2e/b04-agent-docs.spec.ts."
+    },
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

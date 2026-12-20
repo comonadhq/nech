@@ -9,6 +9,10 @@ import { CheckCheck, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import type * as React from "react";
 import type { WebSearchMessageHit } from "../../lib/workspace-shell-model";
+import {
+  ShareChannelDialog,
+  type ShareThreadRootOption,
+} from "../contacts/share-channel-dialog";
 import { SearchDialog } from "../search-dialog";
 import { ChannelSettingsDialog } from "../workspace-dialogs";
 
@@ -20,6 +24,8 @@ interface ConversationHeaderProps {
   readonly activeDm: WorkspaceShellDirectMessageDto | null;
   readonly activeIsArchived: boolean;
   readonly activeUnreadCount: number;
+  readonly activeExternalCount?: number | undefined;
+  readonly shareThreadRoots?: readonly ShareThreadRootOption[] | undefined;
   readonly canMarkLoadedRead: boolean;
   readonly markingRead: boolean;
   readonly canManageActiveChannel: boolean;
@@ -40,6 +46,8 @@ export function ConversationHeader({
   activeDm,
   activeIsArchived,
   activeUnreadCount,
+  activeExternalCount = 0,
+  shareThreadRoots = [],
   canMarkLoadedRead,
   markingRead,
   canManageActiveChannel,
@@ -127,6 +135,23 @@ export function ConversationHeader({
                 : `Mark as read (${activeUnreadCount})`}
             </span>
           </Button>
+        ) : null}
+        {canManageActiveChannel &&
+        activeChannel !== null &&
+        !activeIsArchived ? (
+          <ShareChannelDialog
+            workspaceSlug={workspaceSlug}
+            channels={[
+              {
+                conversationId: activeChannel.conversationId,
+                name: activeChannel.name,
+              },
+            ]}
+            defaultConversationId={activeChannel.conversationId}
+            threadRoots={shareThreadRoots}
+            activeExternalCount={activeExternalCount}
+            onChanged={onRefresh}
+          />
         ) : null}
         {canManageActiveChannel && activeChannel !== null ? (
           <ChannelSettingsDialog

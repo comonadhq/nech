@@ -5,7 +5,6 @@ import {
   requireSameOrigin,
   requireUniqueQueryParams,
   resolveWorkspaceRouteContext,
-  resolveWorkspaceAdminRouteContext,
   jsonError,
   relayApiResult,
 } from "../../../../../lib/route-helpers";
@@ -24,10 +23,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     requireSameOrigin(request) ?? requireUniqueQueryParams(request);
   if (denied) return denied;
   const { workspaceSlug } = await context.params;
-  const ctx = await resolveWorkspaceAdminRouteContext(
-    workspaceSlug,
-    request.signal,
-  );
+  const ctx = await resolveWorkspaceRouteContext(workspaceSlug, request.signal);
   if (!ctx.ok) return ctx.response;
   const input = parseContactInput(
     Object.fromEntries(request.nextUrl.searchParams),

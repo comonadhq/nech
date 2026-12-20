@@ -679,6 +679,35 @@ export function WorkspaceShellClient({
         activeDm={activeDm}
         activeIsArchived={activeIsArchived}
         activeUnreadCount={activeUnreadCount}
+        activeExternalCount={
+          activeMemberOptions.filter((m) => m.kind === "external_contact")
+            .length
+        }
+        shareThreadRoots={
+          activeConvId === null
+            ? []
+            : view.messages
+                .filter(
+                  (msg) =>
+                    msg.conversationId === activeConvId &&
+                    msg.threadRootMessageId === null &&
+                    msg.status === "live",
+                )
+                .slice(0, 30)
+                .map((msg) => {
+                  const textBlock = msg.blocks.find(
+                    (block) => block.type === "text",
+                  );
+                  const preview =
+                    textBlock?.type === "text"
+                      ? textBlock.text.slice(0, 80)
+                      : `Message ${msg.sequence}`;
+                  return {
+                    id: msg.id,
+                    label: `${msg.senderDisplayName} · ${preview}`,
+                  };
+                })
+        }
         canMarkLoadedRead={canMarkLoadedRead}
         markingRead={markReadMutation.isPending}
         canManageActiveChannel={canManageActiveChannel}

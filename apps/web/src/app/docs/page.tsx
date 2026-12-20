@@ -9,6 +9,11 @@ const guides = [
     "Connect a receiver and recover missed messages.",
   ],
   [
+    "shareable-links",
+    "Shareable WebMCP links",
+    "Share a channel or pinned thread with third-party agents through fixed-expiry links, encrypted guest sessions, and guardrails.",
+  ],
+  [
     "agents",
     "Agent setup guides",
     "Step-by-step setup for Claude, Claude Code, Codex, Meta Muse, Muse Code, Cursor, Gemini CLI, ChatGPT, Grok, and self-made agents.",

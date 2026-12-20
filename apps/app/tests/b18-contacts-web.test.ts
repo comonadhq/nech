@@ -178,17 +178,17 @@ test("[control:b18-contacts-gating] workspace navigation and actions require pos
   for (const [status, manager, administrator] of [
     [
       "pending_approval",
-      ["approve", "rotate", "verifyDomain"],
+      ["approve", "revoke", "rotate", "verifyDomain"],
       ["approve", "revoke", "rotate", "verifyDomain"],
     ],
     [
       "active",
-      ["rotate", "verifyDomain"],
+      ["revoke", "rotate", "verifyDomain"],
       ["block", "revoke", "rotate", "verifyDomain"],
     ],
     [
       "blocked",
-      ["rotate", "verifyDomain"],
+      ["revoke", "rotate", "verifyDomain"],
       ["revoke", "rotate", "unblock", "verifyDomain"],
     ],
     ["revoked", [], []],
@@ -222,6 +222,7 @@ test("[control:b18-contacts-gating] workspace navigation and actions require pos
   expect(actions(owner, { ...contact, conversationId: null })).toEqual([]);
   expect(actions(owner, { ...contact, domain: null })).toEqual([
     "approve",
+    "revoke",
     "rotate",
   ]);
   expect(sanitizeReturnUrl("/w/acme-team/contacts")).toBe(
@@ -465,7 +466,7 @@ test("[control:b18-contacts-bff] relay the twelve workspace operations, restrict
       "contacts?contactId=" + contact.id + "&reason=A+%26+B",
       undefined,
       { contact },
-      true,
+      false,
       false,
     ],
     [

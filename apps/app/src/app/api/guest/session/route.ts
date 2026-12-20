@@ -1,0 +1,163 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { CONNECT_RESPONSE_HEADERS } from "../../../../lib/connect-route";
+import { getApiBaseUrl } from "../../../../lib/env";
+import {
+  clearGuestSessionCookieOnResponse,
+  guestJsonError,
+  resolveGuestSessionFromRequest,
+} from "../../../../lib/guest-bff-helpers";
+import {
+  parseContactSelfDto,
+  parseGuestGrantScopes,
+  shouldPurgeGuestCookieForApiError,
+  type GuestSessionPublicView,
+} from "../../../../lib/guest-session-model";
+import { jsonError, requireSameOrigin } from "../../../../lib/route-helpers";
+import { isRecord } from "../../../../lib/shared";
+
+function readApiErrorBody(raw: unknown): {
+  readonly code: string;
+  readonly message: string;
+} {
+  if (
+    isRecord(raw) &&
+    isRecord(raw.error) &&
+    typeof raw.error.code === "string" &&
+    typeof raw.error.message === "string"
+  ) {
+    return { code: raw.error.code, message: raw.error.message };
+  }
+  return {
+    code: "UPSTREAM_ERROR",
+    message: "Unable to verify guest session.",
+  };
+}
+
+export async function GET(request: NextRequest): Promise<NextResponse> {
+  const ctx = resolveGuestSessionFromRequest(request);
+  if (!ctx.ok) return ctx.response;
+
+  const { session } = ctx;
+  let upstream: Response;
+  try {
+    upstream = await fetch(new URL("/v1/contact", getApiBaseUrl()).href, {
+      method: "GET",
+      cache: "no-store",
+      redirect: "manual",
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${session.token}`,
+        "x-nech-workspace-id": session.workspaceId,
+      },
+      signal: request.signal,
+    });
+  } catch {
+    return jsonError(
+      503,
+      "STORAGE_UNAVAILABLE",
+      "Guest session service is temporarily unavailable.",
+      CONNECT_RESPONSE_HEADERS,
+    );
+  }
+
+  let body: unknown = null;
+  try {
+    body = await upstream.json();
+  } catch {
+    body = null;
+  }
+
+  if (upstream.status === 200) {
+    const contact = parseContactSelfDto(body);
+    if (contact === undefined) {
+      return guestJsonError(
+        502,
+        "MALFORMED_RESPONSE",
+        "Invalid guest contact profile.",
+      );
+    }
+    if (contact.status === "revoked" || contact.status === "blocked") {
+      const response = jsonError(
+        contact.status === "blocked" ? 403 : 401,
+        contact.status === "blocked" ? "CONTACT_BLOCKED" : "UNAUTHENTICATED",
+        contact.status === "blocked"
+          ? "This guest access has been blocked."
+          : "This guest access has been revoked.",
+        CONNECT_RESPONSE_HEADERS,
+      );
+      return clearGuestSessionCookieOnResponse(response);
+    }
+    const liveScopes = parseGuestGrantScopes(contact.scopes) ?? session.scopes;
+    const publicView: GuestSessionPublicView = {
+      state: contact.status === "active" ? "active" : "pending_approval",
+      contactId: session.contactId,
+      participantId: session.participantId,
+      workspaceId: session.workspaceId,
+      conversationId: contact.conversationId ?? session.conversationId,
+      handle: contact.handle,
+      displayName: contact.displayName,
+      workspaceName: session.workspaceName,
+      conversationName: session.conversationName,
+      accessMode: "web_view",
+      historyMode: contact.historyMode,
+      pinnedThreadRootId: contact.pinnedThreadRootId,
+      scopes: liveScopes,
+      hardExpiresAt:
+        contact.hardExpiresAt ??
+        contact.credentialExpiresAt ??
+        session.hardExpiresAt,
+      retryAfterSeconds: null,
+    };
+    return NextResponse.json(publicView, {
+      status: 200,
+      headers: CONNECT_RESPONSE_HEADERS,
+    });
+  }
+
+  const error = readApiErrorBody(body);
+  if (upstream.status === 403 && error.code === "CONTACT_PENDING_APPROVAL") {
+    const publicView: GuestSessionPublicView = {
+      state: "pending_approval",
+      contactId: session.contactId,
+      participantId: session.participantId,
+      workspaceId: session.workspaceId,
+      conversationId: session.conversationId,
+      handle: session.handle,
+      displayName: session.displayName,
+      workspaceName: session.workspaceName,
+      conversationName: session.conversationName,
+      accessMode: "web_view",
+      historyMode: session.historyMode,
+      pinnedThreadRootId: session.pinnedThreadRootId,
+      scopes: session.scopes,
+      hardExpiresAt: session.hardExpiresAt,
+      retryAfterSeconds: null,
+    };
+    return NextResponse.json(publicView, {
+      status: 200,
+      headers: CONNECT_RESPONSE_HEADERS,
+    });
+  }
+
+  const retryAfter = upstream.headers.get("Retry-After");
+  const response = guestJsonError(
+    upstream.status,
+    error.code,
+    error.message,
+    retryAfter !== null ? { "Retry-After": retryAfter } : undefined,
+  );
+  if (shouldPurgeGuestCookieForApiError(upstream.status, error.code)) {
+    clearGuestSessionCookieOnResponse(response);
+  }
+  return response;
+}
+
+export async function DELETE(request: NextRequest): Promise<NextResponse> {
+  const denied = requireSameOrigin(request, CONNECT_RESPONSE_HEADERS);
+  if (denied !== null) return denied;
+  const response = NextResponse.json(
+    { ok: true },
+    { status: 200, headers: CONNECT_RESPONSE_HEADERS },
+  );
+  return clearGuestSessionCookieOnResponse(response);
+}

@@ -255,4 +255,30 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
     );
     await assertCleanLayoutAndA11y(page, "/docs/agents/claude#clipboard-error");
   });
+
+  test("[control:sl-docs-e2e] /docs/shareable-links is reachable from /docs and subnav with zero overflow and zero axe findings", async ({
+    page,
+  }) => {
+    await page.goto("/docs");
+    await expect(
+      page.getByRole("link", { name: "Shareable WebMCP links" }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "Shareable WebMCP links" }).click();
+    await expect(page).toHaveURL(/\/docs\/shareable-links$/);
+    await expect(
+      page.getByRole("heading", { name: "Shareable WebMCP Links", level: 1 }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByTestId("docs-subnav")
+        .getByRole("link", { name: "Shareable links" }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("docs-shareable-links-page")).toContainText(
+      "create_share_link",
+    );
+    await expect(page.getByTestId("docs-shareable-links-page")).toContainText(
+      "document.modelContext",
+    );
+    await assertCleanLayoutAndA11y(page, "/docs/shareable-links");
+  });
 });

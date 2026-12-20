@@ -18,6 +18,8 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
+  Label,
 } from "@nech/ui";
 import { SetupProjectInstructions } from "../conversations/project-agent-connect-panel";
 import { Check, Copy, ExternalLink, KeyRound, Sparkles, X } from "lucide-react";
@@ -82,10 +84,12 @@ export function AgentSetupGuideCard({
     "snippet" | "prompt" | null
   >(null);
   const [copyFailed, setCopyFailed] = React.useState(false);
+  const [allowShareLinks, setAllowShareLinks] = React.useState(false);
 
   React.useEffect(() => {
     setCopiedTarget(null);
     setCopyFailed(false);
+    setAllowShareLinks(false);
   }, [connectionId]);
 
   async function copyText(
@@ -227,6 +231,33 @@ export function AgentSetupGuideCard({
             channels={channels}
           />
         ) : null}
+        {onMintRecommendedPat !== undefined ? (
+          <div className="flex items-start gap-2.5 rounded-lg border border-edge bg-surface-subtle p-3">
+            <Checkbox
+              id={`allow-share-links-${connectionId}`}
+              data-testid="agent-setup-invitations-write-toggle"
+              checked={allowShareLinks}
+              disabled={mintingPat}
+              onCheckedChange={(checked) =>
+                setAllowShareLinks(checked === true)
+              }
+            />
+            <Label
+              htmlFor={`allow-share-links-${connectionId}`}
+              className="flex cursor-pointer flex-col gap-0.5 text-xs text-ink"
+            >
+              <span className="flex flex-wrap items-center gap-1.5 font-medium">
+                <span>Allow agent to mint time-limited Share Links</span>
+                <Badge tone="warning">Risky · invitations:write</Badge>
+              </span>
+              <span className="text-ink-muted">
+                Opt-in scope for MCP create_share_link, list_share_links, and
+                revoke_share_link. SQL still forces human approval on join and
+                fixed 1h to 7d expiry.
+              </span>
+            </Label>
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-edge pt-3">
           <div className="flex flex-wrap items-center gap-2">
             {onMintRecommendedPat !== undefined ? (
@@ -240,13 +271,14 @@ export function AgentSetupGuideCard({
                 size="sm"
                 data-testid="mint-recommended-pat-button"
                 disabled={mintingPat}
-                onClick={() =>
-                  void onMintRecommendedPat(
-                    connectionId,
-                    preset.recommendedScopes,
-                    agentName,
-                  )
-                }
+                onClick={() => {
+                  const scopes: readonly ParticipantScopeDto[] =
+                    allowShareLinks &&
+                    !preset.recommendedScopes.includes("invitations:write")
+                      ? [...preset.recommendedScopes, "invitations:write"]
+                      : preset.recommendedScopes;
+                  void onMintRecommendedPat(connectionId, scopes, agentName);
+                }}
               >
                 <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>

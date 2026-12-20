@@ -16,6 +16,7 @@ import {
   type ContactAction,
   type ContactRow,
 } from "../../lib/contacts-model";
+import { formatUtcDateTime } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { ConfirmAction } from "../workspace-chrome";
 
@@ -76,9 +77,15 @@ export function ContactsTabPanel({
                   >
                     {contact.status.replaceAll("_", " ")}
                   </Badge>
+                  {contact.historyMode === "thread_only" ? (
+                    <Badge tone="accent">Pinned thread</Badge>
+                  ) : null}
                 </div>
                 <p className="text-sm text-ink-muted">
                   @{contact.handle} · {channelName(contact.conversationId)}
+                  {contact.hardExpiresAt !== null
+                    ? ` · Hard expiry ${formatUtcDateTime(contact.hardExpiresAt)} UTC`
+                    : ""}
                 </p>
                 <p className="flex flex-wrap items-center gap-2 text-sm">
                   {contact.domain ?? "No domain"}
