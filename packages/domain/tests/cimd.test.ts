@@ -265,6 +265,42 @@ describe("OAuth CIMD domain rules", () => {
     expect(defaultTtl.mode).toBe("cacheable");
     expect(defaultTtl.ttlSeconds).toBe(CIMD_DEFAULT_CACHE_TTL_SECONDS);
 
+    const preservedRevalidate = computeCimdCacheExpiry({
+      nowMs,
+      headers: {},
+      previousPolicy: {
+        mode: "revalidate",
+        ttlSeconds: 0,
+        etag: '"nc-1"',
+        lastModified: null,
+      },
+    });
+    expect(preservedRevalidate).toEqual({
+      mode: "revalidate",
+      ttlSeconds: 0,
+      cachedAt: new Date(nowMs),
+      expiresAt: new Date(nowMs),
+      etag: '"nc-1"',
+      lastModified: null,
+    });
+
+    const preservedCacheable = computeCimdCacheExpiry({
+      nowMs,
+      headers: { age: "60" },
+      previousPolicy: {
+        mode: "cacheable",
+        ttlSeconds: 900,
+        etag: '"v1"',
+        lastModified: "Sun, 20 Dec 2026 11:00:00 GMT",
+      },
+    });
+    expect(preservedCacheable.mode).toBe("cacheable");
+    expect(preservedCacheable.ttlSeconds).toBe(840);
+    expect(preservedCacheable.etag).toBe('"v1"');
+    expect(preservedCacheable.lastModified).toBe(
+      "Sun, 20 Dec 2026 11:00:00 GMT",
+    );
+
     expect(decideCimdLookupAction(undefined, nowMs)).toEqual({
       kind: "fetch",
       allowNotModified: false,

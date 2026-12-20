@@ -2111,4 +2111,87 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
 
     await cimdRuntime.dispose();
   });
+
+  test("regression (S5): 304 without freshness headers preserves stored revalidate policy instead of defaulting to 300s", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const revalUri = `https://reval-s5-${suffix}.acme.dev/oauth/client.json`;
+    const redirectUri = `https://reval-s5-${suffix}.acme.dev/callback`;
+    const pkce = makePkcePair();
+    const clockMs = Date.parse("2026-12-20T13:00:00.000Z");
+    const calls: CimdFetchRequest[] = [];
+    let step = 0;
+
+    const s5Runtime = createProcessRuntime(
+      createRlsProcessLayer(runtimeDb, {
+        now: () => new Date(clockMs),
+        cimdMetadataLayer: makeCimdMetadataFake(
+          (req) => {
+            calls.push(req);
+            step += 1;
+            if (step === 1) {
+              return {
+                kind: "document",
+                headers: {
+                  "cache-control": "no-cache",
+                  etag: '"nc-v1"',
+                },
+                document: {
+                  client_id: revalUri,
+                  client_name: "Revalidate S5 Client",
+                  redirect_uris: [redirectUri],
+                  token_endpoint_auth_method: "none",
+                  scope: "messages:read",
+                },
+              };
+            }
+            return {
+              kind: "not_modified",
+              headers: { etag: '"nc-v1"' },
+            };
+          },
+          { now: () => new Date(clockMs) },
+        ),
+      }),
+    );
+
+    const s5App = createApiApp({
+      runtime: s5Runtime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+      webOrigin: WEB_ORIGIN,
+      trustProxy: true,
+      now: () => new Date(clockMs),
+    });
+
+    const runValidate = () =>
+      s5App.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "fly-client-ip": "198.51.100.55",
+          },
+          body: JSON.stringify({
+            client_id: revalUri,
+            redirect_uri: redirectUri,
+            response_type: "code",
+            code_challenge: pkce.challenge,
+            code_challenge_method: "S256",
+            scope: "messages:read",
+            resource: CANONICAL_RESOURCE,
+          }),
+        }),
+      );
+
+    expect((await runValidate()).status).toBe(200);
+    expect((await runValidate()).status).toBe(200);
+    expect((await runValidate()).status).toBe(200);
+    expect(calls).toHaveLength(3);
+    expect(calls[1]?.allowNotModified).toBe(true);
+    expect(calls[2]?.allowNotModified).toBe(true);
+    expect(calls[2]?.ifNoneMatch).toBe('"nc-v1"');
+
+    await s5Runtime.dispose();
+  });
 });

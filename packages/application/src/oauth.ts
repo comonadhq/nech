@@ -410,19 +410,19 @@ function readSafeStoredMetadataUri(
   return checked.ok ? checked.uri : undefined;
 }
 
-function mergeNotModifiedValidators(
-  expiry: ReturnType<typeof computeCimdCacheExpiry>,
-  cached: CimdClientSnapshot,
-): {
-  readonly etag: string | null;
-  readonly lastModified: string | null;
-} {
-  if (expiry.mode === "no_store") {
-    return { etag: null, lastModified: null };
-  }
+function buildPreviousCachePolicy(cached: CimdClientSnapshot) {
   return {
-    etag: expiry.etag ?? cached.metadataEtag,
-    lastModified: expiry.lastModified ?? cached.metadataLastModified,
+    mode: cached.metadataCacheMode,
+    ttlSeconds: Math.max(
+      0,
+      Math.floor(
+        (cached.metadataExpiresAt.getTime() -
+          cached.metadataCachedAt.getTime()) /
+          1000,
+      ),
+    ),
+    etag: cached.metadataEtag,
+    lastModified: cached.metadataLastModified,
   };
 }
 
@@ -504,13 +504,13 @@ export const OAuthServiceLive: Layer.Layer<
           const expiry = computeCimdCacheExpiry({
             headers: fetched.headers,
             nowMs: readNowMs(),
+            previousPolicy: buildPreviousCachePolicy(cached),
           });
-          const validators = mergeNotModifiedValidators(expiry, cached);
           const touched = yield* store.touchCimdClientCache({
             clientIdUri,
             metadataCacheMode: expiry.mode,
-            metadataEtag: validators.etag,
-            metadataLastModified: validators.lastModified,
+            metadataEtag: expiry.etag,
+            metadataLastModified: expiry.lastModified,
             metadataCachedAt: expiry.cachedAt,
             metadataExpiresAt: expiry.expiresAt,
           });
@@ -1059,13 +1059,13 @@ export const OAuthServiceLive: Layer.Layer<
                 const expiry = computeCimdCacheExpiry({
                   headers: fetched.headers,
                   nowMs: readNowMs(),
+                  previousPolicy: buildPreviousCachePolicy(cached),
                 });
-                const validators = mergeNotModifiedValidators(expiry, cached);
                 const touched = yield* store.touchCimdClientCache({
                   clientIdUri,
                   metadataCacheMode: expiry.mode,
-                  metadataEtag: validators.etag,
-                  metadataLastModified: validators.lastModified,
+                  metadataEtag: expiry.etag,
+                  metadataLastModified: expiry.lastModified,
                   metadataCachedAt: expiry.cachedAt,
                   metadataExpiresAt: expiry.expiresAt,
                 });

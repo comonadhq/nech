@@ -71,9 +71,17 @@ export type CimdDocumentValidationResult =
   | { readonly ok: true; readonly value: ValidatedCimdMetadata }
   | { readonly ok: false; readonly reason: string };
 
+export interface CimdPreviousCachePolicy {
+  readonly mode: CimdCacheMode;
+  readonly ttlSeconds: number;
+  readonly etag: string | null;
+  readonly lastModified: string | null;
+}
+
 export interface CimdCacheHeaderInput {
   readonly headers: Readonly<Record<string, string>>;
   readonly nowMs: number;
+  readonly previousPolicy?: CimdPreviousCachePolicy | undefined;
 }
 
 export interface CimdCacheExpiry {
@@ -511,14 +519,17 @@ export function computeCimdCacheExpiry(
     };
   }
 
-  const etag = sanitizeHeaderValidator(
+  const parsedEtag = sanitizeHeaderValidator(
     readHeaderCaseInsensitive(input.headers, "etag"),
     CIMD_MAX_ETAG_LENGTH,
   );
-  const lastModified = sanitizeHeaderValidator(
+  const parsedLastModified = sanitizeHeaderValidator(
     readHeaderCaseInsensitive(input.headers, "last-modified"),
     CIMD_MAX_LAST_MODIFIED_LENGTH,
   );
+  const etag = parsedEtag ?? input.previousPolicy?.etag ?? null;
+  const lastModified =
+    parsedLastModified ?? input.previousPolicy?.lastModified ?? null;
 
   if (cc.noCache) {
     return {
@@ -547,6 +558,18 @@ export function computeCimdCacheExpiry(
       rawLifetimeSeconds = Number.isNaN(parsedExpiresMs)
         ? 0
         : Math.max(0, Math.floor((parsedExpiresMs - input.nowMs) / 1000));
+    } else if (input.previousPolicy !== undefined) {
+      if (input.previousPolicy.mode !== "cacheable") {
+        return {
+          mode: "revalidate",
+          ttlSeconds: 0,
+          cachedAt,
+          expiresAt: cachedAt,
+          etag,
+          lastModified,
+        };
+      }
+      rawLifetimeSeconds = Math.max(0, input.previousPolicy.ttlSeconds);
     } else {
       rawLifetimeSeconds = CIMD_DEFAULT_CACHE_TTL_SECONDS;
     }
