@@ -4,6 +4,7 @@ import type {
   PublishArtefactResponseDto,
   SendMessageResponseDto,
 } from "@nech/contracts";
+import { withGuestCookieLock } from "../../lib/guest-cookie-lock";
 import {
   GUEST_CONTACT_HEADER,
   GUEST_EXPIRES_AT_HEADER,
@@ -139,12 +140,14 @@ export function fetchGuestSession(
 export function logoutGuestSession(
   contactId: string | null,
 ): Promise<GuestApiResult<{ readonly ok: true }>> {
-  return callGuestJson(
-    "/api/guest/session",
-    { method: "DELETE" },
-    contactId,
-    (raw) => (isRecord(raw) && raw.ok === true ? { ok: true } : undefined),
-    "Unable to end guest session.",
+  return withGuestCookieLock(() =>
+    callGuestJson(
+      "/api/guest/session",
+      { method: "DELETE" },
+      contactId,
+      (raw) => (isRecord(raw) && raw.ok === true ? { ok: true } : undefined),
+      "Unable to end guest session.",
+    ),
   );
 }
 

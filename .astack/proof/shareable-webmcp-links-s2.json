@@ -8,6 +8,10 @@
       "obligation": "SL-COOKIE-01"
     },
     {
+      "path": "apps/app/src/lib/guest-cookie-lock.ts",
+      "obligation": "SL-COOKIE-01"
+    },
+    {
       "path": "apps/app/src/lib/guest-session-model.ts",
       "obligation": "SL-BFF-01"
     },

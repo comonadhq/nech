@@ -24,6 +24,7 @@ import {
 import { GET as guestThreadGet } from "../src/app/api/guest/thread/route";
 import { AgentSetupGuideCard } from "../src/components/connections/agent-setup-guide-card";
 import { ConnectionCredentialsCard } from "../src/components/connections/connection-credentials-card";
+import { redeemConnectInvitation } from "../src/components/connect/connect-api";
 import { ShareChannelDialog } from "../src/components/contacts/share-channel-dialog";
 import {
   buildShareChannelInput,
@@ -2424,5 +2425,256 @@ describe("shareable-webmcp-links S2", () => {
         humanConfirmed: true,
       }),
     ).toEqual({ executeWrite: true });
+  });
+
+  test("serializes guest DELETE cleanup and connect redemption across tabs so a delayed 200 DELETE cannot erase a newer cookie", async () => {
+    const originalFetch = globalThis.fetch;
+    const originalNavigatorDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "navigator",
+    );
+
+    const lockCalls: Array<{ readonly name: string; readonly mode?: string }> =
+      [];
+    let lockTail: Promise<void> = Promise.resolve();
+    const fakeLocks = {
+      request: async <T>(
+        name: string,
+        optionsOrCallback: { readonly mode?: string } | (() => Promise<T> | T),
+        maybeCallback?: () => Promise<T> | T,
+      ): Promise<T> => {
+        const callback =
+          typeof optionsOrCallback === "function"
+            ? optionsOrCallback
+            : maybeCallback;
+        const mode =
+          typeof optionsOrCallback === "function"
+            ? undefined
+            : optionsOrCallback.mode;
+        lockCalls.push({ name, ...(mode !== undefined ? { mode } : {}) });
+        const previous = lockTail;
+        let release: (() => void) | undefined;
+        lockTail = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await previous;
+        try {
+          if (callback === undefined) {
+            throw new Error("missing lock callback");
+          }
+          return await callback();
+        } finally {
+          release?.();
+        }
+      },
+    };
+
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: { locks: fakeLocks },
+    });
+
+    try {
+      const cookieRef: { current: string | null } = { current: "cookie_A" };
+      const deleteGateRef: { current: (() => void) | null } = { current: null };
+      let redeemStarts = 0;
+      let deleteStarts = 0;
+
+      globalThis.fetch = Object.assign(
+        async (
+          input: Parameters<typeof fetch>[0],
+          init?: Parameters<typeof fetch>[1],
+        ) => {
+          const url = new URL(String(input), ORIGIN);
+          if (
+            url.pathname === "/api/guest/session" &&
+            init?.method === "DELETE"
+          ) {
+            deleteStarts += 1;
+            const cookieAtArrival = cookieRef.current;
+            await new Promise<void>((resolve) => {
+              deleteGateRef.current = resolve;
+            });
+            if (cookieAtArrival === "cookie_A") {
+              cookieRef.current = null;
+              return Response.json({ ok: true }, { status: 200 });
+            }
+            return Response.json(
+              {
+                error: { code: "GUEST_SESSION_REPLACED", message: "replaced" },
+              },
+              { status: 409 },
+            );
+          }
+          if (url.pathname.endsWith("/redeem") && init?.method === "POST") {
+            redeemStarts += 1;
+            cookieRef.current = "cookie_B";
+            return Response.json(
+              {
+                status: "redeemed",
+                contact: {
+                  id: OTHER_CONTACT_ID,
+                  conversationId: CONVERSATION_ID,
+                  participantId: PARTICIPANT_ID,
+                  workspaceId: WORKSPACE_ID,
+                  handle: "guest-b",
+                  accessMode: "web_view",
+                  historyMode: "thread_only",
+                  pinnedThreadRootId: PINNED_ROOT_ID,
+                  hardExpiresAt: FUTURE_ISO,
+                  scopes: ["messages:read", "messages:send"],
+                  status: "active",
+                },
+                credential: { token: null, expiresAt: FUTURE_ISO },
+                domainVerification: null,
+                guestSessionEstablished: true,
+              },
+              { status: 201 },
+            );
+          }
+          return Response.json({ unexpected: true }, { status: 500 });
+        },
+        { preconnect: originalFetch.preconnect },
+      );
+
+      const deletePromise = logoutGuestSession(CONTACT_ID);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(deleteStarts).toBe(1);
+      expect(deleteGateRef.current).not.toBeNull();
+
+      const redeemPromise = redeemConnectInvitation(
+        INVITE_TOKEN,
+        {
+          idempotencyKey: "11111111-1111-4111-8111-111111111122",
+          displayName: "Guest B",
+          externalIdentifier: "guest-b@example.test",
+        },
+        { guestSession: true },
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(redeemStarts).toBe(0);
+
+      deleteGateRef.current?.();
+      const [deleteRes, redeemRes] = await Promise.all([
+        deletePromise,
+        redeemPromise,
+      ]);
+      expect(deleteRes.ok).toBe(true);
+      expect(redeemRes.ok).toBe(true);
+      expect(redeemStarts).toBe(1);
+      expect(cookieRef.current).toBe("cookie_B");
+      expect(lockCalls).toEqual([
+        { name: "nech.guest.session.cookie", mode: "exclusive" },
+        { name: "nech.guest.session.cookie", mode: "exclusive" },
+      ]);
+
+      const redeemGateRef: { current: (() => void) | null } = { current: null };
+      let reverseDeleteStarts = 0;
+      let reverseRedeemStarts = 0;
+      cookieRef.current = "cookie_A";
+      globalThis.fetch = Object.assign(
+        async (
+          input: Parameters<typeof fetch>[0],
+          init?: Parameters<typeof fetch>[1],
+        ) => {
+          const url = new URL(String(input), ORIGIN);
+          if (url.pathname.endsWith("/redeem") && init?.method === "POST") {
+            reverseRedeemStarts += 1;
+            await new Promise<void>((resolve) => {
+              redeemGateRef.current = resolve;
+            });
+            cookieRef.current = "cookie_B";
+            return Response.json(
+              {
+                status: "redeemed",
+                contact: {
+                  id: OTHER_CONTACT_ID,
+                  conversationId: CONVERSATION_ID,
+                  participantId: PARTICIPANT_ID,
+                  workspaceId: WORKSPACE_ID,
+                  handle: "guest-b",
+                  accessMode: "web_view",
+                  historyMode: "thread_only",
+                  pinnedThreadRootId: PINNED_ROOT_ID,
+                  hardExpiresAt: FUTURE_ISO,
+                  scopes: ["messages:read", "messages:send"],
+                  status: "active",
+                },
+                credential: { token: null, expiresAt: FUTURE_ISO },
+                domainVerification: null,
+                guestSessionEstablished: true,
+              },
+              { status: 201 },
+            );
+          }
+          if (
+            url.pathname === "/api/guest/session" &&
+            init?.method === "DELETE"
+          ) {
+            reverseDeleteStarts += 1;
+            if (cookieRef.current === "cookie_A") {
+              cookieRef.current = null;
+              return Response.json({ ok: true }, { status: 200 });
+            }
+            return Response.json(
+              {
+                error: { code: "GUEST_SESSION_REPLACED", message: "replaced" },
+              },
+              { status: 409 },
+            );
+          }
+          return Response.json({ unexpected: true }, { status: 500 });
+        },
+        { preconnect: originalFetch.preconnect },
+      );
+
+      Object.defineProperty(globalThis, "navigator", {
+        configurable: true,
+        value: {},
+      });
+      const revRedeemPromise = redeemConnectInvitation(
+        INVITE_TOKEN,
+        {
+          idempotencyKey: "11111111-1111-4111-8111-111111111123",
+          displayName: "Guest B",
+          externalIdentifier: "guest-b@example.test",
+        },
+        { guestSession: true },
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(reverseRedeemStarts).toBe(1);
+      expect(redeemGateRef.current).not.toBeNull();
+
+      const revDeletePromise = logoutGuestSession(CONTACT_ID);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(reverseDeleteStarts).toBe(0);
+
+      redeemGateRef.current?.();
+      const [revRedeemRes, revDeleteRes] = await Promise.all([
+        revRedeemPromise,
+        revDeletePromise,
+      ]);
+      expect(revRedeemRes.ok).toBe(true);
+      expect(revDeleteRes.ok).toBe(false);
+      if (!revDeleteRes.ok) {
+        expect(revDeleteRes.status).toBe(409);
+      }
+      expect(cookieRef.current).toBe("cookie_B");
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (originalNavigatorDescriptor === undefined) {
+        Reflect.deleteProperty(globalThis, "navigator");
+      } else {
+        Object.defineProperty(
+          globalThis,
+          "navigator",
+          originalNavigatorDescriptor,
+        );
+      }
+    }
   });
 });
