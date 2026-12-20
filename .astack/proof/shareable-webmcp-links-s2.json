@@ -16,6 +16,10 @@
       "obligation": "SL-BFF-01"
     },
     {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "SL-BFF-01"
+    },
+    {
       "path": "apps/app/src/proxy.ts",
       "obligation": "SL-BFF-01"
     },
@@ -224,6 +228,13 @@
           "symbol": "resolveGuestThreadTarget"
         },
         "modelAction": "WebMcpWrite"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/app/api/guest/session/route.ts",
+          "symbol": "DELETE"
+        },
+        "modelAction": "TabCleanup"
       }
     ],
     "omitted": [
@@ -330,9 +341,20 @@
     {
       "file": "formal/ShareableWebMcpS2.tla",
       "action": "HandleRevokedOrBlocked",
-      "original": "  /\\ cookiePresent' = FALSE\n  /\\ cookieContact' = \"none\"\n  /\\ lastResponse' = \"terminal_purge\"",
-      "replacement": "  /\\ cookiePresent' = cookiePresent\n  /\\ cookieContact' = \"none\"\n  /\\ lastResponse' = \"terminal_purge\"",
+      "original": "  /\\ IF cookieContact = \"c1\"\n     THEN\n       /\\ cookiePresent' = FALSE\n       /\\ cookieContact' = \"none\"\n       /\\ lastResponse' = \"terminal_purge\"",
+      "replacement": "  /\\ IF cookieContact = \"c1\"\n     THEN\n       /\\ cookiePresent' = cookiePresent\n       /\\ cookieContact' = \"none\"\n       /\\ lastResponse' = \"terminal_purge\"",
       "defect": "N08: revocation or blocking leaves the guest cookie set in the browser",
+      "expect": {
+        "kind": "invariant",
+        "name": "CookieLifecycleSafety"
+      }
+    },
+    {
+      "file": "formal/ShareableWebMcpS2.tla",
+      "action": "TabCleanup",
+      "original": "  /\\ IF callerContact = cookieContact\n     THEN\n       /\\ cookiePresent' = FALSE\n       /\\ cookieContact' = \"none\"\n       /\\ lastResponse' = \"terminal_purge\"",
+      "replacement": "  /\\ IF TRUE\n     THEN\n       /\\ cookiePresent' = FALSE\n       /\\ cookieContact' = \"none\"\n       /\\ lastResponse' = \"terminal_purge\"",
+      "defect": "N09: stale tab logout or cleanup clears a newer guest session cookie",
       "expect": {
         "kind": "invariant",
         "name": "CookieLifecycleSafety"

@@ -206,7 +206,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] shareable-webmcp-links S2 spec-links matrix, ChangeProof, and formal/ShareableWebMcpS2 reference existing files, all 15 criteria, 7 invariants, 8 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] shareable-webmcp-links S2 spec-links matrix, ChangeProof, and formal/ShareableWebMcpS2 reference existing files, all 15 criteria, 7 invariants, 9 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/shareable-webmcp-links.md";
     const linksPath = ".astack/shareable-webmcp-links-s2-links.json";
     const proofPath = ".astack/proof/shareable-webmcp-links-s2.json";
@@ -333,13 +333,14 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(8);
+    expect(negatives).toHaveLength(9);
     for (const requiredAction of [
       "RedeemWebView",
       "ApproveGuest",
       "RedeemSecondLink",
       "PollPendingApproval",
       "RejectStaleTab",
+      "TabCleanup",
       "HandleRevokedOrBlocked",
       "AdvanceClock",
       "WebMcpWrite",
@@ -393,13 +394,23 @@ describe("PR CI workflow security and pin invariants", () => {
     checkExport(record(domain.aggregate));
 
     const relation = rows(record(proof.abstraction).relation);
-    expect(relation).toHaveLength(5);
+    expect(relation).toHaveLength(6);
     for (const row of relation) {
       const concrete = record(row.concrete);
       checkExport(concrete);
       const action = textValue(row.modelAction);
       expect(actions.has(action)).toBe(true);
     }
+
+    const useGuestSessionSource = read(
+      "apps/app/src/components/guest/use-guest-session.ts",
+    );
+    expect(useGuestSessionSource).toContain("evaluateGuestSessionTransition(");
+    expect(useGuestSessionSource).toContain("resolveGuestThreadTarget(");
+    const messagesPanelSource = read(
+      "apps/app/src/components/guest/guest-messages-panel.tsx",
+    );
+    expect(messagesPanelSource).toContain("resolveGuestThreadTarget(");
   });
 
   test("F4 regression: apps/web NECH_MCP_PROMPT_GUIDES matches live NECH_MCP_PROMPTS names, arguments, and cited tools", () => {

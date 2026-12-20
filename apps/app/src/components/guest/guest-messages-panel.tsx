@@ -21,7 +21,10 @@ import {
 } from "@nech/ui";
 import { Download, Lock, MessageSquare, Paperclip, Send } from "lucide-react";
 import * as React from "react";
-import type { GuestSessionPublicView } from "../../lib/guest-session-model";
+import {
+  resolveGuestThreadTarget,
+  type GuestSessionPublicView,
+} from "../../lib/guest-session-model";
 import { formatByteSize } from "../../lib/m4-client-model";
 import { formatUtcDateTime } from "../../lib/shared";
 import type {
@@ -145,9 +148,11 @@ export function GuestMessagesPanel({
   >([]);
   const canSend = session.scopes.includes("messages:send");
   const isThreadOnly = session.historyMode === "thread_only";
-  const targetThreadId = isThreadOnly
-    ? session.pinnedThreadRootId
-    : activeThreadRootId;
+  const targetThreadId = resolveGuestThreadTarget({
+    historyMode: session.historyMode,
+    pinnedThreadRootId: session.pinnedThreadRootId,
+    selectedThreadRootId: activeThreadRootId,
+  });
 
   const displayedMessages = React.useMemo(() => {
     if (pinnedRoot === null) return messages;

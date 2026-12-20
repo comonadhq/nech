@@ -1,7 +1,8 @@
 import type { WebMcpModelContext, WebMcpToolDefinition } from "../types/webmcp";
-import type {
-  GuestGrantScope,
-  GuestSessionPublicView,
+import {
+  resolveGuestThreadTarget,
+  type GuestGrantScope,
+  type GuestSessionPublicView,
 } from "./guest-session-model";
 import { UUID_PATTERN } from "./return-url";
 
@@ -188,9 +189,11 @@ export function buildGuestWebMcpTools(options: {
           "threadRootMessageId",
         );
         const threadRootMessageId =
-          session.historyMode === "thread_only"
-            ? (session.pinnedThreadRootId ?? undefined)
-            : requestedThread;
+          resolveGuestThreadTarget({
+            historyMode: session.historyMode,
+            pinnedThreadRootId: session.pinnedThreadRootId,
+            selectedThreadRootId: requestedThread ?? null,
+          }) ?? undefined;
         return handlers.listMessages({
           limit,
           beforeSequence,
@@ -248,9 +251,11 @@ export function buildGuestWebMcpTools(options: {
           };
         }
         const effectiveThreadRootId =
-          session.historyMode === "thread_only"
-            ? (session.pinnedThreadRootId ?? undefined)
-            : requestedThread;
+          resolveGuestThreadTarget({
+            historyMode: session.historyMode,
+            pinnedThreadRootId: session.pinnedThreadRootId,
+            selectedThreadRootId: requestedThread ?? null,
+          }) ?? undefined;
         const rawVersions = input.artefactVersionIds;
         let artefactVersionIds: readonly string[] | undefined;
         if (rawVersions !== undefined) {

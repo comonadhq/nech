@@ -340,6 +340,13 @@ export function evaluateGuestSessionTransition(
           reloadFeed: false,
         };
       }
+      if (event.errorCode === "GUEST_SESSION_EXPIRED") {
+        return {
+          next: { phase: "terminal", reason: "expired" },
+          purgeCookie: false,
+          reloadFeed: false,
+        };
+      }
       if (shouldPurgeGuestCookieForApiError(event.status, event.errorCode)) {
         return {
           next: {

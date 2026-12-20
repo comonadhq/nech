@@ -58,6 +58,7 @@ import {
   GUEST_EXPIRES_AT_HEADER,
   isTransientGuestBootError,
   MAX_GUEST_SESSION_COOKIE_BYTES,
+  resolveGuestThreadTarget,
   type GuestSessionPayload,
   type GuestSessionPublicView,
 } from "../src/lib/guest-session-model";
@@ -1853,6 +1854,34 @@ describe("shareable-webmcp-links S2", () => {
     });
     expect(staleTab.next).toEqual({ phase: "terminal", reason: "replaced" });
     expect(staleTab.purgeCookie).toBe(false);
+
+    const expiredCode = evaluateGuestSessionTransition({
+      current: approved.next,
+      event: {
+        kind: "poll_result",
+        tabContactId: CONTACT_ID,
+        status: 401,
+        errorCode: "GUEST_SESSION_EXPIRED",
+        nowMs: NOW_MS + 3000,
+      },
+    });
+    expect(expiredCode.next).toEqual({ phase: "terminal", reason: "expired" });
+    expect(expiredCode.purgeCookie).toBe(false);
+
+    expect(
+      resolveGuestThreadTarget({
+        historyMode: "thread_only",
+        pinnedThreadRootId: PINNED_ROOT_ID,
+        selectedThreadRootId: OTHER_ROOT_ID,
+      }),
+    ).toBe(PINNED_ROOT_ID);
+    expect(
+      resolveGuestThreadTarget({
+        historyMode: "none",
+        pinnedThreadRootId: null,
+        selectedThreadRootId: OTHER_ROOT_ID,
+      }),
+    ).toBe(OTHER_ROOT_ID);
 
     expect(
       evaluateWebMcpWriteDecision({
