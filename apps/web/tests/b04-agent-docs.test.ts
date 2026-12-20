@@ -303,6 +303,7 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(pyCode).toContain('secret.startswith("whsec_")');
     expect(pyCode).toContain("validate=True");
     expect(pyCode).toContain("len(key) < 16");
+    expect(pyCode).toContain('token[3:].encode("utf-8")');
   });
 
   test("F2 regression: Standard Webhooks curl snippet uses real PointerWakeWebhookSchema payload, dlv_ webhook-id, portable hex decoding, and includes #general REST reply", () => {

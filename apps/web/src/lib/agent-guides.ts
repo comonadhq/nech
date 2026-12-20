@@ -1120,9 +1120,9 @@ def verify_nech_webhook(secret: str, headers: dict[str, str], raw_body: bytes) -
         return False
 
     signed = f"{webhook_id}.{ts_raw}.".encode("utf-8") + raw_body
-    expected = base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode("ascii")
+    expected = base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest())
     return any(
-        token.startswith("v1,") and hmac.compare_digest(token[3:], expected)
+        token.startswith("v1,") and hmac.compare_digest(token[3:].encode("utf-8"), expected)
         for token in sig_header.split()
     )`,
       },
