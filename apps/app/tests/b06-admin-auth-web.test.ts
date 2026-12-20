@@ -2141,6 +2141,38 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           expect(expiredCalls).toBe(1);
           expect(latestGuestRef.current?.terminal).toBe("expired");
           await mounted2.unmount();
+
+          scheduled.length = 0;
+          let manualExpiredCalls = 0;
+          fakeNow = baseNow;
+          dom.setFetch(async () => {
+            manualExpiredCalls += 1;
+            return Response.json(
+              { error: { code: "RATE_LIMITED", message: "Too many requests" } },
+              {
+                status: 429,
+                headers: {
+                  "Retry-After": "10",
+                  [GUEST_EXPIRES_AT_HEADER]: shortExpiryIso,
+                },
+              },
+            );
+          });
+          const mounted3 = await dom.mount(React.createElement(GuestBootProbe));
+          await React.act(async () => {
+            await Promise.resolve();
+            await Promise.resolve();
+          });
+          expect(manualExpiredCalls).toBe(1);
+          fakeNow = baseNow + 25_000;
+          await React.act(async () => {
+            latestGuestRef.current?.retryBoot();
+            await Promise.resolve();
+            await Promise.resolve();
+          });
+          expect(manualExpiredCalls).toBe(1);
+          expect(latestGuestRef.current?.terminal).toBe("expired");
+          await mounted3.unmount();
         } finally {
           Date.now = origDateNow;
         }

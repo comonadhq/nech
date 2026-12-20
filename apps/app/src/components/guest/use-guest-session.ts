@@ -102,6 +102,7 @@ export function useGuestSession() {
   >([]);
 
   const boundContactIdRef = React.useRef<string | null>(null);
+  const knownBootHardExpiresAtRef = React.useRef<string | null>(null);
   const sessionRef = React.useRef<GuestSessionPublicView | null>(null);
   sessionRef.current = session;
   const pendingPollAttemptRef = React.useRef(0);
@@ -129,6 +130,7 @@ export function useGuestSession() {
     (reason: GuestTerminalReason, purgeServerCookie = false) => {
       pendingPollAttemptRef.current = 0;
       pendingPollContactIdRef.current = null;
+      knownBootHardExpiresAtRef.current = null;
       threadCursorRef.current = null;
       feedLoadSeqRef.current += 1;
       feedAbortRef.current?.abort();
@@ -328,13 +330,13 @@ export function useGuestSession() {
   React.useEffect(() => {
     let cancelled = false;
     let bootAttempt = 0;
-    let knownHardExpiresAt: string | null = null;
     let retryTimer: number | undefined;
 
     async function boot(): Promise<void> {
+      const knownDeadline = knownBootHardExpiresAtRef.current;
       if (
-        knownHardExpiresAt !== null &&
-        isGuestSessionExpired(knownHardExpiresAt, Date.now())
+        knownDeadline !== null &&
+        isGuestSessionExpired(knownDeadline, Date.now())
       ) {
         setLoading(false);
         setBootNotice(null);
@@ -373,10 +375,11 @@ export function useGuestSession() {
             typeof res.hardExpiresAt === "string" &&
             res.hardExpiresAt.length > 0
           ) {
-            knownHardExpiresAt = res.hardExpiresAt;
+            knownBootHardExpiresAtRef.current = res.hardExpiresAt;
           }
+          const deadline = knownBootHardExpiresAtRef.current;
           const delay = computeGuestBootRetryDelayMs({
-            hardExpiresAt: knownHardExpiresAt,
+            hardExpiresAt: deadline,
             nowMs: Date.now(),
             attempt: bootAttempt,
             retryAfterSeconds: res.retryAfterSeconds,
@@ -384,8 +387,8 @@ export function useGuestSession() {
           if (delay === null) {
             setLoading(false);
             if (
-              knownHardExpiresAt !== null &&
-              isGuestSessionExpired(knownHardExpiresAt, Date.now())
+              deadline !== null &&
+              isGuestSessionExpired(deadline, Date.now())
             ) {
               setBootNotice(null);
               enterTerminal("expired");
@@ -418,6 +421,7 @@ export function useGuestSession() {
         return;
       }
       boundContactIdRef.current = res.data.contactId;
+      knownBootHardExpiresAtRef.current = res.data.hardExpiresAt;
       setSession(res.data);
       setTerminal(null);
       setBootNotice(null);
