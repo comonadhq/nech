@@ -203,7 +203,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] B02/S1 spec-links matrix, ChangeProof, and formal/B02MemberAgentOnboarding reference existing files, all 15 criteria, 5 invariants, 8 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] B02/S1 spec-links matrix, ChangeProof, and formal/B02MemberAgentOnboarding reference existing files, all 15 criteria, 5 invariants, 9 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/mobile-agents-docs/B02.md";
     const linksPath = ".astack/mobile-agents-docs-b02-s1-links.json";
     const proofPath = ".astack/proof/mobile-agents-docs-b02-s1.json";
@@ -326,7 +326,20 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(8);
+    expect(negatives).toHaveLength(9);
+    for (const requiredAction of [
+      "PreDnsCheck",
+      "AcquireOwnerLock",
+      "CommitMemberWrite",
+      "BeginCreateAndEnroll",
+      "CommitCreateAndEnroll",
+      "AuthorizeOAuthCode",
+      "ExchangeOAuthToken",
+      "ServeMcpPrompt",
+      "ProjectOversightMessage",
+    ]) {
+      expect(actions.has(requiredAction)).toBe(true);
+    }
     const defects = new Set<string>();
     for (const [index, item] of negatives.entries()) {
       expect(item.file).toBe(model.module);
