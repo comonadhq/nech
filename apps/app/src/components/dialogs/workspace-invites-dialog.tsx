@@ -68,7 +68,6 @@ export function WorkspaceInvitesDialog({
     React.useState<InviteSecretSessionState>(initialInviteSecretSession);
   const inviteSessionRef =
     React.useRef<InviteSecretSessionState>(inviteSession);
-  inviteSessionRef.current = inviteSession;
   const [role, setRole] = React.useState<"member" | "admin">("member");
   const [expiresInHours, setExpiresInHours] = React.useState("72");
   const [copied, setCopied] = React.useState(false);
