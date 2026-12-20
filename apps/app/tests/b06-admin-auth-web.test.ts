@@ -67,7 +67,10 @@ import { InviteAcceptView } from "../src/components/invite-accept-view";
 import { LoginForm } from "../src/components/login-form";
 import { MemberConnectionsClient } from "../src/components/member-connections-client";
 import { OAuthConsentClient } from "../src/components/oauth-consent-client";
-import { buildOAuthDecisionPayload } from "../src/components/oauth/oauth-consent-types";
+import {
+  buildOAuthDecisionPayload,
+  resolveInitialOAuthSelectedScopes,
+} from "../src/components/oauth/oauth-consent-types";
 import { OnboardingView } from "../src/components/onboarding-view";
 import { createAppQueryClient } from "../src/components/providers";
 import {
@@ -1781,6 +1784,103 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }),
     ).toBe("key-new");
   });
+
+  test("regression: OAuth consent keeps invitations:write unchecked by default and grants it only after explicit opt-in", async () => {
+    expect(
+      resolveInitialOAuthSelectedScopes([
+        "messages:read",
+        "messages:send",
+        "invitations:write",
+      ]),
+    ).toEqual(["messages:read", "messages:send"]);
+
+    await withMountedDom(async (dom) => {
+      const submittedPayloads: unknown[] = [];
+      dom.setFetch(async (_input, init) => {
+        if (typeof init?.body === "string") {
+          submittedPayloads.push(JSON.parse(init.body));
+        }
+        return Response.json(
+          { redirectTo: "https://client.example/cb?code=ok" },
+          { status: 200 },
+        );
+      });
+
+      const readyState = {
+        kind: "ready" as const,
+        source: "cookie" as const,
+        requestFingerprint: "fp-invitations-opt-in",
+        summary: {
+          clientId: "client-opt-in",
+          clientName: "Claude Helper",
+          redirectUri: "https://client.example/cb",
+          resource: "https://api.nech.dev/mcp",
+          codeChallenge:
+            "challenge-1234567890123456789012345678901234567890123",
+          scopes: [
+            "messages:read" as const,
+            "messages:send" as const,
+            "invitations:write" as const,
+          ],
+        },
+        workspaces: [
+          {
+            workspaceId: WS_ID,
+            workspaceSlug: "acme",
+            workspaceName: "Acme",
+            role: "member" as const,
+            mcpConnections: [],
+          },
+        ],
+      };
+
+      const withoutOptIn = await dom.mount(
+        wrapProviders(
+          React.createElement(OAuthConsentClient, { state: readyState }),
+        ),
+      );
+      const invCheckboxBefore = findById(
+        withoutOptIn.container,
+        "oauth-scope-invitations-write",
+      );
+      expect(invCheckboxBefore).toBeDefined();
+      expect(invCheckboxBefore?.getAttribute("aria-checked")).toBe("false");
+      const approveBtn1 = findButtonByText(withoutOptIn.container, "Approve");
+      expect(approveBtn1).toBeDefined();
+      await clickNode(approveBtn1);
+      await flushDom();
+      await withoutOptIn.unmount();
+
+      expect(submittedPayloads[0]).toMatchObject({
+        decision: "approve",
+        scopes: ["messages:read", "messages:send"],
+      });
+
+      const withOptIn = await dom.mount(
+        wrapProviders(
+          React.createElement(OAuthConsentClient, { state: readyState }),
+        ),
+      );
+      const invCheckbox = findById(
+        withOptIn.container,
+        "oauth-scope-invitations-write",
+      );
+      expect(invCheckbox).toBeDefined();
+      await clickNode(invCheckbox);
+      await flushDom();
+      expect(invCheckbox?.getAttribute("aria-checked")).toBe("true");
+      const approveBtn2 = findButtonByText(withOptIn.container, "Approve");
+      expect(approveBtn2).toBeDefined();
+      await clickNode(approveBtn2);
+      await flushDom();
+      await withOptIn.unmount();
+
+      expect(submittedPayloads[1]).toMatchObject({
+        decision: "approve",
+        scopes: ["messages:read", "messages:send", "invitations:write"],
+      });
+    });
+  });
 });
 
 interface DomEventRecord {
@@ -1940,6 +2040,12 @@ class FakeDomNode {
   }
   hasAttribute(key: string): boolean {
     return this.attrs.has(key);
+  }
+  toggleAttribute(key: string, force?: boolean): boolean {
+    const next = force === undefined ? !this.attrs.has(key) : force;
+    if (next) this.attrs.set(key, "");
+    else this.attrs.delete(key);
+    return next;
   }
   addEventListener(
     type: string,
@@ -2287,6 +2393,11 @@ async function withMountedDom(
     CustomEvent: FakeDomEvent,
     MutationObserver: FakeDomObserver,
     ResizeObserver: FakeDomObserver,
+    requestAnimationFrame: (cb: (ts: number) => void) => {
+      cb(0);
+      return 0;
+    },
+    cancelAnimationFrame: () => {},
   };
   doc.defaultView = win;
 
@@ -2314,6 +2425,8 @@ async function withMountedDom(
     "CustomEvent",
     "MutationObserver",
     "ResizeObserver",
+    "requestAnimationFrame",
+    "cancelAnimationFrame",
     "FormData",
     "IS_REACT_ACT_ENVIRONMENT",
   ] as const;
@@ -2352,6 +2465,8 @@ async function withMountedDom(
   Reflect.set(globalThis, "CustomEvent", FakeDomEvent);
   Reflect.set(globalThis, "MutationObserver", FakeDomObserver);
   Reflect.set(globalThis, "ResizeObserver", FakeDomObserver);
+  Reflect.set(globalThis, "requestAnimationFrame", win.requestAnimationFrame);
+  Reflect.set(globalThis, "cancelAnimationFrame", win.cancelAnimationFrame);
   Reflect.set(globalThis, "FormData", FakeFormData);
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
