@@ -1157,10 +1157,18 @@ function parseCreateConnectionResponse(
     typeof raw.workspaceId !== "string" ||
     typeof raw.participantId !== "string" ||
     typeof raw.participantDisplayName !== "string" ||
-    (raw.participantKind !== "agent" && raw.participantKind !== "service") ||
+    (raw.participantKind !== "agent" &&
+      raw.participantKind !== "service" &&
+      raw.participantKind !== "external_contact") ||
     (raw.ownerParticipantId !== undefined &&
       raw.ownerParticipantId !== null &&
       typeof raw.ownerParticipantId !== "string") ||
+    (raw.contactId !== undefined &&
+      raw.contactId !== null &&
+      typeof raw.contactId !== "string") ||
+    (raw.payloadMode !== undefined &&
+      raw.payloadMode !== "pointer" &&
+      raw.payloadMode !== "full") ||
     !isConnectionTransport(raw.transport) ||
     typeof raw.provider !== "string" ||
     (raw.status !== "active" && raw.status !== "revoked") ||
@@ -1169,6 +1177,16 @@ function parseCreateConnectionResponse(
   ) {
     return undefined;
   }
+  let enrolledChannelIds: readonly string[] | undefined;
+  if (raw.enrolledChannelIds !== undefined) {
+    if (
+      !Array.isArray(raw.enrolledChannelIds) ||
+      !raw.enrolledChannelIds.every((item) => typeof item === "string")
+    ) {
+      return undefined;
+    }
+    enrolledChannelIds = raw.enrolledChannelIds;
+  }
   return {
     connectionId: raw.connectionId,
     workspaceId: raw.workspaceId,
@@ -1176,6 +1194,9 @@ function parseCreateConnectionResponse(
     participantDisplayName: raw.participantDisplayName,
     participantKind: raw.participantKind,
     ownerParticipantId: raw.ownerParticipantId ?? null,
+    ...(raw.contactId === undefined ? {} : { contactId: raw.contactId }),
+    ...(raw.payloadMode === undefined ? {} : { payloadMode: raw.payloadMode }),
+    ...(enrolledChannelIds === undefined ? {} : { enrolledChannelIds }),
     transport: raw.transport,
     provider: raw.provider,
     status: raw.status,

@@ -1,0 +1,213 @@
+import {
+  AGENT_PRESETS_BY_SLUG,
+  getAgentPreset,
+  isAgentPresetSlug,
+  type AgentPreset,
+  type AgentPresetSlug,
+  type AgentPresetTransport,
+  type ParticipantScopeDto,
+  type WorkspaceShellChannelDto,
+} from "@nech/contracts";
+
+export const MAX_AGENT_ENROLLMENT_CHANNELS = 25;
+
+export type WorkspaceMemberRole = "owner" | "admin" | "member";
+export type SenderKind = "human" | "agent" | "service" | "external_contact";
+
+export interface AgentOnboardingUiState {
+  readonly presetSlug: AgentPresetSlug;
+  readonly viewerRole: WorkspaceMemberRole;
+  readonly participantKind: "agent" | "service";
+  readonly transport: AgentPresetTransport;
+  readonly joinGeneral: boolean;
+  readonly selectedChannelIds: readonly string[];
+  readonly maxSelectableChannels: number;
+}
+
+export interface EnrollableChannelOption {
+  readonly conversationId: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly kind: "public_channel" | "private_channel";
+  readonly isGeneral: boolean;
+}
+
+export interface EnrollableChannelPlan {
+  readonly generalChannel: EnrollableChannelOption | null;
+  readonly extraChannels: readonly EnrollableChannelOption[];
+  readonly maxExtraChannels: number;
+}
+
+export function selectEnrollableChannels(
+  channels: readonly WorkspaceShellChannelDto[],
+  _viewerRole: WorkspaceMemberRole,
+): EnrollableChannelPlan {
+  let generalChannel: EnrollableChannelOption | null = null;
+  const extraChannels: EnrollableChannelOption[] = [];
+
+  for (const channel of channels) {
+    if (channel.archivedAt !== null) continue;
+    const isEligible =
+      channel.kind === "public_channel" ||
+      (channel.kind === "private_channel" && channel.viewerRole === "owner");
+    if (!isEligible) continue;
+
+    const isGeneral =
+      channel.kind === "public_channel" && channel.slug === "general";
+    const option: EnrollableChannelOption = {
+      conversationId: channel.conversationId,
+      slug: channel.slug,
+      name: channel.name,
+      kind: channel.kind,
+      isGeneral,
+    };
+    if (isGeneral && generalChannel === null) {
+      generalChannel = option;
+    } else {
+      extraChannels.push(option);
+    }
+  }
+
+  extraChannels.sort((left, right) => left.slug.localeCompare(right.slug));
+
+  return {
+    generalChannel,
+    extraChannels,
+    maxExtraChannels: MAX_AGENT_ENROLLMENT_CHANNELS,
+  };
+}
+
+export function clampSelectedChannelIds(
+  channelIds: readonly string[],
+  plan: EnrollableChannelPlan,
+): readonly string[] {
+  const allowed = new Set(
+    plan.extraChannels.map((channel) => channel.conversationId),
+  );
+  const selected: string[] = [];
+  const seen = new Set<string>();
+  for (const id of channelIds) {
+    if (!allowed.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    selected.push(id);
+    if (selected.length >= plan.maxExtraChannels) break;
+  }
+  return selected;
+}
+
+export interface AgentOnboardingDefaults {
+  readonly preset: AgentPreset;
+  readonly provider: AgentPresetSlug;
+  readonly transport: AgentPresetTransport;
+  readonly participantKind: "agent" | "service";
+  readonly participantKindLocked: boolean;
+  readonly joinGeneral: boolean;
+  readonly recommendedScopes: readonly ParticipantScopeDto[];
+  readonly docsPath: string;
+}
+
+export function resolveAgentOnboardingDefaults(
+  presetSlug: AgentPresetSlug,
+  viewerRole: WorkspaceMemberRole,
+): AgentOnboardingDefaults {
+  const preset = AGENT_PRESETS_BY_SLUG[presetSlug];
+  return {
+    preset,
+    provider: preset.slug,
+    transport: preset.defaultTransport,
+    participantKind: "agent",
+    participantKindLocked: viewerRole === "member",
+    joinGeneral: true,
+    recommendedScopes: preset.recommendedScopes,
+    docsPath: `/docs/agents/${preset.docsSlug}`,
+  };
+}
+
+export function buildInitialAgentOnboardingState(
+  presetSlug: AgentPresetSlug,
+  viewerRole: WorkspaceMemberRole,
+): AgentOnboardingUiState {
+  const defaults = resolveAgentOnboardingDefaults(presetSlug, viewerRole);
+  return {
+    presetSlug: defaults.provider,
+    viewerRole,
+    participantKind: defaults.participantKind,
+    transport: defaults.transport,
+    joinGeneral: defaults.joinGeneral,
+    selectedChannelIds: [],
+    maxSelectableChannels: MAX_AGENT_ENROLLMENT_CHANNELS,
+  };
+}
+
+export function resolveEffectiveParticipantKind(
+  viewerRole: WorkspaceMemberRole,
+  requestedKind: "agent" | "service",
+): "agent" | "service" {
+  return viewerRole === "member" ? "agent" : requestedKind;
+}
+
+export function buildAgentDocsUrl(
+  docsOrigin: string,
+  presetSlug: AgentPresetSlug,
+): string {
+  const normalized = docsOrigin.endsWith("/")
+    ? docsOrigin.slice(0, -1)
+    : docsOrigin;
+  return `${normalized}/docs/agents/${presetSlug}`;
+}
+
+export interface SenderBadgeSpec {
+  readonly kind: "agent" | "service" | "external_contact";
+  readonly label: string;
+  readonly presetSlug: AgentPresetSlug | null;
+  readonly tone: "accent" | "neutral" | "info";
+}
+
+export function resolveSenderBadgeSpec(
+  senderKind: SenderKind | undefined,
+  senderPrimaryProvider: string | null | undefined,
+): SenderBadgeSpec | null {
+  if (senderKind === undefined || senderKind === "human") {
+    return null;
+  }
+  switch (senderKind) {
+    case "agent": {
+      const normalized = senderPrimaryProvider?.trim().toLowerCase() ?? "";
+      if (normalized !== "" && isAgentPresetSlug(normalized)) {
+        const preset = getAgentPreset(normalized);
+        if (preset !== undefined) {
+          return {
+            kind: "agent",
+            label: preset.shortLabel,
+            presetSlug: preset.slug,
+            tone: "accent",
+          };
+        }
+      }
+      return {
+        kind: "agent",
+        label: "Agent",
+        presetSlug: null,
+        tone: "accent",
+      };
+    }
+    case "service":
+      return {
+        kind: "service",
+        label: "Service",
+        presetSlug: null,
+        tone: "neutral",
+      };
+    case "external_contact":
+      return {
+        kind: "external_contact",
+        label: "External",
+        presetSlug: null,
+        tone: "info",
+      };
+    default: {
+      const unhandled: never = senderKind;
+      return unhandled;
+    }
+  }
+}

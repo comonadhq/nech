@@ -6,7 +6,7 @@ import {
   jsonError,
   relayApiResult,
   requireUniqueQueryParams,
-  resolveWorkspaceAdminRouteContext,
+  resolveWorkspaceRouteContext,
 } from "../../../../../lib/route-helpers";
 
 interface DeliveriesRouteParams {
@@ -32,7 +32,7 @@ export async function GET(
   if (dupError !== null) return dupError;
 
   const { workspaceSlug } = await context.params;
-  const resolved = await resolveWorkspaceAdminRouteContext(
+  const resolved = await resolveWorkspaceRouteContext(
     workspaceSlug,
     request.signal,
   );

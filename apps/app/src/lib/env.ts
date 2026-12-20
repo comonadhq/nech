@@ -1,5 +1,7 @@
 export const DEFAULT_WEB_ORIGIN = "http://localhost:3700";
 export const DEFAULT_API_BASE_URL = "http://127.0.0.1:3701";
+export const DEFAULT_DOCS_ORIGIN = "http://127.0.0.1:3702";
+export const PRODUCTION_DOCS_ORIGIN = "https://docs.nech.ai";
 export const DEFAULT_SUPABASE_URL = "http://127.0.0.1:55321";
 
 export type PublicApiUrlResult =
@@ -97,6 +99,26 @@ export function resolvePublicApiUrl(
     };
   }
   return { ok: true, origin: parsed.origin };
+}
+
+export function resolveDocsOrigin(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string {
+  const fallback =
+    env.NODE_ENV === "production"
+      ? PRODUCTION_DOCS_ORIGIN
+      : DEFAULT_DOCS_ORIGIN;
+  const configured = (env.NECH_DOCS_ORIGIN ?? "").trim();
+  const raw = configured !== "" ? configured : fallback;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.origin;
+    }
+  } catch {
+    return fallback;
+  }
+  return fallback;
 }
 
 export function buildRealtimeStreamUrl(

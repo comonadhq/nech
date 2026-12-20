@@ -5,7 +5,7 @@ import { UUID_PATTERN } from "../../../../../../../lib/return-url";
 import {
   jsonError,
   relayApiResult,
-  resolveWorkspaceAdminRouteContext,
+  resolveWorkspaceRouteContext,
 } from "../../../../../../../lib/route-helpers";
 
 interface ConnectionSecretsRouteParams {
@@ -24,7 +24,7 @@ export async function GET(
     return jsonError(400, "INVALID_INPUT", "invalid connectionId");
   }
 
-  const resolved = await resolveWorkspaceAdminRouteContext(
+  const resolved = await resolveWorkspaceRouteContext(
     workspaceSlug,
     request.signal,
   );
