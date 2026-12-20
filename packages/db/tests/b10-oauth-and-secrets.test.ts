@@ -907,7 +907,15 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
       tosUri: "https://example.com/legal#terms",
     });
     expect(withMeta.ok).toBe(true);
-    if (!withMeta.ok || withMeta.value._tag !== "Registered") return;
+    if (!withMeta.ok) {
+      throw new Error(
+        `expected withMeta ok: ${JSON.stringify(withMeta.error)}`,
+      );
+    }
+    expect(withMeta.value._tag).toBe("Registered");
+    if (withMeta.value._tag !== "Registered") {
+      throw new Error("expected Registered outcome for withMeta");
+    }
     createdClientIds.push(withMeta.value.client.clientId);
     expect(withMeta.value.client.logoUri).toBe(
       "https://cdn.example.com/icon.png",
@@ -925,14 +933,19 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
       withMeta.value.client.clientId,
     );
     expect(lookedUp.ok).toBe(true);
-    if (lookedUp.ok && lookedUp.value !== undefined) {
-      expect(lookedUp.value.logoUri).toBe("https://cdn.example.com/icon.png");
-      expect(lookedUp.value.clientUri).toBe("https://example.com");
-      expect(lookedUp.value.policyUri).toBe(
-        "https://example.com/legal#privacy",
+    if (!lookedUp.ok) {
+      throw new Error(
+        `expected lookedUp ok: ${JSON.stringify(lookedUp.error)}`,
       );
-      expect(lookedUp.value.tosUri).toBe("https://example.com/legal#terms");
     }
+    expect(lookedUp.value).toBeDefined();
+    if (lookedUp.value === undefined) {
+      throw new Error("expected lookedUp client to be defined");
+    }
+    expect(lookedUp.value.logoUri).toBe("https://cdn.example.com/icon.png");
+    expect(lookedUp.value.clientUri).toBe("https://example.com");
+    expect(lookedUp.value.policyUri).toBe("https://example.com/legal#privacy");
+    expect(lookedUp.value.tosUri).toBe("https://example.com/legal#terms");
 
     const withoutMeta = await registerOAuthClient(rlsDb, {
       clientName: "DB Omitted Metadata Client",
@@ -942,7 +955,15 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
       scopes: ["messages:read"],
     });
     expect(withoutMeta.ok).toBe(true);
-    if (!withoutMeta.ok || withoutMeta.value._tag !== "Registered") return;
+    if (!withoutMeta.ok) {
+      throw new Error(
+        `expected withoutMeta ok: ${JSON.stringify(withoutMeta.error)}`,
+      );
+    }
+    expect(withoutMeta.value._tag).toBe("Registered");
+    if (withoutMeta.value._tag !== "Registered") {
+      throw new Error("expected Registered outcome for withoutMeta");
+    }
     createdClientIds.push(withoutMeta.value.client.clientId);
     expect(withoutMeta.value.client.logoUri).toBeNull();
     expect(withoutMeta.value.client.clientUri).toBeNull();
@@ -959,9 +980,12 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
       logoUri: "http://example.com/insecure.png",
     });
     expect(rejected.ok).toBe(true);
-    if (rejected.ok) {
-      expect(rejected.value._tag).toBe("InvalidClientMetadata");
+    if (!rejected.ok) {
+      throw new Error(
+        `expected rejected ok: ${JSON.stringify(rejected.error)}`,
+      );
     }
+    expect(rejected.value._tag).toBe("InvalidClientMetadata");
     const inserted = await admin`
       select count(*)::integer as count
       from private.oauth_clients
