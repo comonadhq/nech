@@ -16,8 +16,16 @@
       "obligation": "CIMD-URL-01"
     },
     {
+      "path": "packages/domain/src/connections.ts",
+      "obligation": "CIMD-FETCH-01"
+    },
+    {
       "path": "packages/domain/src/index.ts",
       "obligation": "CIMD-URL-01"
+    },
+    {
+      "path": "packages/domain/src/messaging.ts",
+      "obligation": "CIMD-FETCH-01"
     },
     {
       "path": "packages/domain/src/oauth.ts",
@@ -132,12 +140,24 @@
       "obligation": "CIMD-FETCH-01"
     },
     {
+      "path": "apps/api/src/errors.ts",
+      "obligation": "CIMD-FETCH-01"
+    },
+    {
+      "path": "apps/api/src/ip-limit.ts",
+      "obligation": "CIMD-FETCH-01"
+    },
+    {
       "path": "apps/api/src/oauth.ts",
       "obligation": "CIMD-TOKEN-01"
     },
     {
       "path": "apps/api/src/main.ts",
       "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "CIMD-FETCH-01"
     },
     {
       "path": "apps/api/tests/oauth-mcp.test.ts",
@@ -148,8 +168,28 @@
       "obligation": "CIMD-CACHE-01"
     },
     {
+      "path": "apps/app/src/app/api/oauth/pending/route.ts",
+      "obligation": "CIMD-FETCH-01"
+    },
+    {
+      "path": "apps/app/src/app/oauth/authorize/page.tsx",
+      "obligation": "CIMD-FETCH-01"
+    },
+    {
+      "path": "apps/app/src/app/oauth/continue/page.tsx",
+      "obligation": "CIMD-FETCH-01"
+    },
+    {
+      "path": "apps/app/src/lib/client-ip-attestation.ts",
+      "obligation": "CIMD-FETCH-01"
+    },
+    {
       "path": "apps/app/src/lib/oauth-cookie.ts",
       "obligation": "CIMD-CONSENT-01"
+    },
+    {
+      "path": "apps/app/src/lib/oauth-decision-route.ts",
+      "obligation": "CIMD-FETCH-01"
     },
     {
       "path": "apps/app/src/lib/api-client.ts",
@@ -259,7 +299,7 @@
     "callersKnow": [
       "parseOAuthClientIdentifier and validateCimdClientIdUri separate DCR UUIDs from public HTTPS non-root CIMD URLs before any DNS lookup or SQL write.",
       "makeCimdMetadataLayer enforces pinned HTTPS egress, refuses all redirects and unsolicited 304 responses, caps bodies at 16 KiB JSON and 5s timeout, and feeds OAuthServiceLive.",
-      "lookupOAuthClient, lookupOAuthClientByUri, upsertCimdOAuthClient, touchCimdOAuthClientCache, exchangeCode, refreshToken, and revokeToken keep DCR UUIDs and CIMD URLs disjoint while resolving token and revoke calls strictly offline."
+      "lookupOAuthClient, lookupOAuthClientByUri, upsertCimdOAuthClient, touchCimdOAuthClientCache, issueOAuthAuthorizationCodeInTx, exchangeCode, refreshToken, and revokeToken keep DCR UUIDs and CIMD URLs disjoint, commit CIMD anchors atomically with authorization codes, and resolve token and revoke calls strictly offline."
     ],
     "deletionTest": "Removing packages/domain/src/cimd.ts and packages/runtime/src/cimd-fetcher.ts forces API routes, OAuth services, and UI consent flows to duplicate URL syntax, SSRF pinning, RFC 9111 cache precedence, and no-store durability rules with high drift risk.",
     "alternatives": [
@@ -300,6 +340,13 @@
       {
         "concrete": {
           "path": "packages/db/src/oauth.ts",
+          "symbol": "upsertCimdOAuthClient"
+        },
+        "modelAction": "ValidateAuthorizeCimd"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/oauth.ts",
           "symbol": "touchCimdOAuthClientCache"
         },
         "modelAction": "TouchCimdCache304"
@@ -313,8 +360,15 @@
       },
       {
         "concrete": {
+          "path": "packages/application/src/oauth.ts",
+          "symbol": "OAuthServiceLive"
+        },
+        "modelAction": "ApproveCimdGrant"
+      },
+      {
+        "concrete": {
           "path": "packages/db/src/oauth.ts",
-          "symbol": "upsertCimdOAuthClient"
+          "symbol": "issueOAuthAuthorizationCodeInTx"
         },
         "modelAction": "ApproveCimdGrant"
       },
@@ -322,6 +376,13 @@
         "concrete": {
           "path": "packages/db/src/oauth.ts",
           "symbol": "exchangeCode"
+        },
+        "modelAction": "ExchangeAndRefreshOffline"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/oauth.ts",
+          "symbol": "refreshToken"
         },
         "modelAction": "ExchangeAndRefreshOffline"
       },

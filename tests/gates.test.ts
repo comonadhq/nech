@@ -434,6 +434,11 @@ describe("PR CI workflow security and pin invariants", () => {
         symbol: "OAuthServiceLive",
       },
       {
+        modelAction: "ValidateAuthorizeCimd",
+        path: "packages/db/src/oauth.ts",
+        symbol: "upsertCimdOAuthClient",
+      },
+      {
         modelAction: "TouchCimdCache304",
         path: "packages/db/src/oauth.ts",
         symbol: "touchCimdOAuthClientCache",
@@ -445,13 +450,23 @@ describe("PR CI workflow security and pin invariants", () => {
       },
       {
         modelAction: "ApproveCimdGrant",
+        path: "packages/application/src/oauth.ts",
+        symbol: "OAuthServiceLive",
+      },
+      {
+        modelAction: "ApproveCimdGrant",
         path: "packages/db/src/oauth.ts",
-        symbol: "upsertCimdOAuthClient",
+        symbol: "issueOAuthAuthorizationCodeInTx",
       },
       {
         modelAction: "ExchangeAndRefreshOffline",
         path: "packages/db/src/oauth.ts",
         symbol: "exchangeCode",
+      },
+      {
+        modelAction: "ExchangeAndRefreshOffline",
+        path: "packages/db/src/oauth.ts",
+        symbol: "refreshToken",
       },
       {
         modelAction: "RevokeTokenOffline",
