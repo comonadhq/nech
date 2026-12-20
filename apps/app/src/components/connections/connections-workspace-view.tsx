@@ -285,7 +285,7 @@ export function ConnectionsWorkspaceView({
                       (admin.selectedConnection.participantKind === "service" &&
                         viewerRole !== "member")) ? (
                       <ConnectionIdentity
-                        key={admin.selectedConnection.connectionId}
+                        key={`identity-${admin.selectedConnection.connectionId}`}
                         workspaceSlug={workspaceSlug}
                         connection={admin.selectedConnection}
                         onCreated={async (id) => {
