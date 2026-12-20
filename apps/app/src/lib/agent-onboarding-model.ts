@@ -150,6 +150,19 @@ export function resolveEffectiveParticipantKind(
   return viewerRole === "member" ? "agent" : requestedKind;
 }
 
+export function shouldDismissCreatedGuide(
+  createdConnectionId: string,
+  connections: readonly {
+    readonly connectionId: string;
+    readonly status: "active" | "revoked";
+  }[],
+): boolean {
+  const match = connections.find(
+    (item) => item.connectionId === createdConnectionId,
+  );
+  return match !== undefined && match.status !== "active";
+}
+
 export function buildAgentDocsUrl(
   docsOrigin: string,
   presetSlug: AgentPresetSlug,

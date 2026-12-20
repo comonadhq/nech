@@ -1121,4 +1121,33 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     );
     expect(apiClientSource).toContain("parseCreateConnectionClientResponse");
   });
+
+  test("F4b regression: keeps createdGuide visible while new connection list is still refetching and dismisses on revocation", async () => {
+    const { shouldDismissCreatedGuide } =
+      await import("../src/lib/agent-onboarding-model");
+    expect(shouldDismissCreatedGuide(CONN_ID, [])).toBe(false);
+    expect(
+      shouldDismissCreatedGuide(CONN_ID, [
+        { connectionId: CONN_ID, status: "active" },
+      ]),
+    ).toBe(false);
+    expect(
+      shouldDismissCreatedGuide(CONN_ID, [
+        { connectionId: CONN_ID, status: "revoked" },
+      ]),
+    ).toBe(true);
+    const viewSource = readFileSync(
+      resolve(
+        import.meta.dir,
+        "..",
+        "src",
+        "components",
+        "connections",
+        "connections-workspace-view.tsx",
+      ),
+      "utf8",
+    );
+    expect(viewSource).toContain("shouldDismissCreatedGuide");
+    expect(viewSource).not.toContain("match === undefined ||");
+  });
 });

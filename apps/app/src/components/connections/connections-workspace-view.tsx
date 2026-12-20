@@ -21,7 +21,10 @@ import {
 } from "@nech/ui";
 import { RefreshCw } from "lucide-react";
 import * as React from "react";
-import type { WorkspaceMemberRole } from "../../lib/agent-onboarding-model";
+import {
+  shouldDismissCreatedGuide,
+  type WorkspaceMemberRole,
+} from "../../lib/agent-onboarding-model";
 import { DEFAULT_API_BASE_URL, DEFAULT_DOCS_ORIGIN } from "../../lib/env";
 import { AgentSetupGuideCard } from "./agent-setup-guide-card";
 import { ConnectionCredentialsCard } from "./connection-credentials-card";
@@ -108,10 +111,9 @@ export function ConnectionsWorkspaceView({
   const { createdGuide, dismissCreatedGuide, clearMintPatError } = onboarding;
   React.useEffect(() => {
     if (createdGuide === null) return;
-    const match = admin.connections.find(
-      (item) => item.connectionId === createdGuide.connectionId,
-    );
-    if (match === undefined || match.status !== "active") {
+    if (
+      shouldDismissCreatedGuide(createdGuide.connectionId, admin.connections)
+    ) {
       dismissCreatedGuide();
     }
   }, [admin.connections, createdGuide, dismissCreatedGuide]);
