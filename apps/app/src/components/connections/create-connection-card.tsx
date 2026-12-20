@@ -212,6 +212,7 @@ export function CreateConnectionCard(
           <AgentIdentityPreview
             name={props.displayName}
             provider={props.provider}
+            kind={effectiveKind}
           />
           {effectiveKind === "agent" &&
           props.enrollablePlan !== undefined &&
