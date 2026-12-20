@@ -39,6 +39,7 @@ import {
   initialInviteSecretSession,
   openInviteSecretSession,
   receiveIssuedInviteLink,
+  resolveVisibleInviteSession,
   settleEphemeralMutation,
   type EphemeralMutationState,
   type InviteSecretSessionState,
@@ -65,7 +66,9 @@ export function WorkspaceInvitesDialog({
   const workspaceSlug = view.workspace.slug;
   const isOwner = view.viewer.role === "owner";
   const [inviteSession, setInviteSession] =
-    React.useState<InviteSecretSessionState>(initialInviteSecretSession);
+    React.useState<InviteSecretSessionState>(() =>
+      initialInviteSecretSession(workspaceSlug),
+    );
   const inviteSessionRef =
     React.useRef<InviteSecretSessionState>(inviteSession);
   const [role, setRole] = React.useState<"member" | "admin">("member");
@@ -105,13 +108,20 @@ export function WorkspaceInvitesDialog({
   React.useEffect(() => {
     if (prevWorkspaceSlugRef.current === workspaceSlug) return;
     prevWorkspaceSlugRef.current = workspaceSlug;
-    applyInviteSession(closeInviteSecretSession);
+    applyInviteSession((previous) =>
+      closeInviteSecretSession(previous, workspaceSlug),
+    );
     setCopied(false);
     setMutationError(null);
   }, [workspaceSlug, applyInviteSession]);
 
-  const open = inviteSession.open;
-  const issuedLink = inviteSession.issuedLink;
+  const visibleSession = resolveVisibleInviteSession(
+    inviteSession,
+    workspaceSlug,
+  );
+  const open = visibleSession.open;
+  const issuedLink = visibleSession.issuedLink;
+  const workspaceMatches = inviteSession.workspaceSlug === workspaceSlug;
   const invitesQueryKey = ["workspace-invites", workspaceSlug] as const;
 
   const invitesQuery = useQuery<readonly WorkspaceInviteSummaryDto[], Error>({
@@ -183,6 +193,7 @@ export function WorkspaceInvitesDialog({
       if (mountedRef.current) {
         applyInviteSession((previous) =>
           receiveIssuedInviteLink(previous, {
+            workspaceSlug: pending.targetWorkspaceSlug,
             requestSession: pending.session,
             rawToken,
             origin: window.location.origin,
@@ -226,10 +237,14 @@ export function WorkspaceInvitesDialog({
 
   function handleOpenChange(nextOpen: boolean): void {
     if (nextOpen) {
-      applyInviteSession(openInviteSecretSession);
+      applyInviteSession((previous) =>
+        openInviteSecretSession(previous, workspaceSlug),
+      );
       return;
     }
-    applyInviteSession(closeInviteSecretSession);
+    applyInviteSession((previous) =>
+      closeInviteSecretSession(previous, workspaceSlug),
+    );
     setCopied(false);
     setMutationError(null);
   }
@@ -237,13 +252,20 @@ export function WorkspaceInvitesDialog({
   function handleIssue(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (issueMutation.isPending) return;
+    if (
+      !inviteSessionRef.current.open ||
+      inviteSessionRef.current.workspaceSlug !== workspaceSlug
+    ) {
+      return;
+    }
     const hours = Number.parseInt(expiresInHours, 10);
     const requestSession = inviteSessionRef.current.session;
+    const requestWorkspaceSlug = workspaceSlug;
     const started = beginEphemeralMutation(issueSlotRef.current, {
       role: isOwner ? role : "member",
       expiresInHours: Number.isSafeInteger(hours) ? hours : 72,
       session: requestSession,
-      targetWorkspaceSlug: workspaceSlug,
+      targetWorkspaceSlug: requestWorkspaceSlug,
     });
     if (!started.accepted) return;
     issueSlotRef.current = started.state;
@@ -257,6 +279,7 @@ export function WorkspaceInvitesDialog({
         if (
           mountedRef.current &&
           inviteSessionRef.current.open &&
+          inviteSessionRef.current.workspaceSlug === requestWorkspaceSlug &&
           inviteSessionRef.current.session === requestSession
         ) {
           setMutationError(
@@ -282,8 +305,10 @@ export function WorkspaceInvitesDialog({
   const revokingId = revokeMutation.isPending
     ? (revokeMutation.variables ?? null)
     : null;
-  const errorMessage =
-    mutationError ?? (invitesQuery.isError ? invitesQuery.error.message : null);
+  const errorMessage = workspaceMatches
+    ? (mutationError ??
+      (invitesQuery.isError ? invitesQuery.error.message : null))
+    : null;
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>

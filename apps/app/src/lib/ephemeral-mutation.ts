@@ -222,26 +222,35 @@ export function cancelEphemeralMutation<TPayload>(
 export interface InviteSecretSessionState {
   readonly open: boolean;
   readonly session: number;
+  readonly workspaceSlug: string | null;
   readonly issuedLink: string | null;
 }
 
-export function initialInviteSecretSession(): InviteSecretSessionState {
+export function initialInviteSecretSession(
+  workspaceSlug: string | null = null,
+): InviteSecretSessionState {
   return {
     open: false,
     session: 0,
+    workspaceSlug,
     issuedLink: null,
   };
 }
 
 export function openInviteSecretSession(
   state: InviteSecretSessionState,
+  workspaceSlug: string,
 ): InviteSecretSessionState {
-  if (state.open) {
+  if (state.open && state.workspaceSlug === workspaceSlug) {
     return state;
   }
   return {
     open: true,
-    session: state.session,
+    session:
+      state.workspaceSlug === null || state.workspaceSlug === workspaceSlug
+        ? state.session
+        : state.session + 1,
+    workspaceSlug,
     issuedLink: null,
   };
 }
@@ -255,26 +264,47 @@ export function clearIssuedInviteLink(
   return {
     open: state.open,
     session: state.session,
+    workspaceSlug: state.workspaceSlug,
     issuedLink: null,
   };
 }
 
 export function closeInviteSecretSession(
   state: InviteSecretSessionState,
+  workspaceSlug: string | null = state.workspaceSlug,
 ): InviteSecretSessionState {
-  if (!state.open && state.issuedLink === null) {
+  if (
+    !state.open &&
+    state.issuedLink === null &&
+    state.workspaceSlug === workspaceSlug
+  ) {
     return state;
   }
   return {
     open: false,
     session: state.session + 1,
+    workspaceSlug,
     issuedLink: null,
+  };
+}
+
+export function resolveVisibleInviteSession(
+  state: InviteSecretSessionState,
+  workspaceSlug: string,
+): { readonly open: boolean; readonly issuedLink: string | null } {
+  if (state.workspaceSlug !== workspaceSlug) {
+    return { open: false, issuedLink: null };
+  }
+  return {
+    open: state.open,
+    issuedLink: state.issuedLink,
   };
 }
 
 export function receiveIssuedInviteLink(
   state: InviteSecretSessionState,
   params: {
+    readonly workspaceSlug: string;
     readonly requestSession: number;
     readonly rawToken: string | null;
     readonly origin: string;
@@ -282,6 +312,7 @@ export function receiveIssuedInviteLink(
 ): InviteSecretSessionState {
   if (
     !state.open ||
+    state.workspaceSlug !== params.workspaceSlug ||
     state.session !== params.requestSession ||
     params.rawToken === null ||
     params.rawToken === ""
@@ -291,6 +322,7 @@ export function receiveIssuedInviteLink(
   return {
     open: state.open,
     session: state.session,
+    workspaceSlug: state.workspaceSlug,
     issuedLink: `${params.origin}/invite/${encodeURIComponent(params.rawToken)}`,
   };
 }

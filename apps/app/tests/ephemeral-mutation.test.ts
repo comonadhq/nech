@@ -10,6 +10,7 @@ import {
   initialInviteSecretSession,
   openInviteSecretSession,
   receiveIssuedInviteLink,
+  resolveVisibleInviteSession,
   settleEphemeralMutation,
   type EphemeralMutationState,
 } from "../src/lib/ephemeral-mutation";
@@ -250,22 +251,34 @@ describe("Ephemeral mutation handoff and invite secret session", () => {
     expect(visited.size).toBeGreaterThan(20);
   });
 
-  test("[control:mc-invite-session] isolates issued invite URLs to the matching open dialog session and drops late tokens after close", () => {
-    const initial = initialInviteSecretSession();
-    expect(initial).toEqual({ open: false, session: 0, issuedLink: null });
+  test("[control:mc-invite-session] isolates issued invite URLs to the matching open dialog session and workspace and drops late tokens after close", () => {
+    const initial = initialInviteSecretSession("team-a");
+    expect(initial).toEqual({
+      open: false,
+      session: 0,
+      workspaceSlug: "team-a",
+      issuedLink: null,
+    });
 
     const droppedWhileClosed = receiveIssuedInviteLink(initial, {
+      workspaceSlug: "team-a",
       requestSession: 0,
       rawToken: "secret_closed",
       origin: "https://app.nech.dev",
     });
     expect(droppedWhileClosed).toEqual(initial);
 
-    const opened = openInviteSecretSession(initial);
-    expect(opened).toEqual({ open: true, session: 0, issuedLink: null });
-    expect(openInviteSecretSession(opened)).toEqual(opened);
+    const opened = openInviteSecretSession(initial, "team-a");
+    expect(opened).toEqual({
+      open: true,
+      session: 0,
+      workspaceSlug: "team-a",
+      issuedLink: null,
+    });
+    expect(openInviteSecretSession(opened, "team-a")).toEqual(opened);
 
     const received = receiveIssuedInviteLink(opened, {
+      workspaceSlug: "team-a",
       requestSession: 0,
       rawToken: "secret/with space",
       origin: "https://app.nech.dev",
@@ -273,28 +286,63 @@ describe("Ephemeral mutation handoff and invite secret session", () => {
     expect(received).toEqual({
       open: true,
       session: 0,
+      workspaceSlug: "team-a",
       issuedLink: "https://app.nech.dev/invite/secret%2Fwith%20space",
     });
 
+    expect(resolveVisibleInviteSession(received, "team-a")).toEqual({
+      open: true,
+      issuedLink: "https://app.nech.dev/invite/secret%2Fwith%20space",
+    });
+    expect(resolveVisibleInviteSession(received, "team-b")).toEqual({
+      open: false,
+      issuedLink: null,
+    });
+
+    const wrongWorkspaceDropped = receiveIssuedInviteLink(opened, {
+      workspaceSlug: "team-b",
+      requestSession: 0,
+      rawToken: "wrong_workspace_secret",
+      origin: "https://app.nech.dev",
+    });
+    expect(wrongWorkspaceDropped).toEqual(opened);
+
     const cleared = clearIssuedInviteLink(received);
-    expect(cleared).toEqual({ open: true, session: 0, issuedLink: null });
+    expect(cleared).toEqual({
+      open: true,
+      session: 0,
+      workspaceSlug: "team-a",
+      issuedLink: null,
+    });
     expect(clearIssuedInviteLink(cleared)).toEqual(cleared);
 
     const blankDropped = receiveIssuedInviteLink(cleared, {
+      workspaceSlug: "team-a",
       requestSession: 0,
       rawToken: "",
       origin: "https://app.nech.dev",
     });
     expect(blankDropped).toEqual(cleared);
 
-    const closed = closeInviteSecretSession(received);
-    expect(closed).toEqual({ open: false, session: 1, issuedLink: null });
-    expect(closeInviteSecretSession(closed)).toEqual(closed);
+    const closed = closeInviteSecretSession(received, "team-a");
+    expect(closed).toEqual({
+      open: false,
+      session: 1,
+      workspaceSlug: "team-a",
+      issuedLink: null,
+    });
+    expect(closeInviteSecretSession(closed, "team-a")).toEqual(closed);
 
-    const reopened = openInviteSecretSession(closed);
-    expect(reopened).toEqual({ open: true, session: 1, issuedLink: null });
+    const reopened = openInviteSecretSession(closed, "team-a");
+    expect(reopened).toEqual({
+      open: true,
+      session: 1,
+      workspaceSlug: "team-a",
+      issuedLink: null,
+    });
 
     const staleSessionDropped = receiveIssuedInviteLink(reopened, {
+      workspaceSlug: "team-a",
       requestSession: 0,
       rawToken: "stale_secret_from_session_0",
       origin: "https://app.nech.dev",
@@ -302,6 +350,7 @@ describe("Ephemeral mutation handoff and invite secret session", () => {
     expect(staleSessionDropped).toEqual(reopened);
 
     const currentSessionAccepted = receiveIssuedInviteLink(reopened, {
+      workspaceSlug: "team-a",
       requestSession: 1,
       rawToken: "fresh_secret_session_1",
       origin: "https://app.nech.dev",
@@ -309,6 +358,7 @@ describe("Ephemeral mutation handoff and invite secret session", () => {
     expect(currentSessionAccepted).toEqual({
       open: true,
       session: 1,
+      workspaceSlug: "team-a",
       issuedLink: "https://app.nech.dev/invite/fresh_secret_session_1",
     });
   });

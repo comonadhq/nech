@@ -4923,6 +4923,117 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   });
 
+  test("regression (issue #44 S2): WorkspaceInvitesDialog hides Workspace A invite URL immediately during Workspace B render before effects run", async () => {
+    await withMountedDom(async (dom) => {
+      const client = createAppQueryClient();
+      dom.setFetch(async (input, init) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url.includes("/invites") && method === "GET") {
+          return new Response(JSON.stringify({ invites: [] }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        if (url.includes("/invites") && method === "POST") {
+          return new Response(
+            JSON.stringify({ rawToken: "ws_a_secret_token_s2" }),
+            { status: 201, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({}), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      });
+
+      const viewA: WorkspaceShellView = {
+        ...SAMPLE_SHELL_VIEW,
+        workspace: { id: WS_ID, slug: "team-a", name: "Team A" },
+      };
+      const viewB: WorkspaceShellView = {
+        ...SAMPLE_SHELL_VIEW,
+        workspace: {
+          id: "11111111-1111-4111-8111-111111111112",
+          slug: "team-b",
+          name: "Team B",
+        },
+      };
+
+      const layoutSnapshots: Array<{
+        readonly slug: string;
+        readonly hasWorkspaceBTitle: boolean;
+        readonly linkValue: string | null;
+      }> = [];
+      let setViewRef: ((next: WorkspaceShellView) => void) | null = null;
+      const hostRef: { current: FakeDomNode | null } = { current: null };
+
+      function S2Harness() {
+        const [activeView, setActiveView] =
+          React.useState<WorkspaceShellView>(viewA);
+        setViewRef = setActiveView;
+        React.useLayoutEffect(() => {
+          const root = hostRef.current;
+          if (root === null) return;
+          const linkInput = walkNodes(root).find(
+            (node) =>
+              node.tagName === "INPUT" &&
+              node.getAttribute("aria-label") === "Generated invite link",
+          );
+          layoutSnapshots.push({
+            slug: activeView.workspace.slug,
+            hasWorkspaceBTitle: root.textContent.includes("Invite to Team B"),
+            linkValue: linkInput?.value ?? null,
+          });
+        });
+        return React.createElement(WorkspaceInvitesDialog, {
+          view: activeView,
+        });
+      }
+
+      const mounted = await dom.mount(
+        wrapProviders(React.createElement(S2Harness), { queryClient: client }),
+      );
+      hostRef.current = mounted.container;
+
+      const trigger = walkNodes(mounted.container).find(
+        (node) =>
+          node.tagName === "BUTTON" &&
+          node.getAttribute("aria-label") === "Invite members",
+      );
+      await clickNode(trigger);
+      await flushDom();
+      await submitNode(findFirstByTag(mounted.container, "FORM"));
+      await flushDom();
+      await flushDom();
+
+      const linkInA = walkNodes(mounted.container).find(
+        (node) =>
+          node.tagName === "INPUT" &&
+          node.getAttribute("aria-label") === "Generated invite link",
+      );
+      expect(linkInA?.value).toBe(
+        "https://app.nech.dev/invite/ws_a_secret_token_s2",
+      );
+
+      layoutSnapshots.length = 0;
+      await React.act(async () => {
+        setViewRef?.(viewB);
+        await Promise.resolve();
+      });
+      await flushDom();
+
+      const workspaceBSnapshots = layoutSnapshots.filter(
+        (snap) => snap.slug === "team-b",
+      );
+      expect(workspaceBSnapshots.length).toBeGreaterThan(0);
+      for (const snap of workspaceBSnapshots) {
+        expect(snap.linkValue).toBeNull();
+      }
+      await mounted.unmount();
+    });
+  });
+
   test("regression (issue #44): WorkspaceShellClient keeps message idempotency keys out of MutationCache during flight, after settlement, and while offline", async () => {
     await withMountedDom(async (dom) => {
       const readMutationCacheJson = (client: QueryClient): string =>
