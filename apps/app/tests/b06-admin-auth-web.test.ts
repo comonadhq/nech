@@ -53,7 +53,10 @@ import {
   memberCredentialStatus,
 } from "../src/components/connections/connections-view-model";
 import { useGuestSession } from "../src/components/guest/use-guest-session";
-import { GUEST_EXPIRES_AT_HEADER } from "../src/lib/guest-session-model";
+import {
+  GUEST_CONTACT_HEADER,
+  GUEST_EXPIRES_AT_HEADER,
+} from "../src/lib/guest-session-model";
 import { useConnectionsAdmin } from "../src/components/connections/use-connections-admin";
 import { useDeliveriesAdmin } from "../src/components/connections/use-deliveries-admin";
 import { ContactsClient } from "../src/components/contacts-client";
@@ -2016,10 +2019,14 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       Reflect.set(window, "clearInterval", () => undefined);
 
       let sessionCalls = 0;
-      dom.setFetch(async (input) => {
+      const seenContactHeaders: Array<string | null> = [];
+      dom.setFetch(async (input, init) => {
         const url = typeof input === "string" ? input : input.toString();
         if (url === "/api/guest/session") {
           sessionCalls += 1;
+          seenContactHeaders.push(
+            new Headers(init?.headers).get(GUEST_CONTACT_HEADER),
+          );
           if (sessionCalls === 1) {
             return Response.json(
               { error: { code: "RATE_LIMITED", message: "Too many requests" } },
@@ -2028,6 +2035,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
                 headers: {
                   "Retry-After": "12",
                   [GUEST_EXPIRES_AT_HEADER]: futureIso,
+                  [GUEST_CONTACT_HEADER]:
+                    "11111111-1111-4111-8111-111111111111",
                 },
               },
             );
@@ -2086,6 +2095,10 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           await Promise.resolve();
         });
         expect(sessionCalls).toBe(2);
+        expect(seenContactHeaders).toEqual([
+          null,
+          "11111111-1111-4111-8111-111111111111",
+        ]);
         expect(latestGuestRef.current?.loading).toBe(false);
         expect(latestGuestRef.current?.terminal).toBeNull();
         expect(latestGuestRef.current?.session?.state).toBe("pending_approval");

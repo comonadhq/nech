@@ -65,6 +65,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       "Guest session service is temporarily unavailable.",
       {
         ...CONNECT_RESPONSE_HEADERS,
+        [GUEST_CONTACT_HEADER]: session.contactId,
         [GUEST_EXPIRES_AT_HEADER]: session.hardExpiresAt,
       },
     );
@@ -153,8 +154,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const isTransient = upstream.status === 429 || upstream.status >= 500;
   const extraHeaders: Record<string, string> = {};
   if (retryAfter !== null) extraHeaders["Retry-After"] = retryAfter;
-  if (isTransient)
+  if (isTransient) {
+    extraHeaders[GUEST_CONTACT_HEADER] = session.contactId;
     extraHeaders[GUEST_EXPIRES_AT_HEADER] = session.hardExpiresAt;
+  }
   const response = guestJsonError(
     upstream.status,
     error.code,

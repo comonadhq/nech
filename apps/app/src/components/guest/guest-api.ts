@@ -25,6 +25,7 @@ import {
   type WebConversationMessage,
   type WebListThreadMessagesResponse,
 } from "../../lib/workspace-shell-model";
+import { UUID_PATTERN } from "../../lib/return-url";
 import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
 
 export type GuestApiResult<T> =
@@ -36,6 +37,7 @@ export type GuestApiResult<T> =
       readonly message: string;
       readonly retryAfterSeconds: number | null;
       readonly hardExpiresAt?: string | null | undefined;
+      readonly contactId?: string | null | undefined;
     };
 
 function parseRetryAfter(response: Response): number | null {
@@ -85,6 +87,7 @@ async function callGuestJson<T>(
     });
     const raw = await readJsonSafe(response);
     if (!response.ok) {
+      const rawContactId = response.headers.get(GUEST_CONTACT_HEADER)?.trim();
       return {
         ok: false,
         status: response.status,
@@ -92,6 +95,10 @@ async function callGuestJson<T>(
         message: readApiError(raw, fallbackError),
         retryAfterSeconds: parseRetryAfter(response),
         hardExpiresAt: response.headers.get(GUEST_EXPIRES_AT_HEADER),
+        contactId:
+          rawContactId !== undefined && UUID_PATTERN.test(rawContactId)
+            ? rawContactId
+            : null,
       };
     }
     const parsed = parse(raw);

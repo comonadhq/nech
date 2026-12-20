@@ -896,6 +896,9 @@ describe("shareable-webmcp-links S2", () => {
       expect(throttledSession.headers.get(GUEST_EXPIRES_AT_HEADER)).toBe(
         liveExpiry,
       );
+      expect(throttledSession.headers.get(GUEST_CONTACT_HEADER)).toBe(
+        CONTACT_ID,
+      );
       expect(throttledSession.headers.get("set-cookie")).toBeNull();
 
       nextHandlers = [

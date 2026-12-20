@@ -292,7 +292,7 @@ export function useGuestSession() {
         enterTerminal("expired");
         return;
       }
-      const res = await fetchGuestSession(null);
+      const res = await fetchGuestSession(boundContactIdRef.current);
       if (cancelled) return;
       if (!res.ok) {
         if (res.code === "GUEST_SESSION_EXPIRED") {
@@ -314,6 +314,12 @@ export function useGuestSession() {
           return;
         }
         if (isTransientGuestBootError(res.status, res.code)) {
+          if (
+            boundContactIdRef.current === null &&
+            typeof res.contactId === "string"
+          ) {
+            boundContactIdRef.current = res.contactId;
+          }
           if (
             typeof res.hardExpiresAt === "string" &&
             res.hardExpiresAt.length > 0
@@ -351,6 +357,15 @@ export function useGuestSession() {
         setLoading(false);
         setBootNotice(null);
         enterTerminal("missing");
+        return;
+      }
+      if (
+        boundContactIdRef.current !== null &&
+        boundContactIdRef.current !== res.data.contactId
+      ) {
+        setLoading(false);
+        setBootNotice(null);
+        enterTerminal("replaced");
         return;
       }
       boundContactIdRef.current = res.data.contactId;
