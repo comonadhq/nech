@@ -132,6 +132,8 @@ declare
   v_target_cm_found boolean;
   v_to_insert uuid[] := '{}'::uuid[];
   v_to_reinstate uuid[] := '{}'::uuid[];
+  v_manager_conv_ids uuid[] := '{}'::uuid[];
+  v_inserted_conv_id uuid;
   v_enrolled_ids uuid[] := '{}'::uuid[];
 begin
   if private.current_principal_kind() is distinct from 'human'
@@ -303,6 +305,9 @@ begin
 
     v_is_channel_manager := (v_caller_cm_found and v_caller_cm_role = 'owner')
       or (v_conv.kind = 'public_channel' and v_is_admin);
+    if v_is_channel_manager then
+      v_manager_conv_ids := pg_catalog.array_append(v_manager_conv_ids, v_conv_id);
+    end if;
 
     if v_conv.kind = 'private_channel' then
       if not v_caller_cm_found then
@@ -344,10 +349,8 @@ begin
         return;
       end if;
       v_to_reinstate := pg_catalog.array_append(v_to_reinstate, v_conv_id);
-      v_enrolled_ids := pg_catalog.array_append(v_enrolled_ids, v_conv_id);
     else
       v_to_insert := pg_catalog.array_append(v_to_insert, v_conv_id);
-      v_enrolled_ids := pg_catalog.array_append(v_enrolled_ids, v_conv_id);
     end if;
   end loop;
 
@@ -359,9 +362,11 @@ begin
      where cm.workspace_id = v_workspace_id
        and cm.conversation_id = v_conv_id
        and cm.participant_id = p_participant_id;
+    v_enrolled_ids := pg_catalog.array_append(v_enrolled_ids, v_conv_id);
   end loop;
 
   foreach v_conv_id in array v_to_insert loop
+    v_inserted_conv_id := null;
     insert into public.conversation_members (
       workspace_id,
       conversation_id,
@@ -376,7 +381,37 @@ begin
       'member',
       'authorised',
       0
-    );
+    )
+    on conflict (workspace_id, conversation_id, participant_id) do nothing
+    returning conversation_id into v_inserted_conv_id;
+
+    if v_inserted_conv_id is not null then
+      v_enrolled_ids := pg_catalog.array_append(v_enrolled_ids, v_conv_id);
+    else
+      select cm.revoked_at, cm.removal_reason
+        into v_target_cm_revoked_at, v_target_cm_removal_reason
+        from public.conversation_members cm
+       where cm.workspace_id = v_workspace_id
+         and cm.conversation_id = v_conv_id
+         and cm.participant_id = p_participant_id
+         for no key update;
+
+      if found and v_target_cm_revoked_at is not null then
+        if coalesce(v_target_cm_removal_reason, 'admin_removed') <> 'voluntary_leave'
+           and not (v_conv_id = any(v_manager_conv_ids)) then
+          return query select 'admin_removed'::text, '{}'::uuid[];
+          return;
+        end if;
+        update public.conversation_members cm
+           set revoked_at = null,
+               removal_reason = null,
+               updated_at = v_now
+         where cm.workspace_id = v_workspace_id
+           and cm.conversation_id = v_conv_id
+           and cm.participant_id = p_participant_id;
+        v_enrolled_ids := pg_catalog.array_append(v_enrolled_ids, v_conv_id);
+      end if;
+    end if;
   end loop;
 
   if pg_catalog.cardinality(v_enrolled_ids) > 0 then

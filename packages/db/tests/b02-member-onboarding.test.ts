@@ -387,6 +387,56 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
         select id from public.participants
         where workspace_id = ${fx.wsId}::uuid and display_name = 'Archive Race Bot'`;
       expect(persistedParticipants).toHaveLength(0);
+
+      for (let round = 0; round < 3; round += 1) {
+        const raceChannelId = must(parseConversationId(randomUUID()));
+        await fx.admin`insert into public.conversations (id, workspace_id, kind) values
+          (${raceChannelId}, ${fx.wsId}, 'public_channel')`;
+        await fx.admin`insert into public.channels (conversation_id, workspace_id, slug, name) values
+          (${raceChannelId}, ${fx.wsId}, ${`race-chan-${round}`}, ${`Race Chan ${round}`})`;
+        await fx.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+          (${fx.wsId}, ${raceChannelId}, ${fx.memberPart}, 'member')`;
+
+        let releaseGate: () => void = () => {};
+        const gateHeld = new Promise<void>((resolve) => {
+          void lockConn.begin(async (tx) => {
+            await tx`
+              update public.participants
+                 set updated_at = now()
+               where workspace_id = ${fx.wsId}::uuid
+                 and id = ${optOut.participantId}::uuid`;
+            resolve();
+            await new Promise<void>((done) => {
+              releaseGate = done;
+            });
+          });
+        });
+        await gateHeld;
+
+        const racers = Promise.all(
+          Array.from({ length: 4 }, () =>
+            withRlsTransaction(fx.rlsDb, fx.member, (tx) =>
+              enrollOwnedAgentChannelsInTx(tx, fx.member, {
+                participantId: optOut.participantId,
+                joinGeneral: false,
+                channelIds: [raceChannelId],
+              }),
+            ),
+          ),
+        );
+        await Bun.sleep(60);
+        releaseGate();
+
+        const raceResults = await racers;
+        for (const result of raceResults) {
+          expect(result.ok).toBe(true);
+        }
+        const enrolledTotal = raceResults.reduce(
+          (acc, result) => acc + (result.ok ? result.value.length : 0),
+          0,
+        );
+        expect(enrolledTotal).toBe(1);
+      }
     } finally {
       await Promise.all([lockConn.end({ timeout: 5 }), fx.close()]);
     }
