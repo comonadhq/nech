@@ -2488,4 +2488,184 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
 
     await s9Runtime.dispose();
   });
+
+  test("regression (S2): approve shares the oauth-cimd-fetch rate limit for uncached, no_store, and stale fetches while keeping fresh cache hits free", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const freshUri = `https://s2-fresh-${suffix}.acme.dev/oauth/client.json`;
+    const noStoreUri = `https://s2-nostore-${suffix}.acme.dev/oauth/client.json`;
+    const staleUri = `https://s2-stale-${suffix}.acme.dev/oauth/client.json`;
+    const redirectUri = `https://s2-${suffix}.acme.dev/callback`;
+    const pkce = makePkcePair();
+    let clockMs = Date.parse("2026-12-20T19:00:00.000Z");
+    const fetchedUris: string[] = [];
+
+    const s2Runtime = createProcessRuntime(
+      createRlsProcessLayer(runtimeDb, {
+        now: () => new Date(clockMs),
+        cimdMetadataLayer: makeCimdMetadataFake(
+          (req) => {
+            fetchedUris.push(req.clientIdUri);
+            if (req.clientIdUri === noStoreUri) {
+              return {
+                kind: "document",
+                headers: { "cache-control": "no-store" },
+                document: {
+                  client_id: noStoreUri,
+                  client_name: "S2 NoStore Client",
+                  redirect_uris: [redirectUri],
+                  token_endpoint_auth_method: "none",
+                  scope: "messages:read",
+                },
+              };
+            }
+            return {
+              kind: "document",
+              headers: {
+                "cache-control":
+                  req.clientIdUri === freshUri
+                    ? "public, max-age=600"
+                    : "public, max-age=30",
+              },
+              document: {
+                client_id: req.clientIdUri,
+                client_name: "S2 Cacheable Client",
+                redirect_uris: [redirectUri],
+                token_endpoint_auth_method: "none",
+                scope: "messages:read",
+              },
+            };
+          },
+          { now: () => new Date(clockMs) },
+        ),
+      }),
+    );
+
+    const s2App = createApiApp({
+      runtime: s2Runtime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+      webOrigin: WEB_ORIGIN,
+      trustProxy: true,
+      now: () => new Date(clockMs),
+      oauthCimdFetchRateLimit: { maxRequests: 2, windowMs: 60_000 },
+    });
+
+    const ip = "198.51.100.77";
+    const validate = (uri: string) =>
+      s2App.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "fly-client-ip": ip,
+          },
+          body: JSON.stringify({
+            client_id: uri,
+            redirect_uri: redirectUri,
+            response_type: "code",
+            code_challenge: pkce.challenge,
+            code_challenge_method: "S256",
+            scope: "messages:read",
+            resource: CANONICAL_RESOURCE,
+          }),
+        }),
+      );
+
+    const approve = (uri: string, callerIp = ip) =>
+      s2App.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/v1/oauth/approve`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${ownerAJwt}`,
+            "x-nech-workspace-id": wsAId,
+            "fly-client-ip": callerIp,
+          },
+          body: JSON.stringify({
+            clientId: uri,
+            redirectUri,
+            resource: CANONICAL_RESOURCE,
+            codeChallenge: pkce.challenge,
+            codeChallengeMethod: "S256",
+            scopes: ["messages:read"],
+            target: { mode: "existing", connectionId: connMcpAId },
+          }),
+        }),
+      );
+
+    expect((await validate(freshUri)).status).toBe(200);
+    expect((await validate(staleUri)).status).toBe(200);
+    expect(fetchedUris).toEqual([freshUri, staleUri]);
+
+    const limitedNoStore = await approve(noStoreUri);
+    expect(limitedNoStore.status).toBe(429);
+    expect(
+      Number(limitedNoStore.headers.get("retry-after") ?? "0"),
+    ).toBeGreaterThan(0);
+    const limitedBody = await readJsonObj(limitedNoStore);
+    expect(
+      isRecord(limitedBody.error) ? limitedBody.error.code : undefined,
+    ).toBe("RATE_LIMITED");
+    expect(fetchedUris.length).toBe(2);
+
+    clockMs += 35_000;
+    const limitedStale = await approve(staleUri);
+    expect(limitedStale.status).toBe(429);
+    expect(
+      Number(limitedStale.headers.get("retry-after") ?? "0"),
+    ).toBeGreaterThan(0);
+    expect(fetchedUris.length).toBe(2);
+
+    const freshApprove = await approve(freshUri);
+    expect(freshApprove.status).toBe(201);
+    expect(fetchedUris.length).toBe(2);
+
+    const otherIpApprove = await approve(noStoreUri, "198.51.100.78");
+    expect(otherIpApprove.status).toBe(201);
+    expect(fetchedUris).toEqual([freshUri, staleUri, noStoreUri]);
+
+    const throwingApp = createApiApp({
+      runtime: s2Runtime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+      webOrigin: WEB_ORIGIN,
+      trustProxy: true,
+      now: () => new Date(clockMs),
+      sharedLimiter: {
+        hit: async () => {
+          throw new Error("redis unavailable");
+        },
+        peek: async () => {
+          throw new Error("redis unavailable");
+        },
+      },
+    });
+    const fetchCountBeforeThrow = fetchedUris.length;
+    const throwApprove = await throwingApp.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/oauth/approve`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${ownerAJwt}`,
+          "x-nech-workspace-id": wsAId,
+          "fly-client-ip": "198.51.100.79",
+        },
+        body: JSON.stringify({
+          clientId: noStoreUri,
+          redirectUri,
+          resource: CANONICAL_RESOURCE,
+          codeChallenge: pkce.challenge,
+          codeChallengeMethod: "S256",
+          scopes: ["messages:read"],
+          target: { mode: "existing", connectionId: connMcpAId },
+        }),
+      }),
+    );
+    expect(throwApprove.status).toBe(503);
+    expect(fetchedUris.length).toBe(fetchCountBeforeThrow);
+
+    await s2Runtime.dispose();
+  });
 });

@@ -36,7 +36,7 @@ const DEFAULT_OAUTH_REGISTER_RATE_LIMIT = {
   maxEntries: 4096,
 } as const;
 
-const DEFAULT_OAUTH_CIMD_FETCH_RATE_LIMIT = {
+export const DEFAULT_OAUTH_CIMD_FETCH_RATE_LIMIT = {
   maxRequests: CIMD_RATE_LIMIT_MAX_REQUESTS,
   windowMs: CIMD_RATE_LIMIT_WINDOW_MS,
   maxEntries: 4096,
@@ -334,6 +334,7 @@ export interface OAuthRouteDeps {
   readonly sharedLimiter?: SharedRateLimitPort | undefined;
   readonly registerRateLimit?: OAuthRegisterRateLimitConfig | undefined;
   readonly cimdFetchRateLimit?: OAuthRegisterRateLimitConfig | undefined;
+  readonly cimdFetchLimiter?: ReturnType<typeof routeLimit> | undefined;
 }
 
 export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
@@ -342,11 +343,13 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
     "oauth-register",
     deps.registerRateLimit ?? DEFAULT_OAUTH_REGISTER_RATE_LIMIT,
   );
-  const cimdFetchLimiter = routeLimit(
-    deps.sharedLimiter,
-    "oauth-cimd-fetch",
-    deps.cimdFetchRateLimit ?? DEFAULT_OAUTH_CIMD_FETCH_RATE_LIMIT,
-  );
+  const cimdFetchLimiter =
+    deps.cimdFetchLimiter ??
+    routeLimit(
+      deps.sharedLimiter,
+      "oauth-cimd-fetch",
+      deps.cimdFetchRateLimit ?? DEFAULT_OAUTH_CIMD_FETCH_RATE_LIMIT,
+    );
   const protectedResourceDoc = buildOAuthProtectedResourceMetadata({
     resource: deps.canonicalMcpResource,
     authorizationServers: [deps.publicApiOrigin],

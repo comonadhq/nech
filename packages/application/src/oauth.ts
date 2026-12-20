@@ -23,6 +23,7 @@ import {
   matchesRegisteredRedirectUri,
   OAUTH_MAX_REDIRECT_URIS,
   parseOAuthScopeString,
+  RateLimited,
   validateCimdMetadataDocument,
   validateOAuthRedirectUri,
   type ApproveOAuthCommand,
@@ -310,9 +311,13 @@ export interface OAuthServiceShape {
   readonly approveAuthorization: (
     command: ApproveOAuthCommand,
     canonicalResource: string,
+    options?: {
+      readonly checkUncachedCimdFetchRateLimit?:
+        (() => Promise<number>) | undefined;
+    },
   ) => Effect.Effect<
     ApproveOAuthResponse,
-    Unauthenticated | ConnectionScopeFailure,
+    Unauthenticated | ConnectionScopeFailure | RateLimited,
     ParticipantInvocation
   >;
   readonly exchangeCode: (input: {
@@ -922,7 +927,7 @@ export const OAuthServiceLive: Layer.Layer<
           };
         }),
 
-      approveAuthorization: (command, canonicalResource) =>
+      approveAuthorization: (command, canonicalResource, options) =>
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;
           const principal = yield* invocation.currentPrincipal;
@@ -1017,6 +1022,24 @@ export const OAuthServiceLive: Layer.Layer<
                 cached.scopes,
               );
             } else {
+              const checkRateLimit = options?.checkUncachedCimdFetchRateLimit;
+              if (checkRateLimit !== undefined) {
+                const retryAfter = yield* Effect.tryPromise({
+                  try: () => checkRateLimit(),
+                  catch: () =>
+                    new StorageUnavailable({
+                      reason: "client metadata fetch rate limit unavailable",
+                    }),
+                });
+                if (retryAfter > 0) {
+                  return yield* Effect.fail(
+                    new RateLimited({
+                      reason: "too many client metadata fetch requests",
+                      retryAfterSeconds: retryAfter,
+                    }),
+                  );
+                }
+              }
               const fetchArgs =
                 action.kind === "fetch"
                   ? action

@@ -304,6 +304,8 @@ export interface ApiContext {
   readonly auth: ApiAuthState;
   readonly signal?: AbortSignal | undefined;
   readonly canonicalMcpResource?: string | undefined;
+  readonly checkUncachedCimdFetchRateLimit?:
+    (() => Promise<number>) | undefined;
   readonly doorTransport?: "rest" | "trpc" | "mcp" | undefined;
 }
 
@@ -2362,7 +2364,15 @@ export function createAppRouter() {
               ctx.principal,
               input,
               ctx.canonicalMcpResource ?? "http://127.0.0.1:3701/mcp",
-              { signal: ctx.signal },
+              {
+                signal: ctx.signal,
+                ...(ctx.checkUncachedCimdFetchRateLimit !== undefined
+                  ? {
+                      checkUncachedCimdFetchRateLimit:
+                        ctx.checkUncachedCimdFetchRateLimit,
+                    }
+                  : {}),
+              },
             ),
           ),
         ),

@@ -1749,7 +1749,10 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     principal: ParticipantPrincipal,
     rawInput: unknown,
     canonicalResource: string,
-    options?: RunInvocationOptions,
+    options?: RunInvocationOptions & {
+      readonly checkUncachedCimdFetchRateLimit?:
+        (() => Promise<number>) | undefined;
+    },
   ) => Promise<Result<ApproveOAuthResponse, ConnectionAdminDomainFailure>>;
   readonly runOAuthRegisterClient: (
     input: OAuthRegisterInput,
@@ -3783,6 +3786,12 @@ export function createProcessRuntime(
             return yield* oauth.approveAuthorization(
               command,
               canonicalResource,
+              options?.checkUncachedCimdFetchRateLimit !== undefined
+                ? {
+                    checkUncachedCimdFetchRateLimit:
+                      options.checkUncachedCimdFetchRateLimit,
+                  }
+                : undefined,
             );
           }),
         ),

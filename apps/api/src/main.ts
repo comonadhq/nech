@@ -118,6 +118,7 @@ import {
   type McpSessionManager,
 } from "./mcp-sessions";
 import {
+  DEFAULT_OAUTH_CIMD_FETCH_RATE_LIMIT,
   DEFAULT_WEB_ORIGIN,
   mountOAuthRoutes,
   parseApiOriginConfig,
@@ -220,6 +221,7 @@ async function resolveApiContext(
   deps: ApiAppDeps,
   canonicalMcpResource: string,
   authenticate: typeof authenticateMcpHttpRequest = authenticateHttpRequest,
+  checkUncachedCimdFetchRateLimit?: (() => Promise<number>) | undefined,
 ): Promise<ApiContext> {
   const auth = await authenticate(
     request.headers,
@@ -234,6 +236,9 @@ async function resolveApiContext(
     runtime: deps.runtime,
     signal: request.signal,
     canonicalMcpResource,
+    ...(checkUncachedCimdFetchRateLimit !== undefined
+      ? { checkUncachedCimdFetchRateLimit }
+      : {}),
   };
   if (!auth.ok) {
     return {
@@ -524,6 +529,20 @@ export function createApiApp(deps: ApiAppDeps): Hono {
 
   app.get("/openapi.json", (c) => c.json(openApiDoc));
 
+  const oauthSharedLimiter = deps.oauthRegisterRateLimit?.maxEntries
+    ? deps.sharedLimiter
+    : sharedLimiter;
+  const cimdFetchLimiter = routeLimit(
+    oauthSharedLimiter,
+    "oauth-cimd-fetch",
+    deps.oauthCimdFetchRateLimit ?? DEFAULT_OAUTH_CIMD_FETCH_RATE_LIMIT,
+  );
+  const makeCimdFetchCheck = (c: Context) => () =>
+    cimdFetchLimiter(
+      resolveClientIp(c, deps.trustProxy ?? false),
+      (deps.now ?? (() => new Date()))().getTime(),
+    );
+
   mountOAuthRoutes(app, {
     runtime: deps.runtime,
     publicApiOrigin,
@@ -533,9 +552,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     now: deps.now,
     registerRateLimit: deps.oauthRegisterRateLimit,
     cimdFetchRateLimit: deps.oauthCimdFetchRateLimit,
-    sharedLimiter: deps.oauthRegisterRateLimit?.maxEntries
-      ? deps.sharedLimiter
-      : sharedLimiter,
+    cimdFetchLimiter,
+    sharedLimiter: oauthSharedLimiter,
   });
 
   mountA2aRoutes(app, { ...deps, sharedLimiter, publicApiOrigin });
@@ -905,7 +923,13 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     const hasSecretProcedure = trpcPath.some((part) =>
       secretProcedurePaths.has(part),
     );
-    const ctx = await resolveApiContext(c.req.raw, deps, canonicalMcpResource);
+    const ctx = await resolveApiContext(
+      c.req.raw,
+      deps,
+      canonicalMcpResource,
+      authenticateHttpRequest,
+      makeCimdFetchCheck(c),
+    );
     if (!ctx.auth.authenticated) {
       c.header("Cache-Control", "no-store");
       if (hasSecretProcedure) {
@@ -987,6 +1011,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         c.req.raw,
         deps,
         canonicalMcpResource,
+        authenticateHttpRequest,
+        makeCimdFetchCheck(c),
       );
       if (!ctx.auth.authenticated) {
         return jsonApiError(c, ctx.auth.error);
