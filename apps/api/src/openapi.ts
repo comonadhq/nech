@@ -761,6 +761,9 @@ export function buildOpenApiDocument(
             ? { "x-nech-also-requires": [...door.meta.alsoRequires] }
             : {}),
           "x-nech-mcp-tool": door.meta.mcp.name,
+          ...(door.meta.secretResponse === true
+            ? { "x-nech-secret-response": true }
+            : {}),
           responses: {
             [String(door.meta.rest.status)]: {
               description: "Success",
@@ -778,8 +781,9 @@ export function buildOpenApiDocument(
               "Conflict or idempotency conflict",
               hasConflictUnion,
             ),
-            ...(door.procedurePath === "artefacts.publish"
-              ? { "413": { description: "Payload too large" } }
+            ...(door.procedurePath === "artefacts.publish" ||
+            door.procedurePath.startsWith("invitations.")
+              ? { "413": connectErrors["413"] }
               : {}),
             "429": apiErrorResponse("Rate limited", hasConflictUnion),
             "503": apiErrorResponse("Storage unavailable", hasConflictUnion),
@@ -873,6 +877,9 @@ export function buildOpenApiDocument(
               "Conflict, version conflict, or idempotency conflict",
               hasConflictUnion,
             ),
+            ...(door.procedurePath === "contacts.revoke"
+              ? { "413": connectErrors["413"] }
+              : {}),
             "429": apiErrorResponse("Rate limited", hasConflictUnion),
             "503": apiErrorResponse("Storage unavailable", hasConflictUnion),
           },

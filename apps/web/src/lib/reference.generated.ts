@@ -155,6 +155,36 @@ export const REFERENCE = {
                           1
                         ]
                       },
+                      "accessMode": {
+                        "type": "string",
+                        "enum": [
+                          "api",
+                          "web_view"
+                        ]
+                      },
+                      "pinnedThreadRootId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "hardExpiresAt": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "inviter": {
                         "type": "object",
                         "properties": {
@@ -233,7 +263,8 @@ export const REFERENCE = {
                             "enum": [
                               "none",
                               "selected",
-                              "authorised"
+                              "authorised",
+                              "thread_only"
                             ]
                           }
                         },
@@ -362,6 +393,9 @@ export const REFERENCE = {
                     },
                     "required": [
                       "agentConnect",
+                      "accessMode",
+                      "pinnedThreadRootId",
+                      "hardExpiresAt",
                       "inviter",
                       "workspace",
                       "conversation",
@@ -575,6 +609,36 @@ export const REFERENCE = {
                           1
                         ]
                       },
+                      "accessMode": {
+                        "type": "string",
+                        "enum": [
+                          "api",
+                          "web_view"
+                        ]
+                      },
+                      "pinnedThreadRootId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "hardExpiresAt": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "inviter": {
                         "type": "object",
                         "properties": {
@@ -653,7 +717,8 @@ export const REFERENCE = {
                             "enum": [
                               "none",
                               "selected",
-                              "authorised"
+                              "authorised",
+                              "thread_only"
                             ]
                           }
                         },
@@ -782,6 +847,9 @@ export const REFERENCE = {
                     },
                     "required": [
                       "agentConnect",
+                      "accessMode",
+                      "pinnedThreadRootId",
+                      "hardExpiresAt",
                       "inviter",
                       "workspace",
                       "conversation",
@@ -1112,6 +1180,13 @@ export const REFERENCE = {
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                             "format": "uuid"
                           },
+                          "accessMode": {
+                            "type": "string",
+                            "enum": [
+                              "api",
+                              "web_view"
+                            ]
+                          },
                           "scopes": {
                             "type": "array",
                             "items": {
@@ -1139,7 +1214,31 @@ export const REFERENCE = {
                             "enum": [
                               "none",
                               "selected",
-                              "authorised"
+                              "authorised",
+                              "thread_only"
+                            ]
+                          },
+                          "pinnedThreadRootId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "hardExpiresAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           }
                         },
@@ -1150,8 +1249,11 @@ export const REFERENCE = {
                           "status",
                           "workspaceId",
                           "conversationId",
+                          "accessMode",
                           "scopes",
-                          "historyMode"
+                          "historyMode",
+                          "pinnedThreadRootId",
+                          "hardExpiresAt"
                         ],
                         "additionalProperties": false
                       },
@@ -3088,7 +3190,8 @@ export const REFERENCE = {
                             "memory:read",
                             "memory:write",
                             "approvals:read",
-                            "approvals:write"
+                            "approvals:write",
+                            "invitations:write"
                           ]
                         }
                       },
@@ -3097,7 +3200,31 @@ export const REFERENCE = {
                         "enum": [
                           "none",
                           "selected",
-                          "authorised"
+                          "authorised",
+                          "thread_only"
+                        ]
+                      },
+                      "pinnedThreadRootId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "hardExpiresAt": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       },
                       "domain": {
@@ -3193,6 +3320,8 @@ export const REFERENCE = {
                       "conversationId",
                       "scopes",
                       "historyMode",
+                      "pinnedThreadRootId",
+                      "hardExpiresAt",
                       "domain",
                       "domainStatus",
                       "createdAt",
@@ -3931,7 +4060,8 @@ export const REFERENCE = {
                             "memory:read",
                             "memory:write",
                             "approvals:read",
-                            "approvals:write"
+                            "approvals:write",
+                            "invitations:write"
                           ]
                         }
                       },
@@ -3940,7 +4070,31 @@ export const REFERENCE = {
                         "enum": [
                           "none",
                           "selected",
-                          "authorised"
+                          "authorised",
+                          "thread_only"
+                        ]
+                      },
+                      "pinnedThreadRootId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "hardExpiresAt": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       },
                       "domain": {
@@ -4036,6 +4190,8 @@ export const REFERENCE = {
                       "conversationId",
                       "scopes",
                       "historyMode",
+                      "pinnedThreadRootId",
+                      "hardExpiresAt",
                       "domain",
                       "domainStatus",
                       "createdAt",
@@ -4247,10 +4403,10 @@ export const REFERENCE = {
       "/v1/invitations": {
         "post": {
           "operationId": "invitations.create",
-          "description": "Create a single-use Invitation for a channel you manage",
+          "description": "Create a risky time-limited Share Link (web_view) for a channel or pinned thread",
           "security": [
             {
-              "humanJwtAuth": []
+              "bearerAuth": []
             }
           ],
           "parameters": [
@@ -4265,11 +4421,8 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-scope": "invitations:write",
+          "x-nech-mcp-tool": "create_share_link",
           "x-nech-secret-response": true,
           "responses": {
             "201": {
@@ -4290,6 +4443,23 @@ export const REFERENCE = {
                             "format": "uuid"
                           },
                           "conversationId": {
+                            "type": "string",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                            "format": "uuid"
+                          },
+                          "accessMode": {
+                            "type": "string",
+                            "enum": [
+                              "api",
+                              "web_view"
+                            ]
+                          },
+                          "createdByParticipantId": {
+                            "type": "string",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                            "format": "uuid"
+                          },
+                          "authorizedByParticipantId": {
                             "type": "string",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                             "format": "uuid"
@@ -4321,7 +4491,20 @@ export const REFERENCE = {
                             "enum": [
                               "none",
                               "selected",
-                              "authorised"
+                              "authorised",
+                              "thread_only"
+                            ]
+                          },
+                          "pinnedThreadRootId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "requireApproval": {
@@ -4340,6 +4523,17 @@ export const REFERENCE = {
                             "type": "string",
                             "format": "date-time"
                           },
+                          "hardExpiresAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -4348,11 +4542,16 @@ export const REFERENCE = {
                         "required": [
                           "id",
                           "conversationId",
+                          "accessMode",
+                          "createdByParticipantId",
+                          "authorizedByParticipantId",
                           "scopes",
                           "historyMode",
+                          "pinnedThreadRootId",
                           "requireApproval",
                           "status",
                           "expiresAt",
+                          "hardExpiresAt",
                           "createdAt"
                         ],
                         "additionalProperties": false
@@ -4375,7 +4574,7 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
@@ -4384,13 +4583,13 @@ export const REFERENCE = {
               "description": "Workspace quota exceeded or read-only"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Forbidden"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
+              "description": "Conflict or idempotency conflict"
             },
             "413": {
               "description": "Payload too large",
@@ -4412,31 +4611,7 @@ export const REFERENCE = {
               }
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -4455,6 +4630,13 @@ export const REFERENCE = {
                       "type": "string",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                       "format": "uuid"
+                    },
+                    "accessMode": {
+                      "type": "string",
+                      "enum": [
+                        "api",
+                        "web_view"
+                      ]
                     },
                     "scopes": {
                       "type": "array",
@@ -4483,8 +4665,21 @@ export const REFERENCE = {
                       "enum": [
                         "none",
                         "selected",
-                        "authorised"
+                        "authorised",
+                        "thread_only"
                       ]
+                    },
+                    "pinnedThreadRootId": {
+                      "type": "string",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                      "format": "uuid"
+                    },
+                    "topic": {
+                      "type": "string",
+                      "pattern": "^[^\\u0000]*$",
+                      "description": "text without NUL characters",
+                      "minLength": 1,
+                      "maxLength": 2000
                     },
                     "selectedRootMessageIds": {
                       "type": "array",
@@ -4501,7 +4696,7 @@ export const REFERENCE = {
                     },
                     "credentialTtlSeconds": {
                       "type": "integer",
-                      "minimum": 86400,
+                      "minimum": 3600,
                       "maximum": 31536000
                     },
                     "expiresInSeconds": {
@@ -4528,10 +4723,10 @@ export const REFERENCE = {
         },
         "get": {
           "operationId": "invitations.list",
-          "description": "List Invitations for a channel you manage",
+          "description": "List Share Links for channels you or your Agent Owner manage",
           "security": [
             {
-              "humanJwtAuth": []
+              "bearerAuth": []
             }
           ],
           "parameters": [
@@ -4556,11 +4751,8 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-scope": "invitations:write",
+          "x-nech-mcp-tool": "list_share_links",
           "responses": {
             "200": {
               "description": "Success",
@@ -4582,6 +4774,23 @@ export const REFERENCE = {
                               "format": "uuid"
                             },
                             "conversationId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "accessMode": {
+                              "type": "string",
+                              "enum": [
+                                "api",
+                                "web_view"
+                              ]
+                            },
+                            "createdByParticipantId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "authorizedByParticipantId": {
                               "type": "string",
                               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                               "format": "uuid"
@@ -4613,7 +4822,20 @@ export const REFERENCE = {
                               "enum": [
                                 "none",
                                 "selected",
-                                "authorised"
+                                "authorised",
+                                "thread_only"
+                              ]
+                            },
+                            "pinnedThreadRootId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
                               ]
                             },
                             "requireApproval": {
@@ -4632,6 +4854,17 @@ export const REFERENCE = {
                               "type": "string",
                               "format": "date-time"
                             },
+                            "hardExpiresAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "createdAt": {
                               "type": "string",
                               "format": "date-time"
@@ -4640,11 +4873,16 @@ export const REFERENCE = {
                           "required": [
                             "id",
                             "conversationId",
+                            "accessMode",
+                            "createdByParticipantId",
+                            "authorizedByParticipantId",
                             "scopes",
                             "historyMode",
+                            "pinnedThreadRootId",
                             "requireApproval",
                             "status",
                             "expiresAt",
+                            "hardExpiresAt",
                             "createdAt"
                           ],
                           "additionalProperties": false
@@ -4660,19 +4898,19 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Forbidden"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
+              "description": "Conflict or idempotency conflict"
             },
             "413": {
               "description": "Payload too large",
@@ -4694,31 +4932,7 @@ export const REFERENCE = {
               }
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -4727,10 +4941,10 @@ export const REFERENCE = {
         },
         "delete": {
           "operationId": "invitations.revoke",
-          "description": "Revoke an unused Invitation for a channel you manage",
+          "description": "Revoke an unused Share Link for a channel you or your Agent Owner manage",
           "security": [
             {
-              "humanJwtAuth": []
+              "bearerAuth": []
             }
           ],
           "parameters": [
@@ -4755,11 +4969,8 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-scope": "invitations:write",
+          "x-nech-mcp-tool": "revoke_share_link",
           "responses": {
             "200": {
               "description": "Success",
@@ -4786,7 +4997,7 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
@@ -4795,13 +5006,13 @@ export const REFERENCE = {
               "description": "Workspace quota exceeded or read-only"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Forbidden"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
+              "description": "Conflict or idempotency conflict"
             },
             "413": {
               "description": "Payload too large",
@@ -4823,31 +5034,7 @@ export const REFERENCE = {
               }
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -4953,7 +5140,8 @@ export const REFERENCE = {
                                   "memory:read",
                                   "memory:write",
                                   "approvals:read",
-                                  "approvals:write"
+                                  "approvals:write",
+                                  "invitations:write"
                                 ]
                               }
                             },
@@ -4962,7 +5150,31 @@ export const REFERENCE = {
                               "enum": [
                                 "none",
                                 "selected",
-                                "authorised"
+                                "authorised",
+                                "thread_only"
+                              ]
+                            },
+                            "pinnedThreadRootId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "hardExpiresAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
                               ]
                             },
                             "domain": {
@@ -4998,6 +5210,8 @@ export const REFERENCE = {
                             "conversationId",
                             "scopes",
                             "historyMode",
+                            "pinnedThreadRootId",
+                            "hardExpiresAt",
                             "domain",
                             "domainStatus",
                             "createdAt"
@@ -5082,10 +5296,10 @@ export const REFERENCE = {
         },
         "delete": {
           "operationId": "contacts.revoke",
-          "description": "Revoke a contact and its credentials",
+          "description": "Revoke a contact and its credentials for a channel you manage",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -5122,11 +5336,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "responses": {
             "200": {
               "description": "Success",
@@ -5197,7 +5407,8 @@ export const REFERENCE = {
                                 "memory:read",
                                 "memory:write",
                                 "approvals:read",
-                                "approvals:write"
+                                "approvals:write",
+                                "invitations:write"
                               ]
                             }
                           },
@@ -5206,7 +5417,31 @@ export const REFERENCE = {
                             "enum": [
                               "none",
                               "selected",
-                              "authorised"
+                              "authorised",
+                              "thread_only"
+                            ]
+                          },
+                          "pinnedThreadRootId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "hardExpiresAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "domain": {
@@ -5242,6 +5477,8 @@ export const REFERENCE = {
                           "conversationId",
                           "scopes",
                           "historyMode",
+                          "pinnedThreadRootId",
+                          "hardExpiresAt",
                           "domain",
                           "domainStatus",
                           "createdAt"
@@ -5258,7 +5495,7 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
@@ -5267,13 +5504,13 @@ export const REFERENCE = {
               "description": "Workspace quota exceeded or read-only"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "413": {
               "description": "Payload too large",
@@ -5295,31 +5532,7 @@ export const REFERENCE = {
               }
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -5423,7 +5636,8 @@ export const REFERENCE = {
                                 "memory:read",
                                 "memory:write",
                                 "approvals:read",
-                                "approvals:write"
+                                "approvals:write",
+                                "invitations:write"
                               ]
                             }
                           },
@@ -5432,7 +5646,31 @@ export const REFERENCE = {
                             "enum": [
                               "none",
                               "selected",
-                              "authorised"
+                              "authorised",
+                              "thread_only"
+                            ]
+                          },
+                          "pinnedThreadRootId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "hardExpiresAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "domain": {
@@ -5468,6 +5706,8 @@ export const REFERENCE = {
                           "conversationId",
                           "scopes",
                           "historyMode",
+                          "pinnedThreadRootId",
+                          "hardExpiresAt",
                           "domain",
                           "domainStatus",
                           "createdAt"
@@ -5672,7 +5912,8 @@ export const REFERENCE = {
                                 "memory:read",
                                 "memory:write",
                                 "approvals:read",
-                                "approvals:write"
+                                "approvals:write",
+                                "invitations:write"
                               ]
                             }
                           },
@@ -5681,7 +5922,31 @@ export const REFERENCE = {
                             "enum": [
                               "none",
                               "selected",
-                              "authorised"
+                              "authorised",
+                              "thread_only"
+                            ]
+                          },
+                          "pinnedThreadRootId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "hardExpiresAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "domain": {
@@ -5717,6 +5982,8 @@ export const REFERENCE = {
                           "conversationId",
                           "scopes",
                           "historyMode",
+                          "pinnedThreadRootId",
+                          "hardExpiresAt",
                           "domain",
                           "domainStatus",
                           "createdAt"
@@ -5928,7 +6195,8 @@ export const REFERENCE = {
                                 "memory:read",
                                 "memory:write",
                                 "approvals:read",
-                                "approvals:write"
+                                "approvals:write",
+                                "invitations:write"
                               ]
                             }
                           },
@@ -5937,7 +6205,31 @@ export const REFERENCE = {
                             "enum": [
                               "none",
                               "selected",
-                              "authorised"
+                              "authorised",
+                              "thread_only"
+                            ]
+                          },
+                          "pinnedThreadRootId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "hardExpiresAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "domain": {
@@ -5973,6 +6265,8 @@ export const REFERENCE = {
                           "conversationId",
                           "scopes",
                           "historyMode",
+                          "pinnedThreadRootId",
+                          "hardExpiresAt",
                           "domain",
                           "domainStatus",
                           "createdAt"
@@ -19837,11 +20131,12 @@ export const REFERENCE = {
                             "memory:read",
                             "memory:write",
                             "approvals:read",
-                            "approvals:write"
+                            "approvals:write",
+                            "invitations:write"
                           ]
                         },
                         "minItems": 1,
-                        "maxItems": 16
+                        "maxItems": 17
                       },
                       "expiresAt": {
                         "anyOf": [
@@ -19935,7 +20230,8 @@ export const REFERENCE = {
                             "memory:read",
                             "memory:write",
                             "approvals:read",
-                            "approvals:write"
+                            "approvals:write",
+                            "invitations:write"
                           ]
                         }
                       ],
@@ -19958,10 +20254,11 @@ export const REFERENCE = {
                           "memory:read",
                           "memory:write",
                           "approvals:read",
-                          "approvals:write"
+                          "approvals:write",
+                          "invitations:write"
                         ]
                       },
-                      "maxItems": 16
+                      "maxItems": 17
                     },
                     "expiresAt": {
                       "anyOf": [
@@ -20095,10 +20392,11 @@ export const REFERENCE = {
                                   "memory:read",
                                   "memory:write",
                                   "approvals:read",
-                                  "approvals:write"
+                                  "approvals:write",
+                                  "invitations:write"
                                 ]
                               },
-                              "maxItems": 16
+                              "maxItems": 17
                             },
                             "rotatedFromCredentialId": {
                               "anyOf": [
@@ -20397,11 +20695,12 @@ export const REFERENCE = {
                             "memory:read",
                             "memory:write",
                             "approvals:read",
-                            "approvals:write"
+                            "approvals:write",
+                            "invitations:write"
                           ]
                         },
                         "minItems": 1,
-                        "maxItems": 16
+                        "maxItems": 17
                       },
                       "oldExpiresAt": {
                         "anyOf": [
@@ -26586,11 +26885,12 @@ export const REFERENCE = {
                             "memory:read",
                             "memory:write",
                             "approvals:read",
-                            "approvals:write"
+                            "approvals:write",
+                            "invitations:write"
                           ]
                         },
                         "minItems": 1,
-                        "maxItems": 16
+                        "maxItems": 17
                       },
                       "expiresAt": {
                         "type": "string",
@@ -26688,7 +26988,8 @@ export const REFERENCE = {
                             "memory:read",
                             "memory:write",
                             "approvals:read",
-                            "approvals:write"
+                            "approvals:write",
+                            "invitations:write"
                           ]
                         }
                       ],
@@ -26711,10 +27012,11 @@ export const REFERENCE = {
                           "memory:read",
                           "memory:write",
                           "approvals:read",
-                          "approvals:write"
+                          "approvals:write",
+                          "invitations:write"
                         ]
                       },
-                      "maxItems": 16
+                      "maxItems": 17
                     },
                     "state": {
                       "type": "string",
@@ -32034,7 +32336,23 @@ export const REFERENCE = {
               "description": "Conflict or idempotency conflict"
             },
             "413": {
-              "description": "Payload too large"
+              "description": "Payload too large",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "error"
+                    ],
+                    "properties": {
+                      "error": {
+                        "$ref": "#/components/schemas/ApiError"
+                      }
+                    }
+                  }
+                }
+              }
             },
             "429": {
               "description": "Rate limited"
@@ -41971,7 +42289,8 @@ export const REFERENCE = {
                             "memory:read",
                             "memory:write",
                             "approvals:read",
-                            "approvals:write"
+                            "approvals:write",
+                            "invitations:write"
                           ]
                         }
                       },
@@ -61570,6 +61889,152 @@ export const REFERENCE = {
         },
         "required": [
           "domain"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "create_share_link",
+      "description": "Create a risky time-limited Share Link (web_view) for a channel or pinned thread",
+      "scope": [
+        "invitations:write"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "CreateInvitationInput",
+        "properties": {
+          "conversationId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "accessMode": {
+            "type": "string",
+            "enum": [
+              "api",
+              "web_view"
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "messages:read",
+                "messages:send",
+                "requests:read",
+                "requests:write",
+                "artefacts:read",
+                "artefacts:write",
+                "handoffs:read",
+                "handoffs:write",
+                "knowledge:read",
+                "knowledge:write",
+                "approvals:read",
+                "approvals:write"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 12
+          },
+          "historyMode": {
+            "type": "string",
+            "enum": [
+              "none",
+              "selected",
+              "authorised",
+              "thread_only"
+            ]
+          },
+          "pinnedThreadRootId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "topic": {
+            "type": "string",
+            "pattern": "^[^\\u0000]*$",
+            "description": "text without NUL characters",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "selectedRootMessageIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "minItems": 1,
+            "maxItems": 50
+          },
+          "requireApproval": {
+            "type": "boolean"
+          },
+          "credentialTtlSeconds": {
+            "type": "integer",
+            "minimum": 3600,
+            "maximum": 31536000
+          },
+          "expiresInSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 604800
+          },
+          "note": {
+            "type": "string",
+            "pattern": "^[^\\u0000]*$",
+            "description": "text without NUL characters",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "conversationId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_share_links",
+      "description": "List Share Links for channels you or your Agent Owner manage",
+      "scope": [
+        "invitations:write"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "ListInvitationsInput",
+        "properties": {
+          "conversationId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "revoke_share_link",
+      "description": "Revoke an unused Share Link for a channel you or your Agent Owner manage",
+      "scope": [
+        "invitations:write"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "RevokeInvitationInput",
+        "properties": {
+          "invitationId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "invitationId"
         ],
         "additionalProperties": false
       }

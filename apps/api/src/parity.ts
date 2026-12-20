@@ -1123,9 +1123,9 @@ const connectDoors = [
     "delete_contact_webhook",
   ],
   ["contact.setDomain", "PATCH", "/v1/contact/domain", "set_contact_domain"],
-  ["invitations.create", "POST", "/v1/invitations", "invitations.create"],
-  ["invitations.list", "GET", "/v1/invitations", "invitations.list"],
-  ["invitations.revoke", "DELETE", "/v1/invitations", "invitations.revoke"],
+  ["invitations.create", "POST", "/v1/invitations", "create_share_link"],
+  ["invitations.list", "GET", "/v1/invitations", "list_share_links"],
+  ["invitations.revoke", "DELETE", "/v1/invitations", "revoke_share_link"],
   ["contacts.list", "GET", "/v1/contacts", "contacts.list"],
   ["contacts.approve", "POST", "/v1/contacts/approve", "contacts.approve"],
   ["contacts.block", "POST", "/v1/contacts/block", "contacts.block"],
@@ -1322,6 +1322,7 @@ async function connectParity(
   for (const [name, method, path, tool] of connectDoors) {
     const input = inputs[name];
     const isContact = name.startsWith("contact.");
+    const isShareLink = name.startsWith("invitations.");
     async function invoke(headers: Readonly<Record<string, string>>) {
       const trpc = await callGenericTrpcDoor(
         app,
@@ -1336,14 +1337,12 @@ async function connectParity(
       return { trpc, rest, mcp };
     }
     const denied = await invoke(isContact ? machine : contact);
-    const parity = (isContact ? checkErrorParity : checkHumanErrorParity)(
-      "b17-" + name + "-forbidden",
-      "FORBIDDEN",
-      denied,
-    );
+    const parity = (
+      isContact || isShareLink ? checkErrorParity : checkHumanErrorParity
+    )("b17-" + name + "-forbidden", "FORBIDDEN", denied);
     const listed =
       contactTools.includes(tool) === isContact &&
-      !humanTools.includes(tool) &&
+      humanTools.includes(tool) === isShareLink &&
       !agentTools.includes(tool);
     cases.push({ ...parity, matched: parity.matched && listed });
     if (!isContact) continue;

@@ -311,7 +311,7 @@ async function main(): Promise<number> {
     if (
       !report.ok ||
       doors.length !== 158 ||
-      toolCount !== 89 ||
+      toolCount !== 92 ||
       report.cases.length !== 150
     ) {
       console.error(

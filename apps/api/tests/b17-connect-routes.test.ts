@@ -267,6 +267,9 @@ test("[control:b17-connect-manifest] preview and HTML keep the invitation live a
       expect(JSON.stringify(data)).not.toContain(token);
       expect(data).toEqual({
         agentConnect: 1,
+        accessMode: "api",
+        pinnedThreadRootId: null,
+        hardExpiresAt: null,
         inviter: { displayName: "Ada", handle: "ada" },
         workspace: { name: "Acme" },
         conversation: { kind: "private_channel", name: "Partners" },
