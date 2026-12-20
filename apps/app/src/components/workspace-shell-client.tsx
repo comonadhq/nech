@@ -24,6 +24,15 @@ import { useRouter } from "next/navigation";
 import { parseAsString, useQueryStates } from "nuqs";
 import * as React from "react";
 import {
+  beginEphemeralMutation,
+  cancelEphemeralMutation,
+  consumeEphemeralMutation,
+  EPHEMERAL_MUTATION_OPTIONS,
+  initialEphemeralMutationState,
+  settleEphemeralMutation,
+  type EphemeralMutationState,
+} from "../lib/ephemeral-mutation";
+import {
   filterAttachableCleanArtefacts,
   parseListArtefactsResponse,
   type AttachableArtefactOption,
@@ -488,8 +497,24 @@ export function WorkspaceShellClient({
     }
   }
 
-  const sendMessageMutation = useMutation<void, Error, PendingSubmission>({
-    mutationFn: async (submission) => {
+  const sendSlotRef = React.useRef<EphemeralMutationState<PendingSubmission>>(
+    initialEphemeralMutationState(),
+  );
+
+  React.useEffect(() => {
+    return () => {
+      sendSlotRef.current = cancelEphemeralMutation(sendSlotRef.current).state;
+    };
+  }, []);
+
+  const sendMessageMutation = useMutation<void, Error, number>({
+    ...EPHEMERAL_MUTATION_OPTIONS,
+    mutationFn: async (runId) => {
+      const consumed = consumeEphemeralMutation(sendSlotRef.current, runId);
+      sendSlotRef.current = consumed.state;
+      const submission = consumed.payload;
+      if (submission === null) return;
+
       setComposerError(null);
       setPendingSend(submission);
       try {
@@ -544,9 +569,36 @@ export function WorkspaceShellClient({
 
   const isSending = sendMessageMutation.isPending;
 
+  function runSendMessage(submission: PendingSubmission): void {
+    const started = beginEphemeralMutation(sendSlotRef.current, submission);
+    if (!started.accepted) return;
+    sendSlotRef.current = started.state;
+    void (async () => {
+      try {
+        await sendMessageMutation.mutateAsync(started.runId);
+      } finally {
+        const settled = settleEphemeralMutation(
+          sendSlotRef.current,
+          started.runId,
+        );
+        sendSlotRef.current = settled.state;
+        if (settled.shouldResetMutation) {
+          sendMessageMutation.reset();
+        }
+      }
+    })();
+  }
+
   function handleSendMessage(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (isSending || pendingSend !== null || !conversationReady) return;
+    if (
+      sendSlotRef.current.activeRunId !== null ||
+      isSending ||
+      pendingSend !== null ||
+      !conversationReady
+    ) {
+      return;
+    }
     const key = crypto.randomUUID();
     const composed = composeShellMessage(
       view,
@@ -575,7 +627,7 @@ export function WorkspaceShellClient({
     });
     setDraftText("");
     setSelectedArtefactVersionIds([]);
-    sendMessageMutation.mutate(submission);
+    runSendMessage(submission);
   }
 
   const showThreadPanel = activeThreadRootId !== null && activeConvId !== null;
@@ -636,7 +688,7 @@ export function WorkspaceShellClient({
           setComposerError(null);
         }}
         onSelectedArtefactsChange={setSelectedArtefactVersionIds}
-        onRetryPending={(submission) => sendMessageMutation.mutate(submission)}
+        onRetryPending={(submission) => runSendMessage(submission)}
         onDiscardPending={() => setPendingSend(null)}
         onSubmit={handleSendMessage}
       />

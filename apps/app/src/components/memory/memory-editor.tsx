@@ -4,6 +4,15 @@ import type { GetMemoryResponseDto, MemoryRecordDto } from "@nech/contracts";
 import { Alert, Button } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
 import * as React from "react";
+import {
+  beginEphemeralMutation,
+  cancelEphemeralMutation,
+  consumeEphemeralMutation,
+  EPHEMERAL_MUTATION_OPTIONS,
+  initialEphemeralMutationState,
+  settleEphemeralMutation,
+  type EphemeralMutationState,
+} from "../../lib/ephemeral-mutation";
 import { isAmbiguousSubmissionStatus } from "../../lib/m4-client-model";
 import * as model from "../../lib/m5-client-model";
 import {
@@ -60,14 +69,43 @@ export function MemoryEditor({
     action === "update" || (action === "resolve" && resolution === "updated");
   const hidden = latestSources.filter((source) => source.redacted).length;
 
-  const submitMutation = useMutation({
-    mutationFn: async (submission: model.PendingAmbiguousMemoryWrite) =>
-      submitMemoryAction({
+  const submitSlotRef = React.useRef<
+    EphemeralMutationState<model.PendingAmbiguousMemoryWrite>
+  >(initialEphemeralMutationState());
+
+  React.useEffect(() => {
+    return () => {
+      submitSlotRef.current = cancelEphemeralMutation(
+        submitSlotRef.current,
+      ).state;
+    };
+  }, []);
+
+  const submitMutation = useMutation<
+    Awaited<ReturnType<typeof submitMemoryAction>>,
+    Error,
+    number
+  >({
+    ...EPHEMERAL_MUTATION_OPTIONS,
+    mutationFn: async (runId) => {
+      const consumed = consumeEphemeralMutation(submitSlotRef.current, runId);
+      submitSlotRef.current = consumed.state;
+      const submission = consumed.payload;
+      if (submission === null) {
+        return {
+          ok: false,
+          status: null,
+          message: "Unable to save changes.",
+          failure: null,
+        };
+      }
+      return submitMemoryAction({
         workspaceSlug,
         memoryId: record.id,
         fields: submission.fields,
         idempotencyKey: submission.idempotencyKey,
-      }),
+      });
+    },
     onMutate: () => {
       setErrorMessage("");
     },
@@ -93,7 +131,22 @@ export function MemoryEditor({
   }, [unavailable, latestSources]);
 
   async function submitResolved(submission: model.PendingAmbiguousMemoryWrite) {
-    const result = await submitMutation.mutateAsync(submission);
+    const started = beginEphemeralMutation(submitSlotRef.current, submission);
+    if (!started.accepted) return;
+    submitSlotRef.current = started.state;
+    let result: Awaited<ReturnType<typeof submitMemoryAction>>;
+    try {
+      result = await submitMutation.mutateAsync(started.runId);
+    } finally {
+      const settled = settleEphemeralMutation(
+        submitSlotRef.current,
+        started.runId,
+      );
+      submitSlotRef.current = settled.state;
+      if (settled.shouldResetMutation) {
+        submitMutation.reset();
+      }
+    }
     if (result.ok) {
       setPendingWrite(null);
       onSaved();
