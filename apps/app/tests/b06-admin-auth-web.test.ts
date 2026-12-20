@@ -2739,6 +2739,115 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }
     });
   });
+
+  test("regression: pending poll with Retry-After past hard expiry stops polling without premature cookie deletion", async () => {
+    await withMountedDom(async (dom) => {
+      const baseNow = Date.now();
+      let fakeNow = baseNow;
+      const origDateNow = Date.now;
+      Date.now = () => fakeNow;
+      const expiryIso = new Date(baseNow + 30_000).toISOString();
+
+      const pollTimers: Array<() => void> = [];
+      const intervalTicks: Array<() => void> = [];
+      let nextId = 1;
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origSetInterval = window.setInterval;
+      const origClearInterval = window.clearInterval;
+      Reflect.set(window, "setTimeout", (fn: TimerHandler) => {
+        if (typeof fn === "function") pollTimers.push(() => fn());
+        return nextId++;
+      });
+      Reflect.set(window, "clearTimeout", () => undefined);
+      Reflect.set(window, "setInterval", (fn: TimerHandler) => {
+        if (typeof fn === "function") intervalTicks.push(() => fn());
+        return nextId++;
+      });
+      Reflect.set(window, "clearInterval", () => undefined);
+
+      let getCalls = 0;
+      let deleteCalls = 0;
+      dom.setFetch(async (input, init) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "/api/guest/session" && init?.method === "DELETE") {
+          deleteCalls += 1;
+          return Response.json({ ok: true }, { status: 200 });
+        }
+        if (url === "/api/guest/session") {
+          getCalls += 1;
+          if (getCalls === 1) {
+            return Response.json({
+              state: "pending_approval",
+              contactId: "11111111-1111-4111-8111-111111111111",
+              participantId: "33333333-3333-4333-8333-333333333333",
+              workspaceId: WS_ID,
+              conversationId: CONV_ID,
+              handle: "partner",
+              displayName: "Partner",
+              workspaceName: "Acme",
+              conversationName: "general",
+              accessMode: "web_view",
+              historyMode: "thread_only",
+              pinnedThreadRootId: "66666666-6666-4666-8666-666666666666",
+              scopes: ["messages:read"],
+              hardExpiresAt: expiryIso,
+              retryAfterSeconds: null,
+            });
+          }
+          return Response.json(
+            { error: { code: "RATE_LIMITED", message: "Slow down" } },
+            { status: 429, headers: { "Retry-After": "60" } },
+          );
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const guestRef: { current: ReturnType<typeof useGuestSession> | null } = {
+        current: null,
+      };
+      function RetryAfterProbe() {
+        const state = useGuestSession();
+        guestRef.current = state;
+        return React.createElement("div", null, state.terminal ?? "pending");
+      }
+
+      try {
+        const mounted = await dom.mount(React.createElement(RetryAfterProbe));
+        await React.act(async () => {
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(pollTimers).toHaveLength(1);
+
+        await React.act(async () => {
+          pollTimers[0]?.();
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(getCalls).toBe(2);
+        expect(pollTimers).toHaveLength(1);
+        expect(deleteCalls).toBe(0);
+        expect(guestRef.current?.terminal).toBeNull();
+        expect(guestRef.current?.session?.state).toBe("pending_approval");
+
+        fakeNow = baseNow + 31_000;
+        await React.act(async () => {
+          for (const tick of intervalTicks) tick();
+          await Promise.resolve();
+        });
+        expect(guestRef.current?.terminal).toBe("expired");
+        expect(deleteCalls).toBe(1);
+        await mounted.unmount();
+      } finally {
+        Date.now = origDateNow;
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.setInterval = origSetInterval;
+        window.clearInterval = origClearInterval;
+      }
+    });
+  });
 });
 
 interface DomEventRecord {

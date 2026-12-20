@@ -394,6 +394,14 @@ export function useGuestSession() {
               enterTerminal("expired");
             } else {
               setBootNotice(res.message);
+              if (deadline !== null) {
+                const waitMs = Math.max(10, Date.parse(deadline) - Date.now());
+                retryTimer = window.setTimeout(() => {
+                  if (cancelled) return;
+                  setBootNotice(null);
+                  enterTerminal("expired");
+                }, waitMs);
+              }
             }
             return;
           }
@@ -484,7 +492,9 @@ export function useGuestSession() {
         retryAfterSeconds,
       });
       if (delay === null) {
-        enterTerminal("expired", true);
+        if (isGuestSessionExpired(hardExpiresAt, Date.now())) {
+          enterTerminal("expired", true);
+        }
         return;
       }
       timeoutId = window.setTimeout(() => {
