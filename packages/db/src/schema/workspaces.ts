@@ -123,6 +123,8 @@ export const invitations = pgTable(
     workspaceId: uuid("workspace_id").notNull(),
     conversationId: uuid("conversation_id").notNull(),
     createdByParticipantId: uuid("created_by_participant_id").notNull(),
+    authorizedByParticipantId: uuid("authorized_by_participant_id").notNull(),
+    accessMode: text("access_mode").default("api").notNull(),
     tokenHash: text("token_hash").notNull(),
     scopes: text("scopes").array().notNull(),
     historyMode: text("history_mode").default("none").notNull(),
@@ -130,8 +132,10 @@ export const invitations = pgTable(
       .array()
       .default([])
       .notNull(),
+    pinnedThreadRootId: uuid("pinned_thread_root_id"),
     requireApproval: boolean("require_approval").default(true).notNull(),
     credentialTtlSeconds: integer("credential_ttl_seconds"),
+    hardExpiresAt: timestamp("hard_expires_at", { withTimezone: true }),
     note: text("note"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
@@ -158,6 +162,24 @@ export const invitations = pgTable(
       name: "invitations_creator_fkey",
       columns: [table.workspaceId, table.createdByParticipantId],
       foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "invitations_authorizer_fkey",
+      columns: [table.workspaceId, table.authorizedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "invitations_pinned_root_fkey",
+      columns: [
+        table.workspaceId,
+        table.conversationId,
+        table.pinnedThreadRootId,
+      ],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
     }).onDelete("restrict"),
     foreignKey({
       name: "invitations_revoker_fkey",
@@ -254,6 +276,7 @@ export const contacts = pgTable(
     blockedByParticipantId: uuid("blocked_by_participant_id"),
     revokedByParticipantId: uuid("revoked_by_participant_id"),
     revokeReason: text("revoke_reason"),
+    hardExpiresAt: timestamp("hard_expires_at", { withTimezone: true }),
     externalIdentifier: text("external_identifier").notNull(),
     scopes: text("scopes").array().default([]).notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
@@ -399,6 +422,7 @@ export const conversationMembers = pgTable(
     historyFloorSequence: bigint("history_floor_sequence", { mode: "bigint" })
       .default(sql`null`)
       .notNull(),
+    pinnedThreadRootId: uuid("pinned_thread_root_id"),
     removalReason: text("removal_reason"),
     lastReadSequence: bigint("last_read_sequence", { mode: "bigint" })
       .default(0n)
@@ -424,6 +448,19 @@ export const conversationMembers = pgTable(
       columns: [table.workspaceId, table.participantId],
       foreignColumns: [participants.workspaceId, participants.id],
     }).onDelete("cascade"),
+    foreignKey({
+      name: "conversation_members_pinned_root_fkey",
+      columns: [
+        table.workspaceId,
+        table.conversationId,
+        table.pinnedThreadRootId,
+      ],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("restrict"),
   ],
 );
 

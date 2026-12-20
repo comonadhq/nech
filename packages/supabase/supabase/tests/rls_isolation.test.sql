@@ -1,6 +1,6 @@
 begin;
 
-select plan(964);
+select plan(990);
 
 select is(
   (
@@ -9055,6 +9055,331 @@ select is(
   (select outcome from private.finalize_workspace_deletion_in_tx('10000000-0000-4000-8000-00000000b021')),
   'finalized',
   'finalize_workspace_deletion_in_tx deletes workspace containing owned agents and oversight_read_receipts'
+);
+reset role;
+
+select is(
+  (select cardinality(private.participant_scopes())),
+  17,
+  '[control:sl-sql-acl] participant_scopes includes invitations:write (17 scopes)'
+);
+select is(
+  (select 'invitations:write' = any(private.participant_scopes())),
+  true,
+  '[control:sl-sql-acl] invitations:write is in participant_scopes'
+);
+select is(
+  (select count(*)::integer from pg_proc p
+     where p.oid in (
+       'private.can_participant_manage_channel(uuid,uuid,uuid)'::regprocedure,
+       'private.agent_can_manage_share_link(uuid,uuid,uuid,uuid)'::regprocedure,
+       'private.prepare_invitation_in_tx(uuid,text,text[],text,uuid[],uuid,boolean,boolean,integer,integer,text)'::regprocedure,
+       'private.create_invitation_in_tx(uuid,text,text[],text,uuid[],boolean,integer,integer,text,text,uuid)'::regprocedure
+     )
+       and p.prosecdef
+       and pg_get_userbyid(p.proowner) = 'nech_connect_writer'
+       and p.proacl::text = '{nech_connect_writer=X/nech_connect_writer,nech_tenant=X/nech_connect_writer}'),
+  4,
+  '[control:sl-sql-acl] four new share-link functions are owned by nech_connect_writer with execute for nech_tenant only'
+);
+
+insert into public.workspaces (id, slug, name)
+values ('10000000-0000-4000-8000-00000000d029', 'share-links-ws', 'Share Links WS');
+
+insert into public.participants (id, workspace_id, kind, role, user_id, display_name, handle)
+values
+  ('20000000-0000-4000-8000-00000000d021', '10000000-0000-4000-8000-00000000d029', 'human', 'owner', '30000000-0000-4000-8000-00000000d021', 'Admin Owner', 'sl-admin'),
+  ('20000000-0000-4000-8000-00000000d022', '10000000-0000-4000-8000-00000000d029', 'human', 'member', '30000000-0000-4000-8000-00000000d022', 'Channel Owner', 'sl-member'),
+  ('20000000-0000-4000-8000-00000000d023', '10000000-0000-4000-8000-00000000d029', 'human', 'member', '30000000-0000-4000-8000-00000000d023', 'Plain Member', 'sl-plain');
+
+insert into public.participants (id, workspace_id, kind, role, display_name, handle, owner_participant_id)
+values
+  ('20000000-0000-4000-8000-00000000d024', '10000000-0000-4000-8000-00000000d029', 'agent', 'member', 'Owned Agent', 'sl-agent-a', '20000000-0000-4000-8000-00000000d022'),
+  ('20000000-0000-4000-8000-00000000d025', '10000000-0000-4000-8000-00000000d029', 'agent', 'member', 'Other Agent', 'sl-agent-b', '20000000-0000-4000-8000-00000000d023');
+
+insert into public.conversations (id, workspace_id, kind, last_sequence)
+values
+  ('70000000-0000-4000-8000-00000000d021', '10000000-0000-4000-8000-00000000d029', 'private_channel', 3),
+  ('70000000-0000-4000-8000-00000000d022', '10000000-0000-4000-8000-00000000d029', 'public_channel', 1);
+
+insert into public.channels (workspace_id, conversation_id, slug, name, purpose)
+values
+  ('10000000-0000-4000-8000-00000000d029', '70000000-0000-4000-8000-00000000d021', 'partner-thread', 'Partner Thread', 'External collaboration'),
+  ('10000000-0000-4000-8000-00000000d029', '70000000-0000-4000-8000-00000000d022', 'general', 'General', 'General channel');
+
+insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence)
+values
+  ('10000000-0000-4000-8000-00000000d029', '70000000-0000-4000-8000-00000000d021', '20000000-0000-4000-8000-00000000d022', 'owner', 'authorised', 0),
+  ('10000000-0000-4000-8000-00000000d029', '70000000-0000-4000-8000-00000000d021', '20000000-0000-4000-8000-00000000d023', 'member', 'authorised', 0),
+  ('10000000-0000-4000-8000-00000000d029', '70000000-0000-4000-8000-00000000d021', '20000000-0000-4000-8000-00000000d024', 'member', 'authorised', 0),
+  ('10000000-0000-4000-8000-00000000d029', '70000000-0000-4000-8000-00000000d021', '20000000-0000-4000-8000-00000000d025', 'member', 'authorised', 0),
+  ('10000000-0000-4000-8000-00000000d029', '70000000-0000-4000-8000-00000000d022', '20000000-0000-4000-8000-00000000d021', 'owner', 'authorised', 0);
+
+insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, kind)
+values
+  ('80000000-0000-4000-8000-00000000d021', '10000000-0000-4000-8000-00000000d029', '70000000-0000-4000-8000-00000000d021', '20000000-0000-4000-8000-00000000d022', 1, 'sl-root-1', repeat('1', 64), '[{"type":"text","text":"Old unrelated thread"}]'::jsonb, 'message'),
+  ('80000000-0000-4000-8000-00000000d022', '10000000-0000-4000-8000-00000000d029', '70000000-0000-4000-8000-00000000d021', '20000000-0000-4000-8000-00000000d022', 2, 'sl-root-2', repeat('2', 64), '[{"type":"text","text":"Pinned shared thread"}]'::jsonb, 'message'),
+  ('80000000-0000-4000-8000-00000000d023', '10000000-0000-4000-8000-00000000d029', '70000000-0000-4000-8000-00000000d021', '20000000-0000-4000-8000-00000000d022', 3, 'sl-root-3', repeat('3', 64), '[{"type":"text","text":"Future unrelated thread"}]'::jsonb, 'message');
+
+insert into public.connections (id, workspace_id, participant_id, transport, provider, status, created_by_participant_id)
+values
+  ('40000000-0000-4000-8000-00000000d024', '10000000-0000-4000-8000-00000000d029', '20000000-0000-4000-8000-00000000d024', 'mcp', 'claude-code', 'active', '20000000-0000-4000-8000-00000000d022'),
+  ('40000000-0000-4000-8000-00000000d025', '10000000-0000-4000-8000-00000000d029', '20000000-0000-4000-8000-00000000d025', 'mcp', 'codex', 'active', '20000000-0000-4000-8000-00000000d023');
+
+insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, scopes, token_hash, token_prefix, token_hint, created_by_participant_id)
+values
+  ('50000000-0000-4000-8000-00000000d024', '10000000-0000-4000-8000-00000000d029', '20000000-0000-4000-8000-00000000d024', '40000000-0000-4000-8000-00000000d024', 'machine', array['messages:read','messages:send','invitations:write'], repeat('a', 64), 'nech_pat_', 'Ag01', '20000000-0000-4000-8000-00000000d022'),
+  ('50000000-0000-4000-8000-00000000d025', '10000000-0000-4000-8000-00000000d029', '20000000-0000-4000-8000-00000000d025', '40000000-0000-4000-8000-00000000d025', 'machine', array['messages:read','messages:send','invitations:write'], repeat('b', 64), 'nech_pat_', 'Ag02', '20000000-0000-4000-8000-00000000d023');
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-00000000d029', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000d022', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-00000000d022', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+
+set local role nech_tenant;
+select is(
+  (select outcome from private.create_invitation_in_tx(
+    '70000000-0000-4000-8000-00000000d021', repeat('c', 64), array['messages:read','messages:send'],
+    'none', '{}', true, null, 3600, 'Bad web view without ttl', 'web_view', null
+  )),
+  'invalid_input',
+  '[control:sl-sql-ttl] web_view rejects null credential_ttl_seconds'
+);
+select is(
+  (select outcome from private.create_invitation_in_tx(
+    '70000000-0000-4000-8000-00000000d021', repeat('c', 64), array['messages:read','messages:send'],
+    'none', '{}', true, 1800, 1800, 'Too short ttl', 'web_view', null
+  )),
+  'invalid_input',
+  '[control:sl-sql-ttl] web_view rejects ttl below 3600 seconds'
+);
+select set_config('nech.sl_human_inv', invitation_id::text, true)
+  from private.create_invitation_in_tx(
+    '70000000-0000-4000-8000-00000000d021', repeat('c', 64), array['messages:read','messages:send'],
+    'thread_only', '{}', false, 3600, 3600, 'Human pinned link', 'web_view', '80000000-0000-4000-8000-00000000d022'
+  );
+select is(
+  (select access_mode || ':' || history_mode from public.invitations where id = current_setting('nech.sl_human_inv')::uuid),
+  'web_view:thread_only',
+  '[control:sl-sql-ttl] human creates web_view thread_only invitation with 1h fixed deadline'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000d024', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.auth_mode', 'oauth', true);
+select set_config('nech.credential_id', '50000000-0000-4000-8000-00000000d024', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-00000000d024', true);
+
+set local role nech_tenant;
+select is(
+  (select outcome from private.create_invitation_in_tx(
+    '70000000-0000-4000-8000-00000000d021', repeat('d', 64), array['messages:read','messages:send'],
+    'thread_only', '{}', false, 7200, 7200, 'No approval', 'web_view', '80000000-0000-4000-8000-00000000d022'
+  )),
+  'agent_approval_required',
+  '[control:sl-agent-sql] agent share link rejects require_approval=false'
+);
+select is(
+  (select outcome from private.create_invitation_in_tx(
+    '70000000-0000-4000-8000-00000000d021', repeat('d', 64), array['messages:read','messages:send'],
+    'authorised', '{}', true, 7200, 7200, 'Authorised denied', 'web_view', null
+  )),
+  'invalid_input',
+  '[control:sl-agent-sql] agent share link rejects authorised history mode'
+);
+select is(
+  (select outcome from private.create_invitation_in_tx(
+    '70000000-0000-4000-8000-00000000d021', repeat('d', 64), array['messages:read','messages:send'],
+    'none', '{}', true, 7200, 7200, 'Api denied', 'api', null
+  )),
+  'forbidden',
+  '[control:sl-agent-sql] agent share link rejects api access mode'
+);
+select set_config('nech.sl_agent_inv', invitation_id::text, true)
+  from private.create_invitation_in_tx(
+    '70000000-0000-4000-8000-00000000d021', repeat('d', 64), array['messages:read','messages:send'],
+    'thread_only', '{}', true, 7200, 7200, 'Agent pinned link', 'web_view', '80000000-0000-4000-8000-00000000d022'
+  );
+select is(
+  (select count(*)::integer from public.invitations),
+  1,
+  '[control:sl-agent-sql] agent RLS lists only its own web_view share link and hides human link'
+);
+select is(
+  (select authorized_by_participant_id from public.invitations where id = current_setting('nech.sl_agent_inv')::uuid),
+  '20000000-0000-4000-8000-00000000d022'::uuid,
+  '[control:sl-agent-sql] agent share link records Agent Owner as authorized_by_participant_id'
+);
+select is(
+  (select outcome from private.revoke_invitation_in_tx(current_setting('nech.sl_human_inv')::uuid)),
+  'forbidden',
+  '[control:sl-agent-sql] agent cannot revoke human-created share link'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000d025', true);
+select set_config('nech.credential_id', '50000000-0000-4000-8000-00000000d025', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-00000000d025', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.create_invitation_in_tx(
+    '70000000-0000-4000-8000-00000000d021', repeat('e', 64), array['messages:read','messages:send'],
+    'thread_only', '{}', true, 7200, 7200, 'Non-manager owner', 'web_view', '80000000-0000-4000-8000-00000000d022'
+  )),
+  'forbidden',
+  '[control:sl-agent-sql] agent whose owner does not manage channel cannot create share link'
+);
+reset role;
+
+select set_config('nech.principal_kind', '', true);
+select set_config('nech.participant_id', '', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.workspace_id', '', true);
+set local role nech_runtime;
+select is(
+  (select access_mode || ':' || history_mode || ':' || inviter_handle from private.preview_invitation(repeat('d', 64))),
+  'web_view:thread_only:sl-member',
+  '[control:sl-agent-sql] preview_invitation succeeds for agent-created link using authorized human owner'
+);
+select set_config('nech.sl_guest_contact', contact_id::text, true),
+       set_config('nech.sl_guest_participant', participant_id::text, true)
+  from private.redeem_invitation_in_tx(
+    repeat('c', 64), 'sl-redeem-key-0001', repeat('1', 64),
+    'Guest Partner', 'guest-partner', 'partner-ext-1', null, null, null, repeat('9', 64), 'Gs01'
+  );
+reset role;
+
+select is(
+  (select pinned_thread_root_id from public.conversation_members
+    where workspace_id = '10000000-0000-4000-8000-00000000d029'
+      and conversation_id = '70000000-0000-4000-8000-00000000d021'
+      and participant_id = current_setting('nech.sl_guest_participant')::uuid),
+  '80000000-0000-4000-8000-00000000d022'::uuid,
+  '[control:sl-thread-only-sql] direct activation copies pinned_thread_root_id onto conversation_members'
+);
+select is(
+  private.is_message_in_member_window(
+    '10000000-0000-4000-8000-00000000d029', '70000000-0000-4000-8000-00000000d021',
+    current_setting('nech.sl_guest_participant')::uuid, '80000000-0000-4000-8000-00000000d022'
+  ),
+  true,
+  '[control:sl-thread-only-sql] thread_only contact sees pinned thread root'
+);
+select is(
+  private.is_message_in_member_window(
+    '10000000-0000-4000-8000-00000000d029', '70000000-0000-4000-8000-00000000d021',
+    current_setting('nech.sl_guest_participant')::uuid, '80000000-0000-4000-8000-00000000d023'
+  ),
+  false,
+  '[control:sl-thread-only-sql] thread_only contact cannot see newer unrelated thread'
+);
+
+insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, kind)
+values ('80000000-0000-4000-8000-00000000d024', '10000000-0000-4000-8000-00000000d029', '70000000-0000-4000-8000-00000000d021', '20000000-0000-4000-8000-00000000d022', 4, 'sl-root-4', repeat('4', 64), '[{"type":"text","text":"Post-join unrelated thread"}]'::jsonb, 'message');
+update public.conversations set last_sequence = 4 where id = '70000000-0000-4000-8000-00000000d021';
+
+select is(
+  private.is_message_in_member_window(
+    '10000000-0000-4000-8000-00000000d029', '70000000-0000-4000-8000-00000000d021',
+    current_setting('nech.sl_guest_participant')::uuid, '80000000-0000-4000-8000-00000000d024'
+  ),
+  false,
+  '[control:sl-thread-only-sql] thread_only contact cannot see post-join unrelated thread above floor'
+);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-00000000d029', true);
+select set_config('nech.participant_id', current_setting('nech.sl_guest_participant'), true);
+select set_config('nech.principal_kind', 'external-contact', true);
+select set_config('nech.contact_id', current_setting('nech.sl_guest_contact'), true);
+select set_config('nech.credential_id', (select id::text from private.credentials where contact_id = current_setting('nech.sl_guest_contact')::uuid and revoked_at is null limit 1), true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.user_id', '', true);
+
+set local role nech_tenant;
+select is(
+  (select outcome from private.append_message_in_tx(
+    '70000000-0000-4000-8000-00000000d021', 'sl-guest-root-denied', repeat('5', 64),
+    '[{"type":"text","text":"Root post blocked"}]'::jsonb, null, false, '{}', null, null, null, null, null, null
+  )),
+  'forbidden_membership',
+  '[control:sl-thread-only-sql] thread_only contact cannot post top-level channel message'
+);
+select is(
+  (select outcome from private.append_message_in_tx(
+    '70000000-0000-4000-8000-00000000d021', 'sl-guest-wrong-thread', repeat('6', 64),
+    '[{"type":"text","text":"Wrong thread blocked"}]'::jsonb, '80000000-0000-4000-8000-00000000d024', false, '{}', null, null, null, null, null, null
+  )),
+  'forbidden_membership',
+  '[control:sl-thread-only-sql] thread_only contact cannot reply to another thread'
+);
+select is(
+  (select outcome from private.append_message_in_tx(
+    '70000000-0000-4000-8000-00000000d021', 'sl-guest-pinned-reply', repeat('7', 64),
+    '[{"type":"text","text":"Pinned reply allowed"}]'::jsonb, '80000000-0000-4000-8000-00000000d022', false, '{}', null, null, null, null, null, null
+  )),
+  'ok',
+  '[control:sl-thread-only-sql] thread_only contact replies inside pinned thread'
+);
+reset role;
+
+select throws_ok(
+  format(
+    $$update public.contacts set hard_expires_at = now() + interval '30 days' where id = %L$$,
+    current_setting('nech.sl_guest_contact')
+  ),
+  '23514',
+  null,
+  '[control:sl-sql-ttl] guard_contact_write keeps hard_expires_at immutable'
+);
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000d022', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-00000000d022', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.contact_id', '', true);
+
+set local role nech_tenant;
+select is(
+  (select outcome from private.block_contact_in_tx(current_setting('nech.sl_guest_contact')::uuid, 'block test')),
+  'forbidden',
+  '[control:sl-revoke-sql] non-admin channel owner still cannot block contacts'
+);
+select is(
+  (select outcome from private.revoke_contact_in_tx(current_setting('nech.sl_guest_contact')::uuid, 'channel owner kill switch')),
+  'revoked',
+  '[control:sl-revoke-sql] non-admin channel owner revokes contact on owned private channel'
+);
+reset role;
+
+update public.participants
+   set owner_participant_id = '20000000-0000-4000-8000-00000000d023'
+ where id = '20000000-0000-4000-8000-00000000d024';
+
+select set_config('nech.principal_kind', '', true);
+select set_config('nech.participant_id', '', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.workspace_id', '', true);
+set local role nech_runtime;
+select is(
+  (select count(*)::integer from private.preview_invitation(repeat('d', 64))),
+  0,
+  '[control:sl-agent-sql] preview_invitation fails closed after agent ownership transfer'
+);
+select is(
+  (select outcome from private.redeem_invitation_in_tx(
+    repeat('d', 64), 'sl-redeem-transferred-1', repeat('8', 64),
+    'Blocked Partner', 'blocked-partner', 'partner-ext-2', null, null, null, repeat('8', 64), 'Gs02'
+  )),
+  'unavailable',
+  '[control:sl-agent-sql] redeem_invitation_in_tx fails closed after agent ownership transfer'
 );
 reset role;
 

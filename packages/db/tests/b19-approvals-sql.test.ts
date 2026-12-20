@@ -87,7 +87,7 @@ test("[control:b19-scope-lists] OAuth and invitation scopes match both SQL allow
       PARTICIPANT_SCOPES.join(" ").length,
       CONTACT_SCOPES.length,
       CONTACT_SCOPES.join(" ").length,
-    ]).toEqual([16, 238, 12, 178]);
+    ]).toEqual([17, 256, 12, 178]);
     const c = await f.joinContact();
     expect(
       first(await f.admin`select scopes from public.contacts where id=${c.id}`)
