@@ -2078,6 +2078,91 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }
     });
   });
+
+  test("regression: useGuestSession preserves pending-approval poll backoff across pending responses", async () => {
+    await withMountedDom(async (dom) => {
+      const futureIso = new Date(Date.now() + 3_600_000).toISOString();
+      const delays: number[] = [];
+      let nextTimerId = 1;
+      const timers = new Map<number, () => void>();
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origSetInterval = window.setInterval;
+      const origClearInterval = window.clearInterval;
+      Reflect.set(window, "setTimeout", (fn: TimerHandler, ms?: number) => {
+        const id = nextTimerId++;
+        if (typeof fn === "function") {
+          delays.push(ms ?? 0);
+          timers.set(id, () => fn());
+        }
+        return id;
+      });
+      Reflect.set(window, "clearTimeout", (id?: number) => {
+        if (id !== undefined) timers.delete(id);
+      });
+      Reflect.set(window, "setInterval", () => nextTimerId++);
+      Reflect.set(window, "clearInterval", () => undefined);
+
+      dom.setFetch(async (input) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "/api/guest/session") {
+          return Response.json({
+            state: "pending_approval",
+            contactId: "11111111-1111-4111-8111-111111111111",
+            participantId: "33333333-3333-4333-8333-333333333333",
+            workspaceId: WS_ID,
+            conversationId: CONV_ID,
+            handle: "partner-agent",
+            displayName: "Partner Agent",
+            workspaceName: "Acme",
+            conversationName: "general",
+            accessMode: "web_view",
+            historyMode: "thread_only",
+            pinnedThreadRootId: "66666666-6666-4666-8666-666666666666",
+            scopes: ["messages:read"],
+            hardExpiresAt: futureIso,
+            retryAfterSeconds: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      function PendingProbe() {
+        const state = useGuestSession();
+        return React.createElement("div", null, state.session?.state ?? "none");
+      }
+
+      try {
+        const mounted = await dom.mount(React.createElement(PendingProbe));
+        await React.act(async () => {
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(delays).toEqual([5000]);
+
+        for (let step = 0; step < 2; step += 1) {
+          const entry = Array.from(timers.entries())[0];
+          expect(entry).toBeDefined();
+          if (entry !== undefined) {
+            timers.delete(entry[0]);
+            await React.act(async () => {
+              entry[1]();
+              await Promise.resolve();
+              await Promise.resolve();
+            });
+          }
+        }
+
+        expect(delays).toEqual([5000, 7500, 11250]);
+        await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.setInterval = origSetInterval;
+        window.clearInterval = origClearInterval;
+      }
+    });
+  });
 });
 
 interface DomEventRecord {

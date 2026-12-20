@@ -99,6 +99,8 @@ export function useGuestSession() {
   >([]);
 
   const boundContactIdRef = React.useRef<string | null>(null);
+  const pendingPollAttemptRef = React.useRef(0);
+  const pendingPollContactIdRef = React.useRef<string | null>(null);
   const threadCursorRef = React.useRef<{
     readonly threadId: string;
     readonly lastSequence: string | null;
@@ -107,6 +109,8 @@ export function useGuestSession() {
 
   const enterTerminal = React.useCallback(
     (reason: GuestTerminalReason, purgeServerCookie = false) => {
+      pendingPollAttemptRef.current = 0;
+      pendingPollContactIdRef.current = null;
       threadCursorRef.current = null;
       setSession(null);
       setTerminal(reason);
@@ -326,17 +330,39 @@ export function useGuestSession() {
     return () => window.clearInterval(timer);
   }, [enterTerminal, session]);
 
+  const pendingContactId = session?.contactId ?? null;
+  const pendingState = session?.state ?? null;
+  const pendingHardExpiresAt = session?.hardExpiresAt ?? null;
+  const pendingRetryAfterRef = React.useRef<number | null>(
+    session?.retryAfterSeconds ?? null,
+  );
+  pendingRetryAfterRef.current = session?.retryAfterSeconds ?? null;
+
   React.useEffect(() => {
-    if (session === null || session.state !== "pending_approval") return;
+    if (
+      pendingContactId === null ||
+      pendingState !== "pending_approval" ||
+      pendingHardExpiresAt === null
+    ) {
+      pendingPollAttemptRef.current = 0;
+      pendingPollContactIdRef.current = null;
+      return;
+    }
+    if (pendingPollContactIdRef.current !== pendingContactId) {
+      pendingPollAttemptRef.current = 0;
+      pendingPollContactIdRef.current = pendingContactId;
+    }
     let cancelled = false;
-    let attempt = 0;
     let timeoutId: number | undefined;
 
-    const schedule = (retryAfterSeconds: number | null) => {
+    const schedule = (
+      hardExpiresAt: string,
+      retryAfterSeconds: number | null,
+    ) => {
       const delay = computeGuestPendingPollDelayMs({
-        hardExpiresAt: session.hardExpiresAt,
+        hardExpiresAt,
         nowMs: Date.now(),
-        attempt,
+        attempt: pendingPollAttemptRef.current,
         retryAfterSeconds,
       });
       if (delay === null) {
@@ -350,28 +376,38 @@ export function useGuestSession() {
 
     const pollOnce = async () => {
       if (cancelled) return;
-      const contactId = boundContactIdRef.current ?? session.contactId;
+      const contactId = boundContactIdRef.current ?? pendingContactId;
       const res = await fetchGuestSession(contactId);
       if (cancelled) return;
       if (!res.ok) {
         if (handleApiFailure(res.status, res.code)) return;
-        attempt += 1;
-        schedule(res.retryAfterSeconds);
+        pendingPollAttemptRef.current += 1;
+        schedule(pendingHardExpiresAt, res.retryAfterSeconds);
         return;
       }
       setSession(res.data);
       if (res.data.state === "pending_approval") {
-        attempt += 1;
-        schedule(res.data.retryAfterSeconds);
+        pendingPollAttemptRef.current += 1;
+        if (res.data.hardExpiresAt === pendingHardExpiresAt) {
+          schedule(res.data.hardExpiresAt, res.data.retryAfterSeconds);
+        }
+      } else {
+        pendingPollAttemptRef.current = 0;
       }
     };
 
-    schedule(session.retryAfterSeconds);
+    schedule(pendingHardExpiresAt, pendingRetryAfterRef.current);
     return () => {
       cancelled = true;
       if (timeoutId !== undefined) window.clearTimeout(timeoutId);
     };
-  }, [enterTerminal, handleApiFailure, session]);
+  }, [
+    enterTerminal,
+    handleApiFailure,
+    pendingContactId,
+    pendingHardExpiresAt,
+    pendingState,
+  ]);
 
   React.useEffect(() => {
     if (session === null || session.state !== "active") return;
