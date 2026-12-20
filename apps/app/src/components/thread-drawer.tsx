@@ -692,6 +692,15 @@ export function ThreadDrawer({
     setLoadingMore(true);
     setLoadMoreError(null);
 
+    const reportTargetPageError = (message: string): void => {
+      loadMoreErrorRef.current = message;
+      loadMoreErrorSourceRef.current = "manual";
+      setLoadMoreError(message);
+      queryClient.setQueryData<ThreadSnapshot>(threadQueryKey, (prev) =>
+        prev === undefined ? prev : { ...prev, pageError: message },
+      );
+    };
+
     void (async () => {
       try {
         let latestRoot = current.root;
@@ -718,10 +727,18 @@ export function ThreadDrawer({
           });
           if (!active || loadMoreSeqRef.current !== reqSeq) return;
           if (!result.ok) {
-            setLoadMoreError(result.error);
+            reportTargetPageError(result.error);
             return;
           }
           const parsed = result.data;
+          if (
+            parsed.hasMore &&
+            (parsed.nextAfterSequence === null ||
+              parsed.nextAfterSequence === prevCursor)
+          ) {
+            reportTargetPageError("Unable to load more replies.");
+            break;
+          }
           latestRoot = preferNewerThreadRoot(latestRoot, parsed.root);
           for (const reply of parsed.replies) {
             if (!seen.has(reply.id)) {
@@ -752,18 +769,11 @@ export function ThreadDrawer({
               fulfilledDrainTicket: 0,
             };
           });
-          if (
-            hasMore &&
-            (nextAfterSequence === null || nextAfterSequence === prevCursor)
-          ) {
-            setLoadMoreError("Unable to load more replies.");
-            break;
-          }
         }
       } catch (err: unknown) {
         if (!active || loadMoreSeqRef.current !== reqSeq) return;
         if (err instanceof DOMException && err.name === "AbortError") return;
-        setLoadMoreError("Network error while loading more replies.");
+        reportTargetPageError("Network error while loading more replies.");
       } finally {
         if (active && loadMoreSeqRef.current === reqSeq) {
           loadingMoreRef.current = {

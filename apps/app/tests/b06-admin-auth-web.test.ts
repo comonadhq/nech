@@ -4387,6 +4387,203 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }
     });
   });
+
+  test("regression (S7): target pagination validates cursors before cache writes, keeps error visible, and preserves last valid cursor for retry", async () => {
+    await withMountedDom(async (dom) => {
+      const rootId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa9";
+      const targetReplyId = "44444444-5555-4666-8777-000000000202";
+      const reply201Text = "Reply 201 S7 recovered target";
+      const makeMsg = (seq: number, text: string, isRoot = false) => ({
+        id: isRoot
+          ? rootId
+          : seq === 202
+            ? targetReplyId
+            : `44444444-5555-4666-8777-${String(seq).padStart(12, "0")}`,
+        conversationId: CONV_ID,
+        senderParticipantId: PART_ID,
+        senderDisplayName: "Alice",
+        senderHandle: "alice",
+        sequence: String(seq),
+        postedAt: "2026-12-20T10:00:00.000Z",
+        threadRootMessageId: isRoot ? null : rootId,
+        broadcastToChannel: false,
+        replyCount: isRoot ? 201 : 0,
+        latestReplyAt: isRoot ? "2026-12-20T10:05:00.000Z" : null,
+        latestReply: null,
+        revisionCount: 0,
+        editedAt: null,
+        deletedAt: null,
+        status: "live" as const,
+        kind: "message" as const,
+        requestId: null,
+        handoffId: null,
+        knowledgeRequestId: null,
+        correlationId: null,
+        causationId: null,
+        blocks: [{ type: "text" as const, text }],
+        mentions: [],
+      });
+      const rootMsg = makeMsg(1, "S7 target cursor root", true);
+      const page1Replies = Array.from({ length: 100 }, (_, idx) =>
+        makeMsg(idx + 2, `Reply ${idx + 1}`),
+      );
+      const page2Replies = Array.from({ length: 100 }, (_, idx) =>
+        makeMsg(idx + 102, `Reply ${idx + 101}`),
+      );
+      const page3Replies = [makeMsg(202, reply201Text)];
+
+      const runCase = async (mode: "missing_page2" | "repeated_page3") => {
+        const afterSeqRequests: string[] = [];
+        let broken = true;
+
+        dom.setFetch(async (input) => {
+          const rawUrl = typeof input === "string" ? input : input.toString();
+          const url = new URL(rawUrl, "http://127.0.0.1:3700");
+          if (url.pathname === "/api/workspaces/team/messages/thread") {
+            const afterSeq = url.searchParams.get("afterSequence");
+            if (afterSeq === null) {
+              return Response.json({
+                root: rootMsg,
+                replies: page1Replies,
+                hasMore: true,
+                nextAfterSequence: "101",
+              });
+            }
+            afterSeqRequests.push(afterSeq);
+            if (afterSeq === "101") {
+              if (mode === "missing_page2" && broken) {
+                return Response.json({
+                  root: rootMsg,
+                  replies: page2Replies,
+                  hasMore: true,
+                  nextAfterSequence: null,
+                });
+              }
+              return Response.json({
+                root: rootMsg,
+                replies: page2Replies,
+                hasMore: true,
+                nextAfterSequence: "201",
+              });
+            }
+            if (mode === "repeated_page3" && broken) {
+              return Response.json({
+                root: rootMsg,
+                replies: [],
+                hasMore: true,
+                nextAfterSequence: "201",
+              });
+            }
+            return Response.json({
+              root: rootMsg,
+              replies: page3Replies,
+              hasMore: false,
+              nextAfterSequence: null,
+            });
+          }
+          return Response.json({ ok: true }, { status: 200 });
+        });
+
+        const setTargetRef: {
+          current: React.Dispatch<React.SetStateAction<string | null>> | null;
+        } = { current: null };
+
+        function ThreadDrawerS7Harness() {
+          const [targetId, setTargetId] = React.useState<string | null>(null);
+          setTargetRef.current = setTargetId;
+          return React.createElement(ThreadDrawer, {
+            workspaceSlug: "team",
+            view: SAMPLE_SHELL_VIEW,
+            conversationId: CONV_ID,
+            threadRootMessageId: rootId,
+            targetMessageId: targetId,
+            refreshTick: 0,
+            isChannel: true,
+            isArchived: false,
+            isMobile: false,
+            members: [],
+            onClose: () => undefined,
+            onOpenRevisions: () => undefined,
+            onMutated: async () => undefined,
+          });
+        }
+
+        const queryClient = createAppQueryClient();
+        const mounted = await dom.mount(
+          wrapProviders(React.createElement(ThreadDrawerS7Harness), {
+            queryClient,
+            chrome: SAMPLE_CHROME,
+          }),
+        );
+        await flushDom();
+        await flushDom();
+
+        await React.act(async () => {
+          setTargetRef.current?.(targetReplyId);
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+        await flushDom();
+
+        expect(mounted.container.textContent).toContain(
+          "Unable to load more replies.",
+        );
+        const retryBtn = findButtonByText(
+          mounted.container,
+          "Load more replies",
+        );
+        expect(retryBtn).toBeDefined();
+
+        broken = false;
+        await clickNode(retryBtn);
+        await flushDom();
+        await flushDom();
+
+        if (mode === "missing_page2") {
+          expect(afterSeqRequests).toEqual(["101", "101"]);
+          expect(mounted.container.textContent).not.toContain(
+            "Unable to load more replies.",
+          );
+        } else {
+          expect(afterSeqRequests).toEqual(["101", "201", "201"]);
+          expect(mounted.container.textContent).toContain(reply201Text);
+          expect(mounted.container.textContent).not.toContain(
+            "Unable to load more replies.",
+          );
+        }
+        await mounted.unmount();
+      };
+
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origRaf = window.requestAnimationFrame;
+      const origCancelRaf = window.cancelAnimationFrame;
+      const hadCss = "CSS" in globalThis;
+      const origCss = Reflect.get(globalThis, "CSS");
+      Reflect.set(window, "setTimeout", globalThis.setTimeout);
+      Reflect.set(window, "clearTimeout", globalThis.clearTimeout);
+      Reflect.set(window, "requestAnimationFrame", () => 1);
+      Reflect.set(window, "cancelAnimationFrame", () => undefined);
+      Reflect.set(globalThis, "CSS", {
+        escape: (value: string) => value,
+      });
+      try {
+        await runCase("missing_page2");
+        await runCase("repeated_page3");
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.requestAnimationFrame = origRaf;
+        window.cancelAnimationFrame = origCancelRaf;
+        if (hadCss) {
+          Reflect.set(globalThis, "CSS", origCss);
+        } else {
+          Reflect.deleteProperty(globalThis, "CSS");
+        }
+      }
+    });
+  });
 });
 
 interface DomEventRecord {
