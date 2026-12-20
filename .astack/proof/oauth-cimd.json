@@ -511,6 +511,28 @@
         "kind": "invariant",
         "name": "TokenLifecycleOfflineSafe"
       }
+    },
+    {
+      "file": "formal/OAuthCimd.tla",
+      "action": "ApproveCimdGrant",
+      "original": "       ELSE IF docClass = \"mismatch_or_bad\"\n         THEN /\\ codeIssued' = codeIssued\n              /\\ lastApprovalDocClass' = lastApprovalDocClass",
+      "replacement": "       ELSE IF docClass = \"mismatch_or_bad\"\n         THEN /\\ codeIssued' = TRUE\n              /\\ lastApprovalDocClass' = docClass",
+      "defect": "N09: Issuing a code on stale or uncached metadata when revalidation fails in ApproveCimdGrant violates CacheAndDocumentSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "CacheAndDocumentSafe"
+      }
+    },
+    {
+      "file": "formal/OAuthCimd.tla",
+      "action": "ApproveCimdGrant",
+      "original": "         ELSE IF ~authzAllowed\n           THEN /\\ cimdRowStored' = cimdRowStored\n                /\\ storedCacheMode' = storedCacheMode",
+      "replacement": "         ELSE IF ~authzAllowed\n           THEN /\\ cimdRowStored' = TRUE\n                /\\ storedCacheMode' = cacheClass",
+      "defect": "N10: Persisting a CIMD anchor row when authorization fails in ApproveCimdGrant violates CacheAndDocumentSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "CacheAndDocumentSafe"
+      }
     }
   ],
   "limits": [

@@ -5,6 +5,7 @@ UrlClasses == {"valid_cimd", "invalid_url"}
 IpClasses == {"public_ip", "private_ip"}
 HttpClasses == {"ok_200", "not_modified_304", "redirect_3xx", "error"}
 DocClasses == {"valid_doc", "mismatch_or_bad"}
+ApprovalDocClasses == {"none", "valid_doc", "mismatch_or_bad"}
 CacheClasses == {"cacheable", "revalidate", "no_store"}
 StoredModes == {"none", "cacheable", "revalidate", "no_store"}
 CallerKinds == {"matching_cimd", "wrong_cimd", "surrogate_dcr"}
@@ -24,6 +25,7 @@ VARIABLES
   storedDocValid,
   errorCached,
   noStoreWrittenOnValidate,
+  lastApprovalDocClass,
   authorizeValid,
   authorizeMode,
   cookieHasClientMeta,
@@ -49,6 +51,7 @@ vars == <<
   storedDocValid,
   errorCached,
   noStoreWrittenOnValidate,
+  lastApprovalDocClass,
   authorizeValid,
   authorizeMode,
   cookieHasClientMeta,
@@ -75,6 +78,7 @@ TypeOK ==
   /\ storedDocValid \in BOOLEAN
   /\ errorCached \in BOOLEAN
   /\ noStoreWrittenOnValidate \in BOOLEAN
+  /\ lastApprovalDocClass \in ApprovalDocClasses
   /\ authorizeValid \in BOOLEAN
   /\ authorizeMode \in StoredModes
   /\ cookieHasClientMeta \in BOOLEAN
@@ -100,6 +104,7 @@ Init ==
   /\ storedDocValid = TRUE
   /\ errorCached = FALSE
   /\ noStoreWrittenOnValidate = FALSE
+  /\ lastApprovalDocClass = "none"
   /\ authorizeValid = FALSE
   /\ authorizeMode = "none"
   /\ cookieHasClientMeta = FALSE
@@ -122,7 +127,7 @@ ParseAndValidateUrl(urlClass) ==
        redirectFollowed, unsolicited304Accepted, cimdRowStored, cimdRevoked,
        cimdMutatedWhileRevoked, dcrLookupHitCimd, storedCacheMode, cacheFresh,
        storedHasValidators, storedDocValid, errorCached,
-       noStoreWrittenOnValidate, authorizeMode, cookieHasClientMeta,
+       noStoreWrittenOnValidate, lastApprovalDocClass, authorizeMode, cookieHasClientMeta,
        consentShowsCimdHost, consentRedirectRelation, consentMismatchWarned,
        codeIssued, tokenActive, tokenFlowRemoteFetch, crossClientTokenAccepted
      >>
@@ -152,7 +157,8 @@ FetchCimdDocument(urlClass, ipClass, httpClass) ==
   /\ UNCHANGED <<
        cimdRowStored, cimdRevoked, cimdMutatedWhileRevoked, dcrLookupHitCimd,
        storedCacheMode, cacheFresh, storedHasValidators, storedDocValid,
-       errorCached, noStoreWrittenOnValidate, authorizeValid, authorizeMode,
+       errorCached, noStoreWrittenOnValidate, lastApprovalDocClass,
+       authorizeValid, authorizeMode,
        cookieHasClientMeta, consentShowsCimdHost, consentRedirectRelation,
        consentMismatchWarned, codeIssued, tokenActive, tokenFlowRemoteFetch,
        crossClientTokenAccepted
@@ -191,12 +197,11 @@ ValidateAuthorizeCimd(docClass, cacheClass) ==
              THEN /\ authorizeValid' = TRUE
                   /\ authorizeMode' = "no_store"
                   /\ noStoreWrittenOnValidate' = FALSE
-                  /\ IF cimdRowStored /\ storedCacheMode # "no_store"
-                       THEN /\ storedCacheMode' = "no_store"
-                            /\ cacheFresh' = FALSE
-                            /\ storedHasValidators' = FALSE
-                       ELSE UNCHANGED <<storedCacheMode, cacheFresh, storedHasValidators>>
-                  /\ UNCHANGED <<cimdRowStored, storedDocValid, errorCached, cimdMutatedWhileRevoked>>
+                  /\ UNCHANGED <<
+                       cimdRowStored, storedCacheMode, cacheFresh,
+                       storedHasValidators, storedDocValid, errorCached,
+                       cimdMutatedWhileRevoked
+                     >>
              ELSE /\ cimdRowStored' = TRUE
                   /\ storedCacheMode' = cacheClass
                   /\ cacheFresh' = (cacheClass = "cacheable")
@@ -209,7 +214,8 @@ ValidateAuthorizeCimd(docClass, cacheClass) ==
                   /\ cimdMutatedWhileRevoked' = cimdMutatedWhileRevoked
   /\ UNCHANGED <<
        connectedToHostile, redirectFollowed, unsolicited304Accepted,
-       cimdRevoked, dcrLookupHitCimd, consentShowsCimdHost,
+       cimdRevoked, dcrLookupHitCimd, lastApprovalDocClass,
+       consentShowsCimdHost,
        consentRedirectRelation, consentMismatchWarned, codeIssued,
        tokenActive, tokenFlowRemoteFetch, crossClientTokenAccepted
      >>
@@ -223,16 +229,22 @@ TouchCimdCache304(cacheClass) ==
   /\ IF cimdRevoked
        THEN /\ cimdMutatedWhileRevoked' = FALSE
             /\ UNCHANGED <<storedCacheMode, cacheFresh, storedHasValidators, authorizeValid, authorizeMode>>
-       ELSE /\ cimdMutatedWhileRevoked' = cimdMutatedWhileRevoked
-            /\ storedCacheMode' = cacheClass
-            /\ cacheFresh' = (cacheClass = "cacheable")
-            /\ storedHasValidators' = (cacheClass # "no_store")
-            /\ authorizeValid' = TRUE
-            /\ authorizeMode' = cacheClass
+       ELSE IF cacheClass = "no_store"
+         THEN /\ cimdMutatedWhileRevoked' = cimdMutatedWhileRevoked
+              /\ authorizeValid' = TRUE
+              /\ authorizeMode' = "no_store"
+              /\ UNCHANGED <<storedCacheMode, cacheFresh, storedHasValidators>>
+         ELSE /\ cimdMutatedWhileRevoked' = cimdMutatedWhileRevoked
+              /\ storedCacheMode' = cacheClass
+              /\ cacheFresh' = (cacheClass = "cacheable")
+              /\ storedHasValidators' = TRUE
+              /\ authorizeValid' = TRUE
+              /\ authorizeMode' = cacheClass
   /\ UNCHANGED <<
        connectedToHostile, redirectFollowed, unsolicited304Accepted,
        cimdRowStored, cimdRevoked, dcrLookupHitCimd, storedDocValid,
-       errorCached, noStoreWrittenOnValidate, cookieHasClientMeta,
+       errorCached, noStoreWrittenOnValidate, lastApprovalDocClass,
+       cookieHasClientMeta,
        consentShowsCimdHost, consentRedirectRelation, consentMismatchWarned,
        codeIssued, tokenActive, tokenFlowRemoteFetch, crossClientTokenAccepted
      >>
@@ -243,7 +255,7 @@ LookupDcrClient ==
        connectedToHostile, redirectFollowed, unsolicited304Accepted,
        cimdRowStored, cimdRevoked, cimdMutatedWhileRevoked, storedCacheMode,
        cacheFresh, storedHasValidators, storedDocValid, errorCached,
-       noStoreWrittenOnValidate, authorizeValid, authorizeMode,
+       noStoreWrittenOnValidate, lastApprovalDocClass, authorizeValid, authorizeMode,
        cookieHasClientMeta, consentShowsCimdHost, consentRedirectRelation,
        consentMismatchWarned, codeIssued, tokenActive, tokenFlowRemoteFetch,
        crossClientTokenAccepted
@@ -260,23 +272,54 @@ RenderCimdConsent(rel) ==
        connectedToHostile, redirectFollowed, unsolicited304Accepted,
        cimdRowStored, cimdRevoked, cimdMutatedWhileRevoked, dcrLookupHitCimd,
        storedCacheMode, cacheFresh, storedHasValidators, storedDocValid,
-       errorCached, noStoreWrittenOnValidate, authorizeValid, authorizeMode,
+       errorCached, noStoreWrittenOnValidate, lastApprovalDocClass,
+       authorizeValid, authorizeMode,
        cookieHasClientMeta, codeIssued, tokenActive, tokenFlowRemoteFetch,
        crossClientTokenAccepted
      >>
 
-ApproveCimdGrant ==
+ApproveCimdGrant(docClass, cacheClass, authzAllowed) ==
+  /\ docClass \in DocClasses
+  /\ cacheClass \in CacheClasses
+  /\ authzAllowed \in BOOLEAN
   /\ authorizeValid
   /\ ~cimdRevoked
-  /\ cimdRowStored' = TRUE
-  /\ storedCacheMode' = IF authorizeMode = "none" THEN "no_store" ELSE authorizeMode
-  /\ cacheFresh' = (authorizeMode = "cacheable")
-  /\ storedHasValidators' = (authorizeMode \in {"cacheable", "revalidate"})
-  /\ storedDocValid' = TRUE
-  /\ codeIssued' = TRUE
+  /\ IF cimdRowStored /\ storedCacheMode = "cacheable" /\ cacheFresh
+       THEN /\ IF authzAllowed
+                 THEN /\ codeIssued' = TRUE
+                      /\ lastApprovalDocClass' = "valid_doc"
+                 ELSE /\ codeIssued' = codeIssued
+                      /\ lastApprovalDocClass' = lastApprovalDocClass
+            /\ UNCHANGED <<
+                 cimdRowStored, storedCacheMode, cacheFresh,
+                 storedHasValidators, storedDocValid, errorCached
+               >>
+       ELSE IF docClass = "mismatch_or_bad"
+         THEN /\ codeIssued' = codeIssued
+              /\ lastApprovalDocClass' = lastApprovalDocClass
+              /\ errorCached' = FALSE
+              /\ UNCHANGED <<
+                   cimdRowStored, storedCacheMode, cacheFresh,
+                   storedHasValidators, storedDocValid
+                 >>
+         ELSE IF ~authzAllowed
+           THEN /\ cimdRowStored' = cimdRowStored
+                /\ storedCacheMode' = storedCacheMode
+                /\ UNCHANGED <<
+                     cacheFresh, storedHasValidators, storedDocValid,
+                     errorCached, codeIssued, lastApprovalDocClass
+                   >>
+           ELSE /\ cimdRowStored' = TRUE
+                /\ storedCacheMode' = cacheClass
+                /\ cacheFresh' = (cacheClass = "cacheable")
+                /\ storedHasValidators' = (cacheClass \in {"cacheable", "revalidate"})
+                /\ storedDocValid' = TRUE
+                /\ codeIssued' = TRUE
+                /\ lastApprovalDocClass' = docClass
+                /\ UNCHANGED <<errorCached>>
   /\ UNCHANGED <<
        connectedToHostile, redirectFollowed, unsolicited304Accepted,
-       cimdRevoked, cimdMutatedWhileRevoked, dcrLookupHitCimd, errorCached,
+       cimdRevoked, cimdMutatedWhileRevoked, dcrLookupHitCimd,
        noStoreWrittenOnValidate, authorizeValid, authorizeMode,
        cookieHasClientMeta, consentShowsCimdHost, consentRedirectRelation,
        consentMismatchWarned, tokenActive, tokenFlowRemoteFetch,
@@ -298,7 +341,8 @@ ExchangeAndRefreshOffline(callerKind) ==
        connectedToHostile, redirectFollowed, unsolicited304Accepted,
        cimdRowStored, cimdRevoked, cimdMutatedWhileRevoked, dcrLookupHitCimd,
        storedCacheMode, cacheFresh, storedHasValidators, storedDocValid,
-       errorCached, noStoreWrittenOnValidate, authorizeValid, authorizeMode,
+       errorCached, noStoreWrittenOnValidate, lastApprovalDocClass,
+       authorizeValid, authorizeMode,
        cookieHasClientMeta, consentShowsCimdHost, consentRedirectRelation,
        consentMismatchWarned, codeIssued
      >>
@@ -314,7 +358,8 @@ RevokeTokenOffline(callerKind) ==
        connectedToHostile, redirectFollowed, unsolicited304Accepted,
        cimdRowStored, cimdRevoked, cimdMutatedWhileRevoked, dcrLookupHitCimd,
        storedCacheMode, cacheFresh, storedHasValidators, storedDocValid,
-       errorCached, noStoreWrittenOnValidate, authorizeValid, authorizeMode,
+       errorCached, noStoreWrittenOnValidate, lastApprovalDocClass,
+       authorizeValid, authorizeMode,
        cookieHasClientMeta, consentShowsCimdHost, consentRedirectRelation,
        consentMismatchWarned, codeIssued, crossClientTokenAccepted
      >>
@@ -330,7 +375,8 @@ RevokeCimdClient ==
        connectedToHostile, redirectFollowed, unsolicited304Accepted,
        cimdRowStored, cimdMutatedWhileRevoked, dcrLookupHitCimd,
        storedCacheMode, cacheFresh, storedHasValidators, storedDocValid,
-       errorCached, noStoreWrittenOnValidate, cookieHasClientMeta,
+       errorCached, noStoreWrittenOnValidate, lastApprovalDocClass,
+       cookieHasClientMeta,
        consentShowsCimdHost, consentRedirectRelation, consentMismatchWarned,
        codeIssued, tokenFlowRemoteFetch, crossClientTokenAccepted
      >>
@@ -342,7 +388,7 @@ AdvanceClock ==
        connectedToHostile, redirectFollowed, unsolicited304Accepted,
        cimdRowStored, cimdRevoked, cimdMutatedWhileRevoked, dcrLookupHitCimd,
        storedCacheMode, storedHasValidators, storedDocValid, errorCached,
-       noStoreWrittenOnValidate, authorizeValid, authorizeMode,
+       noStoreWrittenOnValidate, lastApprovalDocClass, authorizeValid, authorizeMode,
        cookieHasClientMeta, consentShowsCimdHost, consentRedirectRelation,
        consentMismatchWarned, codeIssued, tokenActive, tokenFlowRemoteFetch,
        crossClientTokenAccepted
@@ -355,7 +401,7 @@ Next ==
   \/ \E c \in CacheClasses : TouchCimdCache304(c)
   \/ LookupDcrClient
   \/ \E r \in {"same_host", "different_host", "native"} : RenderCimdConsent(r)
-  \/ ApproveCimdGrant
+  \/ \E d \in DocClasses, c \in CacheClasses, ok \in BOOLEAN : ApproveCimdGrant(d, c, ok)
   \/ \E k \in CallerKinds : ExchangeAndRefreshOffline(k)
   \/ \E k \in CallerKinds : RevokeTokenOffline(k)
   \/ RevokeCimdClient
@@ -377,6 +423,8 @@ CacheAndDocumentSafe ==
   /\ (cimdRowStored => storedDocValid)
   /\ ~errorCached
   /\ ~noStoreWrittenOnValidate
+  /\ (codeIssued => lastApprovalDocClass = "valid_doc")
+  /\ ((cimdRowStored /\ storedCacheMode = "no_store") => codeIssued)
   /\ (storedCacheMode = "no_store" => (~storedHasValidators /\ ~cacheFresh))
   /\ ~cookieHasClientMeta
   /\ (consentRedirectRelation # "none" => consentShowsCimdHost)
