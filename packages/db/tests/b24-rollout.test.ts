@@ -28,19 +28,32 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(24);
+    expect(files).toHaveLength(25);
     const last = files.at(-1);
-    if (last !== "20261225000100_agent_nicknames.sql")
-      throw new Error("expected Agent Nicknames as migration 24");
+    if (last !== "20261226000100_mcp_connection_metadata.sql")
+      throw new Error("expected MCP Connection Metadata as migration 25");
     for (const file of files.slice(0, -1)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
+    const legacyClientId = crypto.randomUUID();
     await db`insert into public.workspaces(id,slug,name) values (${workspaceId},'old-workspace','Old Workspace')`;
     await db`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values (${owner},${workspaceId},'human','owner',gen_random_uuid(),'Owner')`;
+    await db`insert into private.oauth_clients(id,client_name,redirect_uris,scopes) values (${legacyClientId},'Legacy Pre-M25',array['http://127.0.0.1/cb'],array['messages:read'])`;
     await apply(last);
     expect([
       ...(await db`select id,display_name from public.participants where workspace_id=${workspaceId}`),
     ]).toEqual([{ id: owner, display_name: "Owner" }]);
+    expect([
+      ...(await db`select id,logo_uri,client_uri,policy_uri,tos_uri from private.oauth_clients where id=${legacyClientId}`),
+    ]).toEqual([
+      {
+        id: legacyClientId,
+        logo_uri: null,
+        client_uri: null,
+        policy_uri: null,
+        tos_uri: null,
+      },
+    ]);
     const live = postgres(ADMIN_URL, { max: 1 });
     try {
       const expected = await catalog(live);

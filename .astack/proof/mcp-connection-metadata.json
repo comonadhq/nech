@@ -76,6 +76,10 @@
       "obligation": "MCP-DISC-01"
     },
     {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
       "path": "packages/application/package.json",
       "obligation": "MCP-CLIENT-META-01"
     },
@@ -93,6 +97,38 @@
     },
     {
       "path": "packages/db/tests/b10-oauth-and-secrets.test.ts",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
       "obligation": "MCP-CLIENT-META-01"
     },
     {
