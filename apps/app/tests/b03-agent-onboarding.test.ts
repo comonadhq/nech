@@ -1325,5 +1325,109 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       previewParticipantHandle("abcdefghijklmnopqrstuvwxyz-extra-long"),
     ).toBe("abcdefghijklmnopqrstuvwxyz");
     expect(previewParticipantHandle("a".repeat(35))).toBe("a".repeat(27));
+
+    const { CreateConnectionCard } =
+      await import("../src/components/connections/create-connection-card");
+    const serviceFormHtml = renderToStaticMarkup(
+      React.createElement(CreateConnectionCard, {
+        displayName: "system",
+        setDisplayName: () => {},
+        kind: "service",
+        setKind: () => {},
+        participantKindLocked: false,
+        transport: "rest",
+        setTransport: () => {},
+        provider: "custom",
+        setProvider: () => {},
+        destinationUrl: "",
+        setDestinationUrl: () => {},
+        creating: false,
+        error: null,
+        onSubmit: async (e: React.FormEvent<HTMLFormElement>) => {
+          e.preventDefault();
+        },
+      }),
+    );
+    expect(serviceFormHtml).toContain("@service");
+    expect(serviceFormHtml).not.toContain("@agent");
+
+    const lockedMemberFormHtml = renderToStaticMarkup(
+      React.createElement(CreateConnectionCard, {
+        displayName: "system",
+        setDisplayName: () => {},
+        kind: "service",
+        setKind: () => {},
+        participantKindLocked: true,
+        transport: "rest",
+        setTransport: () => {},
+        provider: "custom",
+        setProvider: () => {},
+        destinationUrl: "",
+        setDestinationUrl: () => {},
+        creating: false,
+        error: null,
+        onSubmit: async (e: React.FormEvent<HTMLFormElement>) => {
+          e.preventDefault();
+        },
+      }),
+    );
+    expect(lockedMemberFormHtml).toContain("@agent");
+    expect(lockedMemberFormHtml).not.toContain("@service");
+  });
+
+  test("S8 regression: shouldSelectRefreshedConnection requires a successful refresh containing the created connection while origin stays selected", async () => {
+    const { shouldSelectRefreshedConnection } =
+      await import("../src/components/connections/connections-view-model");
+    const makeConn = (connectionId: string) => ({
+      connectionId,
+      workspaceId: "00000000-0000-4000-8000-000000000001",
+      participantId: "00000000-0000-4000-8000-000000000002",
+      participantDisplayName: "Bot",
+      participantKind: "agent" as const,
+      transport: "mcp" as const,
+      provider: "claude-code",
+      status: "active" as const,
+      destinationUrl: null,
+      deliveryPayloadMode: "full" as const,
+      activeInboundSecretCount: 0,
+      activeOutboundSecretCount: 0,
+      ownerParticipantId: null,
+      revokeReason: null,
+      createdAt: "2026-12-20T00:00:00Z",
+      updatedAt: "2026-12-20T00:00:00Z",
+      revokedAt: null,
+    });
+    expect(
+      shouldSelectRefreshedConnection({
+        refreshed: null,
+        createdConnectionId: "conn-c",
+        originConnectionId: "conn-a",
+        currentSelectedConnectionId: "conn-a",
+      }),
+    ).toBe(false);
+    expect(
+      shouldSelectRefreshedConnection({
+        refreshed: [makeConn("conn-a"), makeConn("conn-b")],
+        createdConnectionId: "conn-c",
+        originConnectionId: "conn-a",
+        currentSelectedConnectionId: "conn-a",
+      }),
+    ).toBe(false);
+    expect(
+      shouldSelectRefreshedConnection({
+        refreshed: [makeConn("conn-a"), makeConn("conn-b"), makeConn("conn-c")],
+        createdConnectionId: "conn-c",
+        originConnectionId: "conn-a",
+        currentSelectedConnectionId: "conn-b",
+      }),
+    ).toBe(false);
+    expect(
+      shouldSelectRefreshedConnection({
+        refreshed: [makeConn("conn-a"), makeConn("conn-b"), makeConn("conn-c")],
+        createdConnectionId: "conn-c",
+        originConnectionId: "conn-a",
+        currentSelectedConnectionId: "conn-a",
+      }),
+    ).toBe(true);
   });
 });

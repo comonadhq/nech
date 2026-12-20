@@ -32,7 +32,9 @@ export interface ConnectionSecretsContext {
   readonly enqueueEphemeralSecretItem: (
     item: EphemeralSecretModalState,
   ) => void;
-  readonly refreshConnections: (preferConnectionId?: string) => Promise<void>;
+  readonly refreshConnections: (
+    preferConnectionId?: string,
+  ) => Promise<unknown>;
   readonly refreshDetails: (connectionId: string) => Promise<void>;
   readonly setConnectionsError: (message: string | null) => void;
   readonly setConnectionsNotice: (message: string | null) => void;

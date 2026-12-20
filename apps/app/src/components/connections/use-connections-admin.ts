@@ -89,7 +89,9 @@ export function useConnectionsAdmin(
   }, [selectedConnection?.connectionId, selectedConnection?.destinationUrl]);
 
   const refreshConnections = React.useCallback(
-    async (preferConnectionId?: string): Promise<void> => {
+    async (
+      preferConnectionId?: string,
+    ): Promise<readonly ConnectionSummaryDto[] | null> => {
       setConnectionsError(null);
       const result = await connectionsQuery.refetch();
       if (result.isError) {
@@ -98,7 +100,7 @@ export function useConnectionsAdmin(
             ? result.error.message
             : "Unable to refresh workspace connections.",
         );
-        return;
+        return null;
       }
       const nextList = result.data ?? [];
       if (preferConnectionId !== undefined) {
@@ -111,6 +113,7 @@ export function useConnectionsAdmin(
         selectedConnectionIdRef.current = nextList[0].connectionId;
         setSelectedConnectionId(nextList[0].connectionId);
       }
+      return nextList;
     },
     [connectionsQuery],
   );

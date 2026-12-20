@@ -499,7 +499,7 @@ export function isSelectedConnectionCurrent(
 export async function runGuardedConnectionEffect(params: {
   readonly targetConnectionId: string;
   readonly getSelectedConnectionId: () => string | null;
-  readonly refreshList?: () => Promise<void>;
+  readonly refreshList?: () => Promise<unknown>;
   readonly onAlways?: () => void;
   readonly onCurrentSelected: () => Promise<void> | void;
   readonly onSwitchedAway?: () => void;

@@ -32,7 +32,10 @@ import { ConnectionCredentialsCard } from "./connection-credentials-card";
 import { ConnectionDestinationCard } from "./connection-destination-card";
 import { ConnectionSecretsCard } from "./connection-secrets-card";
 import { ConnectionsListSidebar } from "./connections-list-sidebar";
-import type { AdminConnectionsTab } from "./connections-view-model";
+import {
+  shouldSelectRefreshedConnection,
+  type AdminConnectionsTab,
+} from "./connections-view-model";
 import { CreateConnectionCard } from "./create-connection-card";
 import { DeliveriesTabPanel } from "./deliveries-tab-panel";
 import { HeldWakesPanel } from "./held-wakes-panel";
@@ -289,9 +292,15 @@ export function ConnectionsWorkspaceView({
                         workspaceSlug={workspaceSlug}
                         connection={admin.selectedConnection}
                         onCreated={async (id, originId) => {
-                          await admin.refreshConnections();
+                          const refreshed = await admin.refreshConnections();
                           if (
-                            admin.selectedConnectionIdRef.current === originId
+                            shouldSelectRefreshedConnection({
+                              refreshed,
+                              createdConnectionId: id,
+                              originConnectionId: originId,
+                              currentSelectedConnectionId:
+                                admin.selectedConnectionIdRef.current,
+                            })
                           ) {
                             handleSelectConnection(id);
                           }
