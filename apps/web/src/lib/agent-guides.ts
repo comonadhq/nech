@@ -1339,7 +1339,7 @@ export const AGENT_GUIDE_CATALOG: AgentGuideCatalog = AGENT_PRESET_SLUGS.map(
 );
 
 export function listAgentGuides(
-  category: AgentGuideFilterInput = "all",
+  category: AgentGuideFilterInput,
 ): AgentGuideSummaries {
   const filtered =
     category === "all"

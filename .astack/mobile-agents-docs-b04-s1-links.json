@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/mobile-agents-docs/B04.md"],
+  "tests": [
+    "apps/web/tests/b04-agent-docs.test.ts",
+    "apps/web/tests/b24-web.test.ts",
+    "apps/web/e2e/b04-agent-docs.spec.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "B04-CATALOG-01",
+      "controls": ["b04-agent-guides-catalog"]
+    },
+    {
+      "criterion": "B04-GUIDES-01",
+      "controls": ["b04-agent-guides-ssr"]
+    },
+    {
+      "criterion": "B04-SELF-MADE-01",
+      "controls": ["b04-self-made-recipes-ssr"]
+    },
+    {
+      "criterion": "B04-NAV-01",
+      "controls": ["b04-docs-nav", "b24-web-site"]
+    },
+    {
+      "criterion": "B04-E2E-01",
+      "controls": ["b04-agent-docs-e2e"]
+    },
+    {
+      "criterion": "B04-PROOF-01",
+      "controls": ["spec-trace-valid"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b24-web-health",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/web/tests/b24-web.test.ts."
+    },
+    {
+      "control": "b24-status-page",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/web/tests/b24-web.test.ts."
+    },
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}
