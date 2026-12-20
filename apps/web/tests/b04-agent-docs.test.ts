@@ -488,10 +488,14 @@ test("communication guide covers all six paths and recovery", async () => {
     "resources/subscribe",
     "Last-Event-ID",
     "/v1/realtime/tickets",
+    "Authorization: Bearer $ticket",
+    "raw_secret.startswith",
     "nech watch",
     "inbox_poll",
     "tasks/get",
     "message/send",
   ])
     expect(html).toContain(value);
+  expect(html).not.toContain("--data-urlencode &quot;ticket=$ticket&quot;");
+  expect(html).not.toContain("ticket=$ticket");
 });

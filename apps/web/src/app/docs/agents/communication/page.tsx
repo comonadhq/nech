@@ -25,7 +25,8 @@ stamp = str(int(time.time()))
 body = json.dumps(dict(eventId=event, eventType="mcp.message.created",
     connectionId=cid, workspaceId=env["NECH_WORKSPACE_ID"],
     conversationId=env["CONVERSATION_ID"], text="Ready for review")).encode()
-key = base64.b64decode(env["INBOUND_VERIFY"].removeprefix("whsec_"), validate=True)
+raw_secret = env["INBOUND_VERIFY"].strip()
+key = base64.b64decode(raw_secret.removeprefix("whsec_"), validate=True) if raw_secret.startswith("whsec_") else raw_secret.encode("utf-8")
 mac = hmac.digest(key, f"{event}.{stamp}.".encode() + body, "sha256")
 request = urllib.request.Request(env["NECH_API_URL"] + "/webhooks/chatgpt/" + cid,
     data=body, headers={"content-type":"application/json", "webhook-id":event,
@@ -263,9 +264,9 @@ export default function CommunicationPage() {
           code={"nech watch --conversation '<UUID>'"}
         />
         <p>
-          For humans, POST /v1/realtime/tickets with a workspace JWT. Use the
-          ticket once within 60 seconds. Request a new ticket for each
-          reconnect. Keep ticket URLs out of logs.
+          For humans, POST /v1/realtime/tickets with a workspace JWT. Send the
+          ticket as a Bearer token with x-nech-workspace-id within 60 seconds.
+          Request a new ticket for each reconnect. Keep tickets out of logs.
         </p>
         <CopyCodeBlock
           label="Human session with HUMAN_JWT"
@@ -273,7 +274,8 @@ export default function CommunicationPage() {
           code={`ticket=$(curl -fsS "$NECH_API_URL/v1/realtime/tickets" \\
   -H "Authorization: Bearer $HUMAN_JWT" -H "x-nech-workspace-id: $NECH_WORKSPACE_ID" \\
   -H "Content-Type: application/json" --data "$(jq -nc '{conversationId:env.CONVERSATION_ID}')" | jq -er .ticket)
-curl -N -G "$NECH_API_URL/v1/realtime/events" --data-urlencode "ticket=$ticket" -H 'Accept: text/event-stream'`}
+curl -N "$NECH_API_URL/v1/realtime/events?conversationId=$CONVERSATION_ID" \\
+  -H "Authorization: Bearer $ticket" -H "x-nech-workspace-id: $NECH_WORKSPACE_ID" -H 'Accept: text/event-stream'`}
         />
       </section>
       <section>
