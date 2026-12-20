@@ -3863,6 +3863,189 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }
     });
   });
+
+  test("regression (S2): completed target pagination cleanup preserves a newer manual loadMoreMutation across refreshTick", async () => {
+    await withMountedDom(async (dom) => {
+      const rootId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5";
+      const targetReplyId = "ffffffff-ffff-4fff-8fff-000000000102";
+      const reply201Text = "Reply 201 manual page-3 token";
+      const makeMsg = (seq: number, text: string, isRoot = false) => ({
+        id: isRoot
+          ? rootId
+          : seq === 102
+            ? targetReplyId
+            : `ffffffff-ffff-4fff-8fff-${String(seq).padStart(12, "0")}`,
+        conversationId: CONV_ID,
+        senderParticipantId: PART_ID,
+        senderDisplayName: "Alice",
+        senderHandle: "alice",
+        sequence: String(seq),
+        postedAt: "2026-12-20T10:00:00.000Z",
+        threadRootMessageId: isRoot ? null : rootId,
+        broadcastToChannel: false,
+        replyCount: isRoot ? 201 : 0,
+        latestReplyAt: isRoot ? "2026-12-20T10:05:00.000Z" : null,
+        latestReply: null,
+        revisionCount: 0,
+        editedAt: null,
+        deletedAt: null,
+        status: "live" as const,
+        kind: "message" as const,
+        requestId: null,
+        handoffId: null,
+        knowledgeRequestId: null,
+        correlationId: null,
+        causationId: null,
+        blocks: [{ type: "text" as const, text }],
+        mentions: [],
+      });
+      const rootMsg = makeMsg(1, "S2 target pagination root", true);
+      const page1Replies = Array.from({ length: 100 }, (_, idx) =>
+        makeMsg(idx + 2, `Reply ${idx + 1}`),
+      );
+      const page2Replies = Array.from({ length: 100 }, (_, idx) =>
+        makeMsg(idx + 102, `Reply ${idx + 101}`),
+      );
+      const page3Replies = [makeMsg(202, reply201Text)];
+
+      const afterSeqRequests: string[] = [];
+      let page3Calls = 0;
+
+      dom.setFetch(async (input, init) => {
+        const rawUrl = typeof input === "string" ? input : input.toString();
+        const url = new URL(rawUrl, "http://127.0.0.1:3700");
+        if (url.pathname === "/api/workspaces/team/messages/thread") {
+          const afterSeq = url.searchParams.get("afterSequence");
+          if (afterSeq === null) {
+            return Response.json({
+              root: rootMsg,
+              replies: page1Replies,
+              hasMore: true,
+              nextAfterSequence: "101",
+            });
+          }
+          afterSeqRequests.push(afterSeq);
+          if (afterSeq === "101") {
+            return Response.json({
+              root: rootMsg,
+              replies: page2Replies,
+              hasMore: true,
+              nextAfterSequence: "201",
+            });
+          }
+          page3Calls += 1;
+          if (page3Calls === 1) {
+            await new Promise<void>((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () =>
+                reject(new DOMException("Aborted", "AbortError")),
+              );
+            });
+          }
+          return Response.json({
+            root: rootMsg,
+            replies: page3Replies,
+            hasMore: false,
+            nextAfterSequence: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const setTickRef: {
+        current: React.Dispatch<React.SetStateAction<number>> | null;
+      } = { current: null };
+      const setTargetRef: {
+        current: React.Dispatch<React.SetStateAction<string | null>> | null;
+      } = { current: null };
+
+      function ThreadDrawerS2Harness() {
+        const [tick, setTick] = React.useState(0);
+        const [targetId, setTargetId] = React.useState<string | null>(null);
+        setTickRef.current = setTick;
+        setTargetRef.current = setTargetId;
+        return React.createElement(ThreadDrawer, {
+          workspaceSlug: "team",
+          view: SAMPLE_SHELL_VIEW,
+          conversationId: CONV_ID,
+          threadRootMessageId: rootId,
+          targetMessageId: targetId,
+          refreshTick: tick,
+          isChannel: true,
+          isArchived: false,
+          isMobile: false,
+          members: [],
+          onClose: () => undefined,
+          onOpenRevisions: () => undefined,
+          onMutated: async () => undefined,
+        });
+      }
+
+      const queryClient = createAppQueryClient();
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origRaf = window.requestAnimationFrame;
+      const origCancelRaf = window.cancelAnimationFrame;
+      const hadCss = "CSS" in globalThis;
+      const origCss = Reflect.get(globalThis, "CSS");
+      Reflect.set(window, "setTimeout", globalThis.setTimeout);
+      Reflect.set(window, "clearTimeout", globalThis.clearTimeout);
+      Reflect.set(window, "requestAnimationFrame", () => 1);
+      Reflect.set(window, "cancelAnimationFrame", () => undefined);
+      Reflect.set(globalThis, "CSS", {
+        escape: (value: string) => value,
+      });
+      try {
+        const mounted = await dom.mount(
+          wrapProviders(React.createElement(ThreadDrawerS2Harness), {
+            queryClient,
+            chrome: SAMPLE_CHROME,
+          }),
+        );
+        await flushDom();
+        await flushDom();
+        expect(afterSeqRequests).toEqual([]);
+
+        await React.act(async () => {
+          setTargetRef.current?.(targetReplyId);
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+        expect(afterSeqRequests).toEqual(["101"]);
+
+        const loadMoreBtn = findButtonByText(
+          mounted.container,
+          "Load more replies",
+        );
+        expect(loadMoreBtn).toBeDefined();
+        await clickNode(loadMoreBtn);
+        await flushDom();
+        expect(afterSeqRequests).toEqual(["101", "201"]);
+
+        await React.act(async () => {
+          setTickRef.current?.(1);
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+        await flushDom();
+
+        expect(afterSeqRequests).toEqual(["101", "201", "101", "201"]);
+        expect(mounted.container.textContent).toContain(reply201Text);
+        await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.requestAnimationFrame = origRaf;
+        window.cancelAnimationFrame = origCancelRaf;
+        if (hadCss) {
+          Reflect.set(globalThis, "CSS", origCss);
+        } else {
+          Reflect.deleteProperty(globalThis, "CSS");
+        }
+      }
+    });
+  });
 });
 
 interface DomEventRecord {

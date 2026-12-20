@@ -760,10 +760,12 @@ export function ThreadDrawer({
 
     return () => {
       active = false;
-      loadMoreSeqRef.current += 1;
-      loadingMoreRef.current = { threadKey: "", active: false };
-      setLoadingMore(false);
       controller.abort();
+      if (loadMoreSeqRef.current === reqSeq) {
+        loadMoreSeqRef.current += 1;
+        loadingMoreRef.current = { threadKey: "", active: false };
+        setLoadingMore(false);
+      }
     };
   }, [
     workspaceSlug,
