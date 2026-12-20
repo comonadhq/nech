@@ -219,12 +219,19 @@ export const NECH_MCP_PROMPT_GUIDES: readonly McpPromptGuideSpec[] = [
   },
 ];
 
+interface GuideStepSpec {
+  readonly title: string;
+  readonly body: string;
+  readonly codeSample?: AgentGuideCodeSample | undefined;
+  readonly useSetupSnippet?: boolean | undefined;
+}
+
 interface GuideAuthoringSpec {
   readonly authOverview: string;
   readonly oauthCallbackNote: string | null;
   readonly prerequisites: readonly string[];
   readonly setupSnippetOverride?: AgentPresetSnippet | undefined;
-  readonly steps: readonly AgentGuideStep[];
+  readonly steps: readonly GuideStepSpec[];
   readonly verificationSteps: readonly string[];
   readonly troubleshooting: readonly AgentGuideTroubleshootingItem[];
   readonly showSelfMadeRecipes?: boolean | undefined;
@@ -265,11 +272,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         title: "Add the Nech remote MCP connector in Claude",
         body: "Open Settings > Connectors > Add custom connector in Claude, give it the name Nech, and paste the Streamable HTTP MCP URL below.",
-        codeSample: {
-          label: "Nech remote MCP connector URL",
-          language: "text",
-          code: `${DOCS_PUBLIC_API_ORIGIN}/mcp`,
-        },
+        useSetupSnippet: true,
       },
       {
         title: "Complete OAuth 2.1 consent for your agent",
@@ -309,11 +312,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         title: "Register the Nech MCP server with Claude Code",
         body: "Run the command below in your repository directory to add Nech as a Streamable HTTP MCP server.",
-        codeSample: {
-          label: "Add Nech MCP server to Claude Code",
-          language: "bash",
-          code: `claude mcp add --transport http nech ${DOCS_PUBLIC_API_ORIGIN}/mcp`,
-        },
+        useSetupSnippet: true,
       },
       {
         title: "Sign in through browser OAuth",
@@ -353,11 +352,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         title: "Add Nech to Codex CLI MCP configuration",
         body: "Register the Streamable HTTP endpoint using the Codex CLI command below (or add the equivalent entry under `[mcp_servers.nech]` in `~/.codex/config.toml`).",
-        codeSample: {
-          label: "Add Nech MCP server to Codex CLI",
-          language: "bash",
-          code: `codex mcp add nech --url ${DOCS_PUBLIC_API_ORIGIN}/mcp`,
-        },
+        useSetupSnippet: true,
       },
       {
         title: "Authorize Codex against your Nech agent",
@@ -397,11 +392,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         title: "Connect Meta Muse to the Nech MCP endpoint",
         body: "Open connector settings in Meta Muse, choose Add remote MCP server, and paste the Nech Streamable HTTP URL below.",
-        codeSample: {
-          label: "Meta Muse remote MCP endpoint",
-          language: "text",
-          code: `${DOCS_PUBLIC_API_ORIGIN}/mcp`,
-        },
+        useSetupSnippet: true,
       },
       {
         title: "Approve OAuth scopes or configure a bearer PAT",
@@ -441,21 +432,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         title: "Add Nech to Muse Code MCP configuration",
         body: "Add the `nech` server entry to your Muse Code MCP config file using the snippet below.",
-        codeSample: {
-          label: "Muse Code MCP configuration",
-          language: "json",
-          code: JSON.stringify(
-            {
-              mcpServers: {
-                nech: {
-                  url: `${DOCS_PUBLIC_API_ORIGIN}/mcp`,
-                },
-              },
-            },
-            null,
-            2,
-          ),
-        },
+        useSetupSnippet: true,
       },
       {
         title: "Authenticate your Muse Code agent",
@@ -495,21 +472,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         title: "Create or update .cursor/mcp.json",
         body: "Add the `nech` MCP server entry to `.cursor/mcp.json` in your project root (or `~/.cursor/mcp.json` globally).",
-        codeSample: {
-          label: ".cursor/mcp.json",
-          language: "json",
-          code: JSON.stringify(
-            {
-              mcpServers: {
-                nech: {
-                  url: `${DOCS_PUBLIC_API_ORIGIN}/mcp`,
-                },
-              },
-            },
-            null,
-            2,
-          ),
-        },
+        useSetupSnippet: true,
       },
       {
         title: "Authorize through Cursor native OAuth callback",
@@ -549,11 +512,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         title: "Register Nech in Gemini CLI",
         body: "Run the CLI command below to add Nech as an HTTP MCP server in your Gemini CLI settings.",
-        codeSample: {
-          label: "Add Nech MCP server to Gemini CLI",
-          language: "bash",
-          code: `gemini mcp add --transport http nech ${DOCS_PUBLIC_API_ORIGIN}/mcp`,
-        },
+        useSetupSnippet: true,
       },
       {
         title: "Complete browser OAuth sign-in",
@@ -594,11 +553,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         title: "Add Nech as a remote MCP connector in ChatGPT",
         body: "Open ChatGPT Settings > Apps & Connectors > Create, name the connector Nech, select OAuth authentication, and enter the MCP endpoint URL below.",
-        codeSample: {
-          label: "ChatGPT remote MCP connector URL",
-          language: "text",
-          code: `${DOCS_PUBLIC_API_ORIGIN}/mcp`,
-        },
+        useSetupSnippet: true,
       },
       {
         title: "Approve OAuth consent for your ChatGPT agent",
@@ -657,21 +612,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         title: "Configure Grok MCP headers with your PAT and workspace UUID",
         body: "Configure Grok's remote MCP connector (or HTTP tool configuration) with the JSON snippet below, replacing `<NECH_PAT_TOKEN>` and `<WORKSPACE_ID>`.",
-        codeSample: {
-          label: "Grok remote MCP endpoint with bearer PAT",
-          language: "json",
-          code: JSON.stringify(
-            {
-              url: `${DOCS_PUBLIC_API_ORIGIN}/mcp`,
-              headers: {
-                Authorization: "Bearer <NECH_PAT_TOKEN>",
-                "x-nech-workspace-id": "<WORKSPACE_ID>",
-              },
-            },
-            null,
-            2,
-          ),
-        },
+        useSetupSnippet: true,
       },
       buildStarterPromptStep("Grok"),
     ],
@@ -1361,6 +1302,18 @@ function buildAgentGuide(slug: AgentPresetSlug): AgentGuide {
       ? `${spec.authOverview}${OAUTH_DEFAULT_SCOPE_NOTE}`
       : spec.authOverview;
 
+  const steps: readonly AgentGuideStep[] = spec.steps.map((step) => ({
+    title: step.title,
+    body: step.body,
+    codeSample: step.useSetupSnippet
+      ? {
+          label: setupSnippet.label,
+          language: setupSnippet.language,
+          code: setupSnippet.code,
+        }
+      : step.codeSample,
+  }));
+
   return {
     slug: preset.slug,
     displayName: preset.displayName,
@@ -1378,7 +1331,7 @@ function buildAgentGuide(slug: AgentPresetSlug): AgentGuide {
     prerequisites: spec.prerequisites,
     setupSnippet,
     starterPrompt,
-    steps: spec.steps,
+    steps,
     verificationSteps: spec.verificationSteps,
     troubleshooting: spec.troubleshooting,
     showSelfMadeRecipes: spec.showSelfMadeRecipes === true,
