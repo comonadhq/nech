@@ -1230,10 +1230,24 @@ describe("shareable-webmcp-links S2", () => {
     expect(pendingTools).toHaveLength(0);
 
     let confirmAnswer = false;
+    const capturedConfirmRequests: Array<{
+      readonly toolName: string;
+      readonly details: readonly (readonly [string, string])[];
+    }> = [];
     const tools = buildGuestWebMcpTools({
-      session: SAMPLE_PUBLIC_VIEW,
+      session: {
+        ...SAMPLE_PUBLIC_VIEW,
+        scopes: [
+          ...SAMPLE_PUBLIC_VIEW.scopes,
+          "knowledge:read",
+          "knowledge:write",
+        ],
+      },
       handlers,
-      confirmWrite: async () => confirmAnswer,
+      confirmWrite: async (request) => {
+        capturedConfirmRequests.push(request);
+        return confirmAnswer;
+      },
     });
     expect(tools.map((t) => t.name)).toEqual([
       "nech_get_channel_context",
@@ -1242,6 +1256,9 @@ describe("shareable-webmcp-links S2", () => {
       "nech_list_artefacts",
       "nech_get_artefact",
       "nech_publish_artefact",
+      "nech_list_knowledge_requests",
+      "nech_ask_knowledge",
+      "nech_answer_knowledge",
     ]);
 
     for (const tool of tools) {
@@ -1262,9 +1279,17 @@ describe("shareable-webmcp-links S2", () => {
     expect(postTool?.annotations?.consequentialHint).toBe(true);
     expect(publishTool?.annotations?.consequentialHint).toBe(true);
 
-    const cancelledPost = await postTool?.execute({ text: "Hello from agent" });
+    const longMessage = `${"A".repeat(450)}-END-MARKER`;
+    const attachedVersionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const cancelledPost = await postTool?.execute({
+      text: longMessage,
+      artefactVersionIds: [attachedVersionId],
+    });
     expect(cancelledPost).toMatchObject({ cancelled: true, wrote: false });
     expect(messageWrites).toBe(0);
+    const postDetails = new Map(capturedConfirmRequests.at(-1)?.details ?? []);
+    expect(postDetails.get("Message")).toBe(longMessage);
+    expect(postDetails.get("Attachments")).toContain(attachedVersionId);
 
     const wrongPin = await postTool?.execute({
       text: "Escape pin",
@@ -1273,12 +1298,49 @@ describe("shareable-webmcp-links S2", () => {
     expect(wrongPin).toMatchObject({ ok: false });
     expect(messageWrites).toBe(0);
 
+    const fullArtefactBody = `line-1\n${"B".repeat(500)}\nEND-BODY`;
     const cancelledPublish = await publishTool?.execute({
       filename: "notes.txt",
-      content: "hello",
+      title: "Release notes",
+      description: "Full changelog",
+      mimeType: "text/plain",
+      content: fullArtefactBody,
     });
     expect(cancelledPublish).toMatchObject({ cancelled: true, wrote: false });
     expect(artefactWrites).toBe(0);
+    const publishDetails = new Map(
+      capturedConfirmRequests.at(-1)?.details ?? [],
+    );
+    expect(publishDetails.get("Content")).toBe(fullArtefactBody);
+    expect(publishDetails.get("Title")).toBe("Release notes");
+    expect(publishDetails.get("Description")).toBe("Full changelog");
+    expect(publishDetails.get("MIME type")).toBe("text/plain");
+
+    const askTool = tools.find((t) => t.name === "nech_ask_knowledge");
+    const answerTool = tools.find((t) => t.name === "nech_answer_knowledge");
+    const longQuestion = `${"Q".repeat(360)}-QEND`;
+    const longPurpose = `${"P".repeat(260)}-PEND`;
+    await askTool?.execute({
+      recipientParticipantId: PARTICIPANT_ID,
+      question: longQuestion,
+      purpose: longPurpose,
+    });
+    const askDetails = new Map(capturedConfirmRequests.at(-1)?.details ?? []);
+    expect(askDetails.get("Question")).toBe(longQuestion);
+    expect(askDetails.get("Purpose")).toBe(longPurpose);
+
+    const longAnswer = `${"R".repeat(360)}-REND`;
+    await answerTool?.execute({
+      knowledgeRequestId: ARTEFACT_ID,
+      outcome: "answered",
+      answer: longAnswer,
+      note: "Full supporting note",
+    });
+    const answerDetails = new Map(
+      capturedConfirmRequests.at(-1)?.details ?? [],
+    );
+    expect(answerDetails.get("Answer")).toBe(longAnswer);
+    expect(answerDetails.get("Note")).toBe("Full supporting note");
 
     confirmAnswer = true;
     const confirmedPost = await postTool?.execute({ text: "Confirmed reply" });
@@ -1308,7 +1370,7 @@ describe("shareable-webmcp-links S2", () => {
       tools,
     });
     expect(docReg.surface).toBe("document");
-    expect(docReg.toolNames).toHaveLength(6);
+    expect(docReg.toolNames).toHaveLength(9);
     expect(signals.every((s) => !s.aborted)).toBe(true);
     docReg.cleanup();
     expect(signals.every((s) => s.aborted)).toBe(true);

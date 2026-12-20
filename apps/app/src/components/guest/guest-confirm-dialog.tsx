@@ -31,7 +31,10 @@ export function GuestConfirmDialog({
       }}
     >
       <AlertDialogBackdrop />
-      <AlertDialogContent data-testid="webmcp-confirm-dialog">
+      <AlertDialogContent
+        data-testid="webmcp-confirm-dialog"
+        className="max-h-[85vh] overflow-y-auto"
+      >
         <AlertDialogTitle>Confirm WebMCP write action</AlertDialogTitle>
         <AlertDialogDescription>
           A browser agent invoked{" "}
@@ -44,11 +47,11 @@ export function GuestConfirmDialog({
         {request !== null ? (
           <div className="mt-4 space-y-2 rounded-lg border border-edge bg-surface-subtle p-3 text-xs">
             <p className="font-medium text-ink">{request.summary}</p>
-            <dl className="space-y-1.5">
+            <dl className="space-y-2">
               {request.details.map(([label, value]) => (
                 <div key={label} className="grid gap-1 sm:grid-cols-4">
                   <dt className="font-medium text-ink-muted">{label}</dt>
-                  <dd className="break-words text-ink sm:col-span-3">
+                  <dd className="whitespace-pre-wrap break-all font-mono text-ink sm:col-span-3">
                     {value}
                   </dd>
                 </div>

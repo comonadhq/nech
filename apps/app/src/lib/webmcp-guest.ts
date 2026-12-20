@@ -252,14 +252,23 @@ export function buildGuestWebMcpTools(options: {
             ? (session.pinnedThreadRootId ?? undefined)
             : requestedThread;
         const rawVersions = input.artefactVersionIds;
-        const artefactVersionIds =
-          Array.isArray(rawVersions) &&
-          rawVersions.every(
-            (item): item is string =>
-              typeof item === "string" && UUID_PATTERN.test(item),
-          )
-            ? rawVersions
-            : undefined;
+        let artefactVersionIds: readonly string[] | undefined;
+        if (rawVersions !== undefined) {
+          if (
+            !Array.isArray(rawVersions) ||
+            rawVersions.length > 10 ||
+            !rawVersions.every(
+              (item): item is string =>
+                typeof item === "string" && UUID_PATTERN.test(item),
+            )
+          ) {
+            return {
+              ok: false,
+              error: "artefactVersionIds must be up to 10 valid UUIDs.",
+            };
+          }
+          artefactVersionIds = rawVersions;
+        }
         const confirmed = await confirmWrite({
           id: crypto.randomUUID(),
           toolName: "nech_post_message",
@@ -273,7 +282,13 @@ export function buildGuestWebMcpTools(options: {
                 ? effectiveThreadRootId
                 : "New channel message",
             ],
-            ["Message", text.slice(0, 400)],
+            [
+              "Attachments",
+              artefactVersionIds !== undefined && artefactVersionIds.length > 0
+                ? artefactVersionIds.join(", ")
+                : "(none)",
+            ],
+            ["Message", text],
           ],
         });
         const decision = evaluateWebMcpWriteDecision({
@@ -376,15 +391,23 @@ export function buildGuestWebMcpTools(options: {
         if (filename === undefined || content === undefined) {
           return { ok: false, error: "filename and content are required." };
         }
+        const title = readOptionalString(input, "title");
+        const description = readOptionalString(input, "description");
+        const mimeType = readOptionalString(input, "mimeType");
         const confirmed = await confirmWrite({
           id: crypto.randomUUID(),
           toolName: "nech_publish_artefact",
           kind: "publish_artefact",
           summary: `Publish artefact "${filename}" to #${session.conversationName}`,
           details: [
+            ["Channel", `#${session.conversationName}`],
             ["Filename", filename],
+            ["Title", title ?? filename],
+            ["Description", description ?? "(none)"],
+            ["MIME type", mimeType ?? "(auto-detected)"],
             ["Encoding", encoding],
             ["Size", `${content.length} chars`],
+            ["Content", content],
           ],
         });
         const decision = evaluateWebMcpWriteDecision({
@@ -406,9 +429,9 @@ export function buildGuestWebMcpTools(options: {
           filename,
           content,
           encoding,
-          title: readOptionalString(input, "title"),
-          description: readOptionalString(input, "description"),
-          mimeType: readOptionalString(input, "mimeType"),
+          title,
+          description,
+          mimeType,
         });
       },
     });
@@ -482,8 +505,8 @@ export function buildGuestWebMcpTools(options: {
             summary: "Send knowledge request in shared channel",
             details: [
               ["Recipient", recipientParticipantId],
-              ["Question", question.slice(0, 300)],
-              ["Purpose", purpose.slice(0, 200)],
+              ["Question", question],
+              ["Purpose", purpose],
             ],
           });
           const decision = evaluateWebMcpWriteDecision({
@@ -549,6 +572,8 @@ export function buildGuestWebMcpTools(options: {
               error: "Valid knowledgeRequestId and outcome are required.",
             };
           }
+          const answer = readOptionalString(input, "answer");
+          const note = readOptionalString(input, "note");
           const confirmed = await confirmWrite({
             id: crypto.randomUUID(),
             toolName: "nech_answer_knowledge",
@@ -557,10 +582,8 @@ export function buildGuestWebMcpTools(options: {
             details: [
               ["Request", knowledgeRequestId],
               ["Outcome", outcome],
-              [
-                "Answer",
-                readOptionalString(input, "answer")?.slice(0, 300) ?? "(none)",
-              ],
+              ["Answer", answer ?? "(none)"],
+              ["Note", note ?? "(none)"],
             ],
           });
           const decision = evaluateWebMcpWriteDecision({
@@ -581,8 +604,8 @@ export function buildGuestWebMcpTools(options: {
           return handlers.answerKnowledge({
             knowledgeRequestId,
             outcome,
-            answer: readOptionalString(input, "answer"),
-            note: readOptionalString(input, "note"),
+            answer,
+            note,
           });
         },
       },
