@@ -479,7 +479,7 @@ export function OversightConversationClient({
   return (
     <ShellMain className="relative min-h-[calc(100dvh-3rem)] md:h-dvh md:min-h-0 md:overflow-hidden">
       <ShellHeader className="flex-wrap">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[min(12rem,100%)] flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="ghost"

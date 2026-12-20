@@ -114,6 +114,14 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
 
     await board.bob.login(page, "channels/general");
 
+    const headingFit = await page
+      .getByRole("heading", { name: "#general", level: 1 })
+      .evaluate((el) => ({
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+      }));
+    expect(headingFit.scrollWidth).toBeLessThanOrEqual(headingFit.clientWidth);
+
     await page.getByTestId("mobile-nav-trigger").click();
     const drawer = page.getByTestId("mobile-nav-drawer");
     await expect(drawer).toBeVisible();

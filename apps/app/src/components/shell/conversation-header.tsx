@@ -53,7 +53,7 @@ export function ConversationHeader({
 }: ConversationHeaderProps): React.JSX.Element {
   return (
     <ShellHeader className="flex-wrap">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[min(12rem,100%)] flex-1">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h1 className="truncate text-lg font-semibold text-ink">
             {activeLabel}
