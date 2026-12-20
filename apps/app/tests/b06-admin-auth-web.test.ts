@@ -1881,6 +1881,93 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       });
     });
   });
+
+  test("regression: PAT issueScopes resets invitations:write when switching connections", async () => {
+    await withMountedDom(async (dom) => {
+      const connB: ConnectionSummaryDto = {
+        ...SAMPLE_CONN,
+        connectionId: "cccccccc-cccc-4ccc-8ccc-ccccccccccc2",
+        participantId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd2",
+        participantDisplayName: "Second Agent",
+      };
+      dom.setFetch(async (input) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.endsWith("/connections")) {
+          return Response.json(
+            { connections: [SAMPLE_CONN, connB] },
+            { status: 200 },
+          );
+        }
+        return Response.json({ credentials: [], secrets: [] }, { status: 200 });
+      });
+
+      let latestAdmin: ReturnType<typeof useConnectionsAdmin> | null = null;
+      function PatScopeProbe() {
+        const state = useConnectionsAdmin(
+          "team",
+          [SAMPLE_CONN, connB],
+          "connections",
+        );
+        latestAdmin = state;
+        return React.createElement(
+          "div",
+          null,
+          `${state.selectedConnectionId ?? ""}:${state.issueScopes.join(",")}`,
+        );
+      }
+
+      const mounted = await dom.mount(
+        wrapProviders(React.createElement(PatScopeProbe)),
+      );
+      await flushDom();
+      expect(latestAdmin?.selectedConnectionId).toBe(SAMPLE_CONN.connectionId);
+      expect(latestAdmin?.issueScopes).toEqual([
+        "messages:read",
+        "messages:send",
+      ]);
+
+      await React.act(async () => {
+        latestAdmin?.setIssueScopes([
+          "messages:read",
+          "messages:send",
+          "invitations:write",
+        ]);
+      });
+      expect(latestAdmin?.issueScopes).toContain("invitations:write");
+
+      await React.act(async () => {
+        latestAdmin?.handleSelectConnection(connB.connectionId);
+      });
+      await flushDom();
+      expect(latestAdmin?.selectedConnectionId).toBe(connB.connectionId);
+      expect(latestAdmin?.issueScopes).toEqual([
+        "messages:read",
+        "messages:send",
+      ]);
+      expect(latestAdmin?.issueScopes).not.toContain("invitations:write");
+
+      await React.act(async () => {
+        latestAdmin?.setIssueScopes([
+          "messages:read",
+          "messages:send",
+          "invitations:write",
+        ]);
+      });
+      expect(latestAdmin?.issueScopes).toContain("invitations:write");
+
+      await React.act(async () => {
+        await latestAdmin?.refreshConnections(SAMPLE_CONN.connectionId);
+      });
+      await flushDom();
+      expect(latestAdmin?.selectedConnectionId).toBe(SAMPLE_CONN.connectionId);
+      expect(latestAdmin?.issueScopes).toEqual([
+        "messages:read",
+        "messages:send",
+      ]);
+      expect(latestAdmin?.issueScopes).not.toContain("invitations:write");
+      await mounted.unmount();
+    });
+  });
 });
 
 interface DomEventRecord {

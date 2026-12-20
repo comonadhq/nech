@@ -21,7 +21,10 @@ import {
   isAdminConnectionsTab,
   type AdminConnectionsTab,
 } from "./connections-view-model";
-import { useConnectionCredentials } from "./use-connection-credentials";
+import {
+  DEFAULT_PAT_ISSUE_SCOPES,
+  useConnectionCredentials,
+} from "./use-connection-credentials";
 import { useConnectionSecrets } from "./use-connection-secrets";
 
 export function useConnectionsAdmin(
@@ -212,6 +215,7 @@ export function useConnectionsAdmin(
     setConnectionsNotice(null);
     setDestinationError(null);
     credentialsState.setCredentialsActionError(null);
+    credentialsState.setIssueScopes(DEFAULT_PAT_ISSUE_SCOPES);
     secretsState.setSecretsActionError(null);
     setSelectedConnectionId(connectionId);
   }
