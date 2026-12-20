@@ -1027,28 +1027,41 @@ curl -fsS -X POST "$NECH_API_URL/mcp" \\
         label: "TypeScript",
         code: `import { createHmac, timingSafeEqual } from "node:crypto";
 
+const STRICT_BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
 export function verifyNechWebhook(
   secret: string,
   headers: Headers,
   rawBody: string,
   nowSec = Math.floor(Date.now() / 1000),
 ): boolean {
+  if (!secret.startsWith("whsec_")) return false;
+  const encodedKey = secret.slice("whsec_".length);
+  if (encodedKey.length === 0 || !STRICT_BASE64.test(encodedKey)) return false;
+  const key = Buffer.from(encodedKey, "base64");
+  if (key.length < 16) return false;
+
   const id = headers.get("webhook-id")?.trim() ?? "";
   const tsRaw = headers.get("webhook-timestamp")?.trim() ?? "";
   const sigHeader = headers.get("webhook-signature")?.trim() ?? "";
+  if (!id || !/^\\d+$/.test(tsRaw)) return false;
   const ts = Number(tsRaw);
-  if (!id || !Number.isSafeInteger(ts) || Math.abs(nowSec - ts) > 300) {
+  if (!Number.isSafeInteger(ts) || ts <= 0 || Math.abs(nowSec - ts) > 300) {
     return false;
   }
-  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
-  const expected = createHmac("sha256", key)
-    .update(\`\${id}.\${tsRaw}.\${rawBody}\`, "utf8")
-    .digest();
+
+  const expected = Buffer.from(
+    createHmac("sha256", key)
+      .update(\`\${id}.\${tsRaw}.\${rawBody}\`, "utf8")
+      .digest("base64"),
+    "utf8",
+  );
 
   return sigHeader.split(/\\s+/).some((entry) => {
-    const [version, b64] = entry.split(",", 2);
-    if (version !== "v1" || !b64) return false;
-    const candidate = Buffer.from(b64, "base64");
+    if (!entry.startsWith("v1,")) return false;
+    const encoded = entry.slice("v1,".length);
+    if (encoded.length === 0 || !STRICT_BASE64.test(encoded)) return false;
+    const candidate = Buffer.from(encoded, "utf8");
     return candidate.length === expected.length && timingSafeEqual(candidate, expected);
   });
 }`,
@@ -1056,24 +1069,34 @@ export function verifyNechWebhook(
       {
         language: "python",
         label: "Python",
-        code: `import base64, hashlib, hmac, time
+        code: `import base64, binascii, hashlib, hmac, time
 
 def verify_nech_webhook(secret: str, headers: dict[str, str], raw_body: bytes) -> bool:
-    webhook_id = headers.get("webhook-id", "").strip()
-    ts_raw = headers.get("webhook-timestamp", "").strip()
-    sig_header = headers.get("webhook-signature", "").strip()
-    if not webhook_id or not ts_raw.isdigit():
+    if not secret.startswith("whsec_"):
         return False
-    if abs(int(time.time()) - int(ts_raw)) > 300:
+    try:
+        key = base64.b64decode(secret.removeprefix("whsec_"), validate=True)
+    except (binascii.Error, ValueError):
         return False
-    key = base64.b64decode(secret.removeprefix("whsec_"))
+    if len(key) < 16:
+        return False
+
+    normalized = {k.lower(): v for k, v in headers.items()}
+    webhook_id = normalized.get("webhook-id", "").strip()
+    ts_raw = normalized.get("webhook-timestamp", "").strip()
+    sig_header = normalized.get("webhook-signature", "").strip()
+    if not webhook_id or not (ts_raw.isascii() and ts_raw.isdigit()):
+        return False
+    ts = int(ts_raw)
+    if ts <= 0 or abs(int(time.time()) - ts) > 300:
+        return False
+
     signed = f"{webhook_id}.{ts_raw}.".encode("utf-8") + raw_body
     expected = base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode("ascii")
-    for token in sig_header.split():
-        parts = token.split(",", 1)
-        if len(parts) == 2 and parts[0] == "v1" and hmac.compare_digest(parts[1], expected):
-            return True
-    return False`,
+    return any(
+        token.startswith("v1,") and hmac.compare_digest(token[3:], expected)
+        for token in sig_header.split()
+    )`,
       },
       {
         language: "curl",

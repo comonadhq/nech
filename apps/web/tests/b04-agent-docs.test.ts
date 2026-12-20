@@ -269,4 +269,25 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(quickstartsHtml).toContain('href="/docs/agents/grok"');
     expect(quickstartsHtml).toContain('href="/docs/agents/custom"');
   });
+
+  test("F1 regression: Standard Webhooks TS and Python verification snippets enforce whsec_ prefix, strict base64, >=16-byte keys, ASCII unix timestamps, and case-insensitive headers", () => {
+    const webhookGroup = SELF_MADE_RECIPE_GROUPS.find(
+      (group) => group.id === "webhook",
+    );
+    expect(webhookGroup).toBeDefined();
+    const tsCode = webhookGroup?.tabs[0].code ?? "";
+    const pyCode = webhookGroup?.tabs[1].code ?? "";
+
+    expect(tsCode).toContain('!secret.startsWith("whsec_")');
+    expect(tsCode).toContain("/^\\d+$/");
+    expect(tsCode).toContain("key.length < 16");
+    expect(tsCode).toContain('entry.startsWith("v1,")');
+    expect(tsCode).not.toContain('split(",", 2)');
+
+    expect(pyCode).toContain("k.lower()");
+    expect(pyCode).toContain("ts_raw.isascii()");
+    expect(pyCode).toContain('secret.startswith("whsec_")');
+    expect(pyCode).toContain("validate=True");
+    expect(pyCode).toContain("len(key) < 16");
+  });
 });
