@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/mobile-agents-docs/B02.md"],
+  "tests": [
+    "packages/contracts/tests/agent-presets.test.ts",
+    "packages/domain/tests/member-onboarding.test.ts",
+    "packages/domain/tests/oauth.test.ts",
+    "packages/db/tests/b02-member-onboarding.test.ts",
+    "packages/application/tests/b02-pre-dns-guards.test.ts",
+    "apps/api/tests/b02-member-onboarding.test.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "B02-PRESETS-01",
+      "controls": ["b02-agent-presets"]
+    },
+    {
+      "criterion": "B02-DOMAIN-01",
+      "controls": [
+        "b02-member-multi-transport",
+        "b02-channel-enrollment",
+        "b02-oauth-prompts"
+      ]
+    },
+    {
+      "criterion": "B02-OAUTH-02",
+      "controls": ["b02-oauth-smuggling"]
+    },
+    {
+      "criterion": "B02-SQL-ISOLATION-01",
+      "controls": ["b02-sql-isolation-db"]
+    },
+    {
+      "criterion": "B02-PRIVACY-01",
+      "controls": ["b02-oversight-provider-privacy"]
+    },
+    {
+      "criterion": "B02-CHANNEL-TX-01",
+      "controls": ["b02-channel-enrollment-tx"]
+    },
+    {
+      "criterion": "B02-RACE-01",
+      "controls": ["b02-channel-archive-race"]
+    },
+    {
+      "criterion": "B02-RACE-02",
+      "controls": ["b02-owner-transfer-race"]
+    },
+    {
+      "criterion": "B02-PREDNS-01",
+      "controls": ["b02-pre-dns-create", "b02-pre-dns-update"]
+    },
+    {
+      "criterion": "B02-CRED-01",
+      "controls": ["b02-revoke-oauth-dual-gate"]
+    },
+    {
+      "criterion": "B02-DELIVERY-01",
+      "controls": ["b02-delivery-isolation"]
+    },
+    {
+      "criterion": "B02-OAUTH-01",
+      "controls": ["b02-cursor-oauth"]
+    },
+    {
+      "criterion": "B02-MCP-PROMPTS-01",
+      "controls": ["b02-mcp-prompts"]
+    },
+    {
+      "criterion": "B02-SENDER-BADGE-01",
+      "controls": ["b02-sender-badges-api"]
+    },
+    {
+      "criterion": "B02-PROOF-01",
+      "controls": ["spec-trace-valid"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b10-oauth-redirect",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/oauth.test.ts."
+    },
+    {
+      "control": "b10-oauth-resource",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/oauth.test.ts."
+    },
+    {
+      "control": "b10-oauth-scopes-and-origins",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/oauth.test.ts."
+    },
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

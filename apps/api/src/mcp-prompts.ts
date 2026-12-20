@@ -1,14 +1,19 @@
 import type { ParticipantPrincipal } from "@nech/auth";
 import {
   NECH_MCP_PROMPTS,
-  resolveMcpPrompt,
+  resolveMcpPrompt as resolveDomainMcpPrompt,
   type McpPromptDefinition,
   type McpPromptError,
+  type McpPromptRequest,
   type McpPromptResult,
   type OnboardingParticipantKind,
 } from "@nech/domain";
 
-export { NECH_MCP_PROMPTS, resolveMcpPrompt };
+export { NECH_MCP_PROMPTS };
+
+export function resolveMcpPrompt(request: McpPromptRequest): McpPromptResult {
+  return resolveDomainMcpPrompt(request);
+}
 
 export type McpPromptListResult =
   | { readonly ok: true; readonly value: readonly McpPromptDefinition[] }

@@ -147,7 +147,7 @@ async function createOnboardingFixture() {
 }
 
 describe("B02 Member multi-transport agents, #general enrollment, concurrency, and sender badges", () => {
-  test("[control:b02-channel-archive-race] enrolls new agents atomically into #general, enforces admin_removed, and rolls back on concurrent archive race", async () => {
+  test("[control:b02-channel-enrollment-tx] [control:b02-channel-archive-race] enrolls new agents atomically into #general, enforces admin_removed, and rolls back on concurrent archive race", async () => {
     const fx = await createOnboardingFixture();
     const lockConn = postgres(ADMIN_URL, {
       max: 1,
@@ -240,7 +240,7 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
       );
       expect(ownerReinstate).toEqual([fx.engId]);
 
-      let releaseArchive!: () => void;
+      let releaseArchive: () => void = () => {};
       const archiveLocked = new Promise<void>((resolve) => {
         void lockConn.begin(async (tx) => {
           await tx`
@@ -374,7 +374,7 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
       );
       expect(preDnsOwnedManage.ok).toBe(true);
 
-      let releaseTransfer!: () => void;
+      let releaseTransfer: () => void = () => {};
       const transferLocked = new Promise<void>((resolve) => {
         void lockConn.begin(async (tx) => {
           await tx`
@@ -1054,4 +1054,74 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
       await fx.close();
     }
   }, 60_000);
+
+  test("[control:b02-sql-isolation-db] enforces 71 FORCE RLS tables, 25 roles, 21 owners, 4-table nech_connection_writer pin, and nech_oversight_reader destination_url denial", async () => {
+    const admin = postgres(ADMIN_URL, {
+      max: 1,
+      prepare: false,
+      onnotice: () => {},
+    });
+    try {
+      const [forceRlsRow] = await admin<{ readonly count: number }[]>`
+        select count(*)::integer as count
+          from pg_class c
+          join pg_namespace n on n.oid = c.relnamespace
+         where n.nspname in ('public', 'private')
+           and c.relkind = 'r'
+           and c.relrowsecurity
+           and c.relforcerowsecurity`;
+      expect(forceRlsRow?.count).toBe(71);
+
+      const [roleRow] = await admin<{ readonly count: number }[]>`
+        select count(*)::integer as count
+          from pg_roles
+         where rolname like 'nech_%'`;
+      expect(roleRow?.count).toBe(25);
+
+      const [ownerRow] = await admin<{ readonly count: number }[]>`
+        select count(distinct r.rolname)::integer as count
+          from pg_proc p
+          join pg_namespace n on n.oid = p.pronamespace
+          join pg_roles r on r.oid = p.proowner
+         where n.nspname = 'private'
+           and p.prosecdef
+           and r.rolname like 'nech_%'`;
+      expect(ownerRow?.count).toBe(21);
+
+      const connWriterTables = await admin<{ readonly table_name: string }[]>`
+        select distinct (table_schema || '.' || table_name) as table_name
+          from information_schema.role_table_grants
+         where grantee = 'nech_connection_writer'
+           and table_schema in ('public', 'private')
+         order by 1`;
+      expect(connWriterTables.map((row) => row.table_name)).toEqual([
+        "private.connection_secrets",
+        "private.credentials",
+        "public.connections",
+        "public.participants",
+      ]);
+
+      const [oversightUrlPriv] = await admin<
+        {
+          readonly can_read_provider: boolean;
+          readonly can_read_destination_url: boolean;
+          readonly connect_auth_mode: boolean;
+          readonly delivery_auth_mode: boolean;
+        }[]
+      >`
+        select
+          has_column_privilege('nech_oversight_reader', 'public.connections', 'provider', 'SELECT') as can_read_provider,
+          has_column_privilege('nech_oversight_reader', 'public.connections', 'destination_url', 'SELECT') as can_read_destination_url,
+          has_function_privilege('nech_connect_writer', 'private.current_auth_mode()', 'EXECUTE') as connect_auth_mode,
+          has_function_privilege('nech_delivery_writer', 'private.current_auth_mode()', 'EXECUTE') as delivery_auth_mode`;
+      expect(oversightUrlPriv).toEqual({
+        can_read_provider: true,
+        can_read_destination_url: false,
+        connect_auth_mode: true,
+        delivery_auth_mode: true,
+      });
+    } finally {
+      await admin.end({ timeout: 5 });
+    }
+  });
 });

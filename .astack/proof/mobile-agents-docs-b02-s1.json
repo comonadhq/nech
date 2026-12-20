@@ -1,0 +1,350 @@
+{
+  "version": 1,
+  "change": "mobile-agents-docs-b02-s1",
+  "base": "11328bb50f7adc350e5de48e322f2823b81d2f1c",
+  "scope": [
+    { "path": ".astack/**", "obligation": "B02-PROOF-01" },
+    {
+      "path": "formal/B02MemberAgentOnboarding.*",
+      "obligation": "B02-PROOF-01"
+    },
+    { "path": "tests/gates.test.ts", "obligation": "B02-PROOF-01" },
+    {
+      "path": "docs/plans/mobile-agents-docs/**",
+      "obligation": "B02-PROOF-01"
+    },
+    { "path": "bun.lock", "obligation": "B02-PRESETS-01" },
+    { "path": "packages/contracts/**", "obligation": "B02-PRESETS-01" },
+    { "path": "packages/domain/package.json", "obligation": "B02-PRESETS-01" },
+    { "path": "apps/web/package.json", "obligation": "B02-PRESETS-01" },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "B02-SENDER-BADGE-01"
+    },
+    {
+      "path": "packages/domain/src/member-onboarding.ts",
+      "obligation": "B02-DOMAIN-01"
+    },
+    {
+      "path": "packages/domain/src/connections.ts",
+      "obligation": "B02-DOMAIN-01"
+    },
+    {
+      "path": "packages/domain/src/messaging.ts",
+      "obligation": "B02-SENDER-BADGE-01"
+    },
+    { "path": "packages/domain/src/index.ts", "obligation": "B02-DOMAIN-01" },
+    { "path": "packages/domain/src/oauth.ts", "obligation": "B02-OAUTH-02" },
+    { "path": "packages/domain/tests/**", "obligation": "B02-DOMAIN-01" },
+    {
+      "path": "packages/supabase/supabase/**",
+      "obligation": "B02-SQL-ISOLATION-01"
+    },
+    {
+      "path": "packages/db/src/connections.ts",
+      "obligation": "B02-CHANNEL-TX-01"
+    },
+    {
+      "path": "packages/db/src/governance.ts",
+      "obligation": "B02-DELIVERY-01"
+    },
+    { "path": "packages/db/src/index.ts", "obligation": "B02-CHANNEL-TX-01" },
+    { "path": "packages/db/src/messaging.ts", "obligation": "B02-PRIVACY-01" },
+    { "path": "packages/db/tests/**", "obligation": "B02-CHANNEL-TX-01" },
+    {
+      "path": "packages/application/src/connections.ts",
+      "obligation": "B02-PREDNS-01"
+    },
+    {
+      "path": "packages/application/src/oauth.ts",
+      "obligation": "B02-OAUTH-02"
+    },
+    { "path": "packages/application/tests/**", "obligation": "B02-PREDNS-01" },
+    { "path": "packages/runtime/src/rls.ts", "obligation": "B02-PREDNS-01" },
+    {
+      "path": "apps/api/src/mcp-prompts.ts",
+      "obligation": "B02-MCP-PROMPTS-01"
+    },
+    { "path": "apps/api/src/mcp.ts", "obligation": "B02-MCP-PROMPTS-01" },
+    { "path": "apps/api/src/router.ts", "obligation": "B02-SENDER-BADGE-01" },
+    { "path": "apps/api/src/parity.ts", "obligation": "B02-SENDER-BADGE-01" },
+    { "path": "apps/api/tests/**", "obligation": "B02-OAUTH-01" }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/mobile-agents-docs/B02.md",
+    "aggregate": {
+      "path": "packages/domain/src/member-onboarding.ts",
+      "symbol": "MemberOnboardingState"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Delivery",
+      "Request",
+      "Knowledge Request",
+      "Memory Record",
+      "MCP Session",
+      "Held Wake",
+      "Agent Owner",
+      "Agent Preset",
+      "MCP Prompt"
+    ],
+    "invariants": [
+      {
+        "name": "Active JWT members manage owned active agents across all four transports under FOR SHARE ownership re-checks, pre-DNS guards, and dual-gate revokes",
+        "modelRef": "MemberTransportAndDnsBounds"
+      },
+      {
+        "name": "Agent creation rolls back atomically on concurrent archive races and blocks admin_removed re-entry by non-manager members",
+        "modelRef": "ChannelEnrollmentAndTxBounds"
+      },
+      {
+        "name": "OAuth accepts only exact raw Cursor callbacks and same-host dynamic loopback ports, MCP prompts stay internal read-only, and oversight redacts destination_url",
+        "modelRef": "OAuthPromptsAndPrivacyBounds"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/mobile-agents-docs-b02-s1-links.json",
+      "criteria": [
+        "B02-PRESETS-01",
+        "B02-DOMAIN-01",
+        "B02-OAUTH-02",
+        "B02-SQL-ISOLATION-01",
+        "B02-PRIVACY-01",
+        "B02-CHANNEL-TX-01",
+        "B02-RACE-01",
+        "B02-RACE-02",
+        "B02-PREDNS-01",
+        "B02-CRED-01",
+        "B02-DELIVERY-01",
+        "B02-OAUTH-01",
+        "B02-MCP-PROMPTS-01",
+        "B02-SENDER-BADGE-01",
+        "B02-PROOF-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0028-member-multi-transport-agents-general-enrollment-and-oauth-callbacks.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0028-member-multi-transport-agents-general-enrollment-and-oauth-callbacks.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0028-member-multi-transport-agents-general-enrollment-and-oauth-callbacks.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0028-member-multi-transport-agents-general-enrollment-and-oauth-callbacks.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "PostgreSQL FOR SHARE lock ordering, nech_connect_writer channel enrollment RPCs, dual-gate credential checks, Drizzle LEFT JOIN provider subqueries, and Streamable HTTP MCP prompt handlers.",
+    "callersKnow": [
+      "Active workspace members manage owned active agent connections, credentials, signing secrets, deliveries, and held wakes across mcp, rest, webhook, and a2a without probing unauthorized DNS.",
+      "Creating a new agent enrolls it into #general and eligible channels atomically in one transaction while respecting admin_removed bans.",
+      "OAuth accepts Cursor's exact native callback and dynamic http://localhost ports under PKCE S256, /mcp serves 3 internal read-only prompts, and message reads project deterministic senderPrimaryProvider without exposing destination_url."
+    ],
+    "deletionTest": "Removing member multi-transport guards, single-TX channel enrollment, pre-DNS checks, Cursor and localhost OAuth matching, and MCP prompts reverts members to MCP-only agents with zero channel enrollment and breaks Cursor and Gemini CLI OAuth.",
+    "alternatives": [
+      {
+        "name": "Expand nech_connection_writer table grants to write public.conversation_members directly",
+        "rejectedBecause": "Breaks ADR 0005 4-table role pin on nech_connection_writer and duplicates nech_connect_writer membership rules."
+      },
+      {
+        "name": "Allow arbitrary custom URI schemes and outbound CIMD metadata fetches",
+        "rejectedBecause": "Opens custom scheme hijacking and outbound SSRF surface when exact Cursor callback and same-host loopback suffice."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/domain/src/member-onboarding.ts",
+          "symbol": "evaluateMemberTransportAccess"
+        },
+        "modelAction": "ApplyMemberTransportOp"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "assertCanCreateConnectionTargetInTx"
+        },
+        "modelAction": "ApplyPreDnsMutation"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "assertCanManageConnectionInTx"
+        },
+        "modelAction": "ApplyPreDnsMutation"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/member-onboarding.ts",
+          "symbol": "planAgentChannelEnrollment"
+        },
+        "modelAction": "CreateAndEnrollTx"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "createConnectionInTx"
+        },
+        "modelAction": "CreateAndEnrollTx"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "enrollOwnedAgentChannelsInTx"
+        },
+        "modelAction": "CreateAndEnrollTx"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/oauth.ts",
+          "symbol": "matchesRegisteredRedirectUri"
+        },
+        "modelAction": "ValidateOAuthCallback"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/mcp-prompts.ts",
+          "symbol": "resolveMcpPrompt"
+        },
+        "modelAction": "ResolveMcpPromptAccess"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/member-onboarding.ts",
+          "symbol": "selectSenderPrimaryProvider"
+        },
+        "modelAction": "ProjectOversightMessage"
+      }
+    ],
+    "omitted": [
+      "PostgreSQL wire locking, real TCP/DNS egress resolution, SQL catalog privilege counts, and HTTP/JSON-RPC serialization are verified directly by pgTAP, DB concurrency tests, and API tests."
+    ]
+  },
+  "model": {
+    "module": "formal/B02MemberAgentOnboarding.tla",
+    "config": "formal/B02MemberAgentOnboarding.cfg",
+    "invariants": [
+      "TypeOK",
+      "MemberTransportAndDnsBounds",
+      "ChannelEnrollmentAndTxBounds",
+      "OAuthPromptsAndPrivacyBounds",
+      "Safety"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Two owners, two archive states, two ban states, three caller roles, two auth modes, two target kinds, four OAuth callback shapes, and three prompt caller kinds."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/B02MemberAgentOnboarding.tla",
+      "action": "ApplyMemberTransportOp",
+      "original": "ownerLockGuard == (role = \"admin\") \\/ (role = \"member\" /\\ kind = \"agent\" /\\ agentOwner = \"member\")",
+      "replacement": "ownerLockGuard == (role = \"admin\") \\/ (role = \"member\" /\\ kind = \"agent\")",
+      "defect": "N01: skipping FOR SHARE ownership re-check allows a member to mutate a transferred agent and violates MemberTransportAndDnsBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "MemberTransportAndDnsBounds"
+      }
+    },
+    {
+      "file": "formal/B02MemberAgentOnboarding.tla",
+      "action": "ApplyMemberTransportOp",
+      "original": "dualGateGuard == ~isForeignPat",
+      "replacement": "dualGateGuard == TRUE",
+      "defect": "N02: skipping dual-gate foreign PAT refusal violates MemberTransportAndDnsBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "MemberTransportAndDnsBounds"
+      }
+    },
+    {
+      "file": "formal/B02MemberAgentOnboarding.tla",
+      "action": "ApplyPreDnsMutation",
+      "original": "preDnsGuard == dnsAuthorized",
+      "replacement": "preDnsGuard == TRUE",
+      "defect": "N03: resolving DNS before checking member authority violates MemberTransportAndDnsBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "MemberTransportAndDnsBounds"
+      }
+    },
+    {
+      "file": "formal/B02MemberAgentOnboarding.tla",
+      "action": "CreateAndEnrollTx",
+      "original": "rollbackOnArchive == archiveBlocked",
+      "replacement": "rollbackOnArchive == FALSE",
+      "defect": "N04: committing participant inserts when channel enrollment hits a concurrent archive race violates ChannelEnrollmentAndTxBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "ChannelEnrollmentAndTxBounds"
+      }
+    },
+    {
+      "file": "formal/B02MemberAgentOnboarding.tla",
+      "action": "CreateAndEnrollTx",
+      "original": "enforceBan == banBlocked",
+      "replacement": "enforceBan == FALSE",
+      "defect": "N05: allowing a non-manager member to re-enroll an admin_removed agent violates ChannelEnrollmentAndTxBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "ChannelEnrollmentAndTxBounds"
+      }
+    },
+    {
+      "file": "formal/B02MemberAgentOnboarding.tla",
+      "action": "ValidateOAuthCallback",
+      "original": "exactCursorAndHostGuard == cb \\in {\"cursor_exact\", \"loopback_same_host\"}",
+      "replacement": "exactCursorAndHostGuard == cb \\in {\"cursor_exact\", \"cursor_smuggled\", \"loopback_same_host\"}",
+      "defect": "N06: accepting smuggled Cursor redirect variants violates OAuthPromptsAndPrivacyBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "OAuthPromptsAndPrivacyBounds"
+      }
+    },
+    {
+      "file": "formal/B02MemberAgentOnboarding.tla",
+      "action": "ResolveMcpPromptAccess",
+      "original": "internalOnlyGuard == caller # \"external_contact\"",
+      "replacement": "internalOnlyGuard == TRUE",
+      "defect": "N07: serving internal MCP Prompts to external contacts violates OAuthPromptsAndPrivacyBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "OAuthPromptsAndPrivacyBounds"
+      }
+    },
+    {
+      "file": "formal/B02MemberAgentOnboarding.tla",
+      "action": "ProjectOversightMessage",
+      "original": "redactDestinationUrl == TRUE",
+      "replacement": "redactDestinationUrl == FALSE",
+      "defect": "N08: exposing destination_url to oversight readers violates OAuthPromptsAndPrivacyBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "OAuthPromptsAndPrivacyBounds"
+      }
+    }
+  ],
+  "limits": [
+    "Bounded to finite ownership, archive, ban, pre-DNS, OAuth callback, MCP prompt, and oversight projection transitions.",
+    "Real PostgreSQL FOR SHARE lock ordering, pgTAP privilege pins, and HTTP/JSON-RPC wire contracts are verified by pgTAP, DB concurrency tests, and API parity tests.",
+    "The model checks safety invariants only and specifies no liveness PROPERTIES."
+  ]
+}
