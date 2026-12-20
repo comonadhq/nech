@@ -84,12 +84,12 @@
         "modelRef": "StaticRouteAndCatalogBounds"
       },
       {
-        "name": "Self-made multi-transport recipes stay scoped to custom, copy feedback resets cleanly on route and tab switches, and PAT snippets retain x-nech-workspace-id",
+        "name": "Copy feedback stays bound to the active route and recipe tab and PAT snippets include x-nech-workspace-id whenever PAT auth applies",
         "modelRef": "SelfMadeRecipeAndCopyBounds"
       },
       {
-        "name": "apps/web keeps zero Effect or server-core imports and zero bare interactive HTML controls across source and built Next.js bundles",
-        "modelRef": "ImportAndUiSdkBoundary"
+        "name": "DocsNav normalizes host-rewritten docs.nech.ai root '/' to '/docs' overview while mapping agent guide and quickstart routes deterministically",
+        "modelRef": "DocsNavNormalizationBounds"
       }
     ],
     "controls": {
@@ -127,7 +127,7 @@
     "callersKnow": [
       "listAgentGuides returns all 10 canonical presets in AGENT_PRESET_SLUGS order and filters cleanly by preset category.",
       "resolveAgentGuide returns typed onboarding guides with prerequisites, setup snippets, #general starter prompts, MCP Prompts, and troubleshooting, or null for unknown slugs so /docs/agents/[slug] returns 404.",
-      "/docs/agents/custom renders copyable TypeScript, Python, and curl recipes across REST, MCP, Standard Webhooks, A2A 0.3.0, and @nech/cli with zero Effect imports."
+      "SelfMadeRecipes resets CopyCodeBlock status on transport and language switches while DocsNav normalizes docs.nech.ai '/' to '/docs'."
     ],
     "deletionTest": "Removing agent-guides.ts and /docs/agents routes reverts apps/web to four short quickstart paragraphs with no per-agent guides, no copyable multi-transport self-made recipes, and broken /docs/agents/<slug> links from apps/app.",
     "alternatives": [
@@ -171,14 +171,15 @@
       },
       {
         "concrete": {
-          "path": "apps/web/src/app/docs/agents/[slug]/page.tsx",
-          "symbol": "generateStaticParams"
+          "path": "apps/web/src/components/docs-nav.tsx",
+          "symbol": "normalizeDocsPathname"
         },
-        "modelAction": "VerifyBuildBoundary"
+        "modelAction": "NavigateDocsNav"
       }
     ],
     "omitted": [
-      "Real browser clipboard APIs, responsive CSS grid wrapping at 390x844, axe-core WCAG 2 A/AA checks, and Next.js production bundle scanning are verified directly by Playwright E2E and tooling/check-imports.ts --require-web-build."
+      "Static Effect/DB import scanning across source and .next bundles and UI SDK bare-control scanning are enforced directly by tooling/check-imports.ts --require-web-build and tooling/ui-sdk.ts.",
+      "Real browser clipboard APIs, responsive CSS layout at 390x844, and axe-core WCAG 2 A/AA audits are verified directly by Playwright E2E."
     ]
   },
   "model": {
@@ -188,12 +189,12 @@
       "TypeOK",
       "StaticRouteAndCatalogBounds",
       "SelfMadeRecipeAndCopyBounds",
-      "ImportAndUiSdkBoundary",
+      "DocsNavNormalizationBounds",
       "Safety"
     ],
     "dependencies": [],
     "bounds": [
-      "All 10 canonical presets plus 2 invalid slug shapes, 6 catalog filter values, 5 self-made recipe transports, 3 code languages, 3 copy feedback states across 2 clipboard modes, PAT workspace header invariant, and binary Effect/UI-SDK boundary counters."
+      "All 10 canonical presets plus 2 invalid slug shapes, 6 catalog filter values, 5 self-made recipe transports, 3 code languages, 3 copy feedback states with explicit route/tab owner tracking across 2 clipboard modes, per-route/transport PAT workspace header state, and 5 normalized DocsNav paths including docs.nech.ai '/'."
     ],
     "fairness": [],
     "properties": []
@@ -226,7 +227,7 @@
       "action": "ResolveRoute",
       "original": "         nextCopy == \"idle\"",
       "replacement": "         nextCopy == copyStatus",
-      "defect": "N03: preserving stale copied state when navigating to a 404 slug violates SelfMadeRecipeAndCopyBounds",
+      "defect": "N03: preserving stale copied state when navigating to another guide or 404 route violates SelfMadeRecipeAndCopyBounds",
       "expect": {
         "kind": "invariant",
         "name": "SelfMadeRecipeAndCopyBounds"
@@ -235,9 +236,9 @@
     {
       "file": "formal/B04AgentDocs.tla",
       "action": "SelectRecipeTab",
-      "original": "  /\\ patHasWorkspaceHeader' = TRUE",
-      "replacement": "  /\\ patHasWorkspaceHeader' = FALSE",
-      "defect": "N04: omitting x-nech-workspace-id on a PAT recipe snippet violates SelfMadeRecipeAndCopyBounds",
+      "original": "  /\\ LET nextTabCopy == \"idle\"",
+      "replacement": "  /\\ LET nextTabCopy == copyStatus",
+      "defect": "N04: failing to reset CopyCodeBlock status on SelfMadeRecipes transport or language tab switch violates SelfMadeRecipeAndCopyBounds",
       "expect": {
         "kind": "invariant",
         "name": "SelfMadeRecipeAndCopyBounds"
@@ -245,19 +246,30 @@
     },
     {
       "file": "formal/B04AgentDocs.tla",
-      "action": "VerifyBuildBoundary",
-      "original": "  /\\ effectImports' = 0",
-      "replacement": "  /\\ effectImports' = 1",
-      "defect": "N05: importing Effect or server-core packages into apps/web violates ImportAndUiSdkBoundary",
+      "action": "SelectRecipeTab",
+      "original": "         nextTabPat == UsesPatAuth(requestedSlug, nextTransport)",
+      "replacement": "         nextTabPat == FALSE",
+      "defect": "N05: omitting x-nech-workspace-id on a PAT self-made recipe transport violates SelfMadeRecipeAndCopyBounds",
       "expect": {
         "kind": "invariant",
-        "name": "ImportAndUiSdkBoundary"
+        "name": "SelfMadeRecipeAndCopyBounds"
+      }
+    },
+    {
+      "file": "formal/B04AgentDocs.tla",
+      "action": "NavigateDocsNav",
+      "original": "  /\\ LET nextActive == NormalizeDocsNav(nextPath)",
+      "replacement": "  /\\ LET nextActive == IF nextPath = \"/\" THEN \"none\" ELSE NormalizeDocsNav(nextPath)",
+      "defect": "N06: failing to normalize host-rewritten docs.nech.ai root '/' to '/docs' overview tab violates DocsNavNormalizationBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "DocsNavNormalizationBounds"
       }
     }
   ],
   "limits": [
-    "Bounded to finite static slug resolution, catalog filtering, self-made transport/language tab switching, copy-feedback reset, PAT workspace header requirement, and Effect/UI-SDK import boundary invariants.",
-    "Real Next.js static prerendering, clipboard execution, 390x844 mobile overflow, and WCAG 2 A/AA axe-core audits are verified by bun run build, check-imports --require-web-build, and Playwright E2E.",
+    "Bounded to finite static slug resolution, catalog filtering, self-made transport/language tab switching, copy-feedback ownership reset, per-route PAT workspace header state, and DocsNav host-rewrite normalization.",
+    "Static Effect/UI-SDK import scanning, real clipboard execution, 390x844 mobile overflow, and WCAG 2 A/AA axe-core audits are verified by tooling/check-imports.ts, tooling/ui-sdk.ts, and Playwright E2E.",
     "The model checks safety invariants only and specifies no liveness PROPERTIES."
   ]
 }

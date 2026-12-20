@@ -1,7 +1,7 @@
 ---- MODULE B04AgentDocs ----
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS Presets, UnknownSlugs, Categories, Transports, Languages
+CONSTANTS Presets, UnknownSlugs, Categories, Transports, Languages, DocsPaths
 
 VARIABLES
   requestedSlug,
@@ -12,9 +12,12 @@ VARIABLES
   activeTransport,
   activeLanguage,
   copyStatus,
-  patHasWorkspaceHeader,
-  effectImports,
-  bareHtmlControls
+  copyOwnerSlug,
+  copyOwnerTransport,
+  copyOwnerLanguage,
+  patHeaderPresent,
+  docsNavPath,
+  docsNavActive
 
 vars == <<
   requestedSlug,
@@ -25,14 +28,18 @@ vars == <<
   activeTransport,
   activeLanguage,
   copyStatus,
-  patHasWorkspaceHeader,
-  effectImports,
-  bareHtmlControls
+  copyOwnerSlug,
+  copyOwnerTransport,
+  copyOwnerLanguage,
+  patHeaderPresent,
+  docsNavPath,
+  docsNavActive
 >>
 
 AllSlugs == Presets \cup UnknownSlugs
 CopyStates == {"idle", "copied", "failed"}
 ClipboardModes == {"available", "blocked"}
+NavTabs == {"overview", "agents", "quickstarts", "none"}
 
 PresetCategory(slug) ==
   IF slug = "claude" THEN "desktop_app"
@@ -45,8 +52,13 @@ MatchingCount(cat) ==
   IF cat = "all" THEN Cardinality(Presets)
   ELSE Cardinality({ s \in Presets : PresetCategory(s) = cat })
 
-UsesPatHeader(slug, transport) ==
-  (slug \in {"grok", "custom"}) \/ (transport \in {"rest", "mcp", "a2a"})
+UsesPatAuth(slug, transport) ==
+  (slug = "grok") \/ ((slug = "custom") /\ (transport \in {"rest", "mcp", "a2a"}))
+
+NormalizeDocsNav(path) ==
+  IF path \in {"/", "/docs"} THEN "overview"
+  ELSE IF path \in {"/docs/agents", "/docs/agents/slug"} THEN "agents"
+  ELSE "quickstarts"
 
 Init ==
   /\ requestedSlug = "claude"
@@ -57,9 +69,12 @@ Init ==
   /\ activeTransport = "rest"
   /\ activeLanguage = "typescript"
   /\ copyStatus = "idle"
-  /\ patHasWorkspaceHeader = TRUE
-  /\ effectImports = 0
-  /\ bareHtmlControls = 0
+  /\ copyOwnerSlug = "none"
+  /\ copyOwnerTransport = "none"
+  /\ copyOwnerLanguage = "none"
+  /\ patHeaderPresent = FALSE
+  /\ docsNavPath = "/docs"
+  /\ docsNavActive = "overview"
 
 TypeOK ==
   /\ requestedSlug \in AllSlugs
@@ -70,22 +85,29 @@ TypeOK ==
   /\ activeTransport \in Transports
   /\ activeLanguage \in Languages
   /\ copyStatus \in CopyStates
-  /\ patHasWorkspaceHeader \in BOOLEAN
-  /\ effectImports \in 0..1
-  /\ bareHtmlControls \in 0..1
+  /\ copyOwnerSlug \in AllSlugs \cup {"none"}
+  /\ copyOwnerTransport \in Transports \cup {"none"}
+  /\ copyOwnerLanguage \in Languages \cup {"none"}
+  /\ patHeaderPresent \in BOOLEAN
+  /\ docsNavPath \in DocsPaths
+  /\ docsNavActive \in NavTabs
 
 ResolveRoute(slug) ==
   /\ slug \in AllSlugs
   /\ LET nextStatus == IF slug \in Presets THEN 200 ELSE 404
          nextSelfMade == (nextStatus = 200) /\ (slug = "custom")
          nextCopy == "idle"
+         nextPat == UsesPatAuth(slug, activeTransport)
      IN
        /\ requestedSlug' = slug
        /\ resolvedStatus' = nextStatus
        /\ renderedSelfMade' = nextSelfMade
        /\ copyStatus' = nextCopy
-       /\ patHasWorkspaceHeader' = IF UsesPatHeader(slug, activeTransport) THEN TRUE ELSE patHasWorkspaceHeader
-       /\ UNCHANGED <<catalogFilter, filteredCount, activeTransport, activeLanguage, effectImports, bareHtmlControls>>
+       /\ copyOwnerSlug' = IF nextCopy = "idle" THEN "none" ELSE copyOwnerSlug
+       /\ copyOwnerTransport' = IF nextCopy = "idle" THEN "none" ELSE copyOwnerTransport
+       /\ copyOwnerLanguage' = IF nextCopy = "idle" THEN "none" ELSE copyOwnerLanguage
+       /\ patHeaderPresent' = nextPat
+       /\ UNCHANGED <<catalogFilter, filteredCount, activeTransport, activeLanguage, docsNavPath, docsNavActive>>
 
 FilterCatalog(cat) ==
   /\ cat \in Categories
@@ -93,33 +115,48 @@ FilterCatalog(cat) ==
      IN
        /\ catalogFilter' = cat
        /\ filteredCount' = count
-       /\ UNCHANGED <<requestedSlug, resolvedStatus, renderedSelfMade, activeTransport, activeLanguage, copyStatus, patHasWorkspaceHeader, effectImports, bareHtmlControls>>
+       /\ UNCHANGED <<requestedSlug, resolvedStatus, renderedSelfMade, activeTransport, activeLanguage, copyStatus, copyOwnerSlug, copyOwnerTransport, copyOwnerLanguage, patHeaderPresent, docsNavPath, docsNavActive>>
 
 SelectRecipeTab(nextTransport, nextLanguage) ==
   /\ renderedSelfMade = TRUE
   /\ nextTransport \in Transports
   /\ nextLanguage \in Languages
-  /\ activeTransport' = nextTransport
-  /\ activeLanguage' = nextLanguage
-  /\ copyStatus' = "idle"
-  /\ patHasWorkspaceHeader' = TRUE
-  /\ UNCHANGED <<requestedSlug, resolvedStatus, catalogFilter, filteredCount, renderedSelfMade, effectImports, bareHtmlControls>>
+  /\ LET nextTabCopy == "idle"
+         nextTabPat == UsesPatAuth(requestedSlug, nextTransport)
+     IN
+       /\ activeTransport' = nextTransport
+       /\ activeLanguage' = nextLanguage
+       /\ copyStatus' = nextTabCopy
+       /\ copyOwnerSlug' = IF nextTabCopy = "idle" THEN "none" ELSE copyOwnerSlug
+       /\ copyOwnerTransport' = IF nextTabCopy = "idle" THEN "none" ELSE copyOwnerTransport
+       /\ copyOwnerLanguage' = IF nextTabCopy = "idle" THEN "none" ELSE copyOwnerLanguage
+       /\ patHeaderPresent' = nextTabPat
+       /\ UNCHANGED <<requestedSlug, resolvedStatus, catalogFilter, filteredCount, renderedSelfMade, docsNavPath, docsNavActive>>
 
 TriggerCopy(mode) ==
   /\ resolvedStatus = 200
   /\ mode \in ClipboardModes
   /\ copyStatus' = IF mode = "available" THEN "copied" ELSE "failed"
-  /\ UNCHANGED <<requestedSlug, resolvedStatus, catalogFilter, filteredCount, renderedSelfMade, activeTransport, activeLanguage, patHasWorkspaceHeader, effectImports, bareHtmlControls>>
+  /\ copyOwnerSlug' = requestedSlug
+  /\ copyOwnerTransport' = activeTransport
+  /\ copyOwnerLanguage' = activeLanguage
+  /\ UNCHANGED <<requestedSlug, resolvedStatus, catalogFilter, filteredCount, renderedSelfMade, activeTransport, activeLanguage, patHeaderPresent, docsNavPath, docsNavActive>>
 
 ResetCopy ==
   /\ copyStatus # "idle"
   /\ copyStatus' = "idle"
-  /\ UNCHANGED <<requestedSlug, resolvedStatus, catalogFilter, filteredCount, renderedSelfMade, activeTransport, activeLanguage, patHasWorkspaceHeader, effectImports, bareHtmlControls>>
+  /\ copyOwnerSlug' = "none"
+  /\ copyOwnerTransport' = "none"
+  /\ copyOwnerLanguage' = "none"
+  /\ UNCHANGED <<requestedSlug, resolvedStatus, catalogFilter, filteredCount, renderedSelfMade, activeTransport, activeLanguage, patHeaderPresent, docsNavPath, docsNavActive>>
 
-VerifyBuildBoundary ==
-  /\ effectImports' = 0
-  /\ bareHtmlControls' = 0
-  /\ UNCHANGED <<requestedSlug, resolvedStatus, catalogFilter, filteredCount, renderedSelfMade, activeTransport, activeLanguage, copyStatus, patHasWorkspaceHeader>>
+NavigateDocsNav(nextPath) ==
+  /\ nextPath \in DocsPaths
+  /\ LET nextActive == NormalizeDocsNav(nextPath)
+     IN
+       /\ docsNavPath' = nextPath
+       /\ docsNavActive' = nextActive
+       /\ UNCHANGED <<requestedSlug, resolvedStatus, catalogFilter, filteredCount, renderedSelfMade, activeTransport, activeLanguage, copyStatus, copyOwnerSlug, copyOwnerTransport, copyOwnerLanguage, patHeaderPresent>>
 
 Next ==
   \/ \E s \in AllSlugs : ResolveRoute(s)
@@ -127,7 +164,7 @@ Next ==
   \/ \E t \in Transports, l \in Languages : SelectRecipeTab(t, l)
   \/ \E m \in ClipboardModes : TriggerCopy(m)
   \/ ResetCopy
-  \/ VerifyBuildBoundary
+  \/ \E p \in DocsPaths : NavigateDocsNav(p)
 
 Spec == Init /\ [][Next]_vars
 
@@ -138,17 +175,21 @@ StaticRouteAndCatalogBounds ==
   /\ renderedSelfMade <=> ((resolvedStatus = 200) /\ (requestedSlug = "custom"))
 
 SelfMadeRecipeAndCopyBounds ==
-  /\ (resolvedStatus = 404) => (copyStatus = "idle")
-  /\ patHasWorkspaceHeader = TRUE
-  /\ renderedSelfMade => (activeTransport \in Transports /\ activeLanguage \in Languages)
+  /\ (copyStatus # "idle") =>
+       (resolvedStatus = 200
+        /\ copyOwnerSlug = requestedSlug
+        /\ copyOwnerTransport = activeTransport
+        /\ copyOwnerLanguage = activeLanguage)
+  /\ UsesPatAuth(requestedSlug, activeTransport) => (patHeaderPresent = TRUE)
 
-ImportAndUiSdkBoundary ==
-  /\ effectImports = 0
-  /\ bareHtmlControls = 0
+DocsNavNormalizationBounds ==
+  /\ (docsNavPath \in {"/", "/docs"}) => (docsNavActive = "overview")
+  /\ (docsNavPath \in {"/docs/agents", "/docs/agents/slug"}) => (docsNavActive = "agents")
+  /\ (docsNavPath = "/docs/quickstarts") => (docsNavActive = "quickstarts")
 
 Safety ==
   /\ StaticRouteAndCatalogBounds
   /\ SelfMadeRecipeAndCopyBounds
-  /\ ImportAndUiSdkBoundary
+  /\ DocsNavNormalizationBounds
 
 ====

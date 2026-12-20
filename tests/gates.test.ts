@@ -205,7 +205,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] B04/S1 spec-links matrix, ChangeProof, and formal/B04AgentDocs reference existing files, all 6 criteria, 5 invariants, 5 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] B04/S1 spec-links matrix, ChangeProof, and formal/B04AgentDocs reference existing files, all 6 criteria, 5 invariants, 6 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/mobile-agents-docs/B04.md";
     const linksPath = ".astack/mobile-agents-docs-b04-s1-links.json";
     const proofPath = ".astack/proof/mobile-agents-docs-b04-s1.json";
@@ -323,14 +323,14 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(5);
+    expect(negatives).toHaveLength(6);
     for (const requiredAction of [
       "ResolveRoute",
       "FilterCatalog",
       "SelectRecipeTab",
       "TriggerCopy",
       "ResetCopy",
-      "VerifyBuildBoundary",
+      "NavigateDocsNav",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
