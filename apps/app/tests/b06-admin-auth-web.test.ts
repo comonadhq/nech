@@ -5116,15 +5116,23 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           senderHandle: "alice",
           senderKind: "human",
           senderPrimaryProvider: null,
-          blocks: [{ type: "text", text: `Root ${rootId}` }],
+          postedAt: "2026-12-20T00:00:00.000Z",
           threadRootMessageId: null,
           broadcastToChannel: false,
           replyCount: 0,
+          latestReplyAt: null,
+          latestReply: null,
           revisionCount: 0,
-          status: "live",
-          createdAt: "2026-12-20T00:00:00.000Z",
-          updatedAt: "2026-12-20T00:00:00.000Z",
+          editedAt: null,
           deletedAt: null,
+          status: "live" as const,
+          kind: "message" as const,
+          requestId: null,
+          handoffId: null,
+          knowledgeRequestId: null,
+          correlationId: null,
+          causationId: null,
+          blocks: [{ type: "text" as const, text: `Root ${rootId}` }],
           mentions: [],
         },
         replies: [],
@@ -5272,6 +5280,203 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expect(readMutationCacheJson(client)).not.toContain(key2);
         expect(client.getMutationCache().getAll()).toHaveLength(0);
         expect(setTickRef).not.toBeNull();
+        await mounted.unmount();
+      }
+    });
+  });
+
+  test("regression (issue #44 S1): ThreadDrawer resets reply observer during thread-switch cleanup so Thread B submits before Thread A refresh settles and aborted switches evict MutationCache", async () => {
+    await withMountedDom(async (dom) => {
+      const rootIdA = "77777777-7777-4777-8777-777777777720";
+      const rootIdB = "77777777-7777-4777-8777-777777777721";
+      const makeThreadPayload = (rootId: string) => ({
+        root: {
+          id: rootId,
+          conversationId: CONV_ID,
+          sequence: "1",
+          senderParticipantId: PART_ID,
+          senderDisplayName: "Alice",
+          senderHandle: "alice",
+          senderKind: "human",
+          senderPrimaryProvider: null,
+          postedAt: "2026-12-20T00:00:00.000Z",
+          threadRootMessageId: null,
+          broadcastToChannel: false,
+          replyCount: 0,
+          latestReplyAt: null,
+          latestReply: null,
+          revisionCount: 0,
+          editedAt: null,
+          deletedAt: null,
+          status: "live" as const,
+          kind: "message" as const,
+          requestId: null,
+          handoffId: null,
+          knowledgeRequestId: null,
+          correlationId: null,
+          causationId: null,
+          blocks: [{ type: "text" as const, text: `Root ${rootId}` }],
+          mentions: [],
+        },
+        replies: [],
+        hasMore: false,
+        nextAfterSequence: null,
+      });
+
+      for (const client of [createAppQueryClient(), new QueryClient()]) {
+        const postedTexts: string[] = [];
+        let releaseOnMutatedA: (() => void) | null = null;
+        let setRootRef: ((rootId: string) => void) | null = null;
+        let mutatedCalls = 0;
+
+        dom.setFetch(async (input, init) => {
+          const url = typeof input === "string" ? input : input.toString();
+          const method = (init?.method ?? "GET").toUpperCase();
+          if (url.includes("/messages/thread")) {
+            const parsedUrl = new URL(url, "https://app.nech.dev");
+            const requestedRoot =
+              parsedUrl.searchParams.get("threadRootMessageId") ?? rootIdA;
+            return new Response(
+              JSON.stringify(makeThreadPayload(requestedRoot)),
+              { status: 200, headers: { "content-type": "application/json" } },
+            );
+          }
+          if (url.includes("/messages") && method === "POST") {
+            const parsed: unknown =
+              typeof init?.body === "string" ? JSON.parse(init.body) : null;
+            const textBlock =
+              typeof parsed === "object" &&
+              parsed !== null &&
+              "blocks" in parsed &&
+              Array.isArray(parsed.blocks) &&
+              typeof parsed.blocks[0] === "object" &&
+              parsed.blocks[0] !== null &&
+              "text" in parsed.blocks[0] &&
+              typeof parsed.blocks[0].text === "string"
+                ? parsed.blocks[0].text
+                : "";
+            postedTexts.push(textBlock);
+            if (postedTexts.length === 3) {
+              return new Promise<Response>((_resolve, reject) => {
+                init?.signal?.addEventListener("abort", () => {
+                  reject(new DOMException("Aborted", "AbortError"));
+                });
+              });
+            }
+            return new Response(
+              JSON.stringify({
+                id: `77777777-7777-4777-8777-77777777772${postedTexts.length}`,
+                conversationId: CONV_ID,
+                sequence: String(postedTexts.length + 1),
+                postedAt: "2026-12-20T00:00:01.000Z",
+                inboxCount: 1,
+                replayed: false,
+                threadRootMessageId:
+                  postedTexts.length === 1 ? rootIdA : rootIdB,
+                broadcastToChannel: false,
+                mentionParticipantIds: [],
+              }),
+              { status: 201, headers: { "content-type": "application/json" } },
+            );
+          }
+          return new Response(JSON.stringify({}), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        });
+
+        function S1Harness() {
+          const [rootId, setRootId] = React.useState(rootIdA);
+          const [tick, setTick] = React.useState(0);
+          setRootRef = setRootId;
+          return React.createElement(ThreadDrawer, {
+            workspaceSlug: "team",
+            view: SAMPLE_SHELL_VIEW,
+            conversationId: CONV_ID,
+            threadRootMessageId: rootId,
+            refreshTick: tick,
+            isChannel: true,
+            isArchived: false,
+            isMobile: false,
+            members: [],
+            onClose: () => undefined,
+            onOpenRevisions: () => undefined,
+            onMutated: async () => {
+              mutatedCalls += 1;
+              if (mutatedCalls === 1) {
+                await new Promise<void>((resolve) => {
+                  releaseOnMutatedA = resolve;
+                });
+              }
+              setTick((prev) => prev + 1);
+            },
+          });
+        }
+
+        const mounted = await dom.mount(
+          wrapProviders(React.createElement(S1Harness), {
+            queryClient: client,
+            chrome: SAMPLE_CHROME,
+          }),
+        );
+        await flushDom();
+
+        await setInputValue(
+          findById(mounted.container, "thread-reply-input"),
+          "Reply while refresh held",
+        );
+        await submitNode(findFirstByTag(mounted.container, "FORM"));
+        await flushDom();
+        expect(postedTexts).toEqual(["Reply while refresh held"]);
+        expect(releaseOnMutatedA).not.toBeNull();
+        expect(mounted.container.textContent).toContain("Sending...");
+
+        await React.act(async () => {
+          setRootRef?.(rootIdB);
+          await Promise.resolve();
+        });
+        await flushDom();
+
+        expect(mounted.container.textContent).not.toContain("Sending...");
+
+        await setInputValue(
+          findById(mounted.container, "thread-reply-input"),
+          "Reply on B before A settles",
+        );
+        await submitNode(findFirstByTag(mounted.container, "FORM"));
+        await flushDom();
+        await flushDom();
+
+        expect(postedTexts).toEqual([
+          "Reply while refresh held",
+          "Reply on B before A settles",
+        ]);
+
+        await React.act(async () => {
+          releaseOnMutatedA?.();
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+        expect(client.getMutationCache().getAll()).toHaveLength(0);
+
+        await setInputValue(
+          findById(mounted.container, "thread-reply-input"),
+          "Immediate abort reply",
+        );
+        await submitNode(findFirstByTag(mounted.container, "FORM"));
+        await flushDom();
+        expect(postedTexts).toHaveLength(3);
+
+        await React.act(async () => {
+          setRootRef?.(rootIdA);
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+
+        expect(mounted.container.textContent).not.toContain("Sending...");
+        expect(client.getMutationCache().getAll()).toHaveLength(0);
         await mounted.unmount();
       }
     });

@@ -356,9 +356,11 @@ export function ThreadDrawer({
     return () => {
       replySeqRef.current += 1;
       replyAbortRef.current?.abort();
-      replySlotRef.current = cancelEphemeralMutation(
-        replySlotRef.current,
-      ).state;
+      const cancelledOnCleanup = cancelEphemeralMutation(replySlotRef.current);
+      replySlotRef.current = cancelledOnCleanup.state;
+      if (cancelledOnCleanup.shouldResetMutation) {
+        resetSendReplyRef.current();
+      }
       loadMoreSeqRef.current += 1;
       loadMoreAbortRef.current?.abort();
       loadingMoreRef.current = { threadKey: "", active: false };
