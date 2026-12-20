@@ -1,0 +1,214 @@
+{
+  "version": 1,
+  "change": "thread-drawer-refresh-race",
+  "base": "d94ab0377a4b2efbc28452a77df23e50f34bd3fc",
+  "scope": [
+    {
+      "path": "apps/app/src/lib/list-sync.ts",
+      "obligation": "TD-REFRESH-01"
+    },
+    {
+      "path": "apps/app/src/components/thread-drawer.tsx",
+      "obligation": "TD-DRAIN-01"
+    },
+    {
+      "path": "apps/app/tests/thread-drawer-refresh.test.ts",
+      "obligation": "TD-REFRESH-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "TD-FLOOR-01"
+    },
+    {
+      "path": "formal/ThreadDrawerRefresh.*",
+      "obligation": "TD-PROOF-01"
+    },
+    {
+      "path": "docs/plans/thread-drawer-refresh-race.md",
+      "obligation": "TD-PROOF-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "TD-PROOF-01"
+    },
+    {
+      "path": ".astack/**",
+      "obligation": "TD-PROOF-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/thread-drawer-refresh-race.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/list-sync.ts",
+      "symbol": "ThreadRefreshProgressState"
+    },
+    "terms": ["Thread", "Message", "Conversation", "Channel"],
+    "invariants": [
+      {
+        "name": "Pending reply drain tickets never exceed requested drain tickets",
+        "modelRef": "DrainTicketBound"
+      },
+      {
+        "name": "Uncommitted or errored refresh ticks preserve pending load-more targets and open reply drains until page 2 commits",
+        "modelRef": "PendingTargetPreserved"
+      },
+      {
+        "name": "Cleanly committed refreshes preserve expanded page-2 replies once load-more or reply drain was requested",
+        "modelRef": "NoPageDropOnCleanCommit"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/thread-drawer-refresh-race-links.json",
+      "criteria": ["TD-REFRESH-01", "TD-DRAIN-01", "TD-FLOOR-01", "TD-PROOF-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0007-api-sse-realtime-and-scoped-stream-tickets.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0016-thread-first-surface-mit-cli-and-m5-acceptance.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Thread pagination targets, reply drain tickets, and post-commit gating behind pure ThreadRefreshProgressState transitions in apps/app/src/lib/list-sync.ts.",
+    "callersKnow": [
+      "planThreadRefreshFetch never clears pendingLoadMoreTarget or advances drainDoneTicket during an in-flight query.",
+      "commitThreadRefreshProgress advances drainDoneTicket and clears pendingLoadMoreTarget only after React commits the matching active refreshTick without error.",
+      "recordThreadLoadedFloor raises pendingLoadMoreTarget monotonically when loadMoreMutation or target pagination merges replies."
+    ],
+    "deletionTest": "Removing post-commit gating or recordThreadLoadedFloor lets a superseded refreshTick drop page-2 replies whenever an SSE update lands right after queryFn resolves.",
+    "alternatives": [
+      {
+        "name": "Clear pendingLoadMoreTarget and advance drainDoneTicket at the end of queryFn",
+        "rejectedBecause": "TanStack Query can resolve queryFn for tick 1 and start tick 2 before React commits tick 1, leaving threadRef stale at 100 replies and dropping page 2."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/list-sync.ts",
+          "symbol": "planThreadRefreshFetch"
+        },
+        "modelAction": "StartRefresh"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/list-sync.ts",
+          "symbol": "requestThreadDrain"
+        },
+        "modelAction": "SendReply"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/list-sync.ts",
+          "symbol": "recordThreadLoadedFloor"
+        },
+        "modelAction": "LoadMoreSettle"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/list-sync.ts",
+          "symbol": "commitThreadRefreshProgress"
+        },
+        "modelAction": "CommitRefresh"
+      }
+    ],
+    "omitted": [
+      "Real TanStack Query observer scheduling, React microtask commit timing, and Playwright browser SSE edits are verified by mounted DOM and Playwright E2E suites."
+    ]
+  },
+  "model": {
+    "module": "formal/ThreadDrawerRefresh.tla",
+    "config": "formal/ThreadDrawerRefresh.cfg",
+    "invariants": [
+      "TypeOK",
+      "DrainTicketBound",
+      "PendingTargetPreserved",
+      "NoPageDropOnCleanCommit",
+      "ThreadDrawerRefreshSafety"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Up to three refresh ticks, two reply pages, two reply drain tickets, transient page-2 and page-1 fetch errors, and load-more settlement races."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ThreadDrawerRefresh.tla",
+      "action": "ResolveRefreshOk",
+      "original": "  /\\ inFlightState' = \"resolved\"\n  /\\ pendingTarget' = pendingTarget",
+      "replacement": "  /\\ inFlightState' = \"resolved\"\n  /\\ pendingTarget' = 0",
+      "defect": "N01: Clearing pendingLoadMoreTarget in queryFn before React commits drops page 2 when tick 2 supersedes tick 1",
+      "expect": {
+        "kind": "invariant",
+        "name": "PendingTargetPreserved"
+      }
+    },
+    {
+      "file": "formal/ThreadDrawerRefresh.tla",
+      "action": "ResolveRefreshOk",
+      "original": "  /\\ pendingTarget' = pendingTarget\n  /\\ drainDone' = drainDone",
+      "replacement": "  /\\ pendingTarget' = pendingTarget\n  /\\ drainDone' = IF inFlightDrain > drainDone THEN inFlightDrain ELSE drainDone",
+      "defect": "N02: Advancing drainDoneTicket in queryFn before React commits drops a newly sent page-2 reply when tick 2 supersedes tick 1",
+      "expect": {
+        "kind": "invariant",
+        "name": "PendingTargetPreserved"
+      }
+    },
+    {
+      "file": "formal/ThreadDrawerRefresh.tla",
+      "action": "LoadMoreSettle",
+      "original": "  /\\ pendingTarget' = 2",
+      "replacement": "  /\\ pendingTarget' = pendingTarget",
+      "defect": "N03: Omitting recordThreadLoadedFloor on loadMore completion lets an immediate refresh drop page 2 before setQueryData renders",
+      "expect": {
+        "kind": "invariant",
+        "name": "PendingTargetPreserved"
+      }
+    },
+    {
+      "file": "formal/ThreadDrawerRefresh.tla",
+      "action": "CommitRefresh",
+      "original": "     \\/ /\\ inFlightState = \"page_err\"\n        /\\ committedReplies' = committedReplies\n        /\\ pendingTarget' = pendingTarget",
+      "replacement": "     \\/ /\\ inFlightState = \"page_err\"\n        /\\ committedReplies' = committedReplies\n        /\\ pendingTarget' = 0",
+      "defect": "N04: Clearing pendingLoadMoreTarget on a transient page-2 error drops page 2 on the next refresh",
+      "expect": {
+        "kind": "invariant",
+        "name": "PendingTargetPreserved"
+      }
+    },
+    {
+      "file": "formal/ThreadDrawerRefresh.tla",
+      "action": "CommitRefresh",
+      "original": "             IF inFlightDrain > drainDone /\\ inFlightDrain <= drainReq\n               THEN inFlightDrain\n               ELSE drainDone",
+      "replacement": "             IF drainDone < 2 THEN drainDone + 1 ELSE drainDone",
+      "defect": "N05: Advancing drainDoneTicket without bounding by drainRequestTicket violates the drain ticket bound",
+      "expect": {
+        "kind": "invariant",
+        "name": "DrainTicketBound"
+      }
+    },
+    {
+      "file": "formal/ThreadDrawerRefresh.tla",
+      "action": "StartRefresh",
+      "original": "         \\/ (nextPending = 2)",
+      "replacement": "         \\/ FALSE",
+      "defect": "N06: Ignoring pendingLoadMoreTarget when planning tick 2 drops page-2 replies on clean commit",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoPageDropOnCleanCommit"
+      }
+    }
+  ],
+  "limits": [
+    "The TLA+ model abstracts reply counts to two pages (100 vs >100 replies); multi-page pagination arithmetic is tested in apps/app/tests/thread-drawer-refresh.test.ts and apps/app/tests/b06-admin-auth-web.test.ts.",
+    "Network abort semantics and Playwright browser SSE delivery are verified by unit and Playwright E2E suites rather than TLC."
+  ]
+}

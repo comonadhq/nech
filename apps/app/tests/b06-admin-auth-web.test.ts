@@ -78,6 +78,7 @@ import {
 } from "../src/components/oauth/oauth-consent-types";
 import { OnboardingView } from "../src/components/onboarding-view";
 import { createAppQueryClient } from "../src/components/providers";
+import { ThreadDrawer } from "../src/components/thread-drawer";
 import {
   WorkspaceChromeProvider,
   type WorkspaceChromeValue,
@@ -3201,6 +3202,508 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }
     });
   });
+
+  test("regression: ThreadDrawer keeps pending load-more target when a second refreshTick supersedes tick 1 before commit", async () => {
+    await withMountedDom(async (dom) => {
+      const rootId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+      const editedText = "Deep root edited from feed";
+      const reply101Text = "Reply 101 deep token";
+      const makeMsg = (seq: number, text: string, isRoot = false) => ({
+        id: isRoot
+          ? rootId
+          : `bbbbbbbb-bbbb-4bbb-8bbb-${String(seq).padStart(12, "0")}`,
+        conversationId: CONV_ID,
+        senderParticipantId: PART_ID,
+        senderDisplayName: "Alice",
+        senderHandle: "alice",
+        sequence: String(seq),
+        postedAt: "2026-12-20T10:00:00.000Z",
+        threadRootMessageId: isRoot ? null : rootId,
+        broadcastToChannel: false,
+        replyCount: isRoot ? 101 : 0,
+        latestReplyAt: isRoot ? "2026-12-20T10:05:00.000Z" : null,
+        latestReply: null,
+        revisionCount: isRoot && text === editedText ? 1 : 0,
+        editedAt:
+          isRoot && text === editedText ? "2026-12-20T10:06:00.000Z" : null,
+        deletedAt: null,
+        status: "live" as const,
+        kind: "message" as const,
+        requestId: null,
+        handoffId: null,
+        knowledgeRequestId: null,
+        correlationId: null,
+        causationId: null,
+        blocks: [{ type: "text" as const, text }],
+        mentions: [],
+      });
+      const initialRoot = makeMsg(1, "Original deep root", true);
+      const editedRoot = makeMsg(1, editedText, true);
+      const page1Replies = Array.from({ length: 100 }, (_, idx) =>
+        makeMsg(idx + 2, `Reply ${idx + 1}`),
+      );
+      const page2Replies = [makeMsg(102, reply101Text)];
+
+      let edited = false;
+      let afterSeqCalls = 0;
+      const staleLoadMoreGate: { current: (() => void) | null } = {
+        current: null,
+      };
+      const tick1Page2Gate: { current: (() => void) | null } = {
+        current: null,
+      };
+
+      dom.setFetch(async (input, init) => {
+        const rawUrl = typeof input === "string" ? input : input.toString();
+        const url = new URL(rawUrl, "http://127.0.0.1:3700");
+        if (url.pathname === "/api/workspaces/team/messages/thread") {
+          const afterSeq = url.searchParams.get("afterSequence");
+          const currentRoot = edited ? editedRoot : initialRoot;
+          if (afterSeq === null) {
+            return Response.json({
+              root: currentRoot,
+              replies: page1Replies,
+              hasMore: true,
+              nextAfterSequence: "101",
+            });
+          }
+          afterSeqCalls += 1;
+          const callNum = afterSeqCalls;
+          if (callNum === 1) {
+            await new Promise<void>((resolve, reject) => {
+              staleLoadMoreGate.current = resolve;
+              init?.signal?.addEventListener("abort", () =>
+                reject(new DOMException("Aborted", "AbortError")),
+              );
+            });
+          } else if (callNum === 2) {
+            await new Promise<void>((resolve) => {
+              tick1Page2Gate.current = resolve;
+            });
+          }
+          return Response.json({
+            root: currentRoot,
+            replies: page2Replies,
+            hasMore: false,
+            nextAfterSequence: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const setTickRef: {
+        current: React.Dispatch<React.SetStateAction<number>> | null;
+      } = { current: null };
+
+      function ThreadDrawerHarness() {
+        const [tick, setTick] = React.useState(0);
+        setTickRef.current = setTick;
+        return React.createElement(ThreadDrawer, {
+          workspaceSlug: "team",
+          view: SAMPLE_SHELL_VIEW,
+          conversationId: CONV_ID,
+          threadRootMessageId: rootId,
+          refreshTick: tick,
+          isChannel: true,
+          isArchived: false,
+          isMobile: false,
+          members: [],
+          onClose: () => undefined,
+          onOpenRevisions: () => undefined,
+          onMutated: async () => undefined,
+        });
+      }
+
+      const queryClient = createAppQueryClient();
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origRaf = window.requestAnimationFrame;
+      const origCancelRaf = window.cancelAnimationFrame;
+      Reflect.set(window, "setTimeout", globalThis.setTimeout);
+      Reflect.set(window, "clearTimeout", globalThis.clearTimeout);
+      Reflect.set(window, "requestAnimationFrame", () => 1);
+      Reflect.set(window, "cancelAnimationFrame", () => undefined);
+      try {
+        const mounted = await dom.mount(
+          wrapProviders(React.createElement(ThreadDrawerHarness), {
+            queryClient,
+            chrome: SAMPLE_CHROME,
+          }),
+        );
+        await flushDom();
+        await flushDom();
+        expect(mounted.container.textContent).toContain("Original deep root");
+        expect(mounted.container.textContent).not.toContain(reply101Text);
+
+        const loadMoreBtn = findButtonByText(
+          mounted.container,
+          "Load more replies",
+        );
+        expect(loadMoreBtn).toBeDefined();
+        await clickNode(loadMoreBtn);
+        await flushDom();
+        expect(afterSeqCalls).toBe(1);
+
+        edited = true;
+        await React.act(async () => {
+          setTickRef.current?.(1);
+          await Promise.resolve();
+        });
+        await flushDom();
+        expect(afterSeqCalls).toBe(2);
+        expect(tick1Page2Gate.current).not.toBeNull();
+
+        tick1Page2Gate.current?.();
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+        await React.act(async () => {
+          setTickRef.current?.(2);
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+        await flushDom();
+
+        expect(mounted.container.textContent).toContain(editedText);
+        expect(mounted.container.textContent).toContain(reply101Text);
+        expect(afterSeqCalls).toBe(3);
+        await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.requestAnimationFrame = origRaf;
+        window.cancelAnimationFrame = origCancelRaf;
+      }
+    });
+  });
+
+  test("regression: ThreadDrawer keeps pending reply drain ticket when a second refreshTick supersedes tick 1 before commit", async () => {
+    await withMountedDom(async (dom) => {
+      const rootId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";
+      const newReplyText = "New reply 101 drain token";
+      const makeMsg = (seq: number, text: string, isRoot = false) => ({
+        id: isRoot
+          ? rootId
+          : `cccccccc-cccc-4ccc-8ccc-${String(seq).padStart(12, "0")}`,
+        conversationId: CONV_ID,
+        senderParticipantId: PART_ID,
+        senderDisplayName: "Alice",
+        senderHandle: "alice",
+        sequence: String(seq),
+        postedAt: "2026-12-20T10:00:00.000Z",
+        threadRootMessageId: isRoot ? null : rootId,
+        broadcastToChannel: false,
+        replyCount: isRoot ? 101 : 0,
+        latestReplyAt: isRoot ? "2026-12-20T10:05:00.000Z" : null,
+        latestReply: null,
+        revisionCount: 0,
+        editedAt: null,
+        deletedAt: null,
+        status: "live" as const,
+        kind: "message" as const,
+        requestId: null,
+        handoffId: null,
+        knowledgeRequestId: null,
+        correlationId: null,
+        causationId: null,
+        blocks: [{ type: "text" as const, text }],
+        mentions: [],
+      });
+      const rootMsg = makeMsg(1, "Deep drain root", true);
+      const page1Replies = Array.from({ length: 100 }, (_, idx) =>
+        makeMsg(idx + 2, `Reply ${idx + 1}`),
+      );
+      const sentReply = makeMsg(102, newReplyText);
+
+      let afterSeqCalls = 0;
+      const tick1Page2Gate: { current: (() => void) | null } = {
+        current: null,
+      };
+
+      dom.setFetch(async (input, init) => {
+        const rawUrl = typeof input === "string" ? input : input.toString();
+        const url = new URL(rawUrl, "http://127.0.0.1:3700");
+        if (
+          url.pathname === "/api/workspaces/team/messages" &&
+          init?.method === "POST"
+        ) {
+          return Response.json(
+            {
+              id: sentReply.id,
+              conversationId: CONV_ID,
+              sequence: "102",
+              postedAt: sentReply.postedAt,
+              inboxCount: 1,
+              replayed: false,
+              threadRootMessageId: rootId,
+              broadcastToChannel: false,
+              mentionParticipantIds: [],
+            },
+            { status: 201 },
+          );
+        }
+        if (url.pathname === "/api/workspaces/team/messages/thread") {
+          const afterSeq = url.searchParams.get("afterSequence");
+          if (afterSeq === null) {
+            return Response.json({
+              root: rootMsg,
+              replies: page1Replies,
+              hasMore: true,
+              nextAfterSequence: "101",
+            });
+          }
+          afterSeqCalls += 1;
+          if (afterSeqCalls === 1) {
+            await new Promise<void>((resolve) => {
+              tick1Page2Gate.current = resolve;
+            });
+          }
+          return Response.json({
+            root: rootMsg,
+            replies: [sentReply],
+            hasMore: false,
+            nextAfterSequence: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const setTickRef: {
+        current: React.Dispatch<React.SetStateAction<number>> | null;
+      } = { current: null };
+
+      function ThreadDrawerDrainHarness() {
+        const [tick, setTick] = React.useState(0);
+        setTickRef.current = setTick;
+        return React.createElement(ThreadDrawer, {
+          workspaceSlug: "team",
+          view: SAMPLE_SHELL_VIEW,
+          conversationId: CONV_ID,
+          threadRootMessageId: rootId,
+          refreshTick: tick,
+          isChannel: true,
+          isArchived: false,
+          isMobile: false,
+          members: [],
+          onClose: () => undefined,
+          onOpenRevisions: () => undefined,
+          onMutated: async () => {
+            setTick((prev) => prev + 1);
+          },
+        });
+      }
+
+      const queryClient = createAppQueryClient();
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origRaf = window.requestAnimationFrame;
+      const origCancelRaf = window.cancelAnimationFrame;
+      Reflect.set(window, "setTimeout", globalThis.setTimeout);
+      Reflect.set(window, "clearTimeout", globalThis.clearTimeout);
+      Reflect.set(window, "requestAnimationFrame", () => 1);
+      Reflect.set(window, "cancelAnimationFrame", () => undefined);
+      try {
+        const mounted = await dom.mount(
+          wrapProviders(React.createElement(ThreadDrawerDrainHarness), {
+            queryClient,
+            chrome: SAMPLE_CHROME,
+          }),
+        );
+        await flushDom();
+        await flushDom();
+        expect(mounted.container.textContent).toContain("Deep drain root");
+        expect(mounted.container.textContent).not.toContain(newReplyText);
+
+        const textarea = walkNodes(mounted.container).find(
+          (node) => node.id === "thread-reply-input",
+        );
+        expect(textarea).toBeDefined();
+        await setInputValue(textarea, newReplyText);
+        const form = walkNodes(mounted.container).find(
+          (node) => node.tagName === "FORM",
+        );
+        expect(form).toBeDefined();
+        await submitNode(form);
+        await flushDom();
+        expect(afterSeqCalls).toBe(1);
+        expect(tick1Page2Gate.current).not.toBeNull();
+
+        tick1Page2Gate.current?.();
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+        await React.act(async () => {
+          setTickRef.current?.(2);
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+        await flushDom();
+
+        expect(mounted.container.textContent).toContain(newReplyText);
+        expect(afterSeqCalls).toBe(2);
+        await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.requestAnimationFrame = origRaf;
+        window.cancelAnimationFrame = origCancelRaf;
+      }
+    });
+  });
+
+  test("regression: ThreadDrawer keeps page 2 loaded by loadMoreMutation when refreshTick advances before commit", async () => {
+    await withMountedDom(async (dom) => {
+      const rootId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3";
+      const editedText = "Root edited during loadMore commit";
+      const reply101Text = "Reply 101 floor token";
+      const makeMsg = (seq: number, text: string, isRoot = false) => ({
+        id: isRoot
+          ? rootId
+          : `dddddddd-dddd-4ddd-8ddd-${String(seq).padStart(12, "0")}`,
+        conversationId: CONV_ID,
+        senderParticipantId: PART_ID,
+        senderDisplayName: "Alice",
+        senderHandle: "alice",
+        sequence: String(seq),
+        postedAt: "2026-12-20T10:00:00.000Z",
+        threadRootMessageId: isRoot ? null : rootId,
+        broadcastToChannel: false,
+        replyCount: isRoot ? 101 : 0,
+        latestReplyAt: isRoot ? "2026-12-20T10:05:00.000Z" : null,
+        latestReply: null,
+        revisionCount: isRoot && text === editedText ? 1 : 0,
+        editedAt:
+          isRoot && text === editedText ? "2026-12-20T10:06:00.000Z" : null,
+        deletedAt: null,
+        status: "live" as const,
+        kind: "message" as const,
+        requestId: null,
+        handoffId: null,
+        knowledgeRequestId: null,
+        correlationId: null,
+        causationId: null,
+        blocks: [{ type: "text" as const, text }],
+        mentions: [],
+      });
+      const initialRoot = makeMsg(1, "Original floor root", true);
+      const editedRoot = makeMsg(1, editedText, true);
+      const page1Replies = Array.from({ length: 100 }, (_, idx) =>
+        makeMsg(idx + 2, `Reply ${idx + 1}`),
+      );
+      const page2Replies = [makeMsg(102, reply101Text)];
+
+      let edited = false;
+      let afterSeqCalls = 0;
+      const loadMoreGate: { current: (() => void) | null } = { current: null };
+
+      dom.setFetch(async (input) => {
+        const rawUrl = typeof input === "string" ? input : input.toString();
+        const url = new URL(rawUrl, "http://127.0.0.1:3700");
+        if (url.pathname === "/api/workspaces/team/messages/thread") {
+          const afterSeq = url.searchParams.get("afterSequence");
+          const currentRoot = edited ? editedRoot : initialRoot;
+          if (afterSeq === null) {
+            return Response.json({
+              root: currentRoot,
+              replies: page1Replies,
+              hasMore: true,
+              nextAfterSequence: "101",
+            });
+          }
+          afterSeqCalls += 1;
+          if (afterSeqCalls === 1) {
+            await new Promise<void>((resolve) => {
+              loadMoreGate.current = resolve;
+            });
+          }
+          return Response.json({
+            root: currentRoot,
+            replies: page2Replies,
+            hasMore: false,
+            nextAfterSequence: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const setTickRef: {
+        current: React.Dispatch<React.SetStateAction<number>> | null;
+      } = { current: null };
+
+      function ThreadDrawerFloorHarness() {
+        const [tick, setTick] = React.useState(0);
+        setTickRef.current = setTick;
+        return React.createElement(ThreadDrawer, {
+          workspaceSlug: "team",
+          view: SAMPLE_SHELL_VIEW,
+          conversationId: CONV_ID,
+          threadRootMessageId: rootId,
+          refreshTick: tick,
+          isChannel: true,
+          isArchived: false,
+          isMobile: false,
+          members: [],
+          onClose: () => undefined,
+          onOpenRevisions: () => undefined,
+          onMutated: async () => undefined,
+        });
+      }
+
+      const queryClient = createAppQueryClient();
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origRaf = window.requestAnimationFrame;
+      const origCancelRaf = window.cancelAnimationFrame;
+      Reflect.set(window, "setTimeout", globalThis.setTimeout);
+      Reflect.set(window, "clearTimeout", globalThis.clearTimeout);
+      Reflect.set(window, "requestAnimationFrame", () => 1);
+      Reflect.set(window, "cancelAnimationFrame", () => undefined);
+      try {
+        const mounted = await dom.mount(
+          wrapProviders(React.createElement(ThreadDrawerFloorHarness), {
+            queryClient,
+            chrome: SAMPLE_CHROME,
+          }),
+        );
+        await flushDom();
+        await flushDom();
+        const loadMoreBtn = findButtonByText(
+          mounted.container,
+          "Load more replies",
+        );
+        expect(loadMoreBtn).toBeDefined();
+        await clickNode(loadMoreBtn);
+        await flushDom();
+        expect(afterSeqCalls).toBe(1);
+        expect(loadMoreGate.current).not.toBeNull();
+
+        edited = true;
+        loadMoreGate.current?.();
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+        await React.act(async () => {
+          setTickRef.current?.(1);
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+        await flushDom();
+
+        expect(mounted.container.textContent).toContain(editedText);
+        expect(mounted.container.textContent).toContain(reply101Text);
+        expect(afterSeqCalls).toBe(2);
+        await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.requestAnimationFrame = origRaf;
+        window.cancelAnimationFrame = origCancelRaf;
+      }
+    });
+  });
 });
 
 interface DomEventRecord {
@@ -3303,6 +3806,9 @@ class FakeDomNode {
   }
   get firstChild(): FakeDomNode | null {
     return this.childNodes[0] ?? null;
+  }
+  get children(): FakeDomNode[] {
+    return this.childNodes.filter((child) => child.nodeType === 1);
   }
   get lastChild(): FakeDomNode | null {
     return this.childNodes[this.childNodes.length - 1] ?? null;
@@ -3718,6 +4224,8 @@ async function withMountedDom(
       return 0;
     },
     cancelAnimationFrame: () => {},
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
   };
   doc.defaultView = win;
 

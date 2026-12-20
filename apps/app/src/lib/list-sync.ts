@@ -136,6 +136,126 @@ export function resolvePendingLoadMoreTarget(params: {
   return params.currentTarget;
 }
 
+export interface ThreadRefreshProgressState {
+  readonly pendingLoadMoreTarget: number;
+  readonly drainRequestTicket: number;
+  readonly drainDoneTicket: number;
+}
+
+export function initialThreadRefreshProgress(): ThreadRefreshProgressState {
+  return {
+    pendingLoadMoreTarget: 0,
+    drainRequestTicket: 0,
+    drainDoneTicket: 0,
+  };
+}
+
+export interface ThreadRefreshPlan {
+  readonly nextState: ThreadRefreshProgressState;
+  readonly targetLoadedCount: number;
+  readonly shouldDrainToTail: boolean;
+  readonly drainTicket: number;
+}
+
+export function planThreadRefreshFetch(
+  state: ThreadRefreshProgressState,
+  params: {
+    readonly loadedCount: number;
+    readonly wasLoadingMore: boolean;
+    readonly pageSize?: number;
+  },
+): ThreadRefreshPlan {
+  const targetLoadedCount = computeThreadRefreshTarget({
+    loadedCount: params.loadedCount,
+    wasLoadingMore: params.wasLoadingMore,
+    pendingLoadMoreTarget: state.pendingLoadMoreTarget,
+    ...(params.pageSize !== undefined ? { pageSize: params.pageSize } : {}),
+  });
+  const pendingLoadMoreTarget =
+    params.wasLoadingMore && targetLoadedCount > state.pendingLoadMoreTarget
+      ? targetLoadedCount
+      : state.pendingLoadMoreTarget;
+  return {
+    nextState:
+      pendingLoadMoreTarget === state.pendingLoadMoreTarget
+        ? state
+        : { ...state, pendingLoadMoreTarget },
+    targetLoadedCount,
+    shouldDrainToTail: state.drainRequestTicket > state.drainDoneTicket,
+    drainTicket: state.drainRequestTicket,
+  };
+}
+
+export function requestThreadDrain(
+  state: ThreadRefreshProgressState,
+): ThreadRefreshProgressState {
+  return {
+    ...state,
+    drainRequestTicket: state.drainRequestTicket + 1,
+  };
+}
+
+export function recordThreadLoadedFloor(
+  state: ThreadRefreshProgressState,
+  loadedCount: number,
+): ThreadRefreshProgressState {
+  if (loadedCount <= state.pendingLoadMoreTarget) return state;
+  return {
+    ...state,
+    pendingLoadMoreTarget: loadedCount,
+  };
+}
+
+export function commitThreadRefreshProgress(
+  state: ThreadRefreshProgressState,
+  params: {
+    readonly activeTick: number;
+    readonly completedTick: number;
+    readonly isFetching: boolean;
+    readonly isError: boolean;
+    readonly isPlaceholderData: boolean;
+    readonly identityMatches: boolean;
+    readonly mergedCount: number;
+    readonly hasMore: boolean;
+    readonly pageError: string | null;
+    readonly fulfilledDrainTicket: number;
+  },
+): ThreadRefreshProgressState {
+  if (
+    params.isFetching ||
+    params.isError ||
+    params.isPlaceholderData ||
+    !params.identityMatches ||
+    params.completedTick !== params.activeTick
+  ) {
+    return state;
+  }
+  const drainDoneTicket =
+    params.fulfilledDrainTicket > 0 &&
+    params.pageError === null &&
+    params.fulfilledDrainTicket <= state.drainRequestTicket &&
+    params.fulfilledDrainTicket > state.drainDoneTicket
+      ? params.fulfilledDrainTicket
+      : state.drainDoneTicket;
+  const pendingLoadMoreTarget = resolvePendingLoadMoreTarget({
+    currentTarget: state.pendingLoadMoreTarget,
+    mergedCount: params.mergedCount,
+    hasMore: params.hasMore,
+    pageError: params.pageError,
+  });
+  if (
+    drainDoneTicket === state.drainDoneTicket &&
+    pendingLoadMoreTarget === state.pendingLoadMoreTarget
+  ) {
+    return state;
+  }
+  return {
+    ...state,
+    pendingLoadMoreTarget,
+    drainDoneTicket,
+  };
+}
+
 export function pinFirstSelection(
   selected: string | null,
   firstRowId: string | undefined,

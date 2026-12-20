@@ -206,21 +206,24 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] shareable-webmcp-links S2 spec-links matrix, ChangeProof, and formal/ShareableWebMcpS2 reference existing files, all 15 criteria, 7 invariants, 9 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/shareable-webmcp-links.md";
-    const linksPath = ".astack/shareable-webmcp-links-s2-links.json";
-    const proofPath = ".astack/proof/shareable-webmcp-links-s2.json";
+  test("[control:spec-trace-valid] thread-drawer-refresh-race spec-links matrix, ChangeProof, and formal/ThreadDrawerRefresh reference existing files, all 4 criteria, 5 invariants, 6 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/thread-drawer-refresh-race.md";
+    const linksPath = ".astack/thread-drawer-refresh-race-links.json";
+    const proofPath = ".astack/proof/thread-drawer-refresh-race.json";
     for (const path of [
       planPath,
       linksPath,
       proofPath,
       ".astack/archive/shareable-webmcp-links-s1.json",
+      ".astack/archive/shareable-webmcp-links-s2.json",
       ".astack/archive/agent-identity.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
     expect(
-      existsSync(join(REPO_ROOT, ".astack/proof/agent-identity.json")),
+      existsSync(
+        join(REPO_ROOT, ".astack/proof/shareable-webmcp-links-s2.json"),
+      ),
     ).toBe(false);
 
     const flyToml = read("infrastructure/fly/fly.toml");
@@ -230,10 +233,10 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(flyToml).toMatch(/memory\s*=\s*"1gb"/);
 
     const plan = read(planPath);
-    const criteria = [...plan.matchAll(/\[criterion:(SL-[A-Z0-9-]+)\]/g)]
+    const criteria = [...plan.matchAll(/\[criterion:(TD-[A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
-    expect(criteria).toHaveLength(15);
+    expect(criteria).toHaveLength(4);
     expect(new Set(criteria).size).toBe(criteria.length);
 
     const matrix = record(JSON.parse(read(linksPath)));
@@ -265,15 +268,14 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "sl-cookie-crypto",
-      "sl-guest-bff",
-      "sl-webmcp-bridge",
-      "sl-s2-transitions",
+      "td-refresh-laws",
+      "td-refresh-drain",
+      "td-refresh-floor",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
-    expect(exemptions).toHaveLength(9);
+    expect(exemptions).toHaveLength(4);
     const exempt = exemptions.map((entry) => {
       const id = textValue(entry.control);
       expect(entry.kind).toBe("regression");
@@ -289,38 +291,38 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("shareable-webmcp-links-s2");
-    expect(proof.base).toBe("8eeb3d861af1f53cca3e781f497a67e08ee15482");
+    expect(proof.change).toBe("thread-drawer-refresh-race");
+    expect(proof.base).toBe("d94ab0377a4b2efbc28452a77df23e50f34bd3fc");
     const domain = record(proof.domain);
-    expect(domain.context).toBe("Communication");
+    expect(domain.context).toBe("Surface");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "apps/app/src/lib/guest-session-model.ts",
-      symbol: "GuestSessionTransitionState",
+      path: "apps/app/src/lib/list-sync.ts",
+      symbol: "ThreadRefreshProgressState",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/ShareableWebMcpS2.tla");
-    expect(model.config).toBe("formal/ShareableWebMcpS2.cfg");
+    expect(model.module).toBe("formal/ThreadDrawerRefresh.tla");
+    expect(model.config).toBe("formal/ThreadDrawerRefresh.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(7);
+    expect(invariants).toHaveLength(5);
     expect(invariants[0]).toBe("TypeOK");
-    expect(invariants.at(-1)).toBe("GuestWebViewSafety");
+    expect(invariants.at(-1)).toBe("ThreadDrawerRefreshSafety");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
       (match) => textValue(match[1]),
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter(
-      (id) => id !== "TypeOK" && id !== "GuestWebViewSafety",
+      (id) => id !== "TypeOK" && id !== "ThreadDrawerRefreshSafety",
     );
-    expect(safety).toHaveLength(5);
+    expect(safety).toHaveLength(3);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -333,17 +335,16 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(9);
+    expect(negatives).toHaveLength(6);
     for (const requiredAction of [
-      "RedeemWebView",
-      "ApproveGuest",
-      "RedeemSecondLink",
-      "PollPendingApproval",
-      "RejectStaleTab",
-      "TabCleanup",
-      "HandleRevokedOrBlocked",
-      "AdvanceClock",
-      "WebMcpWrite",
+      "LoadMoreClick",
+      "LoadMoreSettle",
+      "SendReply",
+      "StartRefresh",
+      "ResolveRefreshOk",
+      "ResolveRefreshPageErr",
+      "ResolveRefreshFetchErr",
+      "CommitRefresh",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -394,7 +395,7 @@ describe("PR CI workflow security and pin invariants", () => {
     checkExport(record(domain.aggregate));
 
     const relation = rows(record(proof.abstraction).relation);
-    expect(relation).toHaveLength(6);
+    expect(relation).toHaveLength(4);
     for (const row of relation) {
       const concrete = record(row.concrete);
       checkExport(concrete);
@@ -402,13 +403,13 @@ describe("PR CI workflow security and pin invariants", () => {
       expect(actions.has(action)).toBe(true);
     }
 
-    expect(relation).toContainEqual({
-      concrete: {
-        path: "apps/app/src/app/api/guest/session/route.ts",
-        symbol: "DELETE",
-      },
-      modelAction: "TabCleanup",
-    });
+    const threadDrawerSource = read(
+      "apps/app/src/components/thread-drawer.tsx",
+    );
+    expect(threadDrawerSource).toContain("planThreadRefreshFetch(");
+    expect(threadDrawerSource).toContain("requestThreadDrain(");
+    expect(threadDrawerSource).toContain("recordThreadLoadedFloor(");
+    expect(threadDrawerSource).toContain("commitThreadRefreshProgress(");
 
     const useGuestSessionSource = read(
       "apps/app/src/components/guest/use-guest-session.ts",
