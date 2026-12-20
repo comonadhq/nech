@@ -154,6 +154,14 @@ const WORKSPACE_VIEW_LABELS: Readonly<Record<string, string>> = {
   activity: "Activity",
 };
 
+function decodeSegment(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 export function resolveMobileHeaderTitle(
   pathname: string | null,
   view: WorkspaceShellView,
@@ -168,13 +176,13 @@ export function resolveMobileHeaderTitle(
   if (first === undefined) return view.workspace.name;
 
   if (first === "channels" && second !== undefined) {
-    const decoded = decodeURIComponent(second);
+    const decoded = decodeSegment(second);
     const channel = view.channels.find((item) => item.slug === decoded);
     return `#${channel?.slug ?? decoded}`;
   }
 
   if (first === "dm" && second !== undefined) {
-    const decoded = decodeURIComponent(second);
+    const decoded = decodeSegment(second);
     const dm = view.directMessages.find(
       (item) => item.conversationId === decoded,
     );
@@ -185,7 +193,7 @@ export function resolveMobileHeaderTitle(
   }
 
   if (first === "communications" && second !== undefined) {
-    const decoded = decodeURIComponent(second);
+    const decoded = decodeSegment(second);
     const agentDm = agentDms.find((item) => item.conversationId === decoded);
     if (agentDm !== undefined) {
       return formatOversightConversationLabel(agentDm);

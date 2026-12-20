@@ -390,6 +390,9 @@ describe("B01 mobile shell model and chrome", () => {
       ]),
     ).toBe("#general");
     expect(
+      resolveMobileHeaderTitle("/w/acme/channels/%E0%A4%A", SAMPLE_VIEW, []),
+    ).toBe("#%E0%A4%A");
+    expect(
       resolveMobileHeaderTitle(`/w/acme/dm/${DM_CONV_ID}`, SAMPLE_VIEW, [
         SAMPLE_AGENT_DM,
       ]),
