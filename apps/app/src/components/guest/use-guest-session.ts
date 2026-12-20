@@ -87,6 +87,7 @@ export function useGuestSession() {
   const [loadingArtefacts, setLoadingArtefacts] = React.useState(false);
   const [uploadingArtefact, setUploadingArtefact] = React.useState(false);
   const [artefactError, setArtefactError] = React.useState<string | null>(null);
+  const [logoutError, setLogoutError] = React.useState<string | null>(null);
   const [streamStatus, setStreamStatus] = React.useState<
     "idle" | "connecting" | "connected" | "reconnecting"
   >("idle");
@@ -118,6 +119,7 @@ export function useGuestSession() {
       threadCursorRef.current = null;
       setSession(null);
       setTerminal(reason);
+      setLogoutError(null);
       setStreamStatus("idle");
       setWebMcpToolNames([]);
       setConfirmQueue((pending) => {
@@ -777,11 +779,17 @@ export function useGuestSession() {
 
   const logout = React.useCallback(async () => {
     const contactId = boundContactIdRef.current ?? session?.contactId ?? null;
-    if (contactId !== null) {
-      const res = await logoutGuestSession(contactId);
-      if (!res.ok && handleApiFailure(res.status, res.code)) {
+    if (contactId === null) return;
+    setLogoutError(null);
+    const res = await logoutGuestSession(contactId);
+    if (!res.ok) {
+      if (handleApiFailure(res.status, res.code)) {
         return;
       }
+      setLogoutError(
+        `${res.message} Your browser cookie may still be active. Try ending the session again.`,
+      );
+      return;
     }
     const transition = evaluateGuestSessionTransition({
       current: currentTransitionState(),
@@ -838,6 +846,7 @@ export function useGuestSession() {
     loadingArtefacts,
     uploadingArtefact,
     artefactError,
+    logoutError,
     streamStatus,
     webMcpSurface,
     webMcpToolNames,

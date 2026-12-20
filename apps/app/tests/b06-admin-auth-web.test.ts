@@ -2431,6 +2431,101 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }
     });
   });
+
+  test("regression: useGuestSession retains session and shows logoutError on failed logout until retry succeeds", async () => {
+    await withMountedDom(async (dom) => {
+      const futureIso = new Date(Date.now() + 3_600_000).toISOString();
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origSetInterval = window.setInterval;
+      const origClearInterval = window.clearInterval;
+      Reflect.set(window, "setTimeout", () => 1);
+      Reflect.set(window, "clearTimeout", () => undefined);
+      Reflect.set(window, "setInterval", () => 1);
+      Reflect.set(window, "clearInterval", () => undefined);
+
+      let deleteAttempts = 0;
+      dom.setFetch(async (input, init) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "/api/guest/session" && init?.method === "DELETE") {
+          deleteAttempts += 1;
+          if (deleteAttempts === 1) {
+            return Response.json(
+              {
+                error: {
+                  code: "STORAGE_UNAVAILABLE",
+                  message: "Logout service temporarily unavailable.",
+                },
+              },
+              { status: 503 },
+            );
+          }
+          return Response.json({ ok: true }, { status: 200 });
+        }
+        if (url === "/api/guest/session") {
+          return Response.json({
+            state: "pending_approval",
+            contactId: "11111111-1111-4111-8111-111111111111",
+            participantId: "33333333-3333-4333-8333-333333333333",
+            workspaceId: WS_ID,
+            conversationId: CONV_ID,
+            handle: "partner",
+            displayName: "Partner",
+            workspaceName: "Acme",
+            conversationName: "general",
+            accessMode: "web_view",
+            historyMode: "thread_only",
+            pinnedThreadRootId: "66666666-6666-4666-8666-666666666666",
+            scopes: ["messages:read"],
+            hardExpiresAt: futureIso,
+            retryAfterSeconds: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const guestRef: { current: ReturnType<typeof useGuestSession> | null } = {
+        current: null,
+      };
+      function LogoutProbe() {
+        const state = useGuestSession();
+        guestRef.current = state;
+        return React.createElement("div", null, state.terminal ?? "live");
+      }
+
+      try {
+        const mounted = await dom.mount(React.createElement(LogoutProbe));
+        await React.act(async () => {
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(guestRef.current?.session).not.toBeNull();
+
+        await React.act(async () => {
+          await guestRef.current?.logout();
+        });
+        expect(deleteAttempts).toBe(1);
+        expect(guestRef.current?.terminal).toBeNull();
+        expect(guestRef.current?.session).not.toBeNull();
+        expect(guestRef.current?.logoutError).toContain(
+          "Logout service temporarily unavailable.",
+        );
+
+        await React.act(async () => {
+          await guestRef.current?.logout();
+        });
+        expect(deleteAttempts).toBe(2);
+        expect(guestRef.current?.terminal).toBe("logged_out");
+        expect(guestRef.current?.logoutError).toBeNull();
+        await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.setInterval = origSetInterval;
+        window.clearInterval = origClearInterval;
+      }
+    });
+  });
 });
 
 interface DomEventRecord {

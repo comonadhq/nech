@@ -29,6 +29,7 @@ export interface GuestGuardrailsBannerProps {
   readonly nowMs: number;
   readonly webMcpSurface: "document" | "navigator" | "declarative_only";
   readonly webMcpToolNames: readonly string[];
+  readonly logoutError?: string | null | undefined;
   readonly onLogout: () => Promise<void>;
 }
 
@@ -37,6 +38,7 @@ export function GuestGuardrailsBanner({
   nowMs,
   webMcpSurface,
   webMcpToolNames,
+  logoutError = null,
   onLogout,
 }: GuestGuardrailsBannerProps): React.JSX.Element {
   const [copiedPrompt, setCopiedPrompt] = React.useState(false);
@@ -127,6 +129,18 @@ export function GuestGuardrailsBanner({
           </Button>
         </div>
       </div>
+
+      {logoutError !== null ? (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2"
+          data-testid="guest-logout-error-alert"
+        >
+          <Alert tone="danger" className="w-full">
+            <AlertTitle>Could not end guest session</AlertTitle>
+            <AlertDescription>{logoutError}</AlertDescription>
+          </Alert>
+        </div>
+      ) : null}
 
       <Alert tone="warning" data-testid="guest-guardrails-banner">
         <AlertTitle className="flex items-center gap-2">

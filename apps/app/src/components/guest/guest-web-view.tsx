@@ -124,6 +124,7 @@ export function GuestWebView(): React.JSX.Element {
         nowMs={guest.nowMs}
         webMcpSurface={guest.webMcpSurface}
         webMcpToolNames={guest.webMcpToolNames}
+        logoutError={guest.logoutError}
         onLogout={guest.logout}
       />
 
