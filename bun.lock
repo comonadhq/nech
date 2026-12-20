@@ -69,6 +69,7 @@
       "name": "@nech/web",
       "version": "0.0.1",
       "dependencies": {
+        "@nech/contracts": "workspace:*",
         "@nech/design-tokens": "workspace:*",
         "@nech/ui": "workspace:*",
         "next": "catalog:",
@@ -138,6 +139,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@nech/auth": "workspace:*",
+        "@nech/contracts": "workspace:*",
         "effect": "catalog:",
       },
     },

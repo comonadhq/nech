@@ -336,6 +336,22 @@ export {
 } from "./contracts.generated";
 export type { MemoryVersionConflictDetailsDto as ApiErrorDetailsDto } from "./contracts.generated";
 export {
+  AGENT_PRESETS,
+  AGENT_PRESETS_BY_SLUG,
+  AGENT_PRESET_SLUGS,
+  DEFAULT_AGENT_COLLABORATION_SCOPES,
+  getAgentPreset,
+  isAgentPresetSlug,
+  type AgentPreset,
+  type AgentPresetAuthKind,
+  type AgentPresetCategory,
+  type AgentPresetSlug,
+  type AgentPresetSnippet,
+  type AgentPresetSnippetInput,
+  type AgentPresetStarterPromptInput,
+  type AgentPresetTransport,
+} from "./agent-presets";
+export {
   scanInlineMentions,
   inlineMentionTokens,
   RESERVED_MENTION_HANDLES,

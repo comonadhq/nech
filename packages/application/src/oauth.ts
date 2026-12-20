@@ -405,11 +405,11 @@ export const OAuthServiceLive: Layer.Layer<
           const uriValid = validateOAuthRedirectUri(verifiedRedirectUri);
           if (
             !uriValid.ok ||
-            !matchesRegisteredRedirectUri(
-              client.redirectUris,
-              verifiedRedirectUri,
-              "authorize",
-            )
+            !matchesRegisteredRedirectUri({
+              registeredUris: client.redirectUris,
+              candidateUri: verifiedRedirectUri,
+              mode: "authorize",
+            })
           ) {
             return {
               valid: false as const,
@@ -526,11 +526,11 @@ export const OAuthServiceLive: Layer.Layer<
             );
           }
           if (
-            !matchesRegisteredRedirectUri(
-              client.redirectUris,
-              command.redirectUri,
-              "authorize",
-            )
+            !matchesRegisteredRedirectUri({
+              registeredUris: client.redirectUris,
+              candidateUri: command.redirectUri,
+              mode: "authorize",
+            })
           ) {
             return yield* Effect.fail(
               new InvalidInput({
@@ -579,6 +579,8 @@ export const OAuthServiceLive: Layer.Layer<
                     transport: "mcp",
                     provider: command.target.provider,
                     destination: null,
+                    joinGeneral: command.target.participantKind === "agent",
+                    channelIds: [],
                   });
                   connectionId = created.connectionId;
                   break;
@@ -592,6 +594,8 @@ export const OAuthServiceLive: Layer.Layer<
                     transport: "mcp",
                     provider: command.target.provider,
                     destination: null,
+                    joinGeneral: false,
+                    channelIds: [],
                   });
                   connectionId = created.connectionId;
                   break;

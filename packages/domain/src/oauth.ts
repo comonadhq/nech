@@ -34,6 +34,8 @@ export const OAUTH_AUTH_CODE_TTL_SECONDS = 60;
 export const OAUTH_REFRESH_TOKEN_TTL_SECONDS = 30 * 86_400;
 export const OAUTH_MAX_REDIRECT_URIS = 10;
 export const OAUTH_MAX_URI_LENGTH = 2048;
+export const CURSOR_OAUTH_REDIRECT_URI =
+  "cursor://anysphere.cursor-mcp/oauth/callback";
 
 export const OAUTH_ERROR_CODES = [
   "invalid_request",
@@ -52,12 +54,19 @@ export type OAuthErrorCode = (typeof OAUTH_ERROR_CODES)[number];
 
 export interface ValidatedOAuthRedirectUri {
   readonly redirectUri: string;
-  readonly kind: "loopback_ip" | "loopback_localhost" | "https";
-  readonly protocol: "http:" | "https:";
+  readonly kind:
+    "loopback_ip" | "loopback_localhost" | "https" | "native_allowlisted";
+  readonly protocol: "http:" | "https:" | "cursor:";
   readonly hostname: string;
   readonly port: string;
   readonly pathname: string;
   readonly search: string;
+}
+
+export interface OAuthRedirectMatchInput {
+  readonly registeredUris: readonly string[];
+  readonly candidateUri: string;
+  readonly mode: "authorize" | "token";
 }
 
 export type OAuthRedirectValidationResult = Result<
@@ -164,11 +173,26 @@ export function validateOAuthRedirectUri(
     return rejectRedirect("redirect_uri must not contain wildcards");
   }
 
+  if (raw === CURSOR_OAUTH_REDIRECT_URI) {
+    return {
+      ok: true,
+      value: {
+        redirectUri: CURSOR_OAUTH_REDIRECT_URI,
+        kind: "native_allowlisted",
+        protocol: "cursor:",
+        hostname: "anysphere.cursor-mcp",
+        port: "",
+        pathname: "/oauth/callback",
+        search: "",
+      },
+    };
+  }
+
   const isHttpsPrefix = raw.startsWith("https://");
   const isHttpPrefix = raw.startsWith("http://");
   if (!isHttpsPrefix && !isHttpPrefix) {
     return rejectRedirect(
-      "redirect_uri must use lowercase https:// or RFC 8252 http:// loopback",
+      "redirect_uri must use lowercase https://, RFC 8252 http:// loopback, or the exact allowlisted Cursor callback",
     );
   }
 
@@ -294,10 +318,9 @@ export function validateOAuthRedirectUri(
 }
 
 export function matchesRegisteredRedirectUri(
-  registeredUris: readonly string[],
-  candidateUri: string,
-  mode: "authorize" | "token",
+  input: OAuthRedirectMatchInput,
 ): boolean {
+  const { registeredUris, candidateUri, mode } = input;
   if (registeredUris.includes(candidateUri)) {
     return true;
   }
@@ -305,14 +328,18 @@ export function matchesRegisteredRedirectUri(
     return false;
   }
   const candidate = validateOAuthRedirectUri(candidateUri);
-  if (!candidate.ok || candidate.value.kind !== "loopback_ip") {
+  if (
+    !candidate.ok ||
+    (candidate.value.kind !== "loopback_ip" &&
+      candidate.value.kind !== "loopback_localhost")
+  ) {
     return false;
   }
   for (const regRaw of registeredUris) {
     const reg = validateOAuthRedirectUri(regRaw);
     if (
       reg.ok &&
-      reg.value.kind === "loopback_ip" &&
+      reg.value.kind === candidate.value.kind &&
       reg.value.protocol === candidate.value.protocol &&
       reg.value.hostname === candidate.value.hostname &&
       reg.value.pathname === candidate.value.pathname &&
