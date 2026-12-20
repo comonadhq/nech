@@ -38,7 +38,7 @@ export type ClientMetadataUriField =
 export interface NechMcpIcon {
   readonly src: string;
   readonly mimeType: "image/png";
-  readonly sizes: readonly ["128x128"];
+  readonly sizes: string[];
 }
 
 export interface NechMcpServerInfo {
@@ -47,7 +47,7 @@ export interface NechMcpServerInfo {
   readonly version: string;
   readonly description: string;
   readonly websiteUrl: string;
-  readonly icons: readonly NechMcpIcon[];
+  readonly icons: NechMcpIcon[];
 }
 
 export interface NechPolicyUrls {

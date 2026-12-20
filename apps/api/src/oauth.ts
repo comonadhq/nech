@@ -2,6 +2,12 @@ import { routeLimit, resolveClientIp } from "./ip-limit";
 import type { SharedRateLimitPort } from "@nech/runtime";
 import type { OAuthTokenExchangeOutcome } from "@nech/application";
 import { parseOAuthClientId, PARTICIPANT_SCOPES } from "@nech/auth";
+import {
+  buildOAuthAuthorizationServerMetadata,
+  buildOAuthProtectedResourceMetadata,
+  CLIENT_METADATA_URI_FIELDS,
+  type ClientMetadataUriField,
+} from "@nech/contracts";
 import { parseCanonicalPublicOrigin } from "@nech/domain";
 import {
   isRecord,
@@ -324,25 +330,19 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
     "oauth-register",
     deps.registerRateLimit ?? DEFAULT_OAUTH_REGISTER_RATE_LIMIT,
   );
-  const protectedResourceDoc = {
+  const protectedResourceDoc = buildOAuthProtectedResourceMetadata({
     resource: deps.canonicalMcpResource,
-    authorization_servers: [deps.publicApiOrigin],
-    bearer_methods_supported: ["header"],
-    scopes_supported: [...PARTICIPANT_SCOPES],
-  };
-  const authorizationServerDoc = {
+    authorizationServers: [deps.publicApiOrigin],
+    scopesSupported: [...PARTICIPANT_SCOPES],
+  });
+  const authorizationServerDoc = buildOAuthAuthorizationServerMetadata({
     issuer: deps.publicApiOrigin,
-    authorization_endpoint: `${deps.webOrigin}/oauth/authorize`,
-    token_endpoint: `${deps.publicApiOrigin}/oauth/token`,
-    registration_endpoint: `${deps.publicApiOrigin}/oauth/register`,
-    revocation_endpoint: `${deps.publicApiOrigin}/oauth/revoke`,
-    response_types_supported: ["code"],
-    grant_types_supported: ["authorization_code", "refresh_token"],
-    code_challenge_methods_supported: ["S256"],
-    token_endpoint_auth_methods_supported: ["none"],
-    revocation_endpoint_auth_methods_supported: ["none"],
-    scopes_supported: [...PARTICIPANT_SCOPES],
-  };
+    authorizationEndpoint: `${deps.webOrigin}/oauth/authorize`,
+    tokenEndpoint: `${deps.publicApiOrigin}/oauth/token`,
+    registrationEndpoint: `${deps.publicApiOrigin}/oauth/register`,
+    revocationEndpoint: `${deps.publicApiOrigin}/oauth/revoke`,
+    scopesSupported: [...PARTICIPANT_SCOPES],
+  });
 
   for (const path of [
     "/.well-known/oauth-protected-resource",
@@ -357,15 +357,18 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
     );
   }
 
-  app.options("/.well-known/oauth-authorization-server", () =>
-    handlePublicOAuthCorsPreflight("GET, OPTIONS"),
-  );
-  app.get("/.well-known/oauth-authorization-server", () =>
-    oauthJsonResponse(200, authorizationServerDoc, {
-      corsMethods: "GET, OPTIONS",
-      cacheControl: "public, max-age=300",
-    }),
-  );
+  for (const path of [
+    "/.well-known/oauth-authorization-server",
+    "/.well-known/openid-configuration",
+  ]) {
+    app.options(path, () => handlePublicOAuthCorsPreflight("GET, OPTIONS"));
+    app.get(path, () =>
+      oauthJsonResponse(200, authorizationServerDoc, {
+        corsMethods: "GET, OPTIONS",
+        cacheControl: "public, max-age=300",
+      }),
+    );
+  }
 
   app.options("/oauth/register", () =>
     handlePublicOAuthCorsPreflight("POST, OPTIONS"),
@@ -504,6 +507,41 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
       );
     }
 
+    const readOptionalMetadataField = (
+      field: ClientMetadataUriField,
+    ):
+      | { readonly ok: true; readonly value: string | undefined }
+      | { readonly ok: false; readonly response: Response } => {
+      if (!(field in rawJson) || rawJson[field] === undefined) {
+        return { ok: true, value: undefined };
+      }
+      if (typeof rawJson[field] !== "string") {
+        return {
+          ok: false,
+          response: oauthJsonResponse(
+            400,
+            {
+              error: "invalid_client_metadata",
+              error_description: `${field} must be a string`,
+            },
+            { corsMethods: "POST, OPTIONS" },
+          ),
+        };
+      }
+      return { ok: true, value: rawJson[field] };
+    };
+
+    const parsedMeta: Partial<Record<ClientMetadataUriField, string>> = {};
+    for (const field of CLIENT_METADATA_URI_FIELDS) {
+      const checked = readOptionalMetadataField(field);
+      if (!checked.ok) {
+        return checked.response;
+      }
+      if (checked.value !== undefined) {
+        parsedMeta[field] = checked.value;
+      }
+    }
+
     const registered = await deps.runtime.runOAuthRegisterClient(
       {
         clientName: rawJson.client_name,
@@ -512,6 +550,10 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
         responseTypes: rawJson.response_types,
         tokenEndpointAuthMethod: rawJson.token_endpoint_auth_method,
         scope: rawJson.scope,
+        logoUri: parsedMeta.logo_uri,
+        clientUri: parsedMeta.client_uri,
+        policyUri: parsedMeta.policy_uri,
+        tosUri: parsedMeta.tos_uri,
       },
       { signal: c.req.raw.signal },
     );
@@ -547,6 +589,10 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
         response_types: client.responseTypes,
         token_endpoint_auth_method: client.tokenEndpointAuthMethod,
         scope: client.scopes.join(" "),
+        ...(client.logoUri !== null ? { logo_uri: client.logoUri } : {}),
+        ...(client.clientUri !== null ? { client_uri: client.clientUri } : {}),
+        ...(client.policyUri !== null ? { policy_uri: client.policyUri } : {}),
+        ...(client.tosUri !== null ? { tos_uri: client.tosUri } : {}),
       },
       { corsMethods: "POST, OPTIONS" },
     );

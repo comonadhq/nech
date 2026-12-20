@@ -3,11 +3,24 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import {
+  ImplementationSchema,
+  LATEST_PROTOCOL_VERSION,
+  SUPPORTED_PROTOCOL_VERSIONS,
+} from "@modelcontextprotocol/sdk/types.js";
+import {
   createSecretCipher,
   hashBearerToken,
   parseSecretKeyRing,
   PARTICIPANT_SCOPES,
 } from "@nech/auth";
+import {
+  buildMcpServerInfo,
+  MAX_INLINE_ICON_BYTES,
+  MAX_SERVER_INFO_JSON_CHARS,
+  NECH_ICON_PNG_URL,
+  NECH_MCP_DOCS_URL,
+  NECH_RESOURCE_NAME,
+} from "@nech/contracts";
 import {
   createPgCredentialLookupStore,
   createRlsDb,
@@ -332,23 +345,18 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
       expect(res.status).toBe(200);
       expect(res.headers.get("access-control-allow-origin")).toBe("*");
       expect(res.headers.get("access-control-allow-credentials")).toBeNull();
+      expect(res.headers.get("cache-control")).toBe("public, max-age=300");
       expect(await res.json()).toEqual({
         resource: CANONICAL_RESOURCE,
+        resource_name: NECH_RESOURCE_NAME,
         authorization_servers: [PUBLIC_API_ORIGIN],
         bearer_methods_supported: ["header"],
         scopes_supported: [...PARTICIPANT_SCOPES],
+        resource_documentation: NECH_MCP_DOCS_URL,
       });
     }
 
-    const asRes = await app.fetch(
-      new Request(
-        `${PUBLIC_API_ORIGIN}/.well-known/oauth-authorization-server`,
-      ),
-    );
-    expect(asRes.status).toBe(200);
-    expect(asRes.headers.get("access-control-allow-origin")).toBe("*");
-    expect(asRes.headers.get("access-control-allow-credentials")).toBeNull();
-    expect(await asRes.json()).toEqual({
+    const expectedAsDoc = {
       issuer: PUBLIC_API_ORIGIN,
       authorization_endpoint: `${WEB_ORIGIN}/oauth/authorize`,
       token_endpoint: `${PUBLIC_API_ORIGIN}/oauth/token`,
@@ -360,7 +368,33 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
       token_endpoint_auth_methods_supported: ["none"],
       revocation_endpoint_auth_methods_supported: ["none"],
       scopes_supported: [...PARTICIPANT_SCOPES],
-    });
+      service_documentation: NECH_MCP_DOCS_URL,
+    };
+
+    for (const path of [
+      "/.well-known/oauth-authorization-server",
+      "/.well-known/openid-configuration",
+    ]) {
+      const opt = await app.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}${path}`, { method: "OPTIONS" }),
+      );
+      expect(opt.status).toBe(204);
+      expect(opt.headers.get("access-control-allow-origin")).toBe("*");
+      expect(opt.headers.get("access-control-allow-credentials")).toBeNull();
+
+      const asRes = await app.fetch(new Request(`${PUBLIC_API_ORIGIN}${path}`));
+      expect(asRes.status).toBe(200);
+      expect(asRes.headers.get("access-control-allow-origin")).toBe("*");
+      expect(asRes.headers.get("access-control-allow-credentials")).toBeNull();
+      expect(asRes.headers.get("cache-control")).toBe("public, max-age=300");
+      const asJson = await readJsonObj(asRes);
+      expect(asJson).toEqual(expectedAsDoc);
+      expect("op_policy_uri" in asJson).toBe(false);
+      expect("op_tos_uri" in asJson).toBe(false);
+      expect("jwks_uri" in asJson).toBe(false);
+      expect("id_token_signing_alg_values_supported" in asJson).toBe(false);
+      expect("subject_types_supported" in asJson).toBe(false);
+    }
   });
 
   test("[control:b10-oauth-dcr-harden] enforces RFC 7591 public PKCE metadata, requestIP rate limits, X-Forwarded-For spoofing immunity, and bounded map eviction", async () => {
@@ -1430,5 +1464,179 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
       ),
     );
     expect(crossWsList.status).toBe(404);
+  });
+
+  test("[control:mcp-server-info] /mcp initialize returns full Implementation across every supported protocolVersion and unknown fallback", async () => {
+    const expectedInfo = buildMcpServerInfo();
+    const versionMatrix = [
+      ...SUPPORTED_PROTOCOL_VERSIONS.map((v) => [v, v] as const),
+      ["2099-01-01", LATEST_PROTOCOL_VERSION] as const,
+    ];
+
+    for (const [requestedVersion, expectedVersion] of versionMatrix) {
+      const res = await app.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/mcp`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${patTokenA}`,
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            "x-nech-workspace-id": wsAId,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "initialize",
+            params: {
+              protocolVersion: requestedVersion,
+              capabilities: {},
+              clientInfo: { name: "mcp-identity-test", version: "1.0.0" },
+            },
+          }),
+        }),
+      );
+      expect(res.status).toBe(200);
+      const body = await readJsonObj(res);
+      expect(isRecord(body.result)).toBe(true);
+      if (!isRecord(body.result)) continue;
+      expect(body.result.protocolVersion).toBe(expectedVersion);
+      expect(isRecord(body.result.capabilities)).toBe(true);
+      if (isRecord(body.result.capabilities)) {
+        expect(body.result.capabilities.tools).toEqual({});
+        expect(body.result.capabilities.prompts).toEqual({});
+        expect(body.result.capabilities.events).toEqual({});
+      }
+      const parsed = ImplementationSchema.parse(body.result.serverInfo);
+      expect(parsed).toEqual(expectedInfo);
+      expect(body.result.serverInfo).toEqual(expectedInfo);
+      expect(JSON.stringify(body.result.serverInfo).length).toBeLessThan(
+        MAX_SERVER_INFO_JSON_CHARS,
+      );
+      const icons = parsed.icons ?? [];
+      expect(icons).toHaveLength(2);
+      expect(icons[0]?.src.startsWith("data:image/png;base64,")).toBe(true);
+      expect(icons[0]?.src.length ?? MAX_INLINE_ICON_BYTES).toBeLessThan(
+        MAX_INLINE_ICON_BYTES,
+      );
+      expect(icons[1]?.src).toBe(NECH_ICON_PNG_URL);
+    }
+  });
+
+  test("[control:mcp-client-metadata-api] /oauth/register echoes validated RFC 7591 HTTPS metadata, surfaces it in /oauth/authorize/validate, rejects invalid values with 400 and zero inserts, and hides revoked clients", async () => {
+    const pkce = makePkcePair();
+    const regFull = await registerClient(app, {
+      client_name: "Metadata Aware MCP Client",
+      redirect_uris: ["https://client.example.com/oauth/callback"],
+      token_endpoint_auth_method: "none",
+      scope: "messages:read messages:send",
+      logo_uri: "https://cdn.example.com/logo.png",
+      client_uri: "https://client.example.com",
+      policy_uri: "https://client.example.com/legal#privacy",
+      tos_uri: "https://client.example.com/legal#terms",
+    });
+    expect(regFull.status).toBe(201);
+    const fullBody = await readJsonObj(regFull);
+    expect(fullBody.logo_uri).toBe("https://cdn.example.com/logo.png");
+    expect(fullBody.client_uri).toBe("https://client.example.com");
+    expect(fullBody.policy_uri).toBe(
+      "https://client.example.com/legal#privacy",
+    );
+    expect(fullBody.tos_uri).toBe("https://client.example.com/legal#terms");
+
+    const validateFullRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          client_id: fullBody.client_id,
+          redirect_uri: "https://client.example.com/oauth/callback",
+          response_type: "code",
+          code_challenge: pkce.challenge,
+          code_challenge_method: "S256",
+          scope: "messages:read",
+          resource: CANONICAL_RESOURCE,
+        }),
+      }),
+    );
+    expect(validateFullRes.status).toBe(200);
+    const validateFull = await readJsonObj(validateFullRes);
+    expect(validateFull.valid).toBe(true);
+    expect(validateFull.logoUri).toBe("https://cdn.example.com/logo.png");
+    expect(validateFull.clientUri).toBe("https://client.example.com");
+    expect(validateFull.policyUri).toBe(
+      "https://client.example.com/legal#privacy",
+    );
+    expect(validateFull.tosUri).toBe("https://client.example.com/legal#terms");
+
+    const regPlain = await registerClient(app, {
+      client_name: "Plain MCP Client",
+      redirect_uris: ["http://127.0.0.1/cb"],
+      token_endpoint_auth_method: "none",
+    });
+    expect(regPlain.status).toBe(201);
+    const plainBody = await readJsonObj(regPlain);
+    expect("logo_uri" in plainBody).toBe(false);
+    expect("client_uri" in plainBody).toBe(false);
+    expect("policy_uri" in plainBody).toBe(false);
+    expect("tos_uri" in plainBody).toBe(false);
+
+    const badPayloads: readonly Record<string, unknown>[] = [
+      { logo_uri: null },
+      { client_uri: 123 },
+      { policy_uri: ["https://example.com/p"] },
+      { tos_uri: "" },
+      { logo_uri: "http://example.com/logo.png" },
+      { logo_uri: "javascript:alert(1)" },
+      { logo_uri: "data:image/png;base64,AAAA" },
+      { logo_uri: "https://example.com/logo.png#frag" },
+      { client_uri: "https://127.0.0.1/client" },
+      { policy_uri: "https://service.local/policy" },
+      { tos_uri: "https://user:pass@example.com/terms" },
+      { client_uri: "https://bücher.com/" },
+    ];
+    for (const [idx, badField] of badPayloads.entries()) {
+      const badName = `Rejected Meta ${idx}-${randomUUID().slice(0, 6)}`;
+      const badRes = await registerClient(app, {
+        client_name: badName,
+        redirect_uris: ["http://127.0.0.1/cb"],
+        token_endpoint_auth_method: "none",
+        ...badField,
+      });
+      expect(badRes.status).toBe(400);
+      const badJson = await readJsonObj(badRes);
+      expect(badJson.error).toBe("invalid_client_metadata");
+      const countRows = await admin`
+        select count(*)::integer as count
+        from private.oauth_clients
+        where client_name = ${badName}
+      `;
+      expect(Number(countRows[0]?.count ?? -1)).toBe(0);
+    }
+
+    await admin`
+      update private.oauth_clients
+      set revoked_at = now()
+      where id = ${String(fullBody.client_id)}::uuid
+    `;
+    const revokedValidateRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          client_id: fullBody.client_id,
+          redirect_uri: "https://client.example.com/oauth/callback",
+          response_type: "code",
+          code_challenge: pkce.challenge,
+          code_challenge_method: "S256",
+          scope: "messages:read",
+          resource: CANONICAL_RESOURCE,
+        }),
+      }),
+    );
+    expect(revokedValidateRes.status).toBe(200);
+    const revokedValidate = await readJsonObj(revokedValidateRes);
+    expect(revokedValidate.valid).toBe(false);
+    expect(revokedValidate.error).toBe("invalid_client");
+    expect("logoUri" in revokedValidate).toBe(false);
   });
 });
