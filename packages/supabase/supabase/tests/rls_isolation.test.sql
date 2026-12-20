@@ -1,6 +1,6 @@
 begin;
 
-select plan(1033);
+select plan(1034);
 
 select is(
   (
@@ -9862,6 +9862,14 @@ select throws_ok(
   '23514',
   null,
   '[control:cimd-sql-cache-and-isolation] oauth_clients_client_id_uri_check blocks root-path CIMD URL on direct insert'
+);
+
+select throws_ok(
+  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cached_at, metadata_expires_at)
+    values ('https://agent.acme.dev/nullmode.json', 'Null Mode Bad', array['http://127.0.0.1/cb'], array['messages:read'], null, now(), now())$$,
+  '23514',
+  null,
+  '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_cache_mode_check rejects null metadata_cache_mode on CIMD rows'
 );
 
 select throws_ok(

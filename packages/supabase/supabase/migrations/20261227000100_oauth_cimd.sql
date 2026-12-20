@@ -130,6 +130,7 @@ alter table private.oauth_clients
     (client_id_uri is null and metadata_cache_mode is null)
     or (
       client_id_uri is not null
+      and metadata_cache_mode is not null
       and metadata_cache_mode in ('cacheable', 'revalidate', 'no_store')
     )
   ) not valid;
@@ -142,6 +143,7 @@ alter table private.oauth_clients
     (client_id_uri is null and metadata_cached_at is null and metadata_expires_at is null)
     or (
       client_id_uri is not null
+      and metadata_cache_mode is not null
       and metadata_cached_at is not null
       and metadata_expires_at is not null
       and metadata_expires_at >= metadata_cached_at
@@ -161,6 +163,7 @@ alter table private.oauth_clients
       metadata_etag is null
       or (
         client_id_uri is not null
+        and metadata_cache_mode is not null
         and metadata_cache_mode <> 'no_store'
         and pg_catalog.char_length(metadata_etag) between 1 and 512
       )
@@ -169,6 +172,7 @@ alter table private.oauth_clients
       metadata_last_modified is null
       or (
         client_id_uri is not null
+        and metadata_cache_mode is not null
         and metadata_cache_mode <> 'no_store'
         and pg_catalog.char_length(metadata_last_modified) between 1 and 128
       )
