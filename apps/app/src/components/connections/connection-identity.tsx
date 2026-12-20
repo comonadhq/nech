@@ -23,7 +23,7 @@ export function ConnectionIdentity({
 }: {
   readonly connection: ConnectionSummaryDto;
   readonly workspaceSlug: string;
-  readonly onCreated: (id: string) => Promise<void>;
+  readonly onCreated: (id: string, originConnectionId: string) => Promise<void>;
 }) {
   const client = useOptionalQueryClient();
   const profile = useAgentIdentity(workspaceSlug, connection.participantId);
@@ -35,6 +35,7 @@ export function ConnectionIdentity({
   const add = useMutation(
     {
       mutationFn: async () => {
+        const originConnectionId = connection.connectionId;
         const result = await createGuidedAgentConnection(workspaceSlug, {
           participantId: connection.participantId,
           provider: connection.provider,
@@ -44,11 +45,14 @@ export function ConnectionIdentity({
             : {}),
         });
         if (!result.ok) throw new Error(result.error);
-        return result.data.connectionId;
+        return {
+          connectionId: result.data.connectionId,
+          originConnectionId,
+        };
       },
-      onSuccess: async (id) => {
+      onSuccess: async ({ connectionId, originConnectionId }) => {
         setOpen(false);
-        await onCreated(id);
+        await onCreated(connectionId, originConnectionId);
       },
     },
     client,

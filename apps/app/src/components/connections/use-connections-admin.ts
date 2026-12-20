@@ -296,6 +296,7 @@ export function useConnectionsAdmin(
     handleTabChange,
     connections,
     selectedConnectionId,
+    selectedConnectionIdRef,
     selectedConnection,
     handleSelectConnection,
     refreshConnections,

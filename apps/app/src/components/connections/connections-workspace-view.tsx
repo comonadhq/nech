@@ -288,9 +288,13 @@ export function ConnectionsWorkspaceView({
                         key={`identity-${admin.selectedConnection.connectionId}`}
                         workspaceSlug={workspaceSlug}
                         connection={admin.selectedConnection}
-                        onCreated={async (id) => {
-                          dismissCreatedGuide();
-                          await admin.refreshConnections(id);
+                        onCreated={async (id, originId) => {
+                          await admin.refreshConnections();
+                          if (
+                            admin.selectedConnectionIdRef.current === originId
+                          ) {
+                            handleSelectConnection(id);
+                          }
                         }}
                       />
                     ) : null}
