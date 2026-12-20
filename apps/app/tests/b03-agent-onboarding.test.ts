@@ -1066,4 +1066,48 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       "muse-code",
     );
   });
+
+  test("F8 regression: resolveDocsOrigin rejects production HTTP and embedded credentials and snippet API origin hides internal production URLs", async () => {
+    expect(
+      resolveDocsOrigin({
+        NODE_ENV: "production",
+        NECH_DOCS_ORIGIN: "http://docs.example.test",
+      }),
+    ).toBe(PRODUCTION_DOCS_ORIGIN);
+    expect(
+      resolveDocsOrigin({
+        NODE_ENV: "production",
+        NECH_DOCS_ORIGIN: "https://user:pass@docs.example.test",
+      }),
+    ).toBe(PRODUCTION_DOCS_ORIGIN);
+    expect(
+      resolveDocsOrigin({
+        NODE_ENV: "production",
+        NECH_WEB_ORIGIN: "http://localhost:3700",
+        NECH_DOCS_ORIGIN: "http://127.0.0.1:3702",
+      }),
+    ).toBe("http://127.0.0.1:3702");
+
+    const { PRODUCTION_API_ORIGIN, resolvePublicSnippetApiOrigin } =
+      await import("../src/lib/env");
+    expect(
+      resolvePublicSnippetApiOrigin({
+        NODE_ENV: "production",
+        NECH_API_URL: "http://api.internal:3701",
+      }),
+    ).toBe(PRODUCTION_API_ORIGIN);
+    expect(
+      resolvePublicSnippetApiOrigin({
+        NODE_ENV: "production",
+        NECH_PUBLIC_API_URL: "https://api.example.test",
+      }),
+    ).toBe("https://api.example.test");
+    expect(
+      resolvePublicSnippetApiOrigin({
+        NODE_ENV: "production",
+        NECH_WEB_ORIGIN: "http://localhost:3700",
+        NECH_API_URL: "http://127.0.0.1:3701",
+      }),
+    ).toBe("http://127.0.0.1:3701");
+  });
 });

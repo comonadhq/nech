@@ -4,9 +4,8 @@ import { MemberConnectionsClient } from "../../../../components/member-connectio
 import { WorkspaceUnavailable } from "../../../../components/workspace-unavailable";
 import { listConnections } from "../../../../lib/api-client";
 import {
-  getApiBaseUrl,
   resolveDocsOrigin,
-  resolvePublicApiUrl,
+  resolvePublicSnippetApiOrigin,
 } from "../../../../lib/env";
 import { sanitizeReturnUrl } from "../../../../lib/return-url";
 import { loadWorkspaceChrome } from "../../../../lib/workspace-shell";
@@ -46,8 +45,7 @@ export default async function WorkspaceConnectionsPage({
     return <WorkspaceUnavailable message={listed.message} />;
   }
 
-  const publicApi = resolvePublicApiUrl();
-  const apiOrigin = publicApi.ok ? publicApi.origin : getApiBaseUrl();
+  const apiOrigin = resolvePublicSnippetApiOrigin();
   const docsOrigin = resolveDocsOrigin();
   const resolvedTab =
     tab === "held" || tab === "deliveries" ? tab : "connections";

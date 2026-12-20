@@ -1,5 +1,6 @@
 export const DEFAULT_WEB_ORIGIN = "http://localhost:3700";
 export const DEFAULT_API_BASE_URL = "http://127.0.0.1:3701";
+export const PRODUCTION_API_ORIGIN = "https://api.nech.ai";
 export const DEFAULT_DOCS_ORIGIN = "http://127.0.0.1:3702";
 export const PRODUCTION_DOCS_ORIGIN = "https://docs.nech.ai";
 export const DEFAULT_SUPABASE_URL = "http://127.0.0.1:55321";
@@ -104,21 +105,43 @@ export function resolvePublicApiUrl(
 export function resolveDocsOrigin(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): string {
-  const fallback =
-    env.NODE_ENV === "production"
-      ? PRODUCTION_DOCS_ORIGIN
-      : DEFAULT_DOCS_ORIGIN;
+  const isProduction = env.NODE_ENV === "production";
+  const fallback = isProduction ? PRODUCTION_DOCS_ORIGIN : DEFAULT_DOCS_ORIGIN;
   const configured = (env.NECH_DOCS_ORIGIN ?? "").trim();
   const raw = configured !== "" ? configured : fallback;
+  let parsed: URL;
   try {
-    const parsed = new URL(raw);
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      return parsed.origin;
-    }
+    parsed = new URL(raw);
   } catch {
     return fallback;
   }
-  return fallback;
+  if (parsed.username !== "" || parsed.password !== "") {
+    return fallback;
+  }
+  if (isProduction) {
+    const allowLocalHttp =
+      parsed.protocol === "http:" &&
+      isLoopbackHostname(parsed.hostname) &&
+      isExplicitLoopbackHttpOrigin(env.NECH_WEB_ORIGIN);
+    if (parsed.protocol !== "https:" && !allowLocalHttp) {
+      return fallback;
+    }
+  } else if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return fallback;
+  }
+  return parsed.origin;
+}
+
+export function resolvePublicSnippetApiOrigin(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string {
+  const resolved = resolvePublicApiUrl(env);
+  if (resolved.ok) {
+    return resolved.origin;
+  }
+  return env.NODE_ENV === "production"
+    ? PRODUCTION_API_ORIGIN
+    : DEFAULT_API_BASE_URL;
 }
 
 export function buildRealtimeStreamUrl(
