@@ -198,6 +198,13 @@
       },
       {
         "concrete": {
+          "path": "apps/app/src/components/connections/agent-onboarding-api.ts",
+          "symbol": "runGuidedPatMintWithLock"
+        },
+        "modelAction": "StartGuidedMint"
+      },
+      {
+        "concrete": {
           "path": "apps/app/src/lib/agent-onboarding-model.ts",
           "symbol": "resolveSenderBadgeSpec"
         },
@@ -220,7 +227,7 @@
     ],
     "dependencies": [],
     "bounds": [
-      "Two viewport bands, three desktop sidebar modes with last-open memory, three workspace roles with agent/service participant kinds, two presets, five channel kinds with a bounded 2-channel cap representing 25, and four sender kinds with two provider states."
+      "Two viewport bands, three desktop sidebar modes with last-open memory and exit-collapsed ShellFrame mode, three workspace roles with agent/service participant kinds, five channel kinds with a bounded 2-channel cap representing 25, shared admin and guided secret-mint mutual exclusion locks, and five sender kinds including missing with two provider states."
     ],
     "fairness": [],
     "properties": []
@@ -250,10 +257,21 @@
     },
     {
       "file": "formal/B03OnboardingShell.tla",
+      "action": "ChangeViewport",
+      "original": "    LET nextDrawer == IF nextVp = \"desktop\" THEN FALSE ELSE drawerOpen\n        nextRender == ComputeRenderMode(nextDrawer, drawerMounted, desktopSidebarMode)\n        nextFrame == ComputeFrameMode(nextRender)",
+      "replacement": "    LET nextDrawer == IF nextVp = \"desktop\" THEN FALSE ELSE drawerOpen\n        nextRender == ComputeRenderMode(nextDrawer, drawerMounted, desktopSidebarMode)\n        nextFrame == desktopSidebarMode",
+      "defect": "N03: keeping a two-column ShellFrame grid while desktop sidebar is unmounted during mobile drawer exit violates SidebarShellAndLandmarkBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "SidebarShellAndLandmarkBounds"
+      }
+    },
+    {
+      "file": "formal/B03OnboardingShell.tla",
       "action": "RequestParticipantKind",
       "original": "    LET resolvedKind == IF callerRole = \"member\" THEN \"agent\" ELSE reqKind",
       "replacement": "    LET resolvedKind == reqKind",
-      "defect": "N03: allowing a workspace member to select participantKind service violates OnboardingPolicyAndEnrollmentBounds",
+      "defect": "N04: allowing a workspace member to select participantKind service violates OnboardingPolicyAndEnrollmentBounds",
       "expect": {
         "kind": "invariant",
         "name": "OnboardingPolicyAndEnrollmentBounds"
@@ -264,7 +282,7 @@
       "action": "ToggleExtraChannel",
       "original": "    LET eligible == ch \\in {\"pub1\", \"pub2\", \"priv_owned\"}",
       "replacement": "    LET eligible == ch \\in {\"pub1\", \"pub2\", \"priv_owned\", \"priv_other\"}",
-      "defect": "N04: allowing enrollment selection on a non-owned private channel violates OnboardingPolicyAndEnrollmentBounds",
+      "defect": "N05: allowing enrollment selection on a non-owned private channel violates OnboardingPolicyAndEnrollmentBounds",
       "expect": {
         "kind": "invariant",
         "name": "OnboardingPolicyAndEnrollmentBounds"
@@ -275,7 +293,18 @@
       "action": "ToggleExtraChannel",
       "original": "        withinCap == Cardinality(selectedChannels) < MaxExtraChannels",
       "replacement": "        withinCap == TRUE",
-      "defect": "N05: skipping the extra channel cap lets selection exceed MaxExtraChannels and violates OnboardingPolicyAndEnrollmentBounds",
+      "defect": "N06: skipping the extra channel cap lets selection exceed MaxExtraChannels and violates OnboardingPolicyAndEnrollmentBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnboardingPolicyAndEnrollmentBounds"
+      }
+    },
+    {
+      "file": "formal/B03OnboardingShell.tla",
+      "action": "StartGuidedMint",
+      "original": "StartGuidedMint ==\n  /\\ ~guidedMintActive\n  /\\ ~adminMintActive",
+      "replacement": "StartGuidedMint ==\n  /\\ ~guidedMintActive\n  /\\ TRUE",
+      "defect": "N07: skipping the shared secretMintPendingRef lock lets guided PAT mint run concurrently with an admin secret mint and violates OnboardingPolicyAndEnrollmentBounds",
       "expect": {
         "kind": "invariant",
         "name": "OnboardingPolicyAndEnrollmentBounds"
@@ -284,9 +313,9 @@
     {
       "file": "formal/B03OnboardingShell.tla",
       "action": "ProjectSenderBadge",
-      "original": "    LET visible == sk # \"human\"",
-      "replacement": "    LET visible == TRUE",
-      "defect": "N06: displaying a sender badge on human messages violates SenderBadgeProjectionBounds",
+      "original": "        visible == (sk # \"human\") /\\ (sk # \"missing\")",
+      "replacement": "        visible == TRUE",
+      "defect": "N08: displaying a sender badge on human or missing-kind messages violates SenderBadgeProjectionBounds",
       "expect": {
         "kind": "invariant",
         "name": "SenderBadgeProjectionBounds"

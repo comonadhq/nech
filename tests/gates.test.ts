@@ -203,7 +203,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] B03/S1 spec-links matrix, ChangeProof, and formal/B03OnboardingShell reference existing files, all 7 criteria, 5 invariants, 6 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] B03/S1 spec-links matrix, ChangeProof, and formal/B03OnboardingShell reference existing files, all 7 criteria, 5 invariants, 8 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/mobile-agents-docs/B03.md";
     const linksPath = ".astack/mobile-agents-docs-b03-s1-links.json";
     const proofPath = ".astack/proof/mobile-agents-docs-b03-s1.json";
@@ -325,14 +325,18 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(6);
+    expect(negatives).toHaveLength(8);
     for (const requiredAction of [
       "ChangeViewport",
       "SetMobileDrawer",
       "ToggleDesktopCollapse",
+      "ToggleDesktopMinimize",
       "RequestParticipantKind",
       "SelectOnboardingPreset",
       "ToggleExtraChannel",
+      "StartAdminMint",
+      "StartGuidedMint",
+      "FinishSecretMint",
       "ProjectSenderBadge",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
@@ -384,7 +388,7 @@ describe("PR CI workflow security and pin invariants", () => {
     checkExport(record(domain.aggregate));
 
     const relation = rows(record(proof.abstraction).relation);
-    expect(relation).toHaveLength(6);
+    expect(relation).toHaveLength(7);
     for (const row of relation) {
       const concrete = record(row.concrete);
       checkExport(concrete);
