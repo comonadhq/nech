@@ -28,11 +28,34 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, Trash2, UserPlus } from "lucide-react";
 import * as React from "react";
+import {
+  beginEphemeralMutation,
+  cancelEphemeralMutation,
+  clearIssuedInviteLink,
+  closeInviteSecretSession,
+  consumeEphemeralMutation,
+  EPHEMERAL_MUTATION_OPTIONS,
+  initialEphemeralMutationState,
+  initialInviteSecretSession,
+  openInviteSecretSession,
+  receiveIssuedInviteLink,
+  resolveVisibleInviteSession,
+  settleEphemeralMutation,
+  type EphemeralMutationState,
+  type InviteSecretSessionState,
+} from "../../lib/ephemeral-mutation";
 import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
 import {
   parseInviteSummary,
   type WorkspaceShellView,
 } from "../../lib/workspace-shell-model";
+
+interface PendingInviteIssue {
+  readonly role: "member" | "admin";
+  readonly expiresInHours: number;
+  readonly session: number;
+  readonly targetWorkspaceSlug: string;
+}
 
 export function WorkspaceInvitesDialog({
   view,
@@ -42,21 +65,63 @@ export function WorkspaceInvitesDialog({
   const queryClient = useQueryClient();
   const workspaceSlug = view.workspace.slug;
   const isOwner = view.viewer.role === "owner";
-  const [open, setOpen] = React.useState(false);
+  const [inviteSession, setInviteSession] =
+    React.useState<InviteSecretSessionState>(() =>
+      initialInviteSecretSession(workspaceSlug),
+    );
+  const inviteSessionRef =
+    React.useRef<InviteSecretSessionState>(inviteSession);
   const [role, setRole] = React.useState<"member" | "admin">("member");
   const [expiresInHours, setExpiresInHours] = React.useState("72");
-  const [issuedLink, setIssuedLink] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState(false);
   const [mutationError, setMutationError] = React.useState<string | null>(null);
+  const mountedRef = React.useRef(true);
+  const prevWorkspaceSlugRef = React.useRef(workspaceSlug);
+  const issueSlotRef = React.useRef<EphemeralMutationState<PendingInviteIssue>>(
+    initialEphemeralMutationState(),
+  );
+
+  const applyInviteSession = React.useCallback(
+    (
+      updater: (previous: InviteSecretSessionState) => InviteSecretSessionState,
+    ): void => {
+      const next = updater(inviteSessionRef.current);
+      inviteSessionRef.current = next;
+      setInviteSession(next);
+    },
+    [],
+  );
+
+  React.useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      inviteSessionRef.current = closeInviteSecretSession(
+        inviteSessionRef.current,
+      );
+      issueSlotRef.current = cancelEphemeralMutation(
+        issueSlotRef.current,
+      ).state;
+    };
+  }, []);
 
   React.useEffect(() => {
-    if (!open) {
-      setIssuedLink(null);
-      setCopied(false);
-      setMutationError(null);
-    }
-  }, [open]);
+    if (prevWorkspaceSlugRef.current === workspaceSlug) return;
+    prevWorkspaceSlugRef.current = workspaceSlug;
+    applyInviteSession((previous) =>
+      closeInviteSecretSession(previous, workspaceSlug),
+    );
+    setCopied(false);
+    setMutationError(null);
+  }, [workspaceSlug, applyInviteSession]);
 
+  const visibleSession = resolveVisibleInviteSession(
+    inviteSession,
+    workspaceSlug,
+  );
+  const open = visibleSession.open;
+  const issuedLink = visibleSession.issuedLink;
+  const workspaceMatches = inviteSession.workspaceSlug === workspaceSlug;
   const invitesQueryKey = ["workspace-invites", workspaceSlug] as const;
 
   const invitesQuery = useQuery<readonly WorkspaceInviteSummaryDto[], Error>({
@@ -90,13 +155,18 @@ export function WorkspaceInvitesDialog({
     },
   });
 
-  const issueMutation = useMutation<string | null, Error, void>({
-    mutationFn: async () => {
-      const hours = Number.parseInt(expiresInHours, 10);
+  const issueMutation = useMutation<void, Error, number>({
+    ...EPHEMERAL_MUTATION_OPTIONS,
+    mutationFn: async (runId) => {
+      const consumed = consumeEphemeralMutation(issueSlotRef.current, runId);
+      issueSlotRef.current = consumed.state;
+      const pending = consumed.payload;
+      if (pending === null) return;
+
       let response: Response;
       try {
         response = await fetch(
-          `/api/workspaces/${encodeURIComponent(workspaceSlug)}/invites`,
+          `/api/workspaces/${encodeURIComponent(pending.targetWorkspaceSlug)}/invites`,
           {
             method: "POST",
             headers: {
@@ -104,8 +174,8 @@ export function WorkspaceInvitesDialog({
               accept: "application/json",
             },
             body: JSON.stringify({
-              role: isOwner ? role : "member",
-              expiresInHours: Number.isSafeInteger(hours) ? hours : 72,
+              role: pending.role,
+              expiresInHours: pending.expiresInHours,
             }),
           },
         );
@@ -116,24 +186,27 @@ export function WorkspaceInvitesDialog({
       if (!response.ok) {
         throw new Error(readApiError(payload, "Unable to issue invite."));
       }
-      return isRecord(payload) && typeof payload.rawToken === "string"
-        ? `${window.location.origin}/invite/${encodeURIComponent(payload.rawToken)}`
-        : null;
-    },
-    onMutate: () => {
-      setMutationError(null);
-      setIssuedLink(null);
-      setCopied(false);
-    },
-    onSuccess: async (link) => {
-      if (link !== null) {
-        setIssuedLink(link);
+      const rawToken =
+        isRecord(payload) && typeof payload.rawToken === "string"
+          ? payload.rawToken
+          : null;
+      if (mountedRef.current) {
+        const previousSession = inviteSessionRef.current;
+        const nextSession = receiveIssuedInviteLink(previousSession, {
+          workspaceSlug: pending.targetWorkspaceSlug,
+          requestSession: pending.session,
+          rawToken,
+          origin: window.location.origin,
+        });
+        if (nextSession !== previousSession) {
+          inviteSessionRef.current = nextSession;
+          setInviteSession(nextSession);
+          toast.success("Invite link created");
+        }
       }
-      toast.success("Invite link created");
-      await queryClient.invalidateQueries({ queryKey: invitesQueryKey });
-    },
-    onError: (err) => {
-      setMutationError(err.message);
+      await queryClient.invalidateQueries({
+        queryKey: ["workspace-invites", pending.targetWorkspaceSlug],
+      });
     },
   });
 
@@ -165,10 +238,68 @@ export function WorkspaceInvitesDialog({
     },
   });
 
+  function handleOpenChange(nextOpen: boolean): void {
+    if (nextOpen) {
+      applyInviteSession((previous) =>
+        openInviteSecretSession(previous, workspaceSlug),
+      );
+      return;
+    }
+    applyInviteSession((previous) =>
+      closeInviteSecretSession(previous, workspaceSlug),
+    );
+    setCopied(false);
+    setMutationError(null);
+  }
+
   function handleIssue(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (issueMutation.isPending) return;
-    issueMutation.mutate();
+    if (
+      !inviteSessionRef.current.open ||
+      inviteSessionRef.current.workspaceSlug !== workspaceSlug
+    ) {
+      return;
+    }
+    const hours = Number.parseInt(expiresInHours, 10);
+    const requestSession = inviteSessionRef.current.session;
+    const requestWorkspaceSlug = workspaceSlug;
+    const started = beginEphemeralMutation(issueSlotRef.current, {
+      role: isOwner ? role : "member",
+      expiresInHours: Number.isSafeInteger(hours) ? hours : 72,
+      session: requestSession,
+      targetWorkspaceSlug: requestWorkspaceSlug,
+    });
+    if (!started.accepted) return;
+    issueSlotRef.current = started.state;
+    setMutationError(null);
+    setCopied(false);
+    applyInviteSession(clearIssuedInviteLink);
+    void (async () => {
+      try {
+        await issueMutation.mutateAsync(started.runId);
+      } catch (err: unknown) {
+        if (
+          mountedRef.current &&
+          inviteSessionRef.current.open &&
+          inviteSessionRef.current.workspaceSlug === requestWorkspaceSlug &&
+          inviteSessionRef.current.session === requestSession
+        ) {
+          setMutationError(
+            err instanceof Error ? err.message : "Unable to issue invite.",
+          );
+        }
+      } finally {
+        const settled = settleEphemeralMutation(
+          issueSlotRef.current,
+          started.runId,
+        );
+        issueSlotRef.current = settled.state;
+        if (settled.shouldResetMutation) {
+          issueMutation.reset();
+        }
+      }
+    })();
   }
 
   const invites = invitesQuery.data ?? [];
@@ -177,11 +308,13 @@ export function WorkspaceInvitesDialog({
   const revokingId = revokeMutation.isPending
     ? (revokeMutation.variables ?? null)
     : null;
-  const errorMessage =
-    mutationError ?? (invitesQuery.isError ? invitesQuery.error.message : null);
+  const errorMessage = workspaceMatches
+    ? (mutationError ??
+      (invitesQuery.isError ? invitesQuery.error.message : null))
+    : null;
 
   return (
-    <Dialog open={open} onOpenChange={(nextOpen) => setOpen(nextOpen)}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger
         aria-label="Invite members"
         className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink cursor-pointer"

@@ -4,6 +4,7 @@ import type { GetMemoryResponseDto, MemoryRecordDto } from "@nech/contracts";
 import { Alert, Button } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
 import * as React from "react";
+import * as ephemeral from "../../lib/ephemeral-mutation";
 import { isAmbiguousSubmissionStatus } from "../../lib/m4-client-model";
 import * as model from "../../lib/m5-client-model";
 import {
@@ -60,18 +61,58 @@ export function MemoryEditor({
     action === "update" || (action === "resolve" && resolution === "updated");
   const hidden = latestSources.filter((source) => source.redacted).length;
 
-  const submitMutation = useMutation({
-    mutationFn: async (submission: model.PendingAmbiguousMemoryWrite) =>
-      submitMemoryAction({
+  const mountedRef = React.useRef(true);
+  const resetSubmitRef = React.useRef<() => void>(() => undefined);
+  const submitSlotRef = React.useRef<
+    ephemeral.EphemeralMutationState<model.PendingAmbiguousMemoryWrite>
+  >(ephemeral.initialEphemeralMutationState());
+
+  React.useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      const cancelled = ephemeral.cancelEphemeralMutation(
+        submitSlotRef.current,
+      );
+      submitSlotRef.current = cancelled.state;
+      if (cancelled.shouldResetMutation) resetSubmitRef.current();
+    };
+  }, [workspaceSlug, record.id, action]);
+
+  const submitMutation = useMutation<
+    Awaited<ReturnType<typeof submitMemoryAction>>,
+    Error,
+    number
+  >({
+    ...ephemeral.EPHEMERAL_MUTATION_OPTIONS,
+    mutationFn: async (runId) => {
+      const consumed = ephemeral.consumeEphemeralMutation(
+        submitSlotRef.current,
+        runId,
+      );
+      submitSlotRef.current = consumed.state;
+      const submission = consumed.payload;
+      if (submission === null) {
+        return {
+          ok: false,
+          status: null,
+          message: "Unable to save changes.",
+          failure: null,
+        };
+      }
+      return submitMemoryAction({
         workspaceSlug,
         memoryId: record.id,
         fields: submission.fields,
         idempotencyKey: submission.idempotencyKey,
-      }),
+      });
+    },
     onMutate: () => {
       setErrorMessage("");
     },
   });
+
+  resetSubmitRef.current = submitMutation.reset;
 
   const guard = evaluateMemoryVersionGuard({
     conflictVersion: conflict,
@@ -93,7 +134,26 @@ export function MemoryEditor({
   }, [unavailable, latestSources]);
 
   async function submitResolved(submission: model.PendingAmbiguousMemoryWrite) {
-    const result = await submitMutation.mutateAsync(submission);
+    const started = ephemeral.beginEphemeralMutation(
+      submitSlotRef.current,
+      submission,
+    );
+    if (!started.accepted) return;
+    submitSlotRef.current = started.state;
+    let settledActive = false;
+    let result: Awaited<ReturnType<typeof submitMemoryAction>>;
+    try {
+      result = await submitMutation.mutateAsync(started.runId);
+    } finally {
+      const settled = ephemeral.settleEphemeralMutation(
+        submitSlotRef.current,
+        started.runId,
+      );
+      submitSlotRef.current = settled.state;
+      settledActive = settled.shouldResetMutation;
+      if (settled.shouldResetMutation) submitMutation.reset();
+    }
+    if (!settledActive || !mountedRef.current) return;
     if (result.ok) {
       setPendingWrite(null);
       onSaved();
@@ -115,17 +175,44 @@ export function MemoryEditor({
         return;
       }
       setConflict(details.currentVersion);
-      setRecovering(true);
-      try {
-        await reload();
-      } finally {
-        setRecovering(false);
+      await runReload();
+      if (mountedRef.current) {
+        setErrorMessage("");
       }
-      setErrorMessage("");
       return;
     }
     setErrorMessage(result.message);
   }
+
+  async function runReload() {
+    setRecovering(true);
+    try {
+      await reload();
+    } finally {
+      if (mountedRef.current) {
+        setRecovering(false);
+      }
+    }
+  }
+
+  function acknowledgeChange() {
+    observe({ record, target });
+    setConflict(null);
+    setErrorMessage("");
+  }
+
+  const changedVersion = guard.targetChanged
+    ? target?.currentVersion
+    : (conflict ?? record.currentVersion);
+  const reviewButton = (
+    <Button
+      disabled={recovering || unavailable || (replacing && !target)}
+      variant="secondary"
+      onClick={acknowledgeChange}
+    >
+      Review and save again
+    </Button>
+  );
 
   async function save() {
     if (guard.blocked) return;
@@ -209,10 +296,8 @@ export function MemoryEditor({
         <Alert tone="danger" className="space-y-2">
           <p>
             The previous save did not confirm, and this memory is now version{" "}
-            {guard.targetChanged
-              ? target?.currentVersion
-              : (conflict ?? record.currentVersion)}
-            . Retry to verify whether your save already committed.
+            {changedVersion}. Retry to verify whether your save already
+            committed.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -222,37 +307,14 @@ export function MemoryEditor({
             >
               Retry previous save
             </Button>
-            <Button
-              disabled={recovering || unavailable || (replacing && !target)}
-              variant="secondary"
-              onClick={() => {
-                observe({ record, target });
-                setConflict(null);
-                setErrorMessage("");
-              }}
-            >
-              Review and save again
-            </Button>
+            {reviewButton}
           </div>
         </Alert>
       ) : guard.changed ? (
         <Alert tone="danger">
-          This memory changed. It is now version{" "}
-          {guard.targetChanged
-            ? target?.currentVersion
-            : (conflict ?? record.currentVersion)}
-          . Review it, then save again.
-          <Button
-            disabled={recovering || unavailable || (replacing && !target)}
-            variant="secondary"
-            onClick={() => {
-              observe({ record, target });
-              setConflict(null);
-              setErrorMessage("");
-            }}
-          >
-            Review and save again
-          </Button>
+          This memory changed. It is now version {changedVersion}. Review it,
+          then save again.
+          {reviewButton}
         </Alert>
       ) : null}
       {unavailable ? (
@@ -261,16 +323,7 @@ export function MemoryEditor({
           <Button
             variant="secondary"
             disabled={recovering}
-            onClick={() =>
-              void (async () => {
-                setRecovering(true);
-                try {
-                  await reload();
-                } finally {
-                  setRecovering(false);
-                }
-              })()
-            }
+            onClick={() => void runReload()}
           >
             Retry reload
           </Button>

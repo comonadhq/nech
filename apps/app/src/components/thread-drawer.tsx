@@ -17,6 +17,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Send, X } from "lucide-react";
 import * as React from "react";
 import {
+  beginEphemeralMutation,
+  cancelEphemeralMutation,
+  consumeEphemeralMutation,
+  EPHEMERAL_MUTATION_OPTIONS,
+  initialEphemeralMutationState,
+  settleEphemeralMutation,
+  type EphemeralMutationState,
+} from "../lib/ephemeral-mutation";
+import {
   commitThreadRefreshProgress,
   initialThreadRefreshProgress,
   planThreadRefreshFetch,
@@ -308,11 +317,21 @@ export function ThreadDrawer({
   );
   const replyAbortRef = React.useRef<AbortController | null>(null);
   const replySeqRef = React.useRef(0);
+  const replySlotRef = React.useRef<
+    EphemeralMutationState<{
+      readonly submission: PendingSubmission;
+      readonly submitThreadKey: string;
+    }>
+  >(initialEphemeralMutationState());
 
   React.useEffect(() => {
     replySeqRef.current += 1;
     replyAbortRef.current?.abort();
-    resetSendReplyRef.current();
+    const cancelled = cancelEphemeralMutation(replySlotRef.current);
+    replySlotRef.current = cancelled.state;
+    if (cancelled.shouldResetMutation) {
+      resetSendReplyRef.current();
+    }
     loadMoreSeqRef.current += 1;
     loadMoreAbortRef.current?.abort();
     if (
@@ -337,6 +356,11 @@ export function ThreadDrawer({
     return () => {
       replySeqRef.current += 1;
       replyAbortRef.current?.abort();
+      const cancelledOnCleanup = cancelEphemeralMutation(replySlotRef.current);
+      replySlotRef.current = cancelledOnCleanup.state;
+      if (cancelledOnCleanup.shouldResetMutation) {
+        resetSendReplyRef.current();
+      }
       loadMoreSeqRef.current += 1;
       loadMoreAbortRef.current?.abort();
       loadingMoreRef.current = { threadKey: "", active: false };
@@ -895,15 +919,14 @@ export function ThreadDrawer({
     await Promise.all([shellDone, threadReloaded]);
   }
 
-  const sendReplyMutation = useMutation<
-    void,
-    Error,
-    {
-      readonly submission: PendingSubmission;
-      readonly submitThreadKey: string;
-    }
-  >({
-    mutationFn: async ({ submission, submitThreadKey }) => {
+  const sendReplyMutation = useMutation<void, Error, number>({
+    ...EPHEMERAL_MUTATION_OPTIONS,
+    mutationFn: async (runId) => {
+      const consumed = consumeEphemeralMutation(replySlotRef.current, runId);
+      replySlotRef.current = consumed.state;
+      if (consumed.payload === null) return;
+      const { submission, submitThreadKey } = consumed.payload;
+
       replyAbortRef.current?.abort();
       const controller = new AbortController();
       replyAbortRef.current = controller;
@@ -994,12 +1017,28 @@ export function ThreadDrawer({
       threadRootMessageId,
       ...(effectiveBroadcast ? { broadcastToChannel: true } : {}),
     });
-    setPendingReply(submission);
-    setSendError(null);
-    sendReplyMutation.mutate({
+    const started = beginEphemeralMutation(replySlotRef.current, {
       submission,
       submitThreadKey: threadIdentityKey,
     });
+    if (!started.accepted) return;
+    replySlotRef.current = started.state;
+    setPendingReply(submission);
+    setSendError(null);
+    void (async () => {
+      try {
+        await sendReplyMutation.mutateAsync(started.runId);
+      } finally {
+        const settled = settleEphemeralMutation(
+          replySlotRef.current,
+          started.runId,
+        );
+        replySlotRef.current = settled.state;
+        if (settled.shouldResetMutation) {
+          sendReplyMutation.reset();
+        }
+      }
+    })();
   }
 
   const rootDeleted = thread?.root.status === "deleted";

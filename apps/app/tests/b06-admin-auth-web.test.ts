@@ -1,12 +1,14 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type {
   ConnectionSummaryDto,
   CredentialSummaryDto,
   GetApprovalResponseDto,
+  GetMemoryResponseDto,
   ListContactsResponseDto,
   ListInvitationsResponseDto,
+  MemoryWriteResponseDto,
 } from "@nech/contracts";
 import type {
   GetBillingResponseDto,
@@ -14,6 +16,7 @@ import type {
   ListBillingPlansResponseDto,
   ListWorkspaceExportsResponseDto,
 } from "@nech/contracts/schemas";
+import { toast } from "@nech/ui";
 import {
   onlineManager,
   QueryClient,
@@ -77,12 +80,15 @@ import {
   resolveInitialOAuthSelectedScopes,
 } from "../src/components/oauth/oauth-consent-types";
 import { OnboardingView } from "../src/components/onboarding-view";
+import { WorkspaceInvitesDialog } from "../src/components/dialogs/workspace-invites-dialog";
+import { MemoryEditor } from "../src/components/memory/memory-editor";
 import { createAppQueryClient } from "../src/components/providers";
 import { ThreadDrawer } from "../src/components/thread-drawer";
 import {
   WorkspaceChromeProvider,
   type WorkspaceChromeValue,
 } from "../src/components/workspace-chrome";
+import { WorkspaceShellClient } from "../src/components/workspace-shell-client";
 import { toApprovalCard } from "../src/lib/approvals-model";
 import type { ConnectPageManifest } from "../src/lib/contacts-model";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
@@ -4757,6 +4763,1406 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }
     });
   });
+
+  test("[control:mc-mounted-invites] regression (issue #44): WorkspaceInvitesDialog keeps raw invite URLs out of MutationCache, clears component memory on close, and drops late tokens from closed sessions", async () => {
+    await withMountedDom(async (dom) => {
+      for (const client of [createAppQueryClient(), new QueryClient()]) {
+        const audit = attachMutationCacheAudit(client);
+        try {
+          let resolveFirstIssue: ((res: Response) => void) | null = null;
+          let resolveSecondIssue: ((res: Response) => void) | null = null;
+          let postCount = 0;
+
+          dom.setFetch(async (input, init) => {
+            const url = typeof input === "string" ? input : input.toString();
+            const method = (init?.method ?? "GET").toUpperCase();
+            if (url.includes("/invites") && method === "GET") {
+              return new Response(JSON.stringify({ invites: [] }), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              });
+            }
+            if (url.includes("/invites") && method === "POST") {
+              postCount += 1;
+              const currentPost = postCount;
+              return new Promise<Response>((resolve) => {
+                if (currentPost === 1) {
+                  resolveFirstIssue = resolve;
+                } else {
+                  resolveSecondIssue = resolve;
+                }
+              });
+            }
+            return new Response(JSON.stringify({}), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          });
+
+          const mounted = await dom.mount(
+            wrapProviders(
+              React.createElement(WorkspaceInvitesDialog, {
+                view: SAMPLE_SHELL_VIEW,
+              }),
+              { queryClient: client },
+            ),
+          );
+
+          const trigger = walkNodes(mounted.container).find(
+            (node) =>
+              node.tagName === "BUTTON" &&
+              node.getAttribute("aria-label") === "Invite members",
+          );
+          expect(trigger).toBeDefined();
+          await clickNode(trigger);
+          await flushDom();
+
+          const form = findFirstByTag(mounted.container, "FORM");
+          expect(form).toBeDefined();
+          await submitNode(form);
+          await flushDom();
+          expect(resolveFirstIssue).not.toBeNull();
+
+          await React.act(async () => {
+            resolveFirstIssue?.(
+              new Response(
+                JSON.stringify({ rawToken: "ws_invite_secret_token_999" }),
+                {
+                  status: 201,
+                  headers: { "content-type": "application/json" },
+                },
+              ),
+            );
+            await Promise.resolve();
+          });
+          await flushDom();
+          await flushDom();
+
+          const linkInput = walkNodes(mounted.container).find(
+            (node) =>
+              node.tagName === "INPUT" &&
+              node.getAttribute("aria-label") === "Generated invite link",
+          );
+          expect(linkInput?.value).toBe(
+            "https://app.nech.dev/invite/ws_invite_secret_token_999",
+          );
+          audit.expectCleanAndTransitioned([
+            "ws_invite_secret_token_999",
+            "/invite/",
+          ]);
+          expect(client.getMutationCache().getAll()).toHaveLength(0);
+
+          const closeBtn = findButtonByText(mounted.container, "Close");
+          expect(closeBtn).toBeDefined();
+          await clickNode(closeBtn);
+          await flushDom();
+
+          const linkAfterClose = walkNodes(mounted.container).find(
+            (node) =>
+              node.tagName === "INPUT" &&
+              node.getAttribute("aria-label") === "Generated invite link",
+          );
+          expect(linkAfterClose).toBeUndefined();
+
+          await clickNode(trigger);
+          await flushDom();
+          const linkOnReopen = walkNodes(mounted.container).find(
+            (node) =>
+              node.tagName === "INPUT" &&
+              node.getAttribute("aria-label") === "Generated invite link",
+          );
+          expect(linkOnReopen).toBeUndefined();
+
+          const form2 = findFirstByTag(mounted.container, "FORM");
+          expect(form2).toBeDefined();
+          await submitNode(form2);
+          await flushDom();
+          expect(resolveSecondIssue).not.toBeNull();
+
+          const closeBtn2 = findButtonByText(mounted.container, "Close");
+          expect(closeBtn2).toBeDefined();
+          await clickNode(closeBtn2);
+          await flushDom();
+
+          await React.act(async () => {
+            resolveSecondIssue?.(
+              new Response(
+                JSON.stringify({ rawToken: "ws_invite_late_token_888" }),
+                {
+                  status: 201,
+                  headers: { "content-type": "application/json" },
+                },
+              ),
+            );
+            await Promise.resolve();
+          });
+          await flushDom();
+          await flushDom();
+
+          audit.expectCleanAndTransitioned([
+            "ws_invite_secret_token_999",
+            "ws_invite_late_token_888",
+            "/invite/",
+          ]);
+          expect(client.getMutationCache().getAll()).toHaveLength(0);
+
+          await clickNode(trigger);
+          await flushDom();
+          const lateLinkInput = walkNodes(mounted.container).find(
+            (node) =>
+              node.tagName === "INPUT" &&
+              node.getAttribute("aria-label") === "Generated invite link",
+          );
+          expect(lateLinkInput).toBeUndefined();
+
+          await mounted.unmount();
+        } finally {
+          audit.unsubscribe();
+        }
+      }
+    });
+  });
+
+  test("regression (issue #44 S2): WorkspaceInvitesDialog hides Workspace A invite URL immediately during Workspace B render before effects run", async () => {
+    await withMountedDom(async (dom) => {
+      const client = createAppQueryClient();
+      dom.setFetch(async (input, init) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url.includes("/invites") && method === "GET") {
+          return new Response(JSON.stringify({ invites: [] }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        if (url.includes("/invites") && method === "POST") {
+          return new Response(
+            JSON.stringify({ rawToken: "ws_a_secret_token_s2" }),
+            { status: 201, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({}), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      });
+
+      const viewA: WorkspaceShellView = {
+        ...SAMPLE_SHELL_VIEW,
+        workspace: { id: WS_ID, slug: "team-a", name: "Team A" },
+      };
+      const viewB: WorkspaceShellView = {
+        ...SAMPLE_SHELL_VIEW,
+        workspace: {
+          id: "11111111-1111-4111-8111-111111111112",
+          slug: "team-b",
+          name: "Team B",
+        },
+      };
+
+      const layoutSnapshots: Array<{
+        readonly slug: string;
+        readonly hasWorkspaceBTitle: boolean;
+        readonly linkValue: string | null;
+      }> = [];
+      let setViewRef: ((next: WorkspaceShellView) => void) | null = null;
+      const hostRef: { current: FakeDomNode | null } = { current: null };
+
+      function S2Harness() {
+        const [activeView, setActiveView] =
+          React.useState<WorkspaceShellView>(viewA);
+        setViewRef = setActiveView;
+        React.useLayoutEffect(() => {
+          const root = hostRef.current;
+          if (root === null) return;
+          const linkInput = walkNodes(root).find(
+            (node) =>
+              node.tagName === "INPUT" &&
+              node.getAttribute("aria-label") === "Generated invite link",
+          );
+          layoutSnapshots.push({
+            slug: activeView.workspace.slug,
+            hasWorkspaceBTitle: root.textContent.includes("Invite to Team B"),
+            linkValue: linkInput?.value ?? null,
+          });
+        });
+        return React.createElement(WorkspaceInvitesDialog, {
+          view: activeView,
+        });
+      }
+
+      const mounted = await dom.mount(
+        wrapProviders(React.createElement(S2Harness), { queryClient: client }),
+      );
+      hostRef.current = mounted.container;
+
+      const trigger = walkNodes(mounted.container).find(
+        (node) =>
+          node.tagName === "BUTTON" &&
+          node.getAttribute("aria-label") === "Invite members",
+      );
+      await clickNode(trigger);
+      await flushDom();
+      await submitNode(findFirstByTag(mounted.container, "FORM"));
+      await flushDom();
+      await flushDom();
+
+      const linkInA = walkNodes(mounted.container).find(
+        (node) =>
+          node.tagName === "INPUT" &&
+          node.getAttribute("aria-label") === "Generated invite link",
+      );
+      expect(linkInA?.value).toBe(
+        "https://app.nech.dev/invite/ws_a_secret_token_s2",
+      );
+
+      layoutSnapshots.length = 0;
+      await React.act(async () => {
+        setViewRef?.(viewB);
+        await Promise.resolve();
+      });
+      await flushDom();
+
+      const workspaceBSnapshots = layoutSnapshots.filter(
+        (snap) => snap.slug === "team-b",
+      );
+      expect(workspaceBSnapshots.length).toBeGreaterThan(0);
+      for (const snap of workspaceBSnapshots) {
+        expect(snap.linkValue).toBeNull();
+      }
+      await mounted.unmount();
+    });
+  });
+
+  test("regression (issue #44 S9): WorkspaceInvitesDialog suppresses toast when Workspace A invite finishes late in Workspace B while still invalidating Workspace A invites", async () => {
+    await withMountedDom(async (dom) => {
+      const client = createAppQueryClient();
+      const toastSpy = spyOn(toast, "success");
+      const invalidateSpy = spyOn(client, "invalidateQueries");
+      try {
+        let resolveInvitePost: ((res: Response) => void) | null = null;
+        dom.setFetch(async (input, init) => {
+          const url = typeof input === "string" ? input : input.toString();
+          const method = (init?.method ?? "GET").toUpperCase();
+          if (url.includes("/invites") && method === "GET") {
+            return new Response(JSON.stringify({ invites: [] }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          if (url.includes("/team-a/invites") && method === "POST") {
+            return new Promise<Response>((resolve) => {
+              resolveInvitePost = resolve;
+            });
+          }
+          if (url.includes("/team-b/invites") && method === "POST") {
+            return new Response(
+              JSON.stringify({ rawToken: "ws_b_control_unkeyed_token" }),
+              { status: 201, headers: { "content-type": "application/json" } },
+            );
+          }
+          return new Response(JSON.stringify({}), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        });
+
+        const viewA: WorkspaceShellView = {
+          ...SAMPLE_SHELL_VIEW,
+          workspace: { id: WS_ID, slug: "team-a", name: "Team A" },
+        };
+        const viewB: WorkspaceShellView = {
+          ...SAMPLE_SHELL_VIEW,
+          workspace: {
+            id: "11111111-1111-4111-8111-111111111112",
+            slug: "team-b",
+            name: "Team B",
+          },
+        };
+        let setViewRef: ((next: WorkspaceShellView) => void) | null = null;
+
+        function S9Harness() {
+          const [activeView, setActiveView] =
+            React.useState<WorkspaceShellView>(viewA);
+          setViewRef = setActiveView;
+          return React.createElement(WorkspaceInvitesDialog, {
+            view: activeView,
+          });
+        }
+
+        const mounted = await dom.mount(
+          wrapProviders(React.createElement(S9Harness), {
+            queryClient: client,
+          }),
+        );
+
+        const trigger = walkNodes(mounted.container).find(
+          (node) =>
+            node.tagName === "BUTTON" &&
+            node.getAttribute("aria-label") === "Invite members",
+        );
+        await clickNode(trigger);
+        await flushDom();
+        await submitNode(findFirstByTag(mounted.container, "FORM"));
+        await flushDom();
+        expect(resolveInvitePost).not.toBeNull();
+
+        await React.act(async () => {
+          setViewRef?.(viewB);
+          await Promise.resolve();
+        });
+        await flushDom();
+
+        await React.act(async () => {
+          resolveInvitePost?.(
+            new Response(
+              JSON.stringify({ rawToken: "ws_a_late_toast_token" }),
+              { status: 201, headers: { "content-type": "application/json" } },
+            ),
+          );
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+
+        const findInviteLinkInput = (root: FakeDomNode) =>
+          walkNodes(root).find(
+            (node) =>
+              node.tagName === "INPUT" &&
+              node.getAttribute("aria-label") === "Generated invite link",
+          );
+        const allInputValues = (root: FakeDomNode) =>
+          walkNodes(root)
+            .filter((node) => node.tagName === "INPUT")
+            .map((node) => node.value);
+
+        expect(toastSpy).toHaveBeenCalledTimes(0);
+        expect(invalidateSpy).toHaveBeenCalledWith({
+          queryKey: ["workspace-invites", "team-a"],
+        });
+        expect(findInviteLinkInput(mounted.container)).toBeUndefined();
+        expect(allInputValues(mounted.container).join("\n")).not.toContain(
+          "ws_a_late_toast_token",
+        );
+        expect(mounted.container.textContent).not.toContain(
+          "ws_a_late_toast_token",
+        );
+        const triggerInB = walkNodes(mounted.container).find(
+          (node) =>
+            node.tagName === "BUTTON" &&
+            node.getAttribute("aria-label") === "Invite members",
+        );
+        await clickNode(triggerInB);
+        await flushDom();
+        expect(findInviteLinkInput(mounted.container)).toBeUndefined();
+        expect(allInputValues(mounted.container).join("\n")).not.toContain(
+          "ws_a_late_toast_token",
+        );
+        await submitNode(findFirstByTag(mounted.container, "FORM"));
+        await flushDom();
+        await flushDom();
+        expect(findInviteLinkInput(mounted.container)?.value).toBe(
+          "https://app.nech.dev/invite/ws_b_control_unkeyed_token",
+        );
+        expect(toastSpy).toHaveBeenCalledTimes(1);
+        expect(client.getMutationCache().getAll()).toHaveLength(0);
+        await mounted.unmount();
+
+        toastSpy.mockClear();
+        invalidateSpy.mockClear();
+        let resolveKeyedPost: ((res: Response) => void) | null = null;
+        dom.setFetch(async (input, init) => {
+          const url = typeof input === "string" ? input : input.toString();
+          const method = (init?.method ?? "GET").toUpperCase();
+          if (url.includes("/invites") && method === "GET") {
+            return new Response(JSON.stringify({ invites: [] }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          if (url.includes("/team-a/invites") && method === "POST") {
+            return new Promise<Response>((resolve) => {
+              resolveKeyedPost = resolve;
+            });
+          }
+          if (url.includes("/team-b/invites") && method === "POST") {
+            return new Response(
+              JSON.stringify({ rawToken: "ws_b_control_keyed_token" }),
+              { status: 201, headers: { "content-type": "application/json" } },
+            );
+          }
+          return new Response(JSON.stringify({}), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        });
+
+        let setKeyedViewRef: ((next: WorkspaceShellView) => void) | null = null;
+        let resolvedFromLayoutB = false;
+
+        function KeyedS9Harness() {
+          const [activeView, setActiveView] =
+            React.useState<WorkspaceShellView>(viewA);
+          setKeyedViewRef = setActiveView;
+          React.useLayoutEffect(() => {
+            if (activeView.workspace.slug !== "team-b" || resolvedFromLayoutB) {
+              return;
+            }
+            resolvedFromLayoutB = true;
+            void Promise.resolve().then(() => {
+              resolveKeyedPost?.(
+                new Response(
+                  JSON.stringify({ rawToken: "ws_a_keyed_late_toast_token" }),
+                  {
+                    status: 201,
+                    headers: { "content-type": "application/json" },
+                  },
+                ),
+              );
+            });
+          }, [activeView.workspace.slug]);
+          return React.createElement(WorkspaceInvitesDialog, {
+            key: activeView.workspace.slug,
+            view: activeView,
+          });
+        }
+
+        const keyedMounted = await dom.mount(
+          wrapProviders(React.createElement(KeyedS9Harness), {
+            queryClient: client,
+          }),
+        );
+        const keyedTrigger = walkNodes(keyedMounted.container).find(
+          (node) =>
+            node.tagName === "BUTTON" &&
+            node.getAttribute("aria-label") === "Invite members",
+        );
+        await clickNode(keyedTrigger);
+        await flushDom();
+        await submitNode(findFirstByTag(keyedMounted.container, "FORM"));
+        await flushDom();
+        expect(resolveKeyedPost).not.toBeNull();
+
+        Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
+        try {
+          React.startTransition(() => {
+            setKeyedViewRef?.(viewB);
+          });
+          await new Promise((resolveDone) => setTimeout(resolveDone, 30));
+        } finally {
+          Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+        }
+        await flushDom();
+
+        expect(resolvedFromLayoutB).toBe(true);
+        expect(toastSpy).toHaveBeenCalledTimes(0);
+        expect(invalidateSpy).toHaveBeenCalledWith({
+          queryKey: ["workspace-invites", "team-a"],
+        });
+        expect(findInviteLinkInput(keyedMounted.container)).toBeUndefined();
+        expect(allInputValues(keyedMounted.container).join("\n")).not.toContain(
+          "ws_a_keyed_late_toast_token",
+        );
+        expect(keyedMounted.container.textContent).not.toContain(
+          "ws_a_keyed_late_toast_token",
+        );
+        const keyedTriggerInB = walkNodes(keyedMounted.container).find(
+          (node) =>
+            node.tagName === "BUTTON" &&
+            node.getAttribute("aria-label") === "Invite members",
+        );
+        await clickNode(keyedTriggerInB);
+        await flushDom();
+        expect(findInviteLinkInput(keyedMounted.container)).toBeUndefined();
+        expect(allInputValues(keyedMounted.container).join("\n")).not.toContain(
+          "ws_a_keyed_late_toast_token",
+        );
+        await submitNode(findFirstByTag(keyedMounted.container, "FORM"));
+        await flushDom();
+        await flushDom();
+        expect(findInviteLinkInput(keyedMounted.container)?.value).toBe(
+          "https://app.nech.dev/invite/ws_b_control_keyed_token",
+        );
+        expect(toastSpy).toHaveBeenCalledTimes(1);
+        expect(client.getMutationCache().getAll()).toHaveLength(0);
+        await keyedMounted.unmount();
+      } finally {
+        toastSpy.mockRestore();
+        invalidateSpy.mockRestore();
+      }
+    });
+  });
+
+  test("[control:mc-mounted-shell] regression (issue #44): WorkspaceShellClient keeps message idempotency keys out of MutationCache during flight, after settlement, and while offline", async () => {
+    await withMountedDom(async (dom) => {
+      const activeChannel = SAMPLE_SHELL_VIEW.channels[0];
+      expect(activeChannel).toBeDefined();
+      if (activeChannel === undefined) return;
+      const activeShellView: WorkspaceShellView = {
+        ...SAMPLE_SHELL_VIEW,
+        activeChannel,
+        activeConversation: {
+          kind: "channel",
+          channel: activeChannel,
+          members: [
+            {
+              participantId: PART_ID,
+              displayName: "Alice",
+              handle: "alice",
+              kind: "human",
+              workspaceRole: "admin",
+              conversationRole: "owner",
+            },
+          ],
+          instructions: {
+            conversationId: CONV_ID,
+            latest: null,
+            versions: [],
+          },
+        },
+      };
+
+      for (const client of [createAppQueryClient(), new QueryClient()]) {
+        const audit = attachMutationCacheAudit(client);
+        try {
+          const capturedKeys: string[] = [];
+          let resolveSend: ((res: Response) => void) | null = null;
+
+          dom.setFetch(async (input, init) => {
+            const url = typeof input === "string" ? input : input.toString();
+            const method = (init?.method ?? "GET").toUpperCase();
+            if (url.includes("/messages") && method === "POST") {
+              const parsed: unknown =
+                typeof init?.body === "string" ? JSON.parse(init.body) : null;
+              if (
+                typeof parsed === "object" &&
+                parsed !== null &&
+                "idempotencyKey" in parsed &&
+                typeof parsed.idempotencyKey === "string"
+              ) {
+                capturedKeys.push(parsed.idempotencyKey);
+              }
+              return new Promise<Response>((resolve) => {
+                resolveSend = resolve;
+              });
+            }
+            if (url.includes("/shell")) {
+              return new Response(JSON.stringify(activeShellView), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              });
+            }
+            if (url.includes("/artefacts")) {
+              return new Response(
+                JSON.stringify({ artefacts: [], nextCursor: null }),
+                {
+                  status: 200,
+                  headers: { "content-type": "application/json" },
+                },
+              );
+            }
+            return new Response(JSON.stringify({}), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          });
+
+          const mounted = await dom.mount(
+            wrapProviders(
+              React.createElement(WorkspaceShellClient, {
+                initialView: activeShellView,
+                routeKind: "channel",
+              }),
+              { queryClient: client, chrome: SAMPLE_CHROME },
+            ),
+          );
+          await flushDom();
+
+          const textarea = findById(mounted.container, "channel-message-input");
+          expect(textarea).toBeDefined();
+          await setInputValue(textarea, "Hello MutationCache check");
+          const composerForm = walkNodes(mounted.container).find(
+            (node) =>
+              node.tagName === "FORM" &&
+              findById(node, "channel-message-input") !== undefined,
+          );
+          expect(composerForm).toBeDefined();
+          await submitNode(composerForm);
+          await flushDom();
+
+          expect(capturedKeys).toHaveLength(1);
+          const sentKey = capturedKeys[0] ?? "";
+          expect(sentKey.length).toBeGreaterThan(10);
+          expect(audit.statuses).toContain("pending");
+          expect(audit.snapshots.join("\n")).not.toContain(sentKey);
+
+          await React.act(async () => {
+            resolveSend?.(
+              new Response(
+                JSON.stringify({
+                  id: "77777777-7777-4777-8777-777777777701",
+                  conversationId: CONV_ID,
+                  sequence: "1",
+                  postedAt: "2026-12-20T00:00:00.000Z",
+                  inboxCount: 1,
+                  replayed: false,
+                  threadRootMessageId: null,
+                  broadcastToChannel: false,
+                  mentionParticipantIds: [],
+                }),
+                {
+                  status: 201,
+                  headers: { "content-type": "application/json" },
+                },
+              ),
+            );
+            await Promise.resolve();
+          });
+          await flushDom();
+          await flushDom();
+
+          audit.expectCleanAndTransitioned([sentKey]);
+          expect(client.getMutationCache().getAll()).toHaveLength(0);
+
+          onlineManager.setOnline(false);
+          try {
+            dom.setFetch(async (input, init) => {
+              const url = typeof input === "string" ? input : input.toString();
+              const method = (init?.method ?? "GET").toUpperCase();
+              if (url.includes("/messages") && method === "POST") {
+                const parsed: unknown =
+                  typeof init?.body === "string" ? JSON.parse(init.body) : null;
+                if (
+                  typeof parsed === "object" &&
+                  parsed !== null &&
+                  "idempotencyKey" in parsed &&
+                  typeof parsed.idempotencyKey === "string"
+                ) {
+                  capturedKeys.push(parsed.idempotencyKey);
+                }
+                throw new TypeError("offline");
+              }
+              return new Response(JSON.stringify(activeShellView), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              });
+            });
+            await setInputValue(textarea, "Offline shell send");
+            await submitNode(composerForm);
+            await flushDom();
+            await flushDom();
+            expect(capturedKeys).toHaveLength(2);
+            const offlineKey = capturedKeys[1] ?? "";
+            expect(offlineKey.length).toBeGreaterThan(10);
+            audit.expectCleanAndTransitioned([sentKey, offlineKey]);
+            expect(client.getMutationCache().getAll()).toHaveLength(0);
+          } finally {
+            onlineManager.setOnline(true);
+          }
+
+          await mounted.unmount();
+        } finally {
+          audit.unsubscribe();
+        }
+      }
+    });
+  });
+
+  test("[control:mc-mounted-thread] regression (issue #44): ThreadDrawer keeps reply idempotency keys out of MutationCache and prevents stale aborted runs from resetting a newer thread reply", async () => {
+    await withMountedDom(async (dom) => {
+      const rootIdA = "77777777-7777-4777-8777-777777777710";
+      const rootIdB = "77777777-7777-4777-8777-777777777711";
+      const makeThreadPayload = (rootId: string) => ({
+        root: {
+          id: rootId,
+          conversationId: CONV_ID,
+          sequence: "1",
+          senderParticipantId: PART_ID,
+          senderDisplayName: "Alice",
+          senderHandle: "alice",
+          senderKind: "human",
+          senderPrimaryProvider: null,
+          postedAt: "2026-12-20T00:00:00.000Z",
+          threadRootMessageId: null,
+          broadcastToChannel: false,
+          replyCount: 0,
+          latestReplyAt: null,
+          latestReply: null,
+          revisionCount: 0,
+          editedAt: null,
+          deletedAt: null,
+          status: "live" as const,
+          kind: "message" as const,
+          requestId: null,
+          handoffId: null,
+          knowledgeRequestId: null,
+          correlationId: null,
+          causationId: null,
+          blocks: [{ type: "text" as const, text: `Root ${rootId}` }],
+          mentions: [],
+        },
+        replies: [],
+        hasMore: false,
+        nextAfterSequence: null,
+      });
+
+      for (const client of [createAppQueryClient(), new QueryClient()]) {
+        const audit = attachMutationCacheAudit(client);
+        try {
+          const capturedKeys: string[] = [];
+          let resolveReply1: ((res: Response) => void) | null = null;
+          let resolveReply2: ((res: Response) => void) | null = null;
+          let setRootRef: ((rootId: string) => void) | null = null;
+          let setTickRef: ((tick: number) => void) | null = null;
+
+          dom.setFetch(async (input, init) => {
+            const url = typeof input === "string" ? input : input.toString();
+            const method = (init?.method ?? "GET").toUpperCase();
+            if (url.includes("/messages/thread")) {
+              const parsedUrl = new URL(url, "https://app.nech.dev");
+              const requestedRoot =
+                parsedUrl.searchParams.get("threadRootMessageId") ?? rootIdA;
+              return new Response(
+                JSON.stringify(makeThreadPayload(requestedRoot)),
+                {
+                  status: 200,
+                  headers: { "content-type": "application/json" },
+                },
+              );
+            }
+            if (url.includes("/messages") && method === "POST") {
+              const parsed: unknown =
+                typeof init?.body === "string" ? JSON.parse(init.body) : null;
+              if (
+                typeof parsed === "object" &&
+                parsed !== null &&
+                "idempotencyKey" in parsed &&
+                typeof parsed.idempotencyKey === "string"
+              ) {
+                capturedKeys.push(parsed.idempotencyKey);
+              }
+              const callIndex = capturedKeys.length;
+              return new Promise<Response>((resolve, reject) => {
+                init?.signal?.addEventListener("abort", () => {
+                  reject(new DOMException("Aborted", "AbortError"));
+                });
+                if (callIndex === 1) {
+                  resolveReply1 = resolve;
+                } else {
+                  resolveReply2 = resolve;
+                }
+              });
+            }
+            return new Response(JSON.stringify({}), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          });
+
+          function Harness() {
+            const [rootId, setRootId] = React.useState(rootIdA);
+            const [tick, setTick] = React.useState(0);
+            setRootRef = setRootId;
+            setTickRef = setTick;
+            return React.createElement(ThreadDrawer, {
+              workspaceSlug: "team",
+              view: SAMPLE_SHELL_VIEW,
+              conversationId: CONV_ID,
+              threadRootMessageId: rootId,
+              refreshTick: tick,
+              isChannel: true,
+              isArchived: false,
+              isMobile: false,
+              members: [],
+              onClose: () => undefined,
+              onOpenRevisions: () => undefined,
+              onMutated: async () => {
+                setTick((prev) => prev + 1);
+              },
+            });
+          }
+
+          const mounted = await dom.mount(
+            wrapProviders(React.createElement(Harness), {
+              queryClient: client,
+              chrome: SAMPLE_CHROME,
+            }),
+          );
+          await flushDom();
+
+          const replyInput = findById(mounted.container, "thread-reply-input");
+          const replyForm = findFirstByTag(mounted.container, "FORM");
+          expect(replyInput).toBeDefined();
+          expect(replyForm).toBeDefined();
+
+          await setInputValue(replyInput, "First thread reply");
+          await submitNode(replyForm);
+          await flushDom();
+
+          expect(capturedKeys).toHaveLength(1);
+          expect(resolveReply1).not.toBeNull();
+          const key1 = capturedKeys[0] ?? "";
+          expect(key1.length).toBeGreaterThan(10);
+          expect(audit.statuses).toContain("pending");
+          expect(audit.snapshots.join("\n")).not.toContain(key1);
+
+          await React.act(async () => {
+            setRootRef?.(rootIdB);
+            await Promise.resolve();
+          });
+          await flushDom();
+
+          const replyInputB = findById(mounted.container, "thread-reply-input");
+          const replyFormB = findFirstByTag(mounted.container, "FORM");
+          await setInputValue(replyInputB, "Second thread reply");
+          await submitNode(replyFormB);
+          await flushDom();
+
+          expect(capturedKeys).toHaveLength(2);
+          expect(resolveReply2).not.toBeNull();
+          const key2 = capturedKeys[1] ?? "";
+          expect(key2.length).toBeGreaterThan(10);
+          expect(audit.snapshots.join("\n")).not.toContain(key1);
+          expect(audit.snapshots.join("\n")).not.toContain(key2);
+          expect(mounted.container.textContent).toContain("Sending...");
+
+          await React.act(async () => {
+            resolveReply2?.(
+              new Response(
+                JSON.stringify({
+                  id: "77777777-7777-4777-8777-777777777712",
+                  conversationId: CONV_ID,
+                  sequence: "2",
+                  postedAt: "2026-12-20T00:00:01.000Z",
+                  inboxCount: 1,
+                  replayed: false,
+                  threadRootMessageId: rootIdB,
+                  broadcastToChannel: false,
+                  mentionParticipantIds: [],
+                }),
+                {
+                  status: 201,
+                  headers: { "content-type": "application/json" },
+                },
+              ),
+            );
+            await Promise.resolve();
+          });
+          await flushDom();
+          await flushDom();
+
+          audit.expectCleanAndTransitioned([key1, key2]);
+          expect(client.getMutationCache().getAll()).toHaveLength(0);
+          expect(setTickRef).not.toBeNull();
+          await mounted.unmount();
+        } finally {
+          audit.unsubscribe();
+        }
+      }
+    });
+  });
+
+  test("regression (issue #44 S1): ThreadDrawer resets reply observer during thread-switch cleanup so Thread B submits before Thread A refresh settles and aborted switches evict MutationCache", async () => {
+    await withMountedDom(async (dom) => {
+      const rootIdA = "77777777-7777-4777-8777-777777777720";
+      const rootIdB = "77777777-7777-4777-8777-777777777721";
+      const makeThreadPayload = (rootId: string) => ({
+        root: {
+          id: rootId,
+          conversationId: CONV_ID,
+          sequence: "1",
+          senderParticipantId: PART_ID,
+          senderDisplayName: "Alice",
+          senderHandle: "alice",
+          senderKind: "human",
+          senderPrimaryProvider: null,
+          postedAt: "2026-12-20T00:00:00.000Z",
+          threadRootMessageId: null,
+          broadcastToChannel: false,
+          replyCount: 0,
+          latestReplyAt: null,
+          latestReply: null,
+          revisionCount: 0,
+          editedAt: null,
+          deletedAt: null,
+          status: "live" as const,
+          kind: "message" as const,
+          requestId: null,
+          handoffId: null,
+          knowledgeRequestId: null,
+          correlationId: null,
+          causationId: null,
+          blocks: [{ type: "text" as const, text: `Root ${rootId}` }],
+          mentions: [],
+        },
+        replies: [],
+        hasMore: false,
+        nextAfterSequence: null,
+      });
+
+      for (const client of [createAppQueryClient(), new QueryClient()]) {
+        const postedTexts: string[] = [];
+        let releaseOnMutatedA: (() => void) | null = null;
+        let setRootRef: ((rootId: string) => void) | null = null;
+        let mutatedCalls = 0;
+
+        dom.setFetch(async (input, init) => {
+          const url = typeof input === "string" ? input : input.toString();
+          const method = (init?.method ?? "GET").toUpperCase();
+          if (url.includes("/messages/thread")) {
+            const parsedUrl = new URL(url, "https://app.nech.dev");
+            const requestedRoot =
+              parsedUrl.searchParams.get("threadRootMessageId") ?? rootIdA;
+            return new Response(
+              JSON.stringify(makeThreadPayload(requestedRoot)),
+              { status: 200, headers: { "content-type": "application/json" } },
+            );
+          }
+          if (url.includes("/messages") && method === "POST") {
+            const parsed: unknown =
+              typeof init?.body === "string" ? JSON.parse(init.body) : null;
+            const textBlock =
+              typeof parsed === "object" &&
+              parsed !== null &&
+              "blocks" in parsed &&
+              Array.isArray(parsed.blocks) &&
+              typeof parsed.blocks[0] === "object" &&
+              parsed.blocks[0] !== null &&
+              "text" in parsed.blocks[0] &&
+              typeof parsed.blocks[0].text === "string"
+                ? parsed.blocks[0].text
+                : "";
+            postedTexts.push(textBlock);
+            if (postedTexts.length === 3) {
+              return new Promise<Response>((_resolve, reject) => {
+                init?.signal?.addEventListener("abort", () => {
+                  reject(new DOMException("Aborted", "AbortError"));
+                });
+              });
+            }
+            return new Response(
+              JSON.stringify({
+                id: `77777777-7777-4777-8777-77777777772${postedTexts.length}`,
+                conversationId: CONV_ID,
+                sequence: String(postedTexts.length + 1),
+                postedAt: "2026-12-20T00:00:01.000Z",
+                inboxCount: 1,
+                replayed: false,
+                threadRootMessageId:
+                  postedTexts.length === 1 ? rootIdA : rootIdB,
+                broadcastToChannel: false,
+                mentionParticipantIds: [],
+              }),
+              { status: 201, headers: { "content-type": "application/json" } },
+            );
+          }
+          return new Response(JSON.stringify({}), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        });
+
+        function S1Harness() {
+          const [rootId, setRootId] = React.useState(rootIdA);
+          const [tick, setTick] = React.useState(0);
+          setRootRef = setRootId;
+          return React.createElement(ThreadDrawer, {
+            workspaceSlug: "team",
+            view: SAMPLE_SHELL_VIEW,
+            conversationId: CONV_ID,
+            threadRootMessageId: rootId,
+            refreshTick: tick,
+            isChannel: true,
+            isArchived: false,
+            isMobile: false,
+            members: [],
+            onClose: () => undefined,
+            onOpenRevisions: () => undefined,
+            onMutated: async () => {
+              mutatedCalls += 1;
+              if (mutatedCalls === 1) {
+                await new Promise<void>((resolve) => {
+                  releaseOnMutatedA = resolve;
+                });
+              }
+              setTick((prev) => prev + 1);
+            },
+          });
+        }
+
+        const mounted = await dom.mount(
+          wrapProviders(React.createElement(S1Harness), {
+            queryClient: client,
+            chrome: SAMPLE_CHROME,
+          }),
+        );
+        await flushDom();
+
+        await setInputValue(
+          findById(mounted.container, "thread-reply-input"),
+          "Reply while refresh held",
+        );
+        await submitNode(findFirstByTag(mounted.container, "FORM"));
+        await flushDom();
+        expect(postedTexts).toEqual(["Reply while refresh held"]);
+        expect(releaseOnMutatedA).not.toBeNull();
+        expect(mounted.container.textContent).toContain("Sending...");
+
+        await React.act(async () => {
+          setRootRef?.(rootIdB);
+          await Promise.resolve();
+        });
+        await flushDom();
+
+        expect(mounted.container.textContent).not.toContain("Sending...");
+
+        await setInputValue(
+          findById(mounted.container, "thread-reply-input"),
+          "Reply on B before A settles",
+        );
+        await submitNode(findFirstByTag(mounted.container, "FORM"));
+        await flushDom();
+        await flushDom();
+
+        expect(postedTexts).toEqual([
+          "Reply while refresh held",
+          "Reply on B before A settles",
+        ]);
+
+        await React.act(async () => {
+          releaseOnMutatedA?.();
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+        expect(client.getMutationCache().getAll()).toHaveLength(0);
+
+        await setInputValue(
+          findById(mounted.container, "thread-reply-input"),
+          "Immediate abort reply",
+        );
+        await submitNode(findFirstByTag(mounted.container, "FORM"));
+        await flushDom();
+        expect(postedTexts).toHaveLength(3);
+
+        await React.act(async () => {
+          setRootRef?.(rootIdA);
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+
+        expect(mounted.container.textContent).not.toContain("Sending...");
+        expect(client.getMutationCache().getAll()).toHaveLength(0);
+        await mounted.unmount();
+      }
+    });
+  });
+
+  test("[control:mc-mounted-memory] regression (issue #44): MemoryEditor keeps idempotency keys out of MutationCache across ambiguous retries and resets on settlement", async () => {
+    await withMountedDom(async (dom) => {
+      const memoryId = "88888888-8888-4888-8888-888888888801";
+      const detail: GetMemoryResponseDto = {
+        latestSources: [],
+        openConflict: null,
+        record: {
+          id: memoryId,
+          workspaceId: WS_ID,
+          scope: "workspace",
+          conversationId: null,
+          ownerParticipantId: null,
+          kind: "fact",
+          status: "active",
+          origin: "direct",
+          title: "Release checklist",
+          summary: "Check cache isolation",
+          body: "Verify MutationCache holds no keys",
+          tags: ["security"],
+          knowledgeDomains: ["web"],
+          currentVersion: 1,
+          confirmedAt: "2026-12-20T00:00:00.000Z",
+          confirmedByParticipantId: PART_ID,
+          replacesMemoryId: null,
+          supersededByMemoryId: null,
+          terminalAt: null,
+          createdAt: "2026-12-20T00:00:00.000Z",
+          updatedAt: "2026-12-20T00:00:00.000Z",
+        },
+      };
+
+      const writeResponse: MemoryWriteResponseDto = {
+        record: {
+          id: memoryId,
+          workspaceId: WS_ID,
+          scope: "workspace",
+          conversationId: null,
+          ownerParticipantId: null,
+          kind: "fact",
+          status: "active",
+          origin: "direct",
+          title: "Release checklist",
+          summary: "Check cache isolation",
+          body: "Verify MutationCache holds no keys",
+          tags: ["security"],
+          knowledgeDomains: ["web"],
+          version: 2,
+          authorParticipantId: PART_ID,
+          confirmedAt: "2026-12-20T00:00:00.000Z",
+          confirmedByParticipantId: PART_ID,
+          replacesMemoryId: null,
+          supersededByMemoryId: null,
+          recordCreatedAt: "2026-12-20T00:00:00.000Z",
+          versionCreatedAt: "2026-12-20T00:00:01.000Z",
+        },
+        replaced: null,
+        replayed: false,
+      };
+
+      for (const client of [createAppQueryClient(), new QueryClient()]) {
+        const audit = attachMutationCacheAudit(client);
+        try {
+          const capturedKeys: string[] = [];
+          let resolveAttempt1: ((res: Response) => void) | null = null;
+          let resolveAttempt2: ((res: Response) => void) | null = null;
+          let savedCount = 0;
+
+          dom.setFetch(async (input, init) => {
+            const url = typeof input === "string" ? input : input.toString();
+            if (url.includes(`/memories/${memoryId}`)) {
+              const parsed: unknown =
+                typeof init?.body === "string" ? JSON.parse(init.body) : null;
+              if (
+                typeof parsed === "object" &&
+                parsed !== null &&
+                "idempotencyKey" in parsed &&
+                typeof parsed.idempotencyKey === "string"
+              ) {
+                capturedKeys.push(parsed.idempotencyKey);
+              }
+              const attempt = capturedKeys.length;
+              return new Promise<Response>((resolve) => {
+                if (attempt === 1) {
+                  resolveAttempt1 = resolve;
+                } else {
+                  resolveAttempt2 = resolve;
+                }
+              });
+            }
+            return new Response(JSON.stringify({}), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          });
+
+          const mounted = await dom.mount(
+            wrapProviders(
+              React.createElement(MemoryEditor, {
+                detail,
+                target: null,
+                action: "update",
+                onClose: () => undefined,
+                onSaved: () => {
+                  savedCount += 1;
+                },
+                reload: async () => undefined,
+                unavailable: false,
+              }),
+              { queryClient: client, chrome: SAMPLE_CHROME },
+            ),
+          );
+
+          const saveBtn = findButtonByText(mounted.container, "Save update");
+          expect(saveBtn).toBeDefined();
+          await clickNode(saveBtn);
+          await flushDom();
+
+          expect(capturedKeys).toHaveLength(1);
+          expect(resolveAttempt1).not.toBeNull();
+          const key1 = capturedKeys[0] ?? "";
+          expect(key1.length).toBeGreaterThan(10);
+          expect(audit.statuses).toContain("pending");
+          expect(audit.snapshots.join("\n")).not.toContain(key1);
+
+          await React.act(async () => {
+            resolveAttempt1?.(
+              new Response(
+                JSON.stringify({
+                  error: { code: "INTERNAL_ERROR", message: "Temporary 500" },
+                }),
+                {
+                  status: 500,
+                  headers: { "content-type": "application/json" },
+                },
+              ),
+            );
+            await Promise.resolve();
+          });
+          await flushDom();
+          await flushDom();
+
+          expect(savedCount).toBe(0);
+          audit.expectCleanAndTransitioned([key1]);
+          expect(client.getMutationCache().getAll()).toHaveLength(0);
+
+          await clickNode(findButtonByText(mounted.container, "Save update"));
+          await flushDom();
+
+          expect(capturedKeys).toHaveLength(2);
+          expect(capturedKeys[1]).toBe(key1);
+          expect(audit.snapshots.join("\n")).not.toContain(key1);
+
+          await React.act(async () => {
+            resolveAttempt2?.(
+              new Response(JSON.stringify(writeResponse), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              }),
+            );
+            await Promise.resolve();
+          });
+          await flushDom();
+          await flushDom();
+
+          expect(savedCount).toBe(1);
+          audit.expectCleanAndTransitioned([key1]);
+          expect(client.getMutationCache().getAll()).toHaveLength(0);
+          await mounted.unmount();
+        } finally {
+          audit.unsubscribe();
+        }
+      }
+    });
+  });
+
+  test("regression (issue #44 S3): MemoryEditor ignores late save completion after Cancel and reopen without invoking onSaved", async () => {
+    await withMountedDom(async (dom) => {
+      const client = createAppQueryClient();
+      const memoryId = "88888888-8888-4888-8888-888888888802";
+      const detail: GetMemoryResponseDto = {
+        latestSources: [],
+        openConflict: null,
+        record: {
+          id: memoryId,
+          workspaceId: WS_ID,
+          scope: "workspace",
+          conversationId: null,
+          ownerParticipantId: null,
+          kind: "fact",
+          status: "active",
+          origin: "direct",
+          title: "Stale save guard",
+          summary: "Check cancel reopen",
+          body: "Ignore late save after cancel",
+          tags: ["security"],
+          knowledgeDomains: ["web"],
+          currentVersion: 1,
+          confirmedAt: "2026-12-20T00:00:00.000Z",
+          confirmedByParticipantId: PART_ID,
+          replacesMemoryId: null,
+          supersededByMemoryId: null,
+          terminalAt: null,
+          createdAt: "2026-12-20T00:00:00.000Z",
+          updatedAt: "2026-12-20T00:00:00.000Z",
+        },
+      };
+      const writeResponse: MemoryWriteResponseDto = {
+        record: {
+          id: memoryId,
+          workspaceId: WS_ID,
+          scope: "workspace",
+          conversationId: null,
+          ownerParticipantId: null,
+          kind: "fact",
+          status: "active",
+          origin: "direct",
+          title: "Stale save guard",
+          summary: "Check cancel reopen",
+          body: "Ignore late save after cancel",
+          tags: ["security"],
+          knowledgeDomains: ["web"],
+          version: 2,
+          authorParticipantId: PART_ID,
+          confirmedAt: "2026-12-20T00:00:00.000Z",
+          confirmedByParticipantId: PART_ID,
+          replacesMemoryId: null,
+          supersededByMemoryId: null,
+          recordCreatedAt: "2026-12-20T00:00:00.000Z",
+          versionCreatedAt: "2026-12-20T00:00:01.000Z",
+        },
+        replaced: null,
+        replayed: false,
+      };
+
+      let resolveFirstSave: ((res: Response) => void) | null = null;
+      let savedCount = 0;
+      let setEditorOpenRef: ((open: boolean) => void) | null = null;
+
+      dom.setFetch(async () => {
+        return new Promise<Response>((resolve) => {
+          resolveFirstSave = resolve;
+        });
+      });
+
+      function S3Harness() {
+        const [editorOpen, setEditorOpen] = React.useState(true);
+        setEditorOpenRef = setEditorOpen;
+        if (!editorOpen) {
+          return React.createElement("div", null, "Editor closed");
+        }
+        return React.createElement(MemoryEditor, {
+          detail,
+          target: null,
+          action: "update",
+          onClose: () => setEditorOpen(false),
+          onSaved: () => {
+            savedCount += 1;
+            setEditorOpen(false);
+          },
+          reload: async () => undefined,
+          unavailable: false,
+        });
+      }
+
+      const mounted = await dom.mount(
+        wrapProviders(React.createElement(S3Harness), {
+          queryClient: client,
+          chrome: SAMPLE_CHROME,
+        }),
+      );
+
+      await clickNode(findButtonByText(mounted.container, "Save update"));
+      await flushDom();
+      expect(resolveFirstSave).not.toBeNull();
+
+      await clickNode(findButtonByText(mounted.container, "Cancel"));
+      await flushDom();
+      expect(mounted.container.textContent).toContain("Editor closed");
+
+      await React.act(async () => {
+        setEditorOpenRef?.(true);
+        await Promise.resolve();
+      });
+      await flushDom();
+      expect(findButtonByText(mounted.container, "Save update")).toBeDefined();
+
+      await React.act(async () => {
+        resolveFirstSave?.(
+          new Response(JSON.stringify(writeResponse), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+        await Promise.resolve();
+      });
+      await flushDom();
+      await flushDom();
+
+      expect(savedCount).toBe(0);
+      expect(findButtonByText(mounted.container, "Save update")).toBeDefined();
+      expect(client.getMutationCache().getAll()).toHaveLength(0);
+      await mounted.unmount();
+    });
+  });
 });
 
 interface DomEventRecord {
@@ -4789,6 +6195,15 @@ class FakeDomEvent implements DomEventRecord {
     this.defaultPrevented = true;
   }
   stopPropagation(): void {}
+  composedPath(): FakeDomNode[] {
+    const path: FakeDomNode[] = [];
+    let cursor = this.target;
+    while (cursor !== null) {
+      path.push(cursor);
+      cursor = cursor.parentNode;
+    }
+    return path;
+  }
 }
 
 class FakeDomNode {
@@ -5184,6 +6599,64 @@ async function setInputValue(
   });
 }
 
+function attachMutationCacheAudit(client: QueryClient): {
+  readonly snapshots: readonly string[];
+  readonly statuses: readonly string[];
+  readonly eventTypes: readonly string[];
+  readonly expectCleanAndTransitioned: (
+    forbiddenValues: readonly string[],
+    requiredStatuses?: readonly string[],
+  ) => void;
+  readonly unsubscribe: () => void;
+} {
+  const snapshots: string[] = [];
+  const statuses: string[] = [];
+  const eventTypes: string[] = [];
+  const unsubscribe = client.getMutationCache().subscribe((event) => {
+    eventTypes.push(event.type);
+    if (event.mutation === undefined) return;
+    const state = event.mutation.state;
+    statuses.push(state.status);
+    snapshots.push(
+      JSON.stringify({
+        type: event.type,
+        status: state.status,
+        variables: state.variables,
+        data: state.data,
+        error: state.error instanceof Error ? state.error.message : state.error,
+      }),
+    );
+  });
+  return {
+    snapshots,
+    statuses,
+    eventTypes,
+    expectCleanAndTransitioned: (
+      forbiddenValues,
+      requiredStatuses = ["pending", "success"],
+    ) => {
+      expect(eventTypes).toContain("added");
+      expect(eventTypes).toContain("updated");
+      expect(eventTypes).toContain("removed");
+      for (const status of requiredStatuses) {
+        expect(statuses).toContain(status);
+        expect(
+          snapshots.some(
+            (snap) =>
+              snap.includes('"type":"updated"') &&
+              snap.includes(`"status":"${status}"`),
+          ),
+        ).toBe(true);
+      }
+      const joined = snapshots.join("\n");
+      for (const forbidden of forbiddenValues) {
+        expect(joined).not.toContain(forbidden);
+      }
+    },
+    unsubscribe,
+  };
+}
+
 function wrapProviders(
   node: React.ReactElement,
   options?: {
@@ -5277,6 +6750,7 @@ async function withMountedDom(
       return 0;
     },
     cancelAnimationFrame: () => {},
+    getComputedStyle: () => ({ fontSize: "16px" }),
     setTimeout: globalThis.setTimeout.bind(globalThis),
     clearTimeout: globalThis.clearTimeout.bind(globalThis),
   };
@@ -5308,6 +6782,7 @@ async function withMountedDom(
     "ResizeObserver",
     "requestAnimationFrame",
     "cancelAnimationFrame",
+    "getComputedStyle",
     "FormData",
     "IS_REACT_ACT_ENVIRONMENT",
   ] as const;
@@ -5348,6 +6823,7 @@ async function withMountedDom(
   Reflect.set(globalThis, "ResizeObserver", FakeDomObserver);
   Reflect.set(globalThis, "requestAnimationFrame", win.requestAnimationFrame);
   Reflect.set(globalThis, "cancelAnimationFrame", win.cancelAnimationFrame);
+  Reflect.set(globalThis, "getComputedStyle", win.getComputedStyle);
   Reflect.set(globalThis, "FormData", FakeFormData);
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
