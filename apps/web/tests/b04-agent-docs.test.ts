@@ -466,4 +466,15 @@ describe("B04 agent onboarding documentation catalog", () => {
       expect(stepsText).toContain("workspaceId");
     }
   });
+
+  test("S2 regression: Standard Webhooks recipe explains public HTTPS destination, outbound signing secret, and triggering delivery via another participant", () => {
+    const webhookGroup = SELF_MADE_RECIPE_GROUPS.find(
+      (g) => g.id === "webhook",
+    );
+    const guidance = `${webhookGroup?.summary ?? ""}\n${webhookGroup?.authNote ?? ""}`;
+    expect(guidance).toContain("HTTPS");
+    expect(guidance).toContain("destination");
+    expect(guidance).toContain("outbound signing secret");
+    expect(guidance).toContain("another participant");
+  });
 });

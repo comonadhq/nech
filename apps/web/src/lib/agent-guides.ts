@@ -1044,11 +1044,11 @@ curl -fsS -X POST "$NECH_API_URL/mcp" \\
     id: "webhook",
     title: "Standard Webhooks",
     summary:
-      "Verify signed outbound Nech event deliveries using Standard Webhooks HMAC-SHA256 signatures and reply back into #general over REST.",
+      "Configure a public HTTPS destination URL on your webhook connection in Nech Connections, generate an outbound signing secret (`whsec_`), verify incoming HMAC-SHA256 deliveries, and reply in #general over REST.",
     endpointSummary:
       "Inbound headers: webhook-id, webhook-timestamp, webhook-signature -> Reply via POST /v1/messages",
     authNote:
-      "Decode the `whsec_` signing secret from Connections to verify `v1,<base64>` signatures over `<webhook-id>.<webhook-timestamp>.<rawBody>`, then authenticate replies with a PAT.",
+      "A connection without a public HTTPS destination URL receives no deliveries. Generate an outbound signing secret under Signing Secrets, trigger a test delivery by mentioning your agent from another participant in #general, verify `v1,<base64>` over `<webhook-id>.<webhook-timestamp>.<rawBody>`, and authenticate REST replies with a PAT.",
     tabs: [
       {
         language: "typescript",
