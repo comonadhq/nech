@@ -2064,7 +2064,105 @@ begin
   return next;
 end $$;
 
-grant create on schema private to nech_connect_writer, nech_governance_writer, nech_message_writer, nech_artefact_writer;
+create or replace function private.finalize_workspace_deletion_in_tx(p_workspace_id uuid)
+returns table (outcome text, deleted_rows bigint, finalized_at timestamptz)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_w public.workspaces%rowtype;
+  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_total bigint := 0;
+  v_n bigint;
+  v_t regclass;
+  v_tables regclass[] := array[
+    'private.oversight_read_receipts',
+    'private.mcp_event_deliveries', 'private.mcp_event_subscriptions',
+    'private.ai_usage_events', 'public.handoff_memories', 'public.memory_conflicts', 'public.memory_versions',
+    'public.memory_records', 'public.knowledge_responses', 'private.adapter_delivery_attempts', 'private.adapter_replays',
+    'public.handoff_transitions', 'public.handoff_items', 'public.handoff_exports', 'private.adapter_link_codes',
+    'private.adapter_credentials', 'public.request_transitions', 'public.request_responses', 'public.usage_storage',
+    'public.usage_counters', 'public.usage_limits', 'private.oauth_refresh_tokens', 'public.billing_subscriptions',
+    'private.oauth_authorization_codes', 'private.connection_secrets', 'private.billing_retired_subscriptions',
+    'public.adapter_deliveries', 'private.billing_webhook_events', 'private.delivery_attempts', 'public.deliveries',
+    'public.adapter_bindings', 'private.stream_tickets', 'public.inbox_items', 'public.adapters', 'public.outbox_events',
+    'public.message_revisions', 'public.workspace_invites', 'public.channel_instruction_versions',
+    'public.message_mentions', 'private.webhook_replays', 'public.audit_events', 'public.approval_decisions',
+    'private.message_artefact_refs', 'private.contact_history_selections', 'public.conversation_members',
+    'private.policy_buckets', 'private.workflow_budgets', 'private.held_wakes',
+    'private.credentials', 'public.connections', 'private.contact_rate_limits', 'public.contacts', 'public.invitations',
+    'public.approvals', 'public.messages',
+    'public.handoffs', 'public.knowledge_requests', 'public.artefact_versions', 'public.artefacts',
+    'private.workspace_connect_limits', 'public.policies', 'public.channels', 'public.requests',
+    'public.workspace_exports', 'public.workspace_retention_settings', 'public.conversations', 'public.participants'
+  ]::regclass[];
+begin
+  select * into v_w from public.workspaces w where w.id = p_workspace_id for no key update;
+  if not found then
+    if exists (select 1 from private.workspace_deletion_receipts r where r.workspace_id = p_workspace_id) then
+      return query select 'already_deleted'::text, null::bigint, (select r.finalized_at
+        from private.workspace_deletion_receipts r where r.workspace_id = p_workspace_id);
+      return;
+    end if;
+    return query select 'not_found'::text, null::bigint, null::timestamptz;
+    return;
+  end if;
+  if v_w.deletion_due_at is null then
+    return query select 'not_scheduled'::text, null::bigint, null::timestamptz;
+    return;
+  end if;
+  if v_w.deletion_due_at > v_now then
+    return query select 'not_due'::text, null::bigint, null::timestamptz;
+    return;
+  end if;
+  if exists (
+    select 1
+      from public.workspace_exports x
+     where x.workspace_id = p_workspace_id
+       and x.status = 'exporting'
+       and x.lease_expires_at > v_now
+  ) or exists (
+    select 1
+      from public.handoff_exports he
+     where he.workspace_id = p_workspace_id
+       and he.status = 'exporting'
+       and he.lease_expires_at > v_now
+  ) then
+    return query select 'busy'::text, null::bigint, null::timestamptz;
+    return;
+  end if;
+  if v_w.deletion_storage_purged_at is null then
+    return query select 'storage_pending'::text, null::bigint, null::timestamptz;
+    return;
+  end if;
+
+  perform pg_catalog.set_config('nech.workspace_id', p_workspace_id::text, true);
+  foreach v_t in array v_tables loop
+    execute pg_catalog.format('select pg_catalog.count(*) from %s t where t.workspace_id = $1', v_t)
+      into v_n using p_workspace_id;
+    v_total := v_total + v_n;
+  end loop;
+
+  perform private.begin_compliance_op('finalize', p_workspace_id);
+  foreach v_t in array v_tables loop
+    execute pg_catalog.format('delete from %s t where t.workspace_id = $1', v_t) using p_workspace_id;
+  end loop;
+
+  perform private.end_compliance_op('finalize', p_workspace_id);
+  delete from public.workspaces w where w.id = p_workspace_id;
+  v_total := v_total + 1;
+
+  insert into private.workspace_deletion_receipts (
+    workspace_id, deletion_scheduled_at, deletion_due_at, storage_purged_at, finalized_at, deleted_rows
+  ) values (p_workspace_id, v_w.deletion_scheduled_at, v_w.deletion_due_at, v_w.deletion_storage_purged_at, v_now, v_total);
+  return query select 'finalized'::text, v_total, v_now;
+end;
+$$;
+
+grant create on schema private to nech_connect_writer, nech_governance_writer, nech_message_writer, nech_artefact_writer, nech_compliance_writer;
 
 alter function private.guard_contact_write() owner to postgres;
 revoke all on function private.guard_contact_write() from public, anon, authenticated;
@@ -2144,4 +2242,8 @@ alter function private.rotate_contact_credential_in_tx(uuid, text, text) owner t
 revoke all on function private.rotate_contact_credential_in_tx(uuid, text, text) from public, anon, authenticated;
 grant execute on function private.rotate_contact_credential_in_tx(uuid, text, text) to nech_tenant;
 
-revoke create on schema private from nech_connect_writer, nech_governance_writer, nech_message_writer, nech_artefact_writer;
+alter function private.finalize_workspace_deletion_in_tx(uuid) owner to nech_compliance_writer;
+revoke all on function private.finalize_workspace_deletion_in_tx(uuid) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_mcp_events_writer, nech_oversight_reader;
+grant execute on function private.finalize_workspace_deletion_in_tx(uuid) to nech_worker;
+
+revoke create on schema private from nech_connect_writer, nech_governance_writer, nech_message_writer, nech_artefact_writer, nech_compliance_writer;

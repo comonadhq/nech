@@ -1143,3 +1143,77 @@ test("[control:sl-channel-owner-revoke-db] channel owners revoke contacts on own
     expect(raceInviteRes.ok).toBe(true);
     expect(raceRevokeRes).toEqual({ ok: true, value: "revoked" });
   }));
+
+test("workspace deletion finalizes cleanly when thread_only invitations and contacts pin messages", () =>
+  fixture(async (f) => {
+    const pinnedRoot = await f.post();
+    const redeemed = await f.joinContact({
+      conversationId: f.conv,
+      accessMode: "web_view",
+      historyMode: "thread_only",
+      pinnedThreadRootId: pinnedRoot.id,
+      credentialTtlSeconds: 7200,
+      expiresInSeconds: 7200,
+      requireApproval: false,
+    });
+    expect(redeemed.id).toBeTruthy();
+
+    const pendingRoot = await f.post();
+    must(
+      await f.run((tx) =>
+        createInvitationInTx(tx, {
+          conversationId: f.conv,
+          accessMode: "web_view",
+          tokenHash: hash(),
+          scopes: ["messages:read", "messages:send"],
+          historyMode: "thread_only",
+          pinnedThreadRootId: pendingRoot.id,
+          selectedRootMessageIds: [],
+          requireApproval: true,
+          credentialTtlSeconds: 7200,
+          expiresInSeconds: 7200,
+          note: "Pending pinned link",
+        }),
+      ),
+    );
+
+    expect(
+      first(
+        await f.tenant(
+          (tx) =>
+            tx<
+              { readonly outcome: string }[]
+            >`select outcome from private.request_workspace_deletion_in_tx()`,
+        ),
+      ).outcome,
+    ).toBe("scheduled");
+
+    await f.admin`update public.workspaces
+      set deletion_scheduled_at = now() - interval '8 days',
+          deletion_due_at = now() - interval '1 day'
+      where id = ${f.ws}`;
+
+    expect(
+      first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx<
+              { readonly outcome: string }[]
+            >`select outcome from private.mark_workspace_storage_purged_in_tx(${f.ws})`,
+        ),
+      ).outcome,
+    ).toBe("marked");
+
+    const finalized = first(
+      await f.worker(
+        "",
+        (tx) =>
+          tx<
+            { readonly outcome: string; readonly deleted_rows: string | null }[]
+          >`select outcome, deleted_rows::text from private.finalize_workspace_deletion_in_tx(${f.ws})`,
+      ),
+    );
+    expect(finalized.outcome).toBe("finalized");
+    expect(Number(finalized.deleted_rows)).toBeGreaterThan(0);
+  }));
