@@ -845,4 +845,100 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       expect(lines, `${file} has ${lines} lines`).toBeLessThanOrEqual(400);
     }
   });
+
+  test("F2 regression: guided PAT mint shares synchronous secretMintPendingRef lock and refreshes connection credentials", async () => {
+    const { runGuidedPatMintWithLock } =
+      await import("../src/components/connections/agent-onboarding-api");
+    const localLockRef = { current: false };
+    const sharedLockRef = { current: false };
+    const pendingLog: string[] = [];
+    let calls = 0;
+    let releaseFirst: (() => void) | undefined;
+    const firstGate = new Promise<void>((resolveGate) => {
+      releaseFirst = resolveGate;
+    });
+    const issuedIds: string[] = [];
+
+    const first = runGuidedPatMintWithLock({
+      localLockRef,
+      sharedLockRef,
+      onPendingChange: (p) => pendingLog.push(`local:${String(p)}`),
+      onSharedPendingChange: (p) => pendingLog.push(`shared:${String(p)}`),
+      execute: async () => {
+        calls += 1;
+        await firstGate;
+        return {
+          ok: true,
+          data: {
+            credentialId: DELIVERY_ID,
+            rawToken: "nech_pat_f2",
+            tokenHint: "f201",
+          },
+        };
+      },
+      onSuccess: (data) => {
+        issuedIds.push(data.credentialId);
+      },
+      onError: () => {},
+    });
+
+    const duplicate = await runGuidedPatMintWithLock({
+      localLockRef,
+      sharedLockRef,
+      onPendingChange: () => {},
+      execute: async () => {
+        calls += 1;
+        return { ok: false, error: "duplicate" };
+      },
+      onSuccess: () => {},
+      onError: () => {},
+    });
+    expect(duplicate).toBe(false);
+    expect(calls).toBe(1);
+    expect(sharedLockRef.current).toBe(true);
+
+    releaseFirst?.();
+    expect(await first).toBe(true);
+    expect(localLockRef.current).toBe(false);
+    expect(sharedLockRef.current).toBe(false);
+    expect(issuedIds).toEqual([DELIVERY_ID]);
+    expect(pendingLog).toEqual([
+      "local:true",
+      "shared:true",
+      "local:false",
+      "shared:false",
+    ]);
+
+    sharedLockRef.current = true;
+    const blockedByShared = await runGuidedPatMintWithLock({
+      localLockRef,
+      sharedLockRef,
+      onPendingChange: () => {},
+      execute: async () => {
+        calls += 1;
+        return { ok: false, error: "should not run" };
+      },
+      onSuccess: () => {},
+      onError: () => {},
+    });
+    expect(blockedByShared).toBe(false);
+    expect(calls).toBe(1);
+    sharedLockRef.current = false;
+
+    const viewSource = readFileSync(
+      resolve(
+        import.meta.dir,
+        "..",
+        "src",
+        "components",
+        "connections",
+        "connections-workspace-view.tsx",
+      ),
+      "utf8",
+    );
+    expect(viewSource).toContain(
+      "secretMintPendingRef: admin.secretMintPendingRef",
+    );
+    expect(viewSource).toContain("admin.refreshDetails(connectionId)");
+  });
 });

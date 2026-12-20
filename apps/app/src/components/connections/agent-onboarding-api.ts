@@ -117,3 +117,43 @@ export async function issueGuidedAgentPat(
     },
   };
 }
+
+export interface MutableBooleanRef {
+  current: boolean;
+}
+
+export async function runGuidedPatMintWithLock(params: {
+  readonly localLockRef: MutableBooleanRef;
+  readonly sharedLockRef?: MutableBooleanRef | undefined;
+  readonly onPendingChange: (pending: boolean) => void;
+  readonly onSharedPendingChange?: ((pending: boolean) => void) | undefined;
+  readonly execute: () => Promise<GuidedApiResult<IssuedGuidedPat>>;
+  readonly onSuccess: (data: IssuedGuidedPat) => Promise<void> | void;
+  readonly onError: (error: string) => void;
+}): Promise<boolean> {
+  if (params.localLockRef.current || params.sharedLockRef?.current === true) {
+    return false;
+  }
+  params.localLockRef.current = true;
+  if (params.sharedLockRef !== undefined) {
+    params.sharedLockRef.current = true;
+  }
+  params.onPendingChange(true);
+  params.onSharedPendingChange?.(true);
+  try {
+    const outcome = await params.execute();
+    if (!outcome.ok) {
+      params.onError(outcome.error);
+      return false;
+    }
+    await params.onSuccess(outcome.data);
+    return true;
+  } finally {
+    params.localLockRef.current = false;
+    if (params.sharedLockRef !== undefined) {
+      params.sharedLockRef.current = false;
+    }
+    params.onPendingChange(false);
+    params.onSharedPendingChange?.(false);
+  }
+}

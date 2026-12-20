@@ -78,11 +78,16 @@ export function ConnectionsWorkspaceView({
     initialPreset,
     initialTransport,
     enqueueSecret: admin.enqueueEphemeralSecretItem,
+    secretMintPendingRef: admin.secretMintPendingRef,
+    onSecretMintPendingChange: admin.setSecretMintPending,
     onCreated: async (created) => {
       await admin.refreshConnections(created.connectionId);
     },
-    onPatIssued: async () => {
-      await admin.refreshConnections();
+    onPatIssued: async (connectionId) => {
+      await Promise.all([
+        admin.refreshConnections(),
+        admin.refreshDetails(connectionId),
+      ]);
     },
   });
   const deliveries = useDeliveriesAdmin(
@@ -182,7 +187,7 @@ export function ConnectionsWorkspaceView({
                 enrolledChannelCount={
                   onboarding.createdGuide.enrolledChannelIds.length
                 }
-                mintingPat={onboarding.mintingPat}
+                mintingPat={onboarding.mintingPat || admin.isSecretMintBusy}
                 mintPatError={onboarding.mintPatError}
                 onMintRecommendedPat={onboarding.handleMintRecommendedPat}
                 onDismiss={onboarding.dismissCreatedGuide}
@@ -218,7 +223,9 @@ export function ConnectionsWorkspaceView({
                         workspaceSlug={workspaceSlug}
                         apiOrigin={apiOrigin}
                         docsOrigin={docsOrigin}
-                        mintingPat={onboarding.mintingPat}
+                        mintingPat={
+                          onboarding.mintingPat || admin.isSecretMintBusy
+                        }
                         mintPatError={onboarding.mintPatError}
                         onMintRecommendedPat={
                           onboarding.handleMintRecommendedPat

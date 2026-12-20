@@ -21,6 +21,8 @@ import type { EphemeralSecretModalState } from "../../lib/connections-model";
 import {
   createGuidedAgentConnection,
   issueGuidedAgentPat,
+  runGuidedPatMintWithLock,
+  type MutableBooleanRef,
 } from "./agent-onboarding-api";
 
 export interface CreatedAgentGuideState {
@@ -42,6 +44,8 @@ export interface UseAgentOnboardingOptions {
     | undefined;
   readonly enqueueSecret?:
     ((secret: EphemeralSecretModalState) => void) | undefined;
+  readonly secretMintPendingRef?: MutableBooleanRef | undefined;
+  readonly onSecretMintPendingChange?: ((pending: boolean) => void) | undefined;
   readonly onPatIssued?:
     ((connectionId: string) => Promise<void> | void) | undefined;
 }
@@ -54,6 +58,8 @@ export function useAgentOnboarding({
   initialTransport,
   onCreated,
   enqueueSecret,
+  secretMintPendingRef,
+  onSecretMintPendingChange,
   onPatIssued,
 }: UseAgentOnboardingOptions) {
   const initialDefaults = resolveAgentOnboardingDefaults(
@@ -86,6 +92,7 @@ export function useAgentOnboarding({
   const [createdGuide, setCreatedGuide] =
     React.useState<CreatedAgentGuideState | null>(null);
   const [mintingPat, setMintingPat] = React.useState(false);
+  const mintingPatRef = React.useRef(false);
   const [mintPatError, setMintPatError] = React.useState<string | null>(null);
 
   const effectiveParticipantKind = resolveEffectiveParticipantKind(
@@ -200,32 +207,33 @@ export function useAgentOnboarding({
       scopes: readonly ParticipantScopeDto[],
       agentDisplayName: string,
     ): Promise<void> => {
-      if (mintingPat) return;
       setMintPatError(null);
-      setMintingPat(true);
-      try {
-        const outcome = await issueGuidedAgentPat(
-          workspaceSlug,
-          connectionId,
-          scopes,
-        );
-        if (!outcome.ok) {
-          setMintPatError(outcome.error);
-          return;
-        }
-        enqueueSecret?.({
-          title: `Bearer PAT for ${agentDisplayName}`,
-          description:
-            "Copy this token now. It is shown once and never stored in browser storage.",
-          value: outcome.data.rawToken,
-          hint: `Token ending in ...${outcome.data.tokenHint}`,
-        });
-        await onPatIssued?.(connectionId);
-      } finally {
-        setMintingPat(false);
-      }
+      await runGuidedPatMintWithLock({
+        localLockRef: mintingPatRef,
+        sharedLockRef: secretMintPendingRef,
+        onPendingChange: setMintingPat,
+        onSharedPendingChange: onSecretMintPendingChange,
+        execute: () => issueGuidedAgentPat(workspaceSlug, connectionId, scopes),
+        onSuccess: async (issued) => {
+          enqueueSecret?.({
+            title: `Bearer PAT for ${agentDisplayName}`,
+            description:
+              "Copy this token now. It is shown once and never stored in browser storage.",
+            value: issued.rawToken,
+            hint: `Token ending in ...${issued.tokenHint}`,
+          });
+          await onPatIssued?.(connectionId);
+        },
+        onError: setMintPatError,
+      });
     },
-    [enqueueSecret, mintingPat, onPatIssued, workspaceSlug],
+    [
+      enqueueSecret,
+      onPatIssued,
+      onSecretMintPendingChange,
+      secretMintPendingRef,
+      workspaceSlug,
+    ],
   );
 
   return {
