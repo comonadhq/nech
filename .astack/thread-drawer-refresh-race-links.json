@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/thread-drawer-refresh-race.md"],
+  "tests": [
+    "apps/app/tests/thread-drawer-refresh.test.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "TD-REFRESH-01",
+      "controls": ["td-refresh-laws"]
+    },
+    {
+      "criterion": "TD-DRAIN-01",
+      "controls": ["td-refresh-drain"]
+    },
+    {
+      "criterion": "TD-RECOVERY-01",
+      "controls": ["td-refresh-partial-recovery"]
+    },
+    {
+      "criterion": "TD-PROOF-01",
+      "controls": ["spec-trace-valid"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

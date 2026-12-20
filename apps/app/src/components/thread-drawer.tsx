@@ -17,8 +17,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Send, X } from "lucide-react";
 import * as React from "react";
 import {
-  computeThreadRefreshTarget,
-  resolvePendingLoadMoreTarget,
+  commitThreadRefreshProgress,
+  initialThreadRefreshProgress,
+  planThreadRefreshFetch,
+  requestThreadDrain,
+  type ThreadRefreshProgressState,
 } from "../lib/list-sync";
 import {
   createPendingSubmission,
@@ -115,7 +118,11 @@ async function fetchThreadPage(params: {
     };
   }
   const parsed = parseListThreadMessagesResponse(payload);
-  if (parsed === undefined) {
+  if (
+    parsed === undefined ||
+    parsed.root.conversationId !== params.conversationId ||
+    parsed.root.id !== params.threadRootMessageId
+  ) {
     return { ok: false, error: "Received an invalid thread response." };
   }
   return { ok: true, data: parsed };
@@ -144,9 +151,49 @@ export function resolveDisplayedThread(params: {
 interface ThreadSnapshot {
   readonly thread: WebListThreadMessagesResponse;
   readonly pageError: string | null;
-  readonly firstPageNextAfterSequence: string | null;
   readonly wasLoadingMore: boolean;
   readonly completedTick: number;
+  readonly fulfilledDrainTicket: number;
+}
+
+type LoadMoreErrorOrigin =
+  | { readonly kind: "none" }
+  | { readonly kind: "snapshot" }
+  | { readonly kind: "manual"; readonly failedCursor: string };
+
+function isCursorPast(
+  nextCursor: string | null,
+  failedCursor: string,
+): boolean {
+  if (
+    nextCursor === null ||
+    !/^[1-9][0-9]*$/.test(nextCursor) ||
+    !/^[1-9][0-9]*$/.test(failedCursor)
+  ) {
+    return false;
+  }
+  return BigInt(nextCursor) > BigInt(failedCursor);
+}
+
+function shouldClearLoadMoreError(
+  origin: LoadMoreErrorOrigin,
+  snapshot: ThreadSnapshot,
+): boolean {
+  switch (origin.kind) {
+    case "none":
+    case "snapshot":
+      return true;
+    case "manual":
+      return (
+        !snapshot.thread.hasMore ||
+        snapshot.wasLoadingMore ||
+        isCursorPast(snapshot.thread.nextAfterSequence, origin.failedCursor)
+      );
+    default: {
+      const unreachable: never = origin;
+      return unreachable;
+    }
+  }
 }
 
 interface ThreadDrawerProps {
@@ -195,21 +242,16 @@ export function ThreadDrawer({
   const [loadMoreError, setLoadMoreError] = React.useState<string | null>(null);
   const loadMoreErrorRef = React.useRef<string | null>(null);
   loadMoreErrorRef.current = loadMoreError;
+  const loadMoreErrorOriginRef = React.useRef<LoadMoreErrorOrigin>({
+    kind: "none",
+  });
 
-  const drainRequestRef = React.useRef<{ threadKey: string; ticket: number }>({
-    threadKey: "",
-    ticket: 0,
-  });
-  const drainDoneRef = React.useRef<{ threadKey: string; ticket: number }>({
-    threadKey: "",
-    ticket: 0,
-  });
-  const pendingLoadMoreTargetRef = React.useRef<{
+  const refreshProgressRef = React.useRef<{
     threadKey: string;
-    count: number;
+    state: ThreadRefreshProgressState;
   }>({
     threadKey: "",
-    count: 0,
+    state: initialThreadRefreshProgress(),
   });
   const lastTargetAttemptRef = React.useRef<string | null>(null);
   const targetMessageIdRef = React.useRef<string | null>(targetMessageId);
@@ -280,16 +322,15 @@ export function ThreadDrawer({
       retainedThreadRef.current = null;
     }
     loadingMoreRef.current = { threadKey: threadIdentityKey, active: false };
-    drainRequestRef.current = { threadKey: threadIdentityKey, ticket: 0 };
-    drainDoneRef.current = { threadKey: threadIdentityKey, ticket: 0 };
-    pendingLoadMoreTargetRef.current = {
+    refreshProgressRef.current = {
       threadKey: threadIdentityKey,
-      count: 0,
+      state: initialThreadRefreshProgress(),
     };
     lastTargetAttemptRef.current = null;
     const restored = pendingReplyRef.current;
     setLoadingMore(false);
     setLoadMoreError(null);
+    loadMoreErrorOriginRef.current = { kind: "none" };
     setReplyText(restored?.text ?? "");
     setBroadcast(restored?.broadcastToChannel === true);
     setSendError(restored?.errorMessage ?? null);
@@ -341,39 +382,28 @@ export function ThreadDrawer({
       setLoadingMore(false);
       if (wasLoadingMore) {
         setLoadMoreError(null);
+        loadMoreErrorOriginRef.current = { kind: "none" };
       }
 
-      const drainTicket =
-        drainRequestRef.current.threadKey === threadIdentityKey
-          ? drainRequestRef.current.ticket
-          : 0;
-      const doneTicket =
-        drainDoneRef.current.threadKey === threadIdentityKey
-          ? drainDoneRef.current.ticket
-          : 0;
-      const shouldDrainToTail = drainTicket > doneTicket;
-
+      const currentProgress =
+        refreshProgressRef.current.threadKey === threadIdentityKey
+          ? refreshProgressRef.current.state
+          : initialThreadRefreshProgress();
       const currentLoaded =
         threadRef.current !== null &&
         threadRef.current.root.conversationId === conversationId &&
         threadRef.current.root.id === threadRootMessageId
           ? threadRef.current.replies.length
           : 0;
-      const previousPendingTarget =
-        pendingLoadMoreTargetRef.current.threadKey === threadIdentityKey
-          ? pendingLoadMoreTargetRef.current.count
-          : 0;
-      const targetLoadedCount = computeThreadRefreshTarget({
+      const refreshPlan = planThreadRefreshFetch(currentProgress, {
         loadedCount: currentLoaded,
         wasLoadingMore,
-        pendingLoadMoreTarget: previousPendingTarget,
       });
-      if (wasLoadingMore && targetLoadedCount > previousPendingTarget) {
-        pendingLoadMoreTargetRef.current = {
-          threadKey: threadIdentityKey,
-          count: targetLoadedCount,
-        };
-      }
+      refreshProgressRef.current = {
+        threadKey: threadIdentityKey,
+        state: refreshPlan.nextState,
+      };
+      const { targetLoadedCount, shouldDrainToTail, drainTicket } = refreshPlan;
 
       const wantedTargetId = targetMessageIdRef.current;
       lastTargetAttemptRef.current = wantedTargetId;
@@ -396,15 +426,23 @@ export function ThreadDrawer({
       let nextAfterSequence = firstPage.nextAfterSequence;
       let pageError: string | null = null;
 
+      const needsMoreReplies = (): boolean =>
+        shouldDrainToTail ||
+        merged.length < targetLoadedCount ||
+        (wantedTargetId !== null &&
+          latestRoot.id !== wantedTargetId &&
+          !seen.has(wantedTargetId));
+
+      if (hasMore && nextAfterSequence === null) {
+        pageError = "Unable to load more replies.";
+      }
+
       while (
         !signal.aborted &&
+        pageError === null &&
         hasMore &&
         nextAfterSequence !== null &&
-        (shouldDrainToTail ||
-          merged.length < targetLoadedCount ||
-          (wantedTargetId !== null &&
-            latestRoot.id !== wantedTargetId &&
-            !seen.has(wantedTargetId)))
+        needsMoreReplies()
       ) {
         const prevCursor = nextAfterSequence;
         const nextResult = await fetchThreadPage({
@@ -419,6 +457,14 @@ export function ThreadDrawer({
           break;
         }
         const nextPage = nextResult.data;
+        if (
+          nextPage.hasMore &&
+          (nextPage.nextAfterSequence === null ||
+            nextPage.nextAfterSequence === prevCursor)
+        ) {
+          pageError = "Unable to load more replies.";
+          break;
+        }
         latestRoot = preferNewerThreadRoot(latestRoot, nextPage.root);
         for (const reply of nextPage.replies) {
           if (!seen.has(reply.id)) {
@@ -428,38 +474,14 @@ export function ThreadDrawer({
         }
         hasMore = nextPage.hasMore;
         nextAfterSequence = nextPage.nextAfterSequence;
-        if (nextAfterSequence === prevCursor) break;
       }
 
       if (signal.aborted) {
         throw new DOMException("Aborted", "AbortError");
       }
 
-      if (
-        shouldDrainToTail &&
-        pageError === null &&
-        drainRequestRef.current.threadKey === threadIdentityKey
-      ) {
-        drainDoneRef.current = {
-          threadKey: threadIdentityKey,
-          ticket: drainTicket,
-        };
-      }
-      if (pendingLoadMoreTargetRef.current.threadKey === threadIdentityKey) {
-        pendingLoadMoreTargetRef.current = {
-          threadKey: threadIdentityKey,
-          count: resolvePendingLoadMoreTarget({
-            currentTarget: pendingLoadMoreTargetRef.current.count,
-            mergedCount: merged.length,
-            hasMore,
-            pageError,
-          }),
-        };
-      }
-
-      if (pageError !== null) {
-        loadMoreErrorRef.current = pageError;
-      }
+      const fulfilledDrainTicket =
+        shouldDrainToTail && pageError === null && !hasMore ? drainTicket : 0;
 
       return {
         thread: {
@@ -469,9 +491,9 @@ export function ThreadDrawer({
           nextAfterSequence,
         },
         pageError,
-        firstPageNextAfterSequence: firstPage.nextAfterSequence,
         wasLoadingMore,
         completedTick: refreshTick,
+        fulfilledDrainTicket,
       };
     },
   });
@@ -511,22 +533,54 @@ export function ThreadDrawer({
     if (threadQuery.isFetching) return;
     if (threadQuery.isError) {
       setLoadMoreError(null);
+      loadMoreErrorOriginRef.current = { kind: "none" };
       resolveRefreshWaiters(refreshTick);
       return;
     }
-    if (snapshot !== undefined && !threadQuery.isPlaceholderData) {
-      if (
-        snapshot.pageError !== null ||
-        !snapshot.thread.hasMore ||
-        snapshot.thread.nextAfterSequence !==
-          snapshot.firstPageNextAfterSequence ||
-        snapshot.wasLoadingMore
-      ) {
+    const identityMatches =
+      snapshot !== undefined &&
+      snapshot.thread.root.conversationId === conversationId &&
+      snapshot.thread.root.id === threadRootMessageId;
+    if (
+      snapshot !== undefined &&
+      !threadQuery.isPlaceholderData &&
+      snapshot.completedTick === refreshTick &&
+      identityMatches
+    ) {
+      if (refreshProgressRef.current.threadKey === threadIdentityKey) {
+        refreshProgressRef.current = {
+          threadKey: threadIdentityKey,
+          state: commitThreadRefreshProgress(refreshProgressRef.current.state, {
+            activeTick: refreshTick,
+            completedTick: snapshot.completedTick,
+            isFetching: threadQuery.isFetching,
+            isError: threadQuery.isError,
+            isPlaceholderData: threadQuery.isPlaceholderData,
+            identityMatches,
+            mergedCount: snapshot.thread.replies.length,
+            hasMore: snapshot.thread.hasMore,
+            pageError: snapshot.pageError,
+            fulfilledDrainTicket: snapshot.fulfilledDrainTicket,
+          }),
+        };
+      }
+      if (snapshot.pageError !== null) {
+        loadMoreErrorRef.current = snapshot.pageError;
+        loadMoreErrorOriginRef.current = { kind: "snapshot" };
         setLoadMoreError(snapshot.pageError);
+      } else if (
+        shouldClearLoadMoreError(loadMoreErrorOriginRef.current, snapshot)
+      ) {
+        loadMoreErrorRef.current = null;
+        loadMoreErrorOriginRef.current = { kind: "none" };
+        setLoadMoreError(null);
       }
       resolveRefreshWaiters(snapshot.completedTick);
     }
   }, [
+    conversationId,
+    threadIdentityKey,
+    threadRootMessageId,
     threadQuery.isFetching,
     threadQuery.isError,
     threadQuery.isPlaceholderData,
@@ -544,6 +598,7 @@ export function ThreadDrawer({
       loadingMoreRef.current = { threadKey: threadIdentityKey, active: true };
       setLoadingMore(true);
       setLoadMoreError(null);
+      loadMoreErrorOriginRef.current = { kind: "none" };
 
       try {
         const result = await fetchThreadPage({
@@ -555,10 +610,26 @@ export function ThreadDrawer({
         });
         if (loadMoreSeqRef.current !== reqSeq) return;
         if (!result.ok) {
+          loadMoreErrorOriginRef.current = {
+            kind: "manual",
+            failedCursor: afterSequence,
+          };
           setLoadMoreError(result.error);
           return;
         }
         const parsed = result.data;
+        if (
+          parsed.hasMore &&
+          (parsed.nextAfterSequence === null ||
+            parsed.nextAfterSequence === afterSequence)
+        ) {
+          loadMoreErrorOriginRef.current = {
+            kind: "manual",
+            failedCursor: afterSequence,
+          };
+          setLoadMoreError("Unable to load more replies.");
+          return;
+        }
         queryClient.setQueryData<ThreadSnapshot>(threadQueryKey, (prev) => {
           const baseThread =
             prev?.thread ??
@@ -566,12 +637,13 @@ export function ThreadDrawer({
               ? retainedThreadRef.current.thread
               : null);
           if (baseThread === null) {
+            threadRef.current = parsed;
             return {
               thread: parsed,
               pageError: null,
-              firstPageNextAfterSequence: parsed.nextAfterSequence,
               wasLoadingMore: false,
               completedTick: refreshTick,
+              fulfilledDrainTicket: 0,
             };
           }
           const seen = new Set(baseThread.replies.map((reply) => reply.id));
@@ -582,23 +654,28 @@ export function ThreadDrawer({
               nextReplies.push(reply);
             }
           }
+          const nextThread: WebListThreadMessagesResponse = {
+            root: preferNewerThreadRoot(baseThread.root, parsed.root),
+            replies: nextReplies,
+            hasMore: parsed.hasMore,
+            nextAfterSequence: parsed.nextAfterSequence,
+          };
+          threadRef.current = nextThread;
           return {
-            thread: {
-              root: preferNewerThreadRoot(baseThread.root, parsed.root),
-              replies: nextReplies,
-              hasMore: parsed.hasMore,
-              nextAfterSequence: parsed.nextAfterSequence,
-            },
+            thread: nextThread,
             pageError: null,
-            firstPageNextAfterSequence:
-              prev?.firstPageNextAfterSequence ?? parsed.nextAfterSequence,
             wasLoadingMore: prev?.wasLoadingMore ?? false,
             completedTick: prev?.completedTick ?? refreshTick,
+            fulfilledDrainTicket: 0,
           };
         });
       } catch (err: unknown) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         if (loadMoreSeqRef.current === reqSeq) {
+          loadMoreErrorOriginRef.current = {
+            kind: "manual",
+            failedCursor: afterSequence,
+          };
           setLoadMoreError("Network error while loading more replies.");
         }
       } finally {
@@ -657,6 +734,16 @@ export function ThreadDrawer({
     loadingMoreRef.current = { threadKey: threadIdentityKey, active: true };
     setLoadingMore(true);
     setLoadMoreError(null);
+    loadMoreErrorOriginRef.current = { kind: "none" };
+
+    const reportTargetPageError = (message: string): void => {
+      loadMoreErrorRef.current = message;
+      loadMoreErrorOriginRef.current = { kind: "snapshot" };
+      setLoadMoreError(message);
+      queryClient.setQueryData<ThreadSnapshot>(threadQueryKey, (prev) =>
+        prev === undefined ? prev : { ...prev, pageError: message },
+      );
+    };
 
     void (async () => {
       try {
@@ -684,10 +771,18 @@ export function ThreadDrawer({
           });
           if (!active || loadMoreSeqRef.current !== reqSeq) return;
           if (!result.ok) {
-            setLoadMoreError(result.error);
+            reportTargetPageError(result.error);
             return;
           }
           const parsed = result.data;
+          if (
+            parsed.hasMore &&
+            (parsed.nextAfterSequence === null ||
+              parsed.nextAfterSequence === prevCursor)
+          ) {
+            reportTargetPageError("Unable to load more replies.");
+            break;
+          }
           latestRoot = preferNewerThreadRoot(latestRoot, parsed.root);
           for (const reply of parsed.replies) {
             if (!seen.has(reply.id)) {
@@ -697,8 +792,8 @@ export function ThreadDrawer({
           }
           hasMore = parsed.hasMore;
           nextAfterSequence = parsed.nextAfterSequence;
-          queryClient.setQueryData<ThreadSnapshot>(threadQueryKey, (prev) => ({
-            thread: {
+          queryClient.setQueryData<ThreadSnapshot>(threadQueryKey, (prev) => {
+            const nextThread: WebListThreadMessagesResponse = {
               root:
                 prev === undefined
                   ? latestRoot
@@ -706,19 +801,21 @@ export function ThreadDrawer({
               replies: [...merged],
               hasMore,
               nextAfterSequence,
-            },
-            pageError: null,
-            firstPageNextAfterSequence:
-              prev?.firstPageNextAfterSequence ?? nextAfterSequence,
-            wasLoadingMore: false,
-            completedTick: refreshTick,
-          }));
-          if (nextAfterSequence === prevCursor) break;
+            };
+            threadRef.current = nextThread;
+            return {
+              thread: nextThread,
+              pageError: null,
+              wasLoadingMore: false,
+              completedTick: refreshTick,
+              fulfilledDrainTicket: 0,
+            };
+          });
         }
       } catch (err: unknown) {
         if (!active || loadMoreSeqRef.current !== reqSeq) return;
         if (err instanceof DOMException && err.name === "AbortError") return;
-        setLoadMoreError("Network error while loading more replies.");
+        reportTargetPageError("Network error while loading more replies.");
       } finally {
         if (active && loadMoreSeqRef.current === reqSeq) {
           loadingMoreRef.current = {
@@ -732,10 +829,12 @@ export function ThreadDrawer({
 
     return () => {
       active = false;
-      loadMoreSeqRef.current += 1;
-      loadingMoreRef.current = { threadKey: "", active: false };
-      setLoadingMore(false);
       controller.abort();
+      if (loadMoreSeqRef.current === reqSeq) {
+        loadMoreSeqRef.current += 1;
+        loadingMoreRef.current = { threadKey: "", active: false };
+        setLoadingMore(false);
+      }
     };
   }, [
     workspaceSlug,
@@ -846,13 +945,13 @@ export function ThreadDrawer({
         setPendingReply(null);
         setReplyText("");
         setBroadcast(false);
-        const nextDrainTicket =
-          drainRequestRef.current.threadKey === submitThreadKey
-            ? drainRequestRef.current.ticket + 1
-            : 1;
-        drainRequestRef.current = {
+        const baseProgress =
+          refreshProgressRef.current.threadKey === submitThreadKey
+            ? refreshProgressRef.current.state
+            : initialThreadRefreshProgress();
+        refreshProgressRef.current = {
           threadKey: submitThreadKey,
-          ticket: nextDrainTicket,
+          state: requestThreadDrain(baseProgress),
         };
         await refreshBoth();
       } catch (err: unknown) {
