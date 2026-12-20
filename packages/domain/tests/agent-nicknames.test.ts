@@ -11,8 +11,21 @@ test("[control:nickname-valid] nicknames trim Unicode whitespace, count code poi
     ok: true,
     value: name,
   });
-  for (const invalid of ["\u00a0", name + "a", "\nAgent", "A\u007f", "A\0"])
+  for (const invalid of [
+    "\u00a0",
+    name + "a",
+    "\nAgent",
+    "A\u007f",
+    "A\0",
+    "A\u0080B",
+    "A\u0085B",
+    "A\u009fB",
+  ])
     expect(normalizeAgentDisplayName(invalid).ok).toBe(false);
+  expect(normalizeAgentDisplayName("Café \u00a0Bot")).toEqual({
+    ok: true,
+    value: "Café \u00a0Bot",
+  });
 });
 test("[control:nickname-roles] only administrators can rename services and only agents have an owner path", () => {
   const target = { kind: "agent", ownerParticipantId: "me", active: true };

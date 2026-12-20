@@ -61,10 +61,17 @@ test("[control:nickname-cas] two concurrent renames commit once, preserve access
     expect(must(await rename(" " + winner.displayName + " ", 1))).toEqual(
       winner,
     );
-    expect(await rename("bad\tname", 1)).toMatchObject({
-      ok: false,
-      error: { _tag: "InvalidInput" },
-    });
+    for (const bad of [
+      "bad\tname",
+      "bad\u0080name",
+      "bad\u0085name",
+      "bad\u009fname",
+    ]) {
+      expect(await rename(bad, 1)).toMatchObject({
+        ok: false,
+        error: { _tag: "InvalidInput" },
+      });
+    }
     expect(await snapshot()).toEqual(before);
     expect(
       must(

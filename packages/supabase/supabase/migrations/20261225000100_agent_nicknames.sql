@@ -82,7 +82,7 @@ begin
   end if;
   if p_participant_id is null or p_expected_revision is null or p_expected_revision < 0
      or nickname is null or pg_catalog.char_length(nickname) not between 1 and 120
-     or p_display_name collate "C" ~ '[[:cntrl:]]' then
+     or p_display_name ~ U&'[\0001-\001F\007F-\009F]' then
     outcome := 'invalid_input';
     return next;
     return;

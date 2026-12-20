@@ -341,13 +341,7 @@ export type AgentNicknameResult = Result<string, string>;
 
 export function normalizeAgentDisplayName(raw: string): AgentNicknameResult {
   const value = raw.trim();
-  if (
-    !value ||
-    Array.from(value).length > 120 ||
-    Array.from(raw).some(
-      (char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127,
-    )
-  ) {
+  if (!value || Array.from(value).length > 120 || /\p{Cc}/u.test(raw)) {
     return {
       ok: false,
       error:
