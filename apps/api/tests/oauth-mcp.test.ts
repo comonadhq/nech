@@ -1643,7 +1643,7 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
     expect("logoUri" in revokedValidate).toBe(false);
   });
 
-  test("[control:cimd-oauth-lifecycle] [control:cimd-document-and-cache] CIMD authorize, cacheable/304/no_store modes, metadata drift at approve, offline token/refresh/revoke, error non-caching, and per-IP uncached rate limit", async () => {
+  test("[control:cimd-oauth-lifecycle] CIMD authorize, cacheable/304/no_store modes, metadata drift at approve, offline token/refresh/revoke, error non-caching, and per-IP uncached rate limit", async () => {
     const suffix = randomUUID().slice(0, 8);
     const cacheableUri = `https://agent-${suffix}.acme.dev/oauth/client.json`;
     const noStoreUri = `https://nostore-${suffix}.acme.dev/oauth/client.json`;

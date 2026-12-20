@@ -164,7 +164,7 @@ describe("OAuth CIMD domain rules", () => {
     }
   });
 
-  test("[control:cimd-document-and-cache] computeCimdCacheExpiry and decideCimdLookupAction enforce RFC 9111 precedence, bounds, and no-store isolation", () => {
+  test("[control:cimd-cache-policy] computeCimdCacheExpiry and decideCimdLookupAction enforce RFC 9111 precedence, bounds, and no-store isolation", () => {
     const nowMs = Date.UTC(2026, 11, 20, 12, 0, 0);
 
     const noStore = computeCimdCacheExpiry({

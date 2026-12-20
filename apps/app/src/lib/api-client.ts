@@ -1327,6 +1327,8 @@ export type OAuthAuthorizeValidationDto =
   | {
       readonly valid: true;
       readonly clientId: string;
+      readonly clientIdKind?: "dcr" | "cimd" | undefined;
+      readonly clientIdHost?: string | undefined;
       readonly clientName: string;
       readonly redirectUri: string;
       readonly resource: string;
@@ -1384,9 +1386,23 @@ function parseOAuthAuthorizeValidation(
       "policy_uri",
     );
     const tosUri = parseOptionalClientMetadataUri(raw.tosUri, "tos_uri");
+    const clientIdKind =
+      raw.clientIdKind === undefined
+        ? undefined
+        : raw.clientIdKind === "dcr" || raw.clientIdKind === "cimd"
+          ? raw.clientIdKind
+          : null;
+    const clientIdHost =
+      raw.clientIdHost === undefined
+        ? undefined
+        : typeof raw.clientIdHost === "string" && raw.clientIdHost.length > 0
+          ? raw.clientIdHost
+          : null;
     if (
       scopes === undefined ||
       typeof raw.clientId !== "string" ||
+      clientIdKind === null ||
+      clientIdHost === null ||
       typeof raw.clientName !== "string" ||
       typeof raw.redirectUri !== "string" ||
       typeof raw.resource !== "string" ||
@@ -1402,6 +1418,8 @@ function parseOAuthAuthorizeValidation(
     return {
       valid: true,
       clientId: raw.clientId,
+      ...(clientIdKind !== undefined ? { clientIdKind } : {}),
+      ...(clientIdHost !== undefined ? { clientIdHost } : {}),
       clientName: raw.clientName,
       redirectUri: raw.redirectUri,
       resource: raw.resource,

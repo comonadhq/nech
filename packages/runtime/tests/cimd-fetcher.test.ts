@@ -45,7 +45,7 @@ function createTestTlsCert(dir: string): {
 }
 
 describe("CIMD pinned HTTPS fetcher and SSRF controls", () => {
-  test("[control:cimd-ssrf-and-url] [control:cimd-document-and-cache] pinned TLS fetch handles 200, opt-in conditional 304, refuses unsolicited 304, 3xx redirects, >16 KiB bodies, non-JSON, and stalls", async () => {
+  test("[control:cimd-pinned-fetch] pinned TLS fetch handles 200, opt-in conditional 304, refuses unsolicited 304, 3xx redirects, >16 KiB bodies, non-JSON, and stalls", async () => {
     const dir = mkdtempSync(join(tmpdir(), "nech-cimd-tls-"));
     try {
       const { key, cert } = createTestTlsCert(dir);
@@ -330,7 +330,7 @@ describe("CIMD pinned HTTPS fetcher and SSRF controls", () => {
     }
   });
 
-  test("[control:cimd-ssrf-and-url] production path rejects invalid URLs before DNS and blocks private, loopback, link-local, metadata, and mixed rebind IPs", async () => {
+  test("[control:cimd-ssrf-egress] production path rejects invalid URLs before DNS and blocks private, loopback, link-local, metadata, and mixed rebind IPs", async () => {
     let lookupCalls = 0;
     const rejectingLayer = makeCimdMetadataLayer({
       lookup: async () => {

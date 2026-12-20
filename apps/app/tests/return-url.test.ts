@@ -835,3 +835,144 @@ test("keeps Activity tabs and channel audit return paths", () => {
     "/w/team/channels/general?view=audit",
   );
 });
+
+test("[control:cimd-cookie-bounds] pending OAuth cookie supports 2048-char CIMD client_id inside 3500 bytes, rejects 2049-char and 3501-byte payloads, and approves CIMD decisions", async () => {
+  const issuedAtMs = 1_700_000_000_000;
+  const cimdPrefix = "https://agent.acme.dev/oauth/";
+  const longCimd2048 = `${cimdPrefix}${"a".repeat(2048 - cimdPrefix.length)}`;
+  expect(longCimd2048).toHaveLength(2048);
+
+  const encoded2048 = encodePendingOAuthCookie({
+    client_id: longCimd2048,
+    redirect_uri: "https://agent.acme.dev/cb",
+    response_type: "code",
+    code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    code_challenge_method: "S256",
+    issuedAtMs,
+  });
+  expect(encoded2048.ok).toBe(true);
+  if (!encoded2048.ok) {
+    throw new Error("expected 2048-char CIMD cookie to fit inside 3500 bytes");
+  }
+  expect(encoded2048.value.length).toBeLessThanOrEqual(3500);
+  const decoded2048 = decodePendingOAuthCookie(encoded2048.value, issuedAtMs);
+  expect(decoded2048.ok).toBe(true);
+  if (decoded2048.ok) {
+    expect(decoded2048.value.client_id).toBe(longCimd2048);
+    expect(Object.keys(decoded2048.value)).not.toContain("logo_uri");
+    expect(Object.keys(decoded2048.value)).not.toContain("client_uri");
+    expect(Object.keys(decoded2048.value)).not.toContain("policy_uri");
+    expect(Object.keys(decoded2048.value)).not.toContain("tos_uri");
+  }
+
+  const tooLongCimd2049 = `${longCimd2048}b`;
+  const encoded2049 = encodePendingOAuthCookie({
+    client_id: tooLongCimd2049,
+    redirect_uri: "https://agent.acme.dev/cb",
+    response_type: "code",
+    code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    code_challenge_method: "S256",
+    issuedAtMs,
+  });
+  expect(encoded2049.ok).toBe(true);
+  if (encoded2049.ok) {
+    expect(decodePendingOAuthCookie(encoded2049.value, issuedAtMs)).toEqual({
+      ok: false,
+      reason: "malformed",
+    });
+  }
+
+  const overflowCimd = encodePendingOAuthCookie({
+    client_id: longCimd2048,
+    redirect_uri: `https://agent.acme.dev/${"r".repeat(600)}`,
+    response_type: "code",
+    code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    code_challenge_method: "S256",
+    scope: "messages:read messages:send",
+    state: "s".repeat(128),
+    issuedAtMs,
+  });
+  expect(overflowCimd).toEqual({ ok: false, reason: "too_large" });
+
+  const cimdClientId = "https://agent.acme.dev/oauth/client.json";
+  const cimdParams = {
+    client_id: cimdClientId,
+    redirect_uri: "https://agent.acme.dev/callback",
+    response_type: "code",
+    code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    code_challenge_method: "S256",
+    scope: "messages:read",
+    resource: "http://127.0.0.1:3701/mcp",
+    state: "cimd-cookie-state",
+  };
+  const cookieRes = encodePendingOAuthCookie({
+    ...cimdParams,
+    issuedAtMs: Date.now(),
+  });
+  expect(cookieRes.ok).toBe(true);
+  if (!cookieRes.ok) {
+    throw new Error("expected CIMD cookie encoding to succeed");
+  }
+  const approvedClients: string[] = [];
+  const wsId = "33333333-3333-4333-8333-333333333333";
+  const connId = "44444444-4444-4444-8444-444444444444";
+  const decisionRes = await handleOAuthDecisionPost(
+    new NextRequest(`${DEFAULT_WEB_ORIGIN}/api/oauth/decision`, {
+      method: "POST",
+      headers: {
+        origin: DEFAULT_WEB_ORIGIN,
+        "content-type": "application/json",
+        cookie: `${getPendingOAuthCookieName()}=${cookieRes.value}`,
+      },
+      body: JSON.stringify({
+        decision: "approve",
+        source: "cookie",
+        requestFingerprint: computePendingOAuthRequestFingerprint(cimdParams),
+        workspaceId: wsId,
+        scopes: ["messages:read"],
+        target: { mode: "existing", connectionId: connId },
+      }),
+    }),
+    {
+      getAccessToken: async () => ({
+        authenticated: true,
+        accessToken: "jwt-token",
+        userId: "55555555-5555-4555-8555-555555555555",
+        email: "owner@example.com",
+      }),
+      validateOAuthAuthorize: async () => ({
+        ok: true,
+        status: 200,
+        data: {
+          valid: true,
+          clientId: cimdClientId,
+          clientIdKind: "cimd",
+          clientIdHost: "agent.acme.dev",
+          clientName: "Acme CIMD",
+          redirectUri: cimdParams.redirect_uri,
+          resource: cimdParams.resource,
+          codeChallenge: cimdParams.code_challenge,
+          scopes: ["messages:read"],
+          state: cimdParams.state,
+        },
+      }),
+      approveOAuthAuthorization: async (_token, _ws, input) => {
+        approvedClients.push(input.clientId);
+        return {
+          ok: true,
+          status: 201,
+          data: {
+            code: "nech_oc_cimd",
+            redirectTo: `${input.redirectUri}?code=nech_oc_cimd&state=${cimdParams.state}`,
+            workspaceId: wsId,
+            connectionId: connId,
+            scopes: ["messages:read"],
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          },
+        };
+      },
+    },
+  );
+  expect(decisionRes.status).toBe(200);
+  expect(approvedClients).toEqual([cimdClientId]);
+});

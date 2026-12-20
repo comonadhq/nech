@@ -6165,7 +6165,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   });
 
-  test("[control:mcp-consent-branding] OAuthConsentClient shows Nech and Comonad Limited branding, gates third-party logos behind clicks with no-referrer and error fallback, flags mismatched hosts, and drops hostile client URIs", async () => {
+  test("[control:mcp-consent-branding] [control:cimd-consent-ui] OAuthConsentClient shows Nech and Comonad Limited branding, gates third-party logos behind clicks with no-referrer and error fallback, flags mismatched hosts, and drops hostile client URIs", async () => {
     await withMountedDom(async (dom) => {
       const baseSummary = {
         clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -6522,6 +6522,166 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       );
       const parsedBadType = await validateOAuthAuthorize(rawParams);
       expect(parsedBadType.ok).toBe(false);
+
+      const cimdBareSummary = {
+        clientId: "https://agent.partner.com/oauth/client.json",
+        clientIdKind: "cimd" as const,
+        clientIdHost: "agent.partner.com",
+        clientName: "Partner CIMD Agent",
+        redirectUri: "https://callback.other-partner.com/oauth/cb",
+        resource: "https://api.nech.ai/mcp",
+        codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+        scopes: ["messages:read" as const],
+      };
+      const cimdRawParams = {
+        client_id: cimdBareSummary.clientId,
+        redirect_uri: cimdBareSummary.redirectUri,
+        response_type: "code",
+        code_challenge: cimdBareSummary.codeChallenge,
+        code_challenge_method: "S256",
+        scope: "messages:read",
+        resource: cimdBareSummary.resource,
+      };
+      for (const state of [
+        {
+          kind: "signed_out" as const,
+          summary: cimdBareSummary,
+          rawParams: cimdRawParams,
+        },
+        {
+          kind: "ready" as const,
+          source: "inline" as const,
+          summary: cimdBareSummary,
+          rawParams: cimdRawParams,
+          workspaces,
+        },
+        {
+          kind: "ready" as const,
+          source: "cookie" as const,
+          requestFingerprint: "fp-cimd-check",
+          summary: cimdBareSummary,
+          workspaces,
+        },
+      ]) {
+        const cimdMounted = await dom.mount(
+          wrapProviders(React.createElement(OAuthConsentClient, { state })),
+        );
+        expect(cimdMounted.container.textContent).toContain(
+          "Client metadata host",
+        );
+        const hostEl = walkNodes(cimdMounted.container).find(
+          (node) => node.getAttribute("data-testid") === "cimd-metadata-host",
+        );
+        expect(hostEl?.textContent).toBe("agent.partner.com");
+        expect(hostEl?.getAttribute("class") ?? "").toContain("break-all");
+        const mismatchEl = walkNodes(cimdMounted.container).find(
+          (node) =>
+            node.getAttribute("data-testid") === "cimd-redirect-host-mismatch",
+        );
+        expect(mismatchEl?.textContent).toContain(
+          "Redirect URI host (callback.other-partner.com) differs from client metadata host (agent.partner.com).",
+        );
+        await cimdMounted.unmount();
+      }
+
+      for (const cleanRedirect of [
+        "https://agent.partner.com/oauth/cb",
+        "http://127.0.0.1:49152/callback",
+        "cursor://anysphere.cursor-mcp/oauth/callback",
+      ]) {
+        const cleanMounted = await dom.mount(
+          wrapProviders(
+            React.createElement(OAuthConsentClient, {
+              state: {
+                kind: "ready",
+                source: "inline",
+                summary: { ...cimdBareSummary, redirectUri: cleanRedirect },
+                rawParams: { ...cimdRawParams, redirect_uri: cleanRedirect },
+                workspaces,
+              },
+            }),
+          ),
+        );
+        const hostEl = walkNodes(cleanMounted.container).find(
+          (node) => node.getAttribute("data-testid") === "cimd-metadata-host",
+        );
+        expect(hostEl?.textContent).toBe("agent.partner.com");
+        const mismatchEl = walkNodes(cleanMounted.container).find(
+          (node) =>
+            node.getAttribute("data-testid") === "cimd-redirect-host-mismatch",
+        );
+        expect(mismatchEl).toBeUndefined();
+        await cleanMounted.unmount();
+      }
+
+      const longCimdHost = `${"d".repeat(63)}.cimd.partner.com`;
+      const longCimdMounted = await dom.mount(
+        wrapProviders(
+          React.createElement(OAuthConsentClient, {
+            state: {
+              kind: "ready",
+              source: "inline",
+              summary: {
+                ...cimdBareSummary,
+                clientId: `https://${longCimdHost}/oauth/client.json`,
+                clientIdHost: longCimdHost,
+                redirectUri: `https://${longRedirectHost}/cb`,
+                logoUri: `https://${longLogoHost}/logo.png`,
+              },
+              rawParams: {
+                ...cimdRawParams,
+                client_id: `https://${longCimdHost}/oauth/client.json`,
+                redirect_uri: `https://${longRedirectHost}/cb`,
+              },
+              workspaces,
+            },
+          }),
+        ),
+      );
+      const longCimdHostEl = walkNodes(longCimdMounted.container).find(
+        (node) => node.getAttribute("data-testid") === "cimd-metadata-host",
+      );
+      expect(longCimdHostEl?.textContent).toBe(longCimdHost);
+      expect(longCimdHostEl?.getAttribute("class") ?? "").toContain(
+        "break-all",
+      );
+      const longCimdMismatchEl = walkNodes(longCimdMounted.container).find(
+        (node) =>
+          node.getAttribute("data-testid") === "cimd-redirect-host-mismatch",
+      );
+      expect(longCimdMismatchEl?.getAttribute("class") ?? "").toContain(
+        "break-words",
+      );
+      const initialCimdLogo = walkNodes(longCimdMounted.container).find(
+        (node) =>
+          node.tagName === "IMG" &&
+          node.getAttribute("src") === `https://${longLogoHost}/logo.png`,
+      );
+      expect(initialCimdLogo).toBeUndefined();
+      await longCimdMounted.unmount();
+
+      dom.setFetch(async () =>
+        Response.json(
+          {
+            valid: true,
+            clientId: cimdBareSummary.clientId,
+            clientIdKind: "cimd",
+            clientIdHost: "agent.partner.com",
+            clientName: cimdBareSummary.clientName,
+            redirectUri: cimdBareSummary.redirectUri,
+            resource: cimdBareSummary.resource,
+            codeChallenge: cimdBareSummary.codeChallenge,
+            scopes: ["messages:read"],
+          },
+          { status: 200 },
+        ),
+      );
+      const parsedCimdValid = await validateOAuthAuthorize(cimdRawParams);
+      expect(parsedCimdValid.ok).toBe(true);
+      if (parsedCimdValid.ok && parsedCimdValid.data.valid) {
+        expect(parsedCimdValid.data.clientIdKind).toBe("cimd");
+        expect(parsedCimdValid.data.clientIdHost).toBe("agent.partner.com");
+      }
     });
   });
 });

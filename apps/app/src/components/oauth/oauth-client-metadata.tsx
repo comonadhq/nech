@@ -2,6 +2,7 @@
 
 import {
   classifyClientMetadataHostRelation,
+  validateCimdClientIdUri,
   validateClientMetadataUri,
   type ClientMetadataUriField,
 } from "@nech/contracts";
@@ -25,6 +26,14 @@ function readSafeClientUri(
   if (raw === undefined) return null;
   const checked = validateClientMetadataUri(raw, field);
   return checked.ok ? { uri: checked.uri, hostname: checked.hostname } : null;
+}
+
+function resolveVerifiedCimdHost(summary: VerifiedOAuthSummary): string | null {
+  if (summary.clientIdKind === "dcr") {
+    return null;
+  }
+  const checked = validateCimdClientIdUri(summary.clientId);
+  return checked.ok ? checked.hostname : null;
 }
 
 function describeHostMismatch(
@@ -53,6 +62,7 @@ export function OAuthClientMetadata({
 }: {
   readonly summary: VerifiedOAuthSummary;
 }): React.JSX.Element | null {
+  const cimdHost = resolveVerifiedCimdHost(summary);
   const safeLogo = readSafeClientUri(summary.logoUri, "logo_uri");
   const safeClient = readSafeClientUri(summary.clientUri, "client_uri");
   const safePolicy = readSafeClientUri(summary.policyUri, "policy_uri");
@@ -101,14 +111,27 @@ export function OAuthClientMetadata({
     });
   }
 
-  if (safeLogo === null && links.length === 0) {
+  if (cimdHost === null && safeLogo === null && links.length === 0) {
     return null;
   }
+
+  const cimdRedirectMismatchHost =
+    cimdHost !== null
+      ? describeHostMismatch(cimdHost, summary.redirectUri)
+      : null;
 
   const logoMismatchHost =
     safeLogo !== null
       ? describeHostMismatch(safeLogo.hostname, summary.redirectUri)
       : null;
+
+  const hasDeclaredExtras = safeLogo !== null || links.length > 0;
+  const description =
+    cimdHost !== null
+      ? hasDeclaredExtras
+        ? `Loaded from the client metadata document for ${summary.clientName}. Links and logos are self-declared and not verified by Nech.`
+        : `Loaded from the client metadata document for ${summary.clientName}.`
+      : `Provided by ${summary.clientName} during registration and not verified by Nech.`;
 
   return (
     <section
@@ -117,11 +140,36 @@ export function OAuthClientMetadata({
     >
       <div className="space-y-0.5">
         <p className="font-semibold text-ink">Client-declared details</p>
-        <p className="break-words text-ink-muted">
-          Provided by {summary.clientName} during registration and not verified
-          by Nech.
-        </p>
+        <p className="break-words text-ink-muted">{description}</p>
       </div>
+
+      {cimdHost !== null ? (
+        <div className="min-w-0 space-y-1 rounded-md border border-edge bg-surface px-2.5 py-2">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="font-medium text-ink">Client metadata host</span>
+            <span
+              data-testid="cimd-metadata-host"
+              className="break-all font-mono text-ink"
+            >
+              {cimdHost}
+            </span>
+          </div>
+          <p className="break-words text-ink-muted">
+            Fetched over HTTPS from this client metadata document URL.
+          </p>
+          {cimdRedirectMismatchHost !== null ? (
+            <p
+              data-testid="cimd-redirect-host-mismatch"
+              className="break-words text-warning"
+            >
+              Redirect URI host (
+              <span className="break-all">{cimdRedirectMismatchHost}</span>)
+              differs from client metadata host (
+              <span className="break-all">{cimdHost}</span>).
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {safeLogo !== null ? (
         <div className="min-w-0 space-y-1.5">
