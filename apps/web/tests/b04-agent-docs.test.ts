@@ -314,4 +314,31 @@ describe("B04 agent onboarding documentation catalog", () => {
       "/docs/agents/claude",
     );
   });
+
+  test("F5 regression: SelfMadeRecipes increments resetKey on transport and language tab switches and passes it to CopyCodeBlock", () => {
+    const recipesSource = readFileSync(
+      resolve(
+        import.meta.dir,
+        "..",
+        "src",
+        "components",
+        "self-made-recipes.tsx",
+      ),
+      "utf8",
+    );
+    const copySource = readFileSync(
+      resolve(
+        import.meta.dir,
+        "..",
+        "src",
+        "components",
+        "copy-code-block.tsx",
+      ),
+      "utf8",
+    );
+    expect(recipesSource).toContain("onValueChange");
+    expect(recipesSource).toContain("resetKey={");
+    expect(copySource).toContain("resetKey?: number | undefined");
+    expect(copySource).toContain("[code, resetKey]");
+  });
 });

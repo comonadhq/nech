@@ -11,11 +11,15 @@ import {
   TabsPanel,
   TabsTab,
 } from "@nech/ui";
-import type * as React from "react";
+import * as React from "react";
 import { SELF_MADE_RECIPE_GROUPS } from "../lib/agent-guides";
 import { CopyCodeBlock } from "./copy-code-block";
 
 export function SelfMadeRecipes(): React.JSX.Element {
+  const [copyResetKey, setCopyResetKey] = React.useState(0);
+  const handleTabChange = React.useCallback(() => {
+    setCopyResetKey((current) => current + 1);
+  }, []);
   return (
     <section
       aria-labelledby="self-made-recipes-heading"
@@ -33,7 +37,11 @@ export function SelfMadeRecipes(): React.JSX.Element {
         </p>
       </div>
 
-      <Tabs defaultValue="rest" data-testid="self-made-transport-tabs">
+      <Tabs
+        defaultValue="rest"
+        onValueChange={handleTabChange}
+        data-testid="self-made-transport-tabs"
+      >
         <TabsList className="flex w-full flex-wrap overflow-x-visible">
           {SELF_MADE_RECIPE_GROUPS.map((group) => (
             <TabsTab
@@ -63,6 +71,7 @@ export function SelfMadeRecipes(): React.JSX.Element {
 
                 <Tabs
                   defaultValue="typescript"
+                  onValueChange={handleTabChange}
                   data-testid={`recipe-languages-${group.id}`}
                 >
                   <TabsList className="flex flex-wrap overflow-x-visible">
@@ -87,6 +96,7 @@ export function SelfMadeRecipes(): React.JSX.Element {
                         label={`${group.title} (${tab.label})`}
                         language={tab.language}
                         code={tab.code}
+                        resetKey={copyResetKey}
                         testId={`recipe-code-${group.id}-${tab.language}`}
                       />
                     </TabsPanel>

@@ -8,6 +8,7 @@ export interface CopyCodeBlockProps {
   readonly code: string;
   readonly language?: string | undefined;
   readonly testId?: string | undefined;
+  readonly resetKey?: number | undefined;
 }
 
 export function CopyCodeBlock({
@@ -15,6 +16,7 @@ export function CopyCodeBlock({
   code,
   language,
   testId,
+  resetKey = 0,
 }: CopyCodeBlockProps): React.JSX.Element {
   const [status, setStatus] = React.useState<"idle" | "copied" | "failed">(
     "idle",
@@ -27,7 +29,7 @@ export function CopyCodeBlock({
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-  }, [code]);
+  }, [code, resetKey]);
 
   React.useEffect(() => {
     return () => {
