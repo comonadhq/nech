@@ -15,6 +15,7 @@ export type GuestHistoryMode =
 export type GuestLiveStatus = "active" | "pending_approval";
 
 export const GUEST_CONTACT_HEADER = "x-nech-guest-contact-id";
+export const GUEST_EXPIRES_AT_HEADER = "x-nech-guest-expires-at";
 export const MAX_GUEST_SESSION_COOKIE_BYTES = 3800;
 export const GUEST_PENDING_POLL_BASE_MS = 5_000;
 export const GUEST_PENDING_POLL_MAX_MS = 30_000;
@@ -183,6 +184,56 @@ export function shouldPurgeGuestCookieForApiError(
   return false;
 }
 
+export function isTransientGuestBootError(
+  status: number,
+  code: string,
+): boolean {
+  return (
+    status === 0 ||
+    status === 408 ||
+    status === 429 ||
+    status >= 500 ||
+    code === "NETWORK_ERROR" ||
+    code === "RATE_LIMITED" ||
+    code === "STORAGE_UNAVAILABLE"
+  );
+}
+
+export function computeGuestBootRetryDelayMs(input: {
+  readonly hardExpiresAt: string | null;
+  readonly nowMs: number;
+  readonly attempt: number;
+  readonly retryAfterSeconds?: number | null | undefined;
+}): number | null {
+  if (input.hardExpiresAt !== null) {
+    return computeGuestPendingPollDelayMs({
+      hardExpiresAt: input.hardExpiresAt,
+      nowMs: input.nowMs,
+      attempt: input.attempt,
+      retryAfterSeconds: input.retryAfterSeconds,
+    });
+  }
+  if (input.attempt >= 5) {
+    return null;
+  }
+  const retryMs =
+    input.retryAfterSeconds !== undefined &&
+    input.retryAfterSeconds !== null &&
+    Number.isFinite(input.retryAfterSeconds) &&
+    input.retryAfterSeconds > 0
+      ? Math.ceil(input.retryAfterSeconds * 1000)
+      : 0;
+  const backoffMs = Math.min(
+    GUEST_PENDING_POLL_MAX_MS,
+    GUEST_PENDING_POLL_BASE_MS * Math.pow(1.5, Math.min(input.attempt, 4)),
+  );
+  return Math.max(
+    GUEST_PENDING_POLL_BASE_MS,
+    Math.round(backoffMs),
+    Math.min(300_000, retryMs),
+  );
+}
+
 export function computeGuestPendingPollDelayMs(input: {
   readonly hardExpiresAt: string;
   readonly nowMs: number;
@@ -205,9 +256,10 @@ export function computeGuestPendingPollDelayMs(input: {
     GUEST_PENDING_POLL_MAX_MS,
     GUEST_PENDING_POLL_BASE_MS * Math.pow(1.5, Math.min(input.attempt, 4)),
   );
-  const targetMs = Math.min(
-    GUEST_PENDING_POLL_MAX_MS,
-    Math.max(GUEST_PENDING_POLL_BASE_MS, Math.round(backoffMs), retryMs),
+  const targetMs = Math.max(
+    GUEST_PENDING_POLL_BASE_MS,
+    Math.round(backoffMs),
+    Math.min(300_000, retryMs),
   );
   return Math.max(250, Math.min(remainingMs, targetMs));
 }

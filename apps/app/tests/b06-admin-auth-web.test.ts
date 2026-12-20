@@ -52,6 +52,8 @@ import {
   isAdminConnectionsTab,
   memberCredentialStatus,
 } from "../src/components/connections/connections-view-model";
+import { useGuestSession } from "../src/components/guest/use-guest-session";
+import { GUEST_EXPIRES_AT_HEADER } from "../src/lib/guest-session-model";
 import { useConnectionsAdmin } from "../src/components/connections/use-connections-admin";
 import { useDeliveriesAdmin } from "../src/components/connections/use-deliveries-admin";
 import { ContactsClient } from "../src/components/contacts-client";
@@ -1966,6 +1968,114 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       ]);
       expect(latestAdmin?.issueScopes).not.toContain("invitations:write");
       await mounted.unmount();
+    });
+  });
+
+  test("regression: useGuestSession retries initial 429 within session deadline instead of showing missing terminal", async () => {
+    await withMountedDom(async (dom) => {
+      const futureIso = new Date(Date.now() + 3_600_000).toISOString();
+      const scheduled: Array<{ readonly fn: () => void; readonly ms: number }> =
+        [];
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origSetInterval = window.setInterval;
+      const origClearInterval = window.clearInterval;
+      let nextId = 1;
+      const activeTimers = new Map<number, () => void>();
+      Reflect.set(window, "setTimeout", (fn: TimerHandler, ms?: number) => {
+        const id = nextId++;
+        if (typeof fn === "function") {
+          const cb = () => fn();
+          scheduled.push({ fn: cb, ms: ms ?? 0 });
+          activeTimers.set(id, cb);
+        }
+        return id;
+      });
+      Reflect.set(window, "clearTimeout", (id?: number) => {
+        if (id !== undefined) activeTimers.delete(id);
+      });
+      Reflect.set(window, "setInterval", () => nextId++);
+      Reflect.set(window, "clearInterval", () => undefined);
+
+      let sessionCalls = 0;
+      dom.setFetch(async (input) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "/api/guest/session") {
+          sessionCalls += 1;
+          if (sessionCalls === 1) {
+            return Response.json(
+              { error: { code: "RATE_LIMITED", message: "Too many requests" } },
+              {
+                status: 429,
+                headers: {
+                  "Retry-After": "12",
+                  [GUEST_EXPIRES_AT_HEADER]: futureIso,
+                },
+              },
+            );
+          }
+          return Response.json({
+            state: "pending_approval",
+            contactId: "11111111-1111-4111-8111-111111111111",
+            participantId: "33333333-3333-4333-8333-333333333333",
+            workspaceId: WS_ID,
+            conversationId: CONV_ID,
+            handle: "partner-agent",
+            displayName: "Partner Agent",
+            workspaceName: "Acme",
+            conversationName: "general",
+            accessMode: "web_view",
+            historyMode: "thread_only",
+            pinnedThreadRootId: "66666666-6666-4666-8666-666666666666",
+            scopes: ["messages:read"],
+            hardExpiresAt: futureIso,
+            retryAfterSeconds: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      let latestGuest: ReturnType<typeof useGuestSession> | null = null;
+      function GuestBootProbe() {
+        const state = useGuestSession();
+        latestGuest = state;
+        return React.createElement(
+          "div",
+          null,
+          `${state.loading ? "loading" : "idle"}|${state.terminal ?? "none"}|${state.bootNotice ?? ""}|${state.session?.state ?? "none"}`,
+        );
+      }
+
+      try {
+        const mounted = await dom.mount(React.createElement(GuestBootProbe));
+        await React.act(async () => {
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(sessionCalls).toBe(1);
+        expect(latestGuest?.terminal).toBeNull();
+        expect(latestGuest?.loading).toBe(true);
+        expect(latestGuest?.bootNotice).toContain("Retrying in 12s");
+        expect(scheduled[0]?.ms).toBe(12_000);
+
+        const retryCb = scheduled[0]?.fn;
+        expect(retryCb).toBeDefined();
+        await React.act(async () => {
+          retryCb?.();
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(sessionCalls).toBe(2);
+        expect(latestGuest?.loading).toBe(false);
+        expect(latestGuest?.terminal).toBeNull();
+        expect(latestGuest?.session?.state).toBe("pending_approval");
+        await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.setInterval = origSetInterval;
+        window.clearInterval = origClearInterval;
+      }
     });
   });
 });

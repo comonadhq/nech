@@ -156,11 +156,15 @@ export function relayGuestApiResult<T>(
       headers: CONNECT_RESPONSE_HEADERS,
     });
   }
+  const headers: Readonly<Record<string, string>> =
+    result.retryAfter !== undefined
+      ? { ...CONNECT_RESPONSE_HEADERS, "Retry-After": result.retryAfter }
+      : CONNECT_RESPONSE_HEADERS;
   const response = jsonError(
     result.status,
     result.code,
     result.message,
-    CONNECT_RESPONSE_HEADERS,
+    headers,
     result.details,
   );
   if (shouldPurgeGuestCookieForApiError(result.status, result.code)) {

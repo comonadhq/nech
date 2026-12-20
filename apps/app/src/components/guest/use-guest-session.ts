@@ -3,9 +3,11 @@
 import type { ArtefactListItemDto } from "@nech/contracts";
 import * as React from "react";
 import {
+  computeGuestBootRetryDelayMs,
   computeGuestPendingPollDelayMs,
   GUEST_CONTACT_HEADER,
   isGuestSessionExpired,
+  isTransientGuestBootError,
   shouldPurgeGuestCookieForApiError,
   type GuestSessionPublicView,
 } from "../../lib/guest-session-model";
@@ -57,6 +59,8 @@ function readStreamErrorCode(raw: unknown): string {
 
 export function useGuestSession() {
   const [loading, setLoading] = React.useState(true);
+  const [bootNotice, setBootNotice] = React.useState<string | null>(null);
+  const [bootTrigger, setBootTrigger] = React.useState(0);
   const [session, setSession] = React.useState<GuestSessionPublicView | null>(
     null,
   );
@@ -229,29 +233,86 @@ export function useGuestSession() {
 
   React.useEffect(() => {
     let cancelled = false;
+    let bootAttempt = 0;
+    let knownHardExpiresAt: string | null = null;
+    let retryTimer: number | undefined;
+
     async function boot(): Promise<void> {
       const res = await fetchGuestSession(null);
       if (cancelled) return;
-      setLoading(false);
       if (!res.ok) {
         if (res.code === "GUEST_SESSION_EXPIRED") {
+          setLoading(false);
+          setBootNotice(null);
           enterTerminal("expired");
-        } else if (res.code === "CONTACT_BLOCKED") {
-          enterTerminal("blocked");
-        } else {
-          enterTerminal("missing");
+          return;
         }
+        if (res.code === "CONTACT_BLOCKED") {
+          setLoading(false);
+          setBootNotice(null);
+          enterTerminal("blocked");
+          return;
+        }
+        if (res.status === 409 && res.code === "GUEST_SESSION_REPLACED") {
+          setLoading(false);
+          setBootNotice(null);
+          enterTerminal("replaced");
+          return;
+        }
+        if (isTransientGuestBootError(res.status, res.code)) {
+          if (
+            typeof res.hardExpiresAt === "string" &&
+            res.hardExpiresAt.length > 0
+          ) {
+            knownHardExpiresAt = res.hardExpiresAt;
+          }
+          const delay = computeGuestBootRetryDelayMs({
+            hardExpiresAt: knownHardExpiresAt,
+            nowMs: Date.now(),
+            attempt: bootAttempt,
+            retryAfterSeconds: res.retryAfterSeconds,
+          });
+          if (delay === null) {
+            setLoading(false);
+            if (
+              knownHardExpiresAt !== null &&
+              isGuestSessionExpired(knownHardExpiresAt, Date.now())
+            ) {
+              setBootNotice(null);
+              enterTerminal("expired");
+            } else {
+              setBootNotice(res.message);
+            }
+            return;
+          }
+          setBootNotice(
+            `${res.message} Retrying in ${Math.max(1, Math.ceil(delay / 1000))}s...`,
+          );
+          bootAttempt += 1;
+          retryTimer = window.setTimeout(() => {
+            void boot();
+          }, delay);
+          return;
+        }
+        setLoading(false);
+        setBootNotice(null);
+        enterTerminal("missing");
         return;
       }
       boundContactIdRef.current = res.data.contactId;
       setSession(res.data);
       setTerminal(null);
+      setBootNotice(null);
+      setLoading(false);
     }
+
+    setLoading(true);
     void boot();
     return () => {
       cancelled = true;
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
-  }, [enterTerminal]);
+  }, [bootTrigger, enterTerminal]);
 
   React.useEffect(() => {
     if (session === null) return;
@@ -618,8 +679,15 @@ export function useGuestSession() {
     }
   }, [loadArtefacts, loadFeed, session]);
 
+  const retryBoot = React.useCallback(() => {
+    setBootNotice(null);
+    setBootTrigger((count) => count + 1);
+  }, []);
+
   return {
     loading,
+    bootNotice,
+    retryBoot,
     session,
     terminal,
     nowMs,

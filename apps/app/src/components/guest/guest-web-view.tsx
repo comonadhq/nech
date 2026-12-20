@@ -52,10 +52,30 @@ const TERMINAL_COPY: Readonly<
 export function GuestWebView(): React.JSX.Element {
   const guest = useGuestSession();
 
-  if (guest.loading) {
+  if (guest.loading || (guest.bootNotice !== null && guest.session === null)) {
     return (
-      <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
+      <main
+        className="mx-auto max-w-xl space-y-4 px-4 py-10 sm:px-6"
+        data-testid="guest-loading-state"
+      >
         <p className="text-sm text-ink-muted">Loading guest session...</p>
+        {guest.bootNotice !== null ? (
+          <div className="space-y-3" data-testid="guest-boot-retry-alert">
+            <Alert tone="warning">
+              <AlertTitle>Temporary connection issue</AlertTitle>
+              <AlertDescription>{guest.bootNotice}</AlertDescription>
+            </Alert>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={guest.retryBoot}
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Retry now</span>
+            </Button>
+          </div>
+        ) : null}
       </main>
     );
   }

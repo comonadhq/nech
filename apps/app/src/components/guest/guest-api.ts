@@ -6,6 +6,7 @@ import type {
 } from "@nech/contracts";
 import {
   GUEST_CONTACT_HEADER,
+  GUEST_EXPIRES_AT_HEADER,
   parseGuestSessionPublicView,
   type GuestSessionPublicView,
 } from "../../lib/guest-session-model";
@@ -34,13 +35,22 @@ export type GuestApiResult<T> =
       readonly code: string;
       readonly message: string;
       readonly retryAfterSeconds: number | null;
+      readonly hardExpiresAt?: string | null | undefined;
     };
 
 function parseRetryAfter(response: Response): number | null {
-  const raw = response.headers.get("Retry-After");
-  if (raw === null) return null;
-  const parsed = Number.parseInt(raw, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  const raw = response.headers.get("Retry-After")?.trim();
+  if (raw === undefined || raw === "") return null;
+  if (/^\d+$/.test(raw)) {
+    const parsed = Number.parseInt(raw, 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  }
+  const dateMs = Date.parse(raw);
+  if (Number.isFinite(dateMs)) {
+    const diffSec = Math.ceil((dateMs - Date.now()) / 1000);
+    return diffSec > 0 ? diffSec : 1;
+  }
+  return null;
 }
 
 function parseErrorCode(raw: unknown, fallback: string): string {
@@ -81,6 +91,7 @@ async function callGuestJson<T>(
         code: parseErrorCode(raw, "REQUEST_FAILED"),
         message: readApiError(raw, fallbackError),
         retryAfterSeconds: parseRetryAfter(response),
+        hardExpiresAt: response.headers.get(GUEST_EXPIRES_AT_HEADER),
       };
     }
     const parsed = parse(raw);

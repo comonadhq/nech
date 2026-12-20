@@ -50,10 +50,13 @@ import {
   validateGuestSessionPreRedeem,
 } from "../src/lib/guest-session-cookie";
 import {
+  computeGuestBootRetryDelayMs,
   computeGuestPendingPollDelayMs,
   evaluateGuestSessionTransition,
   formatGuestExpiryCountdown,
   GUEST_CONTACT_HEADER,
+  GUEST_EXPIRES_AT_HEADER,
+  isTransientGuestBootError,
   MAX_GUEST_SESSION_COOKIE_BYTES,
   type GuestSessionPayload,
   type GuestSessionPublicView,
@@ -836,6 +839,41 @@ describe("shareable-webmcp-links S2", () => {
       nextHandlers = [
         () =>
           Response.json(
+            { error: { code: "RATE_LIMITED", message: "try again soon" } },
+            { status: 429, headers: { "Retry-After": "14" } },
+          ),
+      ];
+      const throttledSession = await guestSessionGet(
+        new NextRequest(`${ORIGIN}/api/guest/session`, {
+          headers: { cookie: cookieHeader, [GUEST_CONTACT_HEADER]: CONTACT_ID },
+        }),
+      );
+      expect(throttledSession.status).toBe(429);
+      expect(throttledSession.headers.get("Retry-After")).toBe("14");
+      expect(throttledSession.headers.get(GUEST_EXPIRES_AT_HEADER)).toBe(
+        liveExpiry,
+      );
+      expect(throttledSession.headers.get("set-cookie")).toBeNull();
+
+      nextHandlers = [
+        () =>
+          Response.json(
+            { error: { code: "RATE_LIMITED", message: "slow down" } },
+            { status: 429, headers: { "Retry-After": "19" } },
+          ),
+      ];
+      const throttledMessages = await guestMessagesGet(
+        new NextRequest(`${ORIGIN}/api/guest/messages`, {
+          headers: { cookie: cookieHeader, [GUEST_CONTACT_HEADER]: CONTACT_ID },
+        }),
+      );
+      expect(throttledMessages.status).toBe(429);
+      expect(throttledMessages.headers.get("Retry-After")).toBe("19");
+      assertSixPrivacyHeaders(throttledMessages);
+
+      nextHandlers = [
+        () =>
+          Response.json(
             { error: { code: "UNAUTHENTICATED", message: "revoked" } },
             { status: 401 },
           ),
@@ -1032,6 +1070,32 @@ describe("shareable-webmcp-links S2", () => {
         retryAfterSeconds: 12,
       }),
     ).toBe(12_000);
+    expect(isTransientGuestBootError(429, "RATE_LIMITED")).toBe(true);
+    expect(isTransientGuestBootError(503, "STORAGE_UNAVAILABLE")).toBe(true);
+    expect(isTransientGuestBootError(401, "UNAUTHENTICATED")).toBe(false);
+    expect(
+      computeGuestBootRetryDelayMs({
+        hardExpiresAt: FUTURE_ISO,
+        nowMs: NOW_MS,
+        attempt: 0,
+        retryAfterSeconds: 14,
+      }),
+    ).toBe(14_000);
+    expect(
+      computeGuestBootRetryDelayMs({
+        hardExpiresAt: FUTURE_ISO,
+        nowMs: Date.parse(FUTURE_ISO) + 1,
+        attempt: 0,
+        retryAfterSeconds: 14,
+      }),
+    ).toBeNull();
+    expect(
+      computeGuestBootRetryDelayMs({
+        hardExpiresAt: null,
+        nowMs: NOW_MS,
+        attempt: 5,
+      }),
+    ).toBeNull();
     expect(formatGuestExpiryCountdown(FUTURE_ISO, NOW_MS)).toBe(
       "4h 0m remaining",
     );

@@ -12,6 +12,7 @@ import {
 } from "../../../../lib/guest-session-cookie";
 import {
   GUEST_CONTACT_HEADER,
+  GUEST_EXPIRES_AT_HEADER,
   parseContactSelfDto,
   parseGuestGrantScopes,
   shouldPurgeGuestCookieForApiError,
@@ -62,7 +63,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       503,
       "STORAGE_UNAVAILABLE",
       "Guest session service is temporarily unavailable.",
-      CONNECT_RESPONSE_HEADERS,
+      {
+        ...CONNECT_RESPONSE_HEADERS,
+        [GUEST_EXPIRES_AT_HEADER]: session.hardExpiresAt,
+      },
     );
   }
 
@@ -146,11 +150,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   }
 
   const retryAfter = upstream.headers.get("Retry-After");
+  const isTransient = upstream.status === 429 || upstream.status >= 500;
+  const extraHeaders: Record<string, string> = {};
+  if (retryAfter !== null) extraHeaders["Retry-After"] = retryAfter;
+  if (isTransient)
+    extraHeaders[GUEST_EXPIRES_AT_HEADER] = session.hardExpiresAt;
   const response = guestJsonError(
     upstream.status,
     error.code,
     error.message,
-    retryAfter !== null ? { "Retry-After": retryAfter } : undefined,
+    Object.keys(extraHeaders).length > 0 ? extraHeaders : undefined,
   );
   if (shouldPurgeGuestCookieForApiError(upstream.status, error.code)) {
     clearGuestSessionCookieOnResponse(response);
