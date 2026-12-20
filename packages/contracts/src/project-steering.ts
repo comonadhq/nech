@@ -90,7 +90,7 @@ export function buildProjectWatcherCommand(input: {
 }) {
   return (
     "NECH_API_URL=" +
-    shellArgument(new URL(input.apiOrigin).origin) +
+    shellArgument(input.apiOrigin.replace(/\/+$/, "")) +
     " NECH_WORKSPACE_ID=" +
     shellArgument(input.workspaceId) +
     " nech watch --conversation " +
