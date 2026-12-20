@@ -2106,14 +2106,19 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await mounted.unmount();
 
         scheduled.length = 0;
-        let expiredCalls = 0;
+        let expiredGetCalls = 0;
+        let expiredDeleteCalls = 0;
         const baseNow = Date.now();
         let fakeNow = baseNow;
         const origDateNow = Date.now;
         Date.now = () => fakeNow;
         const shortExpiryIso = new Date(baseNow + 20_000).toISOString();
-        dom.setFetch(async () => {
-          expiredCalls += 1;
+        dom.setFetch(async (_input, init) => {
+          if (init?.method === "DELETE") {
+            expiredDeleteCalls += 1;
+            return Response.json({ ok: true }, { status: 200 });
+          }
+          expiredGetCalls += 1;
           return Response.json(
             { error: { code: "RATE_LIMITED", message: "Too many requests" } },
             {
@@ -2131,7 +2136,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             await Promise.resolve();
             await Promise.resolve();
           });
-          expect(expiredCalls).toBe(1);
+          expect(expiredGetCalls).toBe(1);
           expect(scheduled[0]?.ms).toBe(10_000);
           fakeNow = baseNow + 25_000;
           await React.act(async () => {
@@ -2139,15 +2144,21 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             await Promise.resolve();
             await Promise.resolve();
           });
-          expect(expiredCalls).toBe(1);
+          expect(expiredGetCalls).toBe(1);
+          expect(expiredDeleteCalls).toBe(1);
           expect(latestGuestRef.current?.terminal).toBe("expired");
           await mounted2.unmount();
 
           scheduled.length = 0;
-          let manualExpiredCalls = 0;
+          let manualExpiredGetCalls = 0;
+          let manualExpiredDeleteCalls = 0;
           fakeNow = baseNow;
-          dom.setFetch(async () => {
-            manualExpiredCalls += 1;
+          dom.setFetch(async (_input, init) => {
+            if (init?.method === "DELETE") {
+              manualExpiredDeleteCalls += 1;
+              return Response.json({ ok: true }, { status: 200 });
+            }
+            manualExpiredGetCalls += 1;
             return Response.json(
               { error: { code: "RATE_LIMITED", message: "Too many requests" } },
               {
@@ -2164,14 +2175,15 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             await Promise.resolve();
             await Promise.resolve();
           });
-          expect(manualExpiredCalls).toBe(1);
+          expect(manualExpiredGetCalls).toBe(1);
           fakeNow = baseNow + 25_000;
           await React.act(async () => {
             latestGuestRef.current?.retryBoot();
             await Promise.resolve();
             await Promise.resolve();
           });
-          expect(manualExpiredCalls).toBe(1);
+          expect(manualExpiredGetCalls).toBe(1);
+          expect(manualExpiredDeleteCalls).toBe(1);
           expect(latestGuestRef.current?.terminal).toBe("expired");
           await mounted3.unmount();
         } finally {
@@ -3032,6 +3044,155 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           channelMsg.id,
         ]);
         await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.setInterval = origSetInterval;
+        window.clearInterval = origClearInterval;
+      }
+    });
+  });
+
+  test("regression: late 401 from in-flight guest message send and boot errors trigger contact-bound DELETE cleanup", async () => {
+    await withMountedDom(async (dom) => {
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origSetInterval = window.setInterval;
+      const origClearInterval = window.clearInterval;
+      const futureIso = "2030-01-01T21:00:00.000Z";
+      const guestAContactId = "11111111-1111-4111-8111-111111111111";
+
+      Reflect.set(window, "setTimeout", () => 1);
+      Reflect.set(window, "clearTimeout", () => undefined);
+      Reflect.set(window, "setInterval", () => 1);
+      Reflect.set(window, "clearInterval", () => undefined);
+
+      const postResolveRef: { current: ((res: Response) => void) | null } = {
+        current: null,
+      };
+      const deleteContactHeaders: Array<string | null> = [];
+
+      dom.setFetch(async (input, init) => {
+        const rawUrl = typeof input === "string" ? input : input.toString();
+        const url = new URL(rawUrl, "http://127.0.0.1:3700");
+        const headers = new Headers(init?.headers);
+        if (
+          url.pathname === "/api/guest/session" &&
+          init?.method === "DELETE"
+        ) {
+          deleteContactHeaders.push(headers.get("x-nech-guest-contact-id"));
+          return Response.json(
+            { error: { code: "GUEST_SESSION_REPLACED", message: "replaced" } },
+            { status: 409 },
+          );
+        }
+        if (url.pathname === "/api/guest/session") {
+          return Response.json({
+            state: "active",
+            contactId: guestAContactId,
+            participantId: "33333333-3333-4333-8333-333333333333",
+            workspaceId: WS_ID,
+            conversationId: CONV_ID,
+            handle: "partner",
+            displayName: "Partner",
+            workspaceName: "Acme",
+            conversationName: "general",
+            accessMode: "web_view",
+            historyMode: "none",
+            pinnedThreadRootId: null,
+            scopes: ["messages:read", "messages:send"],
+            hardExpiresAt: futureIso,
+            retryAfterSeconds: null,
+          });
+        }
+        if (url.pathname === "/api/guest/events") {
+          return new Response(new ReadableStream(), {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          });
+        }
+        if (url.pathname === "/api/guest/messages" && init?.method === "POST") {
+          return new Promise<Response>((resolve) => {
+            postResolveRef.current = resolve;
+          });
+        }
+        if (url.pathname === "/api/guest/messages") {
+          return Response.json({
+            messages: [],
+            hasMore: false,
+            nextBeforeSequence: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const guestRef: { current: ReturnType<typeof useGuestSession> | null } = {
+        current: null,
+      };
+      function LateAuthErrorProbe() {
+        const state = useGuestSession();
+        guestRef.current = state;
+        return React.createElement("div", null, state.terminal ?? "live");
+      }
+
+      try {
+        const mounted = await dom.mount(
+          React.createElement(LateAuthErrorProbe),
+        );
+        await flushDom();
+        await flushDom();
+        expect(guestRef.current?.session?.contactId).toBe(guestAContactId);
+
+        let sendPromise: Promise<boolean> | undefined;
+        await React.act(async () => {
+          sendPromise = guestRef.current?.sendMessage({ text: "Late send" });
+          await Promise.resolve();
+        });
+        expect(postResolveRef.current).not.toBeNull();
+
+        await React.act(async () => {
+          postResolveRef.current?.(
+            Response.json(
+              { error: { code: "UNAUTHENTICATED", message: "revoked" } },
+              { status: 401 },
+            ),
+          );
+          await sendPromise;
+        });
+        await flushDom();
+
+        expect(guestRef.current?.terminal).toBe("revoked");
+        expect(deleteContactHeaders).toEqual([guestAContactId]);
+        await mounted.unmount();
+
+        deleteContactHeaders.length = 0;
+        dom.setFetch(async (input, init) => {
+          const rawUrl = typeof input === "string" ? input : input.toString();
+          const url = new URL(rawUrl, "http://127.0.0.1:3700");
+          const headers = new Headers(init?.headers);
+          if (
+            url.pathname === "/api/guest/session" &&
+            init?.method === "DELETE"
+          ) {
+            deleteContactHeaders.push(headers.get("x-nech-guest-contact-id"));
+            return Response.json({ ok: true }, { status: 200 });
+          }
+          return Response.json(
+            { error: { code: "CONTACT_BLOCKED", message: "blocked" } },
+            {
+              status: 403,
+              headers: { "x-nech-guest-contact-id": guestAContactId },
+            },
+          );
+        });
+        const blockedMount = await dom.mount(
+          React.createElement(LateAuthErrorProbe),
+        );
+        await flushDom();
+        await flushDom();
+        expect(guestRef.current?.terminal).toBe("blocked");
+        expect(deleteContactHeaders).toEqual([guestAContactId]);
+        await blockedMount.unmount();
       } finally {
         window.setTimeout = origSetTimeout;
         window.clearTimeout = origClearTimeout;

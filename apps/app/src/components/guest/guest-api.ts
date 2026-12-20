@@ -137,7 +137,7 @@ export function fetchGuestSession(
 }
 
 export function logoutGuestSession(
-  contactId: string,
+  contactId: string | null,
 ): Promise<GuestApiResult<{ readonly ok: true }>> {
   return callGuestJson(
     "/api/guest/session",

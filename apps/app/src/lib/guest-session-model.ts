@@ -346,7 +346,7 @@ export function evaluateGuestSessionTransition(
       if (event.errorCode === "GUEST_SESSION_EXPIRED") {
         return {
           next: { phase: "terminal", reason: "expired" },
-          purgeCookie: false,
+          purgeCookie: true,
           reloadFeed: false,
         };
       }

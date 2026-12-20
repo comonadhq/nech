@@ -276,7 +276,7 @@ describe("shareable-webmcp-links S2", () => {
       decodeGuestSessionCookie(sealed1.value, Date.parse(FUTURE_ISO) + 1000, {
         secret: SECRET,
       }),
-    ).toEqual({ ok: false, reason: "expired" });
+    ).toEqual({ ok: false, reason: "expired", contactId: CONTACT_ID });
 
     expect(buildGuestSessionCookieOptions(3600, "https://app.nech.ai")).toEqual(
       {
@@ -1006,7 +1006,8 @@ describe("shareable-webmcp-links S2", () => {
         }),
       );
       expect(blockedSession.status).toBe(403);
-      expect(blockedSession.headers.get("set-cookie")).toContain("Max-Age=0");
+      expect(blockedSession.headers.get("set-cookie")).toBeNull();
+      expect(blockedSession.headers.get(GUEST_CONTACT_HEADER)).toBe(CONTACT_ID);
 
       const staleLogoutRes = await guestSessionDelete(
         new NextRequest(`${ORIGIN}/api/guest/session`, {
@@ -1209,7 +1210,79 @@ describe("shareable-webmcp-links S2", () => {
         }),
       );
       expect(revokedArtefacts.status).toBe(401);
-      expect(revokedArtefacts.headers.get("set-cookie")).toContain("Max-Age=0");
+      expect(revokedArtefacts.headers.get("set-cookie")).toBeNull();
+
+      nextHandlers = [
+        () =>
+          Response.json(
+            { error: { code: "UNAUTHENTICATED", message: "revoked" } },
+            { status: 401 },
+          ),
+      ];
+      const lateRevokedMessagePost = await guestMessagesPost(
+        new NextRequest(`${ORIGIN}/api/guest/messages`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            cookie: cookieHeader,
+            [GUEST_CONTACT_HEADER]: CONTACT_ID,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            text: "Late send",
+            threadRootMessageId: PINNED_ROOT_ID,
+          }),
+        }),
+      );
+      expect(lateRevokedMessagePost.status).toBe(401);
+      expect(lateRevokedMessagePost.headers.get("set-cookie")).toBeNull();
+
+      nextHandlers = [
+        () =>
+          Response.json(
+            { error: { code: "UNAUTHENTICATED", message: "revoked" } },
+            { status: 401 },
+          ),
+      ];
+      const lateRevokedEvents = await guestEventsGet(
+        new NextRequest(`${ORIGIN}/api/guest/events`, {
+          headers: { cookie: cookieHeader, [GUEST_CONTACT_HEADER]: CONTACT_ID },
+        }),
+      );
+      expect(lateRevokedEvents.status).toBe(401);
+      expect(lateRevokedEvents.headers.get("set-cookie")).toBeNull();
+
+      nextHandlers = [
+        () =>
+          Response.json(
+            { error: { code: "UNAUTHENTICATED", message: "revoked" } },
+            { status: 401 },
+          ),
+      ];
+      const lateRevokedDownload = await guestArtefactDownloadGet(
+        new NextRequest(
+          `${ORIGIN}/api/guest/artefacts/${ARTEFACT_ID}/download?contactId=${CONTACT_ID}`,
+          {
+            headers: { cookie: cookieHeader },
+          },
+        ),
+        { params: Promise.resolve({ artefactId: ARTEFACT_ID }) },
+      );
+      expect(lateRevokedDownload.status).toBe(401);
+      expect(lateRevokedDownload.headers.get("set-cookie")).toBeNull();
+
+      const malformedGet = await guestSessionGet(
+        new NextRequest(`${ORIGIN}/api/guest/session`, {
+          headers: {
+            cookie: `${getGuestSessionCookieName()}=tampered.bad.value`,
+          },
+        }),
+      );
+      expect(malformedGet.status).toBe(401);
+      expect(malformedGet.headers.get("set-cookie")).toBeNull();
+      expect(await malformedGet.json()).toMatchObject({
+        error: { code: "GUEST_SESSION_MALFORMED" },
+      });
 
       const badPostOrigin = await guestArtefactsPost(
         new NextRequest(`${ORIGIN}/api/guest/artefacts`, {
@@ -2284,7 +2357,7 @@ describe("shareable-webmcp-links S2", () => {
       },
     });
     expect(expiredCode.next).toEqual({ phase: "terminal", reason: "expired" });
-    expect(expiredCode.purgeCookie).toBe(false);
+    expect(expiredCode.purgeCookie).toBe(true);
 
     expect(
       resolveGuestThreadTarget({

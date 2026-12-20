@@ -2,11 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { downloadArtefactBinary } from "../../../../../../lib/api-client";
 import { CONNECT_RESPONSE_HEADERS } from "../../../../../../lib/connect-route";
 import {
-  clearGuestSessionCookieOnResponse,
   guestJsonError,
   resolveGuestSessionFromRequest,
 } from "../../../../../../lib/guest-bff-helpers";
-import { shouldPurgeGuestCookieForApiError } from "../../../../../../lib/guest-session-model";
 import { UUID_PATTERN } from "../../../../../../lib/return-url";
 import {
   jsonError,
@@ -97,17 +95,13 @@ export async function GET(
     { signal: request.signal },
   );
   if (!downloaded.ok) {
-    const response = jsonError(
+    return jsonError(
       downloaded.status,
       downloaded.code,
       downloaded.message,
       CONNECT_RESPONSE_HEADERS,
       downloaded.details,
     );
-    if (shouldPurgeGuestCookieForApiError(downloaded.status, downloaded.code)) {
-      clearGuestSessionCookieOnResponse(response);
-    }
-    return response;
   }
 
   const headers = new Headers({

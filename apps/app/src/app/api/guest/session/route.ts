@@ -93,15 +93,17 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       );
     }
     if (contact.status === "revoked" || contact.status === "blocked") {
-      const response = jsonError(
+      return jsonError(
         contact.status === "blocked" ? 403 : 401,
         contact.status === "blocked" ? "CONTACT_BLOCKED" : "UNAUTHENTICATED",
         contact.status === "blocked"
           ? "This guest access has been blocked."
           : "This guest access has been revoked.",
-        CONNECT_RESPONSE_HEADERS,
+        {
+          ...CONNECT_RESPONSE_HEADERS,
+          [GUEST_CONTACT_HEADER]: session.contactId,
+        },
       );
-      return clearGuestSessionCookieOnResponse(response);
     }
     const liveScopes = parseGuestGrantScopes(contact.scopes) ?? session.scopes;
     const publicView: GuestSessionPublicView = {
@@ -157,22 +159,24 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   const retryAfter = upstream.headers.get("Retry-After");
   const isTransient = isTransientGuestBootError(upstream.status, error.code);
+  const isTerminalPurge = shouldPurgeGuestCookieForApiError(
+    upstream.status,
+    error.code,
+  );
   const extraHeaders: Record<string, string> = {};
   if (retryAfter !== null) extraHeaders["Retry-After"] = retryAfter;
-  if (isTransient) {
+  if (isTransient || isTerminalPurge) {
     extraHeaders[GUEST_CONTACT_HEADER] = session.contactId;
+  }
+  if (isTransient) {
     extraHeaders[GUEST_EXPIRES_AT_HEADER] = session.hardExpiresAt;
   }
-  const response = guestJsonError(
+  return guestJsonError(
     upstream.status,
     error.code,
     error.message,
     Object.keys(extraHeaders).length > 0 ? extraHeaders : undefined,
   );
-  if (shouldPurgeGuestCookieForApiError(upstream.status, error.code)) {
-    clearGuestSessionCookieOnResponse(response);
-  }
-  return response;
 }
 
 export async function DELETE(request: NextRequest): Promise<NextResponse> {

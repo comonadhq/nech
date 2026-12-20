@@ -128,7 +128,11 @@ export function useGuestSession() {
   }, []);
 
   const enterTerminal = React.useCallback(
-    (reason: GuestTerminalReason, purgeServerCookie = false) => {
+    (
+      reason: GuestTerminalReason,
+      purgeServerCookie = false,
+      contactIdOverride?: string | null,
+    ) => {
       pendingPollAttemptRef.current = 0;
       pendingPollContactIdRef.current = null;
       knownBootHardExpiresAtRef.current = null;
@@ -150,8 +154,18 @@ export function useGuestSession() {
         for (const item of pending) item.resolve(false);
         return [];
       });
-      if (purgeServerCookie && boundContactIdRef.current !== null) {
-        void logoutGuestSession(boundContactIdRef.current);
+      if (purgeServerCookie) {
+        const targetContactId =
+          contactIdOverride !== undefined
+            ? contactIdOverride
+            : boundContactIdRef.current;
+        if (
+          targetContactId !== null ||
+          reason === "expired" ||
+          reason === "missing"
+        ) {
+          void logoutGuestSession(targetContactId);
+        }
       }
     },
     [],
@@ -196,7 +210,7 @@ export function useGuestSession() {
         },
       });
       if (transition.next.phase === "terminal") {
-        enterTerminal(transition.next.reason);
+        enterTerminal(transition.next.reason, transition.purgeCookie);
         return true;
       }
       return false;
@@ -343,7 +357,7 @@ export function useGuestSession() {
       ) {
         setLoading(false);
         setBootNotice(null);
-        enterTerminal("expired");
+        enterTerminal("expired", true, boundContactIdRef.current);
         return;
       }
       const res = await fetchGuestSession(boundContactIdRef.current);
@@ -352,13 +366,42 @@ export function useGuestSession() {
         if (res.code === "GUEST_SESSION_EXPIRED") {
           setLoading(false);
           setBootNotice(null);
-          enterTerminal("expired");
+          enterTerminal(
+            "expired",
+            true,
+            res.contactId ?? boundContactIdRef.current,
+          );
+          return;
+        }
+        if (res.code === "GUEST_SESSION_MALFORMED") {
+          setLoading(false);
+          setBootNotice(null);
+          enterTerminal("missing", true, null);
           return;
         }
         if (res.code === "CONTACT_BLOCKED") {
           setLoading(false);
           setBootNotice(null);
-          enterTerminal("blocked");
+          enterTerminal(
+            "blocked",
+            true,
+            res.contactId ?? boundContactIdRef.current,
+          );
+          return;
+        }
+        if (
+          res.code === "CONTACT_REVOKED" ||
+          (res.status === 401 &&
+            (typeof res.contactId === "string" ||
+              boundContactIdRef.current !== null))
+        ) {
+          setLoading(false);
+          setBootNotice(null);
+          enterTerminal(
+            "revoked",
+            true,
+            res.contactId ?? boundContactIdRef.current,
+          );
           return;
         }
         if (res.status === 409 && res.code === "GUEST_SESSION_REPLACED") {
@@ -394,7 +437,7 @@ export function useGuestSession() {
               isGuestSessionExpired(deadline, Date.now())
             ) {
               setBootNotice(null);
-              enterTerminal("expired");
+              enterTerminal("expired", true, boundContactIdRef.current);
             } else {
               setBootNotice(res.message);
               if (deadline !== null) {
@@ -402,7 +445,7 @@ export function useGuestSession() {
                 retryTimer = window.setTimeout(() => {
                   if (cancelled) return;
                   setBootNotice(null);
-                  enterTerminal("expired");
+                  enterTerminal("expired", true, boundContactIdRef.current);
                 }, waitMs);
               }
             }
@@ -735,16 +778,18 @@ export function useGuestSession() {
             pinnedThreadRootId: activeSession.pinnedThreadRootId,
             selectedThreadRootId: input.threadRootMessageId ?? null,
           });
-          if (targetThreadId !== null) {
-            return fetchGuestThread(contactId, targetThreadId, {
-              limit: input.limit,
-              afterSequence: input.afterSequence,
-            });
-          }
-          return fetchGuestMessages(contactId, {
-            limit: input.limit,
-            beforeSequence: input.beforeSequence,
-          });
+          const res =
+            targetThreadId !== null
+              ? await fetchGuestThread(contactId, targetThreadId, {
+                  limit: input.limit,
+                  afterSequence: input.afterSequence,
+                })
+              : await fetchGuestMessages(contactId, {
+                  limit: input.limit,
+                  beforeSequence: input.beforeSequence,
+                });
+          if (!res.ok) handleApiFailure(res.status, res.code);
+          return res;
         },
         postMessage: async (input) => {
           const res = await postGuestMessage(contactId, input);
@@ -757,25 +802,47 @@ export function useGuestSession() {
           }
           return res;
         },
-        listArtefacts: async (input) => fetchGuestArtefacts(contactId, input),
-        getArtefact: async (input) =>
-          fetchGuestArtefactDetail(
+        listArtefacts: async (input) => {
+          const res = await fetchGuestArtefacts(contactId, input);
+          if (!res.ok) handleApiFailure(res.status, res.code);
+          return res;
+        },
+        getArtefact: async (input) => {
+          const res = await fetchGuestArtefactDetail(
             contactId,
             input.artefactId,
             input.includePreview,
-          ),
+          );
+          if (!res.ok) handleApiFailure(res.status, res.code);
+          return res;
+        },
         publishArtefact: async (input) => {
           const res = await publishGuestArtefactJson(contactId, input);
           if (res.ok) void loadArtefactsRef.current(activeSession);
           else handleApiFailure(res.status, res.code);
           return res;
         },
-        listKnowledgeRequests: async (input) =>
-          fetchGuestKnowledgeRequests(contactId, input),
-        askKnowledge: async (input) =>
-          postGuestKnowledgeAction(contactId, { action: "ask", ...input }),
-        answerKnowledge: async (input) =>
-          postGuestKnowledgeAction(contactId, { action: "answer", ...input }),
+        listKnowledgeRequests: async (input) => {
+          const res = await fetchGuestKnowledgeRequests(contactId, input);
+          if (!res.ok) handleApiFailure(res.status, res.code);
+          return res;
+        },
+        askKnowledge: async (input) => {
+          const res = await postGuestKnowledgeAction(contactId, {
+            action: "ask",
+            ...input,
+          });
+          if (!res.ok) handleApiFailure(res.status, res.code);
+          return res;
+        },
+        answerKnowledge: async (input) => {
+          const res = await postGuestKnowledgeAction(contactId, {
+            action: "answer",
+            ...input,
+          });
+          if (!res.ok) handleApiFailure(res.status, res.code);
+          return res;
+        },
       },
     });
     const registration = registerGuestWebMcpBridge({
@@ -855,7 +922,8 @@ export function useGuestSession() {
     setLogoutError(null);
     const res = await logoutGuestSession(contactId);
     if (!res.ok) {
-      if (handleApiFailure(res.status, res.code)) {
+      if (res.status === 409 && res.code === "GUEST_SESSION_REPLACED") {
+        enterTerminal("replaced");
         return;
       }
       setLogoutError(

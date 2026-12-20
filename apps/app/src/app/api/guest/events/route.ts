@@ -2,11 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { CONNECT_RESPONSE_HEADERS } from "../../../../lib/connect-route";
 import { getApiBaseUrl } from "../../../../lib/env";
 import {
-  clearGuestSessionCookieOnResponse,
   guestJsonError,
   resolveGuestSessionFromRequest,
 } from "../../../../lib/guest-bff-helpers";
-import { shouldPurgeGuestCookieForApiError } from "../../../../lib/guest-session-model";
 import { requireUniqueQueryParams } from "../../../../lib/route-helpers";
 import { isRecord } from "../../../../lib/shared";
 
@@ -78,16 +76,12 @@ export async function GET(request: NextRequest): Promise<Response> {
     }
     const err = extractApiError(raw);
     const retryAfter = upstream.headers.get("Retry-After");
-    const response = guestJsonError(
+    return guestJsonError(
       upstream.status || 502,
       err.code,
       err.message,
       retryAfter !== null ? { "Retry-After": retryAfter } : undefined,
     );
-    if (shouldPurgeGuestCookieForApiError(upstream.status, err.code)) {
-      clearGuestSessionCookieOnResponse(response);
-    }
-    return response;
   }
 
   const upstreamReader = upstream.body.getReader();

@@ -70,7 +70,12 @@ export type DecodedGuestSessionCookie =
   | { readonly ok: true; readonly value: GuestSessionPayload }
   | {
       readonly ok: false;
-      readonly reason: "missing" | "malformed" | "expired";
+      readonly reason: "missing" | "malformed";
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "expired";
+      readonly contactId: string;
     };
 
 export function getGuestSessionCookieName(
@@ -394,7 +399,7 @@ export function decodeGuestSessionCookie(
     payload.issuedAtMs - nowMs > MAX_FUTURE_CLOCK_SKEW_MS ||
     isGuestSessionExpired(payload.hardExpiresAt, nowMs)
   ) {
-    return { ok: false, reason: "expired" };
+    return { ok: false, reason: "expired", contactId: payload.contactId };
   }
   return { ok: true, value: payload };
 }

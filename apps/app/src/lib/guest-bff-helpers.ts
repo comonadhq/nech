@@ -9,7 +9,6 @@ import {
 } from "./guest-session-cookie";
 import {
   GUEST_CONTACT_HEADER,
-  shouldPurgeGuestCookieForApiError,
   type GuestSessionPayload,
 } from "./guest-session-model";
 import { UUID_PATTERN } from "./return-url";
@@ -92,14 +91,16 @@ export function resolveGuestSessionFromRequest(
       401,
       decoded.reason === "expired"
         ? "GUEST_SESSION_EXPIRED"
-        : "UNAUTHENTICATED",
+        : decoded.reason === "malformed"
+          ? "GUEST_SESSION_MALFORMED"
+          : "UNAUTHENTICATED",
       decoded.reason === "expired"
         ? "Guest session has expired."
         : "Guest session required.",
+      decoded.reason === "expired"
+        ? { [GUEST_CONTACT_HEADER]: decoded.contactId }
+        : undefined,
     );
-    if (decoded.reason !== "missing") {
-      clearGuestSessionCookieOnResponse(response, options?.cryptoOptions);
-    }
     return { ok: false, response };
   }
 
@@ -182,10 +183,7 @@ export function resolveGuestIdempotencyKey(
   return { ok: true, value: trimmed };
 }
 
-export function relayGuestApiResult<T>(
-  result: ApiCallResult<T>,
-  cryptoOptions?: GuestCookieCryptoOptions,
-): NextResponse {
+export function relayGuestApiResult<T>(result: ApiCallResult<T>): NextResponse {
   if (result.ok) {
     return NextResponse.json(result.data, {
       status: result.status,
@@ -196,15 +194,11 @@ export function relayGuestApiResult<T>(
     result.retryAfter !== undefined
       ? { ...CONNECT_RESPONSE_HEADERS, "Retry-After": result.retryAfter }
       : CONNECT_RESPONSE_HEADERS;
-  const response = jsonError(
+  return jsonError(
     result.status,
     result.code,
     result.message,
     headers,
     result.details,
   );
-  if (shouldPurgeGuestCookieForApiError(result.status, result.code)) {
-    clearGuestSessionCookieOnResponse(response, cryptoOptions);
-  }
-  return response;
 }
