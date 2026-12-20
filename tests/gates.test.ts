@@ -277,7 +277,7 @@ describe("PR CI workflow security and pin invariants", () => {
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
-    expect(exemptions).toHaveLength(4);
+    expect(exemptions).toHaveLength(10);
     const exempt = exemptions.map((entry) => {
       const id = textValue(entry.control);
       expect(entry.kind).toBe("regression");

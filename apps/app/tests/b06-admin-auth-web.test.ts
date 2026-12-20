@@ -4763,7 +4763,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   });
 
-  test("regression (issue #44): WorkspaceInvitesDialog keeps raw invite URLs out of MutationCache, clears component memory on close, and drops late tokens from closed sessions", async () => {
+  test("[control:mc-mounted-invites] regression (issue #44): WorkspaceInvitesDialog keeps raw invite URLs out of MutationCache, clears component memory on close, and drops late tokens from closed sessions", async () => {
     await withMountedDom(async (dom) => {
       for (const client of [createAppQueryClient(), new QueryClient()]) {
         const audit = attachMutationCacheAudit(client);
@@ -5033,7 +5033,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   });
 
-  test("regression (issue #44): WorkspaceShellClient keeps message idempotency keys out of MutationCache during flight, after settlement, and while offline", async () => {
+  test("[control:mc-mounted-shell] regression (issue #44): WorkspaceShellClient keeps message idempotency keys out of MutationCache during flight, after settlement, and while offline", async () => {
     await withMountedDom(async (dom) => {
       const activeChannel = SAMPLE_SHELL_VIEW.channels[0];
       expect(activeChannel).toBeDefined();
@@ -5208,7 +5208,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   });
 
-  test("regression (issue #44): ThreadDrawer keeps reply idempotency keys out of MutationCache and prevents stale aborted runs from resetting a newer thread reply", async () => {
+  test("[control:mc-mounted-thread] regression (issue #44): ThreadDrawer keeps reply idempotency keys out of MutationCache and prevents stale aborted runs from resetting a newer thread reply", async () => {
     await withMountedDom(async (dom) => {
       const rootIdA = "77777777-7777-4777-8777-777777777710";
       const rootIdB = "77777777-7777-4777-8777-777777777711";
@@ -5599,7 +5599,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   });
 
-  test("regression (issue #44): MemoryEditor keeps idempotency keys out of MutationCache across ambiguous retries and resets on settlement", async () => {
+  test("[control:mc-mounted-memory] regression (issue #44): MemoryEditor keeps idempotency keys out of MutationCache across ambiguous retries and resets on settlement", async () => {
     await withMountedDom(async (dom) => {
       const memoryId = "88888888-8888-4888-8888-888888888801";
       const detail: GetMemoryResponseDto = {
