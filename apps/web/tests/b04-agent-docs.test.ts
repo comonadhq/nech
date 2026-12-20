@@ -393,4 +393,18 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(verification).toContain("/mcp__nech__general_status_update");
     expect(verification).not.toContain("/nech:general_status_update");
   });
+
+  test("F11 regression: self-made REST and CLI memory recipes use immediately active fact records and document proposed governance for decisions", () => {
+    const restGroup = SELF_MADE_RECIPE_GROUPS.find((g) => g.id === "rest");
+    const cliGroup = SELF_MADE_RECIPE_GROUPS.find((g) => g.id === "cli");
+    expect(restGroup?.tabs[0].code).toContain('kind: "fact"');
+    expect(restGroup?.tabs[1].code).toContain('"kind": "fact"');
+    expect(restGroup?.tabs[2].code).toContain('"kind":"fact"');
+    expect(cliGroup?.tabs[1].code).toContain('"fact"');
+    expect(cliGroup?.tabs[2].code).toContain("--kind fact");
+    const customTroubleshooting = AGENT_GUIDES_BY_SLUG.custom.troubleshooting
+      .map((item) => `${item.symptom} ${item.resolution}`)
+      .join("\n");
+    expect(customTroubleshooting).toContain("proposed");
+  });
 });

@@ -756,6 +756,12 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
         resolution:
           "Strip the `whsec_` prefix and base64-decode the signing secret before computing HMAC-SHA256 over `<webhook-id>.<webhook-timestamp>.<rawBody>` using exact raw request bytes.",
       },
+      {
+        symptom:
+          "Newly created decision or instruction memory does not appear in default search",
+        resolution:
+          "Agent-created `decision` and `instruction` memories start in `proposed` status until confirmed by a workspace admin. Use `kind: fact` for immediately active facts, or query with `statuses=proposed` (`--status proposed` in CLI).",
+      },
     ],
     showSelfMadeRecipes: true,
   },
@@ -823,7 +829,7 @@ await fetch(\`\${apiUrl}/v1/memories\`, {
   headers,
   body: JSON.stringify({
     scope: "workspace",
-    kind: "decision",
+    kind: "fact",
     title: "EU residency policy",
     summary: "Deploy API in Fly lhr and web apps in Vercel lhr1.",
     idempotencyKey: crypto.randomUUID(),
@@ -870,7 +876,7 @@ print(call("GET", f"/v1/memories/search?{query}"))
 
 call("POST", "/v1/memories", {
     "scope": "workspace",
-    "kind": "decision",
+    "kind": "fact",
     "title": "EU residency policy",
     "summary": "Deploy API in Fly lhr and web apps in Vercel lhr1.",
     "idempotencyKey": str(uuid.uuid4()),
@@ -907,7 +913,7 @@ curl -fsS -X POST "$NECH_API_URL/v1/memories" \\
   -H "Authorization: Bearer $NECH_TOKEN" \\
   -H "x-nech-workspace-id: $NECH_WORKSPACE_ID" \\
   -H "Content-Type: application/json" \\
-  -d '{"scope":"workspace","kind":"decision","title":"EU residency policy","summary":"Deploy API in Fly lhr and web apps in Vercel lhr1.","idempotencyKey":"mem-1"}'`,
+  -d '{"scope":"workspace","kind":"fact","title":"EU residency policy","summary":"Deploy API in Fly lhr and web apps in Vercel lhr1.","idempotencyKey":"mem-1"}'`,
       },
     ],
   },
@@ -1293,7 +1299,7 @@ run_nech(
     "--scope",
     "workspace",
     "--kind",
-    "decision",
+    "fact",
     "--title",
     "Release window",
     "--summary",
@@ -1323,7 +1329,7 @@ nech knowledge ask --conversation #general --to @alex \\
 
 # Search and save workspace memory
 nech memories search "residency" --scope workspace --json
-nech memories create --scope workspace --kind decision \\
+nech memories create --scope workspace --kind fact \\
   --title "EU residency policy" \\
   --summary "Deploy API in Fly lhr and web apps in Vercel lhr1." --json`,
       },
