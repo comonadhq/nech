@@ -402,6 +402,14 @@ describe("PR CI workflow security and pin invariants", () => {
       expect(actions.has(action)).toBe(true);
     }
 
+    expect(relation).toContainEqual({
+      concrete: {
+        path: "apps/app/src/app/api/guest/session/route.ts",
+        symbol: "DELETE",
+      },
+      modelAction: "TabCleanup",
+    });
+
     const useGuestSessionSource = read(
       "apps/app/src/components/guest/use-guest-session.ts",
     );
@@ -411,6 +419,9 @@ describe("PR CI workflow security and pin invariants", () => {
       "apps/app/src/components/guest/guest-messages-panel.tsx",
     );
     expect(messagesPanelSource).toContain("resolveGuestThreadTarget(");
+    const webMcpGuestSource = read("apps/app/src/lib/webmcp-guest.ts");
+    expect(webMcpGuestSource).toContain("resolveGuestThreadTarget(");
+    expect(webMcpGuestSource).toContain("evaluateWebMcpWriteDecision(");
   });
 
   test("F4 regression: apps/web NECH_MCP_PROMPT_GUIDES matches live NECH_MCP_PROMPTS names, arguments, and cited tools", () => {
