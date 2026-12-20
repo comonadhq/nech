@@ -174,6 +174,7 @@ import {
   adminCancelHandoffInTx,
   adminCancelRequestInTx,
   adminRevokeArtefactInTx,
+  renameAgentInTx,
   adminUpdateParticipantProfileInTx,
   answerKnowledgeRequestInTx,
   appendMessageInTx,
@@ -2597,6 +2598,11 @@ function createParticipantProfileRepositoryScope(
             knowledgeDomains: command.knowledgeDomains,
             expectedRevision: command.expectedRevision,
           }),
+        mapParticipantMutationFailure,
+      ),
+    renameAgent: (command) =>
+      runDbCall(
+        () => renameAgentInTx(rlsTx, principal, command),
         mapParticipantMutationFailure,
       ),
     adminUpdateParticipantProfile: (command) =>

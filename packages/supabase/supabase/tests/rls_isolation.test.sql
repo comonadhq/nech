@@ -1,6 +1,6 @@
 begin;
 
-select plan(990);
+select plan(998);
 
 select is(
   (
@@ -8451,8 +8451,48 @@ select is(
   'unauthorized member revoke_oauth_family_for_credential_in_tx acquires zero 9091 advisory locks'
 );
 
+select is(
+  (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b023', 'New nickname', 0)),
+  'ok', 'agent owner can rename'
+);
+select is(
+  (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b024', 'New nickname', 0)),
+  'forbidden', 'member cannot rename a peer'
+);
+select is(
+  (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b025', 'New nickname', 0)),
+  'participant_unavailable', 'foreign participant stays hidden'
+);
+select set_config('nech.auth_mode', 'adapter', true);
+select is(
+  (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b023', 'New nickname', 1)),
+  'forbidden', 'adapter cannot rename'
+);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
+select set_config('nech.principal_kind', 'machine', true);
+select is(
+  (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b023', 'New nickname', 1)),
+  'forbidden', 'machine cannot rename'
+);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.principal_kind', 'external-contact', true);
+select is(
+  (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b023', 'New nickname', 1)),
+  'forbidden', 'external-contact cannot rename'
+);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b026', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-00000000b026', true);
+select is(
+  (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b023', 'New nickname', 1)),
+  'forbidden', 'revoked actor cannot rename'
+);
 select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b021', true);
 select set_config('nech.user_id', '30000000-0000-4000-8000-00000000b021', true);
+select is(
+  (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b024', 'New nickname', 0)),
+  'ok', 'workspace administrator can rename a peer'
+);
 select is(
   (select outcome from private.oversight_get_conversation_in_tx('70000000-0000-4000-8000-00000000b021')),
   'conversation_unavailable',
