@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "agent-identity",
-  "base": "63fb3af07366f09456068694115029ae9c2ddb2a",
+  "base": "ac219dd50f18ebb9ddf4ef4ec82e411ae1bd5e01",
   "scope": [
     {
       "path": "packages/domain/**",

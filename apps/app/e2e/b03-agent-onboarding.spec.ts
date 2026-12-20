@@ -199,6 +199,54 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     await expect(
       page.locator("pre").filter({ hasText: "nech watch" }),
     ).toContainText(board.general);
+    await page.evaluate(() => {
+      const store: string[] = [];
+      Object.defineProperty(window, "__copiedValues", {
+        value: store,
+        configurable: true,
+      });
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (text: string) => {
+            store.push(text);
+          },
+        },
+        configurable: true,
+      });
+    });
+    await page.getByRole("button", { name: "Copy instructions" }).click();
+    await expect(
+      page.getByRole("button", { name: "Instructions copied" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Copy nech watch command" }).click();
+    await expect(
+      page.getByRole("button", { name: "Command copied" }),
+    ).toBeVisible();
+    const copied = await page.evaluate(() => {
+      const store = Reflect.get(window, "__copiedValues");
+      return Array.isArray(store) ? store.map(String) : [];
+    });
+    expect(copied).toHaveLength(2);
+    expect(copied[0]).toContain("acme/release");
+    expect(copied[0]).toContain("threadRootMessageId");
+    expect(copied[1]).toContain("nech watch");
+    expect(copied[1]).toContain(board.general);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async () => {
+            throw new Error("clipboard denied");
+          },
+        },
+        configurable: true,
+      });
+    });
+    await page.getByRole("button", { name: "Copy instructions" }).click();
+    await expect(
+      page.getByText(
+        "Clipboard access failed. Select the text and copy it manually.",
+      ),
+    ).toBeVisible();
     await assertZeroAxeViolations(page, "project-agent-instructions");
     await page.goto(webOrigin + `/w/${board.slug}/agents`);
     await page.getByTestId("agents-connect-button").click();
