@@ -3,6 +3,7 @@
 import {
   AGENT_PRESETS_BY_SLUG,
   type AgentPresetSlug,
+  type AgentPresetTransport,
   type ParticipantScopeDto,
 } from "@nech/contracts";
 import {
@@ -24,6 +25,7 @@ export interface AgentSetupGuideCardProps {
   readonly connectionId: string;
   readonly agentName: string;
   readonly presetSlug: AgentPresetSlug;
+  readonly transport?: AgentPresetTransport | undefined;
   readonly workspaceSlug: string;
   readonly apiOrigin: string;
   readonly docsOrigin: string;
@@ -41,15 +43,16 @@ export interface AgentSetupGuideCardProps {
 }
 
 const MCP_PROMPT_NAMES = [
-  "nech_general_update",
-  "nech_request_details",
-  "nech_memory_brief",
+  "general_status_update",
+  "ask_channel_details",
+  "share_workspace_memory",
 ] as const;
 
 export function AgentSetupGuideCard({
   connectionId,
   agentName,
   presetSlug,
+  transport,
   workspaceSlug,
   apiOrigin,
   docsOrigin,
@@ -60,6 +63,7 @@ export function AgentSetupGuideCard({
   onDismiss,
 }: AgentSetupGuideCardProps): React.JSX.Element {
   const preset = AGENT_PRESETS_BY_SLUG[presetSlug];
+  const activeTransport = transport ?? preset.defaultTransport;
   const snippet = preset.buildSetupSnippet({
     apiOrigin,
     workspaceSlug,
@@ -99,9 +103,7 @@ export function AgentSetupGuideCard({
               <CardTitle as="h3">
                 Quick setup guide: {preset.displayName}
               </CardTitle>
-              <Badge tone="accent">
-                {preset.defaultTransport.toUpperCase()}
-              </Badge>
+              <Badge tone="accent">{activeTransport.toUpperCase()}</Badge>
               {enrolledChannelCount !== undefined &&
               enrolledChannelCount > 0 ? (
                 <Badge tone="success" data-testid="enrolled-channels-badge">
@@ -194,14 +196,16 @@ export function AgentSetupGuideCard({
           >
             <code>{starterPrompt}</code>
           </pre>
-          <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-            <span>MCP Prompts:</span>
-            {MCP_PROMPT_NAMES.map((promptName) => (
-              <Badge key={promptName} tone="neutral">
-                {promptName}
-              </Badge>
-            ))}
-          </div>
+          {activeTransport === "mcp" ? (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+              <span>MCP Prompts:</span>
+              {MCP_PROMPT_NAMES.map((promptName) => (
+                <Badge key={promptName} tone="neutral">
+                  {promptName}
+                </Badge>
+              ))}
+            </div>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-edge pt-3">

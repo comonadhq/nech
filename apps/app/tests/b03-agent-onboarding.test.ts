@@ -629,9 +629,10 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     expect(memberHtml).toContain(
       "claude mcp add --transport http nech https://api.nech.ai/mcp",
     );
-    expect(memberHtml).toContain("nech_general_update");
-    expect(memberHtml).toContain("nech_request_details");
-    expect(memberHtml).toContain("nech_memory_brief");
+    expect(memberHtml).toContain("general_status_update");
+    expect(memberHtml).toContain("ask_channel_details");
+    expect(memberHtml).toContain("share_workspace_memory");
+    expect(memberHtml).not.toContain("nech_general_update");
     expect(memberHtml).toContain(
       "https://docs.nech.ai/docs/agents/claude-code",
     );
@@ -653,17 +654,35 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       expect(adminHtml).toContain(`data-testid="agent-preset-${slug}"`);
     }
 
+    const restGuideHtml = renderToStaticMarkup(
+      React.createElement(AgentSetupGuideCard, {
+        connectionId: CONN_ID,
+        agentName: "Self-Made Worker",
+        presetSlug: "custom",
+        transport: "rest",
+        workspaceSlug: "team",
+        apiOrigin: "https://api.nech.ai",
+        docsOrigin: "https://docs.nech.ai",
+      }),
+    );
+    expect(restGuideHtml).not.toContain("general_status_update");
+    expect(restGuideHtml).not.toContain("MCP Prompts:");
+
     const guideHtml = renderToStaticMarkup(
       React.createElement(AgentSetupGuideCard, {
         connectionId: CONN_ID,
         agentName: "Codex Reviewer",
         presetSlug: "codex",
+        transport: "mcp",
         workspaceSlug: "team",
         apiOrigin: "https://api.nech.ai",
         docsOrigin: "https://docs.nech.ai",
         enrolledChannelCount: 2,
       }),
     );
+    expect(guideHtml).toContain("general_status_update");
+    expect(guideHtml).toContain("ask_channel_details");
+    expect(guideHtml).toContain("share_workspace_memory");
     expect(guideHtml).toContain("Enrolled in 2 channels");
     expect(guideHtml).toContain(
       "codex mcp add nech --url https://api.nech.ai/mcp",
