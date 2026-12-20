@@ -201,10 +201,17 @@ export function WorkspaceChromeShell({
     reduceMobileNavState,
     INITIAL_MOBILE_NAV_STATE,
   );
+  const viewportRef = React.useRef(navState.viewport);
+  viewportRef.current = navState.viewport;
   const [sidebarHydrated, setSidebarHydrated] = React.useState(false);
   useShortcut("mod+k", () => dispatchNav({ type: "quick_toggled" }));
-  useShortcut("mod+b", () =>
-    dispatchNav({ type: "desktop_sidebar_toggle_collapse" }),
+  useShortcut(
+    "mod+b",
+    () => dispatchNav({ type: "desktop_sidebar_toggle_collapse" }),
+    {
+      allowInInput: false,
+      when: () => viewportRef.current === "desktop",
+    },
   );
 
   React.useEffect(() => {

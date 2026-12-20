@@ -639,4 +639,22 @@ describe("B01 mobile shell model and chrome", () => {
       expect(lines, `${file} has ${lines} lines`).toBeLessThanOrEqual(400);
     }
   });
+
+  test("F3 regression: Cmd/Ctrl+B shortcut ignores mobile viewports and disables allowInInput", () => {
+    const mobileState = reduceMobileNavState(INITIAL_MOBILE_NAV_STATE, {
+      type: "viewport_changed",
+      viewport: "mobile",
+    });
+    const afterMobileToggle = reduceMobileNavState(mobileState, {
+      type: "desktop_sidebar_toggle_collapse",
+    });
+    expect(afterMobileToggle.desktopSidebarMode).toBe("expanded");
+
+    const shellBarSource = readFileSync(
+      join(APP_COMPONENTS_ROOT, "chrome", "mobile-shell-bar.tsx"),
+      "utf8",
+    );
+    expect(shellBarSource).toContain("allowInInput: false");
+    expect(shellBarSource).toContain('viewportRef.current === "desktop"');
+  });
 });

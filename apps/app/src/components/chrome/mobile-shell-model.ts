@@ -163,6 +163,9 @@ export function reduceMobileNavState(
         lastOpenDesktopSidebarMode: event.mode,
       };
     case "desktop_sidebar_toggle_collapse":
+      if (state.viewport !== "desktop") {
+        return state;
+      }
       if (state.desktopSidebarMode === "collapsed") {
         return {
           ...state,
