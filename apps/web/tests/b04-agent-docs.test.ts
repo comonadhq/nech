@@ -341,4 +341,15 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(copySource).toContain("resetKey?: number | undefined");
     expect(copySource).toContain("[code, resetKey]");
   });
+
+  test("F6 regression: Streamable HTTP MCP TS and Python recipes reuse Mcp-Session-Id and close sessions with DELETE", () => {
+    const mcpGroup = SELF_MADE_RECIPE_GROUPS.find((g) => g.id === "mcp");
+    const tsCode = mcpGroup?.tabs[0].code ?? "";
+    const pyCode = mcpGroup?.tabs[1].code ?? "";
+    for (const code of [tsCode, pyCode]) {
+      expect(code).toContain("Mcp-Session-Id");
+      expect(code).toContain("DELETE");
+      expect(code).toContain("finally");
+    }
+  });
 });

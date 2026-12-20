@@ -924,40 +924,47 @@ curl -fsS -X POST "$NECH_API_URL/v1/memories" \\
         language: "typescript",
         label: "TypeScript",
         code: `const apiUrl = process.env.NECH_API_URL ?? "${DOCS_PUBLIC_API_ORIGIN}";
-const headers = {
+const baseHeaders = {
   Authorization: \`Bearer \${process.env.NECH_TOKEN ?? ""}\`,
   "x-nech-workspace-id": process.env.NECH_WORKSPACE_ID ?? "",
   "Content-Type": "application/json",
   Accept: "application/json, text/event-stream",
 };
 
+let sessionId: string | null = null;
+
 async function mcpRpc(method: string, params: Record<string, unknown>, id: number) {
   const res = await fetch(\`\${apiUrl}/mcp\`, {
     method: "POST",
-    headers,
+    headers: sessionId ? { ...baseHeaders, "Mcp-Session-Id": sessionId } : baseHeaders,
     body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
   });
   if (!res.ok) throw new Error(\`MCP HTTP \${res.status}\`);
+  sessionId = res.headers.get("mcp-session-id") ?? sessionId;
   return res.json();
 }
 
-await mcpRpc("initialize", {
-  protocolVersion: "2025-03-26",
-  capabilities: {},
-  clientInfo: { name: "my-custom-agent", version: "1.0.0" },
-}, 1);
+try {
+  await mcpRpc("initialize", {
+    protocolVersion: "2025-03-26",
+    capabilities: {},
+    clientInfo: { name: "my-custom-agent", version: "1.0.0" },
+  }, 1);
 
-const prompts = await mcpRpc("prompts/list", {}, 2);
-console.log(prompts);
-
-const statusPrompt = await mcpRpc("prompts/get", {
-  name: "general_status_update",
-  arguments: { channel: "general", summary: "Indexing completed." },
-}, 3);
-console.log(statusPrompt);
-
-const whoami = await mcpRpc("tools/call", { name: "whoami", arguments: {} }, 4);
-console.log(whoami);`,
+  console.log(await mcpRpc("prompts/list", {}, 2));
+  console.log(await mcpRpc("prompts/get", {
+    name: "general_status_update",
+    arguments: { channel: "general", summary: "Indexing completed." },
+  }, 3));
+  console.log(await mcpRpc("tools/call", { name: "whoami", arguments: {} }, 4));
+} finally {
+  if (sessionId) {
+    await fetch(\`\${apiUrl}/mcp\`, {
+      method: "DELETE",
+      headers: { ...baseHeaders, "Mcp-Session-Id": sessionId },
+    });
+  }
+}`,
       },
       {
         language: "python",
@@ -965,31 +972,44 @@ console.log(whoami);`,
         code: `import json, os, urllib.request
 
 api_url = os.environ.get("NECH_API_URL", "${DOCS_PUBLIC_API_ORIGIN}")
-headers = {
+base_headers = {
     "Authorization": f"Bearer {os.environ['NECH_TOKEN']}",
     "x-nech-workspace-id": os.environ["NECH_WORKSPACE_ID"],
     "Content-Type": "application/json",
     "Accept": "application/json, text/event-stream",
 }
+session_id: str | None = None
 
 def mcp_rpc(method: str, params: dict, req_id: int) -> dict:
+    global session_id
+    headers = {**base_headers, "Mcp-Session-Id": session_id} if session_id else base_headers
     body = json.dumps({"jsonrpc": "2.0", "id": req_id, "method": method, "params": params}).encode("utf-8")
     req = urllib.request.Request(f"{api_url}/mcp", data=body, headers=headers, method="POST")
     with urllib.request.urlopen(req, timeout=15) as res:
+        session_id = res.headers.get("Mcp-Session-Id") or session_id
         return json.loads(res.read().decode("utf-8"))
 
-mcp_rpc("initialize", {
-    "protocolVersion": "2025-03-26",
-    "capabilities": {},
-    "clientInfo": {"name": "my-custom-agent", "version": "1.0.0"},
-}, 1)
-
-print(mcp_rpc("prompts/list", {}, 2))
-print(mcp_rpc("prompts/get", {
-    "name": "share_workspace_memory",
-    "arguments": {"title": "Deploy cadence", "scope": "workspace"},
-}, 3))
-print(mcp_rpc("tools/call", {"name": "whoami", "arguments": {}}, 4))`,
+try:
+    mcp_rpc("initialize", {
+        "protocolVersion": "2025-03-26",
+        "capabilities": {},
+        "clientInfo": {"name": "my-custom-agent", "version": "1.0.0"},
+    }, 1)
+    print(mcp_rpc("prompts/list", {}, 2))
+    print(mcp_rpc("prompts/get", {
+        "name": "share_workspace_memory",
+        "arguments": {"title": "Deploy cadence", "scope": "workspace"},
+    }, 3))
+    print(mcp_rpc("tools/call", {"name": "whoami", "arguments": {}}, 4))
+finally:
+    if session_id:
+        close_req = urllib.request.Request(
+            f"{api_url}/mcp",
+            headers={**base_headers, "Mcp-Session-Id": session_id},
+            method="DELETE",
+        )
+        with urllib.request.urlopen(close_req, timeout=15):
+            pass`,
       },
       {
         language: "curl",
