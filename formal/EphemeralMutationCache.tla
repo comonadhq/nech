@@ -1,10 +1,11 @@
 ----------------------- MODULE EphemeralMutationCache -----------------------
 EXTENDS Integers
 
-\* Bounded model of client ephemeral mutation handoff and invite secret dialog
-\* visibility (issue #44). MaxRuns = 2 and MaxSessions = 2 cover overlapping
-\* submissions, cancel-before-consume interleavings, stale-run settlements,
-\* close-while-in-flight late invite tokens, and cache reset eviction.
+\* Bounded model of client ephemeral mutation handoff, React Query MutationCache
+\* contents, observer attachment, GC collection, and invite secret dialog
+\* visibility (issue #44). MaxRuns = 2 and MaxSessions = 2 cover cancel-before-
+\* consume interleavings, stale settlements, close-while-in-flight late invite
+\* tokens, and observer detachment before MutationCache collection.
 
 MaxRuns == 2
 MaxSessions == 2
@@ -18,9 +19,10 @@ VARIABLES
   runPhase,
   runSession,
   stolenPayload,
-  prematureReset,
-  cacheSecret,
-  cacheRetainedAfterReset,
+  cacheVars,
+  cacheData,
+  cacheObserverAttached,
+  cachePresent,
   dialogOpen,
   dialogSession,
   issuedLinkSession
@@ -32,9 +34,10 @@ vars == <<
   runPhase,
   runSession,
   stolenPayload,
-  prematureReset,
-  cacheSecret,
-  cacheRetainedAfterReset,
+  cacheVars,
+  cacheData,
+  cacheObserverAttached,
+  cachePresent,
   dialogOpen,
   dialogSession,
   issuedLinkSession
@@ -47,9 +50,10 @@ Init ==
   /\ runPhase = [r \in RunIds |-> "unused"]
   /\ runSession = [r \in RunIds |-> 0]
   /\ stolenPayload = FALSE
-  /\ prematureReset = FALSE
-  /\ cacheSecret = FALSE
-  /\ cacheRetainedAfterReset = FALSE
+  /\ cacheVars = [r \in RunIds |-> "none"]
+  /\ cacheData = [r \in RunIds |-> "none"]
+  /\ cacheObserverAttached = [r \in RunIds |-> FALSE]
+  /\ cachePresent = [r \in RunIds |-> FALSE]
   /\ dialogOpen = FALSE
   /\ dialogSession = 0
   /\ issuedLinkSession = 0
@@ -60,8 +64,8 @@ OpenDialog ==
   /\ issuedLinkSession' = 0
   /\ UNCHANGED <<
        runSeq, activeRunId, pendingPayloadOwner, runPhase, runSession,
-       stolenPayload, prematureReset, cacheSecret, cacheRetainedAfterReset,
-       dialogSession
+       stolenPayload, cacheVars, cacheData, cacheObserverAttached,
+       cachePresent, dialogSession
      >>
 
 CloseDialog ==
@@ -72,7 +76,8 @@ CloseDialog ==
   /\ issuedLinkSession' = 0
   /\ UNCHANGED <<
        runSeq, activeRunId, pendingPayloadOwner, runPhase, runSession,
-       stolenPayload, prematureReset, cacheSecret, cacheRetainedAfterReset
+       stolenPayload, cacheVars, cacheData, cacheObserverAttached,
+       cachePresent
      >>
 
 BeginMutation ==
@@ -84,10 +89,12 @@ BeginMutation ==
      /\ pendingPayloadOwner' = nextId
      /\ runPhase' = [runPhase EXCEPT ![nextId] = "queued"]
      /\ runSession' = [runSession EXCEPT ![nextId] = dialogSession]
-     /\ cacheSecret' = cacheSecret
+     /\ cacheVars' = [cacheVars EXCEPT ![nextId] = "run_id"]
+     /\ cacheData' = [cacheData EXCEPT ![nextId] = "none"]
+     /\ cachePresent' = [cachePresent EXCEPT ![nextId] = TRUE]
+     /\ cacheObserverAttached' = [k \in RunIds |-> k = nextId]
      /\ UNCHANGED <<
-          stolenPayload, prematureReset, cacheRetainedAfterReset,
-          dialogOpen, dialogSession, issuedLinkSession
+          stolenPayload, dialogOpen, dialogSession, issuedLinkSession
         >>
 
 ConsumePayload(r) ==
@@ -102,22 +109,22 @@ ConsumePayload(r) ==
                /\ pendingPayloadOwner' = pendingPayloadOwner
                /\ runPhase' = [runPhase EXCEPT ![r] = "running"]
      /\ UNCHANGED <<
-          runSeq, activeRunId, runSession, prematureReset,
-          cacheSecret, cacheRetainedAfterReset,
+          runSeq, activeRunId, runSession, cacheVars, cacheData,
+          cacheObserverAttached, cachePresent,
           dialogOpen, dialogSession, issuedLinkSession
         >>
 
 ReceiveInviteToken(r) ==
   /\ r \in RunIds
   /\ runPhase[r] = "running"
-  /\ cacheSecret' = cacheSecret
+  /\ cacheData' = [cacheData EXCEPT ![r] = "none"]
   /\ issuedLinkSession' =
        IF dialogOpen /\ (dialogSession = runSession[r])
          THEN runSession[r] + 1
          ELSE issuedLinkSession
   /\ UNCHANGED <<
        runSeq, activeRunId, pendingPayloadOwner, runPhase, runSession,
-       stolenPayload, prematureReset, cacheRetainedAfterReset,
+       stolenPayload, cacheVars, cacheObserverAttached, cachePresent,
        dialogOpen, dialogSession
      >>
 
@@ -125,10 +132,10 @@ CancelActiveRun ==
   /\ activeRunId # 0
   /\ activeRunId' = 0
   /\ pendingPayloadOwner' = 0
+  /\ cacheObserverAttached' = [k \in RunIds |-> FALSE]
   /\ UNCHANGED <<
-       runSeq, runPhase, runSession, stolenPayload, prematureReset,
-       cacheSecret, cacheRetainedAfterReset,
-       dialogOpen, dialogSession, issuedLinkSession
+       runSeq, runPhase, runSession, stolenPayload, cacheVars, cacheData,
+       cachePresent, dialogOpen, dialogSession, issuedLinkSession
      >>
 
 SettleRun(r) ==
@@ -139,20 +146,32 @@ SettleRun(r) ==
      /\ IF ownsActive
           THEN /\ activeRunId' = 0
                /\ pendingPayloadOwner' = 0
-               /\ prematureReset' = prematureReset
-               /\ cacheRetainedAfterReset' = cacheRetainedAfterReset
+               /\ cacheObserverAttached' = [cacheObserverAttached EXCEPT ![r] = FALSE]
           ELSE /\ activeRunId' = activeRunId
                /\ pendingPayloadOwner' = pendingPayloadOwner
-               /\ prematureReset' = prematureReset
-               /\ cacheRetainedAfterReset' = cacheRetainedAfterReset
+               /\ cacheObserverAttached' = cacheObserverAttached
      /\ UNCHANGED <<
-          runSeq, runSession, stolenPayload, cacheSecret,
-          dialogOpen, dialogSession, issuedLinkSession
+          runSeq, runSession, stolenPayload, cacheVars, cacheData,
+          cachePresent, dialogOpen, dialogSession, issuedLinkSession
         >>
+
+GarbageCollect(r) ==
+  /\ r \in RunIds
+  /\ cachePresent[r]
+  /\ runPhase[r] = "settled"
+  /\ ~cacheObserverAttached[r]
+  /\ cachePresent' = [cachePresent EXCEPT ![r] = FALSE]
+  /\ cacheVars' = [cacheVars EXCEPT ![r] = "none"]
+  /\ cacheData' = [cacheData EXCEPT ![r] = "none"]
+  /\ UNCHANGED <<
+       runSeq, activeRunId, pendingPayloadOwner, runPhase, runSession,
+       stolenPayload, cacheObserverAttached,
+       dialogOpen, dialogSession, issuedLinkSession
+     >>
 
 Done ==
   /\ runSeq = MaxRuns
-  /\ \A r \in RunIds : runPhase[r] = "settled"
+  /\ \A r \in RunIds : (runPhase[r] = "settled") /\ (~cachePresent[r])
   /\ UNCHANGED vars
 
 Next ==
@@ -164,6 +183,7 @@ Next ==
        \/ ConsumePayload(r)
        \/ ReceiveInviteToken(r)
        \/ SettleRun(r)
+       \/ GarbageCollect(r)
   \/ Done
 
 Spec == Init /\ [][Next]_vars
@@ -175,28 +195,29 @@ TypeOK ==
   /\ runPhase \in [RunIds -> {"unused", "queued", "running", "settled"}]
   /\ runSession \in [RunIds -> Sessions]
   /\ stolenPayload \in BOOLEAN
-  /\ prematureReset \in BOOLEAN
-  /\ cacheSecret \in BOOLEAN
-  /\ cacheRetainedAfterReset \in BOOLEAN
+  /\ cacheVars \in [RunIds -> {"none", "run_id", "secret"}]
+  /\ cacheData \in [RunIds -> {"none", "secret"}]
+  /\ cacheObserverAttached \in [RunIds -> BOOLEAN]
+  /\ cachePresent \in [RunIds -> BOOLEAN]
   /\ dialogOpen \in BOOLEAN
   /\ dialogSession \in Sessions
   /\ issuedLinkSession \in 0..(MaxSessions + 1)
 
 NoCacheSecret ==
-  ~cacheSecret
+  \A r \in RunIds : (cacheVars[r] # "secret") /\ (cacheData[r] # "secret")
 
 PayloadAndRunIntegrity ==
   /\ ~stolenPayload
-  /\ ~prematureReset
   /\ ((activeRunId = 0) => (pendingPayloadOwner = 0))
   /\ ((activeRunId # 0) => (activeRunId <= runSeq))
+  /\ ((activeRunId # 0) => cacheObserverAttached[activeRunId])
 
 InviteLinkSessionBound ==
   /\ ((~dialogOpen) => (issuedLinkSession = 0))
   /\ ((issuedLinkSession # 0) => (issuedLinkSession = dialogSession + 1))
 
 SettledCacheCleared ==
-  ~cacheRetainedAfterReset
+  \A r \in RunIds : (runPhase[r] = "settled") => (~cacheObserverAttached[r])
 
 EphemeralMutationSafety ==
   /\ TypeOK
