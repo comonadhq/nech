@@ -18,7 +18,18 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
+      testIgnore: /b01-mobile\.spec\.ts/,
       use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "mobile-390",
+      testMatch: /b01-mobile\.spec\.ts/,
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      },
     },
   ],
 });
