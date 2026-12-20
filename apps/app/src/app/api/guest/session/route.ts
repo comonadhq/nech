@@ -7,11 +7,17 @@ import {
   resolveGuestSessionFromRequest,
 } from "../../../../lib/guest-bff-helpers";
 import {
+  decodeGuestSessionCookie,
+  getGuestSessionCookieName,
+} from "../../../../lib/guest-session-cookie";
+import {
+  GUEST_CONTACT_HEADER,
   parseContactSelfDto,
   parseGuestGrantScopes,
   shouldPurgeGuestCookieForApiError,
   type GuestSessionPublicView,
 } from "../../../../lib/guest-session-model";
+import { UUID_PATTERN } from "../../../../lib/return-url";
 import { jsonError, requireSameOrigin } from "../../../../lib/route-helpers";
 import { isRecord } from "../../../../lib/shared";
 
@@ -155,6 +161,43 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 export async function DELETE(request: NextRequest): Promise<NextResponse> {
   const denied = requireSameOrigin(request, CONNECT_RESPONSE_HEADERS);
   if (denied !== null) return denied;
+
+  const cookieName = getGuestSessionCookieName();
+  const rawCookie = request.cookies.get(cookieName)?.value;
+  const decoded = decodeGuestSessionCookie(rawCookie);
+  if (!decoded.ok) {
+    const response = NextResponse.json(
+      { ok: true },
+      { status: 200, headers: CONNECT_RESPONSE_HEADERS },
+    );
+    if (decoded.reason !== "missing") {
+      clearGuestSessionCookieOnResponse(response);
+    }
+    return response;
+  }
+
+  const expectedTabContactId = request.headers
+    .get(GUEST_CONTACT_HEADER)
+    ?.trim();
+  if (expectedTabContactId === undefined || expectedTabContactId === "") {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "Missing active guest session binding header.",
+      CONNECT_RESPONSE_HEADERS,
+    );
+  }
+  if (
+    !UUID_PATTERN.test(expectedTabContactId) ||
+    expectedTabContactId !== decoded.value.contactId
+  ) {
+    return guestJsonError(
+      409,
+      "GUEST_SESSION_REPLACED",
+      "Another Share Link replaced the active guest session in this browser.",
+    );
+  }
+
   const response = NextResponse.json(
     { ok: true },
     { status: 200, headers: CONNECT_RESPONSE_HEADERS },

@@ -117,16 +117,16 @@ export function fetchGuestSession(
   );
 }
 
-export async function logoutGuestSession(): Promise<void> {
-  try {
-    await fetch("/api/guest/session", {
-      method: "DELETE",
-      credentials: "same-origin",
-      cache: "no-store",
-    });
-  } catch {
-    return;
-  }
+export function logoutGuestSession(
+  contactId: string,
+): Promise<GuestApiResult<{ readonly ok: true }>> {
+  return callGuestJson(
+    "/api/guest/session",
+    { method: "DELETE" },
+    contactId,
+    (raw) => (isRecord(raw) && raw.ok === true ? { ok: true } : undefined),
+    "Unable to end guest session.",
+  );
 }
 
 export function fetchGuestMessages(

@@ -105,8 +105,8 @@ export function useGuestSession() {
         for (const item of pending) item.resolve(false);
         return [];
       });
-      if (purgeServerCookie) {
-        void logoutGuestSession();
+      if (purgeServerCookie && boundContactIdRef.current !== null) {
+        void logoutGuestSession(boundContactIdRef.current);
       }
     },
     [],
@@ -547,9 +547,20 @@ export function useGuestSession() {
   );
 
   const logout = React.useCallback(async () => {
-    await logoutGuestSession();
+    const contactId = boundContactIdRef.current ?? session?.contactId ?? null;
+    if (contactId !== null) {
+      const res = await logoutGuestSession(contactId);
+      if (
+        !res.ok &&
+        res.status === 409 &&
+        res.code === "GUEST_SESSION_REPLACED"
+      ) {
+        enterTerminal("replaced");
+        return;
+      }
+    }
     enterTerminal("logged_out");
-  }, [enterTerminal]);
+  }, [enterTerminal, session?.contactId]);
 
   const selectThread = React.useCallback(
     (threadId: string | null) => {

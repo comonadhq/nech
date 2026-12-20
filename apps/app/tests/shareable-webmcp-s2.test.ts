@@ -30,6 +30,7 @@ import {
   countActiveExternalAccess,
   createDefaultShareChannelForm,
 } from "../src/components/contacts/share-channel-model";
+import { logoutGuestSession } from "../src/components/guest/guest-api";
 import { GuestArtefactsPanel } from "../src/components/guest/guest-artefacts-panel";
 import { GuestConfirmDialog } from "../src/components/guest/guest-confirm-dialog";
 import { GuestGuardrailsBanner } from "../src/components/guest/guest-guardrails-banner";
@@ -370,7 +371,7 @@ describe("shareable-webmcp-links S2", () => {
     let nextHandlers: Array<() => Response> = [];
     globalThis.fetch = Object.assign(
       async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-        const url = new URL(String(input));
+        const url = new URL(String(input), ORIGIN);
         calls.push({
           path: url.pathname + url.search,
           method: init?.method ?? "GET",
@@ -548,14 +549,88 @@ describe("shareable-webmcp-links S2", () => {
       expect(blockedSession.status).toBe(403);
       expect(blockedSession.headers.get("set-cookie")).toContain("Max-Age=0");
 
+      const staleLogoutRes = await guestSessionDelete(
+        new NextRequest(`${ORIGIN}/api/guest/session`, {
+          method: "DELETE",
+          headers: {
+            origin: ORIGIN,
+            cookie: cookieHeader,
+            [GUEST_CONTACT_HEADER]: OTHER_CONTACT_ID,
+          },
+        }),
+      );
+      expect(staleLogoutRes.status).toBe(409);
+      expect(staleLogoutRes.headers.get("set-cookie")).toBeNull();
+      assertSixPrivacyHeaders(staleLogoutRes);
+
+      const missingHeaderLogoutRes = await guestSessionDelete(
+        new NextRequest(`${ORIGIN}/api/guest/session`, {
+          method: "DELETE",
+          headers: {
+            origin: ORIGIN,
+            cookie: cookieHeader,
+          },
+        }),
+      );
+      expect(missingHeaderLogoutRes.status).toBe(400);
+      expect(missingHeaderLogoutRes.headers.get("set-cookie")).toBeNull();
+      assertSixPrivacyHeaders(missingHeaderLogoutRes);
+
       const logoutRes = await guestSessionDelete(
+        new NextRequest(`${ORIGIN}/api/guest/session`, {
+          method: "DELETE",
+          headers: {
+            origin: ORIGIN,
+            cookie: cookieHeader,
+            [GUEST_CONTACT_HEADER]: CONTACT_ID,
+          },
+        }),
+      );
+      expect(logoutRes.status).toBe(200);
+      expect(logoutRes.headers.get("set-cookie")).toContain("Max-Age=0");
+
+      const missingCookieLogoutRes = await guestSessionDelete(
         new NextRequest(`${ORIGIN}/api/guest/session`, {
           method: "DELETE",
           headers: { origin: ORIGIN },
         }),
       );
-      expect(logoutRes.status).toBe(200);
-      expect(logoutRes.headers.get("set-cookie")).toContain("Max-Age=0");
+      expect(missingCookieLogoutRes.status).toBe(200);
+      expect(missingCookieLogoutRes.headers.get("set-cookie")).toBeNull();
+
+      const expiredCookieHeader = cookieHeaderFor(
+        {
+          ...SAMPLE_PAYLOAD,
+          hardExpiresAt: "2020-01-01T00:00:00.000Z",
+          issuedAtMs: Date.parse("2019-12-31T20:00:00.000Z"),
+        },
+        Date.parse("2019-12-31T20:00:00.000Z"),
+      );
+      const expiredLogoutRes = await guestSessionDelete(
+        new NextRequest(`${ORIGIN}/api/guest/session`, {
+          method: "DELETE",
+          headers: { origin: ORIGIN, cookie: expiredCookieHeader },
+        }),
+      );
+      expect(expiredLogoutRes.status).toBe(200);
+      expect(expiredLogoutRes.headers.get("set-cookie")).toContain("Max-Age=0");
+
+      let logoutHeaderSeen: string | null = null;
+      nextHandlers = [() => Response.json({ ok: true }, { status: 200 })];
+      const origSpy = globalThis.fetch;
+      globalThis.fetch = Object.assign(
+        async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+          logoutHeaderSeen = new Headers(init?.headers).get(
+            GUEST_CONTACT_HEADER,
+          );
+          return origSpy(input, init);
+        },
+        { preconnect: originalFetch.preconnect },
+      );
+      const clientLogout = await logoutGuestSession(CONTACT_ID);
+      globalThis.fetch = origSpy;
+      expect(clientLogout).toEqual({ ok: true, data: { ok: true } });
+      expect(logoutHeaderSeen).toBe(CONTACT_ID);
 
       const downloadMismatch = await guestArtefactDownloadGet(
         new NextRequest(
