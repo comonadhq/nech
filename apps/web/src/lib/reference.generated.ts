@@ -61902,7 +61902,7 @@ export const REFERENCE = {
       "inputSchema": {
         "type": "object",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "CreateInvitationInput",
+        "title": "CreateShareLinkMcpInput",
         "properties": {
           "conversationId": {
             "type": "string",
@@ -61912,7 +61912,6 @@ export const REFERENCE = {
           "accessMode": {
             "type": "string",
             "enum": [
-              "api",
               "web_view"
             ]
           },
@@ -61975,11 +61974,11 @@ export const REFERENCE = {
           "credentialTtlSeconds": {
             "type": "integer",
             "minimum": 3600,
-            "maximum": 31536000
+            "maximum": 604800
           },
           "expiresInSeconds": {
             "type": "integer",
-            "minimum": 1,
+            "minimum": 3600,
             "maximum": 604800
           },
           "note": {

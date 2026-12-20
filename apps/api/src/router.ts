@@ -45,6 +45,7 @@ import {
   listHeldWakesContract,
   releaseHeldWakeContract,
   createInvitationContract,
+  createShareLinkMcpInputJsonSchema,
   listInvitationsContract,
   revokeInvitationContract,
   listContactsContract,
@@ -202,6 +203,7 @@ export interface ProcedureRestMeta {
 export interface ProcedureMcpMeta {
   readonly name: string;
   readonly description: string;
+  readonly inputJsonSchema?: JsonSchemaObject | undefined;
 }
 
 export interface ProcedureContractMeta {
@@ -529,6 +531,7 @@ export function createAppRouter() {
             name: "create_share_link",
             description:
               "Create a risky time-limited Share Link (web_view) for a channel or pinned thread",
+            inputJsonSchema: createShareLinkMcpInputJsonSchema,
           },
           secretResponse: true,
           contract: {

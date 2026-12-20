@@ -127,6 +127,26 @@ test("[control:sl-api-mcp-doors] MCP share-link tools, secretResponse projection
         "revoke_share_link",
       ]),
     );
+    const createTool = agentToolNames.find(
+      (tool) => field(tool, "name") === "create_share_link",
+    );
+    const createToolInputProps = record(
+      record(record(createTool).inputSchema).properties,
+    );
+    expect(record(createToolInputProps.accessMode)).toEqual({
+      type: "string",
+      enum: ["web_view"],
+    });
+    expect(record(createToolInputProps.expiresInSeconds)).toEqual({
+      type: "integer",
+      minimum: 3600,
+      maximum: 604800,
+    });
+    expect(record(createToolInputProps.credentialTtlSeconds)).toEqual({
+      type: "integer",
+      minimum: 3600,
+      maximum: 604800,
+    });
 
     const basicToolsRes = await mcpCall(
       f.request,

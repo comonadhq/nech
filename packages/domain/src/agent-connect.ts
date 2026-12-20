@@ -5,6 +5,7 @@ import { parseDestinationUrl } from "./egress";
 import { IsoUtcTimestampSchema, UuidStringSchema } from "./messaging";
 import {
   InvitationAccessModeSchema,
+  SHARE_LINK_MAX_TTL_SECONDS,
   SHARE_LINK_MIN_TTL_SECONDS,
 } from "./share-links";
 
@@ -272,6 +273,22 @@ export const CreateInvitationInputSchema = Schema.Struct({
     ConnectTextSchema.check(
       Schema.isMinCodePoints(1),
       Schema.isMaxCodePoints(500),
+    ),
+  ),
+});
+export const CreateShareLinkMcpInputSchema = Schema.Struct({
+  ...CreateInvitationInputSchema.fields,
+  accessMode: Schema.optionalKey(Schema.Literal("web_view")),
+  credentialTtlSeconds: Schema.optionalKey(
+    Schema.Int.check(
+      Schema.isGreaterThanOrEqualTo(SHARE_LINK_MIN_TTL_SECONDS),
+      Schema.isLessThanOrEqualTo(SHARE_LINK_MAX_TTL_SECONDS),
+    ),
+  ),
+  expiresInSeconds: Schema.optionalKey(
+    Schema.Int.check(
+      Schema.isGreaterThanOrEqualTo(SHARE_LINK_MIN_TTL_SECONDS),
+      Schema.isLessThanOrEqualTo(SHARE_LINK_MAX_TTL_SECONDS),
     ),
   ),
 });

@@ -46,6 +46,7 @@ import {
 import type { ParticipantPrincipal, Result } from "@nech/auth";
 import {
   CreateInvitationInputSchema,
+  CreateShareLinkMcpInputSchema,
   InvitationSummarySchema,
   ContactSelfSchema,
   ContactSummarySchema,
@@ -954,6 +955,10 @@ export const createInvitationContract = createContractBridge(
     url: Schema.String,
   }),
   { input: "CreateInvitationInput", output: "CreateInvitationResponse" },
+);
+export const createShareLinkMcpInputJsonSchema = toPublishedJsonSchema(
+  CreateShareLinkMcpInputSchema,
+  "CreateShareLinkMcpInput",
 );
 export const listInvitationsContract = createContractBridge(
   "invitations.list",

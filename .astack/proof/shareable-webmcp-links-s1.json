@@ -33,6 +33,14 @@
       "path": "packages/application/src/agent-connect.ts",
       "obligation": "SL-AGENT-MCP-01"
     },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "SL-API-MCP-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "SL-API-MCP-01"
+    },
     { "path": "packages/runtime/src/rls.ts", "obligation": "SL-AGENT-MCP-01" },
     { "path": "apps/api/**", "obligation": "SL-API-MCP-01" },
     { "path": "apps/app/**", "obligation": "SL-DOMAIN-01" },
@@ -42,6 +50,10 @@
     },
     {
       "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "SL-API-MCP-01"
+    },
+    {
+      "path": "tooling/generate-docs-reference.ts",
       "obligation": "SL-API-MCP-01"
     },
     { "path": "tooling/parity-doors.ts", "obligation": "SL-API-MCP-01" }
