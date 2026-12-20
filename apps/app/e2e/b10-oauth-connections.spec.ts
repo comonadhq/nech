@@ -193,11 +193,18 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       authUrl.searchParams.set("scope", "messages:read messages:send");
       authUrl.searchParams.set("state", outsiderState);
 
-      let passiveLogoRequests = 0;
+      const logoRequests: {
+        readonly url: string;
+        readonly referer: string | undefined;
+      }[] = [];
       await outsiderOAuthPage.route(
         "https://cdn.example.com/**",
         async (route) => {
-          passiveLogoRequests += 1;
+          const request = route.request();
+          logoRequests.push({
+            url: request.url(),
+            referer: request.headers()["referer"],
+          });
           await route.abort();
         },
       );
@@ -222,7 +229,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
           name: "Preview client logo (cdn.example.com)",
         }),
       ).toBeVisible();
-      expect(passiveLogoRequests).toBe(0);
+      expect(logoRequests).toHaveLength(0);
       await assertZeroAxeViolations(
         outsiderOAuthPage,
         "oauth-authorize-signed-out",
@@ -284,7 +291,23 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       await expect(
         outsiderOAuthPage.getByText("Client-declared details"),
       ).toBeVisible();
-      expect(passiveLogoRequests).toBe(0);
+      expect(logoRequests).toHaveLength(0);
+      await outsiderOAuthPage
+        .getByRole("button", {
+          name: "Preview client logo (cdn.example.com)",
+        })
+        .click();
+      await expect(
+        outsiderOAuthPage.getByText(
+          "Client logo could not be loaded from cdn.example.com.",
+        ),
+      ).toBeVisible();
+      expect(logoRequests).toEqual([
+        {
+          url: "https://cdn.example.com/playwright-logo.png",
+          referer: undefined,
+        },
+      ]);
       await expect(
         outsiderOAuthPage.getByRole("button", { name: "Approve" }),
       ).toHaveCount(0);
