@@ -506,6 +506,9 @@ export const OAuthServiceLive: Layer.Layer<
             nowMs: readNowMs(),
             previousPolicy: buildPreviousCachePolicy(cached),
           });
+          if (expiry.mode === "no_store") {
+            return { ok: true as const, client: cached };
+          }
           const touched = yield* store.touchCimdClientCache({
             clientIdUri,
             metadataCacheMode: expiry.mode,
@@ -540,22 +543,6 @@ export const OAuthServiceLive: Layer.Layer<
         });
 
         if (expiry.mode === "no_store") {
-          if (cached !== undefined && cached.metadataCacheMode !== "no_store") {
-            const purged = yield* store.touchCimdClientCache({
-              clientIdUri,
-              metadataCacheMode: "no_store",
-              metadataEtag: null,
-              metadataLastModified: null,
-              metadataCachedAt: expiry.cachedAt,
-              metadataExpiresAt: expiry.expiresAt,
-            });
-            if (purged._tag === "Revoked") {
-              return {
-                ok: false as const,
-                errorDescription: "unknown or revoked OAuth client",
-              };
-            }
-          }
           return { ok: true as const, client: validated.value };
         }
 

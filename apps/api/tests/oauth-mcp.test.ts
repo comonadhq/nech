@@ -2194,4 +2194,128 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
 
     await s5Runtime.dispose();
   });
+
+  test("regression (S3): validateAuthorize performs zero DB writes when 200 or 304 responses carry Cache-Control: no-store", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const uri200 = `https://nostore200-s3-${suffix}.acme.dev/oauth/client.json`;
+    const uri304 = `https://nostore304-s3-${suffix}.acme.dev/oauth/client.json`;
+    const redirectUri = `https://nostore-s3-${suffix}.acme.dev/callback`;
+    const pkce = makePkcePair();
+    let clockMs = Date.parse("2026-12-20T14:00:00.000Z");
+
+    let phase: "seed" | "no_store_200" | "no_store_304" = "seed";
+    const s3Runtime = createProcessRuntime(
+      createRlsProcessLayer(runtimeDb, {
+        now: () => new Date(clockMs),
+        cimdMetadataLayer: makeCimdMetadataFake(
+          (req) => {
+            if (phase === "seed") {
+              return {
+                kind: "document",
+                headers: { "cache-control": "max-age=60", etag: '"seed-v1"' },
+                document: {
+                  client_id: req.clientIdUri,
+                  client_name: "Seeded S3 Client",
+                  redirect_uris: [redirectUri],
+                  token_endpoint_auth_method: "none",
+                  scope: "messages:read",
+                },
+              };
+            }
+            if (phase === "no_store_200") {
+              return {
+                kind: "document",
+                headers: { "cache-control": "no-store" },
+                document: {
+                  client_id: req.clientIdUri,
+                  client_name: "Transient NoStore Client",
+                  redirect_uris: [redirectUri],
+                  token_endpoint_auth_method: "none",
+                  scope: "messages:read",
+                },
+              };
+            }
+            return {
+              kind: "not_modified",
+              headers: { "cache-control": "no-store" },
+            };
+          },
+          { now: () => new Date(clockMs) },
+        ),
+      }),
+    );
+
+    const s3App = createApiApp({
+      runtime: s3Runtime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+      webOrigin: WEB_ORIGIN,
+      trustProxy: true,
+      now: () => new Date(clockMs),
+    });
+
+    const runValidate = (uri: string) =>
+      s3App.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "fly-client-ip": "198.51.100.53",
+          },
+          body: JSON.stringify({
+            client_id: uri,
+            redirect_uri: redirectUri,
+            response_type: "code",
+            code_challenge: pkce.challenge,
+            code_challenge_method: "S256",
+            scope: "messages:read",
+            resource: CANONICAL_RESOURCE,
+          }),
+        }),
+      );
+
+    expect((await runValidate(uri200)).status).toBe(200);
+    expect((await runValidate(uri304)).status).toBe(200);
+
+    const [before200] = await admin`
+      select metadata_cache_mode, metadata_etag, metadata_cached_at, metadata_expires_at
+      from private.oauth_clients
+      where client_id_uri = ${uri200}
+    `;
+    const [before304] = await admin`
+      select metadata_cache_mode, metadata_etag, metadata_cached_at, metadata_expires_at
+      from private.oauth_clients
+      where client_id_uri = ${uri304}
+    `;
+
+    clockMs += 61_000;
+    phase = "no_store_200";
+    const res200 = await runValidate(uri200);
+    expect(res200.status).toBe(200);
+    const json200 = await readJsonObj(res200);
+    expect(json200.valid).toBe(true);
+    expect(json200.clientName).toBe("Transient NoStore Client");
+
+    phase = "no_store_304";
+    const res304 = await runValidate(uri304);
+    expect(res304.status).toBe(200);
+    expect((await readJsonObj(res304)).valid).toBe(true);
+
+    const [after200] = await admin`
+      select metadata_cache_mode, metadata_etag, metadata_cached_at, metadata_expires_at
+      from private.oauth_clients
+      where client_id_uri = ${uri200}
+    `;
+    const [after304] = await admin`
+      select metadata_cache_mode, metadata_etag, metadata_cached_at, metadata_expires_at
+      from private.oauth_clients
+      where client_id_uri = ${uri304}
+    `;
+
+    expect(after200).toEqual(before200);
+    expect(after304).toEqual(before304);
+
+    await s3Runtime.dispose();
+  });
 });
