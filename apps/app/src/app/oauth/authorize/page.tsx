@@ -1,6 +1,8 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { OAuthConsentClient } from "../../../components/oauth-consent-client";
 import { validateOAuthAuthorize } from "../../../lib/api-client";
+import { extractOriginalClientIp } from "../../../lib/client-ip-attestation";
 import type { PendingOAuthRequestParams } from "../../../lib/oauth-cookie";
 import { loadOAuthWorkspaces } from "../../../lib/oauth-workspaces";
 import { getAccessToken } from "../../../lib/supabase-server";
@@ -66,16 +68,20 @@ export default async function OAuthAuthorizePage({
     );
   }
 
-  const validated = await validateOAuthAuthorize({
-    client_id: clientId.value,
-    redirect_uri: redirectUri.value,
-    response_type: responseType.value,
-    code_challenge: codeChallenge.value,
-    code_challenge_method: codeChallengeMethod.value,
-    scope: scope.value,
-    resource: resource.value,
-    state: state.value,
-  });
+  const clientIp = extractOriginalClientIp(await headers());
+  const validated = await validateOAuthAuthorize(
+    {
+      client_id: clientId.value,
+      redirect_uri: redirectUri.value,
+      response_type: responseType.value,
+      code_challenge: codeChallenge.value,
+      code_challenge_method: codeChallengeMethod.value,
+      scope: scope.value,
+      resource: resource.value,
+      state: state.value,
+    },
+    ...(clientIp !== undefined ? [{ clientIp }] : []),
+  );
 
   if (!validated.ok) {
     return (

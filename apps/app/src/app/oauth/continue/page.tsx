@@ -1,7 +1,8 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { OAuthConsentClient } from "../../../components/oauth-consent-client";
 import { validateOAuthAuthorize } from "../../../lib/api-client";
+import { extractOriginalClientIp } from "../../../lib/client-ip-attestation";
 import {
   computePendingOAuthRequestFingerprint,
   decodePendingOAuthCookie,
@@ -39,7 +40,11 @@ export default async function OAuthContinuePage() {
     );
   }
 
-  const validated = await validateOAuthAuthorize(decoded.value);
+  const clientIp = extractOriginalClientIp(await headers());
+  const validated = await validateOAuthAuthorize(
+    decoded.value,
+    ...(clientIp !== undefined ? [{ clientIp }] : []),
+  );
   if (!validated.ok) {
     return (
       <OAuthConsentClient

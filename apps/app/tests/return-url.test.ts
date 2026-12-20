@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { NextRequest } from "next/server";
 import {
+  buildClientIpAttestationHeaders,
+  extractOriginalClientIp,
+  INTERNAL_CLIENT_IP_HEADER,
+  INTERNAL_CLIENT_IP_SIG_HEADER,
+} from "../src/lib/client-ip-attestation";
+import {
   ALL_PARTICIPANT_SCOPES,
   areDeliveryFiltersEqual,
   dismissCurrentEphemeralSecret,
@@ -975,4 +981,126 @@ test("[control:cimd-cookie-bounds] pending OAuth cookie supports 2048-char CIMD 
   );
   expect(decisionRes.status).toBe(200);
   expect(approvedClients).toEqual([cimdClientId]);
+});
+
+test("regression (S7): extracts original client IP, builds signed attestation headers, and forwards clientIp through OAuth decision route", async () => {
+  expect(
+    extractOriginalClientIp(
+      new Headers({
+        "x-vercel-forwarded-for": "203.0.113.10",
+        "x-real-ip": "198.51.100.1",
+        "x-forwarded-for": "1.1.1.1, 198.51.100.2",
+      }),
+    ),
+  ).toBe("203.0.113.10");
+  expect(
+    extractOriginalClientIp(
+      new Headers({
+        "x-forwarded-for": "1.1.1.1, [2001:db8:1:2::5%eth0]",
+      }),
+    ),
+  ).toBe("2001:db8:1:2::5");
+  expect(
+    extractOriginalClientIp(new Headers({ "x-forwarded-for": "not-an-ip" })),
+  ).toBeUndefined();
+
+  const secret = "s7-app-client-ip-secret-value-at-least-32-bytes";
+  const nowMs = Date.parse("2026-12-20T20:00:00.000Z");
+  const signed = buildClientIpAttestationHeaders(
+    "203.0.113.42",
+    { NECH_INTERNAL_CLIENT_IP_SECRET: secret },
+    nowMs,
+  );
+  expect(signed[INTERNAL_CLIENT_IP_HEADER]).toBe("203.0.113.42");
+  expect(signed[INTERNAL_CLIENT_IP_SIG_HEADER]).toMatch(
+    /^v1\.\d+\.[A-Za-z0-9_-]{43}$/,
+  );
+  expect(
+    buildClientIpAttestationHeaders(
+      "203.0.113.42",
+      { NECH_INTERNAL_CLIENT_IP_SECRET: "too-short" },
+      nowMs,
+    ),
+  ).toEqual({});
+  expect(buildClientIpAttestationHeaders("203.0.113.42", {}, nowMs)).toEqual(
+    {},
+  );
+
+  const seenValidateIps: (string | undefined)[] = [];
+  const seenApproveIps: (string | undefined)[] = [];
+  const wsId = "33333333-3333-4333-8333-333333333333";
+  const connId = "44444444-4444-4444-8444-444444444444";
+  const cimdClientId = "https://agent.acme.dev/oauth/client.json";
+  const res = await handleOAuthDecisionPost(
+    new NextRequest(`${DEFAULT_WEB_ORIGIN}/api/oauth/decision`, {
+      method: "POST",
+      headers: {
+        origin: DEFAULT_WEB_ORIGIN,
+        "content-type": "application/json",
+        "x-vercel-forwarded-for": "203.0.113.55",
+      },
+      body: JSON.stringify({
+        decision: "approve",
+        source: "inline",
+        request: {
+          client_id: cimdClientId,
+          redirect_uri: "https://agent.acme.dev/callback",
+          response_type: "code",
+          code_challenge: "a".repeat(43),
+          code_challenge_method: "S256",
+          scope: "messages:read",
+          resource: "https://api.nech.ai/mcp",
+          state: "s7-state",
+        },
+        workspaceId: wsId,
+        scopes: ["messages:read"],
+        target: { mode: "existing", connectionId: connId },
+      }),
+    }),
+    {
+      getAccessToken: async () => ({
+        authenticated: true,
+        accessToken: "jwt-token",
+        userId: "55555555-5555-4555-8555-555555555555",
+        email: "owner@example.com",
+      }),
+      validateOAuthAuthorize: async (_params, options) => {
+        seenValidateIps.push(options?.clientIp);
+        return {
+          ok: true,
+          status: 200,
+          data: {
+            valid: true,
+            clientId: cimdClientId,
+            clientIdKind: "cimd",
+            clientIdHost: "agent.acme.dev",
+            clientName: "Acme CIMD",
+            redirectUri: "https://agent.acme.dev/callback",
+            resource: "https://api.nech.ai/mcp",
+            codeChallenge: "a".repeat(43),
+            scopes: ["messages:read"],
+            state: "s7-state",
+          },
+        };
+      },
+      approveOAuthAuthorization: async (_token, _ws, input, options) => {
+        seenApproveIps.push(options?.clientIp);
+        return {
+          ok: true,
+          status: 201,
+          data: {
+            code: "nech_oc_s7",
+            redirectTo: `${input.redirectUri}?code=nech_oc_s7&state=s7-state`,
+            workspaceId: wsId,
+            connectionId: connId,
+            scopes: ["messages:read"],
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          },
+        };
+      },
+    },
+  );
+  expect(res.status).toBe(200);
+  expect(seenValidateIps).toEqual(["203.0.113.55"]);
+  expect(seenApproveIps).toEqual(["203.0.113.55"]);
 });

@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -2667,5 +2667,150 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
     expect(fetchedUris.length).toBe(fetchCountBeforeThrow);
 
     await s2Runtime.dispose();
+  });
+
+  test("regression (S7): signed client IP attestation isolates users behind a shared proxy IP while ignoring forged or expired headers", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const uriA = `https://s7-a-${suffix}.acme.dev/oauth/client.json`;
+    const uriB = `https://s7-b-${suffix}.acme.dev/oauth/client.json`;
+    const uriC = `https://s7-c-${suffix}.acme.dev/oauth/client.json`;
+    const redirectUri = `https://s7-${suffix}.acme.dev/callback`;
+    const pkce = makePkcePair();
+    const clockMs = Date.parse("2026-12-20T20:00:00.000Z");
+    const secret = "s7-internal-client-ip-secret-value-at-least-32-bytes";
+    const sharedProxyIp = "76.76.21.21";
+
+    const signIp = (ip: string, tsSec: number, key = secret) => {
+      const mac = createHmac("sha256", key)
+        .update(`nech-client-ip:v1:${tsSec}:${ip}`, "utf8")
+        .digest("base64url");
+      return {
+        "x-nech-client-ip": ip,
+        "x-nech-client-ip-sig": `v1.${tsSec}.${mac}`,
+      };
+    };
+
+    const s7Runtime = createProcessRuntime(
+      createRlsProcessLayer(runtimeDb, {
+        now: () => new Date(clockMs),
+        cimdMetadataLayer: makeCimdMetadataFake(
+          (req) => ({
+            kind: "document",
+            headers: { "cache-control": "no-store" },
+            document: {
+              client_id: req.clientIdUri,
+              client_name: "S7 Client",
+              redirect_uris: [redirectUri],
+              token_endpoint_auth_method: "none",
+              scope: "messages:read",
+            },
+          }),
+          { now: () => new Date(clockMs) },
+        ),
+      }),
+    );
+
+    const s7App = createApiApp({
+      runtime: s7Runtime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+      webOrigin: WEB_ORIGIN,
+      trustProxy: true,
+      internalClientIpSecret: secret,
+      now: () => new Date(clockMs),
+      oauthCimdFetchRateLimit: { maxRequests: 1, windowMs: 60_000 },
+    });
+
+    const nowSec = Math.floor(clockMs / 1000);
+    const validateWithHeaders = (
+      uri: string,
+      extraHeaders: Readonly<Record<string, string>>,
+    ) =>
+      s7App.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "fly-client-ip": sharedProxyIp,
+            ...extraHeaders,
+          },
+          body: JSON.stringify({
+            client_id: uri,
+            redirect_uri: redirectUri,
+            response_type: "code",
+            code_challenge: pkce.challenge,
+            code_challenge_method: "S256",
+            scope: "messages:read",
+            resource: CANONICAL_RESOURCE,
+          }),
+        }),
+      );
+
+    const approveWithHeaders = (
+      uri: string,
+      extraHeaders: Readonly<Record<string, string>>,
+    ) =>
+      s7App.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/v1/oauth/approve`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${ownerAJwt}`,
+            "x-nech-workspace-id": wsAId,
+            "fly-client-ip": sharedProxyIp,
+            ...extraHeaders,
+          },
+          body: JSON.stringify({
+            clientId: uri,
+            redirectUri,
+            resource: CANONICAL_RESOURCE,
+            codeChallenge: pkce.challenge,
+            codeChallengeMethod: "S256",
+            scopes: ["messages:read"],
+            target: { mode: "existing", connectionId: connMcpAId },
+          }),
+        }),
+      );
+
+    expect(
+      (await validateWithHeaders(uriA, signIp("203.0.113.10", nowSec))).status,
+    ).toBe(200);
+    expect(
+      (await validateWithHeaders(uriA, signIp("203.0.113.10", nowSec))).status,
+    ).toBe(429);
+
+    expect(
+      (await validateWithHeaders(uriB, signIp("203.0.113.11", nowSec))).status,
+    ).toBe(200);
+    expect(
+      (await approveWithHeaders(uriB, signIp("203.0.113.11", nowSec))).status,
+    ).toBe(429);
+    expect(
+      (await approveWithHeaders(uriC, signIp("203.0.113.12", nowSec))).status,
+    ).toBe(201);
+
+    expect((await validateWithHeaders(uriA, {})).status).toBe(200);
+    expect(
+      (
+        await validateWithHeaders(uriA, {
+          "x-nech-client-ip": "203.0.113.99",
+          "x-nech-client-ip-sig": `v1.${nowSec}.${"a".repeat(43)}`,
+        })
+      ).status,
+    ).toBe(429);
+    expect(
+      (await validateWithHeaders(uriA, signIp("203.0.113.98", nowSec - 120)))
+        .status,
+    ).toBe(429);
+
+    expect(() =>
+      parseApiOriginConfig(
+        { NECH_INTERNAL_CLIENT_IP_SECRET: "too-short" },
+        3701,
+      ),
+    ).toThrow(/NECH_INTERNAL_CLIENT_IP_SECRET/);
+
+    await s7Runtime.dispose();
   });
 });

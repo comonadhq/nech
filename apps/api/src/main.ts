@@ -36,7 +36,11 @@ import {
   routeMcpSession,
   mintMcpSessionId,
 } from "./mcp-session-id";
-import { routeLimit, resolveClientIp } from "./ip-limit";
+import {
+  routeLimit,
+  resolveClientIp,
+  resolveTrustedClientIp,
+} from "./ip-limit";
 import { mountComplianceDownload } from "./compliance";
 import {
   parseBillingConfig,
@@ -212,6 +216,7 @@ export interface ApiAppDeps extends AdapterRouteDeps {
   readonly connectRedeemRateLimit?: ConnectRateLimit | undefined;
   readonly webOrigin?: string | undefined;
   readonly trustProxy?: boolean | undefined;
+  readonly internalClientIpSecret?: string | undefined;
   readonly oauthRegisterRateLimit?: OAuthRegisterRateLimitConfig | undefined;
   readonly oauthCimdFetchRateLimit?: OAuthRegisterRateLimitConfig | undefined;
 }
@@ -537,11 +542,15 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     "oauth-cimd-fetch",
     deps.oauthCimdFetchRateLimit ?? DEFAULT_OAUTH_CIMD_FETCH_RATE_LIMIT,
   );
-  const makeCimdFetchCheck = (c: Context) => () =>
-    cimdFetchLimiter(
-      resolveClientIp(c, deps.trustProxy ?? false),
-      (deps.now ?? (() => new Date()))().getTime(),
-    );
+  const makeCimdFetchCheck = (c: Context) => () => {
+    const nowMs = (deps.now ?? (() => new Date()))().getTime();
+    const clientIp = resolveTrustedClientIp(c, {
+      trustProxy: deps.trustProxy ?? false,
+      internalClientIpSecret: deps.internalClientIpSecret,
+      nowMs,
+    });
+    return cimdFetchLimiter(clientIp, nowMs);
+  };
 
   mountOAuthRoutes(app, {
     runtime: deps.runtime,
@@ -549,6 +558,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     webOrigin,
     canonicalMcpResource,
     trustProxy: deps.trustProxy ?? false,
+    internalClientIpSecret: deps.internalClientIpSecret,
     now: deps.now,
     registerRateLimit: deps.oauthRegisterRateLimit,
     cimdFetchRateLimit: deps.oauthCimdFetchRateLimit,
@@ -1842,6 +1852,7 @@ export function createApiServerFromEnv(
     publicApiOrigin: originConfig.publicApiOrigin,
     webOrigin: originConfig.webOrigin,
     trustProxy: originConfig.trustProxy,
+    internalClientIpSecret: originConfig.internalClientIpSecret,
   });
 
   return {

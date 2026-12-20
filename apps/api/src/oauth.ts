@@ -1,4 +1,8 @@
-import { routeLimit, resolveClientIp } from "./ip-limit";
+import {
+  routeLimit,
+  resolveClientIp,
+  resolveTrustedClientIp,
+} from "./ip-limit";
 import type { SharedRateLimitPort } from "@nech/runtime";
 import type { OAuthTokenExchangeOutcome } from "@nech/application";
 import { PARTICIPANT_SCOPES } from "@nech/auth";
@@ -47,6 +51,7 @@ export interface ApiOriginConfig {
   readonly webOrigin: string;
   readonly canonicalMcpResource: string;
   readonly trustProxy: boolean;
+  readonly internalClientIpSecret?: string | undefined;
 }
 
 export function resolvePublicConnectOrigin(
@@ -111,11 +116,25 @@ export function parseApiOriginConfig(
     throw new Error('NECH_TRUST_PROXY must be "0" or "1" when set');
   }
 
+  const rawClientIpSecret = env.NECH_INTERNAL_CLIENT_IP_SECRET?.trim();
+  if (
+    rawClientIpSecret !== undefined &&
+    rawClientIpSecret !== "" &&
+    rawClientIpSecret.length < 32
+  ) {
+    throw new Error(
+      "NECH_INTERNAL_CLIENT_IP_SECRET must be at least 32 characters when set",
+    );
+  }
+
   return {
     publicApiOrigin,
     webOrigin,
     canonicalMcpResource: `${publicApiOrigin}/mcp`,
     trustProxy: rawTrustProxy === "1",
+    ...(rawClientIpSecret !== undefined && rawClientIpSecret !== ""
+      ? { internalClientIpSecret: rawClientIpSecret }
+      : {}),
   };
 }
 
@@ -330,6 +349,7 @@ export interface OAuthRouteDeps {
   readonly webOrigin: string;
   readonly canonicalMcpResource: string;
   readonly trustProxy: boolean;
+  readonly internalClientIpSecret?: string | undefined;
   readonly now?: (() => Date) | undefined;
   readonly sharedLimiter?: SharedRateLimitPort | undefined;
   readonly registerRateLimit?: OAuthRegisterRateLimitConfig | undefined;
@@ -395,7 +415,11 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
   );
   app.post("/oauth/register", async (c) => {
     const nowMs = (deps.now ?? (() => new Date()))().getTime();
-    const clientIp = resolveClientIp(c, deps.trustProxy);
+    const clientIp = resolveTrustedClientIp(c, {
+      trustProxy: deps.trustProxy,
+      internalClientIpSecret: deps.internalClientIpSecret,
+      nowMs,
+    });
     const rateCheck = await registerLimiter(clientIp, nowMs);
     if (rateCheck) {
       return oauthJsonResponse(
@@ -671,7 +695,11 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
       return typeof value === "string" ? value : undefined;
     };
     const nowMs = (deps.now ?? (() => new Date()))().getTime();
-    const clientIp = resolveClientIp(c, deps.trustProxy);
+    const clientIp = resolveTrustedClientIp(c, {
+      trustProxy: deps.trustProxy,
+      internalClientIpSecret: deps.internalClientIpSecret,
+      nowMs,
+    });
 
     const validated = await deps.runtime.runOAuthValidateAuthorize(
       {
