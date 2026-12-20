@@ -413,8 +413,11 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         }),
       ).toBeVisible();
       await expect(
-        memberPage.getByRole("button", { name: "Issue PAT credential" }),
-      ).toHaveCount(0);
+        memberPage.getByRole("tab", { name: "Dead-Letter & Deliveries" }),
+      ).toBeVisible();
+      await expect(
+        memberPage.getByRole("tab", { name: "Held wakes" }),
+      ).toBeVisible();
       await assertZeroAxeViolations(memberPage, "connections-member");
 
       const probeId = randomUUID();
@@ -426,6 +429,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
           const deliveriesRes = await fetch(
             `/api/workspaces/${slug}/deliveries`,
           );
+          const deliveriesBody: unknown = await deliveriesRes.json();
           const patchRes = await fetch(
             `/api/workspaces/${slug}/connections/${targetId}`,
             {
@@ -456,6 +460,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
             list: listRes.status,
             listBody,
             deliveries: deliveriesRes.status,
+            deliveriesBody,
             patch: patchRes.status,
             secrets: secretsRes.status,
             revokeSecret: revokeSecretRes.status,
@@ -465,10 +470,15 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       );
       expect(memberStatuses.list).toBe(200);
       expect(memberStatuses.listBody).toEqual({ connections: [] });
-      expect(memberStatuses.deliveries).toBe(403);
-      expect(memberStatuses.patch).toBe(403);
-      expect(memberStatuses.secrets).toBe(403);
-      expect(memberStatuses.revokeSecret).toBe(403);
+      expect(memberStatuses.deliveries).toBe(200);
+      expect(memberStatuses.deliveriesBody).toEqual({
+        items: [],
+        hasMore: false,
+        nextBeforeDeliveryId: null,
+      });
+      expect([403, 404]).toContain(memberStatuses.patch);
+      expect([403, 404]).toContain(memberStatuses.secrets);
+      expect([403, 404]).toContain(memberStatuses.revokeSecret);
     } finally {
       await memberContext.close();
     }

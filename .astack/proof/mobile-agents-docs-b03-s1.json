@@ -1,0 +1,301 @@
+{
+  "version": 1,
+  "change": "mobile-agents-docs-b03-s1",
+  "base": "24fb6195cdd5cddb04a84444d6d19536fb492919",
+  "scope": [
+    { "path": ".astack/**", "obligation": "B03-PROOF-01" },
+    { "path": "formal/B03OnboardingShell.*", "obligation": "B03-PROOF-01" },
+    { "path": "tests/gates.test.ts", "obligation": "B03-PROOF-01" },
+    {
+      "path": "docs/plans/mobile-agents-docs/**",
+      "obligation": "B03-PROOF-01"
+    },
+    { "path": "packages/ui/**", "obligation": "B03-SIDEBAR-COLLAPSE-01" },
+    {
+      "path": "apps/app/src/components/chrome/**",
+      "obligation": "B03-SIDEBAR-COLLAPSE-01"
+    },
+    {
+      "path": "apps/app/src/lib/agent-onboarding-model.ts",
+      "obligation": "B03-ONBOARDING-UX-01"
+    },
+    { "path": "apps/app/src/lib/env.ts", "obligation": "B03-ONBOARDING-UX-01" },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "B03-BFF-MEMBER-01"
+    },
+    {
+      "path": "apps/app/src/lib/connections-bff-routes.ts",
+      "obligation": "B03-BFF-MEMBER-01"
+    },
+    {
+      "path": "apps/app/src/lib/connections-model.ts",
+      "obligation": "B03-BFF-MEMBER-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "B03-SENDER-BADGE-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/connections/**",
+      "obligation": "B03-BFF-MEMBER-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/deliveries/**",
+      "obligation": "B03-BFF-MEMBER-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/connections/**",
+      "obligation": "B03-MEMBER-UI-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/agents/**",
+      "obligation": "B03-ONBOARDING-UX-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/**",
+      "obligation": "B03-MEMBER-UI-01"
+    },
+    {
+      "path": "apps/app/src/components/agents-client.tsx",
+      "obligation": "B03-ONBOARDING-UX-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/**",
+      "obligation": "B03-ONBOARDING-UX-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/**",
+      "obligation": "B03-SENDER-BADGE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/**",
+      "obligation": "B03-SENDER-BADGE-01"
+    },
+    { "path": "apps/app/tests/**", "obligation": "B03-MEMBER-UI-01" },
+    { "path": "apps/app/e2e/**", "obligation": "B03-E2E-01" }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/mobile-agents-docs/B03.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/agent-onboarding-model.ts",
+      "symbol": "AgentOnboardingUiState"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Delivery",
+      "Held Wake",
+      "Agent Owner",
+      "Agent Preset",
+      "MCP Prompt",
+      "UI SDK Gate"
+    ],
+    "invariants": [
+      {
+        "name": "Desktop sidebar modes stay within expanded, minimized, and collapsed while mobile drawer exclusion keeps at most one workspace navigation landmark mounted",
+        "modelRef": "SidebarShellAndLandmarkBounds"
+      },
+      {
+        "name": "Member onboarding locks participantKind to agent, defaults joinGeneral to true, filters out non-owned private and archived channels, and caps extra selections at 25",
+        "modelRef": "OnboardingPolicyAndEnrollmentBounds"
+      },
+      {
+        "name": "Sender badge projection hides badges on human senders, resolves preset short labels for active agents, and labels service and external senders deterministically",
+        "modelRef": "SenderBadgeProjectionBounds"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/mobile-agents-docs-b03-s1-links.json",
+      "criteria": [
+        "B03-SIDEBAR-COLLAPSE-01",
+        "B03-BFF-MEMBER-01",
+        "B03-ONBOARDING-UX-01",
+        "B03-MEMBER-UI-01",
+        "B03-SENDER-BADGE-01",
+        "B03-E2E-01",
+        "B03-PROOF-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0028-member-multi-transport-agents-general-enrollment-and-oauth-callbacks.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0028-member-multi-transport-agents-general-enrollment-and-oauth-callbacks.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0028-member-multi-transport-agents-general-enrollment-and-oauth-callbacks.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "CSS grid templates for ShellFrame, localStorage hydration guards, React Query invalidation, BFF proxy validation, and Next.js App Router server-to-client prop threading.",
+    "callersKnow": [
+      "Desktop users can switch the workspace sidebar between expanded, 64px minimized icon rail, and collapsed states with Cmd/Ctrl+B memory while mobile drawers keep a single nav landmark.",
+      "Members and admins onboard any of 10 AGENT_PRESETS from /connections or /agents with #general auto-enrollment, copyable snippets, starter prompts, one-click PAT minting, and full-transport tabs while members remain locked to agent participants.",
+      "Feed, thread, and oversight messages render SenderBadge for non-human senders using senderKind and senderPrimaryProvider while hiding badges on human messages."
+    ],
+    "deletionTest": "Removing desktop sidebar collapse and minimize modes, member BFF parity, 10-preset onboarding components, and SenderBadge reverts apps/app to a fixed desktop sidebar, admin-only non-MCP routes, 3 hardcoded providers, and unbadged agent messages.",
+    "alternatives": [
+      {
+        "name": "Keep member connections UI restricted to MCP-only and maintain separate member components",
+        "rejectedBecause": "Blocks members from managing their own REST, webhook, and A2A agents opened by ADR 0028 and duplicates connection views."
+      },
+      {
+        "name": "Read localStorage during initial render for desktop sidebar mode",
+        "rejectedBecause": "Triggers Next.js SSR hydration mismatches between server expanded markup and stored client preferences."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/mobile-shell-model.ts",
+          "symbol": "reduceMobileNavState"
+        },
+        "modelAction": "ToggleDesktopCollapse"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/mobile-shell-model.ts",
+          "symbol": "resolveDesktopSidebarRenderMode"
+        },
+        "modelAction": "ChangeViewport"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/agent-onboarding-model.ts",
+          "symbol": "selectEnrollableChannels"
+        },
+        "modelAction": "ToggleExtraChannel"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/agent-onboarding-model.ts",
+          "symbol": "resolveAgentOnboardingDefaults"
+        },
+        "modelAction": "SelectOnboardingPreset"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/agent-onboarding-model.ts",
+          "symbol": "resolveEffectiveParticipantKind"
+        },
+        "modelAction": "RequestParticipantKind"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/agent-onboarding-model.ts",
+          "symbol": "resolveSenderBadgeSpec"
+        },
+        "modelAction": "ProjectSenderBadge"
+      }
+    ],
+    "omitted": [
+      "Real browser layout measurements, localStorage persistence across reloads, clipboard fallbacks, axe-core WCAG audits, and HTTP BFF round-trips are verified directly by unit tests and desktop plus 390x844 Playwright E2E specs."
+    ]
+  },
+  "model": {
+    "module": "formal/B03OnboardingShell.tla",
+    "config": "formal/B03OnboardingShell.cfg",
+    "invariants": [
+      "TypeOK",
+      "SidebarShellAndLandmarkBounds",
+      "OnboardingPolicyAndEnrollmentBounds",
+      "SenderBadgeProjectionBounds",
+      "Safety"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Two viewport bands, three desktop sidebar modes with last-open memory, three workspace roles with agent/service participant kinds, two presets, five channel kinds with a bounded 2-channel cap representing 25, and four sender kinds with two provider states."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/B03OnboardingShell.tla",
+      "action": "SetMobileDrawer",
+      "original": "        nextRender == ComputeRenderMode(nextOpen, nextMounted, desktopSidebarMode)",
+      "replacement": "        nextRender == desktopSidebarMode",
+      "defect": "N01: mounting desktop sidebar while mobile drawer is open or exiting creates duplicate workspace navigation landmarks and violates SidebarShellAndLandmarkBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "SidebarShellAndLandmarkBounds"
+      }
+    },
+    {
+      "file": "formal/B03OnboardingShell.tla",
+      "action": "SetMobileDrawer",
+      "original": "    LET nextOpen == IF viewport = \"mobile\" THEN reqOpen ELSE FALSE",
+      "replacement": "    LET nextOpen == reqOpen",
+      "defect": "N02: opening the mobile drawer on a desktop viewport violates SidebarShellAndLandmarkBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "SidebarShellAndLandmarkBounds"
+      }
+    },
+    {
+      "file": "formal/B03OnboardingShell.tla",
+      "action": "RequestParticipantKind",
+      "original": "    LET resolvedKind == IF callerRole = \"member\" THEN \"agent\" ELSE reqKind",
+      "replacement": "    LET resolvedKind == reqKind",
+      "defect": "N03: allowing a workspace member to select participantKind service violates OnboardingPolicyAndEnrollmentBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnboardingPolicyAndEnrollmentBounds"
+      }
+    },
+    {
+      "file": "formal/B03OnboardingShell.tla",
+      "action": "ToggleExtraChannel",
+      "original": "    LET eligible == ch \\in {\"pub1\", \"pub2\", \"priv_owned\"}",
+      "replacement": "    LET eligible == ch \\in {\"pub1\", \"pub2\", \"priv_owned\", \"priv_other\"}",
+      "defect": "N04: allowing enrollment selection on a non-owned private channel violates OnboardingPolicyAndEnrollmentBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnboardingPolicyAndEnrollmentBounds"
+      }
+    },
+    {
+      "file": "formal/B03OnboardingShell.tla",
+      "action": "ToggleExtraChannel",
+      "original": "        withinCap == Cardinality(selectedChannels) < MaxExtraChannels",
+      "replacement": "        withinCap == TRUE",
+      "defect": "N05: skipping the extra channel cap lets selection exceed MaxExtraChannels and violates OnboardingPolicyAndEnrollmentBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnboardingPolicyAndEnrollmentBounds"
+      }
+    },
+    {
+      "file": "formal/B03OnboardingShell.tla",
+      "action": "ProjectSenderBadge",
+      "original": "    LET visible == sk # \"human\"",
+      "replacement": "    LET visible == TRUE",
+      "defect": "N06: displaying a sender badge on human messages violates SenderBadgeProjectionBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "SenderBadgeProjectionBounds"
+      }
+    }
+  ],
+  "limits": [
+    "Bounded to finite sidebar mode, mobile drawer exclusion, member participantKind lock, channel eligibility and cap, and sender badge projection transitions.",
+    "Real CSS grid layout, localStorage hydration safety, axe-core accessibility, and HTTP BFF round-trips are verified by unit tests and Playwright E2E specs.",
+    "The model checks safety invariants only and specifies no liveness PROPERTIES."
+  ]
+}

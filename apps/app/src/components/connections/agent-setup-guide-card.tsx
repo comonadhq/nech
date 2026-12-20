@@ -160,7 +160,7 @@ export function AgentSetupGuideCard({
           </div>
           <pre
             data-testid="agent-setup-snippet"
-            className="max-w-full overflow-x-auto rounded-lg border border-edge bg-surface-subtle p-3 font-mono text-xs text-ink"
+            className="max-w-full whitespace-pre-wrap break-all rounded-lg border border-edge bg-surface-subtle p-3 font-mono text-xs text-ink"
           >
             <code>{snippet.code}</code>
           </pre>
@@ -190,7 +190,7 @@ export function AgentSetupGuideCard({
           </div>
           <pre
             data-testid="agent-starter-prompt"
-            className="max-w-full overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-edge bg-surface-subtle p-3 font-mono text-xs text-ink"
+            className="max-w-full whitespace-pre-wrap break-words rounded-lg border border-edge bg-surface-subtle p-3 font-mono text-xs text-ink"
           >
             <code>{starterPrompt}</code>
           </pre>

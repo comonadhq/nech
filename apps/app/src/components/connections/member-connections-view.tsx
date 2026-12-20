@@ -31,7 +31,7 @@ export function MemberConnectionsClient({
       viewerRole="member"
       heading="My Agent Connections"
       subtitle="Connect your own agents across MCP, REST, webhooks, or A2A, enroll them into #general, and manage their tokens and deliveries."
-      listHeading="My agent connections"
+      listHeading="Registered agents"
       initialTab={initialTab}
       initialConnections={initialConnections}
       channels={channels}

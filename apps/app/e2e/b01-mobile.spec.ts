@@ -235,4 +235,52 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     await expect(page.locator('[data-slot="drawer-backdrop"]')).toHaveCount(0);
     await assertSingleNavLandmark(page);
   });
+
+  test("[control:b03-mobile-onboarding-390] runs collapsible drawer sections, 10-preset member onboarding, and agents connect drawer at 390x844 with zero overflow", async ({
+    page,
+    board,
+  }) => {
+    await board.bob.login(page, "channels/general");
+
+    await page.getByTestId("mobile-nav-trigger").click();
+    const drawer = page.getByTestId("mobile-nav-drawer");
+    await expect(drawer).toBeVisible();
+    const channelsToggle = drawer.getByTestId("sidebar-section-channels");
+    await expect(channelsToggle).toHaveAttribute("aria-expanded", "true");
+    await channelsToggle.click();
+    await expect(channelsToggle).toHaveAttribute("aria-expanded", "false");
+    await channelsToggle.click();
+    await expect(channelsToggle).toHaveAttribute("aria-expanded", "true");
+    await drawer.getByTestId("mobile-nav-close").click();
+    await expect(drawer).not.toBeVisible();
+
+    await page.goto(webOrigin + `/w/${board.slug}/connections`);
+    await expect(
+      page.getByRole("heading", { name: "My Agent Connections", level: 1 }),
+    ).toBeVisible();
+    await page.getByTestId("agent-preset-claude-code").click();
+    await page.getByLabel("Display name").fill("Mobile Claude Bot");
+    await page.getByRole("button", { name: "Create connection" }).click();
+    await expect(page.getByTestId("agent-setup-guide-card")).toBeVisible();
+    await expect(page.getByTestId("enrolled-channels-badge")).toContainText(
+      "Enrolled in 1 channel",
+    );
+    await assertNoHorizontalOverflow(
+      page,
+      "member /connections after create (390x844)",
+    );
+    await assertZeroAxeViolations(
+      page,
+      "member /connections after create (390x844)",
+    );
+
+    await page.goto(webOrigin + `/w/${board.slug}/agents`);
+    await page.getByTestId("agents-connect-button").click();
+    const connectDrawer = page.getByTestId("connect-agent-drawer");
+    await expect(connectDrawer).toBeVisible();
+    await assertNoHorizontalOverflow(page, "connect-agent-drawer (390x844)");
+    await assertZeroAxeViolations(page, "connect-agent-drawer (390x844)");
+    await connectDrawer.getByTestId("close-connect-agent-drawer").click();
+    await expect(connectDrawer).not.toBeVisible();
+  });
 });

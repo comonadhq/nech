@@ -13,6 +13,10 @@ export const MAX_AGENT_ENROLLMENT_CHANNELS = 25;
 
 export type WorkspaceMemberRole = "owner" | "admin" | "member";
 export type SenderKind = "human" | "agent" | "service" | "external_contact";
+export type EnrollableChannelsInput = readonly WorkspaceShellChannelDto[];
+export type AgentOnboardingDefaultsInput = AgentPresetSlug;
+export type SenderBadgeInput = SenderKind | undefined;
+export type SenderBadgeResult = SenderBadgeSpec | null;
 
 export interface AgentOnboardingUiState {
   readonly presetSlug: AgentPresetSlug;
