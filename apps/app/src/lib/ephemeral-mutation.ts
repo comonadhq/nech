@@ -3,9 +3,116 @@ export const EPHEMERAL_MUTATION_OPTIONS = {
   networkMode: "always",
 } as const;
 
-export interface EphemeralMutationState<TPayload> {
+export interface EphemeralMutationRunState {
   readonly runSeq: number;
   readonly activeRunId: number | null;
+  readonly hasPendingPayload: boolean;
+}
+
+export function initialEphemeralMutationRunState(): EphemeralMutationRunState {
+  return {
+    runSeq: 0,
+    activeRunId: null,
+    hasPendingPayload: false,
+  };
+}
+
+export type EphemeralMutationRunBeginResult =
+  | {
+      readonly accepted: true;
+      readonly runId: number;
+      readonly state: EphemeralMutationRunState;
+    }
+  | {
+      readonly accepted: false;
+      readonly state: EphemeralMutationRunState;
+    };
+
+export function beginEphemeralRun(
+  state: EphemeralMutationRunState,
+): EphemeralMutationRunBeginResult {
+  if (state.activeRunId !== null) {
+    return { accepted: false, state };
+  }
+  const runId = state.runSeq + 1;
+  return {
+    accepted: true,
+    runId,
+    state: {
+      runSeq: runId,
+      activeRunId: runId,
+      hasPendingPayload: true,
+    },
+  };
+}
+
+export interface EphemeralMutationRunConsumeResult {
+  readonly consumed: boolean;
+  readonly state: EphemeralMutationRunState;
+}
+
+export function consumeEphemeralRun(
+  state: EphemeralMutationRunState,
+  runId: number,
+): EphemeralMutationRunConsumeResult {
+  if (state.activeRunId !== runId || !state.hasPendingPayload) {
+    return { consumed: false, state };
+  }
+  return {
+    consumed: true,
+    state: {
+      runSeq: state.runSeq,
+      activeRunId: state.activeRunId,
+      hasPendingPayload: false,
+    },
+  };
+}
+
+export interface EphemeralMutationRunSettleResult {
+  readonly shouldResetMutation: boolean;
+  readonly state: EphemeralMutationRunState;
+}
+
+export function settleEphemeralRun(
+  state: EphemeralMutationRunState,
+  runId: number,
+): EphemeralMutationRunSettleResult {
+  if (state.activeRunId !== runId) {
+    return { shouldResetMutation: false, state };
+  }
+  return {
+    shouldResetMutation: true,
+    state: {
+      runSeq: state.runSeq,
+      activeRunId: null,
+      hasPendingPayload: false,
+    },
+  };
+}
+
+export interface EphemeralMutationRunCancelResult {
+  readonly shouldResetMutation: boolean;
+  readonly state: EphemeralMutationRunState;
+}
+
+export function cancelEphemeralRun(
+  state: EphemeralMutationRunState,
+): EphemeralMutationRunCancelResult {
+  if (state.activeRunId === null && !state.hasPendingPayload) {
+    return { shouldResetMutation: false, state };
+  }
+  return {
+    shouldResetMutation: state.activeRunId !== null,
+    state: {
+      runSeq: state.runSeq + 1,
+      activeRunId: null,
+      hasPendingPayload: false,
+    },
+  };
+}
+
+export interface EphemeralMutationState<TPayload = unknown> {
+  readonly run: EphemeralMutationRunState;
   readonly pendingPayload: TPayload | null;
 }
 
@@ -13,8 +120,7 @@ export function initialEphemeralMutationState<
   TPayload,
 >(): EphemeralMutationState<TPayload> {
   return {
-    runSeq: 0,
-    activeRunId: null,
+    run: initialEphemeralMutationRunState(),
     pendingPayload: null,
   };
 }
@@ -34,16 +140,15 @@ export function beginEphemeralMutation<TPayload>(
   state: EphemeralMutationState<TPayload>,
   payload: TPayload,
 ): EphemeralMutationBeginResult<TPayload> {
-  if (state.activeRunId !== null) {
+  const started = beginEphemeralRun(state.run);
+  if (!started.accepted) {
     return { accepted: false, state };
   }
-  const runId = state.runSeq + 1;
   return {
     accepted: true,
-    runId,
+    runId: started.runId,
     state: {
-      runSeq: runId,
-      activeRunId: runId,
+      run: started.state,
       pendingPayload: payload,
     },
   };
@@ -58,14 +163,14 @@ export function consumeEphemeralMutation<TPayload>(
   state: EphemeralMutationState<TPayload>,
   runId: number,
 ): EphemeralMutationConsumeResult<TPayload> {
-  if (state.activeRunId !== runId || state.pendingPayload === null) {
+  const consumed = consumeEphemeralRun(state.run, runId);
+  if (!consumed.consumed || state.pendingPayload === null) {
     return { payload: null, state };
   }
   return {
     payload: state.pendingPayload,
     state: {
-      runSeq: state.runSeq,
-      activeRunId: state.activeRunId,
+      run: consumed.state,
       pendingPayload: null,
     },
   };
@@ -80,14 +185,14 @@ export function settleEphemeralMutation<TPayload>(
   state: EphemeralMutationState<TPayload>,
   runId: number,
 ): EphemeralMutationSettleResult<TPayload> {
-  if (state.activeRunId !== runId) {
+  const settled = settleEphemeralRun(state.run, runId);
+  if (!settled.shouldResetMutation) {
     return { shouldResetMutation: false, state };
   }
   return {
     shouldResetMutation: true,
     state: {
-      runSeq: state.runSeq,
-      activeRunId: null,
+      run: settled.state,
       pendingPayload: null,
     },
   };
@@ -101,14 +206,14 @@ export interface EphemeralMutationCancelResult<TPayload> {
 export function cancelEphemeralMutation<TPayload>(
   state: EphemeralMutationState<TPayload>,
 ): EphemeralMutationCancelResult<TPayload> {
-  if (state.activeRunId === null && state.pendingPayload === null) {
+  const cancelled = cancelEphemeralRun(state.run);
+  if (!cancelled.shouldResetMutation && state.pendingPayload === null) {
     return { shouldResetMutation: false, state };
   }
   return {
-    shouldResetMutation: state.activeRunId !== null,
+    shouldResetMutation: cancelled.shouldResetMutation,
     state: {
-      runSeq: state.runSeq + 1,
-      activeRunId: null,
+      run: cancelled.state,
       pendingPayload: null,
     },
   };

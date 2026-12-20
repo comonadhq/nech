@@ -301,7 +301,7 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
       path: "apps/app/src/lib/ephemeral-mutation.ts",
-      symbol: "EphemeralMutationState",
+      symbol: "EphemeralMutationRunState",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);

@@ -592,7 +592,7 @@ export function WorkspaceShellClient({
   function handleSendMessage(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (
-      sendSlotRef.current.activeRunId !== null ||
+      sendSlotRef.current.run.activeRunId !== null ||
       isSending ||
       pendingSend !== null ||
       !conversationReady

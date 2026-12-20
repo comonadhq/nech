@@ -25,8 +25,11 @@ describe("Ephemeral mutation handoff and invite secret session", () => {
       readonly idempotencyKey: string;
     }>();
     expect(initial).toEqual({
-      runSeq: 0,
-      activeRunId: null,
+      run: {
+        runSeq: 0,
+        activeRunId: null,
+        hasPendingPayload: false,
+      },
       pendingPayload: null,
     });
 
@@ -37,16 +40,22 @@ describe("Ephemeral mutation handoff and invite secret session", () => {
     if (!started.accepted) return;
     expect(started.runId).toBe(1);
     expect(started.state).toEqual({
-      runSeq: 1,
-      activeRunId: 1,
+      run: {
+        runSeq: 1,
+        activeRunId: 1,
+        hasPendingPayload: true,
+      },
       pendingPayload: { idempotencyKey: "idem-secret-1" },
     });
 
     const consumed = consumeEphemeralMutation(started.state, started.runId);
     expect(consumed.payload).toEqual({ idempotencyKey: "idem-secret-1" });
     expect(consumed.state).toEqual({
-      runSeq: 1,
-      activeRunId: 1,
+      run: {
+        runSeq: 1,
+        activeRunId: 1,
+        hasPendingPayload: false,
+      },
       pendingPayload: null,
     });
 
@@ -60,8 +69,11 @@ describe("Ephemeral mutation handoff and invite secret session", () => {
     const settled = settleEphemeralMutation(consumed.state, started.runId);
     expect(settled.shouldResetMutation).toBe(true);
     expect(settled.state).toEqual({
-      runSeq: 1,
-      activeRunId: null,
+      run: {
+        runSeq: 1,
+        activeRunId: null,
+        hasPendingPayload: false,
+      },
       pendingPayload: null,
     });
 
@@ -72,7 +84,8 @@ describe("Ephemeral mutation handoff and invite secret session", () => {
     const earlySettle = settleEphemeralMutation(started.state, started.runId);
     expect(earlySettle.shouldResetMutation).toBe(true);
     expect(earlySettle.state.pendingPayload).toBeNull();
-    expect(earlySettle.state.activeRunId).toBeNull();
+    expect(earlySettle.state.run.activeRunId).toBeNull();
+    expect(earlySettle.state.run.hasPendingPayload).toBe(false);
   });
 
   test("[control:mc-cancel-reset] rejects overlapping starts and prevents cancelled or stale runs from consuming or resetting newer runs", () => {
@@ -89,8 +102,11 @@ describe("Ephemeral mutation handoff and invite secret session", () => {
     const cancelled = cancelEphemeralMutation(started1.state);
     expect(cancelled.shouldResetMutation).toBe(true);
     expect(cancelled.state).toEqual({
-      runSeq: 2,
-      activeRunId: null,
+      run: {
+        runSeq: 2,
+        activeRunId: null,
+        hasPendingPayload: false,
+      },
       pendingPayload: null,
     });
 
@@ -122,6 +138,7 @@ describe("Ephemeral mutation handoff and invite secret session", () => {
     );
     expect(activeConsume.payload).toBe("idem-thread-b");
     expect(activeConsume.state.pendingPayload).toBeNull();
+    expect(activeConsume.state.run.hasPendingPayload).toBe(false);
 
     const activeSettle = settleEphemeralMutation(
       activeConsume.state,
@@ -129,8 +146,11 @@ describe("Ephemeral mutation handoff and invite secret session", () => {
     );
     expect(activeSettle.shouldResetMutation).toBe(true);
     expect(activeSettle.state).toEqual({
-      runSeq: 3,
-      activeRunId: null,
+      run: {
+        runSeq: 3,
+        activeRunId: null,
+        hasPendingPayload: false,
+      },
       pendingPayload: null,
     });
 
@@ -161,10 +181,11 @@ describe("Ephemeral mutation handoff and invite secret session", () => {
       if (current === undefined) break;
       const { state, depth } = current;
 
-      if (state.activeRunId === null) {
+      expect(state.run.hasPendingPayload).toBe(state.pendingPayload !== null);
+      if (state.run.activeRunId === null) {
         expect(state.pendingPayload).toBeNull();
       } else {
-        expect(state.activeRunId).toBe(state.runSeq);
+        expect(state.run.activeRunId).toBe(state.run.runSeq);
       }
 
       if (depth >= 4) continue;
@@ -174,7 +195,7 @@ describe("Ephemeral mutation handoff and invite secret session", () => {
         switch (op.kind) {
           case "begin": {
             const res = beginEphemeralMutation(state, op.payload);
-            if (state.activeRunId !== null) {
+            if (state.run.activeRunId !== null) {
               expect(res.accepted).toBe(false);
             } else {
               expect(res.accepted).toBe(true);
@@ -184,23 +205,24 @@ describe("Ephemeral mutation handoff and invite secret session", () => {
           }
           case "consume": {
             const res = consumeEphemeralMutation(state, op.runId);
-            if (state.activeRunId !== op.runId) {
+            if (state.run.activeRunId !== op.runId) {
               expect(res.payload).toBeNull();
               expect(res.state).toEqual(state);
             } else {
               expect(res.state.pendingPayload).toBeNull();
+              expect(res.state.run.hasPendingPayload).toBe(false);
             }
             next = res.state;
             break;
           }
           case "settle": {
             const res = settleEphemeralMutation(state, op.runId);
-            if (state.activeRunId !== op.runId) {
+            if (state.run.activeRunId !== op.runId) {
               expect(res.shouldResetMutation).toBe(false);
               expect(res.state).toEqual(state);
             } else {
               expect(res.shouldResetMutation).toBe(true);
-              expect(res.state.activeRunId).toBeNull();
+              expect(res.state.run.activeRunId).toBeNull();
               expect(res.state.pendingPayload).toBeNull();
             }
             next = res.state;
@@ -208,7 +230,7 @@ describe("Ephemeral mutation handoff and invite secret session", () => {
           }
           case "cancel": {
             const res = cancelEphemeralMutation(state);
-            expect(res.state.activeRunId).toBeNull();
+            expect(res.state.run.activeRunId).toBeNull();
             expect(res.state.pendingPayload).toBeNull();
             next = res.state;
             break;
@@ -218,7 +240,7 @@ describe("Ephemeral mutation handoff and invite secret session", () => {
             return unreachable;
           }
         }
-        const key = `${next.runSeq}:${next.activeRunId ?? "none"}:${next.pendingPayload ?? "none"}:${depth + 1}`;
+        const key = `${next.run.runSeq}:${next.run.activeRunId ?? "none"}:${next.pendingPayload ?? "none"}:${depth + 1}`;
         if (!visited.has(key)) {
           visited.add(key);
           queue.push({ state: next, depth: depth + 1 });
