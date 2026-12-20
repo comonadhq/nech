@@ -233,10 +233,45 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         .click();
       await outsiderOAuthPage.waitForURL("**/login?next=%2Foauth%2Fcontinue");
       const pendingCookies = await outsiderOAuthContext.cookies();
-      for (const cookie of pendingCookies) {
-        expect(cookie.value).not.toContain("cdn.example.com");
-        expect(cookie.value).not.toContain("playwright-logo.png");
+      const pendingOAuthCookie = pendingCookies.find(
+        (cookie) =>
+          cookie.name === "nech_pending_oauth" ||
+          cookie.name === "__Host-nech_pending_oauth",
+      );
+      expect(pendingOAuthCookie).toBeDefined();
+      if (pendingOAuthCookie === undefined) {
+        throw new Error("expected pending OAuth cookie");
       }
+      expect(pendingOAuthCookie.value.length).toBeLessThanOrEqual(3500);
+      const cookieParts = pendingOAuthCookie.value.split(".");
+      expect(cookieParts).toHaveLength(2);
+      const encodedPayload = cookieParts[0];
+      if (encodedPayload === undefined) {
+        throw new Error("expected pending OAuth cookie payload segment");
+      }
+      const decodedPayloadJson = Buffer.from(
+        encodedPayload,
+        "base64url",
+      ).toString("utf8");
+      const decodedPayload: unknown = JSON.parse(decodedPayloadJson);
+      expect(isRecord(decodedPayload)).toBe(true);
+      if (!isRecord(decodedPayload)) {
+        throw new Error("expected JSON object in pending OAuth cookie");
+      }
+      expect(Object.keys(decodedPayload).sort()).toEqual([
+        "client_id",
+        "code_challenge",
+        "code_challenge_method",
+        "issuedAtMs",
+        "redirect_uri",
+        "response_type",
+        "scope",
+        "state",
+      ]);
+      expect(decodedPayload.client_id).toBe(clientId);
+      expect(decodedPayloadJson).not.toContain("cdn.example.com");
+      expect(decodedPayloadJson).not.toContain("playwright-logo.png");
+      expect(decodedPayloadJson).not.toContain("example.com");
       expect(outsiderOAuthPage.url()).not.toContain(outsiderPkce.challenge);
       expect(outsiderOAuthPage.url()).not.toContain(outsiderState);
       expect(outsiderOAuthPage.url()).not.toContain(clientId);
