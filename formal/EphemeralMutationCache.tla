@@ -209,6 +209,7 @@ NoCacheSecret ==
 PayloadAndRunIntegrity ==
   /\ ~stolenPayload
   /\ ((activeRunId = 0) => (pendingPayloadOwner = 0))
+  /\ ((pendingPayloadOwner # 0) => ((pendingPayloadOwner = activeRunId) /\ (runPhase[pendingPayloadOwner] = "queued")))
   /\ ((activeRunId # 0) => (activeRunId <= runSeq))
   /\ ((activeRunId # 0) => cacheObserverAttached[activeRunId])
 

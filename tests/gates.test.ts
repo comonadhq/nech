@@ -206,7 +206,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] mutation-cache-secrets spec-links matrix, ChangeProof, and formal/EphemeralMutationCache reference existing files, all 4 criteria, 6 invariants, 8 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] mutation-cache-secrets spec-links matrix, ChangeProof, and formal/EphemeralMutationCache reference existing files, all 4 criteria, 6 invariants, 9 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/mutation-cache-secrets.md";
     const linksPath = ".astack/mutation-cache-secrets-links.json";
     const proofPath = ".astack/proof/mutation-cache-secrets.json";
@@ -337,7 +337,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(8);
+    expect(negatives).toHaveLength(9);
     for (const requiredAction of [
       "OpenDialog",
       "CloseDialog",
