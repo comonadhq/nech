@@ -73,6 +73,8 @@ export const DEFAULT_AGENT_COLLABORATION_SCOPES: readonly [
 ] = [
   "messages:read",
   "messages:send",
+  "artefacts:read",
+  "artefacts:write",
   "knowledge:read",
   "knowledge:write",
   "memory:read",

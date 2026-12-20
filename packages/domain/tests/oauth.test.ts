@@ -312,7 +312,7 @@ describe("B10 pure OAuth 2.1 domain rules", () => {
     );
     expect(String(parsedListSecrets.connectionId)).toBe(connId);
 
-    const allSixteenScopeString = [
+    const allSeventeenScopeString = [
       "messages:send",
       "messages:read",
       "channels:write",
@@ -329,15 +329,17 @@ describe("B10 pure OAuth 2.1 domain rules", () => {
       "memory:write",
       "approvals:read",
       "approvals:write",
+      "invitations:write",
     ].join(" ");
-    expect(allSixteenScopeString.length).toBe(238);
-    expect(allSixteenScopeString.length).toBeLessThanOrEqual(256);
-    const parsedAllSixteen = parseOAuthScopeString(allSixteenScopeString);
-    expect(parsedAllSixteen.ok).toBe(true);
-    if (parsedAllSixteen.ok) {
-      expect(parsedAllSixteen.value.length).toBe(16);
+    expect(allSeventeenScopeString.length).toBe(256);
+    expect(allSeventeenScopeString.length).toBeLessThanOrEqual(512);
+    const parsedAllSeventeen = parseOAuthScopeString(allSeventeenScopeString);
+    expect(parsedAllSeventeen.ok).toBe(true);
+    if (parsedAllSeventeen.ok) {
+      expect(parsedAllSeventeen.value.length).toBe(17);
     }
-    const parsedSixteenApprove = await Effect.runPromise(
+    expect(parseOAuthScopeString("a".repeat(513)).ok).toBe(false);
+    const parsedSeventeenApprove = await Effect.runPromise(
       parseApproveOAuthCommand({
         clientId: randomUUID(),
         redirectUri: "http://127.0.0.1:8787/callback",
@@ -360,6 +362,7 @@ describe("B10 pure OAuth 2.1 domain rules", () => {
           "memory:write",
           "approvals:read",
           "approvals:write",
+          "invitations:write",
         ],
         target: {
           mode: "existing",
@@ -367,6 +370,6 @@ describe("B10 pure OAuth 2.1 domain rules", () => {
         },
       }),
     );
-    expect(parsedSixteenApprove.scopes.length).toBe(16);
+    expect(parsedSeventeenApprove.scopes.length).toBe(17);
   });
 });

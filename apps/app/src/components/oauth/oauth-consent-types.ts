@@ -60,6 +60,8 @@ export const SCOPE_DESCRIPTIONS: Readonly<Record<ParticipantScopeDto, string>> =
     "approvals:write":
       "Request, cancel, and consume approvals for specific actions",
     "memory:write": "Create and update scoped workspace memories",
+    "invitations:write":
+      "Create, list, and revoke risky external Share Links on channels your owner manages",
   };
 
 export type OAuthDecisionTarget =

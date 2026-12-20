@@ -447,12 +447,12 @@ export function parseOAuthScopeString(
       error: { code: "invalid_scope", reason: "scope parameter is required" },
     };
   }
-  if (raw.length === 0 || raw.length > 256) {
+  if (raw.length === 0 || raw.length > 512) {
     return {
       ok: false,
       error: {
         code: "invalid_scope",
-        reason: "scope parameter must not be empty",
+        reason: "scope parameter must not be empty or exceed 512 characters",
       },
     };
   }

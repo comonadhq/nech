@@ -141,7 +141,12 @@ function contactStatus(value: unknown): value is ContactRow["status"] {
 export function isHistoryMode(
   value: unknown,
 ): value is InvitationRow["historyMode"] {
-  return value === "none" || value === "selected" || value === "authorised";
+  return (
+    value === "none" ||
+    value === "selected" ||
+    value === "authorised" ||
+    value === "thread_only"
+  );
 }
 function isGrantScope(
   value: unknown,
@@ -206,7 +211,7 @@ export function parseInvitationInput(
         [...note].length > 500)) ||
     (credentialTtlSeconds !== undefined &&
       (!isCount(credentialTtlSeconds) ||
-        credentialTtlSeconds < 86400 ||
+        credentialTtlSeconds < 3600 ||
         credentialTtlSeconds > 31536000)) ||
     (expiresInSeconds !== undefined &&
       (!isCount(expiresInSeconds) ||

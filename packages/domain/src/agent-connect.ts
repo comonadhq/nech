@@ -3,6 +3,10 @@ import { Exit, Schema } from "effect";
 import { ParticipantScopeSchema } from "./connections";
 import { parseDestinationUrl } from "./egress";
 import { IsoUtcTimestampSchema, UuidStringSchema } from "./messaging";
+import {
+  InvitationAccessModeSchema,
+  SHARE_LINK_MIN_TTL_SECONDS,
+} from "./share-links";
 
 export const CONTACT_SCOPES = [
   "messages:read",
@@ -23,6 +27,7 @@ export const HistoryModeSchema = Schema.Literals([
   "none",
   "selected",
   "authorised",
+  "thread_only",
 ]);
 export const ContactStatusSchema = Schema.Literals([
   "pending_approval",
@@ -234,8 +239,16 @@ const CountSchema = Schema.Int.check(
 );
 export const CreateInvitationInputSchema = Schema.Struct({
   conversationId: UuidStringSchema,
+  accessMode: Schema.optionalKey(InvitationAccessModeSchema),
   scopes: Schema.optionalKey(GrantScopesSchema),
   historyMode: Schema.optionalKey(HistoryModeSchema),
+  pinnedThreadRootId: Schema.optionalKey(UuidStringSchema),
+  topic: Schema.optionalKey(
+    ConnectTextSchema.check(
+      Schema.isMinCodePoints(1),
+      Schema.isMaxCodePoints(2000),
+    ),
+  ),
   selectedRootMessageIds: Schema.optionalKey(
     Schema.Array(UuidStringSchema).check(
       Schema.isMinLength(1),
@@ -245,7 +258,7 @@ export const CreateInvitationInputSchema = Schema.Struct({
   requireApproval: Schema.optionalKey(Schema.Boolean),
   credentialTtlSeconds: Schema.optionalKey(
     Schema.Int.check(
-      Schema.isGreaterThanOrEqualTo(86400),
+      Schema.isGreaterThanOrEqualTo(SHARE_LINK_MIN_TTL_SECONDS),
       Schema.isLessThanOrEqualTo(31536000),
     ),
   ),

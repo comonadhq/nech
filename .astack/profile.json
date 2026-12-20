@@ -175,7 +175,15 @@
       "Meta Muse",
       "Muse Code",
       "Cursor",
-      "Gemini CLI"
+      "Gemini CLI",
+      "Share Link",
+      "Thread-Only Window",
+      "Guest Web View",
+      "Guest Session Cookie",
+      "WebMCP Bridge",
+      "WebMCP",
+      "AES-256-GCM",
+      "HKDF"
     ],
     "headerFields": ["docs/adr/*.md"]
   },

@@ -59,7 +59,7 @@ export type AgentConnectFailure =
     };
 type ConnectResult<T> = Result<T, AgentConnectFailure>;
 type Row = Readonly<Record<string, unknown>>;
-type History = "none" | "authorised" | "selected";
+type History = "none" | "authorised" | "selected" | "thread_only";
 type Status = "pending_approval" | "active" | "blocked" | "revoked";
 type VerificationStatus = "unverified" | "pending" | "verified" | "failed";
 
@@ -133,7 +133,12 @@ function isStatus(raw: unknown): raw is Status {
   );
 }
 function isHistory(raw: unknown): raw is History {
-  return raw === "none" || raw === "selected" || raw === "authorised";
+  return (
+    raw === "none" ||
+    raw === "selected" ||
+    raw === "authorised" ||
+    raw === "thread_only"
+  );
 }
 function isVerification(raw: unknown): raw is VerificationStatus {
   return (

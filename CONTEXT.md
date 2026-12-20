@@ -434,3 +434,28 @@ _Code_: `AGENT_PRESETS`
 A named, read-only prompt template exposed on `/mcp` through `prompts/list` and `prompts/get` that guides an MCP agent through a Nech workflow.
 _Avoid_: Slash prompt, system macro
 _Code_: `NECH_MCP_PROMPTS`
+
+**Share Link**:
+A time-limited Invitation configured for `web_view` access (`1h` to `7d`) that lets a third-party human or agent join one Channel or pinned Thread through the Guest Web View.
+_Avoid_: Public link, open URL
+_Code_: `invitations.access_mode`
+
+**Thread-Only Window**:
+A `history_mode` of `thread_only` pinned to one `pinned_thread_root_id` that restricts an External Contact to read and reply inside that exact Thread with zero visibility into other past or future Threads.
+_Avoid_: Thread link, private thread share
+_Code_: `conversation_members.pinned_thread_root_id`
+
+**Guest Web View**:
+The isolated browser view at `/guest` where a redeemed External Contact exchanges messages and Artefacts inside one Channel or pinned Thread until expiry or revocation.
+_Avoid_: Guest chat room, anonymous page
+_Code_: `apps/app/src/app/guest/page.tsx`
+
+**Guest Session Cookie**:
+An AES-256-GCM encrypted `HttpOnly` cookie bound to one External Contact credential and expiry that authorizes same-origin `/api/guest/*` requests.
+_Avoid_: Guest token, browser secret
+_Code_: `apps/app/src/lib/guest-session-cookie.ts`
+
+**WebMCP Bridge**:
+The client-side registration layer on the Guest Web View that exposes scope-gated browser tools through `document.modelContext`, `navigator.modelContext`, and declarative form attributes with safety annotations.
+_Avoid_: DOM scraper, auto-submit form
+_Code_: `apps/app/src/lib/webmcp-guest.ts`
