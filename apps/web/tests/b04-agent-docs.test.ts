@@ -378,4 +378,12 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(copySource).toContain("mountedRef");
     expect(copySource).toContain("attemptIdRef");
   });
+
+  test("F8 regression: apps/web globals.css layers base element styles under @layer base so Tailwind v4 utilities are not overridden", () => {
+    const css = readFileSync(
+      resolve(import.meta.dir, "..", "src", "app", "globals.css"),
+      "utf8",
+    );
+    expect(css).toContain("@layer base {");
+  });
 });

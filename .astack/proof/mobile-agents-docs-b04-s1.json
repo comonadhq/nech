@@ -11,6 +11,7 @@
       "obligation": "B04-PROOF-01"
     },
     { "path": "apps/web/next.config.ts", "obligation": "B04-CATALOG-01" },
+    { "path": "apps/web/src/app/globals.css", "obligation": "B04-NAV-01" },
     {
       "path": "apps/web/src/lib/agent-guides.ts",
       "obligation": "B04-CATALOG-01"
