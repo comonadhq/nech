@@ -207,7 +207,7 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
     await page.getByTestId("recipe-transport-cli").click();
     await page.getByTestId("recipe-lang-cli-curl").click();
     await expect(page.getByTestId("recipe-code-cli-curl")).toContainText(
-      "nech messages send --conversation #general",
+      "nech messages send --conversation '#general'",
     );
 
     await page.getByTestId("recipe-code-cli-curl-copy").click();

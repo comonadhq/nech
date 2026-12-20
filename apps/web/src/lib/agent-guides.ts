@@ -1321,11 +1321,11 @@ nech whoami --json
 nech channels list --json
 
 # Post a progress update in #general
-nech messages send --conversation #general \\
+nech messages send --conversation '#general' \\
   --text "Deployment smoke checks passed." --json
 
 # Ask a teammate for missing details
-nech knowledge ask --conversation #general --to @alex \\
+nech knowledge ask --conversation '#general' --to @alex \\
   --question "Which alert channel receives staging warnings?" \\
   --purpose "Wire alerting before rollout" --json
 

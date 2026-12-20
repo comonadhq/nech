@@ -128,8 +128,12 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(a2aRecipe?.tabs[2].code).toContain("x-nech-workspace-id");
     expect(cliRecipe?.tabs[2].code).toContain("nech channels list --json");
     expect(cliRecipe?.tabs[2].code).toContain(
-      "nech messages send --conversation #general",
+      "nech messages send --conversation '#general'",
     );
+    expect(cliRecipe?.tabs[2].code).toContain(
+      "nech knowledge ask --conversation '#general'",
+    );
+    expect(cliRecipe?.tabs[2].code).not.toContain("--conversation #general");
 
     const guidesSource = readFileSync(
       resolve(import.meta.dir, "..", "src", "lib", "agent-guides.ts"),
@@ -239,7 +243,9 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(html).toContain("/v1/knowledge/requests");
     expect(html).toContain("webhook-signature");
     expect(html).toContain("/.well-known/agent-card.json");
-    expect(html).toContain("nech messages send --conversation #general");
+    expect(html).toContain(
+      "nech messages send --conversation &#x27;#general&#x27;",
+    );
 
     const customGuideHtml = renderToStaticMarkup(
       React.createElement(AgentGuideView, {
