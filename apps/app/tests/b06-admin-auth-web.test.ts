@@ -5128,6 +5128,97 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         );
         expect(client.getMutationCache().getAll()).toHaveLength(0);
         await mounted.unmount();
+
+        toastSpy.mockClear();
+        invalidateSpy.mockClear();
+        let resolveKeyedPost: ((res: Response) => void) | null = null;
+        dom.setFetch(async (input, init) => {
+          const url = typeof input === "string" ? input : input.toString();
+          const method = (init?.method ?? "GET").toUpperCase();
+          if (url.includes("/invites") && method === "GET") {
+            return new Response(JSON.stringify({ invites: [] }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          if (url.includes("/team-a/invites") && method === "POST") {
+            return new Promise<Response>((resolve) => {
+              resolveKeyedPost = resolve;
+            });
+          }
+          return new Response(JSON.stringify({}), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        });
+
+        let setKeyedViewRef: ((next: WorkspaceShellView) => void) | null = null;
+        let resolvedFromLayoutB = false;
+
+        function KeyedS9Harness() {
+          const [activeView, setActiveView] =
+            React.useState<WorkspaceShellView>(viewA);
+          setKeyedViewRef = setActiveView;
+          React.useLayoutEffect(() => {
+            if (activeView.workspace.slug !== "team-b" || resolvedFromLayoutB) {
+              return;
+            }
+            resolvedFromLayoutB = true;
+            void Promise.resolve().then(() => {
+              resolveKeyedPost?.(
+                new Response(
+                  JSON.stringify({ rawToken: "ws_a_keyed_late_toast_token" }),
+                  {
+                    status: 201,
+                    headers: { "content-type": "application/json" },
+                  },
+                ),
+              );
+            });
+          }, [activeView.workspace.slug]);
+          return React.createElement(WorkspaceInvitesDialog, {
+            key: activeView.workspace.slug,
+            view: activeView,
+          });
+        }
+
+        const keyedMounted = await dom.mount(
+          wrapProviders(React.createElement(KeyedS9Harness), {
+            queryClient: client,
+          }),
+        );
+        const keyedTrigger = walkNodes(keyedMounted.container).find(
+          (node) =>
+            node.tagName === "BUTTON" &&
+            node.getAttribute("aria-label") === "Invite members",
+        );
+        await clickNode(keyedTrigger);
+        await flushDom();
+        await submitNode(findFirstByTag(keyedMounted.container, "FORM"));
+        await flushDom();
+        expect(resolveKeyedPost).not.toBeNull();
+
+        Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
+        try {
+          React.startTransition(() => {
+            setKeyedViewRef?.(viewB);
+          });
+          await new Promise((resolveDone) => setTimeout(resolveDone, 30));
+        } finally {
+          Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+        }
+        await flushDom();
+
+        expect(resolvedFromLayoutB).toBe(true);
+        expect(toastSpy).toHaveBeenCalledTimes(0);
+        expect(invalidateSpy).toHaveBeenCalledWith({
+          queryKey: ["workspace-invites", "team-a"],
+        });
+        expect(keyedMounted.container.textContent).not.toContain(
+          "ws_a_keyed_late_toast_token",
+        );
+        expect(client.getMutationCache().getAll()).toHaveLength(0);
+        await keyedMounted.unmount();
       } finally {
         toastSpy.mockRestore();
         invalidateSpy.mockRestore();

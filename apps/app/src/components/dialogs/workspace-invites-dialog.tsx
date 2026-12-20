@@ -92,7 +92,7 @@ export function WorkspaceInvitesDialog({
     [],
   );
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
