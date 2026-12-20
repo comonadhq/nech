@@ -47,13 +47,21 @@ export function InvitationsTabPanel({
               className="flex flex-wrap items-center justify-between gap-3 py-4"
             >
               <div className="space-y-2">
-                <div className="flex gap-2 font-medium">
+                <div className="flex flex-wrap items-center gap-2 font-medium">
                   {channelName(item.conversationId)}
                   <Badge>{item.status}</Badge>
+                  {item.accessMode === "web_view" ? (
+                    <Badge tone="warning">Guest Web View + WebMCP</Badge>
+                  ) : null}
+                  {item.historyMode === "thread_only" ? (
+                    <Badge tone="accent">Pinned thread</Badge>
+                  ) : null}
                 </div>
                 <p className="text-sm text-ink-muted">
-                  Created {formatUtcDateTime(item.createdAt)} UTC · Expires{" "}
-                  {formatUtcDateTime(item.expiresAt)} UTC
+                  Created {formatUtcDateTime(item.createdAt)} UTC ·{" "}
+                  {item.hardExpiresAt !== null
+                    ? `Hard expiry ${formatUtcDateTime(item.hardExpiresAt)} UTC`
+                    : `Expires ${formatUtcDateTime(item.expiresAt)} UTC`}
                 </p>
                 <p className="text-sm">
                   History window · {item.historyMode} ·{" "}

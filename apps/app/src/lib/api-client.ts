@@ -215,6 +215,7 @@ export type ApiCallResult<T> =
       readonly code: ApiErrorCode;
       readonly message: string;
       readonly details?: ApiErrorDetailsDto;
+      readonly retryAfter?: string | undefined;
     };
 
 function parseErrorPayload(raw: unknown, fallbackStatus: number): ApiErrorView {
@@ -290,7 +291,13 @@ async function callApi<T>(params: {
     const raw = await readJsonSafe(response);
     if (!response.ok) {
       const err = parseErrorPayload(raw, response.status);
-      return { ok: false, status: response.status, ...err };
+      const retryAfter = response.headers.get("Retry-After") ?? undefined;
+      return {
+        ok: false,
+        status: response.status,
+        ...err,
+        ...(retryAfter !== undefined ? { retryAfter } : {}),
+      };
     }
     const parsed = params.parse(raw);
     if (parsed === undefined) {
@@ -2045,7 +2052,13 @@ export async function uploadArtefactMultipart(
     const raw = await readJsonSafe(response);
     if (!response.ok) {
       const err = parseErrorPayload(raw, response.status);
-      return { ok: false, status: response.status, ...err };
+      const retryAfter = response.headers.get("Retry-After") ?? undefined;
+      return {
+        ok: false,
+        status: response.status,
+        ...err,
+        ...(retryAfter !== undefined ? { retryAfter } : {}),
+      };
     }
     const parsed = parsePublishArtefactResponse(raw);
     if (parsed === undefined) {

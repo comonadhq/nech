@@ -206,17 +206,21 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] shareable-webmcp-links S1 spec-links matrix, ChangeProof, and formal/ShareableWebMcp reference existing files, all 8 criteria, 6 invariants, 8 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] shareable-webmcp-links S2 spec-links matrix, ChangeProof, and formal/ShareableWebMcpS2 reference existing files, all 15 criteria, 7 invariants, 9 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/shareable-webmcp-links.md";
-    const linksPath = ".astack/shareable-webmcp-links-s1-links.json";
-    const proofPath = ".astack/archive/shareable-webmcp-links-s1.json";
-    for (const path of [planPath, linksPath, proofPath]) {
+    const linksPath = ".astack/shareable-webmcp-links-s2-links.json";
+    const proofPath = ".astack/proof/shareable-webmcp-links-s2.json";
+    for (const path of [
+      planPath,
+      linksPath,
+      proofPath,
+      ".astack/archive/shareable-webmcp-links-s1.json",
+      ".astack/archive/agent-identity.json",
+    ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
     expect(
-      existsSync(
-        join(REPO_ROOT, ".astack/proof/mobile-agents-docs-b04-s1.json"),
-      ),
+      existsSync(join(REPO_ROOT, ".astack/proof/agent-identity.json")),
     ).toBe(false);
 
     const flyToml = read("infrastructure/fly/fly.toml");
@@ -229,7 +233,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const criteria = [...plan.matchAll(/\[criterion:(SL-[A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
-    expect(criteria).toHaveLength(8);
+    expect(criteria).toHaveLength(15);
     expect(new Set(criteria).size).toBe(criteria.length);
 
     const matrix = record(JSON.parse(read(linksPath)));
@@ -261,15 +265,15 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "sl-thread-only-and-ttl",
-      "sl-agent-mcp-guardrails",
-      "sl-channel-owner-revoke",
-      "sl-atomic-topic",
+      "sl-cookie-crypto",
+      "sl-guest-bff",
+      "sl-webmcp-bridge",
+      "sl-s2-transitions",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
-    expect(exemptions).toHaveLength(6);
+    expect(exemptions).toHaveLength(9);
     const exempt = exemptions.map((entry) => {
       const id = textValue(entry.control);
       expect(entry.kind).toBe("regression");
@@ -285,38 +289,38 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("shareable-webmcp-links-s1");
-    expect(proof.base).toBe("c62e42a0f9ee7b0f69829513da440227f723b242");
+    expect(proof.change).toBe("shareable-webmcp-links-s2");
+    expect(proof.base).toBe("8eeb3d861af1f53cca3e781f497a67e08ee15482");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Communication");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "packages/domain/src/share-links.ts",
-      symbol: "ShareLinkState",
+      path: "apps/app/src/lib/guest-session-model.ts",
+      symbol: "GuestSessionTransitionState",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/ShareableWebMcp.tla");
-    expect(model.config).toBe("formal/ShareableWebMcp.cfg");
+    expect(model.module).toBe("formal/ShareableWebMcpS2.tla");
+    expect(model.config).toBe("formal/ShareableWebMcpS2.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(6);
+    expect(invariants).toHaveLength(7);
     expect(invariants[0]).toBe("TypeOK");
-    expect(invariants.at(-1)).toBe("ShareLinkSafety");
+    expect(invariants.at(-1)).toBe("GuestWebViewSafety");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
       (match) => textValue(match[1]),
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter(
-      (id) => id !== "TypeOK" && id !== "ShareLinkSafety",
+      (id) => id !== "TypeOK" && id !== "GuestWebViewSafety",
     );
-    expect(safety).toHaveLength(4);
+    expect(safety).toHaveLength(5);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -329,16 +333,17 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(8);
+    expect(negatives).toHaveLength(9);
     for (const requiredAction of [
-      "EvaluateShareLink",
-      "RotateCredential",
-      "CheckThreadOnlyAccess",
-      "AgentManageShareLink",
-      "EvaluateContactRevoke",
-      "WriteTopic",
-      "InsertInvitationOrRollback",
-      "WriteNoticeOrRollback",
+      "RedeemWebView",
+      "ApproveGuest",
+      "RedeemSecondLink",
+      "PollPendingApproval",
+      "RejectStaleTab",
+      "TabCleanup",
+      "HandleRevokedOrBlocked",
+      "AdvanceClock",
+      "WebMcpWrite",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -396,6 +401,27 @@ describe("PR CI workflow security and pin invariants", () => {
       const action = textValue(row.modelAction);
       expect(actions.has(action)).toBe(true);
     }
+
+    expect(relation).toContainEqual({
+      concrete: {
+        path: "apps/app/src/app/api/guest/session/route.ts",
+        symbol: "DELETE",
+      },
+      modelAction: "TabCleanup",
+    });
+
+    const useGuestSessionSource = read(
+      "apps/app/src/components/guest/use-guest-session.ts",
+    );
+    expect(useGuestSessionSource).toContain("evaluateGuestSessionTransition(");
+    expect(useGuestSessionSource).toContain("resolveGuestThreadTarget(");
+    const messagesPanelSource = read(
+      "apps/app/src/components/guest/guest-messages-panel.tsx",
+    );
+    expect(messagesPanelSource).toContain("resolveGuestThreadTarget(");
+    const webMcpGuestSource = read("apps/app/src/lib/webmcp-guest.ts");
+    expect(webMcpGuestSource).toContain("resolveGuestThreadTarget(");
+    expect(webMcpGuestSource).toContain("evaluateWebMcpWriteDecision(");
   });
 
   test("F4 regression: apps/web NECH_MCP_PROMPT_GUIDES matches live NECH_MCP_PROMPTS names, arguments, and cited tools", () => {

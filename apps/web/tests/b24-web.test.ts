@@ -12,6 +12,7 @@ import Mcp from "../src/app/docs/mcp/page";
 import Cli from "../src/app/docs/cli/page";
 import Quickstarts from "../src/app/docs/quickstarts/page";
 import Security from "../src/app/docs/security/page";
+import ShareableLinks from "../src/app/docs/shareable-links/page";
 import { REFERENCE } from "../src/lib/reference.generated";
 
 test("[control:b24-web-health] liveness and reference readiness return uncached flags", async () => {
@@ -116,7 +117,14 @@ test("[control:b24-web-site] readers can reach every guide and inspect the compl
   expect(home).toContain('href="/docs"');
   expect(home).toContain('href="/status"');
   const hub = renderToStaticMarkup(Docs());
-  for (const section of ["api", "mcp", "cli", "quickstarts", "security"])
+  for (const section of [
+    "api",
+    "mcp",
+    "cli",
+    "quickstarts",
+    "security",
+    "shareable-links",
+  ])
     expect(hub).toContain('href="/docs/' + section + '"');
   const api = renderToStaticMarkup(Api());
   expect(api).toContain("3.1.0");
@@ -146,4 +154,18 @@ test("[control:b24-web-site] readers can reach every guide and inspect the compl
     "NECH_AI_OFFLINE=1",
   ])
     expect(residency).toContain(fact);
+  const shareLinks = renderToStaticMarkup(ShareableLinks());
+  for (const fact of [
+    "Shareable WebMCP Links",
+    "document.modelContext",
+    "navigator.modelContext",
+    "consequentialHint",
+    "untrustedContentHint",
+    "create_share_link",
+    "invitations:write",
+    "AES-256-GCM",
+    "thread_only",
+    "Memory Records",
+  ])
+    expect(shareLinks).toContain(fact);
 });

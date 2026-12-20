@@ -1,8 +1,9 @@
 import {
   classifyConnectRequest,
-  connectHeadersFor,
-  CONNECT_TOKEN_HEADER,
   CONNECT_PLACEHOLDER,
+  CONNECT_RESPONSE_HEADERS,
+  CONNECT_TOKEN_HEADER,
+  connectHeadersFor,
   INVITATION_UNAVAILABLE,
 } from "./lib/connect-route";
 import { NextResponse, type NextRequest } from "next/server";
@@ -20,6 +21,15 @@ import {
   mergeCookies,
   type CookieToSet,
 } from "./lib/supabase-server";
+
+function isGuestPath(pathname: string): boolean {
+  return (
+    pathname === "/guest" ||
+    pathname.startsWith("/guest/") ||
+    pathname === "/api/guest" ||
+    pathname.startsWith("/api/guest/")
+  );
+}
 
 function isProtectedPagePath(pathname: string): boolean {
   return (
@@ -135,6 +145,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
     const unreachable: never = route;
     return unreachable;
+  }
+  if (isGuestPath(pathname)) {
+    return NextResponse.next({ headers: CONNECT_RESPONSE_HEADERS });
   }
   const protectedPage = isProtectedPagePath(pathname);
   const protectedApi = isProtectedApiPath(pathname);
@@ -254,12 +267,15 @@ export const config = {
     "/onboarding/:path*",
     "/invite/:path*",
     "/connect/:path*",
+    "/guest",
+    "/guest/:path*",
     "/oauth/:path*",
     "/w",
     "/w/:path*",
     "/api/workspaces",
     "/api/workspaces/:path*",
     "/api/invites/:path*",
+    "/api/guest/:path*",
     "/api/oauth/:path*",
   ],
 };

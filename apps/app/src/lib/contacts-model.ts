@@ -58,12 +58,14 @@ export function contactActionsFor(
     if (contact.status === "pending_approval") actions.add("approve");
     actions.add("rotate");
   }
+  if (manages || view.viewer.canManageWorkspace) {
+    actions.add("revoke");
+  }
   if (contact.domain !== null && (manages || view.viewer.canManageWorkspace))
     actions.add("verifyDomain");
   if (view.viewer.canManageWorkspace) {
     if (contact.status === "active") actions.add("block");
     if (contact.status === "blocked") actions.add("unblock");
-    actions.add("revoke");
   }
   return actions;
 }
@@ -193,14 +195,24 @@ export function parseInvitationInput(
 ): CreateInvitationInputDto | undefined {
   if (!isRecord(raw) || !isId(raw.conversationId)) return;
   const {
+    accessMode,
     scopes,
     historyMode,
     selectedRootMessageIds,
+    pinnedThreadRootId,
+    topic,
     requireApproval,
     note,
     credentialTtlSeconds,
     expiresInSeconds,
   } = raw;
+  const parsedAccessMode =
+    accessMode === undefined
+      ? undefined
+      : accessMode === "api" || accessMode === "web_view"
+        ? accessMode
+        : null;
+  if (parsedAccessMode === null) return;
   if (
     (scopes !== undefined && !isGrantScopes(scopes)) ||
     (historyMode !== undefined && !isHistoryMode(historyMode)) ||
@@ -209,6 +221,11 @@ export function parseInvitationInput(
       (typeof note !== "string" ||
         note.length === 0 ||
         [...note].length > 500)) ||
+    (pinnedThreadRootId !== undefined && !isId(pinnedThreadRootId)) ||
+    (topic !== undefined &&
+      (typeof topic !== "string" ||
+        topic.trim().length === 0 ||
+        [...topic].length > 4000)) ||
     (credentialTtlSeconds !== undefined &&
       (!isCount(credentialTtlSeconds) ||
         credentialTtlSeconds < 3600 ||
@@ -225,11 +242,38 @@ export function parseInvitationInput(
         !selectedRootMessageIds.every(isId)))
   )
     return;
+  if (topic !== undefined) {
+    if (
+      historyMode !== "thread_only" ||
+      pinnedThreadRootId !== undefined ||
+      selectedRootMessageIds !== undefined
+    ) {
+      return;
+    }
+  } else if (historyMode === "thread_only") {
+    if (pinnedThreadRootId === undefined) return;
+  } else if (pinnedThreadRootId !== undefined) {
+    return;
+  }
+  if (parsedAccessMode === "web_view") {
+    if (
+      expiresInSeconds === undefined ||
+      credentialTtlSeconds === undefined ||
+      expiresInSeconds < 3600 ||
+      expiresInSeconds > 604800 ||
+      credentialTtlSeconds !== expiresInSeconds
+    ) {
+      return;
+    }
+  }
   return {
     conversationId: raw.conversationId,
+    ...(parsedAccessMode === undefined ? {} : { accessMode: parsedAccessMode }),
     ...(scopes === undefined ? {} : { scopes }),
     ...(historyMode === undefined ? {} : { historyMode }),
     ...(selectedRootMessageIds === undefined ? {} : { selectedRootMessageIds }),
+    ...(pinnedThreadRootId === undefined ? {} : { pinnedThreadRootId }),
+    ...(topic === undefined ? {} : { topic }),
     ...(requireApproval === undefined ? {} : { requireApproval }),
     ...(note === undefined ? {} : { note }),
     ...(credentialTtlSeconds === undefined ? {} : { credentialTtlSeconds }),
@@ -473,6 +517,10 @@ export type ConnectPageManifest = Pick<
   | "requiresApproval"
   | "expiresAt"
 > & {
+  readonly accessMode?: InvitationManifestDto["accessMode"] | undefined;
+  readonly hardExpiresAt?: InvitationManifestDto["hardExpiresAt"] | undefined;
+  readonly pinnedThreadRootId?:
+    InvitationManifestDto["pinnedThreadRootId"] | undefined;
   readonly redeem: string;
   readonly webOrigin: string;
 };
@@ -512,11 +560,32 @@ export function parseConnectPageManifest(
     )
   )
     return;
+  const accessMode: "api" | "web_view" | undefined =
+    raw.accessMode === undefined
+      ? "api"
+      : raw.accessMode === "api" || raw.accessMode === "web_view"
+        ? raw.accessMode
+        : undefined;
+  if (accessMode === undefined) return;
+  const pinnedThreadRootId =
+    typeof raw.pinnedThreadRootId === "string" &&
+    UUID_PATTERN.test(raw.pinnedThreadRootId)
+      ? raw.pinnedThreadRootId
+      : null;
+  const hardExpiresAt =
+    typeof raw.hardExpiresAt === "string"
+      ? raw.hardExpiresAt
+      : accessMode === "web_view"
+        ? expiresAt
+        : null;
   return {
+    accessMode,
     workspace: { name: workspace.name },
     conversation: { kind: conversation.kind, name: conversation.name },
     inviter: { displayName: inviter.displayName, handle: inviter.handle },
     grant: { historyMode: grant.historyMode, scopes: grant.scopes },
+    hardExpiresAt,
+    pinnedThreadRootId,
     requiresApproval,
     expiresAt,
     redeem: endpoints.redeem,
@@ -555,8 +624,9 @@ export function parseRedemption(
   )
     return;
   const verification = raw.domainVerification;
-  const accessMode: "api" | "web_view" =
-    raw.contact.accessMode === "web_view" ? "web_view" : "api";
+  const rawAccessMode = raw.contact.accessMode;
+  if (rawAccessMode !== "api" && rawAccessMode !== "web_view") return;
+  const accessMode: "api" | "web_view" = rawAccessMode;
   const contact = {
     id,
     conversationId,

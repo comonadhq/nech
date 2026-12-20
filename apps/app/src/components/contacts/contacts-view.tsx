@@ -8,6 +8,7 @@ import type {
 import {
   Alert,
   AlertDescription,
+  Badge,
   Button,
   Tabs,
   TabsList,
@@ -19,7 +20,10 @@ import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { ConnectLimitsTabPanel } from "./connect-limits-tab-panel";
 import { ContactsTabPanel } from "./contacts-tab-panel";
 import { InvitationsTabPanel } from "./invitations-tab-panel";
+import { ShareChannelDialog } from "./share-channel-dialog";
+import { countActiveExternalAccess } from "./share-channel-model";
 import { useContactsData } from "./use-contacts-data";
+import { useExternalExpiryClock } from "./use-external-expiry-clock";
 
 export interface ContactsProps {
   readonly view: WorkspaceShellView;
@@ -41,17 +45,61 @@ export function ContactsClient({
     initialLimits,
   );
 
+  const managedChannels = state.current.channels
+    .filter(
+      (channel) =>
+        channel.archivedAt === null &&
+        state.managed.has(channel.conversationId),
+    )
+    .map((channel) => ({
+      conversationId: channel.conversationId,
+      name: channel.name,
+    }));
+  const contactRows = state.contacts?.contacts ?? [];
+  const invitationRows = state.invitations?.invitations ?? [];
+  const nowMs = useExternalExpiryClock({
+    contacts: contactRows,
+    invitations: invitationRows,
+  });
+  const externalCounts = countActiveExternalAccess({
+    contacts: contactRows,
+    invitations: invitationRows,
+    nowMs,
+  });
+
   return (
     <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Contacts</h1>
-        <Button
-          variant="secondary"
-          disabled={state.busy}
-          onClick={state.refreshAll}
-        >
-          Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-semibold tracking-tight">Contacts</h1>
+          {externalCounts.activeContacts > 0 ? (
+            <Badge tone="warning" data-testid="contacts-active-external-count">
+              {externalCounts.activeContacts} external active
+            </Badge>
+          ) : null}
+          {externalCounts.liveShareLinks > 0 ? (
+            <Badge tone="accent" data-testid="contacts-live-share-links-count">
+              {externalCounts.liveShareLinks} live share links
+            </Badge>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {managedChannels.length > 0 ? (
+            <ShareChannelDialog
+              workspaceSlug={view.workspace.slug}
+              channels={managedChannels}
+              activeExternalCount={externalCounts.activeContacts}
+              onChanged={() => void state.refreshAll()}
+            />
+          ) : null}
+          <Button
+            variant="secondary"
+            disabled={state.busy}
+            onClick={state.refreshAll}
+          >
+            Refresh
+          </Button>
+        </div>
       </div>
       {state.error ? (
         <Alert tone="danger">

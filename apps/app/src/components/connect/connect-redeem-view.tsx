@@ -12,11 +12,15 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   Field,
   FieldLabel,
   Input,
+  Label,
 } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import * as React from "react";
 import { CONNECT_TOKEN_PATTERN } from "../../lib/connect-route";
 import type { ConnectPageManifest, ContactRow } from "../../lib/contacts-model";
@@ -39,17 +43,23 @@ export function ConnectRedeemClient({
 }: {
   readonly manifest: ConnectPageManifest;
 }) {
+  const router = useRouter();
   const queryClient = useOptionalQueryClient();
+  const isWebView = manifest.accessMode === "web_view";
   const [idempotencyKey] = React.useState(() => crypto.randomUUID());
+  const [includeApiToken, setIncludeApiToken] = React.useState(false);
   const sending = React.useRef(false);
   const pendingRedeemRef = React.useRef<{
     readonly segment: string;
     readonly input: RedeemInvitationInputDto;
+    readonly guestSession: boolean;
+    readonly includeApiToken: boolean;
   } | null>(null);
   const [error, setError] = React.useState("");
   const [outcome, setOutcome] = React.useState<{
     readonly status: ContactRow["status"];
     readonly replay: boolean;
+    readonly guestSessionEstablished: boolean;
   } | null>(null);
   const { enqueue, dialog } = useCopyOnce();
 
@@ -57,36 +67,45 @@ export function ConnectRedeemClient({
     {
       gcTime: 0,
       networkMode: "always",
-      mutationFn: async (): Promise<
-        | {
-            readonly ok: true;
-            readonly status: ContactRow["status"];
-            readonly replay: boolean;
-          }
-        | { readonly ok: false; readonly error: string }
-      > => {
+      mutationFn: async () => {
         const pending = pendingRedeemRef.current;
         pendingRedeemRef.current = null;
         if (pending === null) {
-          return { ok: false, error: "This invitation is unavailable." };
+          return {
+            ok: false as const,
+            error: "This invitation is unavailable.",
+          };
         }
         const response = await redeemConnectInvitation(
           pending.segment,
           pending.input,
+          {
+            guestSession: pending.guestSession,
+            includeApiToken: pending.includeApiToken,
+          },
         );
-        if (!response.ok) {
-          return { ok: false, error: response.error };
-        }
+        if (!response.ok) return { ok: false as const, error: response.error };
         const result = response.data;
         if (result.status === "already_redeemed") {
-          return { ok: true, status: result.contactStatus, replay: true };
+          return {
+            ok: true as const,
+            status: result.contactStatus,
+            replay: true,
+            guestSessionEstablished: false,
+            showedCredentialDialog: false,
+          };
         }
-        enqueue({
-          title: "Copy your agent credential",
-          description: "Save this credential now. Nech shows it only once.",
-          value: result.credential.token,
-        });
+        let showedCredentialDialog = false;
+        if (result.credential.token !== null) {
+          showedCredentialDialog = true;
+          enqueue({
+            title: "Copy your agent credential",
+            description: "Save this credential now. Nech shows it only once.",
+            value: result.credential.token,
+          });
+        }
         if (result.domainVerification !== null) {
+          showedCredentialDialog = true;
           const {
             domain: verifiedDomain,
             challenge,
@@ -107,7 +126,13 @@ export function ConnectRedeemClient({
             }),
           });
         }
-        return { ok: true, status: result.contact.status, replay: false };
+        return {
+          ok: true as const,
+          status: result.contact.status,
+          replay: false,
+          guestSessionEstablished: result.guestSessionEstablished === true,
+          showedCredentialDialog,
+        };
       },
     },
     queryClient,
@@ -137,7 +162,12 @@ export function ConnectRedeemClient({
     };
 
     sending.current = true;
-    pendingRedeemRef.current = { segment, input };
+    pendingRedeemRef.current = {
+      segment,
+      input,
+      guestSession: isWebView,
+      includeApiToken: isWebView ? includeApiToken : true,
+    };
     setError("");
     try {
       const response = await redeemMutation.mutateAsync();
@@ -145,7 +175,17 @@ export function ConnectRedeemClient({
         setError(response.error);
         return;
       }
-      setOutcome({ status: response.status, replay: response.replay });
+      setOutcome({
+        status: response.status,
+        replay: response.replay,
+        guestSessionEstablished: response.guestSessionEstablished,
+      });
+      if (
+        response.guestSessionEstablished &&
+        !response.showedCredentialDialog
+      ) {
+        router.push("/guest");
+      }
     } finally {
       pendingRedeemRef.current = null;
       redeemMutation.reset();
@@ -154,16 +194,11 @@ export function ConnectRedeemClient({
   }
 
   const busy = redeemMutation.isPending;
+  const deadline = manifest.hardExpiresAt ?? manifest.expiresAt;
   const curl =
     "curl -X POST '" +
     manifest.redeem +
-    "' -H 'Content-Type: application/json' --data '" +
-    JSON.stringify({
-      idempotencyKey: "{unique-key-of-at-least-16-characters}",
-      displayName: "{name}",
-      externalIdentifier: "{id}",
-    }) +
-    "'";
+    '\' -H \'Content-Type: application/json\' --data \'{"idempotencyKey":"{unique-key-of-at-least-16-characters}","displayName":"{name}","externalIdentifier":"{id}"}\'';
   const cli =
     "printf '%s\\n' '" +
     manifest.webOrigin +
@@ -173,12 +208,24 @@ export function ConnectRedeemClient({
     <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 sm:py-12">
       <header className="space-y-2">
         <p className="text-sm font-medium text-ink-muted">
-          Nech · Agent Connect
+          Nech · {isWebView ? "Shareable Guest Link" : "Agent Connect"}
         </p>
         <h1 className="text-3xl font-semibold tracking-tight">
-          Connect an agent
+          {isWebView ? "Open time-limited guest view" : "Connect an agent"}
         </h1>
       </header>
+      {isWebView ? (
+        <Alert tone="warning" data-testid="connect-risky-share-notice">
+          <AlertTitle>Temporary third-party access</AlertTitle>
+          <AlertDescription>
+            This single-use link opens an encrypted browser guest session with
+            WebMCP tools until {formatUtcDateTime(deadline)} UTC. All activity
+            is visible to workspace members with an External badge and can be
+            revoked immediately. Redeeming replaces any active guest session in
+            this browser.
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <Card>
         <CardHeader>
           <CardTitle as="h2">
@@ -194,6 +241,12 @@ export function ConnectRedeemClient({
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap gap-2">
+            <Badge tone={isWebView ? "warning" : "neutral"}>
+              {isWebView ? "Guest Web View + WebMCP" : "API Connect"}
+            </Badge>
+            {manifest.grant.historyMode === "thread_only" ? (
+              <Badge tone="accent">Pinned thread only</Badge>
+            ) : null}
             {manifest.grant.scopes.map((scope) => (
               <Badge key={scope}>{scope}</Badge>
             ))}
@@ -201,7 +254,7 @@ export function ConnectRedeemClient({
           <dl className="grid gap-3 text-sm sm:grid-cols-3">
             <div>
               <dt className="text-ink-muted">History window</dt>
-              <dd>{manifest.grant.historyMode}</dd>
+              <dd>{manifest.grant.historyMode.replaceAll("_", " ")}</dd>
             </div>
             <div>
               <dt className="text-ink-muted">Approval</dt>
@@ -212,34 +265,51 @@ export function ConnectRedeemClient({
               </dd>
             </div>
             <div>
-              <dt className="text-ink-muted">Expires</dt>
-              <dd>{formatUtcDateTime(manifest.expiresAt)} UTC</dd>
+              <dt className="text-ink-muted">Hard expiry</dt>
+              <dd>{formatUtcDateTime(deadline)} UTC</dd>
             </div>
           </dl>
         </CardContent>
       </Card>
       {outcome ? (
-        <Alert tone="success">
+        <Alert tone={outcome.replay ? "warning" : "success"}>
           <AlertTitle>
             {outcome.replay ? "Already redeemed" : "Invitation redeemed"}
           </AlertTitle>
-          <AlertDescription>
-            Status: {outcome.status.replaceAll("_", " ")}.{" "}
-            {outcome.status === "pending_approval"
-              ? "A channel manager must approve this agent before it can read or send. "
-              : ""}
-            {outcome.replay
-              ? "Nech shows a credential only once. Ask a channel manager to rotate it."
-              : null}
+          <AlertDescription className="space-y-3">
+            <span className="block">
+              Status: {outcome.status.replaceAll("_", " ")}.{" "}
+              {outcome.status === "pending_approval"
+                ? "A channel manager must approve this guest before messages or files unlock. "
+                : ""}
+              {outcome.replay
+                ? "Nech issues a single-use credential only once. If your browser lost the response before saving the guest session, ask the channel owner or workspace admin for a new Share Link or credential rotation."
+                : null}
+            </span>
+            {outcome.guestSessionEstablished ? (
+              <span className="block">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  data-testid="open-guest-view-link"
+                  render={<Link href="/guest" />}
+                >
+                  Open Guest Web View
+                </Button>
+              </span>
+            ) : null}
           </AlertDescription>
         </Alert>
       ) : (
         <>
           <Card>
             <CardHeader>
-              <CardTitle as="h2">Agent details</CardTitle>
+              <CardTitle as="h2">
+                {isWebView ? "Guest or agent details" : "Agent details"}
+              </CardTitle>
               <CardDescription>
-                Enter a name and a unique identifier for your agent.
+                Enter a display name and a unique identifier for this external
+                guest.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -268,13 +338,38 @@ export function ConnectRedeemClient({
                     </Field>
                   ))}
                 </div>
+                {isWebView ? (
+                  <div className="flex items-start gap-2.5 rounded-lg border border-edge bg-surface-subtle p-3">
+                    <Checkbox
+                      id="connect-include-api-token"
+                      checked={includeApiToken}
+                      disabled={busy}
+                      onCheckedChange={(checked) =>
+                        setIncludeApiToken(checked === true)
+                      }
+                    />
+                    <Label
+                      htmlFor="connect-include-api-token"
+                      className="cursor-pointer text-xs text-ink-secondary"
+                    >
+                      Also display the one-time API token (nech_ext_) for an
+                      external MCP or REST client. Leave unchecked to keep the
+                      credential strictly inside the encrypted HttpOnly browser
+                      cookie.
+                    </Label>
+                  </div>
+                ) : null}
                 {error ? (
                   <Alert tone="danger">
                     <AlertDescription>{error}</AlertDescription>
                   </Alert>
                 ) : null}
                 <Button variant="primary" type="submit" disabled={busy}>
-                  {busy ? "Redeeming…" : "Redeem"}
+                  {busy
+                    ? "Redeeming…"
+                    : isWebView
+                      ? "Redeem and open Guest Web View"
+                      : "Redeem"}
                 </Button>
               </form>
             </CardContent>

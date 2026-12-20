@@ -35,10 +35,15 @@ export interface ConnectionCredentialsContext {
   readonly setConnectionsNotice: (message: string | null) => void;
 }
 
+export const DEFAULT_PAT_ISSUE_SCOPES: readonly ParticipantScopeDto[] = [
+  "messages:read",
+  "messages:send",
+];
+
 export function useConnectionCredentials(ctx: ConnectionCredentialsContext) {
   const [issueScopes, setIssueScopes] = React.useState<
     readonly ParticipantScopeDto[]
-  >(["messages:read", "messages:send"]);
+  >(DEFAULT_PAT_ISSUE_SCOPES);
   const [issuingConnectionId, setIssuingConnectionId] = React.useState<
     string | null
   >(null);
@@ -48,6 +53,16 @@ export function useConnectionCredentials(ctx: ConnectionCredentialsContext) {
   const [credentialsActionError, setCredentialsActionError] = React.useState<
     string | null
   >(null);
+  const previousConnectionIdRef = React.useRef<string | null>(
+    ctx.selectedConnectionId,
+  );
+
+  React.useEffect(() => {
+    if (previousConnectionIdRef.current !== ctx.selectedConnectionId) {
+      previousConnectionIdRef.current = ctx.selectedConnectionId;
+      setIssueScopes(DEFAULT_PAT_ISSUE_SCOPES);
+    }
+  }, [ctx.selectedConnectionId]);
 
   const credentialsQuery = useQuery<readonly CredentialSummaryDto[], Error>(
     {

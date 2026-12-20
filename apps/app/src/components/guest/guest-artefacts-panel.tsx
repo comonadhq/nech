@@ -1,0 +1,272 @@
+"use client";
+
+import type { ArtefactListItemDto } from "@nech/contracts";
+import {
+  Alert,
+  AlertDescription,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Field,
+  FieldLabel,
+  FileInput,
+  FileInputDropzone,
+  FileInputItem,
+  FileInputItemRemove,
+  FileInputList,
+  FileInputTrigger,
+  Input,
+  Textarea,
+} from "@nech/ui";
+import { Download, FileText, Upload } from "lucide-react";
+import * as React from "react";
+import type { GuestSessionPublicView } from "../../lib/guest-session-model";
+import { artefactScanTone, formatByteSize } from "../../lib/m4-client-model";
+import { canDownloadArtefactVersion } from "../artefacts/artefacts-model";
+
+export interface GuestArtefactsPanelProps {
+  readonly session: GuestSessionPublicView;
+  readonly artefacts: readonly ArtefactListItemDto[];
+  readonly loading: boolean;
+  readonly uploading: boolean;
+  readonly error: string | null;
+  readonly onUpload: (input: {
+    readonly file: File;
+    readonly title: string;
+    readonly description: string;
+  }) => Promise<boolean>;
+}
+
+export function GuestArtefactsPanel({
+  session,
+  artefacts,
+  loading,
+  uploading,
+  error,
+  onUpload,
+}: GuestArtefactsPanelProps): React.JSX.Element | null {
+  const canRead = session.scopes.includes("artefacts:read");
+  const canWrite = session.scopes.includes("artefacts:write");
+  const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
+  const [title, setTitle] = React.useState("");
+  const [description, setDescription] = React.useState("");
+  const [fileInputKey, setFileInputKey] = React.useState(0);
+  const [localError, setLocalError] = React.useState<string | null>(null);
+
+  if (!canRead && !canWrite) return null;
+
+  async function handleSubmit(
+    event: React.FormEvent<HTMLFormElement>,
+  ): Promise<void> {
+    event.preventDefault();
+    if (!canWrite || uploading) return;
+    if (selectedFile === null) {
+      setLocalError("Choose a file to upload.");
+      return;
+    }
+    setLocalError(null);
+    const ok = await onUpload({
+      file: selectedFile,
+      title: title.trim(),
+      description: description.trim(),
+    });
+    if (ok) {
+      setSelectedFile(null);
+      setTitle("");
+      setDescription("");
+      setFileInputKey((k) => k + 1);
+    }
+  }
+
+  return (
+    <Card data-testid="guest-artefacts-panel">
+      <CardHeader>
+        <CardTitle as="h2" className="flex items-center gap-2 text-base">
+          <FileText className="h-4 w-4 text-accent" aria-hidden="true" />
+          <span>Shared files and artefacts</span>
+        </CardTitle>
+        <CardDescription className="text-xs">
+          Uploaded files enter Nech quarantine scanning. Only clean versions can
+          be downloaded.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {error !== null || localError !== null ? (
+          <Alert tone="danger">
+            <AlertDescription>{error ?? localError}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        {canWrite ? (
+          <form
+            toolname="nech_upload_artefact_form"
+            tooldescription="Upload a file to the Nech quarantine pipeline for this shared thread or channel. Human file selection and submit required."
+            onSubmit={(event) => void handleSubmit(event)}
+            className="space-y-3 rounded-lg border border-edge bg-surface-subtle p-3"
+            data-testid="guest-artefact-upload-form"
+          >
+            <Field>
+              <FieldLabel>Choose file</FieldLabel>
+              <FileInput
+                key={fileInputKey}
+                id="guest-artefact-file-input"
+                disabled={uploading}
+                value={selectedFile ? [selectedFile] : []}
+                onValueChange={(files) => {
+                  setLocalError(null);
+                  setSelectedFile(files[0] ?? null);
+                }}
+              >
+                <FileInputDropzone>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <FileInputTrigger disabled={uploading}>
+                      Choose file
+                    </FileInputTrigger>
+                    {selectedFile === null ? (
+                      <span className="text-xs text-ink-muted">
+                        No file selected
+                      </span>
+                    ) : null}
+                  </div>
+                </FileInputDropzone>
+                {selectedFile !== null ? (
+                  <FileInputList>
+                    <FileInputItem file={selectedFile}>
+                      <span className="truncate text-xs text-ink">
+                        {selectedFile.name}
+                      </span>
+                      <FileInputItemRemove
+                        file={selectedFile}
+                        aria-label={`Remove ${selectedFile.name}`}
+                      >
+                        Remove
+                      </FileInputItemRemove>
+                    </FileInputItem>
+                  </FileInputList>
+                ) : null}
+              </FileInput>
+            </Field>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field name="title">
+                <FieldLabel htmlFor="guest-artefact-title">
+                  Title (optional)
+                </FieldLabel>
+                <Input
+                  id="guest-artefact-title"
+                  name="title"
+                  maxLength={200}
+                  disabled={uploading}
+                  value={title}
+                  toolparamdescription="Optional display title for the uploaded artefact"
+                  onChange={(event) => setTitle(event.target.value)}
+                />
+              </Field>
+              <Field name="description">
+                <FieldLabel htmlFor="guest-artefact-description">
+                  Description (optional)
+                </FieldLabel>
+                <Textarea
+                  id="guest-artefact-description"
+                  name="description"
+                  rows={2}
+                  maxLength={1000}
+                  disabled={uploading}
+                  value={description}
+                  toolparamdescription="Optional summary of the uploaded file"
+                  onChange={(event) => setDescription(event.target.value)}
+                />
+              </Field>
+            </div>
+
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                data-testid="guest-upload-artefact-button"
+                disabled={uploading}
+              >
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{uploading ? "Uploading..." : "Upload file"}</span>
+              </Button>
+            </div>
+          </form>
+        ) : null}
+
+        {canRead ? (
+          loading && artefacts.length === 0 ? (
+            <p className="text-sm text-ink-muted">Loading files...</p>
+          ) : artefacts.length === 0 ? (
+            <p className="text-sm text-ink-muted">No files shared yet.</p>
+          ) : (
+            <ul
+              className="divide-y divide-edge"
+              data-testid="guest-artefact-list"
+            >
+              {artefacts.map((item) => {
+                const version = item.latestVersion;
+                if (version === null) return null;
+                const downloadable = canDownloadArtefactVersion({
+                  scanStatus: version.scanStatus,
+                  artefactRevoked: item.revokedAt !== null,
+                  versionRevoked: version.revokedAt !== null,
+                });
+                return (
+                  <li
+                    key={item.id}
+                    data-testid={`guest-artefact-${item.id}`}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="break-words text-sm font-medium text-ink">
+                          {item.title ?? version.filename}
+                        </span>
+                        <Badge
+                          tone={artefactScanTone(
+                            version.scanStatus,
+                            version.revokedAt !== null,
+                          )}
+                        >
+                          {version.scanStatus.replaceAll("_", " ")}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-ink-muted">
+                        {version.filename} · {version.detectedMimeType} ·{" "}
+                        {formatByteSize(version.sizeBytes)} · v
+                        {version.versionNumber}
+                      </p>
+                    </div>
+                    {downloadable ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        data-testid={`guest-download-artefact-${item.id}`}
+                        render={
+                          <a
+                            href={`/api/guest/artefacts/${encodeURIComponent(item.id)}/download?version=${version.versionNumber}&contactId=${encodeURIComponent(session.contactId)}`}
+                            download={version.filename}
+                          />
+                        }
+                      >
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Download</span>
+                      </Button>
+                    ) : (
+                      <Badge tone="neutral">Blocked until clean</Badge>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}

@@ -52,6 +52,11 @@ import {
   isAdminConnectionsTab,
   memberCredentialStatus,
 } from "../src/components/connections/connections-view-model";
+import { useGuestSession } from "../src/components/guest/use-guest-session";
+import {
+  GUEST_CONTACT_HEADER,
+  GUEST_EXPIRES_AT_HEADER,
+} from "../src/lib/guest-session-model";
 import { useConnectionsAdmin } from "../src/components/connections/use-connections-admin";
 import { useDeliveriesAdmin } from "../src/components/connections/use-deliveries-admin";
 import { ContactsClient } from "../src/components/contacts-client";
@@ -1428,6 +1433,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
                 participantId: "88888888-8888-4888-8888-888888888802",
                 displayName: "Connected Agent",
                 handle: "connected-agent",
+                accessMode: "api",
                 status: "active",
                 domain: "agent.example",
                 domainStatus: "pending",
@@ -1879,6 +1885,1320 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         decision: "approve",
         scopes: ["messages:read", "messages:send", "invitations:write"],
       });
+    });
+  });
+
+  test("regression: PAT issueScopes resets invitations:write when switching connections", async () => {
+    await withMountedDom(async (dom) => {
+      const connB: ConnectionSummaryDto = {
+        ...SAMPLE_CONN,
+        connectionId: "cccccccc-cccc-4ccc-8ccc-ccccccccccc2",
+        participantId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd2",
+        participantDisplayName: "Second Agent",
+      };
+      dom.setFetch(async (input) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.endsWith("/connections")) {
+          return Response.json(
+            { connections: [SAMPLE_CONN, connB] },
+            { status: 200 },
+          );
+        }
+        return Response.json({ credentials: [], secrets: [] }, { status: 200 });
+      });
+
+      const latestAdminRef: {
+        current: ReturnType<typeof useConnectionsAdmin> | null;
+      } = { current: null };
+      function PatScopeProbe() {
+        const state = useConnectionsAdmin(
+          "team",
+          [SAMPLE_CONN, connB],
+          "connections",
+        );
+        latestAdminRef.current = state;
+        return React.createElement(
+          "div",
+          null,
+          `${state.selectedConnectionId ?? ""}:${state.issueScopes.join(",")}`,
+        );
+      }
+
+      const mounted = await dom.mount(
+        wrapProviders(React.createElement(PatScopeProbe)),
+      );
+      await flushDom();
+      expect(latestAdminRef.current?.selectedConnectionId).toBe(
+        SAMPLE_CONN.connectionId,
+      );
+      expect(latestAdminRef.current?.issueScopes).toEqual([
+        "messages:read",
+        "messages:send",
+      ]);
+
+      await React.act(async () => {
+        latestAdminRef.current?.setIssueScopes([
+          "messages:read",
+          "messages:send",
+          "invitations:write",
+        ]);
+      });
+      expect(latestAdminRef.current?.issueScopes).toContain(
+        "invitations:write",
+      );
+
+      await React.act(async () => {
+        latestAdminRef.current?.handleSelectConnection(connB.connectionId);
+      });
+      await flushDom();
+      expect(latestAdminRef.current?.selectedConnectionId).toBe(
+        connB.connectionId,
+      );
+      expect(latestAdminRef.current?.issueScopes).toEqual([
+        "messages:read",
+        "messages:send",
+      ]);
+      expect(latestAdminRef.current?.issueScopes).not.toContain(
+        "invitations:write",
+      );
+
+      await React.act(async () => {
+        latestAdminRef.current?.setIssueScopes([
+          "messages:read",
+          "messages:send",
+          "invitations:write",
+        ]);
+      });
+      expect(latestAdminRef.current?.issueScopes).toContain(
+        "invitations:write",
+      );
+
+      await React.act(async () => {
+        await latestAdminRef.current?.refreshConnections(
+          SAMPLE_CONN.connectionId,
+        );
+      });
+      await flushDom();
+      expect(latestAdminRef.current?.selectedConnectionId).toBe(
+        SAMPLE_CONN.connectionId,
+      );
+      expect(latestAdminRef.current?.issueScopes).toEqual([
+        "messages:read",
+        "messages:send",
+      ]);
+      expect(latestAdminRef.current?.issueScopes).not.toContain(
+        "invitations:write",
+      );
+      await mounted.unmount();
+    });
+  });
+
+  test("regression: useGuestSession retries initial 429 within session deadline instead of showing missing terminal", async () => {
+    await withMountedDom(async (dom) => {
+      const futureIso = new Date(Date.now() + 3_600_000).toISOString();
+      const scheduled: Array<{ readonly fn: () => void; readonly ms: number }> =
+        [];
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origSetInterval = window.setInterval;
+      const origClearInterval = window.clearInterval;
+      let nextId = 1;
+      const activeTimers = new Map<number, () => void>();
+      Reflect.set(window, "setTimeout", (fn: TimerHandler, ms?: number) => {
+        const id = nextId++;
+        if (typeof fn === "function") {
+          const cb = () => fn();
+          scheduled.push({ fn: cb, ms: ms ?? 0 });
+          activeTimers.set(id, cb);
+        }
+        return id;
+      });
+      Reflect.set(window, "clearTimeout", (id?: number) => {
+        if (id !== undefined) activeTimers.delete(id);
+      });
+      Reflect.set(window, "setInterval", () => nextId++);
+      Reflect.set(window, "clearInterval", () => undefined);
+
+      let sessionCalls = 0;
+      const seenContactHeaders: Array<string | null> = [];
+      dom.setFetch(async (input, init) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "/api/guest/session") {
+          sessionCalls += 1;
+          seenContactHeaders.push(
+            new Headers(init?.headers).get(GUEST_CONTACT_HEADER),
+          );
+          if (sessionCalls === 1) {
+            return Response.json(
+              { error: { code: "RATE_LIMITED", message: "Too many requests" } },
+              {
+                status: 429,
+                headers: {
+                  "Retry-After": "12",
+                  [GUEST_EXPIRES_AT_HEADER]: futureIso,
+                  [GUEST_CONTACT_HEADER]:
+                    "11111111-1111-4111-8111-111111111111",
+                },
+              },
+            );
+          }
+          return Response.json({
+            state: "pending_approval",
+            contactId: "11111111-1111-4111-8111-111111111111",
+            participantId: "33333333-3333-4333-8333-333333333333",
+            workspaceId: WS_ID,
+            conversationId: CONV_ID,
+            handle: "partner-agent",
+            displayName: "Partner Agent",
+            workspaceName: "Acme",
+            conversationName: "general",
+            accessMode: "web_view",
+            historyMode: "thread_only",
+            pinnedThreadRootId: "66666666-6666-4666-8666-666666666666",
+            scopes: ["messages:read"],
+            hardExpiresAt: futureIso,
+            retryAfterSeconds: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const latestGuestRef: {
+        current: ReturnType<typeof useGuestSession> | null;
+      } = { current: null };
+      function GuestBootProbe() {
+        const state = useGuestSession();
+        latestGuestRef.current = state;
+        return React.createElement(
+          "div",
+          null,
+          `${state.loading ? "loading" : "idle"}|${state.terminal ?? "none"}|${state.bootNotice ?? ""}|${state.session?.state ?? "none"}`,
+        );
+      }
+
+      try {
+        const mounted = await dom.mount(React.createElement(GuestBootProbe));
+        await React.act(async () => {
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(sessionCalls).toBe(1);
+        expect(latestGuestRef.current?.terminal).toBeNull();
+        expect(latestGuestRef.current?.loading).toBe(true);
+        expect(latestGuestRef.current?.bootNotice).toContain("Retrying in 12s");
+        expect(scheduled[0]?.ms).toBe(12_000);
+
+        const retryCb = scheduled[0]?.fn;
+        expect(retryCb).toBeDefined();
+        await React.act(async () => {
+          retryCb?.();
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(sessionCalls).toBe(2);
+        expect(seenContactHeaders).toEqual([
+          null,
+          "11111111-1111-4111-8111-111111111111",
+        ]);
+        expect(latestGuestRef.current?.loading).toBe(false);
+        expect(latestGuestRef.current?.terminal).toBeNull();
+        expect(latestGuestRef.current?.session?.state).toBe("pending_approval");
+        await mounted.unmount();
+
+        scheduled.length = 0;
+        let expiredGetCalls = 0;
+        let expiredDeleteCalls = 0;
+        const baseNow = Date.now();
+        let fakeNow = baseNow;
+        const origDateNow = Date.now;
+        Date.now = () => fakeNow;
+        const shortExpiryIso = new Date(baseNow + 20_000).toISOString();
+        dom.setFetch(async (_input, init) => {
+          if (init?.method === "DELETE") {
+            expiredDeleteCalls += 1;
+            return Response.json({ ok: true }, { status: 200 });
+          }
+          expiredGetCalls += 1;
+          return Response.json(
+            { error: { code: "RATE_LIMITED", message: "Too many requests" } },
+            {
+              status: 429,
+              headers: {
+                "Retry-After": "10",
+                [GUEST_EXPIRES_AT_HEADER]: shortExpiryIso,
+              },
+            },
+          );
+        });
+        try {
+          const mounted2 = await dom.mount(React.createElement(GuestBootProbe));
+          await React.act(async () => {
+            await Promise.resolve();
+            await Promise.resolve();
+          });
+          expect(expiredGetCalls).toBe(1);
+          expect(scheduled[0]?.ms).toBe(10_000);
+          fakeNow = baseNow + 25_000;
+          await React.act(async () => {
+            scheduled[0]?.fn();
+            await Promise.resolve();
+            await Promise.resolve();
+          });
+          expect(expiredGetCalls).toBe(1);
+          expect(expiredDeleteCalls).toBe(1);
+          expect(latestGuestRef.current?.terminal).toBe("expired");
+          await mounted2.unmount();
+
+          scheduled.length = 0;
+          let manualExpiredGetCalls = 0;
+          let manualExpiredDeleteCalls = 0;
+          fakeNow = baseNow;
+          dom.setFetch(async (_input, init) => {
+            if (init?.method === "DELETE") {
+              manualExpiredDeleteCalls += 1;
+              return Response.json({ ok: true }, { status: 200 });
+            }
+            manualExpiredGetCalls += 1;
+            return Response.json(
+              { error: { code: "RATE_LIMITED", message: "Too many requests" } },
+              {
+                status: 429,
+                headers: {
+                  "Retry-After": "10",
+                  [GUEST_EXPIRES_AT_HEADER]: shortExpiryIso,
+                },
+              },
+            );
+          });
+          const mounted3 = await dom.mount(React.createElement(GuestBootProbe));
+          await React.act(async () => {
+            await Promise.resolve();
+            await Promise.resolve();
+          });
+          expect(manualExpiredGetCalls).toBe(1);
+          fakeNow = baseNow + 25_000;
+          await React.act(async () => {
+            latestGuestRef.current?.retryBoot();
+            await Promise.resolve();
+            await Promise.resolve();
+          });
+          expect(manualExpiredGetCalls).toBe(1);
+          expect(manualExpiredDeleteCalls).toBe(1);
+          expect(latestGuestRef.current?.terminal).toBe("expired");
+          await mounted3.unmount();
+        } finally {
+          Date.now = origDateNow;
+        }
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.setInterval = origSetInterval;
+        window.clearInterval = origClearInterval;
+      }
+    });
+  });
+
+  test("regression: useGuestSession preserves pending-approval poll backoff across pending responses", async () => {
+    await withMountedDom(async (dom) => {
+      const futureIso = new Date(Date.now() + 3_600_000).toISOString();
+      const delays: number[] = [];
+      let nextTimerId = 1;
+      const timers = new Map<number, () => void>();
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origSetInterval = window.setInterval;
+      const origClearInterval = window.clearInterval;
+      Reflect.set(window, "setTimeout", (fn: TimerHandler, ms?: number) => {
+        const id = nextTimerId++;
+        if (typeof fn === "function") {
+          delays.push(ms ?? 0);
+          timers.set(id, () => fn());
+        }
+        return id;
+      });
+      Reflect.set(window, "clearTimeout", (id?: number) => {
+        if (id !== undefined) timers.delete(id);
+      });
+      Reflect.set(window, "setInterval", () => nextTimerId++);
+      Reflect.set(window, "clearInterval", () => undefined);
+
+      dom.setFetch(async (input) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "/api/guest/session") {
+          return Response.json({
+            state: "pending_approval",
+            contactId: "11111111-1111-4111-8111-111111111111",
+            participantId: "33333333-3333-4333-8333-333333333333",
+            workspaceId: WS_ID,
+            conversationId: CONV_ID,
+            handle: "partner-agent",
+            displayName: "Partner Agent",
+            workspaceName: "Acme",
+            conversationName: "general",
+            accessMode: "web_view",
+            historyMode: "thread_only",
+            pinnedThreadRootId: "66666666-6666-4666-8666-666666666666",
+            scopes: ["messages:read"],
+            hardExpiresAt: futureIso,
+            retryAfterSeconds: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      function PendingProbe() {
+        const state = useGuestSession();
+        return React.createElement("div", null, state.session?.state ?? "none");
+      }
+
+      try {
+        const mounted = await dom.mount(React.createElement(PendingProbe));
+        await React.act(async () => {
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(delays).toEqual([5000]);
+
+        for (let step = 0; step < 2; step += 1) {
+          const entry = Array.from(timers.entries())[0];
+          expect(entry).toBeDefined();
+          if (entry !== undefined) {
+            timers.delete(entry[0]);
+            await React.act(async () => {
+              entry[1]();
+              await Promise.resolve();
+              await Promise.resolve();
+            });
+          }
+        }
+
+        expect(delays).toEqual([5000, 7500, 11250]);
+        await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.setInterval = origSetInterval;
+        window.clearInterval = origClearInterval;
+      }
+    });
+  });
+
+  test("regression: useGuestSession drains thread replies past 25 pages in bounded batches", async () => {
+    await withMountedDom(async (dom) => {
+      const futureIso = new Date(Date.now() + 3_600_000).toISOString();
+      const rootId = "66666666-6666-4666-8666-666666666666";
+      const makeMessage = (seq: number) => ({
+        status: "live" as const,
+        id: `00000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
+        conversationId: CONV_ID,
+        senderParticipantId: "33333333-3333-4333-8333-333333333333",
+        senderDisplayName: "Partner",
+        senderHandle: "partner",
+        senderKind: "external_contact" as const,
+        senderPrimaryProvider: null,
+        sequence: String(seq),
+        postedAt: "2030-01-01T20:05:00.000Z",
+        threadRootMessageId: seq === 1 ? null : rootId,
+        broadcastToChannel: false,
+        replyCount: seq === 1 ? 26 : 0,
+        latestReplyAt: null,
+        revisionCount: 0,
+        editedAt: null,
+        deletedAt: null,
+        kind: "message" as const,
+        requestId: null,
+        handoffId: null,
+        knowledgeRequestId: null,
+        correlationId: null,
+        causationId: null,
+        blocks: [{ type: "text" as const, text: `Reply ${seq}` }],
+        mentions: [],
+        latestReply: null,
+      });
+      const rootMessage = { ...makeMessage(1), id: rootId };
+      const totalPages = 26;
+      const seenCursors: Array<string | null> = [];
+      dom.setFetch(async (input) => {
+        const rawUrl = typeof input === "string" ? input : input.toString();
+        const url = new URL(rawUrl, "http://127.0.0.1:3700");
+        if (url.pathname === "/api/guest/session") {
+          return Response.json({
+            state: "active",
+            contactId: "11111111-1111-4111-8111-111111111111",
+            participantId: "33333333-3333-4333-8333-333333333333",
+            workspaceId: WS_ID,
+            conversationId: CONV_ID,
+            handle: "partner",
+            displayName: "Partner",
+            workspaceName: "Acme",
+            conversationName: "general",
+            accessMode: "web_view",
+            historyMode: "thread_only",
+            pinnedThreadRootId: rootId,
+            scopes: ["messages:read"],
+            hardExpiresAt: futureIso,
+            retryAfterSeconds: null,
+          });
+        }
+        if (url.pathname === "/api/guest/thread") {
+          const after = url.searchParams.get("afterSequence");
+          seenCursors.push(after);
+          const pageIndex = after === null ? 1 : Number.parseInt(after, 10);
+          const nextSeq = pageIndex + 1;
+          const hasMore = pageIndex < totalPages;
+          return Response.json({
+            root: rootMessage,
+            replies: [makeMessage(nextSeq)],
+            hasMore,
+            nextAfterSequence: hasMore ? String(nextSeq) : null,
+          });
+        }
+        if (url.pathname === "/api/guest/events") {
+          return new Response(new ReadableStream(), {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const guestRef: { current: ReturnType<typeof useGuestSession> | null } = {
+        current: null,
+      };
+      function BatchProbe() {
+        const state = useGuestSession();
+        guestRef.current = state;
+        return React.createElement("div", null, String(state.messages.length));
+      }
+
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origSetInterval = window.setInterval;
+      const origClearInterval = window.clearInterval;
+      Reflect.set(window, "setTimeout", globalThis.setTimeout);
+      Reflect.set(window, "clearTimeout", globalThis.clearTimeout);
+      Reflect.set(window, "setInterval", () => 1);
+      Reflect.set(window, "clearInterval", () => undefined);
+      try {
+        const mounted = await dom.mount(React.createElement(BatchProbe));
+        for (let i = 0; i < 6; i += 1) {
+          await flushDom();
+        }
+        expect(seenCursors).toHaveLength(26);
+        expect(guestRef.current?.messages).toHaveLength(26);
+        expect(guestRef.current?.messages.at(-1)?.sequence).toBe("27");
+        await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.setInterval = origSetInterval;
+        window.clearInterval = origClearInterval;
+      }
+    });
+  });
+
+  test("regression: ContactsClient schedules an automatic count update at the next contact expiry deadline", async () => {
+    await withMountedDom(async (dom) => {
+      const baseNow = Date.now();
+      let fakeNow = baseNow;
+      const origDateNow = Date.now;
+      Date.now = () => fakeNow;
+      const timers = new Map<
+        number,
+        { readonly fn: () => void; readonly ms: number }
+      >();
+      let nextTimerId = 1;
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      Reflect.set(window, "setTimeout", (fn: TimerHandler, ms?: number) => {
+        const id = nextTimerId++;
+        if (typeof fn === "function") {
+          timers.set(id, { fn: () => fn(), ms: ms ?? 0 });
+        }
+        return id;
+      });
+      Reflect.set(window, "clearTimeout", (id?: number) => {
+        if (id !== undefined) timers.delete(id);
+      });
+      dom.setFetch(async () =>
+        Response.json({ contacts: [], invitations: [] }),
+      );
+
+      const expiringSoon = new Date(baseNow + 5_000).toISOString();
+      try {
+        const mounted = await dom.mount(
+          wrapProviders(
+            React.createElement(ContactsClient, {
+              view: SAMPLE_SHELL_VIEW,
+              initialContacts: {
+                contacts: [
+                  {
+                    id: "66666666-6666-4666-8666-666666666699",
+                    participantId: "66666666-6666-4666-8666-666666666698",
+                    displayName: "Expiring Guest",
+                    handle: "expiring-guest",
+                    status: "active",
+                    domain: null,
+                    domainStatus: "unverified",
+                    conversationId: CONV_ID,
+                    historyMode: "thread_only",
+                    pinnedThreadRootId: "66666666-6666-4666-8666-666666666697",
+                    hardExpiresAt: expiringSoon,
+                    scopes: ["messages:read"],
+                    createdAt: new Date(baseNow - 60_000).toISOString(),
+                  },
+                ],
+              },
+              initialInvitations: { invitations: [] },
+              initialLimits: null,
+            }),
+            { chrome: SAMPLE_CHROME },
+          ),
+        );
+        expect(mounted.container.textContent).toContain("1 external active");
+        const entry = Array.from(timers.values()).find(
+          (item) => item.ms >= 5_000 && item.ms <= 6_000,
+        );
+        expect(entry).toBeDefined();
+
+        fakeNow = baseNow + 5_050;
+        await React.act(async () => {
+          entry?.fn();
+        });
+        expect(mounted.container.textContent).not.toContain(
+          "1 external active",
+        );
+        await mounted.unmount();
+      } finally {
+        Date.now = origDateNow;
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+      }
+    });
+  });
+
+  test("regression: useGuestSession retains session and shows logoutError on failed logout until retry succeeds", async () => {
+    await withMountedDom(async (dom) => {
+      const futureIso = new Date(Date.now() + 3_600_000).toISOString();
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origSetInterval = window.setInterval;
+      const origClearInterval = window.clearInterval;
+      Reflect.set(window, "setTimeout", () => 1);
+      Reflect.set(window, "clearTimeout", () => undefined);
+      Reflect.set(window, "setInterval", () => 1);
+      Reflect.set(window, "clearInterval", () => undefined);
+
+      let deleteAttempts = 0;
+      dom.setFetch(async (input, init) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "/api/guest/session" && init?.method === "DELETE") {
+          deleteAttempts += 1;
+          if (deleteAttempts === 1) {
+            return Response.json(
+              {
+                error: {
+                  code: "STORAGE_UNAVAILABLE",
+                  message: "Logout service temporarily unavailable.",
+                },
+              },
+              { status: 503 },
+            );
+          }
+          return Response.json({ ok: true }, { status: 200 });
+        }
+        if (url === "/api/guest/session") {
+          return Response.json({
+            state: "pending_approval",
+            contactId: "11111111-1111-4111-8111-111111111111",
+            participantId: "33333333-3333-4333-8333-333333333333",
+            workspaceId: WS_ID,
+            conversationId: CONV_ID,
+            handle: "partner",
+            displayName: "Partner",
+            workspaceName: "Acme",
+            conversationName: "general",
+            accessMode: "web_view",
+            historyMode: "thread_only",
+            pinnedThreadRootId: "66666666-6666-4666-8666-666666666666",
+            scopes: ["messages:read"],
+            hardExpiresAt: futureIso,
+            retryAfterSeconds: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const guestRef: { current: ReturnType<typeof useGuestSession> | null } = {
+        current: null,
+      };
+      function LogoutProbe() {
+        const state = useGuestSession();
+        guestRef.current = state;
+        return React.createElement("div", null, state.terminal ?? "live");
+      }
+
+      try {
+        const mounted = await dom.mount(React.createElement(LogoutProbe));
+        await React.act(async () => {
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(guestRef.current?.session).not.toBeNull();
+
+        await React.act(async () => {
+          await guestRef.current?.logout();
+        });
+        expect(deleteAttempts).toBe(1);
+        expect(guestRef.current?.terminal).toBeNull();
+        expect(guestRef.current?.session).not.toBeNull();
+        expect(guestRef.current?.logoutError).toContain(
+          "Logout service temporarily unavailable.",
+        );
+
+        await React.act(async () => {
+          await guestRef.current?.logout();
+        });
+        expect(deleteAttempts).toBe(2);
+        expect(guestRef.current?.terminal).toBe("logged_out");
+        expect(guestRef.current?.logoutError).toBeNull();
+        await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.setInterval = origSetInterval;
+        window.clearInterval = origClearInterval;
+      }
+    });
+  });
+
+  test("regression: useGuestSession ignores late incremental thread responses after a full refresh removes a reply", async () => {
+    await withMountedDom(async (dom) => {
+      const futureIso = new Date(Date.now() + 3_600_000).toISOString();
+      const rootId = "66666666-6666-4666-8666-666666666666";
+      const makeMessage = (seq: number) => ({
+        status: "live" as const,
+        id: `00000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
+        conversationId: CONV_ID,
+        senderParticipantId: "33333333-3333-4333-8333-333333333333",
+        senderDisplayName: "Partner",
+        senderHandle: "partner",
+        senderKind: "external_contact" as const,
+        senderPrimaryProvider: null,
+        sequence: String(seq),
+        postedAt: "2030-01-01T20:05:00.000Z",
+        threadRootMessageId: seq === 1 ? null : rootId,
+        broadcastToChannel: false,
+        replyCount: seq === 1 ? 2 : 0,
+        latestReplyAt: null,
+        revisionCount: 0,
+        editedAt: null,
+        deletedAt: null,
+        kind: "message" as const,
+        requestId: null,
+        handoffId: null,
+        knowledgeRequestId: null,
+        correlationId: null,
+        causationId: null,
+        blocks: [{ type: "text" as const, text: `Reply ${seq}` }],
+        mentions: [],
+        latestReply: null,
+      });
+      const rootMessage = { ...makeMessage(1), id: rootId };
+      const replyA = makeMessage(2);
+      const replyB = makeMessage(3);
+      const replyC = makeMessage(4);
+
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origSetInterval = window.setInterval;
+      const origClearInterval = window.clearInterval;
+      Reflect.set(window, "setTimeout", globalThis.setTimeout);
+      Reflect.set(window, "clearTimeout", globalThis.clearTimeout);
+      Reflect.set(window, "setInterval", () => 1);
+      Reflect.set(window, "clearInterval", () => undefined);
+
+      let threadFetchCount = 0;
+      const lateIncrementalRef: { current: ((res: Response) => void) | null } =
+        { current: null };
+      const sseControllerRef: {
+        current: ReadableStreamDefaultController<Uint8Array> | null;
+      } = { current: null };
+
+      dom.setFetch(async (input) => {
+        const rawUrl = typeof input === "string" ? input : input.toString();
+        const url = new URL(rawUrl, "http://127.0.0.1:3700");
+        if (url.pathname === "/api/guest/session") {
+          return Response.json({
+            state: "active",
+            contactId: "11111111-1111-4111-8111-111111111111",
+            participantId: "33333333-3333-4333-8333-333333333333",
+            workspaceId: WS_ID,
+            conversationId: CONV_ID,
+            handle: "partner",
+            displayName: "Partner",
+            workspaceName: "Acme",
+            conversationName: "general",
+            accessMode: "web_view",
+            historyMode: "thread_only",
+            pinnedThreadRootId: rootId,
+            scopes: ["messages:read"],
+            hardExpiresAt: futureIso,
+            retryAfterSeconds: null,
+          });
+        }
+        if (url.pathname === "/api/guest/events") {
+          return new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                sseControllerRef.current = controller;
+              },
+            }),
+            { status: 200, headers: { "content-type": "text/event-stream" } },
+          );
+        }
+        if (url.pathname === "/api/guest/thread") {
+          threadFetchCount += 1;
+          const after = url.searchParams.get("afterSequence");
+          if (threadFetchCount === 1) {
+            return Response.json({
+              root: rootMessage,
+              replies: [replyA, replyB],
+              hasMore: false,
+              nextAfterSequence: null,
+            });
+          }
+          if (after === "3") {
+            return new Promise<Response>((resolve) => {
+              lateIncrementalRef.current = resolve;
+            });
+          }
+          return Response.json({
+            root: rootMessage,
+            replies: [replyA],
+            hasMore: false,
+            nextAfterSequence: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const guestRef: { current: ReturnType<typeof useGuestSession> | null } = {
+        current: null,
+      };
+      function StaleFeedProbe() {
+        const state = useGuestSession();
+        guestRef.current = state;
+        return React.createElement(
+          "div",
+          null,
+          state.messages.map((m) => m.sequence).join(","),
+        );
+      }
+
+      try {
+        const mounted = await dom.mount(React.createElement(StaleFeedProbe));
+        await flushDom();
+        await flushDom();
+        expect(guestRef.current?.messages.map((m) => m.id)).toEqual([
+          replyA.id,
+          replyB.id,
+        ]);
+
+        await React.act(async () => {
+          sseControllerRef.current?.enqueue(
+            new TextEncoder().encode(
+              `id: 1\nevent: message.created\ndata: ${JSON.stringify({
+                workspaceId: WS_ID,
+                conversationId: CONV_ID,
+                messageId: replyC.id,
+                sequence: "4",
+                threadRootMessageId: rootId,
+              })}\n\n`,
+            ),
+          );
+        });
+        await flushDom();
+        expect(lateIncrementalRef.current).not.toBeNull();
+
+        await React.act(async () => {
+          guestRef.current?.refresh();
+        });
+        await flushDom();
+        expect(guestRef.current?.messages.map((m) => m.id)).toEqual([
+          replyA.id,
+        ]);
+
+        await React.act(async () => {
+          lateIncrementalRef.current?.(
+            Response.json({
+              root: rootMessage,
+              replies: [replyC],
+              hasMore: false,
+              nextAfterSequence: null,
+            }),
+          );
+        });
+        await flushDom();
+        expect(guestRef.current?.messages.map((m) => m.id)).toEqual([
+          replyA.id,
+        ]);
+        await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.setInterval = origSetInterval;
+        window.clearInterval = origClearInterval;
+      }
+    });
+  });
+
+  test("regression: pending poll with Retry-After past hard expiry stops polling without premature cookie deletion", async () => {
+    await withMountedDom(async (dom) => {
+      const baseNow = Date.now();
+      let fakeNow = baseNow;
+      const origDateNow = Date.now;
+      Date.now = () => fakeNow;
+      const expiryIso = new Date(baseNow + 30_000).toISOString();
+
+      const pollTimers: Array<() => void> = [];
+      const intervalTicks: Array<() => void> = [];
+      let nextId = 1;
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origSetInterval = window.setInterval;
+      const origClearInterval = window.clearInterval;
+      Reflect.set(window, "setTimeout", (fn: TimerHandler) => {
+        if (typeof fn === "function") pollTimers.push(() => fn());
+        return nextId++;
+      });
+      Reflect.set(window, "clearTimeout", () => undefined);
+      Reflect.set(window, "setInterval", (fn: TimerHandler) => {
+        if (typeof fn === "function") intervalTicks.push(() => fn());
+        return nextId++;
+      });
+      Reflect.set(window, "clearInterval", () => undefined);
+
+      let getCalls = 0;
+      let deleteCalls = 0;
+      dom.setFetch(async (input, init) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "/api/guest/session" && init?.method === "DELETE") {
+          deleteCalls += 1;
+          return Response.json({ ok: true }, { status: 200 });
+        }
+        if (url === "/api/guest/session") {
+          getCalls += 1;
+          if (getCalls === 1) {
+            return Response.json({
+              state: "pending_approval",
+              contactId: "11111111-1111-4111-8111-111111111111",
+              participantId: "33333333-3333-4333-8333-333333333333",
+              workspaceId: WS_ID,
+              conversationId: CONV_ID,
+              handle: "partner",
+              displayName: "Partner",
+              workspaceName: "Acme",
+              conversationName: "general",
+              accessMode: "web_view",
+              historyMode: "thread_only",
+              pinnedThreadRootId: "66666666-6666-4666-8666-666666666666",
+              scopes: ["messages:read"],
+              hardExpiresAt: expiryIso,
+              retryAfterSeconds: null,
+            });
+          }
+          return Response.json(
+            { error: { code: "RATE_LIMITED", message: "Slow down" } },
+            { status: 429, headers: { "Retry-After": "60" } },
+          );
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const guestRef: { current: ReturnType<typeof useGuestSession> | null } = {
+        current: null,
+      };
+      function RetryAfterProbe() {
+        const state = useGuestSession();
+        guestRef.current = state;
+        return React.createElement("div", null, state.terminal ?? "pending");
+      }
+
+      try {
+        const mounted = await dom.mount(React.createElement(RetryAfterProbe));
+        await React.act(async () => {
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(pollTimers).toHaveLength(1);
+
+        await React.act(async () => {
+          pollTimers[0]?.();
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(getCalls).toBe(2);
+        expect(pollTimers).toHaveLength(1);
+        expect(deleteCalls).toBe(0);
+        expect(guestRef.current?.terminal).toBeNull();
+        expect(guestRef.current?.session?.state).toBe("pending_approval");
+
+        fakeNow = baseNow + 31_000;
+        await React.act(async () => {
+          for (const tick of intervalTicks) tick();
+          await Promise.resolve();
+        });
+        expect(guestRef.current?.terminal).toBe("expired");
+        expect(deleteCalls).toBe(1);
+        await mounted.unmount();
+      } finally {
+        Date.now = origDateNow;
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.setInterval = origSetInterval;
+        window.clearInterval = origClearInterval;
+      }
+    });
+  });
+
+  test("regression: delayed sendMessage completion reloads the current view instead of restoring the previous thread", async () => {
+    await withMountedDom(async (dom) => {
+      const futureIso = new Date(Date.now() + 3_600_000).toISOString();
+      const threadRootId = "66666666-6666-4666-8666-666666666666";
+      const channelMsg = {
+        status: "live" as const,
+        id: threadRootId,
+        conversationId: CONV_ID,
+        senderParticipantId: "33333333-3333-4333-8333-333333333333",
+        senderDisplayName: "Alice",
+        senderHandle: "alice",
+        senderKind: "human" as const,
+        senderPrimaryProvider: null,
+        sequence: "1",
+        postedAt: "2030-01-01T20:00:00.000Z",
+        threadRootMessageId: null,
+        broadcastToChannel: false,
+        replyCount: 1,
+        latestReplyAt: null,
+        revisionCount: 0,
+        editedAt: null,
+        deletedAt: null,
+        kind: "message" as const,
+        requestId: null,
+        handoffId: null,
+        knowledgeRequestId: null,
+        correlationId: null,
+        causationId: null,
+        blocks: [{ type: "text" as const, text: "Channel root message" }],
+        mentions: [],
+        latestReply: null,
+      };
+      const threadReply = {
+        ...channelMsg,
+        id: "77777777-7777-4777-8777-777777777777",
+        sequence: "2",
+        threadRootMessageId: threadRootId,
+        replyCount: 0,
+        blocks: [{ type: "text" as const, text: "Thread reply" }],
+      };
+
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origSetInterval = window.setInterval;
+      const origClearInterval = window.clearInterval;
+      Reflect.set(window, "setTimeout", globalThis.setTimeout);
+      Reflect.set(window, "clearTimeout", globalThis.clearTimeout);
+      Reflect.set(window, "setInterval", () => 1);
+      Reflect.set(window, "clearInterval", () => undefined);
+
+      const postResolveRef: { current: ((res: Response) => void) | null } = {
+        current: null,
+      };
+      const fetchedPaths: string[] = [];
+
+      dom.setFetch(async (input, init) => {
+        const rawUrl = typeof input === "string" ? input : input.toString();
+        const url = new URL(rawUrl, "http://127.0.0.1:3700");
+        if (url.pathname === "/api/guest/session") {
+          return Response.json({
+            state: "active",
+            contactId: "11111111-1111-4111-8111-111111111111",
+            participantId: "33333333-3333-4333-8333-333333333333",
+            workspaceId: WS_ID,
+            conversationId: CONV_ID,
+            handle: "partner",
+            displayName: "Partner",
+            workspaceName: "Acme",
+            conversationName: "general",
+            accessMode: "web_view",
+            historyMode: "none",
+            pinnedThreadRootId: null,
+            scopes: ["messages:read", "messages:send"],
+            hardExpiresAt: futureIso,
+            retryAfterSeconds: null,
+          });
+        }
+        if (url.pathname === "/api/guest/events") {
+          return new Response(new ReadableStream(), {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          });
+        }
+        if (url.pathname === "/api/guest/messages" && init?.method === "POST") {
+          return new Promise<Response>((resolve) => {
+            postResolveRef.current = resolve;
+          });
+        }
+        if (url.pathname === "/api/guest/messages") {
+          fetchedPaths.push("messages");
+          return Response.json({
+            messages: [channelMsg],
+            hasMore: false,
+            nextBeforeSequence: null,
+          });
+        }
+        if (url.pathname === "/api/guest/thread") {
+          fetchedPaths.push("thread");
+          return Response.json({
+            root: channelMsg,
+            replies: [threadReply],
+            hasMore: false,
+            nextAfterSequence: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const guestRef: { current: ReturnType<typeof useGuestSession> | null } = {
+        current: null,
+      };
+      function DelayedSendProbe() {
+        const state = useGuestSession();
+        guestRef.current = state;
+        return React.createElement(
+          "div",
+          null,
+          `${state.activeThreadRootId ?? "channel"}|${state.pinnedRoot?.id ?? "none"}|${state.messages.map((m) => m.id).join(",")}`,
+        );
+      }
+
+      try {
+        const mounted = await dom.mount(React.createElement(DelayedSendProbe));
+        await flushDom();
+        await flushDom();
+        expect(guestRef.current?.pinnedRoot).toBeNull();
+        expect(guestRef.current?.messages.map((m) => m.id)).toEqual([
+          channelMsg.id,
+        ]);
+
+        await React.act(async () => {
+          guestRef.current?.selectThread(threadRootId);
+        });
+        await flushDom();
+        expect(guestRef.current?.pinnedRoot?.id).toBe(threadRootId);
+
+        let sendPromise: Promise<boolean> | undefined;
+        await React.act(async () => {
+          sendPromise = guestRef.current?.sendMessage({
+            text: "Delayed reply",
+            threadRootMessageId: threadRootId,
+          });
+          await Promise.resolve();
+        });
+        expect(postResolveRef.current).not.toBeNull();
+
+        fetchedPaths.length = 0;
+        await React.act(async () => {
+          guestRef.current?.selectThread(null);
+        });
+        await flushDom();
+        expect(guestRef.current?.activeThreadRootId).toBeNull();
+        expect(guestRef.current?.pinnedRoot).toBeNull();
+
+        await React.act(async () => {
+          postResolveRef.current?.(
+            Response.json(
+              {
+                id: threadReply.id,
+                conversationId: CONV_ID,
+                sequence: "2",
+                postedAt: "2030-01-01T20:01:00.000Z",
+                inboxCount: 1,
+                replayed: false,
+                threadRootMessageId: threadRootId,
+                broadcastToChannel: false,
+                mentionParticipantIds: [],
+              },
+              { status: 201 },
+            ),
+          );
+          await sendPromise;
+        });
+        await flushDom();
+
+        expect(fetchedPaths).toEqual(["messages", "messages"]);
+        expect(guestRef.current?.activeThreadRootId).toBeNull();
+        expect(guestRef.current?.pinnedRoot).toBeNull();
+        expect(guestRef.current?.messages.map((m) => m.id)).toEqual([
+          channelMsg.id,
+        ]);
+        await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.setInterval = origSetInterval;
+        window.clearInterval = origClearInterval;
+      }
+    });
+  });
+
+  test("regression: late 401 from in-flight guest message send and boot errors trigger contact-bound DELETE cleanup", async () => {
+    await withMountedDom(async (dom) => {
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origSetInterval = window.setInterval;
+      const origClearInterval = window.clearInterval;
+      const futureIso = "2030-01-01T21:00:00.000Z";
+      const guestAContactId = "11111111-1111-4111-8111-111111111111";
+
+      Reflect.set(window, "setTimeout", () => 1);
+      Reflect.set(window, "clearTimeout", () => undefined);
+      Reflect.set(window, "setInterval", () => 1);
+      Reflect.set(window, "clearInterval", () => undefined);
+
+      const postResolveRef: { current: ((res: Response) => void) | null } = {
+        current: null,
+      };
+      const deleteContactHeaders: Array<string | null> = [];
+
+      dom.setFetch(async (input, init) => {
+        const rawUrl = typeof input === "string" ? input : input.toString();
+        const url = new URL(rawUrl, "http://127.0.0.1:3700");
+        const headers = new Headers(init?.headers);
+        if (
+          url.pathname === "/api/guest/session" &&
+          init?.method === "DELETE"
+        ) {
+          deleteContactHeaders.push(headers.get("x-nech-guest-contact-id"));
+          return Response.json(
+            { error: { code: "GUEST_SESSION_REPLACED", message: "replaced" } },
+            { status: 409 },
+          );
+        }
+        if (url.pathname === "/api/guest/session") {
+          return Response.json({
+            state: "active",
+            contactId: guestAContactId,
+            participantId: "33333333-3333-4333-8333-333333333333",
+            workspaceId: WS_ID,
+            conversationId: CONV_ID,
+            handle: "partner",
+            displayName: "Partner",
+            workspaceName: "Acme",
+            conversationName: "general",
+            accessMode: "web_view",
+            historyMode: "none",
+            pinnedThreadRootId: null,
+            scopes: ["messages:read", "messages:send"],
+            hardExpiresAt: futureIso,
+            retryAfterSeconds: null,
+          });
+        }
+        if (url.pathname === "/api/guest/events") {
+          return new Response(new ReadableStream(), {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          });
+        }
+        if (url.pathname === "/api/guest/messages" && init?.method === "POST") {
+          return new Promise<Response>((resolve) => {
+            postResolveRef.current = resolve;
+          });
+        }
+        if (url.pathname === "/api/guest/messages") {
+          return Response.json({
+            messages: [],
+            hasMore: false,
+            nextBeforeSequence: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const guestRef: { current: ReturnType<typeof useGuestSession> | null } = {
+        current: null,
+      };
+      function LateAuthErrorProbe() {
+        const state = useGuestSession();
+        guestRef.current = state;
+        return React.createElement("div", null, state.terminal ?? "live");
+      }
+
+      try {
+        const mounted = await dom.mount(
+          React.createElement(LateAuthErrorProbe),
+        );
+        await flushDom();
+        await flushDom();
+        expect(guestRef.current?.session?.contactId).toBe(guestAContactId);
+
+        let sendPromise: Promise<boolean> | undefined;
+        await React.act(async () => {
+          sendPromise = guestRef.current?.sendMessage({ text: "Late send" });
+          await Promise.resolve();
+        });
+        expect(postResolveRef.current).not.toBeNull();
+
+        await React.act(async () => {
+          postResolveRef.current?.(
+            Response.json(
+              { error: { code: "UNAUTHENTICATED", message: "revoked" } },
+              { status: 401 },
+            ),
+          );
+          await sendPromise;
+        });
+        await flushDom();
+
+        expect(guestRef.current?.terminal).toBe("revoked");
+        expect(deleteContactHeaders).toEqual([guestAContactId]);
+        await mounted.unmount();
+
+        deleteContactHeaders.length = 0;
+        dom.setFetch(async (input, init) => {
+          const rawUrl = typeof input === "string" ? input : input.toString();
+          const url = new URL(rawUrl, "http://127.0.0.1:3700");
+          const headers = new Headers(init?.headers);
+          if (
+            url.pathname === "/api/guest/session" &&
+            init?.method === "DELETE"
+          ) {
+            deleteContactHeaders.push(headers.get("x-nech-guest-contact-id"));
+            return Response.json({ ok: true }, { status: 200 });
+          }
+          return Response.json(
+            { error: { code: "CONTACT_BLOCKED", message: "blocked" } },
+            {
+              status: 403,
+              headers: { "x-nech-guest-contact-id": guestAContactId },
+            },
+          );
+        });
+        const blockedMount = await dom.mount(
+          React.createElement(LateAuthErrorProbe),
+        );
+        await flushDom();
+        await flushDom();
+        expect(guestRef.current?.terminal).toBe("blocked");
+        expect(deleteContactHeaders).toEqual([guestAContactId]);
+        await blockedMount.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.setInterval = origSetInterval;
+        window.clearInterval = origClearInterval;
+      }
     });
   });
 });

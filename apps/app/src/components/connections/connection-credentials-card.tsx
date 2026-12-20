@@ -89,6 +89,7 @@ export function ConnectionCredentialsCard({
               <div className="flex flex-wrap gap-4">
                 {ALL_PARTICIPANT_SCOPES.map((scope) => {
                   const id = `pat-scope-${scope.replace(":", "-")}`;
+                  const isRisky = scope === "invitations:write";
                   return (
                     <div key={scope} className="flex items-center gap-2">
                       <Checkbox
@@ -107,14 +108,29 @@ export function ConnectionCredentialsCard({
                       />
                       <Label
                         htmlFor={id}
-                        className="cursor-pointer font-mono text-xs"
+                        className="flex cursor-pointer items-center gap-1.5 font-mono text-xs"
                       >
-                        {scope}
+                        <span>{scope}</span>
+                        {isRisky ? (
+                          <Badge tone="warning">Risky · opt-in</Badge>
+                        ) : null}
                       </Label>
                     </div>
                   );
                 })}
               </div>
+              {issueScopes.includes("invitations:write") ? (
+                <Alert
+                  tone="warning"
+                  data-testid="pat-invitations-write-warning"
+                >
+                  <AlertDescription className="text-xs">
+                    invitations:write allows this internal agent to mint
+                    time-limited Share Links on channels you manage. Human
+                    approval is always required before guests can read or send.
+                  </AlertDescription>
+                </Alert>
+              ) : null}
             </fieldset>
             <Button
               type="submit"

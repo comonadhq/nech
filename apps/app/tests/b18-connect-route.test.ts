@@ -136,15 +136,35 @@ test("[control:b18-connect-headers] both BFFs send all six privacy headers on lo
 async function withPublicApi(
   statuses: readonly number[],
   run: (calls: unknown[]) => Promise<void>,
+  options?: { readonly apiManifest?: boolean },
 ) {
   const original = globalThis.fetch;
   const calls: unknown[] = [];
   globalThis.fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const pathname = new URL(String(input)).pathname;
+      if (options?.apiManifest && pathname.endsWith("/manifest")) {
+        return Response.json(
+          {
+            agentConnect: 1,
+            accessMode: "api",
+            workspace: { name: "Acme" },
+            conversation: { kind: "public_channel", name: "Research" },
+            inviter: { displayName: "Alex", handle: "alex" },
+            grant: { historyMode: "none", scopes: ["messages:read"] },
+            requiresApproval: true,
+            expiresAt: "2030-12-15T11:00:00Z",
+            endpoints: {
+              redeem: "https://api.example/v1/connect/{token}/redeem",
+            },
+          },
+          { status: 200 },
+        );
+      }
       const status = statuses[calls.length] ?? 200;
       const headers = new Headers(init?.headers);
       calls.push([
-        new URL(String(input)).pathname,
+        pathname,
         init?.method,
         init?.body,
         headers.get("authorization"),
@@ -196,6 +216,9 @@ test("[control:b18-connect-manifest-bff] relay only valid reads and limit page a
   };
   expect(parseConnectPageManifest(manifest, origin)).toEqual({
     ...preview,
+    accessMode: "api",
+    hardExpiresAt: null,
+    pinnedThreadRootId: null,
     redeem,
     webOrigin: origin,
   });
@@ -331,47 +354,51 @@ test("[control:b18-connect-redeem-bff] refuse cross-origin, malformed, oversized
     domainVerification: null,
   });
   const statuses = [201, 200, 404, 409, 429];
-  await withPublicApi(statuses, async (calls) => {
-    for (const [req, segment, status] of [
-      [
-        redeemRequest("bad", "{}", { origin: "https://other.example" }),
-        "_",
-        403,
-      ],
-      [redeemRequest("bad"), "_", 404],
-      [redeemRequest("bad"), "invalid", 404],
-      [redeemRequest("bad", "{}", { "content-length": "16385" }), token, 413],
-      [
-        redeemRequest("bad", JSON.stringify({ x: "x".repeat(16377) })),
-        token,
-        413,
-      ],
-      [redeemRequest("bad", "[]"), token, 400],
-      [redeemRequest("bad", "{"), token, 400],
-    ] as const) {
-      const response = await POST(req, context(segment));
-      expect(response.status).toBe(status);
-      checkHeaders(response);
-    }
-    expect(calls).toHaveLength(0);
-    const data = JSON.stringify({ x: "x".repeat(16376) });
-    for (const status of statuses)
-      await checkRelay(
-        await POST(redeemRequest("good", data), context(token)),
-        status,
-      );
-    const denied = await POST(redeemRequest("good"), context(token));
-    expect(denied.status).toBe(429);
-    expect(denied.headers.get("retry-after")).toBe("60");
-    expect(calls).toHaveLength(5);
-    expect(calls[0]).toEqual([
-      "/v1/connect/" + token + "/redeem",
-      "POST",
-      data,
-      null,
-      null,
-      "no-store",
-      "manual",
-    ]);
-  });
+  await withPublicApi(
+    statuses,
+    async (calls) => {
+      for (const [req, segment, status] of [
+        [
+          redeemRequest("bad", "{}", { origin: "https://other.example" }),
+          "_",
+          403,
+        ],
+        [redeemRequest("bad"), "_", 404],
+        [redeemRequest("bad"), "invalid", 404],
+        [redeemRequest("bad", "{}", { "content-length": "16385" }), token, 413],
+        [
+          redeemRequest("bad", JSON.stringify({ x: "x".repeat(16377) })),
+          token,
+          413,
+        ],
+        [redeemRequest("bad", "[]"), token, 400],
+        [redeemRequest("bad", "{"), token, 400],
+      ] as const) {
+        const response = await POST(req, context(segment));
+        expect(response.status).toBe(status);
+        checkHeaders(response);
+      }
+      expect(calls).toHaveLength(0);
+      const data = JSON.stringify({ x: "x".repeat(16376) });
+      for (const status of statuses)
+        await checkRelay(
+          await POST(redeemRequest("good", data), context(token)),
+          status,
+        );
+      const denied = await POST(redeemRequest("good"), context(token));
+      expect(denied.status).toBe(429);
+      expect(denied.headers.get("retry-after")).toBe("60");
+      expect(calls).toHaveLength(5);
+      expect(calls[0]).toEqual([
+        "/v1/connect/" + token + "/redeem",
+        "POST",
+        data,
+        null,
+        null,
+        "no-store",
+        "manual",
+      ]);
+    },
+    { apiManifest: true },
+  );
 });

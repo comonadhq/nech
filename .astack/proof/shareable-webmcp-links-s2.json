@@ -1,0 +1,371 @@
+{
+  "version": 1,
+  "change": "shareable-webmcp-links-s2",
+  "base": "8eeb3d861af1f53cca3e781f497a67e08ee15482",
+  "scope": [
+    {
+      "path": "apps/app/src/lib/guest-session-cookie.ts",
+      "obligation": "SL-COOKIE-01"
+    },
+    {
+      "path": "apps/app/src/lib/guest-cookie-lock.ts",
+      "obligation": "SL-COOKIE-01"
+    },
+    {
+      "path": "apps/app/src/lib/guest-session-model.ts",
+      "obligation": "SL-BFF-01"
+    },
+    {
+      "path": "apps/app/src/lib/guest-bff-helpers.ts",
+      "obligation": "SL-BFF-01"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "SL-BFF-01"
+    },
+    {
+      "path": "apps/app/src/proxy.ts",
+      "obligation": "SL-BFF-01"
+    },
+    {
+      "path": "apps/app/src/app/api/connect/**",
+      "obligation": "SL-COOKIE-01"
+    },
+    {
+      "path": "apps/app/src/app/api/guest/**",
+      "obligation": "SL-BFF-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/**",
+      "obligation": "SL-SHARE-UI-01"
+    },
+    {
+      "path": "apps/app/src/lib/webmcp-guest.ts",
+      "obligation": "SL-WEBMCP-01"
+    },
+    {
+      "path": "apps/app/src/types/webmcp.d.ts",
+      "obligation": "SL-WEBMCP-01"
+    },
+    {
+      "path": "apps/app/src/app/guest/**",
+      "obligation": "SL-GUARDRAILS-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/**",
+      "obligation": "SL-GUARDRAILS-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/**",
+      "obligation": "SL-COOKIE-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/**",
+      "obligation": "SL-SHARE-UI-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/**",
+      "obligation": "SL-SHARE-UI-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/**",
+      "obligation": "SL-SHARE-UI-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/**",
+      "obligation": "SL-SHARE-UI-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "SL-SHARE-UI-01"
+    },
+    {
+      "path": "apps/app/src/lib/contacts-model.ts",
+      "obligation": "SL-SHARE-UI-01"
+    },
+    {
+      "path": "apps/app/tests/**",
+      "obligation": "SL-BFF-01"
+    },
+    {
+      "path": "apps/app/e2e/**",
+      "obligation": "SL-E2E-01"
+    },
+    {
+      "path": "apps/web/**",
+      "obligation": "SL-DOCS-01"
+    },
+    {
+      "path": "formal/ShareableWebMcpS2.*",
+      "obligation": "SL-PROOF-01"
+    },
+    {
+      "path": "docs/plans/shareable-webmcp-links.md",
+      "obligation": "SL-PROOF-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "SL-PROOF-01"
+    },
+    {
+      "path": ".astack/**",
+      "obligation": "SL-PROOF-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/shareable-webmcp-links.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/guest-session-model.ts",
+      "symbol": "GuestSessionTransitionState"
+    },
+    "terms": [
+      "Share Link",
+      "Thread-Only Window",
+      "Guest Web View",
+      "Guest Session Cookie",
+      "WebMCP Bridge",
+      "External Contact",
+      "Invitation",
+      "Artefact"
+    ],
+    "invariants": [
+      {
+        "name": "Pre-redeem secret and size validation runs before burning any single-use web_view invitation",
+        "modelRef": "PreRedeemNoBurn"
+      },
+      {
+        "name": "Committed guest writes require an active live session matching the tab contact header before hard expiry",
+        "modelRef": "TabBindingSafety"
+      },
+      {
+        "name": "Thread-only guest sessions commit writes strictly inside the pinned thread root",
+        "modelRef": "ThreadPinSafety"
+      },
+      {
+        "name": "Every consequential WebMCP write requires both the granted scope and explicit human confirmation",
+        "modelRef": "WebMcpConfirmationSafety"
+      },
+      {
+        "name": "Revocation, blocking, and expiry purge the guest cookie while pending approval retains it until hard expiry",
+        "modelRef": "CookieLifecycleSafety"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/shareable-webmcp-links-s2-links.json",
+      "criteria": [
+        "SL-DOMAIN-01",
+        "SL-SQL-01",
+        "SL-THREAD-ONLY-01",
+        "SL-REVOKE-01",
+        "SL-AGENT-MCP-01",
+        "SL-ATOMIC-TOPIC-01",
+        "SL-API-MCP-01",
+        "SL-PROOF-01",
+        "SL-COOKIE-01",
+        "SL-BFF-01",
+        "SL-WEBMCP-01",
+        "SL-GUARDRAILS-01",
+        "SL-SHARE-UI-01",
+        "SL-E2E-01",
+        "SL-DOCS-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0029-shareable-webmcp-links-and-thread-isolation.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0029-shareable-webmcp-links-and-thread-isolation.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "HKDF-SHA256 key derivation, AES-256-GCM authenticated encryption, and SSE transport framing behind typed Guest Session Cookie and WebMCP Bridge helpers.",
+    "callersKnow": [
+      "Redeeming a web_view link fails closed before burning the single-use token if the server cookie secret or cookie size check fails.",
+      "Every /api/guest/* request binds the active browser tab through X-Nech-Guest-Contact-Id so a second link invalidates stale tabs with 409.",
+      "Every consequential WebMCP write requires explicit human confirmation in /guest; canceling executes zero writes."
+    ],
+    "deletionTest": "Removing pre-redeem validation, tab contact binding, or WebMCP write confirmation allows burned links, stale-tab cross-posting, or unconfirmed prompt-injected writes.",
+    "alternatives": [
+      {
+        "name": "Store guest bearer tokens in browser localStorage or sessionStorage",
+        "rejectedBecause": "Client-readable storage exposes nech_ext_ tokens to scripts and prompt-injected browser extensions instead of isolating them in an AES-256-GCM HttpOnly cookie."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/guest-session-cookie.ts",
+          "symbol": "validateGuestSessionPreRedeem"
+        },
+        "modelAction": "RedeemWebView"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/guest-session-cookie.ts",
+          "symbol": "encodeGuestSessionCookie"
+        },
+        "modelAction": "RedeemSecondLink"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/guest-session-model.ts",
+          "symbol": "evaluateGuestSessionTransition"
+        },
+        "modelAction": "HandleRevokedOrBlocked"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/webmcp-guest.ts",
+          "symbol": "evaluateWebMcpWriteDecision"
+        },
+        "modelAction": "WebMcpWrite"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/guest-session-model.ts",
+          "symbol": "resolveGuestThreadTarget"
+        },
+        "modelAction": "WebMcpWrite"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/app/api/guest/session/route.ts",
+          "symbol": "DELETE"
+        },
+        "modelAction": "TabCleanup"
+      }
+    ],
+    "omitted": [
+      "Real AES-256-GCM AEAD tamper checks, Next.js proxy headers, and Playwright desktop plus 390x844 browser journeys are verified by unit and E2E suites."
+    ]
+  },
+  "model": {
+    "module": "formal/ShareableWebMcpS2.tla",
+    "config": "formal/ShareableWebMcpS2.cfg",
+    "invariants": [
+      "TypeOK",
+      "PreRedeemNoBurn",
+      "TabBindingSafety",
+      "ThreadPinSafety",
+      "WebMcpConfirmationSafety",
+      "CookieLifecycleSafety",
+      "GuestWebViewSafety"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Two guest contacts, two thread roots, discrete clock 0..2, fixed deadlines 1..2, boolean secret/size/scope/confirmation flags."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ShareableWebMcpS2.tla",
+      "action": "RedeemWebView",
+      "original": "  /\\ ~invitationBurned\n  /\\ secretConfigured\n  /\\ cookieSizeOk",
+      "replacement": "  /\\ ~invitationBurned\n  /\\ TRUE\n  /\\ cookieSizeOk",
+      "defect": "N01: missing production cookie secret burns the single-use invitation",
+      "expect": {
+        "kind": "invariant",
+        "name": "PreRedeemNoBurn"
+      }
+    },
+    {
+      "file": "formal/ShareableWebMcpS2.tla",
+      "action": "RedeemWebView",
+      "original": "  /\\ ~invitationBurned\n  /\\ secretConfigured\n  /\\ cookieSizeOk\n  /\\ clock < hardDeadline",
+      "replacement": "  /\\ ~invitationBurned\n  /\\ secretConfigured\n  /\\ TRUE\n  /\\ clock < hardDeadline",
+      "defect": "N02: oversized cookie metadata burns the single-use invitation",
+      "expect": {
+        "kind": "invariant",
+        "name": "PreRedeemNoBurn"
+      }
+    },
+    {
+      "file": "formal/ShareableWebMcpS2.tla",
+      "action": "WebMcpWrite",
+      "original": "  /\\ tab1Contact = cookieContact\n  /\\ serverStatus = \"active\"",
+      "replacement": "  /\\ TRUE\n  /\\ serverStatus = \"active\"",
+      "defect": "N03: stale tab writes after a second link replaced the browser cookie",
+      "expect": {
+        "kind": "invariant",
+        "name": "TabBindingSafety"
+      }
+    },
+    {
+      "file": "formal/ShareableWebMcpS2.tla",
+      "action": "WebMcpWrite",
+      "original": "  /\\ serverStatus = \"active\"\n  /\\ clock < hardDeadline",
+      "replacement": "  /\\ TRUE\n  /\\ clock < hardDeadline",
+      "defect": "N04: pending approval or revoked guest commits a WebMCP write",
+      "expect": {
+        "kind": "invariant",
+        "name": "TabBindingSafety"
+      }
+    },
+    {
+      "file": "formal/ShareableWebMcpS2.tla",
+      "action": "WebMcpWrite",
+      "original": "  /\\ targetThread = \"t1\"\n  /\\ hasSendScope",
+      "replacement": "  /\\ TRUE\n  /\\ hasSendScope",
+      "defect": "N05: thread_only guest escapes pinned thread t1 and writes to t2",
+      "expect": {
+        "kind": "invariant",
+        "name": "ThreadPinSafety"
+      }
+    },
+    {
+      "file": "formal/ShareableWebMcpS2.tla",
+      "action": "WebMcpWrite",
+      "original": "  /\\ humanConfirmed\n  /\\ writes' =",
+      "replacement": "  /\\ TRUE\n  /\\ writes' =",
+      "defect": "N06: cancelled or unconfirmed WebMCP tool call commits a write",
+      "expect": {
+        "kind": "invariant",
+        "name": "WebMcpConfirmationSafety"
+      }
+    },
+    {
+      "file": "formal/ShareableWebMcpS2.tla",
+      "action": "WebMcpWrite",
+      "original": "  /\\ hasSendScope\n  /\\ humanConfirmed",
+      "replacement": "  /\\ TRUE\n  /\\ humanConfirmed",
+      "defect": "N07: guest without write scope commits a WebMCP write",
+      "expect": {
+        "kind": "invariant",
+        "name": "WebMcpConfirmationSafety"
+      }
+    },
+    {
+      "file": "formal/ShareableWebMcpS2.tla",
+      "action": "HandleRevokedOrBlocked",
+      "original": "  /\\ IF cookieContact = \"c1\"\n     THEN\n       /\\ cookiePresent' = FALSE\n       /\\ cookieContact' = \"none\"\n       /\\ lastResponse' = \"terminal_purge\"",
+      "replacement": "  /\\ IF cookieContact = \"c1\"\n     THEN\n       /\\ cookiePresent' = cookiePresent\n       /\\ cookieContact' = \"none\"\n       /\\ lastResponse' = \"terminal_purge\"",
+      "defect": "N08: revocation or blocking leaves the guest cookie set in the browser",
+      "expect": {
+        "kind": "invariant",
+        "name": "CookieLifecycleSafety"
+      }
+    },
+    {
+      "file": "formal/ShareableWebMcpS2.tla",
+      "action": "TabCleanup",
+      "original": "  /\\ IF callerContact = cookieContact\n     THEN\n       /\\ cookiePresent' = FALSE\n       /\\ cookieContact' = \"none\"\n       /\\ lastResponse' = \"terminal_purge\"",
+      "replacement": "  /\\ IF TRUE\n     THEN\n       /\\ cookiePresent' = FALSE\n       /\\ cookieContact' = \"none\"\n       /\\ lastResponse' = \"terminal_purge\"",
+      "defect": "N09: stale tab logout or cleanup clears a newer guest session cookie",
+      "expect": {
+        "kind": "invariant",
+        "name": "CookieLifecycleSafety"
+      }
+    }
+  ],
+  "limits": [
+    "The model abstracts single-session browser state and discrete deadlines. Unit tests exercise real HKDF-SHA256 + AES-256-GCM cryptography and Next.js Route Handlers, and Playwright E2E exercises real browser sessions."
+  ]
+}
