@@ -1,6 +1,6 @@
 begin;
 
-select plan(1013);
+select plan(1033);
 
 select is(
   (
@@ -9606,6 +9606,291 @@ select throws_ok(
   '[control:mcp-client-metadata-sql] nech_tenant remains blocked from register_oauth_client'
 );
 reset role;
+
+select is(
+  (select count(*)::integer from pg_constraint
+    where conrelid = 'private.oauth_clients'::regclass
+      and conname in (
+        'oauth_clients_client_id_uri_check',
+        'oauth_clients_metadata_cache_mode_check',
+        'oauth_clients_metadata_timestamps_check',
+        'oauth_clients_metadata_validators_check'
+      )
+      and convalidated = true),
+  4,
+  '[control:cimd-sql-cache-and-isolation] all 4 CIMD check constraints on private.oauth_clients are validated'
+);
+
+select is(
+  (select count(*)::integer from pg_proc p
+    where p.oid = 'private.is_valid_cimd_client_id_uri(text)'::regprocedure
+      and not p.prosecdef
+      and pg_get_userbyid(p.proowner) = 'nech_oauth_writer'
+      and p.proconfig && array['search_path=', 'search_path=""']
+      and p.proacl::text = '{nech_oauth_writer=X/nech_oauth_writer}'),
+  1,
+  '[control:cimd-sql-cache-and-isolation] is_valid_cimd_client_id_uri is security invoker owned by nech_oauth_writer with empty search_path'
+);
+
+select is(
+  (select count(*)::integer from pg_proc p
+    where p.oid in (
+      'private.lookup_oauth_client_by_uri(text)'::regprocedure,
+      'private.upsert_cimd_oauth_client(text,text,text[],text[],text[],text[],text,text,text,text,text,text,text,timestamp with time zone,timestamp with time zone)'::regprocedure,
+      'private.touch_cimd_oauth_client_cache(text,text,text,text,timestamp with time zone,timestamp with time zone)'::regprocedure,
+      'private.exchange_oauth_code_in_tx(text,uuid,text,text,text,text,text,text,text)'::regprocedure,
+      'private.refresh_oauth_token_in_tx(text,uuid,text,text[],text,text,text,text)'::regprocedure,
+      'private.revoke_oauth_token_in_tx(text,uuid,text)'::regprocedure
+    )
+      and p.prosecdef
+      and pg_get_userbyid(p.proowner) = 'nech_oauth_writer'
+      and p.proconfig && array['search_path=', 'search_path=""']
+      and p.proacl::text = '{nech_oauth_writer=X/nech_oauth_writer,nech_runtime=X/nech_oauth_writer}'),
+  6,
+  '[control:cimd-sql-cache-and-isolation] CIMD and runtime OAuth functions preserve nech_oauth_writer owner, empty search_path, and nech_runtime execute ACL'
+);
+
+select is(
+  (select count(*)::integer from pg_proc p
+    where p.oid = 'private.issue_oauth_authorization_code_in_tx(text,uuid,uuid,text,text,text,text[],text)'::regprocedure
+      and p.prosecdef
+      and pg_get_userbyid(p.proowner) = 'nech_oauth_writer'
+      and p.proconfig && array['search_path=', 'search_path=""']
+      and p.proacl::text = '{nech_oauth_writer=X/nech_oauth_writer,nech_tenant=X/nech_oauth_writer}'),
+  1,
+  '[control:cimd-sql-cache-and-isolation] issue_oauth_authorization_code_in_tx preserves nech_oauth_writer owner, empty search_path, and nech_tenant execute ACL'
+);
+
+select is(
+  (select count(*)::integer
+     from unnest(array['id', 'client_id_uri', 'created_at', 'revoked_at', 'token_endpoint_auth_method']) as col
+    where has_column_privilege('nech_oauth_writer', 'private.oauth_clients', col, 'UPDATE')),
+  0,
+  '[control:cimd-sql-cache-and-isolation] nech_oauth_writer lacks UPDATE privilege on immutable oauth_clients columns'
+);
+
+set local role nech_oauth_writer;
+select throws_ok(
+  $$update private.oauth_clients set client_name = 'Tampered DCR' where id = current_setting('nech.meta_legacy_client')::uuid$$,
+  '42501',
+  null,
+  '[control:cimd-sql-cache-and-isolation] oauth_clients_update_lock_oauth_writer blocks nech_oauth_writer updates on DCR rows'
+);
+reset role;
+
+set local role nech_runtime;
+select throws_ok(
+  $$select private.is_valid_cimd_client_id_uri('https://agent.acme.dev/client.json')$$,
+  '42501',
+  null,
+  '[control:cimd-sql-cache-and-isolation] nech_runtime cannot invoke private.is_valid_cimd_client_id_uri directly'
+);
+reset role;
+
+set local role nech_tenant;
+select throws_ok(
+  $$select * from private.upsert_cimd_oauth_client('https://agent.acme.dev/client.json', 'Tenant Blocked', array['http://127.0.0.1/cb'], array['authorization_code'], array['code'], array['messages:read'], null, null, null, null, 'cacheable', null, null, now(), now() + interval '5 minutes')$$,
+  '42501',
+  null,
+  '[control:cimd-sql-cache-and-isolation] nech_tenant cannot invoke upsert_cimd_oauth_client'
+);
+
+select throws_ok(
+  $$select * from private.touch_cimd_oauth_client_cache('https://agent.acme.dev/client.json', 'cacheable', null, null, now(), now() + interval '5 minutes')$$,
+  '42501',
+  null,
+  '[control:cimd-sql-cache-and-isolation] nech_tenant cannot invoke touch_cimd_oauth_client_cache'
+);
+
+select throws_ok(
+  $$select * from private.lookup_oauth_client_by_uri('https://agent.acme.dev/client.json')$$,
+  '42501',
+  null,
+  '[control:cimd-sql-cache-and-isolation] nech_tenant cannot invoke lookup_oauth_client_by_uri'
+);
+reset role;
+
+set local role nech_runtime;
+select is(
+  (select bool_and(outcome = 'invalid_input') from (values
+    ('http://agent.acme.dev/client.json'),
+    ('https://agent.acme.dev'),
+    ('https://agent.acme.dev/'),
+    ('https://agent.acme.dev//client.json'),
+    ('https://agent.acme.dev/./client.json'),
+    ('https://agent.acme.dev/a/../client.json'),
+    ('https://agent.acme.dev/%2e/client.json'),
+    ('https://agent.acme.dev/a%2fb'),
+    ('https://agent.acme.dev/a%5cb'),
+    ('https://agent.acme.dev/a%00b'),
+    ('https://agent.acme.dev/client.json?v=1'),
+    ('https://agent.acme.dev/client.json#frag'),
+    ('https://Agent.Acme.dev/client.json'),
+    ('https://agent.acme.dev:443/client.json'),
+    ('https://user@agent.acme.dev/client.json'),
+    ('https://127.0.0.1/client.json'),
+    ('https://[::1]/client.json'),
+    ('https://service.local/client.json'),
+    ('https://metadata.internal/client.json')
+  ) as bad(uri)
+  cross join lateral private.upsert_cimd_oauth_client(
+    bad.uri, 'Bad CIMD', array['http://127.0.0.1/cb'], array['authorization_code'], array['code'], array['messages:read'],
+    null, null, null, null, 'cacheable', null, null, now(), now() + interval '5 minutes'
+  )),
+  true,
+  '[control:cimd-sql-cache-and-isolation] upsert_cimd_oauth_client rejects every invalid CIMD URL vector'
+);
+
+select set_config('nech.cimd_surrogate_id', client_id::text, true)
+  from private.upsert_cimd_oauth_client(
+    'https://agent.acme.dev/oauth/client.json',
+    'Acme CIMD Agent',
+    array['http://127.0.0.1/cb'],
+    array['authorization_code', 'refresh_token'],
+    array['code'],
+    array['messages:read', 'messages:send'],
+    'https://agent.acme.dev/logo.png',
+    'https://agent.acme.dev',
+    null,
+    null,
+    'cacheable',
+    '"etag-v1"',
+    null,
+    now(),
+    now() + interval '10 minutes'
+  )
+ where outcome = 'ok';
+
+select is(
+  (select exists(
+      select 1 from private.lookup_oauth_client_by_uri('https://agent.acme.dev/oauth/client.json')
+       where client_id = current_setting('nech.cimd_surrogate_id')::uuid
+         and client_name = 'Acme CIMD Agent'
+         and metadata_cache_mode = 'cacheable'
+         and metadata_etag = '"etag-v1"'
+    ) and not exists(
+      select 1 from private.lookup_oauth_client(current_setting('nech.cimd_surrogate_id')::uuid)
+    )),
+  true,
+  '[control:cimd-sql-cache-and-isolation] lookup_oauth_client_by_uri finds CIMD row while DCR lookup_oauth_client returns zero rows for its surrogate UUID'
+);
+
+select is(
+  (select (outcome = 'ok' and client_id = current_setting('nech.cimd_surrogate_id')::uuid and client_name = 'Acme CIMD Agent v2' and metadata_etag = '"etag-v2"')
+     from private.upsert_cimd_oauth_client(
+       'https://agent.acme.dev/oauth/client.json',
+       'Acme CIMD Agent v2',
+       array['http://127.0.0.1/cb'],
+       array['authorization_code', 'refresh_token'],
+       array['code'],
+       array['messages:read'],
+       null,
+       'https://agent.acme.dev',
+       null,
+       null,
+       'cacheable',
+       '"etag-v2"',
+       null,
+       now(),
+       now() + interval '20 minutes'
+     )),
+  true,
+  '[control:cimd-sql-cache-and-isolation] upsert_cimd_oauth_client updates active CIMD row in place preserving surrogate client_id'
+);
+
+select is(
+  (select (outcome = 'ok' and client_id = current_setting('nech.cimd_surrogate_id')::uuid and metadata_cache_mode = 'revalidate' and metadata_etag = '"etag-v3"')
+     from private.touch_cimd_oauth_client_cache(
+       'https://agent.acme.dev/oauth/client.json',
+       'revalidate',
+       '"etag-v3"',
+       null,
+       '2026-12-20T12:00:00Z'::timestamptz,
+       '2026-12-20T12:00:00Z'::timestamptz
+     )),
+  true,
+  '[control:cimd-sql-cache-and-isolation] touch_cimd_oauth_client_cache refreshes cache mode, validators, and timestamps on active CIMD row'
+);
+reset role;
+
+update private.oauth_clients
+   set revoked_at = now()
+ where id = current_setting('nech.cimd_surrogate_id')::uuid;
+
+set local role nech_runtime;
+select is(
+  (select outcome
+     from private.upsert_cimd_oauth_client(
+       'https://agent.acme.dev/oauth/client.json',
+       'Resurrected Agent',
+       array['http://127.0.0.1/cb'],
+       array['authorization_code'],
+       array['code'],
+       array['messages:read'],
+       null,
+       null,
+       null,
+       null,
+       'cacheable',
+       null,
+       null,
+       now(),
+       now() + interval '5 minutes'
+     )),
+  'revoked',
+  '[control:cimd-sql-cache-and-isolation] upsert_cimd_oauth_client refuses revoked CIMD row and never resurrects it'
+);
+
+select is(
+  (select outcome
+     from private.touch_cimd_oauth_client_cache(
+       'https://agent.acme.dev/oauth/client.json',
+       'cacheable',
+       '"etag-v4"',
+       null,
+       now(),
+       now() + interval '5 minutes'
+     )),
+  'revoked',
+  '[control:cimd-sql-cache-and-isolation] touch_cimd_oauth_client_cache refuses revoked CIMD row'
+);
+reset role;
+
+select throws_ok(
+  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cached_at, metadata_expires_at)
+    values ('https://agent.acme.dev/', 'Root Path Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'cacheable', now(), now())$$,
+  '23514',
+  null,
+  '[control:cimd-sql-cache-and-isolation] oauth_clients_client_id_uri_check blocks root-path CIMD URL on direct insert'
+);
+
+select throws_ok(
+  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_etag, metadata_cached_at, metadata_expires_at)
+    values ('https://agent.acme.dev/nostore.json', 'NoStore Validator Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'no_store', '"etag"', now(), now())$$,
+  '23514',
+  null,
+  '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_validators_check blocks validators on no_store CIMD rows'
+);
+
+select throws_ok(
+  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cached_at, metadata_expires_at)
+    values ('https://agent.acme.dev/reval.json', 'Reval Future Expiry Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'revalidate', now(), now() + interval '5 minutes')$$,
+  '23514',
+  null,
+  '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_timestamps_check blocks future metadata_expires_at on revalidate rows'
+);
+
+set local role nech_oauth_writer;
+update private.oauth_clients
+   set client_name = 'Writer Overwrite Revoked'
+ where id = current_setting('nech.cimd_surrogate_id')::uuid;
+reset role;
+
+select is(
+  (select client_name from private.oauth_clients where id = current_setting('nech.cimd_surrogate_id')::uuid),
+  'Acme CIMD Agent v2',
+  '[control:cimd-sql-cache-and-isolation] oauth_clients_update_cimd_oauth_writer prevents nech_oauth_writer from modifying revoked CIMD rows'
+);
 
 select * from finish();
 

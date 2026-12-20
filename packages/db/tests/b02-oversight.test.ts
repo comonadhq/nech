@@ -61,7 +61,7 @@ function must<T>(result: Result<T, unknown>): T {
 describe("B02 Agent Ownership, Agent Oversight, and member MCP OAuth SQL", () => {
   test("[control:ov-sql-mig21] Migration 21 backfills agent ownership cleanly and supports idempotent double-apply", async () => {
     await withMigrationDatabase(async (db, _name, files, apply) => {
-      expect(files).toHaveLength(26);
+      expect(files).toHaveLength(28);
       const mig21Index = files.indexOf("20261222000100_agent_oversight.sql");
       expect(mig21Index).toBe(20);
       const mig21 = files[mig21Index];

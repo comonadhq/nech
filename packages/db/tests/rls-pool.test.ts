@@ -1265,6 +1265,10 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
           migrationsDir,
           "20261226000200_mcp_connection_metadata_validate.sql",
         ),
+        join(migrationsDir, "20261227000100_oauth_cimd.sql"),
+        join(migrationsDir, "20261227000100_oauth_cimd.sql"),
+        join(migrationsDir, "20261227000200_oauth_cimd_validate.sql"),
+        join(migrationsDir, "20261227000200_oauth_cimd_validate.sql"),
       ];
       const reapply = Bun.spawnSync(
         [

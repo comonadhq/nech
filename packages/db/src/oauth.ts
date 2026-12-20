@@ -25,6 +25,7 @@ import {
   type WorkspaceId,
 } from "@nech/auth";
 import {
+  validateCimdClientIdUri,
   validateClientMetadataUri,
   type ClientMetadataUriField,
 } from "@nech/contracts";
@@ -42,6 +43,17 @@ import {
 export type OAuthGrantType = "authorization_code" | "refresh_token";
 export type OAuthResponseType = "code";
 export type OAuthAuthMethod = "none";
+export type CimdMetadataCacheMode = "cacheable" | "revalidate" | "no_store";
+
+export type OAuthClientIdRef =
+  | {
+      readonly clientId: OAuthClientId;
+      readonly clientIdUri?: undefined;
+    }
+  | {
+      readonly clientId?: undefined;
+      readonly clientIdUri: string;
+    };
 
 export interface OAuthClientRecord {
   readonly clientId: OAuthClientId;
@@ -59,6 +71,53 @@ export interface OAuthClientRecord {
   readonly tosUri: string | null;
 }
 
+export interface CimdOAuthClientRecord extends OAuthClientRecord {
+  readonly clientIdUri: string;
+  readonly metadataCacheMode: CimdMetadataCacheMode;
+  readonly metadataEtag: string | null;
+  readonly metadataLastModified: string | null;
+  readonly metadataCachedAt: Date;
+  readonly metadataExpiresAt: Date;
+}
+
+export interface UpsertCimdOAuthClientInput {
+  readonly clientIdUri: string;
+  readonly clientName: string;
+  readonly redirectUris: readonly string[];
+  readonly grantTypes: readonly OAuthGrantType[];
+  readonly responseTypes: readonly OAuthResponseType[];
+  readonly scopes: readonly ParticipantScope[];
+  readonly logoUri?: string | null | undefined;
+  readonly clientUri?: string | null | undefined;
+  readonly policyUri?: string | null | undefined;
+  readonly tosUri?: string | null | undefined;
+  readonly metadataCacheMode: CimdMetadataCacheMode;
+  readonly metadataEtag?: string | null | undefined;
+  readonly metadataLastModified?: string | null | undefined;
+  readonly metadataCachedAt: Date;
+  readonly metadataExpiresAt: Date;
+}
+
+export type UpsertCimdOAuthClientOutcome =
+  | { readonly _tag: "Upserted"; readonly client: CimdOAuthClientRecord }
+  | { readonly _tag: "Revoked"; readonly reason: string }
+  | { readonly _tag: "InvalidClientMetadata"; readonly reason: string };
+
+export interface TouchCimdOAuthClientCacheInput {
+  readonly clientIdUri: string;
+  readonly metadataCacheMode: CimdMetadataCacheMode;
+  readonly metadataEtag?: string | null | undefined;
+  readonly metadataLastModified?: string | null | undefined;
+  readonly metadataCachedAt: Date;
+  readonly metadataExpiresAt: Date;
+}
+
+export type TouchCimdOAuthClientCacheOutcome =
+  | { readonly _tag: "Updated"; readonly client: CimdOAuthClientRecord }
+  | { readonly _tag: "NotFound"; readonly reason: string }
+  | { readonly _tag: "Revoked"; readonly reason: string }
+  | { readonly _tag: "InvalidInput"; readonly reason: string };
+
 export interface RegisterOAuthClientInput {
   readonly clientName: string;
   readonly redirectUris: readonly string[];
@@ -75,14 +134,13 @@ export type RegisterOAuthClientOutcome =
   | { readonly _tag: "Registered"; readonly client: OAuthClientRecord }
   | { readonly _tag: "InvalidClientMetadata"; readonly reason: string };
 
-export interface IssueOAuthCodeInput {
-  readonly clientId: OAuthClientId;
+export type IssueOAuthCodeInput = OAuthClientIdRef & {
   readonly connectionId: ConnectionId;
   readonly redirectUri: string;
   readonly resource: string;
   readonly codeChallenge: string;
   readonly scopes: readonly ParticipantScope[];
-}
+};
 
 export interface IssuedOAuthCode {
   readonly code: string;
@@ -99,20 +157,18 @@ export type IssueOAuthCodeFailure =
   | { readonly _tag: "InvalidScope"; readonly reason: string }
   | { readonly _tag: "ConnectionUnavailable"; readonly reason: string };
 
-export interface ExchangeOAuthCodeInput {
+export type ExchangeOAuthCodeInput = OAuthClientIdRef & {
   readonly code: string;
-  readonly clientId: OAuthClientId;
   readonly redirectUri: string;
   readonly resource: string;
   readonly codeVerifier: string;
-}
+};
 
-export interface RefreshOAuthTokenInput {
+export type RefreshOAuthTokenInput = OAuthClientIdRef & {
   readonly refreshToken: string;
-  readonly clientId: OAuthClientId;
   readonly resource: string;
   readonly requestedScopes?: readonly ParticipantScope[] | undefined;
-}
+};
 
 export interface OAuthTokenFamily {
   readonly workspaceId: WorkspaceId;
@@ -143,10 +199,9 @@ export type OAuthTokenResult =
   | { readonly _tag: "InvalidTarget"; readonly reason: string }
   | { readonly _tag: "InvalidScope"; readonly reason: string };
 
-export interface RevokeOAuthTokenInput {
+export type RevokeOAuthTokenInput = OAuthClientIdRef & {
   readonly token: string;
-  readonly clientId: OAuthClientId;
-}
+};
 
 export type OAuthRevokeOutcome =
   | { readonly _tag: "Revoked"; readonly familyId: OAuthFamilyId }
@@ -425,6 +480,311 @@ export async function lookupOAuthClient(
   }
 }
 
+function parseCimdCacheMode(raw: unknown): CimdMetadataCacheMode | undefined {
+  if (raw === "cacheable" || raw === "revalidate" || raw === "no_store") {
+    return raw;
+  }
+  return undefined;
+}
+
+function parseOptionalBoundedText(
+  raw: unknown,
+  maxLength: number,
+  field: string,
+): Result<string | null, StorageFailure> {
+  if (raw === null || raw === undefined) {
+    return { ok: true, value: null };
+  }
+  if (typeof raw !== "string") {
+    return storageError(`unexpected oauth client ${field} column type`);
+  }
+  if (raw.length < 1 || raw.length > maxLength) {
+    return storageError(`corrupt oauth client ${field} metadata`);
+  }
+  return { ok: true, value: raw };
+}
+
+function parseCimdClientRow(
+  row: Readonly<Record<string, unknown>>,
+): Result<CimdOAuthClientRecord, StorageFailure> {
+  const base = parseClientRow(row);
+  if (!base.ok) return base;
+  if (typeof row.client_id_uri !== "string") {
+    return storageError("unexpected oauth client client_id_uri column type");
+  }
+  const uriCheck = validateCimdClientIdUri(row.client_id_uri);
+  const cacheMode = parseCimdCacheMode(row.metadata_cache_mode);
+  const etag = parseOptionalBoundedText(
+    row.metadata_etag,
+    512,
+    "metadata_etag",
+  );
+  const lastModified = parseOptionalBoundedText(
+    row.metadata_last_modified,
+    128,
+    "metadata_last_modified",
+  );
+  const cachedAt = parseOptionalDate(row.metadata_cached_at);
+  const expiresAt = parseOptionalDate(row.metadata_expires_at);
+  if (
+    !uriCheck.ok ||
+    cacheMode === undefined ||
+    !etag.ok ||
+    !lastModified.ok ||
+    !cachedAt.ok ||
+    cachedAt.value === null ||
+    !expiresAt.ok ||
+    expiresAt.value === null
+  ) {
+    return storageError("corrupt cimd oauth client row metadata");
+  }
+  return {
+    ok: true,
+    value: {
+      ...base.value,
+      clientIdUri: uriCheck.uri,
+      metadataCacheMode: cacheMode,
+      metadataEtag: etag.value,
+      metadataLastModified: lastModified.value,
+      metadataCachedAt: cachedAt.value,
+      metadataExpiresAt: expiresAt.value,
+    },
+  };
+}
+
+function resolveClientRefParams(ref: OAuthClientIdRef): {
+  readonly clientId: OAuthClientId | null;
+  readonly clientIdUri: string | null;
+} {
+  return ref.clientIdUri !== undefined
+    ? { clientId: null, clientIdUri: ref.clientIdUri }
+    : { clientId: ref.clientId, clientIdUri: null };
+}
+
+export async function lookupOAuthClientByUri(
+  rlsDb: RlsDb,
+  clientIdUri: string,
+): Promise<Result<CimdOAuthClientRecord | undefined, StorageFailure>> {
+  const client = getInternalRlsClient(rlsDb);
+  if (client === undefined) {
+    return storageError("unrecognized database handle rejected at boundary");
+  }
+  try {
+    const rows = await client.begin(async (tx) => {
+      await tx`set local statement_timeout = '5s'`;
+      await tx`set local lock_timeout = '2s'`;
+      return tx`
+        select
+          client_id,
+          client_id_uri,
+          client_name,
+          redirect_uris,
+          grant_types,
+          response_types,
+          token_endpoint_auth_method,
+          scopes,
+          created_at,
+          revoked_at,
+          logo_uri,
+          client_uri,
+          policy_uri,
+          tos_uri,
+          metadata_cache_mode,
+          metadata_etag,
+          metadata_last_modified,
+          metadata_cached_at,
+          metadata_expires_at
+        from private.lookup_oauth_client_by_uri(${clientIdUri}::text)`;
+    });
+    const row = rows[0];
+    if (row === undefined) return { ok: true, value: undefined };
+    if (!isRecord(row)) {
+      return storageError("malformed lookup_oauth_client_by_uri row");
+    }
+    const parsed = parseCimdClientRow(row);
+    if (!parsed.ok) return parsed;
+    return { ok: true, value: parsed.value };
+  } catch (error) {
+    return storageError(errorMessage(error));
+  }
+}
+
+export async function upsertCimdOAuthClient(
+  rlsDb: RlsDb,
+  input: UpsertCimdOAuthClientInput,
+): Promise<Result<UpsertCimdOAuthClientOutcome, StorageFailure>> {
+  const client = getInternalRlsClient(rlsDb);
+  if (client === undefined) {
+    return storageError("unrecognized database handle rejected at boundary");
+  }
+  try {
+    const rows = await client.begin(async (tx) => {
+      await tx`set local statement_timeout = '5s'`;
+      await tx`set local lock_timeout = '2s'`;
+      return tx`
+        select
+          outcome,
+          client_id,
+          client_id_uri,
+          client_name,
+          redirect_uris,
+          grant_types,
+          response_types,
+          token_endpoint_auth_method,
+          scopes,
+          created_at,
+          revoked_at,
+          logo_uri,
+          client_uri,
+          policy_uri,
+          tos_uri,
+          metadata_cache_mode,
+          metadata_etag,
+          metadata_last_modified,
+          metadata_cached_at,
+          metadata_expires_at
+        from private.upsert_cimd_oauth_client(
+          ${input.clientIdUri}::text,
+          ${input.clientName}::text,
+          ${[...input.redirectUris]}::text[],
+          ${[...input.grantTypes]}::text[],
+          ${[...input.responseTypes]}::text[],
+          ${[...input.scopes]}::text[],
+          ${input.logoUri ?? null}::text,
+          ${input.clientUri ?? null}::text,
+          ${input.policyUri ?? null}::text,
+          ${input.tosUri ?? null}::text,
+          ${input.metadataCacheMode}::text,
+          ${input.metadataEtag ?? null}::text,
+          ${input.metadataLastModified ?? null}::text,
+          ${input.metadataCachedAt.toISOString()}::timestamptz,
+          ${input.metadataExpiresAt.toISOString()}::timestamptz
+        )`;
+    });
+    const row = rows[0];
+    if (!isRecord(row) || typeof row.outcome !== "string") {
+      return storageError("upsert_cimd_oauth_client returned empty result");
+    }
+    if (row.outcome === "invalid_input") {
+      return {
+        ok: true,
+        value: {
+          _tag: "InvalidClientMetadata",
+          reason: "invalid CIMD OAuth client metadata",
+        },
+      };
+    }
+    if (row.outcome === "revoked") {
+      return {
+        ok: true,
+        value: {
+          _tag: "Revoked",
+          reason: "CIMD OAuth client has been revoked",
+        },
+      };
+    }
+    if (row.outcome !== "ok") {
+      return storageError(
+        `unexpected upsert_cimd_oauth_client outcome "${row.outcome}"`,
+      );
+    }
+    const parsed = parseCimdClientRow(row);
+    if (!parsed.ok) return parsed;
+    return { ok: true, value: { _tag: "Upserted", client: parsed.value } };
+  } catch (error) {
+    return storageError(errorMessage(error));
+  }
+}
+
+export async function touchCimdOAuthClientCache(
+  rlsDb: RlsDb,
+  input: TouchCimdOAuthClientCacheInput,
+): Promise<Result<TouchCimdOAuthClientCacheOutcome, StorageFailure>> {
+  const client = getInternalRlsClient(rlsDb);
+  if (client === undefined) {
+    return storageError("unrecognized database handle rejected at boundary");
+  }
+  try {
+    const rows = await client.begin(async (tx) => {
+      await tx`set local statement_timeout = '5s'`;
+      await tx`set local lock_timeout = '2s'`;
+      return tx`
+        select
+          outcome,
+          client_id,
+          client_id_uri,
+          client_name,
+          redirect_uris,
+          grant_types,
+          response_types,
+          token_endpoint_auth_method,
+          scopes,
+          created_at,
+          revoked_at,
+          logo_uri,
+          client_uri,
+          policy_uri,
+          tos_uri,
+          metadata_cache_mode,
+          metadata_etag,
+          metadata_last_modified,
+          metadata_cached_at,
+          metadata_expires_at
+        from private.touch_cimd_oauth_client_cache(
+          ${input.clientIdUri}::text,
+          ${input.metadataCacheMode}::text,
+          ${input.metadataEtag ?? null}::text,
+          ${input.metadataLastModified ?? null}::text,
+          ${input.metadataCachedAt.toISOString()}::timestamptz,
+          ${input.metadataExpiresAt.toISOString()}::timestamptz
+        )`;
+    });
+    const row = rows[0];
+    if (!isRecord(row) || typeof row.outcome !== "string") {
+      return storageError(
+        "touch_cimd_oauth_client_cache returned empty result",
+      );
+    }
+    if (row.outcome === "invalid_input") {
+      return {
+        ok: true,
+        value: {
+          _tag: "InvalidInput",
+          reason: "invalid CIMD cache metadata update",
+        },
+      };
+    }
+    if (row.outcome === "not_found") {
+      return {
+        ok: true,
+        value: {
+          _tag: "NotFound",
+          reason: "CIMD OAuth client row does not exist",
+        },
+      };
+    }
+    if (row.outcome === "revoked") {
+      return {
+        ok: true,
+        value: {
+          _tag: "Revoked",
+          reason: "CIMD OAuth client has been revoked",
+        },
+      };
+    }
+    if (row.outcome !== "ok") {
+      return storageError(
+        `unexpected touch_cimd_oauth_client_cache outcome "${row.outcome}"`,
+      );
+    }
+    const parsed = parseCimdClientRow(row);
+    if (!parsed.ok) return parsed;
+    return { ok: true, value: { _tag: "Updated", client: parsed.value } };
+  } catch (error) {
+    return storageError(errorMessage(error));
+  }
+}
+
 export async function issueOAuthAuthorizationCodeInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
@@ -441,6 +801,7 @@ export async function issueOAuthAuthorizationCodeInTx(
     };
   }
   const generatedCode = generateOAuthToken(OAUTH_CODE_PREFIX);
+  const clientRef = resolveClientRefParams(input);
   const rows = await tx.execute(
     sql`select
       outcome,
@@ -450,7 +811,7 @@ export async function issueOAuthAuthorizationCodeInTx(
       expires_at
     from private.issue_oauth_authorization_code_in_tx(
       ${generatedCode.tokenHash},
-      ${input.clientId}::uuid,
+      ${clientRef.clientId}::uuid,
       ${input.connectionId}::uuid,
       ${input.redirectUri},
       ${input.resource},
@@ -458,7 +819,8 @@ export async function issueOAuthAuthorizationCodeInTx(
       array[${sql.join(
         input.scopes.map((scope) => sql`${scope}`),
         sql`, `,
-      )}]::text[]
+      )}]::text[],
+      ${clientRef.clientIdUri}::text
     )`,
   );
   const row = rows[0];
@@ -627,6 +989,7 @@ export async function exchangeCode(
   const codeHash = hashBearerToken(input.code);
   const generatedAccess = generateOAuthToken(MCP_ACCESS_TOKEN_PREFIX);
   const generatedRefresh = generateOAuthToken(OAUTH_REFRESH_TOKEN_PREFIX);
+  const clientRef = resolveClientRefParams(input);
   try {
     const rows = await client.begin(async (tx) => {
       await tx`set local statement_timeout = '5s'`;
@@ -643,13 +1006,14 @@ export async function exchangeCode(
           expires_in
         from private.exchange_oauth_code_in_tx(
           ${codeHash}::text,
-          ${input.clientId}::uuid,
+          ${clientRef.clientId}::uuid,
           ${input.redirectUri}::text,
           ${input.resource}::text,
           ${computedChallenge}::text,
           ${generatedAccess.tokenHash}::text,
           ${generatedAccess.tokenHint}::text,
-          ${generatedRefresh.tokenHash}::text
+          ${generatedRefresh.tokenHash}::text,
+          ${clientRef.clientIdUri}::text
         )`;
     });
     const row = rows[0];
@@ -732,6 +1096,7 @@ export async function refreshToken(
   const generatedRefresh = generateOAuthToken(OAUTH_REFRESH_TOKEN_PREFIX);
   const requestedScopesParam =
     input.requestedScopes === undefined ? null : [...input.requestedScopes];
+  const clientRef = resolveClientRefParams(input);
   try {
     const rows = await client.begin(async (tx) => {
       await tx`set local statement_timeout = '5s'`;
@@ -748,12 +1113,13 @@ export async function refreshToken(
           expires_in
         from private.refresh_oauth_token_in_tx(
           ${refreshHash}::text,
-          ${input.clientId}::uuid,
+          ${clientRef.clientId}::uuid,
           ${input.resource}::text,
           ${requestedScopesParam}::text[],
           ${generatedAccess.tokenHash}::text,
           ${generatedAccess.tokenHint}::text,
-          ${generatedRefresh.tokenHash}::text
+          ${generatedRefresh.tokenHash}::text,
+          ${clientRef.clientIdUri}::text
         )`;
     });
     const row = rows[0];
@@ -830,6 +1196,7 @@ export async function revokeToken(
     return storageError("unrecognized database handle rejected at boundary");
   }
   const tokenHash = hashBearerToken(input.token);
+  const clientRef = resolveClientRefParams(input);
   try {
     const rows = await client.begin(async (tx) => {
       await tx`set local statement_timeout = '5s'`;
@@ -840,7 +1207,8 @@ export async function revokeToken(
           family_id
         from private.revoke_oauth_token_in_tx(
           ${tokenHash}::text,
-          ${input.clientId}::uuid
+          ${clientRef.clientId}::uuid,
+          ${clientRef.clientIdUri}::text
         )`;
     });
     const row = rows[0];
