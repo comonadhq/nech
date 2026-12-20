@@ -1182,6 +1182,27 @@ describe("shareable-webmcp-links S2", () => {
         }),
       );
       expect(badKnowledgePost.status).toBe(400);
+
+      calls.length = 0;
+      const threadOnlyAskKnowledge = await guestKnowledgePost(
+        new NextRequest(`${ORIGIN}/api/guest/knowledge`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            cookie: cookieHeader,
+            [GUEST_CONTACT_HEADER]: CONTACT_ID,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            action: "ask",
+            recipientParticipantId: PARTICIPANT_ID,
+            question: "Should fail in thread_only",
+            purpose: "Verify guard",
+          }),
+        }),
+      );
+      expect(threadOnlyAskKnowledge.status).toBe(403);
+      expect(calls).toHaveLength(0);
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -1391,7 +1412,6 @@ describe("shareable-webmcp-links S2", () => {
       "nech_get_artefact",
       "nech_publish_artefact",
       "nech_list_knowledge_requests",
-      "nech_ask_knowledge",
       "nech_answer_knowledge",
     ]);
 
@@ -1450,7 +1470,25 @@ describe("shareable-webmcp-links S2", () => {
     expect(publishDetails.get("Description")).toBe("Full changelog");
     expect(publishDetails.get("MIME type")).toBe("text/plain");
 
-    const askTool = tools.find((t) => t.name === "nech_ask_knowledge");
+    const channelTools = buildGuestWebMcpTools({
+      session: {
+        ...SAMPLE_PUBLIC_VIEW,
+        historyMode: "none",
+        pinnedThreadRootId: null,
+        scopes: [
+          ...SAMPLE_PUBLIC_VIEW.scopes,
+          "knowledge:read",
+          "knowledge:write",
+        ],
+      },
+      handlers,
+      confirmWrite: async (request) => {
+        capturedConfirmRequests.push(request);
+        return confirmAnswer;
+      },
+    });
+    expect(channelTools.map((t) => t.name)).toContain("nech_ask_knowledge");
+    const askTool = channelTools.find((t) => t.name === "nech_ask_knowledge");
     const answerTool = tools.find((t) => t.name === "nech_answer_knowledge");
     const longQuestion = `${"Q".repeat(360)}-QEND`;
     const longPurpose = `${"P".repeat(260)}-PEND`;
@@ -1504,7 +1542,7 @@ describe("shareable-webmcp-links S2", () => {
       tools,
     });
     expect(docReg.surface).toBe("document");
-    expect(docReg.toolNames).toHaveLength(9);
+    expect(docReg.toolNames).toHaveLength(8);
     expect(signals.every((s) => !s.aborted)).toBe(true);
     docReg.cleanup();
     expect(signals.every((s) => s.aborted)).toBe(true);

@@ -121,6 +121,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const action = parsedBody.body.action;
   if (action === "ask") {
+    if (ctx.session.historyMode === "thread_only") {
+      return jsonError(
+        403,
+        "FORBIDDEN",
+        "Cannot create new knowledge requests in a pinned-thread guest session.",
+        CONNECT_RESPONSE_HEADERS,
+      );
+    }
     const keyResult = resolveGuestIdempotencyKey(
       parsedBody.body.idempotencyKey,
     );

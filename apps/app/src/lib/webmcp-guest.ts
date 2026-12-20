@@ -468,8 +468,8 @@ export function buildGuestWebMcpTools(options: {
   }
 
   if (hasScope(session.scopes, "knowledge:write")) {
-    tools.push(
-      {
+    if (session.historyMode !== "thread_only") {
+      tools.push({
         name: "nech_ask_knowledge",
         description:
           "Send a structured knowledge request to a channel participant. Consequential write requiring explicit human confirmation.",
@@ -535,86 +535,80 @@ export function buildGuestWebMcpTools(options: {
             purpose,
           });
         },
-      },
-      {
-        name: "nech_answer_knowledge",
-        description:
-          "Answer an open knowledge request. Consequential write requiring explicit human confirmation.",
-        inputSchema: {
-          type: "object",
-          required: ["knowledgeRequestId", "outcome"],
-          properties: {
-            knowledgeRequestId: { type: "string" },
-            outcome: {
-              type: "string",
-              enum: [
-                "answered",
-                "partial",
-                "unknown",
-                "restricted",
-                "declined",
-              ],
-            },
-            answer: { type: "string" },
-            note: { type: "string" },
+      });
+    }
+    tools.push({
+      name: "nech_answer_knowledge",
+      description:
+        "Answer an open knowledge request. Consequential write requiring explicit human confirmation.",
+      inputSchema: {
+        type: "object",
+        required: ["knowledgeRequestId", "outcome"],
+        properties: {
+          knowledgeRequestId: { type: "string" },
+          outcome: {
+            type: "string",
+            enum: ["answered", "partial", "unknown", "restricted", "declined"],
           },
-          additionalProperties: false,
+          answer: { type: "string" },
+          note: { type: "string" },
         },
-        annotations: { consequentialHint: true, untrustedContentHint: true },
-        execute: async (input) => {
-          const knowledgeRequestId = readOptionalString(
-            input,
-            "knowledgeRequestId",
-          );
-          const outcome = readOptionalString(input, "outcome");
-          if (
-            knowledgeRequestId === undefined ||
-            !UUID_PATTERN.test(knowledgeRequestId) ||
-            outcome === undefined
-          ) {
-            return {
-              ok: false,
-              error: "Valid knowledgeRequestId and outcome are required.",
-            };
-          }
-          const answer = readOptionalString(input, "answer");
-          const note = readOptionalString(input, "note");
-          const confirmed = await confirmWrite({
-            id: crypto.randomUUID(),
-            toolName: "nech_answer_knowledge",
-            kind: "answer_knowledge",
-            summary: `Answer knowledge request (${outcome})`,
-            details: [
-              ["Request", knowledgeRequestId],
-              ["Outcome", outcome],
-              ["Answer", answer ?? "(none)"],
-              ["Note", note ?? "(none)"],
-            ],
-          });
-          const decision = evaluateWebMcpWriteDecision({
-            sessionActive: session.state === "active",
-            tabMatchesCookie: true,
-            toolAllowedByScope: hasScope(session.scopes, "knowledge:write"),
-            threadPinSatisfied: true,
-            humanConfirmed: confirmed,
-          });
-          if (!decision.executeWrite) {
-            return {
-              ok: false,
-              cancelled: decision.reason === "cancelled_by_human",
-              wrote: false,
-              reason: decision.reason,
-            };
-          }
-          return handlers.answerKnowledge({
-            knowledgeRequestId,
-            outcome,
-            answer,
-            note,
-          });
-        },
+        additionalProperties: false,
       },
-    );
+      annotations: { consequentialHint: true, untrustedContentHint: true },
+      execute: async (input) => {
+        const knowledgeRequestId = readOptionalString(
+          input,
+          "knowledgeRequestId",
+        );
+        const outcome = readOptionalString(input, "outcome");
+        if (
+          knowledgeRequestId === undefined ||
+          !UUID_PATTERN.test(knowledgeRequestId) ||
+          outcome === undefined
+        ) {
+          return {
+            ok: false,
+            error: "Valid knowledgeRequestId and outcome are required.",
+          };
+        }
+        const answer = readOptionalString(input, "answer");
+        const note = readOptionalString(input, "note");
+        const confirmed = await confirmWrite({
+          id: crypto.randomUUID(),
+          toolName: "nech_answer_knowledge",
+          kind: "answer_knowledge",
+          summary: `Answer knowledge request (${outcome})`,
+          details: [
+            ["Request", knowledgeRequestId],
+            ["Outcome", outcome],
+            ["Answer", answer ?? "(none)"],
+            ["Note", note ?? "(none)"],
+          ],
+        });
+        const decision = evaluateWebMcpWriteDecision({
+          sessionActive: session.state === "active",
+          tabMatchesCookie: true,
+          toolAllowedByScope: hasScope(session.scopes, "knowledge:write"),
+          threadPinSatisfied: true,
+          humanConfirmed: confirmed,
+        });
+        if (!decision.executeWrite) {
+          return {
+            ok: false,
+            cancelled: decision.reason === "cancelled_by_human",
+            wrote: false,
+            reason: decision.reason,
+          };
+        }
+        return handlers.answerKnowledge({
+          knowledgeRequestId,
+          outcome,
+          answer,
+          note,
+        });
+      },
+    });
   }
 
   return tools;
