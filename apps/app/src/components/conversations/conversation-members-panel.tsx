@@ -186,7 +186,7 @@ export function ConversationMembersPanel({
               onSubmit={handleAddSubmit}
               className="flex flex-wrap items-end gap-3"
             >
-              <div className="min-w-[220px] flex-1">
+              <div className="min-w-0 flex-1 sm:min-w-[220px]">
                 <Select
                   value={selectedParticipantId}
                   onValueChange={(nextVal) => {
@@ -230,8 +230,8 @@ export function ConversationMembersPanel({
 
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between gap-3">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
               <CardTitle>Active members ({active.members.length})</CardTitle>
               <CardDescription>
                 {permissions.isOneToOneDm

@@ -134,6 +134,7 @@ export function ChannelAuditPanel({
         <div key={row.auditEventId}>
           <Button
             variant="secondary"
+            className="h-auto max-w-full justify-start whitespace-normal break-words text-left"
             onClick={() => setSelectedEventId(row.auditEventId)}
           >
             {row.eventType} · {row.occurredAt}
@@ -153,7 +154,7 @@ export function ChannelAuditPanel({
           {detailFields(detail).map((item) => (
             <div key={item.key}>
               <dt>{item.key}</dt>
-              <dd>{item.value}</dd>
+              <dd className="break-all">{item.value}</dd>
             </div>
           ))}
         </dl>

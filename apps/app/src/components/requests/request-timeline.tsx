@@ -27,11 +27,13 @@ export function RequestTimeline({
                 key={resp.id}
                 className="rounded-lg border border-edge bg-surface-subtle p-3 text-sm"
               >
-                <div className="flex items-center justify-between text-xs text-ink-muted">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
                   <span>Attempt #{resp.attempt}</span>
                   <span>{formatUtcDateTime(resp.createdAt)} UTC</span>
                 </div>
-                <p className="mt-1 whitespace-pre-wrap text-ink">{resp.text}</p>
+                <p className="mt-1 whitespace-pre-wrap break-words text-ink">
+                  {resp.text}
+                </p>
               </li>
             ))}
           </ol>

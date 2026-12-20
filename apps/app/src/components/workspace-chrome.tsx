@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Button,
-  ShellFrame,
-  useShortcut,
-} from "@nech/ui";
+import { Alert, AlertDescription, Button } from "@nech/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import * as React from "react";
@@ -36,7 +29,7 @@ import {
   parseWorkspaceShellView,
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
-import { WorkspaceSidebar } from "./chrome/workspace-sidebar";
+import { WorkspaceChromeShell } from "./chrome/mobile-shell-bar";
 import { usePendingSend } from "./providers";
 
 export {
@@ -170,8 +163,6 @@ function LiveWorkspace({
   const router = useRouter();
   const queryClient = useQueryClient();
   const [listeners] = React.useState(() => new Set<RefreshConsumer>());
-  const [quick, setQuick] = React.useState(false);
-  useShortcut("mod+k", () => setQuick((open) => !open));
   const [signingOut, setSigningOut] = React.useState(false);
   const [realtimeStatus, setStatus] =
     React.useState<RealtimeConnectionStatus>("connecting");
@@ -372,33 +363,17 @@ function LiveWorkspace({
         listeners,
       }}
     >
-      <ShellFrame>
-        <WorkspaceSidebar
-          workspaceSlug={workspaceSlug}
-          view={view}
-          hasOwnedAgents={hasOwnedAgents}
-          agentDms={agentDms}
-          realtimeStatus={realtimeStatus}
-          signingOut={signingOut}
-          quickOpen={quick}
-          onQuickOpenChange={setQuick}
-          onSignOut={handleSignOut}
-        />
-        <div className="min-w-0">
-          {realtimeStatus === "revoked" ? (
-            <div className="px-6 pt-4" data-testid="realtime-revoked-alert">
-              <Alert tone="danger">
-                <AlertTitle>Realtime access revoked</AlertTitle>
-                <AlertDescription>
-                  Your workspace session no longer has live stream access. Sign
-                  in again or contact a workspace owner.
-                </AlertDescription>
-              </Alert>
-            </div>
-          ) : null}
-          {children}
-        </div>
-      </ShellFrame>
+      <WorkspaceChromeShell
+        workspaceSlug={workspaceSlug}
+        view={view}
+        hasOwnedAgents={hasOwnedAgents}
+        agentDms={agentDms}
+        realtimeStatus={realtimeStatus}
+        signingOut={signingOut}
+        onSignOut={handleSignOut}
+      >
+        {children}
+      </WorkspaceChromeShell>
     </WorkspaceChromeProvider>
   );
 }

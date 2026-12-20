@@ -107,9 +107,10 @@ export function renderMessageBlock(
           data-version-id={block.versionId}
           className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge bg-surface-subtle px-3 py-2"
         >
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Badge
               tone="accent"
+              className="max-w-full truncate"
               data-testid="artefact-badge"
               data-artefact-id={block.artefactId}
               data-version-id={block.versionId}
@@ -161,6 +162,7 @@ export function renderMessageBlock(
         >
           <Badge
             tone={handoffStatusTone(block.status)}
+            className="max-w-full truncate"
             data-testid="handoff-badge"
             data-handoff-id={block.handoffId}
             data-handoff-action={block.action}

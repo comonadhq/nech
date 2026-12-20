@@ -82,7 +82,7 @@ export function ConnectionDestinationCard({
             <FieldLabel htmlFor="edit-destination-url">
               Outbound destination URL
             </FieldLabel>
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <Input
                 id="edit-destination-url"
                 value={editDestinationUrl}

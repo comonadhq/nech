@@ -187,6 +187,7 @@ export {
 } from "./components/collapsible";
 export {
   createDrawerController,
+  DRAWER_SIDES,
   Drawer,
   DrawerBackdrop,
   DrawerClose,
@@ -197,11 +198,14 @@ export {
   DrawerShortcut,
   DrawerTitle,
   DrawerTrigger,
+  resolveDrawerContentClass,
   type DrawerBackdropProps,
   type DrawerCloseProps,
   type DrawerContentProps,
   type DrawerDescriptionProps,
   type DrawerHandleProps,
+  type DrawerSide,
+  type DrawerSideInput,
   type DrawerTitleProps,
 } from "./components/drawer";
 export {

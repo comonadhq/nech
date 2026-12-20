@@ -6,7 +6,21 @@ export default defineConfig({
   workers: 1,
   use: {
     baseURL: process.env.NECH_DOCS_ORIGIN ?? "http://127.0.0.1:3702",
-    ...devices["Desktop Chrome"],
     trace: "retain-on-failure",
   },
+  projects: [
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "mobile-390",
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      },
+    },
+  ],
 });

@@ -163,7 +163,7 @@ export function ActivityClient({
   }
 
   return (
-    <main className="space-y-4 p-6">
+    <main className="space-y-4 p-4 sm:p-6">
       <h1 className="text-2xl font-semibold">Activity</h1>
       <Tabs
         value={activeTab}

@@ -29,9 +29,9 @@ export function MemberConnectionsClient({
   const state = useMemberConnections(workspaceSlug, initialConnections);
 
   return (
-    <ShellMain className="min-h-screen bg-canvas">
+    <ShellMain className="min-h-[calc(100dvh-3rem)] bg-canvas md:min-h-screen">
       <ShellHeader>
-        <div>
+        <div className="min-w-0">
           <h1 className="text-lg font-semibold text-ink">
             My Agent Connections
           </h1>
@@ -50,7 +50,7 @@ export function MemberConnectionsClient({
         </Button>
       </ShellHeader>
 
-      <ScrollArea className="flex-1 p-6">
+      <ScrollArea className="flex-1 p-4 sm:p-6">
         <div className="mx-auto max-w-5xl space-y-6">
           {state.connectionsError !== null ? (
             <Alert tone="danger">

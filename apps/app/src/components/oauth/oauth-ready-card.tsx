@@ -158,8 +158,8 @@ export function OAuthReadyCard({
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-start justify-between gap-2">
-          <div>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
             <CardTitle as="h1">Authorize {state.summary.clientName}</CardTitle>
             <CardDescription>
               Review the workspace, connection identity, and MCP scopes before
@@ -171,15 +171,15 @@ export function OAuthReadyCard({
       </CardHeader>
       <CardContent className="space-y-5">
         <dl className="space-y-2 rounded-lg border border-edge bg-surface-subtle p-3 text-xs">
-          <div className="flex justify-between gap-2">
-            <dt className="text-ink-muted">MCP resource</dt>
-            <dd className="truncate font-mono text-ink">
+          <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5">
+            <dt className="shrink-0 text-ink-muted">MCP resource</dt>
+            <dd className="min-w-0 break-all font-mono text-ink">
               {state.summary.resource}
             </dd>
           </div>
-          <div className="flex justify-between gap-2">
-            <dt className="text-ink-muted">Redirect URI</dt>
-            <dd className="truncate font-mono text-ink">
+          <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5">
+            <dt className="shrink-0 text-ink-muted">Redirect URI</dt>
+            <dd className="min-w-0 break-all font-mono text-ink">
               {state.summary.redirectUri}
             </dd>
           </div>

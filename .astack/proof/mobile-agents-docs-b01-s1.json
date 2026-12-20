@@ -1,0 +1,259 @@
+{
+  "version": 1,
+  "change": "mobile-agents-docs-b01-s1",
+  "base": "473fa9de2a4cb589be084642c7fda0b17561585a",
+  "scope": [
+    { "path": ".astack/**", "obligation": "B01-PROOF-01" },
+    { "path": "CONTEXT.md", "obligation": "B01-PROOF-01" },
+    { "path": "docs/adr/**", "obligation": "B01-PROOF-01" },
+    {
+      "path": "docs/plans/mobile-agents-docs/**",
+      "obligation": "B01-PROOF-01"
+    },
+    { "path": "formal/B01MobileShell.*", "obligation": "B01-PROOF-01" },
+    { "path": "tests/gates.test.ts", "obligation": "B01-PROOF-01" },
+    { "path": "packages/ui/**", "obligation": "B01-UI-PRIMITIVES-01" },
+    {
+      "path": "apps/app/src/components/chrome/**",
+      "obligation": "B01-MOBILE-NAV-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-chrome.tsx",
+      "obligation": "B01-MOBILE-NAV-01"
+    },
+    {
+      "path": "apps/app/tests/b01-mobile-shell.test.ts",
+      "obligation": "B01-MOBILE-NAV-01"
+    },
+    {
+      "path": "apps/app/src/components/**",
+      "obligation": "B01-OVERFLOW-APP-01"
+    },
+    {
+      "path": "apps/app/playwright.config.ts",
+      "obligation": "B01-OVERFLOW-APP-01"
+    },
+    {
+      "path": "apps/app/e2e/b01-mobile.spec.ts",
+      "obligation": "B01-OVERFLOW-APP-01"
+    },
+    { "path": "apps/web/**", "obligation": "B01-OVERFLOW-WEB-01" }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/mobile-agents-docs/B01.md",
+    "aggregate": {
+      "path": "apps/app/src/components/chrome/mobile-shell-model.ts",
+      "symbol": "MobileNavState"
+    },
+    "terms": [
+      "Workspace",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Agent Owner",
+      "Agent DM",
+      "UI SDK Gate"
+    ],
+    "invariants": [
+      {
+        "name": "Desktop viewport never holds drawerOpen true, Drawer stays mounted closed to clear backdrop and scroll lock on resize, and drawerOpen and quickOpen stay disjoint",
+        "modelRef": "DesktopDrawerAndExclusionBounds"
+      },
+      {
+        "name": "Route changes and same-route link taps close drawerOpen, failed async joins keep drawerOpen open, and desktop ShellSidebar unmounts while drawerOpen is true",
+        "modelRef": "NavigationAndLandmarkBounds"
+      },
+      {
+        "name": "DrawerContent maps every DrawerSide to disjoint physical edge classes and TOAST_REGION_CLASS bounds mobile width to 100vw minus 2rem",
+        "modelRef": "DrawerEdgeAndMobileWidthBounds"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/mobile-agents-docs-b01-s1-links.json",
+      "criteria": [
+        "B01-UI-PRIMITIVES-01",
+        "B01-MOBILE-NAV-01",
+        "B01-RACE-01",
+        "B01-NAV-01",
+        "B01-OVERFLOW-APP-01",
+        "B01-OVERFLOW-WEB-01",
+        "B01-PROOF-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D2"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "MatchMedia viewport listeners, Drawer backdrop and scroll-lock lifecycle, layered mod+k shortcut wiring, and responsive CSS wrapping inside apps/app, apps/web, and packages/ui.",
+    "callersKnow": [
+      "WorkspaceChrome renders a single Workspace navigation landmark, shows a left Drawer on mobile, and keeps QuickSwitcher open across viewport resize.",
+      "DrawerContent accepts left, right, top, and bottom sides with disjoint edge classes while preserving default right-side drawers.",
+      "All apps/app views and apps/web pages stay within 390x844 horizontal bounds with zero WCAG 2 A/AA violations."
+    ],
+    "deletionTest": "Removing the mobile shell reducer, left Drawer shell, and responsive primitive bounds restores stacked inline sidebar layout below 768px and horizontal overflow at 390x844.",
+    "alternatives": [
+      {
+        "name": "CSS-only off-canvas sidebar transform without @ui-sdk/react/drawer",
+        "rejectedBecause": "Bypasses @ui-sdk/react/drawer modal focus management and violates ADR 0027 D2."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/mobile-shell-model.ts",
+          "symbol": "reduceMobileNavState"
+        },
+        "modelAction": "ApplyViewportChange"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/mobile-shell-model.ts",
+          "symbol": "shouldMountDesktopSidebar"
+        },
+        "modelAction": "ApplyDrawerAction"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+          "symbol": "MobileNavDrawer"
+        },
+        "modelAction": "ApplyQuickSwitchAction"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+          "symbol": "WorkspaceChromeShell"
+        },
+        "modelAction": "ApplyNavigationEvent"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+          "symbol": "MobileNavDrawer"
+        },
+        "modelAction": "FinishDrawerExit"
+      },
+      {
+        "concrete": {
+          "path": "packages/ui/src/components/drawer.tsx",
+          "symbol": "resolveDrawerContentClass"
+        },
+        "modelAction": "ResolveDrawerSurface"
+      },
+      {
+        "concrete": {
+          "path": "packages/ui/src/components/toast.tsx",
+          "symbol": "TOAST_REGION_CLASS"
+        },
+        "modelAction": "ResolveDrawerSurface"
+      }
+    ],
+    "omitted": [
+      "Real browser matchMedia events, DOM scrollWidth measurement, focus trapping, and axe-core WCAG audits are verified directly by Playwright E2E."
+    ]
+  },
+  "model": {
+    "module": "formal/B01MobileShell.tla",
+    "config": "formal/B01MobileShell.cfg",
+    "invariants": [
+      "TypeOK",
+      "DesktopDrawerAndExclusionBounds",
+      "NavigationAndLandmarkBounds",
+      "DrawerEdgeAndMobileWidthBounds"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Two viewports, boolean drawer and quick-switcher states, four drawer sides, four disjoint edge classes, and eleven navigation events."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/B01MobileShell.tla",
+      "action": "ApplyViewportChange",
+      "original": "LET vpDrawer == IF nextVp = \"desktop\" THEN FALSE ELSE drawerOpen",
+      "replacement": "LET vpDrawer == drawerOpen",
+      "defect": "N01: retaining drawerOpen across mobile-to-desktop resize violates DesktopDrawerAndExclusionBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "DesktopDrawerAndExclusionBounds"
+      }
+    },
+    {
+      "file": "formal/B01MobileShell.tla",
+      "action": "ApplyQuickSwitchAction",
+      "original": "qsDrawer == IF qsQuick THEN FALSE ELSE drawerOpen",
+      "replacement": "qsDrawer == drawerOpen",
+      "defect": "N02: opening QuickSwitcher without closing MobileNavDrawer violates DesktopDrawerAndExclusionBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "DesktopDrawerAndExclusionBounds"
+      }
+    },
+    {
+      "file": "formal/B01MobileShell.tla",
+      "action": "ApplyDrawerAction",
+      "original": "drSidebar == (~drDrawer /\\ ~drMounted)",
+      "replacement": "drSidebar == TRUE",
+      "defect": "N03: keeping desktop ShellSidebar mounted while drawerOpen is true violates NavigationAndLandmarkBounds",
+      "expect": { "kind": "invariant", "name": "NavigationAndLandmarkBounds" }
+    },
+    {
+      "file": "formal/B01MobileShell.tla",
+      "action": "ApplyNavigationEvent",
+      "original": "navDrawer == IF ev \\in CloseNavEvents THEN FALSE ELSE drawerOpen",
+      "replacement": "navDrawer == IF ev = \"route_changed\" THEN FALSE ELSE drawerOpen",
+      "defect": "N04: leaving drawerOpen open after nav_link_tapped violates NavigationAndLandmarkBounds",
+      "expect": { "kind": "invariant", "name": "NavigationAndLandmarkBounds" }
+    },
+    {
+      "file": "formal/B01MobileShell.tla",
+      "action": "ResolveDrawerSurface",
+      "original": "CASE side = \"left\" -> \"left-0\"",
+      "replacement": "CASE side = \"left\" -> \"right-0\"",
+      "defect": "N05: mapping left DrawerContent to right-0 violates DrawerEdgeAndMobileWidthBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "DrawerEdgeAndMobileWidthBounds"
+      }
+    },
+    {
+      "file": "formal/B01MobileShell.tla",
+      "action": "ResolveDrawerSurface",
+      "original": "boundedWidth == TRUE",
+      "replacement": "boundedWidth == FALSE",
+      "defect": "N06: dropping mobile viewport width bounds on overlays violates DrawerEdgeAndMobileWidthBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "DrawerEdgeAndMobileWidthBounds"
+      }
+    },
+    {
+      "file": "formal/B01MobileShell.tla",
+      "action": "ApplyViewportChange",
+      "original": "vpSidebar == (~vpDrawer /\\ ~vpMounted)",
+      "replacement": "vpSidebar == ~vpDrawer",
+      "defect": "N07: remounting desktop ShellSidebar before drawer exit settles violates NavigationAndLandmarkBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "NavigationAndLandmarkBounds"
+      }
+    }
+  ],
+  "limits": [
+    "Bounded to finite viewport, drawer, quick-switcher, navigation, and drawer-side state transitions.",
+    "Real browser layout, horizontal scrollWidth, keyboard focus, and WCAG 2 A/AA checks are verified by Playwright E2E.",
+    "The model checks safety invariants only and specifies no liveness PROPERTIES."
+  ]
+}

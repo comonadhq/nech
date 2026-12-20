@@ -43,8 +43,8 @@ export function AgentsClient({
   });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-6">
-      <div className="flex items-center justify-between">
+    <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Agents</h1>
         <Button onClick={() => data.openSelfProfile(view.viewer.participantId)}>
           Edit my profile
@@ -78,7 +78,7 @@ export function AgentsClient({
             values={data.filters}
             onChange={data.setFilters}
           />
-          <div className="flex gap-4">
+          <div className="flex flex-wrap gap-3 sm:gap-4">
             {AGENT_DIRECTORY_KINDS.map((kind) => (
               <Check
                 key={kind}
@@ -101,7 +101,7 @@ export function AgentsClient({
             {data.rows.map((item) => (
               <li key={item.participantId}>
                 <Button
-                  className="w-full justify-start"
+                  className="h-auto w-full justify-start whitespace-normal text-left"
                   variant="ghost"
                   onClick={() => data.open(item.participantId)}
                 >

@@ -45,6 +45,7 @@ import {
   type WebSearchMessageHit,
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
+import { DESKTOP_MEDIA_QUERY } from "./chrome/mobile-shell-model";
 import { ChannelAuditPanel } from "./channel-audit-panel";
 import {
   ChannelInstructionsPanel,
@@ -81,8 +82,8 @@ function useIsMobileViewport(): boolean {
       typeof window.matchMedia !== "function"
     )
       return;
-    const mq = window.matchMedia("(max-width: 767px)");
-    const update = (): void => setIsMobile(mq.matches);
+    const mq = window.matchMedia(DESKTOP_MEDIA_QUERY);
+    const update = (): void => setIsMobile(!mq.matches);
     update();
     mq.addEventListener("change", update);
     return () => mq.removeEventListener("change", update);
@@ -578,7 +579,7 @@ export function WorkspaceShellClient({
 
   const feedAndComposer = (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <ScrollArea className="flex-1 px-6 py-5">
+      <ScrollArea className="flex-1 px-4 py-4 sm:px-6 sm:py-5">
         {markReadError !== null ? (
           <div className="mb-4">
             <Alert tone="danger">
@@ -666,7 +667,7 @@ export function WorkspaceShellClient({
     ) : null;
 
   return (
-    <ShellMain className="relative md:h-dvh md:min-h-0 md:overflow-hidden">
+    <ShellMain className="relative min-h-[calc(100dvh-3rem)] md:h-dvh md:min-h-0 md:overflow-hidden">
       <ConversationHeader
         workspaceSlug={workspaceSlug}
         activeLabel={activeLabel}
@@ -862,7 +863,7 @@ export function WorkspaceShellClient({
           ) : null}
           <TabsPanel
             value="members"
-            className="mt-0 min-h-0 flex-1 overflow-y-auto px-6 py-5"
+            className="mt-0 min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
           >
             <ConversationMembersPanel
               view={view}
@@ -879,7 +880,7 @@ export function WorkspaceShellClient({
           {activeConversation.kind === "channel" ? (
             <TabsPanel
               value="instructions"
-              className="mt-0 min-h-0 flex-1 overflow-y-auto px-6 py-5"
+              className="mt-0 min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
             >
               <ChannelInstructionsPanel
                 workspaceSlug={workspaceSlug}
@@ -903,8 +904,8 @@ export function WorkspaceShellClient({
         </Tabs>
       ) : (
         <div className="flex flex-1 flex-col justify-between">
-          <ScrollArea className="flex-1 px-6 py-5">
-            <div className="rounded-xl border border-edge bg-surface p-8 text-center">
+          <ScrollArea className="flex-1 px-4 py-4 sm:px-6 sm:py-5">
+            <div className="rounded-xl border border-edge bg-surface p-5 sm:p-8 text-center">
               <h2 className="text-base font-semibold text-ink">
                 No accessible channels
               </h2>
@@ -915,7 +916,7 @@ export function WorkspaceShellClient({
             </div>
           </ScrollArea>
 
-          <footer className="border-t border-edge bg-surface px-6 py-4">
+          <footer className="border-t border-edge bg-surface px-4 py-3 sm:px-6 sm:py-4">
             <form onSubmit={(e) => e.preventDefault()} className="space-y-3">
               <Label htmlFor="channel-message-input">Message</Label>
               <Textarea

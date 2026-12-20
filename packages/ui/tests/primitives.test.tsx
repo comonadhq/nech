@@ -110,6 +110,7 @@ import {
   Resizable,
   ResizableHandle,
   ResizablePanel,
+  resolveDrawerContentClass,
   ScrollArea,
   SegmentedControl,
   SegmentedControlIndicator,
@@ -122,7 +123,9 @@ import {
   SelectValue,
   Separator,
   ShellFrame,
+  ShellHeader,
   ShellMain,
+  ShellSidebar,
   Switch,
   SwitchThumb,
   Tabs,
@@ -130,6 +133,7 @@ import {
   TabsPanel,
   TabsTab,
   Textarea,
+  TOAST_REGION_CLASS,
   Toast,
   ToastAction,
   ToastClose,
@@ -145,6 +149,8 @@ import {
   TriggerMenuInput,
   TriggerMenuItem,
   TriggerMenuList,
+  type DrawerSide,
+  type DrawerSideInput,
 } from "../src/index";
 
 function dispatchButtonKeyboard(
@@ -705,5 +711,104 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     expect(typeof ToastAction).toBe("function");
     expect(typeof ToastClose).toBe("function");
     expect(typeof ToastProgress).toBe("function");
+  });
+
+  test("[control:b01-ui-responsive-primitives] DrawerContent sides are disjoint and mobile overlays stay within 390px bounds", () => {
+    const sides: readonly DrawerSide[] = ["left", "right", "top", "bottom"];
+    const expectedEdge: Record<DrawerSide, readonly [string, string]> = {
+      left: ["left-0", "border-r"],
+      right: ["right-0", "border-l"],
+      top: ["top-0", "border-b"],
+      bottom: ["bottom-0", "border-t"],
+    };
+
+    const classBySide = new Map<DrawerSide, ReadonlySet<string>>();
+    for (const side of sides) {
+      const classes = resolveDrawerContentClass(side);
+      const tokens = new Set(classes.split(/\s+/));
+      classBySide.set(side, tokens);
+      const [edgeToken, borderToken] = expectedEdge[side];
+      expect(tokens.has(edgeToken)).toBe(true);
+      expect(tokens.has(borderToken)).toBe(true);
+      for (const other of sides) {
+        if (other === side) continue;
+        const [otherEdge, otherBorder] = expectedEdge[other];
+        expect(tokens.has(otherEdge)).toBe(false);
+        expect(tokens.has(otherBorder)).toBe(false);
+      }
+    }
+    expect(classBySide.size).toBe(4);
+
+    const omittedInput: DrawerSideInput = undefined;
+    const omittedClasses = resolveDrawerContentClass(omittedInput);
+    expect(omittedClasses).toContain("data-[side=left]:left-0");
+    expect(omittedClasses).toContain("data-[side=right]:right-0");
+    expect(omittedClasses).toContain("data-[side=top]:top-0");
+    expect(omittedClasses).toContain("data-[side=bottom]:bottom-0");
+    expect(omittedClasses.split(/\s+/)).not.toContain("right-0");
+
+    const leftDrawerHtml = renderToStaticMarkup(
+      <Drawer defaultOpen side="left">
+        <DrawerContent className="w-[min(20rem,88vw)] max-w-none">
+          <DrawerTitle>Navigation</DrawerTitle>
+        </DrawerContent>
+      </Drawer>,
+    );
+    expect(leftDrawerHtml).toContain("left-0");
+    expect(leftDrawerHtml).toContain("border-r");
+    expect(leftDrawerHtml).toContain("w-[min(20rem,88vw)]");
+    expect(leftDrawerHtml).toContain("max-w-none");
+    expect(leftDrawerHtml).not.toContain("max-w-lg");
+    expect(leftDrawerHtml).not.toMatch(/\sside="left"/);
+
+    const defaultRightDrawerHtml = renderToStaticMarkup(
+      <Drawer defaultOpen side="right">
+        <DrawerContent className="max-w-2xl">
+          <DrawerTitle>Thread</DrawerTitle>
+        </DrawerContent>
+      </Drawer>,
+    );
+    expect(defaultRightDrawerHtml).toContain('data-side="right"');
+    expect(defaultRightDrawerHtml).toContain("right-0");
+    expect(defaultRightDrawerHtml).toContain("border-l");
+    expect(defaultRightDrawerHtml).toContain("max-w-2xl");
+    expect(defaultRightDrawerHtml).not.toContain("max-w-lg");
+
+    const toastTokens = TOAST_REGION_CLASS.split(/\s+/);
+    expect(toastTokens).toContain("w-[calc(100vw-2rem)]");
+    expect(toastTokens).not.toContain("w-full");
+
+    const layoutHtml = renderToStaticMarkup(
+      <ShellFrame>
+        <ShellSidebar>Sidebar</ShellSidebar>
+        <ShellMain>
+          <ShellHeader>Header</ShellHeader>
+          <Tabs defaultValue="one">
+            <TabsList aria-label="Sections">
+              <TabsTab value="one">Section One</TabsTab>
+            </TabsList>
+            <TabsPanel value="one">Body</TabsPanel>
+          </Tabs>
+          <Dialog defaultOpen>
+            <DialogContent>
+              <DialogTitle>Modal</DialogTitle>
+            </DialogContent>
+          </Dialog>
+          <AlertDialog defaultOpen>
+            <AlertDialogContent>
+              <AlertDialogTitle>Alert</AlertDialogTitle>
+            </AlertDialogContent>
+          </AlertDialog>
+        </ShellMain>
+      </ShellFrame>,
+    );
+    expect(layoutHtml).toContain("hidden md:flex");
+    expect(layoutHtml).toContain("flex-wrap");
+    expect(layoutHtml).toContain("max-w-full");
+    expect(layoutHtml).toContain("overflow-x-auto");
+    expect(layoutHtml).toContain("shrink-0");
+    expect(layoutHtml).toContain("w-[calc(100vw-2rem)]");
+    expect(layoutHtml).toContain("max-h-[calc(100dvh-2rem)]");
+    expect(layoutHtml).toContain("overflow-y-auto");
   });
 });

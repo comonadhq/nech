@@ -204,7 +204,7 @@ export function ChannelSettingsDialog({
             />
           </Field>
 
-          <div className="flex items-center justify-between gap-2 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
             {channel.slug !== "general" && channel.archivedAt === null ? (
               <Button
                 type="button"

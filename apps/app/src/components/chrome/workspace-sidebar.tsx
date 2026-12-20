@@ -36,7 +36,7 @@ import {
 import type { RealtimeConnectionStatus } from "../../lib/realtime-client";
 import { initialsFor, readApiError, readJsonSafe } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
-import { QuickSwitcher, workspaceViews } from "../quick-switcher";
+import { workspaceViews } from "../quick-switcher";
 import {
   CreateChannelDialog,
   NewDirectMessageDialog,
@@ -45,29 +45,34 @@ import {
 } from "../workspace-dialogs";
 import { formatDirectMessageLabel } from "./workspace-data-hooks";
 
-interface WorkspaceSidebarProps {
+export interface WorkspaceSidebarContentProps {
   readonly workspaceSlug: string;
   readonly view: WorkspaceShellView;
   readonly hasOwnedAgents: boolean;
   readonly agentDms: readonly OversightConversationSummary[];
   readonly realtimeStatus: RealtimeConnectionStatus;
   readonly signingOut: boolean;
-  readonly quickOpen: boolean;
-  readonly onQuickOpenChange: (open: boolean) => void;
+  readonly onOpenQuickSwitch: () => void;
   readonly onSignOut: () => Promise<void>;
+  readonly onNavigate?: (() => void) | undefined;
+  readonly onChannelJoinResult?:
+    ((outcome: "succeeded" | "failed") => void) | undefined;
+  readonly headerAction?: React.ReactNode | undefined;
 }
 
-export function WorkspaceSidebar({
+export function WorkspaceSidebarContent({
   workspaceSlug,
   view,
   hasOwnedAgents,
   agentDms,
   realtimeStatus,
   signingOut,
-  quickOpen,
-  onQuickOpenChange,
+  onOpenQuickSwitch,
   onSignOut,
-}: WorkspaceSidebarProps): React.JSX.Element {
+  onNavigate,
+  onChannelJoinResult,
+  headerAction,
+}: WorkspaceSidebarContentProps): React.JSX.Element {
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -106,6 +111,7 @@ export function WorkspaceSidebar({
       await queryClient.invalidateQueries({
         queryKey: ["workspace-shell", workspaceSlug],
       });
+      onChannelJoinResult?.("succeeded");
       router.push(`/w/${encodedSlug}/channels/${encodeURIComponent(slug)}`);
     },
     onError: (err) => {
@@ -114,6 +120,7 @@ export function WorkspaceSidebar({
           ? err.message
           : "Network error while joining channel.",
       );
+      onChannelJoinResult?.("failed");
     },
   });
 
@@ -122,9 +129,12 @@ export function WorkspaceSidebar({
   );
   const showAgentDms = hasOwnedAgents || agentDms.length > 0;
   const navViews = workspaceViews(view, { hasOwnedAgents: showAgentDms });
+  const handleLinkClick = () => {
+    onNavigate?.();
+  };
 
   return (
-    <ShellSidebar>
+    <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between gap-2 border-b border-sidebar-border px-4 py-3.5">
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-sidebar-ink">
@@ -134,7 +144,7 @@ export function WorkspaceSidebar({
             /{view.workspace.slug}
           </p>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {view.viewer.canManageWorkspace ? (
             <WorkspaceInvitesDialog view={view} />
           ) : null}
@@ -186,25 +196,19 @@ export function WorkspaceSidebar({
               </div>
             </DialogContent>
           </Dialog>
+          {headerAction ?? null}
         </div>
       </div>
 
       <Button
         variant="sidebar"
         className="mx-3 mt-3 w-auto justify-start border border-sidebar-border bg-sidebar-surface"
-        onClick={() => onQuickOpenChange(true)}
+        onClick={onOpenQuickSwitch}
       >
         <Search aria-hidden className="h-4 w-4" />
         Quick switch
         <kbd className="ml-auto text-xs text-sidebar-muted">{hint.text}</kbd>
       </Button>
-      <QuickSwitcher
-        open={quickOpen}
-        onOpenChange={onQuickOpenChange}
-        view={view}
-        hasOwnedAgents={showAgentDms}
-        agentDms={agentDms}
-      />
 
       <nav
         aria-label="Workspace navigation"
@@ -222,6 +226,7 @@ export function WorkspaceSidebar({
                   void queryClient.invalidateQueries({
                     queryKey: ["workspace-shell", workspaceSlug],
                   });
+                  handleLinkClick();
                   router.push(
                     `/w/${encodedSlug}/channels/${encodeURIComponent(createdSlug)}`,
                   );
@@ -249,6 +254,7 @@ export function WorkspaceSidebar({
                       render={
                         <Link
                           href={`/w/${encodedSlug}/channels/${encodeURIComponent(channel.slug)}`}
+                          onClick={handleLinkClick}
                         />
                       }
                       className="justify-between px-2.5"
@@ -356,6 +362,7 @@ export function WorkspaceSidebar({
                   void queryClient.invalidateQueries({
                     queryKey: ["workspace-shell", workspaceSlug],
                   });
+                  handleLinkClick();
                   router.push(
                     `/w/${encodedSlug}/dm/${encodeURIComponent(conversationId)}`,
                   );
@@ -386,6 +393,7 @@ export function WorkspaceSidebar({
                       render={
                         <Link
                           href={`/w/${encodedSlug}/dm/${encodeURIComponent(dm.conversationId)}`}
+                          onClick={handleLinkClick}
                         />
                       }
                       className="justify-between px-2.5"
@@ -434,6 +442,7 @@ export function WorkspaceSidebar({
               </p>
               <Link
                 href={`/w/${encodedSlug}/communications`}
+                onClick={handleLinkClick}
                 className="text-[11px] font-medium text-sidebar-muted hover:text-sidebar-ink"
               >
                 View all
@@ -459,7 +468,7 @@ export function WorkspaceSidebar({
                         data-conversation-id={dm.conversationId}
                         data-active={isActive ? "true" : "false"}
                         aria-current={isActive ? "page" : undefined}
-                        render={<Link href={href} />}
+                        render={<Link href={href} onClick={handleLinkClick} />}
                         className="justify-between px-2.5"
                       >
                         <span className="flex min-w-0 items-center gap-2">
@@ -499,7 +508,7 @@ export function WorkspaceSidebar({
                 size="sm"
                 data-active={pathname === href}
                 aria-current={pathname === href ? "page" : undefined}
-                render={<Link href={href} />}
+                render={<Link href={href} onClick={handleLinkClick} />}
                 className="justify-start px-2.5"
               >
                 <Icon className="h-4 w-4" aria-hidden />
@@ -558,6 +567,16 @@ export function WorkspaceSidebar({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+export function WorkspaceSidebar(
+  props: WorkspaceSidebarContentProps,
+): React.JSX.Element {
+  return (
+    <ShellSidebar>
+      <WorkspaceSidebarContent {...props} />
     </ShellSidebar>
   );
 }

@@ -48,15 +48,15 @@ export function OnboardingView({
   return (
     <div className="min-h-screen bg-canvas">
       <header className="border-b border-edge bg-surface">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-sm font-bold text-accent-ink">
+        <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-2 px-4 py-2 sm:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-sm font-bold text-accent-ink">
               N
             </span>
-            <div>
+            <div className="min-w-0">
               <p className="text-sm font-semibold text-ink">Nech</p>
               {email !== null ? (
-                <p className="text-xs text-ink-muted">{email}</p>
+                <p className="truncate text-xs text-ink-muted">{email}</p>
               ) : null}
             </div>
           </div>
@@ -65,6 +65,7 @@ export function OnboardingView({
             type="button"
             variant="secondary"
             size="sm"
+            className="shrink-0"
             onClick={() => {
               if (!logoutMutation.isPending) logoutMutation.mutate();
             }}
@@ -78,7 +79,7 @@ export function OnboardingView({
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-6 py-10">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
           <section className="space-y-6">
             <div>

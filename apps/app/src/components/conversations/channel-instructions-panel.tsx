@@ -92,8 +92,8 @@ export function ChannelInstructionsPanel({
 
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between gap-2">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
               <CardTitle>Current channel instructions</CardTitle>
               <CardDescription>
                 Readable by active human and agent channel members across tRPC,
@@ -114,7 +114,7 @@ export function ChannelInstructionsPanel({
             </p>
           ) : (
             <div className="space-y-2">
-              <p className="whitespace-pre-wrap rounded-lg border border-edge bg-surface-subtle p-4 text-sm leading-relaxed text-ink">
+              <p className="whitespace-pre-wrap break-words rounded-lg border border-edge bg-surface-subtle p-4 text-sm leading-relaxed text-ink">
                 {instructions.latest.body}
               </p>
               <p className="text-xs text-ink-muted">

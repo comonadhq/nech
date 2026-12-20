@@ -121,7 +121,7 @@ export function DeliveriesTabPanel(
             </Select>
           </div>
 
-          <div className="flex items-end gap-2">
+          <div className="flex flex-wrap items-end gap-2">
             <Button type="button" variant="secondary" onClick={props.onReload}>
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               <span>Reload</span>
@@ -198,12 +198,12 @@ export function DeliveriesTabPanel(
                   data-testid={`delivery-row-${delivery.id}`}
                   className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-edge p-3"
                 >
-                  <div className="space-y-1">
+                  <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge tone={deliveryBadgeTone(delivery.status)}>
                         {delivery.status}
                       </Badge>
-                      <span className="text-sm font-medium text-ink">
+                      <span className="break-words text-sm font-medium text-ink">
                         {targetConn?.participantDisplayName ??
                           delivery.connectionId}
                       </span>
@@ -212,7 +212,7 @@ export function DeliveriesTabPanel(
                         {delivery.redriveGeneration}
                       </span>
                     </div>
-                    <p className="font-mono text-xs text-ink-muted">
+                    <p className="break-words font-mono text-xs text-ink-muted">
                       Reason:{" "}
                       {delivery.deadLetterReason ??
                         delivery.lastFailureCode ??

@@ -98,7 +98,7 @@ export function BillingClient({
   }
 
   return (
-    <section className="mx-auto w-full max-w-5xl space-y-6 overflow-y-auto p-6 text-ink">
+    <section className="mx-auto w-full max-w-5xl space-y-6 overflow-y-auto p-4 sm:p-6 text-ink">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold">Billing</h1>
         <Badge>

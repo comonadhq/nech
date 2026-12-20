@@ -166,7 +166,16 @@
       "Agent Owner",
       "Agent Oversight",
       "Agent DM",
-      "UI SDK Gate"
+      "UI SDK Gate",
+      "Agent Preset",
+      "MCP Prompt",
+      "Claude",
+      "Claude Code",
+      "Codex",
+      "Meta Muse",
+      "Muse Code",
+      "Cursor",
+      "Gemini CLI"
     ],
     "headerFields": ["docs/adr/*.md"]
   },

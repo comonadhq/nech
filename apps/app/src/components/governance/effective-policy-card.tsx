@@ -18,10 +18,10 @@ export function EffectivePolicyCard({
           {Object.entries(effective).map(([name, value]) => (
             <div
               key={name}
-              className="flex justify-between gap-4 border-b py-2"
+              className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b border-edge py-2"
             >
-              <dt>{name}</dt>
-              <dd>
+              <dt className="break-words">{name}</dt>
+              <dd className="break-words text-right">
                 {name === "quietWindows"
                   ? effective.quietWindows
                       .map(

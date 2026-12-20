@@ -24,7 +24,7 @@ export function ShellSidebar({
     <aside
       aria-label="Workspace navigation"
       className={cn(
-        "flex flex-col border-b border-sidebar-border bg-sidebar text-sidebar-ink md:h-screen md:sticky md:top-0 md:border-b-0 md:border-r",
+        "hidden md:flex flex-col border-r border-sidebar-border bg-sidebar text-sidebar-ink md:h-screen md:sticky md:top-0",
         className,
       )}
       {...props}
@@ -39,7 +39,7 @@ export function ShellHeader({
   return (
     <header
       className={cn(
-        "flex min-h-[var(--nech-space-header-height)] items-center justify-between gap-4 border-b border-edge bg-surface px-5 py-3",
+        "flex min-h-[var(--nech-space-header-height)] flex-wrap items-center justify-between gap-2 sm:gap-4 border-b border-edge bg-surface px-4 py-2.5 sm:px-5 sm:py-3",
         className,
       )}
       {...props}

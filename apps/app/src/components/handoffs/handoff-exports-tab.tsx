@@ -25,7 +25,7 @@ export function HandoffExportsTab({
 }: HandoffExportsTabProps): React.JSX.Element {
   return (
     <div className="mt-4 space-y-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-ink-muted">
           Exports are scoped strictly to the requester and scanned before
           download.

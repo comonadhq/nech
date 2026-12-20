@@ -17,8 +17,11 @@ export default async function StatusPage() {
       ) : (
         <dl className="divide-y divide-edge">
           {components.map(({ name, status }) => (
-            <div key={name} className="flex items-center justify-between py-4">
-              <dt>{name}</dt>
+            <div
+              key={name}
+              className="flex flex-wrap items-center justify-between gap-2 py-4"
+            >
+              <dt className="min-w-0 break-words">{name}</dt>
               <dd>
                 <Badge tone={status === "operational" ? "success" : "neutral"}>
                   {status}

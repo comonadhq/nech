@@ -152,18 +152,18 @@ export function ConnectionCredentialsCard({
                   data-token-prefix={cred.tokenPrefix ?? "legacy"}
                   className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-edge p-3"
                 >
-                  <div className="space-y-1">
+                  <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge tone={isMcp ? "accent" : "neutral"}>
                         {isMcp ? "MCP OAuth" : "PAT"}
                       </Badge>
                       <Badge tone={status.tone}>{status.label}</Badge>
-                      <span className="font-mono text-xs text-ink-secondary">
+                      <span className="break-all font-mono text-xs text-ink-secondary">
                         {cred.tokenPrefix ?? "nech_"}...
                         {cred.tokenHint ?? "****"}
                       </span>
                     </div>
-                    <p className="font-mono text-xs text-ink-muted">
+                    <p className="break-words font-mono text-xs text-ink-muted">
                       Scopes: {cred.scopes.join(" ")}
                     </p>
                     <p className="text-xs text-ink-muted">

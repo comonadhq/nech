@@ -59,7 +59,7 @@ export function AlertDialogContent<Payload = unknown>({
   return (
     <UiAlertDialogContent<Payload>
       className={cn(
-        "fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-edge bg-surface p-6 text-ink shadow-dialog",
+        "fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-md max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-edge bg-surface p-4 sm:p-6 text-ink shadow-dialog",
         className,
       )}
       {...props}

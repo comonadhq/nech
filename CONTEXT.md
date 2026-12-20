@@ -424,3 +424,13 @@ _Code_: `oversight.listConversations`
 The static AST, CSS, manifest, token, and pre-commit check that enforces `@ui-sdk/core` and `@ui-sdk/react` through `@nech/ui` across all web apps.
 _Avoid_: UI linter, component check
 _Code_: `tooling/ui-sdk.ts`
+
+**Agent Preset**:
+A catalog entry that pairs an agent provider slug with its default transport, recommended scopes, setup recipe, and starter prompt.
+_Avoid_: Bot template, client profile
+_Code_: `AGENT_PRESETS`
+
+**MCP Prompt**:
+A named, read-only prompt template exposed on `/mcp` through `prompts/list` and `prompts/get` that guides an MCP agent through a Nech workflow.
+_Avoid_: Slash prompt, system macro
+_Code_: `NECH_MCP_PROMPTS`

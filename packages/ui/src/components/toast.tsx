@@ -17,7 +17,7 @@ import { cn } from "../lib/cn";
 export { createToaster, toast };
 
 export const TOAST_REGION_CLASS =
-  "fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2 outline-none";
+  "fixed bottom-4 right-4 z-50 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2 outline-none";
 
 type UiToastRegionProps = React.ComponentProps<typeof UiToastRegion>;
 export interface ToastRegionProps extends Omit<

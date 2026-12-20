@@ -212,12 +212,12 @@ export function WorkspaceInvitesDialog({
                 Copy this link now. Closing this dialog hides the token
                 permanently.
               </AlertDescription>
-              <div className="mt-2 flex items-center gap-2">
+              <div className="mt-2 flex flex-wrap items-center gap-2">
                 <Input
                   readOnly
                   aria-label="Generated invite link"
                   value={issuedLink}
-                  className="font-mono text-xs"
+                  className="min-w-0 flex-1 font-mono text-xs"
                 />
                 <Button
                   type="button"
@@ -320,7 +320,7 @@ export function WorkspaceInvitesDialog({
               {invites.map((invite) => (
                 <li
                   key={invite.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-edge bg-surface-subtle px-3 py-2 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge bg-surface-subtle px-3 py-2 text-xs"
                 >
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-1.5">

@@ -46,8 +46,8 @@ function KnowledgePanelBody({
   });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-6">
-      <div className="flex justify-between">
+    <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Knowledge</h1>
         <Button onClick={() => setAsking(true)}>Ask question</Button>
       </div>
