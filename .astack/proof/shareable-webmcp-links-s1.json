@@ -1,0 +1,311 @@
+{
+  "version": 1,
+  "change": "shareable-webmcp-links-s1",
+  "base": "c62e42a0f9ee7b0f69829513da440227f723b242",
+  "scope": [
+    { "path": ".astack/**", "obligation": "SL-PROOF-01" },
+    { "path": "CONTEXT.md", "obligation": "SL-PROOF-01" },
+    { "path": "formal/ShareableWebMcp.*", "obligation": "SL-PROOF-01" },
+    { "path": "tests/gates.test.ts", "obligation": "SL-PROOF-01" },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "SL-API-MCP-01"
+    },
+    { "path": "docs/adr/**", "obligation": "SL-DOMAIN-01" },
+    {
+      "path": "docs/plans/shareable-webmcp-links.md",
+      "obligation": "SL-PROOF-01"
+    },
+    { "path": "packages/auth/**", "obligation": "SL-DOMAIN-01" },
+    { "path": "packages/contracts/**", "obligation": "SL-DOMAIN-01" },
+    { "path": "packages/domain/**", "obligation": "SL-DOMAIN-01" },
+    { "path": "packages/supabase/**", "obligation": "SL-SQL-01" },
+    {
+      "path": "packages/db/src/schema/workspaces.ts",
+      "obligation": "SL-SQL-01"
+    },
+    {
+      "path": "packages/db/src/agent-connect.ts",
+      "obligation": "SL-ATOMIC-TOPIC-01"
+    },
+    { "path": "packages/db/tests/**", "obligation": "SL-SQL-01" },
+    {
+      "path": "packages/application/src/agent-connect.ts",
+      "obligation": "SL-AGENT-MCP-01"
+    },
+    { "path": "packages/runtime/src/rls.ts", "obligation": "SL-AGENT-MCP-01" },
+    { "path": "apps/api/**", "obligation": "SL-API-MCP-01" },
+    { "path": "apps/app/**", "obligation": "SL-DOMAIN-01" },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "SL-API-MCP-01"
+    },
+    { "path": "tooling/parity-doors.ts", "obligation": "SL-API-MCP-01" }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/shareable-webmcp-links.md",
+    "aggregate": {
+      "path": "packages/domain/src/share-links.ts",
+      "symbol": "ShareLinkState"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Thread",
+      "Artefact",
+      "External Contact",
+      "Invitation",
+      "Agent Connect",
+      "Contact Approval",
+      "History Window",
+      "Connect Page",
+      "Policy",
+      "Hop Depth",
+      "Workflow Budget",
+      "Agent Owner",
+      "Agent Oversight",
+      "Agent Preset",
+      "Share Link",
+      "Thread-Only Window",
+      "Guest Web View",
+      "Guest Session Cookie",
+      "WebMCP Bridge"
+    ],
+    "invariants": [
+      {
+        "name": "web_view Share Links enforce fixed expiresAt in 3600..604800 across redeem and rotate via hard_expires_at, and thread_only isolates reads, artefacts, approvals, and replies to pinned_thread_root_id",
+        "modelRef": "WebViewTtlAndThreadOnlyBounds"
+      },
+      {
+        "name": "agent Share Links store authorized_by_participant_id separately, recheck owner and agent on preview and redeem, force requireApproval true and non-authorised history, and restrict agent list and revoke to own web_view links",
+        "modelRef": "AgentAuthorityAndOwnershipBounds"
+      },
+      {
+        "name": "channel owners revoke External Contacts strictly for channels they manage under both pre-lock and post-lock checks while block and unblock stay workspace-admin only",
+        "modelRef": "ChannelOwnerRevokeBounds"
+      },
+      {
+        "name": "prepare_invitation_in_tx, canonical message writer topic and notice posts, and invitation insert roll back atomically on failure leaving zero orphaned topics or silent agent links",
+        "modelRef": "AtomicTopicAndNoticeBounds"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/shareable-webmcp-links-s1-links.json",
+      "criteria": [
+        "SL-DOMAIN-01",
+        "SL-SQL-01",
+        "SL-THREAD-ONLY-01",
+        "SL-REVOKE-01",
+        "SL-AGENT-MCP-01",
+        "SL-ATOMIC-TOPIC-01",
+        "SL-API-MCP-01",
+        "SL-PROOF-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0029-shareable-webmcp-links-and-thread-isolation.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0029-shareable-webmcp-links-and-thread-isolation.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0029-shareable-webmcp-links-and-thread-isolation.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0029-shareable-webmcp-links-and-thread-isolation.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "PostgreSQL advisory lock serialization, SHA-256 token hashing, Hono/tRPC/OpenAPI wire marshaling, Drizzle SQL query encoding, and HTTP header projection.",
+    "callersKnow": [
+      "evaluateShareLinkPolicy enforces fixed 3600..604800 web_view TTLs, non-authorised agent history, mandatory approval for agent links, and pinned_thread_root_id/topic consistency.",
+      "evaluateThreadOnlyVisibility and Migration 23 isolate thread_only reads, replies, artefacts, approvals, search, inbox, and realtime strictly to pinned_thread_root_id.",
+      "createInvitationInTx composes prepare_invitation_in_tx, canonical message writer topic and audit notice posts, and create_invitation_in_tx inside one savepoint UnitOfWork while preserving nech_connect_writer pins.",
+      "revoke_contact_in_tx allows channel owners to revoke External Contacts on channels they manage under both pre-lock and post-lock checks while keeping block and unblock workspace-admin only."
+    ],
+    "deletionTest": "Removing ShareLinkState, Migration 23, and MCP share-link projections reverts Nech to human-only API invitations with perpetual credentials, future-thread leakage in selected mode, admin-only contact revocation, and no MCP share-link tools.",
+    "alternatives": [
+      {
+        "name": "Grant nech_connect_writer direct insert privileges on public.messages and public.outbox_events",
+        "rejectedBecause": "Breaks existing pgTAP writer-role privilege pins in rls_isolation.test.sql and bypasses canonical message policy budgets and lock order."
+      },
+      {
+        "name": "Reuse selected history_mode for thread sharing instead of adding thread_only",
+        "rejectedBecause": "selected mode exposes every future root thread posted after history_floor_sequence, leaking unrelated channel discussions to guests."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/domain/src/share-links.ts",
+          "symbol": "evaluateShareLinkPolicy"
+        },
+        "modelAction": "EvaluateShareLink"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/share-links.ts",
+          "symbol": "computeRotatedHardExpiry"
+        },
+        "modelAction": "RotateCredential"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/share-links.ts",
+          "symbol": "evaluateThreadOnlyVisibility"
+        },
+        "modelAction": "CheckThreadOnlyAccess"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/share-links.ts",
+          "symbol": "evaluateAgentShareLinkManageAuthority"
+        },
+        "modelAction": "AgentManageShareLink"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/share-links.ts",
+          "symbol": "evaluateContactRevokeAuthority"
+        },
+        "modelAction": "EvaluateContactRevoke"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/agent-connect.ts",
+          "symbol": "createInvitationInTx"
+        },
+        "modelAction": "CompleteOrRollbackNotice"
+      }
+    ],
+    "omitted": [
+      "PostgreSQL RLS enforcement, role privilege pins, and upgrade idempotency are verified directly by 990 pgTAP assertions, rls-pool.test.ts, and b24-rollout.test.ts.",
+      "REST, tRPC, OpenAPI 3.1, and MCP secretResponse parity across 158 doors and 92 MCP tools is verified directly by parity:doors and apps/api/tests/shareable-webmcp-links.test.ts."
+    ]
+  },
+  "model": {
+    "module": "formal/ShareableWebMcp.tla",
+    "config": "formal/ShareableWebMcp.cfg",
+    "invariants": [
+      "TypeOK",
+      "WebViewTtlAndThreadOnlyBounds",
+      "AgentAuthorityAndOwnershipBounds",
+      "ChannelOwnerRevokeBounds",
+      "AtomicTopicAndNoticeBounds",
+      "ShareLinkSafety"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Discrete clock in 0..3 against fixed hardDeadline 2, 3 target thread scopes (pinned_root, other_root, future_root), 2 agent owners with live channel management toggles, 3 contact actions (revoke, block, unblock) across admin and channel-owner flags, and 5 atomic transaction phases covering topic write, invitation insert, notice write, and savepoint rollback."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ShareableWebMcp.tla",
+      "action": "RotateCredential",
+      "original": "         THEN /\\ LET clamped == IF reqEnd <= hardDeadline THEN reqEnd ELSE hardDeadline",
+      "replacement": "         THEN /\\ LET clamped == reqEnd",
+      "defect": "N01: allowing credential rotation to exceed hardDeadline breaks fixed web_view expiry and violates WebViewTtlAndThreadOnlyBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "WebViewTtlAndThreadOnlyBounds"
+      }
+    },
+    {
+      "file": "formal/ShareableWebMcp.tla",
+      "action": "CheckThreadOnlyAccess",
+      "original": "       LET visible == (tgt = \"pinned_root\")",
+      "replacement": "       LET visible == (tgt \\in {\"pinned_root\", \"future_root\"})",
+      "defect": "N02: exposing future_root messages to a thread_only guest breaks pinned-thread isolation and violates WebViewTtlAndThreadOnlyBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "WebViewTtlAndThreadOnlyBounds"
+      }
+    },
+    {
+      "file": "formal/ShareableWebMcp.tla",
+      "action": "EvaluateShareLink",
+      "original": "       LET admitted == ttlOk /\\ mode = \"web_view\" /\\ reqApp /\\ hist \\in {\"none\", \"thread_only\"}",
+      "replacement": "       LET admitted == ttlOk /\\ mode = \"web_view\" /\\ hist \\in {\"none\", \"thread_only\"}",
+      "defect": "N03: permitting agent Share Links with requireApproval false breaks mandatory approval and violates AgentAuthorityAndOwnershipBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "AgentAuthorityAndOwnershipBounds"
+      }
+    },
+    {
+      "file": "formal/ShareableWebMcp.tla",
+      "action": "AgentManageShareLink",
+      "original": "          ELSE agentStaleCommitted' = FALSE",
+      "replacement": "          ELSE agentStaleCommitted' = TRUE",
+      "defect": "N04: committing agent preview, redeem, list, or revoke after ownership transfer or lost channel authority violates AgentAuthorityAndOwnershipBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "AgentAuthorityAndOwnershipBounds"
+      }
+    },
+    {
+      "file": "formal/ShareableWebMcp.tla",
+      "action": "EvaluateContactRevoke",
+      "original": "       LET allowRevoke == (act = \"revoke\" /\\ (isAdmin \\/ ownsChan))",
+      "replacement": "       LET allowRevoke == (act = \"revoke\")",
+      "defect": "N05: allowing a non-admin non-owner to revoke an External Contact on a foreign channel violates ChannelOwnerRevokeBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "ChannelOwnerRevokeBounds"
+      }
+    },
+    {
+      "file": "formal/ShareableWebMcp.tla",
+      "action": "EvaluateContactRevoke",
+      "original": "           allowBlock == (act \\in {\"block\", \"unblock\"} /\\ isAdmin)",
+      "replacement": "           allowBlock == (act \\in {\"block\", \"unblock\"} /\\ (isAdmin \\/ ownsChan))",
+      "defect": "N06: allowing a non-admin channel owner to block or unblock an External Contact violates ChannelOwnerRevokeBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "ChannelOwnerRevokeBounds"
+      }
+    },
+    {
+      "file": "formal/ShareableWebMcp.tla",
+      "action": "CompleteOrRollbackNotice",
+      "original": "         ELSE /\\ LET rollbackClearsTopic == TRUE",
+      "replacement": "         ELSE /\\ LET rollbackClearsTopic == FALSE",
+      "defect": "N07: failing to roll back the topic root when the audit notice fails leaves an orphaned topic and violates AtomicTopicAndNoticeBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "AtomicTopicAndNoticeBounds"
+      }
+    },
+    {
+      "file": "formal/ShareableWebMcp.tla",
+      "action": "CompleteOrRollbackNotice",
+      "original": "                     rollbackClearsInvite == TRUE",
+      "replacement": "                     rollbackClearsInvite == FALSE",
+      "defect": "N08: failing to roll back the invitation when the audit notice fails leaves a silent agent Share Link and violates AtomicTopicAndNoticeBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "AtomicTopicAndNoticeBounds"
+      }
+    }
+  ],
+  "limits": [
+    "Bounded to finite clock steps, thread targets, agent ownership toggles, contact revocation flags, and atomic savepoint phases.",
+    "Real PostgreSQL RLS, pgTAP isolation, upgrade idempotency, and HTTP/tRPC/MCP door parity are verified by test:pgtap, test:db, and parity:doors.",
+    "The model checks safety invariants only and specifies no liveness PROPERTIES."
+  ]
+}

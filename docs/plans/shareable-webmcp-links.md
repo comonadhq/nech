@@ -65,7 +65,7 @@ step evaluateContactRevokeAuthority : ContactRevokeAuthorityInput -> boolean
 law  L1 SLI1 web_view rejects null or out-of-range TTLs, clamps rotation to hard_expires_at, and thread_only allows reads, approvals, artefacts, and replies only for pinned_thread_root_id   check: prop sl-thread-only-and-ttl
 law  L2 SLI2 agent share-link creation forces requireApproval true, records authorized_by_participant_id, rechecks owner on preview and redeem, and isolates agent list and revoke to own web_view links   check: prop sl-agent-mcp-guardrails
 law  L3 SLI3 channel-owner contact revocation succeeds on owned channels under both locks, denies foreign channels, and keeps block and unblock admin-only   check: prop sl-channel-owner-revoke
-law  L4 ShareLinkTx prepare_invitation_in_tx, canonical message writer topic and notice posts, and invitation insert roll back atomically on failure and formal model proves safety   check: tla ShareableWebMcp.ShareLinkSafety
+law  L4 ShareLinkTx prepare_invitation_in_tx, canonical message writer topic and notice posts, and invitation insert roll back atomically on failure and formal model proves safety   check: prop sl-atomic-topic
 rung R4
 ```
 
@@ -97,10 +97,10 @@ Baseline. On `main`, trunk holds `22` migrations, `89` MCP tools, and `158` door
 State. next
 Depends on. S1.
 Exit.
-- Given `guest-session-cookie.ts` (AES-256-GCM via HKDF) and `/api/guest/*`, unit tests pass. They verify pre-redeem secret and size checks, `__Host-` `HttpOnly` flags, per-tab `contactId` binding, SSE `revoked` and `resync` handling, and bounded approval polling (`[criterion:SL-COOKIE-01]`, `[criterion:SL-BFF-01]`).
-- Given `/guest` and `webmcp-guest.ts`, tests verify `listThread` reads for `thread_only`, pinned-thread composer locks, `@nech/ui` `FileInput` upload, and clean-only download. They also check the Guardrails banner, expiry timer, confirmed WebMCP writes (`cancel` writes zero), and zero `toolautosubmit` (`[criterion:SL-WEBMCP-01]`, `[criterion:SL-GUARDRAILS-01]`).
-- Given `ShareChannelDialog` in channel header, `/connections`, and `/contacts`, UI tests pass. They check risky confirmation, `1h` to `7d` fixed expiry, channel-owner revoke, `invitations:write` toggle, and `External` badges (`[criterion:SL-SHARE-UI-01]`).
-- Given desktop and `390x844` Playwright E2E specs, managers and MCP agents create Share Links and guests collaborate in `/guest`. Revocation ends access immediately, and `/docs/shareable-links` passes with zero overflow and zero `axe-core` findings (`[criterion:SL-E2E-01]`, `[criterion:SL-DOCS-01]`).
+- Given `guest-session-cookie.ts` (AES-256-GCM via HKDF) and `/api/guest/*`, unit tests pass. They verify pre-redeem secret and size checks, `__Host-` `HttpOnly` flags, per-tab `contactId` binding, SSE `revoked` and `resync` handling, and bounded approval polling (`SL-COOKIE-01`, `SL-BFF-01`).
+- Given `/guest` and `webmcp-guest.ts`, tests verify `listThread` reads for `thread_only`, pinned-thread composer locks, `@nech/ui` `FileInput` upload, and clean-only download. They also check the Guardrails banner, expiry timer, confirmed WebMCP writes (`cancel` writes zero), and zero `toolautosubmit` (`SL-WEBMCP-01`, `SL-GUARDRAILS-01`).
+- Given `ShareChannelDialog` in channel header, `/connections`, and `/contacts`, UI tests pass. They check risky confirmation, `1h` to `7d` fixed expiry, channel-owner revoke, `invitations:write` toggle, and `External` badges (`SL-SHARE-UI-01`).
+- Given desktop and `390x844` Playwright E2E specs, managers and MCP agents create Share Links and guests collaborate in `/guest`. Revocation ends access immediately, and `/docs/shareable-links` passes with zero overflow and zero `axe-core` findings (`SL-E2E-01`, `SL-DOCS-01`).
 Proof. `bun run check && bun run build && bun run test:e2e:ui && astack check spec-drift .astack/shareable-webmcp-links-s2-links.json && astack check proof --base main`
 
 ## Proof
