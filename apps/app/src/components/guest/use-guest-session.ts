@@ -111,12 +111,31 @@ export function useGuestSession() {
     readonly lastSequence: string | null;
     readonly replies: readonly WebConversationMessage[];
   } | null>(null);
+  const feedLoadSeqRef = React.useRef(0);
+  const feedAbortRef = React.useRef<AbortController | null>(null);
+  const artefactsLoadSeqRef = React.useRef(0);
+  const artefactsAbortRef = React.useRef<AbortController | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      feedLoadSeqRef.current += 1;
+      feedAbortRef.current?.abort();
+      artefactsLoadSeqRef.current += 1;
+      artefactsAbortRef.current?.abort();
+    };
+  }, []);
 
   const enterTerminal = React.useCallback(
     (reason: GuestTerminalReason, purgeServerCookie = false) => {
       pendingPollAttemptRef.current = 0;
       pendingPollContactIdRef.current = null;
       threadCursorRef.current = null;
+      feedLoadSeqRef.current += 1;
+      feedAbortRef.current?.abort();
+      feedAbortRef.current = null;
+      artefactsLoadSeqRef.current += 1;
+      artefactsAbortRef.current?.abort();
+      artefactsAbortRef.current = null;
       setSession(null);
       setTerminal(reason);
       setLogoutError(null);
@@ -187,6 +206,13 @@ export function useGuestSession() {
       options?: { readonly incremental?: boolean | undefined },
     ) => {
       const contactId = boundContactIdRef.current ?? activeSession.contactId;
+      const requestSeq = ++feedLoadSeqRef.current;
+      feedAbortRef.current?.abort();
+      const controller = new AbortController();
+      feedAbortRef.current = controller;
+      const isCurrent = () =>
+        feedLoadSeqRef.current === requestSeq && !controller.signal.aborted;
+
       setLoadingFeed(true);
       setFeedError(null);
       const effectiveThreadId = resolveGuestThreadTarget({
@@ -205,10 +231,15 @@ export function useGuestSession() {
           cached !== null &&
           cached.threadId === effectiveThreadId &&
           cached.lastSequence !== null;
+        if (!canIncremental) {
+          threadCursorRef.current = null;
+        }
         const res = await fetchGuestThreadBatches(
           contactId,
           effectiveThreadId,
           {
+            signal: controller.signal,
+            shouldContinue: isCurrent,
             ...(canIncremental
               ? {
                   afterSequence: cached.lastSequence ?? undefined,
@@ -216,6 +247,7 @@ export function useGuestSession() {
                 }
               : {}),
             onBatch: (batch) => {
+              if (!isCurrent()) return;
               threadCursorRef.current = {
                 threadId: effectiveThreadId,
                 lastSequence: batch.lastSequence,
@@ -226,6 +258,7 @@ export function useGuestSession() {
             },
           },
         );
+        if (!isCurrent()) return;
         setLoadingFeed(false);
         if (!res.ok) {
           if (
@@ -240,7 +273,10 @@ export function useGuestSession() {
       }
 
       threadCursorRef.current = null;
-      const res = await fetchGuestMessages(contactId);
+      const res = await fetchGuestMessages(contactId, {
+        signal: controller.signal,
+      });
+      if (!isCurrent()) return;
       setLoadingFeed(false);
       if (!res.ok) {
         if (!handleApiFailure(res.status, res.code)) {
@@ -258,9 +294,20 @@ export function useGuestSession() {
     async (activeSession: GuestSessionPublicView) => {
       if (!activeSession.scopes.includes("artefacts:read")) return;
       const contactId = boundContactIdRef.current ?? activeSession.contactId;
+      const requestSeq = ++artefactsLoadSeqRef.current;
+      artefactsAbortRef.current?.abort();
+      const controller = new AbortController();
+      artefactsAbortRef.current = controller;
+      const isCurrent = () =>
+        artefactsLoadSeqRef.current === requestSeq &&
+        !controller.signal.aborted;
+
       setLoadingArtefacts(true);
       setArtefactError(null);
-      const res = await fetchGuestArtefacts(contactId);
+      const res = await fetchGuestArtefacts(contactId, {
+        signal: controller.signal,
+      });
+      if (!isCurrent()) return;
       setLoadingArtefacts(false);
       if (!res.ok) {
         if (!handleApiFailure(res.status, res.code)) {
