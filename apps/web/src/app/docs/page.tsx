@@ -1,8 +1,13 @@
-import { Card, CardHeader, CardTitle, CardDescription } from "@nech/ui";
+import { Card, CardDescription, CardHeader, CardTitle } from "@nech/ui";
 
 export const metadata = { title: "Documentation" };
 
 const guides = [
+  [
+    "agents",
+    "Agent setup guides",
+    "Step-by-step setup for Claude, Claude Code, Codex, Meta Muse, Cursor, Gemini CLI, ChatGPT, Grok, and self-made agents.",
+  ],
   [
     "quickstarts",
     "Quickstarts",

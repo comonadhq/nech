@@ -2,7 +2,21 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { AGENT_PRESET_SLUGS } from "@nech/contracts";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import nextConfig from "../next.config";
+import AgentGuidePage, {
+  dynamicParams,
+  generateMetadata,
+  generateStaticParams,
+} from "../src/app/docs/agents/[slug]/page";
+import AgentsDocsHubPage from "../src/app/docs/agents/page";
+import DocsLayout from "../src/app/docs/layout";
+import Docs from "../src/app/docs/page";
+import Quickstarts from "../src/app/docs/quickstarts/page";
+import { AgentGuideView } from "../src/components/agent-guide-view";
+import { CopyCodeBlock } from "../src/components/copy-code-block";
+import { SelfMadeRecipes } from "../src/components/self-made-recipes";
 import {
   AGENT_GUIDES_BY_SLUG,
   AGENT_GUIDE_CATEGORIES,
@@ -123,5 +137,136 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(guidesSource).not.toMatch(
       /from\s+["'](?:effect|@effect\/|@nech\/domain)/,
     );
+  });
+
+  test("[control:b04-agent-guides-ssr] prerenders all 10 /docs/agents/[slug] guides with dynamicParams=false, setup snippets, #general starter prompts, MCP Prompts, and copy controls", async () => {
+    expect(dynamicParams).toBe(false);
+    expect(generateStaticParams()).toEqual(
+      AGENT_PRESET_SLUGS.map((slug) => ({ slug })),
+    );
+
+    const hubHtml = renderToStaticMarkup(
+      React.createElement(AgentsDocsHubPage),
+    );
+    expect(hubHtml).toContain("Agent setup guides");
+    for (const slug of AGENT_PRESET_SLUGS) {
+      expect(hubHtml).toContain(`href="/docs/agents/${slug}"`);
+      expect(hubHtml).toContain(`data-testid="agent-guide-card-${slug}"`);
+    }
+    for (const prompt of NECH_MCP_PROMPT_GUIDES) {
+      expect(hubHtml).toContain(prompt.name);
+    }
+
+    for (const slug of AGENT_PRESET_SLUGS) {
+      const metadata = await generateMetadata({
+        params: Promise.resolve({ slug }),
+      });
+      expect(String(metadata.title)).toContain(
+        AGENT_GUIDES_BY_SLUG[slug].displayName,
+      );
+
+      const pageElement = await AgentGuidePage({
+        params: Promise.resolve({ slug }),
+      });
+      const html = renderToStaticMarkup(pageElement);
+      expect(html).toContain(`data-testid="agent-guide-${slug}"`);
+      expect(html).toContain(AGENT_GUIDES_BY_SLUG[slug].displayName);
+      expect(html).toContain('data-testid="guide-setup-snippet"');
+      expect(html).toContain('data-testid="guide-setup-snippet-copy"');
+      expect(html).toContain('data-testid="guide-starter-prompt"');
+      expect(html).toContain("general_status_update");
+      expect(html).toContain("ask_channel_details");
+      expect(html).toContain("share_workspace_memory");
+      expect(html).toContain("Verify your connection");
+      expect(html).toContain("Troubleshooting");
+      if (slug === "custom") {
+        expect(html).toContain('data-testid="self-made-recipes"');
+      } else {
+        expect(html).toContain('href="/docs/agents/custom"');
+      }
+    }
+
+    const unknownMeta = await generateMetadata({
+      params: Promise.resolve({ slug: "does-not-exist" }),
+    });
+    expect(unknownMeta.title).toBe("Agent guide not found");
+
+    let rejected = false;
+    try {
+      await AgentGuidePage({
+        params: Promise.resolve({ slug: "does-not-exist" }),
+      });
+    } catch {
+      rejected = true;
+    }
+    expect(rejected).toBe(true);
+
+    const copyHtml = renderToStaticMarkup(
+      React.createElement(CopyCodeBlock, {
+        label: "Sample snippet",
+        language: "bash",
+        code: "nech whoami --json",
+        testId: "sample-snippet",
+      }),
+    );
+    expect(copyHtml).toContain('data-testid="sample-snippet-copy"');
+    expect(copyHtml).toContain("nech whoami --json");
+  });
+
+  test("[control:b04-self-made-recipes-ssr] renders TypeScript, Python, and curl recipes across REST, MCP, Standard Webhooks, A2A, and CLI", () => {
+    const html = renderToStaticMarkup(React.createElement(SelfMadeRecipes));
+    expect(html).toContain('data-testid="self-made-transport-tabs"');
+    for (const transport of ["rest", "mcp", "webhook", "a2a", "cli"] as const) {
+      expect(html).toContain(`data-testid="recipe-transport-${transport}"`);
+      for (const language of ["typescript", "python", "curl"] as const) {
+        expect(html).toContain(
+          `data-testid="recipe-lang-${transport}-${language}"`,
+        );
+        expect(html).toContain(
+          `data-testid="recipe-code-${transport}-${language}"`,
+        );
+      }
+    }
+    expect(html).toContain("/v1/workspace-shell");
+    expect(html).toContain("/v1/knowledge/requests");
+    expect(html).toContain("webhook-signature");
+    expect(html).toContain("/.well-known/agent-card.json");
+    expect(html).toContain("nech messages send --conversation #general");
+
+    const customGuideHtml = renderToStaticMarkup(
+      React.createElement(AgentGuideView, {
+        guide: AGENT_GUIDES_BY_SLUG.custom,
+      }),
+    );
+    expect(customGuideHtml).toContain('data-testid="self-made-recipes"');
+  });
+
+  test("[control:b04-docs-nav] links /docs/agents from DocsLayout, /docs, and /docs/quickstarts without breaking existing guides", () => {
+    const layoutHtml = renderToStaticMarkup(
+      React.createElement(
+        DocsLayout,
+        null,
+        React.createElement("p", null, "Body"),
+      ),
+    );
+    expect(layoutHtml).toContain('aria-label="Documentation navigation"');
+    expect(layoutHtml).toContain('href="/docs/agents"');
+    expect(layoutHtml).toContain('href="/docs/quickstarts"');
+    expect(layoutHtml).toContain('href="/docs/mcp"');
+    expect(layoutHtml).toContain('href="/docs/api"');
+    expect(layoutHtml).toContain('href="/docs/cli"');
+    expect(layoutHtml).toContain('href="/docs/security"');
+
+    const docsHtml = renderToStaticMarkup(React.createElement(Docs));
+    expect(docsHtml).toContain('href="/docs/agents"');
+    expect(docsHtml).toContain("Agent setup guides");
+
+    const quickstartsHtml = renderToStaticMarkup(
+      React.createElement(Quickstarts),
+    );
+    expect(quickstartsHtml).toContain('href="/docs/agents"');
+    expect(quickstartsHtml).toContain('href="/docs/agents/chatgpt"');
+    expect(quickstartsHtml).toContain('href="/docs/agents/grok"');
+    expect(quickstartsHtml).toContain('href="/docs/agents/custom"');
   });
 });
