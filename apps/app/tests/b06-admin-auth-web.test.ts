@@ -2183,6 +2183,120 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }
     });
   });
+
+  test("regression: useGuestSession drains thread replies past 25 pages in bounded batches", async () => {
+    await withMountedDom(async (dom) => {
+      const futureIso = new Date(Date.now() + 3_600_000).toISOString();
+      const rootId = "66666666-6666-4666-8666-666666666666";
+      const makeMessage = (seq: number) => ({
+        status: "live" as const,
+        id: `00000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
+        conversationId: CONV_ID,
+        senderParticipantId: "33333333-3333-4333-8333-333333333333",
+        senderDisplayName: "Partner",
+        senderHandle: "partner",
+        senderKind: "external_contact" as const,
+        senderPrimaryProvider: null,
+        sequence: String(seq),
+        postedAt: "2030-01-01T20:05:00.000Z",
+        threadRootMessageId: seq === 1 ? null : rootId,
+        broadcastToChannel: false,
+        replyCount: seq === 1 ? 26 : 0,
+        latestReplyAt: null,
+        revisionCount: 0,
+        editedAt: null,
+        deletedAt: null,
+        kind: "message" as const,
+        requestId: null,
+        handoffId: null,
+        knowledgeRequestId: null,
+        correlationId: null,
+        causationId: null,
+        blocks: [{ type: "text" as const, text: `Reply ${seq}` }],
+        mentions: [],
+        latestReply: null,
+      });
+      const rootMessage = { ...makeMessage(1), id: rootId };
+      const totalPages = 26;
+      const seenCursors: Array<string | null> = [];
+      dom.setFetch(async (input) => {
+        const rawUrl = typeof input === "string" ? input : input.toString();
+        const url = new URL(rawUrl, "http://127.0.0.1:3700");
+        if (url.pathname === "/api/guest/session") {
+          return Response.json({
+            state: "active",
+            contactId: "11111111-1111-4111-8111-111111111111",
+            participantId: "33333333-3333-4333-8333-333333333333",
+            workspaceId: WS_ID,
+            conversationId: CONV_ID,
+            handle: "partner",
+            displayName: "Partner",
+            workspaceName: "Acme",
+            conversationName: "general",
+            accessMode: "web_view",
+            historyMode: "thread_only",
+            pinnedThreadRootId: rootId,
+            scopes: ["messages:read"],
+            hardExpiresAt: futureIso,
+            retryAfterSeconds: null,
+          });
+        }
+        if (url.pathname === "/api/guest/thread") {
+          const after = url.searchParams.get("afterSequence");
+          seenCursors.push(after);
+          const pageIndex = after === null ? 1 : Number.parseInt(after, 10);
+          const nextSeq = pageIndex + 1;
+          const hasMore = pageIndex < totalPages;
+          return Response.json({
+            root: rootMessage,
+            replies: [makeMessage(nextSeq)],
+            hasMore,
+            nextAfterSequence: hasMore ? String(nextSeq) : null,
+          });
+        }
+        if (url.pathname === "/api/guest/events") {
+          return new Response(new ReadableStream(), {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const guestRef: { current: ReturnType<typeof useGuestSession> | null } = {
+        current: null,
+      };
+      function BatchProbe() {
+        const state = useGuestSession();
+        guestRef.current = state;
+        return React.createElement("div", null, String(state.messages.length));
+      }
+
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origSetInterval = window.setInterval;
+      const origClearInterval = window.clearInterval;
+      Reflect.set(window, "setTimeout", globalThis.setTimeout);
+      Reflect.set(window, "clearTimeout", globalThis.clearTimeout);
+      Reflect.set(window, "setInterval", () => 1);
+      Reflect.set(window, "clearInterval", () => undefined);
+      try {
+        const mounted = await dom.mount(React.createElement(BatchProbe));
+        for (let i = 0; i < 6; i += 1) {
+          await flushDom();
+        }
+        expect(seenCursors).toHaveLength(26);
+        expect(guestRef.current?.messages).toHaveLength(26);
+        expect(guestRef.current?.messages.at(-1)?.sequence).toBe("27");
+        await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.setInterval = origSetInterval;
+        window.clearInterval = origClearInterval;
+      }
+    });
+  });
 });
 
 interface DomEventRecord {

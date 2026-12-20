@@ -32,7 +32,7 @@ import {
   fetchGuestMessages,
   fetchGuestSession,
   fetchGuestThread,
-  fetchGuestThreadPages,
+  fetchGuestThreadBatches,
   logoutGuestSession,
   postGuestKnowledgeAction,
   postGuestMessage,
@@ -203,30 +203,37 @@ export function useGuestSession() {
           cached !== null &&
           cached.threadId === effectiveThreadId &&
           cached.lastSequence !== null;
-        const res = await fetchGuestThreadPages(
+        const res = await fetchGuestThreadBatches(
           contactId,
           effectiveThreadId,
-          canIncremental
-            ? {
-                afterSequence: cached.lastSequence ?? undefined,
-                existingReplies: cached.replies,
-              }
-            : undefined,
+          {
+            ...(canIncremental
+              ? {
+                  afterSequence: cached.lastSequence ?? undefined,
+                  existingReplies: cached.replies,
+                }
+              : {}),
+            onBatch: (batch) => {
+              threadCursorRef.current = {
+                threadId: effectiveThreadId,
+                lastSequence: batch.lastSequence,
+                replies: batch.replies,
+              };
+              setPinnedRoot(batch.root);
+              setMessages(batch.replies);
+            },
+          },
         );
         setLoadingFeed(false);
         if (!res.ok) {
-          if (!handleApiFailure(res.status, res.code)) {
+          if (
+            res.code !== "ABORTED" &&
+            !handleApiFailure(res.status, res.code)
+          ) {
             setFeedError(res.message);
           }
           return;
         }
-        threadCursorRef.current = {
-          threadId: effectiveThreadId,
-          lastSequence: res.data.lastSequence,
-          replies: res.data.replies,
-        };
-        setPinnedRoot(res.data.root);
-        setMessages(res.data.replies);
         return;
       }
 

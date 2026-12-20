@@ -282,6 +282,81 @@ export async function fetchGuestThreadPages(
   };
 }
 
+export interface GuestThreadBatchSnapshot {
+  readonly root: WebConversationMessage;
+  readonly replies: readonly WebConversationMessage[];
+  readonly hasMore: boolean;
+  readonly nextAfterSequence: string | null;
+  readonly lastSequence: string | null;
+}
+
+export async function fetchGuestThreadBatches(
+  contactId: string,
+  threadRootMessageId: string,
+  options?: {
+    readonly afterSequence?: string | undefined;
+    readonly existingReplies?: readonly WebConversationMessage[] | undefined;
+    readonly limit?: number | undefined;
+    readonly batchPages?: number | undefined;
+    readonly signal?: AbortSignal | undefined;
+    readonly fetchPage?: typeof fetchGuestThread | undefined;
+    readonly shouldContinue?: (() => boolean) | undefined;
+    readonly onBatch?: ((batch: GuestThreadBatchSnapshot) => void) | undefined;
+    readonly yieldBatch?: (() => Promise<void>) | undefined;
+  },
+): Promise<GuestApiResult<GuestThreadBatchSnapshot>> {
+  const batchPages = options?.batchPages ?? MAX_GUEST_THREAD_PAGES;
+  const yieldBatch =
+    options?.yieldBatch ??
+    (() =>
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      }));
+  let cursor = options?.afterSequence;
+  let accumulated = options?.existingReplies;
+
+  while (true) {
+    if (options?.signal?.aborted || options?.shouldContinue?.() === false) {
+      return {
+        ok: false,
+        status: 0,
+        code: "ABORTED",
+        message: "Thread load cancelled.",
+        retryAfterSeconds: null,
+      };
+    }
+    const res = await fetchGuestThreadPages(contactId, threadRootMessageId, {
+      afterSequence: cursor,
+      existingReplies: accumulated,
+      limit: options?.limit,
+      maxPages: batchPages,
+      signal: options?.signal,
+      fetchPage: options?.fetchPage,
+    });
+    if (!res.ok) return res;
+    if (options?.signal?.aborted || options?.shouldContinue?.() === false) {
+      return {
+        ok: false,
+        status: 0,
+        code: "ABORTED",
+        message: "Thread load cancelled.",
+        retryAfterSeconds: null,
+      };
+    }
+    options?.onBatch?.(res.data);
+    accumulated = res.data.replies;
+    if (
+      !res.data.hasMore ||
+      res.data.nextAfterSequence === null ||
+      res.data.nextAfterSequence === cursor
+    ) {
+      return res;
+    }
+    cursor = res.data.nextAfterSequence;
+    await yieldBatch();
+  }
+}
+
 export function postGuestMessage(
   contactId: string,
   input: {
