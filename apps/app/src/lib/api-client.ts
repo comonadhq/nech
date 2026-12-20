@@ -30,6 +30,8 @@ import {
   type ClientLimiter,
 } from "./connect-route";
 import {
+  validateClientMetadataUri,
+  type ClientMetadataUriField,
   type OversightGetConversationResponseDto,
   type OversightListConversationsInputDto,
   type OversightListConversationsResponseDto,
@@ -1331,6 +1333,10 @@ export type OAuthAuthorizeValidationDto =
       readonly codeChallenge: string;
       readonly scopes: readonly ParticipantScopeDto[];
       readonly state?: string | undefined;
+      readonly logoUri?: string | undefined;
+      readonly clientUri?: string | undefined;
+      readonly policyUri?: string | undefined;
+      readonly tosUri?: string | undefined;
     }
   | {
       readonly valid: false;
@@ -1346,12 +1352,38 @@ export type OAuthAuthorizeValidationDto =
       readonly errorDescription: string;
     };
 
+function parseOptionalClientMetadataUri(
+  raw: unknown,
+  field: ClientMetadataUriField,
+):
+  | { readonly ok: true; readonly value: string | undefined }
+  | { readonly ok: false } {
+  if (raw === undefined) {
+    return { ok: true, value: undefined };
+  }
+  if (typeof raw !== "string") {
+    return { ok: false };
+  }
+  const checked = validateClientMetadataUri(raw, field);
+  return { ok: true, value: checked.ok ? checked.uri : undefined };
+}
+
 function parseOAuthAuthorizeValidation(
   raw: unknown,
 ): OAuthAuthorizeValidationDto | undefined {
   if (!isRecord(raw) || typeof raw.valid !== "boolean") return undefined;
   if (raw.valid) {
     const scopes = parseScopeArray(raw.scopes);
+    const logoUri = parseOptionalClientMetadataUri(raw.logoUri, "logo_uri");
+    const clientUri = parseOptionalClientMetadataUri(
+      raw.clientUri,
+      "client_uri",
+    );
+    const policyUri = parseOptionalClientMetadataUri(
+      raw.policyUri,
+      "policy_uri",
+    );
+    const tosUri = parseOptionalClientMetadataUri(raw.tosUri, "tos_uri");
     if (
       scopes === undefined ||
       typeof raw.clientId !== "string" ||
@@ -1359,7 +1391,11 @@ function parseOAuthAuthorizeValidation(
       typeof raw.redirectUri !== "string" ||
       typeof raw.resource !== "string" ||
       typeof raw.codeChallenge !== "string" ||
-      (raw.state !== undefined && typeof raw.state !== "string")
+      (raw.state !== undefined && typeof raw.state !== "string") ||
+      !logoUri.ok ||
+      !clientUri.ok ||
+      !policyUri.ok ||
+      !tosUri.ok
     ) {
       return undefined;
     }
@@ -1372,6 +1408,10 @@ function parseOAuthAuthorizeValidation(
       codeChallenge: raw.codeChallenge,
       scopes,
       ...(raw.state !== undefined ? { state: raw.state } : {}),
+      ...(logoUri.value !== undefined ? { logoUri: logoUri.value } : {}),
+      ...(clientUri.value !== undefined ? { clientUri: clientUri.value } : {}),
+      ...(policyUri.value !== undefined ? { policyUri: policyUri.value } : {}),
+      ...(tosUri.value !== undefined ? { tosUri: tosUri.value } : {}),
     };
   }
   if (

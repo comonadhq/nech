@@ -16,6 +16,7 @@ import * as React from "react";
 import type { PendingOAuthRequestParams } from "../../lib/oauth-cookie";
 import { useOptionalQueryClient } from "../providers";
 import { submitOAuthPending } from "./oauth-api";
+import { OAuthClientMetadata } from "./oauth-client-metadata";
 import type { VerifiedOAuthSummary } from "./oauth-consent-types";
 
 export function OAuthSignedOutCard({
@@ -76,6 +77,8 @@ export function OAuthSignedOutCard({
             </dd>
           </div>
         </dl>
+
+        <OAuthClientMetadata summary={summary} />
 
         {errorMessage !== null ? (
           <Alert tone="danger">

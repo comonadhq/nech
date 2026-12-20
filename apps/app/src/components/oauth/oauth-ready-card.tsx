@@ -27,6 +27,7 @@ import { inferOAuthPresetSlug } from "../../lib/agent-onboarding-model";
 import type { ParticipantScopeDto } from "../../lib/connections-model";
 import { useOptionalQueryClient } from "../providers";
 import { submitOAuthDecision } from "./oauth-api";
+import { OAuthClientMetadata } from "./oauth-client-metadata";
 import {
   buildOAuthDecisionPayload,
   resolveInitialOAuthSelectedScopes,
@@ -186,6 +187,8 @@ export function OAuthReadyCard({
             </dd>
           </div>
         </dl>
+
+        <OAuthClientMetadata summary={state.summary} />
 
         {errorMessage !== null ? (
           <Alert tone="danger">

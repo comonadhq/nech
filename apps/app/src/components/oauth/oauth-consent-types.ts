@@ -10,6 +10,10 @@ export interface VerifiedOAuthSummary {
   readonly codeChallenge: string;
   readonly scopes: readonly ParticipantScopeDto[];
   readonly state?: string | undefined;
+  readonly logoUri?: string | undefined;
+  readonly clientUri?: string | undefined;
+  readonly policyUri?: string | undefined;
+  readonly tosUri?: string | undefined;
 }
 
 export type OAuthConsentState =
