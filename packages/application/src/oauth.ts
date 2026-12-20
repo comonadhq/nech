@@ -35,6 +35,7 @@ import {
 import { Context, Effect, Layer } from "effect";
 import {
   ConnectionUnitOfWork,
+  type CimdAnchorTxInput,
   type ConnectionScopeFailure,
 } from "./connections";
 import { ParticipantInvocation } from "./messaging";
@@ -977,6 +978,7 @@ export const OAuthServiceLive: Layer.Layer<
               return Effect.void;
             });
 
+          let cimdAnchorForTx: CimdAnchorTxInput | undefined;
           if (command.clientIdentifier.kind === "dcr") {
             const client = yield* store.lookupClient(
               command.clientIdentifier.clientId,
@@ -1048,26 +1050,26 @@ export const OAuthServiceLive: Layer.Layer<
                   nowMs: readNowMs(),
                   previousPolicy: buildPreviousCachePolicy(cached),
                 });
-                const touched = yield* store.touchCimdClientCache({
-                  clientIdUri,
+                yield* validateRedirectAndScopes(
+                  cached.redirectUris,
+                  cached.scopes,
+                );
+                cimdAnchorForTx = {
+                  clientName: cached.clientName,
+                  redirectUris: cached.redirectUris,
+                  grantTypes: cached.grantTypes,
+                  responseTypes: ["code"],
+                  scopes: cached.scopes,
+                  logoUri: cached.logoUri,
+                  clientUri: cached.clientUri,
+                  policyUri: cached.policyUri,
+                  tosUri: cached.tosUri,
                   metadataCacheMode: expiry.mode,
                   metadataEtag: expiry.etag,
                   metadataLastModified: expiry.lastModified,
                   metadataCachedAt: expiry.cachedAt,
                   metadataExpiresAt: expiry.expiresAt,
-                });
-                if (touched._tag !== "Updated") {
-                  return yield* Effect.fail(
-                    new InvalidInput({
-                      reason: "unknown or revoked OAuth client",
-                      issues: ["unknown or revoked OAuth client"],
-                    }),
-                  );
-                }
-                yield* validateRedirectAndScopes(
-                  touched.client.redirectUris,
-                  touched.client.scopes,
-                );
+                };
               } else {
                 const validated = validateCimdMetadataDocument({
                   document: fetched.document,
@@ -1085,34 +1087,11 @@ export const OAuthServiceLive: Layer.Layer<
                   headers: fetched.headers,
                   nowMs: readNowMs(),
                 });
-                if (
-                  expiry.mode === "no_store" &&
-                  cached !== undefined &&
-                  cached.metadataCacheMode !== "no_store"
-                ) {
-                  const purged = yield* store.touchCimdClientCache({
-                    clientIdUri,
-                    metadataCacheMode: "no_store",
-                    metadataEtag: null,
-                    metadataLastModified: null,
-                    metadataCachedAt: expiry.cachedAt,
-                    metadataExpiresAt: expiry.expiresAt,
-                  });
-                  if (purged._tag === "Revoked") {
-                    return yield* Effect.fail(
-                      new InvalidInput({
-                        reason: "unknown or revoked OAuth client",
-                        issues: ["unknown or revoked OAuth client"],
-                      }),
-                    );
-                  }
-                }
                 yield* validateRedirectAndScopes(
                   validated.value.redirectUris,
                   validated.value.scopes,
                 );
-                const upserted = yield* store.upsertCimdClient({
-                  clientIdUri: validated.value.clientIdUri,
+                cimdAnchorForTx = {
                   clientName: validated.value.clientName,
                   redirectUris: validated.value.redirectUris,
                   grantTypes: validated.value.grantTypes,
@@ -1127,18 +1106,7 @@ export const OAuthServiceLive: Layer.Layer<
                   metadataLastModified: expiry.lastModified,
                   metadataCachedAt: expiry.cachedAt,
                   metadataExpiresAt: expiry.expiresAt,
-                });
-                if (upserted._tag !== "Upserted") {
-                  return yield* Effect.fail(
-                    new InvalidInput({
-                      reason:
-                        upserted._tag === "Revoked"
-                          ? "unknown or revoked OAuth client"
-                          : upserted.reason,
-                      issues: ["client metadata rejected"],
-                    }),
-                  );
-                }
+                };
               }
             }
           }
@@ -1193,6 +1161,9 @@ export const OAuthServiceLive: Layer.Layer<
                 resource: resourceCheck.value,
                 codeChallenge: command.codeChallenge,
                 scopes: command.scopes,
+                ...(cimdAnchorForTx !== undefined
+                  ? { cimdAnchor: cimdAnchorForTx }
+                  : {}),
               });
             }),
           );

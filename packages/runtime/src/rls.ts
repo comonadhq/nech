@@ -1476,6 +1476,9 @@ function createConnectionAdminScope(
                   resource: command.resource,
                   codeChallenge: command.codeChallenge,
                   scopes: command.scopes,
+                  ...(command.cimdAnchor !== undefined
+                    ? { cimdAnchor: command.cimdAnchor }
+                    : {}),
                 }
               : {
                   clientId: command.clientIdentifier.clientId,

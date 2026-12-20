@@ -140,6 +140,8 @@ export type IssueOAuthCodeInput = OAuthClientIdRef & {
   readonly resource: string;
   readonly codeChallenge: string;
   readonly scopes: readonly ParticipantScope[];
+  readonly cimdAnchor?:
+    Omit<UpsertCimdOAuthClientInput, "clientIdUri"> | undefined;
 };
 
 export interface IssuedOAuthCode {
@@ -802,6 +804,25 @@ export async function issueOAuthAuthorizationCodeInTx(
   }
   const generatedCode = generateOAuthToken(OAUTH_CODE_PREFIX);
   const clientRef = resolveClientRefParams(input);
+  const cimdAnchorPayload =
+    input.cimdAnchor !== undefined
+      ? JSON.stringify({
+          clientName: input.cimdAnchor.clientName,
+          redirectUris: [...input.cimdAnchor.redirectUris],
+          grantTypes: [...input.cimdAnchor.grantTypes],
+          responseTypes: [...input.cimdAnchor.responseTypes],
+          scopes: [...input.cimdAnchor.scopes],
+          logoUri: input.cimdAnchor.logoUri ?? null,
+          clientUri: input.cimdAnchor.clientUri ?? null,
+          policyUri: input.cimdAnchor.policyUri ?? null,
+          tosUri: input.cimdAnchor.tosUri ?? null,
+          metadataCacheMode: input.cimdAnchor.metadataCacheMode,
+          metadataEtag: input.cimdAnchor.metadataEtag ?? null,
+          metadataLastModified: input.cimdAnchor.metadataLastModified ?? null,
+          metadataCachedAt: input.cimdAnchor.metadataCachedAt.toISOString(),
+          metadataExpiresAt: input.cimdAnchor.metadataExpiresAt.toISOString(),
+        })
+      : null;
   const rows = await tx.execute(
     sql`select
       outcome,
@@ -820,7 +841,8 @@ export async function issueOAuthAuthorizationCodeInTx(
         input.scopes.map((scope) => sql`${scope}`),
         sql`, `,
       )}]::text[],
-      ${clientRef.clientIdUri}::text
+      ${clientRef.clientIdUri}::text,
+      ${cimdAnchorPayload}::jsonb
     )`,
   );
   const row = rows[0];

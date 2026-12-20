@@ -2318,4 +2318,98 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
 
     await s3Runtime.dispose();
   });
+
+  test("regression (S4): failed approval leaves zero no_store CIMD anchor rows in private.oauth_clients", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const noStoreForbiddenUri = `https://nostore-s4-forb-${suffix}.acme.dev/oauth/client.json`;
+    const noStoreCreateFailUri = `https://nostore-s4-fail-${suffix}.acme.dev/oauth/client.json`;
+    const redirectUri = `https://nostore-s4-${suffix}.acme.dev/callback`;
+    const pkce = makePkcePair();
+    const clockMs = Date.parse("2026-12-20T15:00:00.000Z");
+
+    const s4Runtime = createProcessRuntime(
+      createRlsProcessLayer(runtimeDb, {
+        now: () => new Date(clockMs),
+        cimdMetadataLayer: makeCimdMetadataFake(
+          (req) => ({
+            kind: "document",
+            headers: { "cache-control": "no-store" },
+            document: {
+              client_id: req.clientIdUri,
+              client_name: "Atomic S4 NoStore Client",
+              redirect_uris: [redirectUri],
+              token_endpoint_auth_method: "none",
+              scope: "messages:read",
+            },
+          }),
+          { now: () => new Date(clockMs) },
+        ),
+      }),
+    );
+
+    const s4App = createApiApp({
+      runtime: s4Runtime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+      webOrigin: WEB_ORIGIN,
+      trustProxy: true,
+      now: () => new Date(clockMs),
+    });
+
+    const forbiddenRes = await s4App.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/oauth/approve`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${memberAJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          clientId: noStoreForbiddenUri,
+          redirectUri,
+          resource: CANONICAL_RESOURCE,
+          codeChallenge: pkce.challenge,
+          codeChallengeMethod: "S256",
+          scopes: ["messages:read"],
+          target: { mode: "existing", connectionId: connMcpAId },
+        }),
+      }),
+    );
+    expect(forbiddenRes.status).toBe(403);
+
+    const createFailRes = await s4App.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/oauth/approve`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${memberAJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          clientId: noStoreCreateFailUri,
+          redirectUri,
+          resource: CANONICAL_RESOURCE,
+          codeChallenge: pkce.challenge,
+          codeChallengeMethod: "S256",
+          scopes: ["messages:read"],
+          target: {
+            mode: "create",
+            displayName: "Member Blocked Service",
+            participantKind: "service",
+          },
+        }),
+      }),
+    );
+    expect(createFailRes.status).toBe(403);
+
+    const leakedRows = await admin`
+      select count(*)::integer as count
+      from private.oauth_clients
+      where client_id_uri in (${noStoreForbiddenUri}, ${noStoreCreateFailUri})
+    `;
+    expect(Number(leakedRows[0]?.count ?? -1)).toBe(0);
+
+    await s4Runtime.dispose();
+  });
 });

@@ -649,6 +649,7 @@ $$;
 
 drop function if exists private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[]);
 drop function if exists private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[], text);
+drop function if exists private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[], text, jsonb);
 
 create or replace function private.issue_oauth_authorization_code_in_tx(
   p_code_hash text,
@@ -658,7 +659,8 @@ create or replace function private.issue_oauth_authorization_code_in_tx(
   p_resource text,
   p_code_challenge text,
   p_scopes text[],
-  p_client_id_uri text default null
+  p_client_id_uri text default null,
+  p_cimd_anchor jsonb default null
 )
 returns table (
   outcome text,
@@ -686,6 +688,26 @@ declare
   v_scope text;
   v_clean_scopes text[] := '{}'::text[];
   v_allowed_scopes text[] := private.participant_scopes();
+  v_anchor_name text;
+  v_anchor_raw_uris text[];
+  v_anchor_clean_uris text[] := '{}'::text[];
+  v_anchor_raw_grants text[];
+  v_anchor_clean_grants text[] := '{}'::text[];
+  v_anchor_raw_responses text[];
+  v_anchor_raw_scopes text[];
+  v_anchor_clean_scopes text[] := '{}'::text[];
+  v_anchor_logo_uri text;
+  v_anchor_client_uri text;
+  v_anchor_policy_uri text;
+  v_anchor_tos_uri text;
+  v_anchor_cache_mode text;
+  v_anchor_etag text;
+  v_anchor_last_modified text;
+  v_anchor_cached_at timestamptz;
+  v_anchor_expires_at timestamptz;
+  v_uri text;
+  v_grant text;
+  v_effective_client_scopes text[];
 begin
   if private.current_principal_kind() is distinct from 'human'
      or private.current_auth_mode() is distinct from 'jwt'
@@ -700,6 +722,7 @@ begin
      or p_code_hash !~ '^[0-9a-f]{64}$'
      or (p_client_id is null) = (p_client_id_uri is null)
      or (p_client_id_uri is not null and not private.is_valid_cimd_client_id_uri(p_client_id_uri))
+     or (p_cimd_anchor is not null and (p_client_id_uri is null or pg_catalog.jsonb_typeof(p_cimd_anchor) <> 'object'))
      or p_connection_id is null
      or p_redirect_uri is null
      or pg_catalog.char_length(p_redirect_uri) < 1
@@ -728,7 +751,122 @@ begin
     v_clean_scopes := pg_catalog.array_append(v_clean_scopes, v_scope);
   end loop;
 
-  if p_client_id_uri is not null then
+  if p_cimd_anchor is not null then
+    if pg_catalog.jsonb_typeof(p_cimd_anchor->'clientName') <> 'string'
+       or pg_catalog.jsonb_typeof(p_cimd_anchor->'redirectUris') <> 'array'
+       or pg_catalog.jsonb_typeof(p_cimd_anchor->'grantTypes') <> 'array'
+       or pg_catalog.jsonb_typeof(p_cimd_anchor->'responseTypes') <> 'array'
+       or pg_catalog.jsonb_typeof(p_cimd_anchor->'scopes') <> 'array'
+       or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataCacheMode') <> 'string'
+       or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataCachedAt') <> 'string'
+       or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataExpiresAt') <> 'string'
+       or (p_cimd_anchor ? 'logoUri' and pg_catalog.jsonb_typeof(p_cimd_anchor->'logoUri') not in ('null', 'string'))
+       or (p_cimd_anchor ? 'clientUri' and pg_catalog.jsonb_typeof(p_cimd_anchor->'clientUri') not in ('null', 'string'))
+       or (p_cimd_anchor ? 'policyUri' and pg_catalog.jsonb_typeof(p_cimd_anchor->'policyUri') not in ('null', 'string'))
+       or (p_cimd_anchor ? 'tosUri' and pg_catalog.jsonb_typeof(p_cimd_anchor->'tosUri') not in ('null', 'string'))
+       or (p_cimd_anchor ? 'metadataEtag' and pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataEtag') not in ('null', 'string'))
+       or (p_cimd_anchor ? 'metadataLastModified' and pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataLastModified') not in ('null', 'string'))
+       or exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'redirectUris') el where pg_catalog.jsonb_typeof(el) <> 'string')
+       or exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'grantTypes') el where pg_catalog.jsonb_typeof(el) <> 'string')
+       or exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'responseTypes') el where pg_catalog.jsonb_typeof(el) <> 'string')
+       or exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'scopes') el where pg_catalog.jsonb_typeof(el) <> 'string') then
+      return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+      return;
+    end if;
+
+    v_anchor_name := pg_catalog.btrim(p_cimd_anchor->>'clientName');
+    select pg_catalog.array_agg(el) into v_anchor_raw_uris from pg_catalog.jsonb_array_elements_text(p_cimd_anchor->'redirectUris') el;
+    select pg_catalog.array_agg(el) into v_anchor_raw_grants from pg_catalog.jsonb_array_elements_text(p_cimd_anchor->'grantTypes') el;
+    select pg_catalog.array_agg(el) into v_anchor_raw_responses from pg_catalog.jsonb_array_elements_text(p_cimd_anchor->'responseTypes') el;
+    select pg_catalog.array_agg(el) into v_anchor_raw_scopes from pg_catalog.jsonb_array_elements_text(p_cimd_anchor->'scopes') el;
+    v_anchor_logo_uri := p_cimd_anchor->>'logoUri';
+    v_anchor_client_uri := p_cimd_anchor->>'clientUri';
+    v_anchor_policy_uri := p_cimd_anchor->>'policyUri';
+    v_anchor_tos_uri := p_cimd_anchor->>'tosUri';
+    v_anchor_cache_mode := p_cimd_anchor->>'metadataCacheMode';
+    v_anchor_etag := case when v_anchor_cache_mode = 'no_store' then null else p_cimd_anchor->>'metadataEtag' end;
+    v_anchor_last_modified := case when v_anchor_cache_mode = 'no_store' then null else p_cimd_anchor->>'metadataLastModified' end;
+
+    begin
+      v_anchor_cached_at := (p_cimd_anchor->>'metadataCachedAt')::timestamptz;
+      v_anchor_expires_at := (p_cimd_anchor->>'metadataExpiresAt')::timestamptz;
+    exception when others then
+      return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+      return;
+    end;
+
+    if v_anchor_name is null
+       or pg_catalog.char_length(v_anchor_name) < 1
+       or pg_catalog.char_length(v_anchor_name) > 120
+       or v_anchor_raw_uris is null
+       or pg_catalog.cardinality(v_anchor_raw_uris) < 1
+       or pg_catalog.cardinality(v_anchor_raw_uris) > 10
+       or v_anchor_raw_grants is null
+       or pg_catalog.cardinality(v_anchor_raw_grants) < 1
+       or v_anchor_raw_responses is distinct from array['code']::text[]
+       or v_anchor_raw_scopes is null
+       or pg_catalog.cardinality(v_anchor_raw_scopes) < 1
+       or pg_catalog.cardinality(v_anchor_raw_scopes) > pg_catalog.cardinality(v_allowed_scopes)
+       or (v_anchor_logo_uri is not null and not private.is_valid_public_https_uri(v_anchor_logo_uri, false))
+       or (v_anchor_client_uri is not null and not private.is_valid_public_https_uri(v_anchor_client_uri, true))
+       or (v_anchor_policy_uri is not null and not private.is_valid_public_https_uri(v_anchor_policy_uri, true))
+       or (v_anchor_tos_uri is not null and not private.is_valid_public_https_uri(v_anchor_tos_uri, true))
+       or v_anchor_cache_mode not in ('cacheable', 'revalidate', 'no_store')
+       or v_anchor_cached_at is null
+       or v_anchor_expires_at is null
+       or v_anchor_expires_at < v_anchor_cached_at
+       or (v_anchor_cache_mode <> 'cacheable' and v_anchor_expires_at <> v_anchor_cached_at)
+       or (v_anchor_etag is not null and (pg_catalog.char_length(v_anchor_etag) < 1 or pg_catalog.char_length(v_anchor_etag) > 512))
+       or (v_anchor_last_modified is not null and (pg_catalog.char_length(v_anchor_last_modified) < 1 or pg_catalog.char_length(v_anchor_last_modified) > 128)) then
+      return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+      return;
+    end if;
+
+    foreach v_uri in array v_anchor_raw_uris loop
+      if v_uri is null
+         or pg_catalog.char_length(v_uri) < 1
+         or pg_catalog.char_length(v_uri) > 2048
+         or (v_uri !~ '^https?://' and v_uri <> 'cursor://anysphere.cursor-mcp/oauth/callback')
+         or v_uri = any(v_anchor_clean_uris) then
+        return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+        return;
+      end if;
+      v_anchor_clean_uris := pg_catalog.array_append(v_anchor_clean_uris, v_uri);
+    end loop;
+
+    foreach v_grant in array v_anchor_raw_grants loop
+      if v_grant is null
+         or v_grant not in ('authorization_code', 'refresh_token')
+         or v_grant = any(v_anchor_clean_grants) then
+        return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+        return;
+      end if;
+      v_anchor_clean_grants := pg_catalog.array_append(v_anchor_clean_grants, v_grant);
+    end loop;
+
+    if not ('authorization_code' = any(v_anchor_clean_grants)) then
+      return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+      return;
+    end if;
+
+    foreach v_scope in array v_anchor_raw_scopes loop
+      if v_scope is null
+         or not (v_scope = any(v_allowed_scopes))
+         or v_scope = any(v_anchor_clean_scopes) then
+        return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+        return;
+      end if;
+      v_anchor_clean_scopes := pg_catalog.array_append(v_anchor_clean_scopes, v_scope);
+    end loop;
+
+    perform pg_catalog.pg_advisory_xact_lock(9093, pg_catalog.hashtext(p_client_id_uri));
+
+    select *
+      into v_client
+      from private.oauth_clients oc
+     where oc.client_id_uri = p_client_id_uri
+       for update;
+  elsif p_client_id_uri is not null then
     select *
       into v_client
       from private.oauth_clients oc
@@ -779,12 +917,21 @@ begin
     return;
   end if;
 
-  if v_client.id is null or v_client.revoked_at is not null then
-    return query select 'invalid_client'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
-    return;
+  if p_cimd_anchor is not null then
+    if v_client.id is not null and v_client.revoked_at is not null then
+      return query select 'invalid_client'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+      return;
+    end if;
+    v_effective_client_scopes := v_anchor_clean_scopes;
+  else
+    if v_client.id is null or v_client.revoked_at is not null then
+      return query select 'invalid_client'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+      return;
+    end if;
+    v_effective_client_scopes := v_client.scopes;
   end if;
 
-  if not (v_clean_scopes <@ v_client.scopes) then
+  if not (v_clean_scopes <@ v_effective_client_scopes) then
     return query select 'invalid_scope'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
     return;
   end if;
@@ -819,6 +966,71 @@ begin
        or v_target.kind not in ('agent', 'service') then
       return query select 'connection_unavailable'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
       return;
+    end if;
+  end if;
+
+  if p_cimd_anchor is not null then
+    if v_client.id is not null then
+      update private.oauth_clients oc
+         set client_name = v_anchor_name,
+             redirect_uris = v_anchor_clean_uris,
+             grant_types = v_anchor_clean_grants,
+             response_types = array['code']::text[],
+             scopes = v_anchor_clean_scopes,
+             logo_uri = v_anchor_logo_uri,
+             client_uri = v_anchor_client_uri,
+             policy_uri = v_anchor_policy_uri,
+             tos_uri = v_anchor_tos_uri,
+             metadata_cache_mode = v_anchor_cache_mode,
+             metadata_etag = v_anchor_etag,
+             metadata_last_modified = v_anchor_last_modified,
+             metadata_cached_at = v_anchor_cached_at,
+             metadata_expires_at = v_anchor_expires_at
+       where oc.id = v_client.id
+         and oc.revoked_at is null
+       returning * into v_client;
+
+      if not found then
+        return query select 'invalid_client'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+        return;
+      end if;
+    else
+      insert into private.oauth_clients (
+        client_id_uri,
+        client_name,
+        redirect_uris,
+        grant_types,
+        response_types,
+        token_endpoint_auth_method,
+        scopes,
+        logo_uri,
+        client_uri,
+        policy_uri,
+        tos_uri,
+        metadata_cache_mode,
+        metadata_etag,
+        metadata_last_modified,
+        metadata_cached_at,
+        metadata_expires_at
+      ) values (
+        p_client_id_uri,
+        v_anchor_name,
+        v_anchor_clean_uris,
+        v_anchor_clean_grants,
+        array['code']::text[],
+        'none',
+        v_anchor_clean_scopes,
+        v_anchor_logo_uri,
+        v_anchor_client_uri,
+        v_anchor_policy_uri,
+        v_anchor_tos_uri,
+        v_anchor_cache_mode,
+        v_anchor_etag,
+        v_anchor_last_modified,
+        v_anchor_cached_at,
+        v_anchor_expires_at
+      )
+      returning * into v_client;
     end if;
   end if;
 
@@ -1733,7 +1945,7 @@ alter function private.lookup_oauth_client(uuid) owner to nech_oauth_writer;
 alter function private.lookup_oauth_client_by_uri(text) owner to nech_oauth_writer;
 alter function private.upsert_cimd_oauth_client(text, text, text[], text[], text[], text[], text, text, text, text, text, text, text, timestamptz, timestamptz) owner to nech_oauth_writer;
 alter function private.touch_cimd_oauth_client_cache(text, text, text, text, timestamptz, timestamptz) owner to nech_oauth_writer;
-alter function private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[], text) owner to nech_oauth_writer;
+alter function private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[], text, jsonb) owner to nech_oauth_writer;
 alter function private.exchange_oauth_code_in_tx(text, uuid, text, text, text, text, text, text, text) owner to nech_oauth_writer;
 alter function private.refresh_oauth_token_in_tx(text, uuid, text, text[], text, text, text, text) owner to nech_oauth_writer;
 alter function private.revoke_oauth_token_in_tx(text, uuid, text) owner to nech_oauth_writer;
@@ -1745,7 +1957,7 @@ revoke all on function private.lookup_oauth_client(uuid) from public, anon, auth
 revoke all on function private.lookup_oauth_client_by_uri(text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.upsert_cimd_oauth_client(text, text, text[], text[], text[], text[], text, text, text, text, text, text, text, timestamptz, timestamptz) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.touch_cimd_oauth_client_cache(text, text, text, text, timestamptz, timestamptz) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
-revoke all on function private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[], text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
+revoke all on function private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[], text, jsonb) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.exchange_oauth_code_in_tx(text, uuid, text, text, text, text, text, text, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.refresh_oauth_token_in_tx(text, uuid, text, text[], text, text, text, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.revoke_oauth_token_in_tx(text, uuid, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
@@ -1754,7 +1966,7 @@ grant execute on function private.lookup_oauth_client(uuid) to nech_runtime;
 grant execute on function private.lookup_oauth_client_by_uri(text) to nech_runtime;
 grant execute on function private.upsert_cimd_oauth_client(text, text, text[], text[], text[], text[], text, text, text, text, text, text, text, timestamptz, timestamptz) to nech_runtime;
 grant execute on function private.touch_cimd_oauth_client_cache(text, text, text, text, timestamptz, timestamptz) to nech_runtime;
-grant execute on function private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[], text) to nech_tenant;
+grant execute on function private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[], text, jsonb) to nech_tenant;
 grant execute on function private.exchange_oauth_code_in_tx(text, uuid, text, text, text, text, text, text, text) to nech_runtime;
 grant execute on function private.refresh_oauth_token_in_tx(text, uuid, text, text[], text, text, text, text) to nech_runtime;
 grant execute on function private.revoke_oauth_token_in_tx(text, uuid, text) to nech_runtime;

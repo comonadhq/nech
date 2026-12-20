@@ -3,6 +3,7 @@ export {
   ConnectionServiceLive,
   ConnectionUnitOfWork,
   DestinationResolver,
+  type CimdAnchorTxInput,
   type ConnectionAdminScope,
   type ConnectionScopeFailure,
   type ConnectionServiceShape,

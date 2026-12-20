@@ -9652,7 +9652,7 @@ select is(
 
 select is(
   (select count(*)::integer from pg_proc p
-    where p.oid = 'private.issue_oauth_authorization_code_in_tx(text,uuid,uuid,text,text,text,text[],text)'::regprocedure
+    where p.oid = 'private.issue_oauth_authorization_code_in_tx(text,uuid,uuid,text,text,text,text[],text,jsonb)'::regprocedure
       and p.prosecdef
       and pg_get_userbyid(p.proowner) = 'nech_oauth_writer'
       and p.proconfig && array['search_path=', 'search_path=""']
