@@ -24,7 +24,7 @@ export function TabsList({
   return (
     <UiTabsList
       className={cn(
-        "inline-flex items-center gap-1 rounded-lg bg-surface-subtle p-1 border border-edge",
+        "inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border border-edge bg-surface-subtle p-1",
         className,
       )}
       {...props}
@@ -44,7 +44,7 @@ export function TabsTab({
   return (
     <UiTabsTab
       className={cn(
-        "inline-flex flex-1 items-center justify-center rounded-md px-3 py-1.5 text-sm font-medium text-ink-muted transition-colors cursor-pointer hover:text-ink data-[selected]:bg-surface data-[selected]:text-ink data-[selected]:shadow-xs",
+        "inline-flex grow shrink-0 items-center justify-center whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium text-ink-muted transition-colors cursor-pointer hover:text-ink data-[selected]:bg-surface data-[selected]:text-ink data-[selected]:shadow-xs",
         className,
       )}
       {...props}
