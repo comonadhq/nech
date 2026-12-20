@@ -226,26 +226,20 @@ describe("B01 mobile shell model and chrome", () => {
       quickOpen: false,
     });
 
-    let seed = 0x51a7b01;
-    let state: MobileNavState = INITIAL_MOBILE_NAV_STATE;
-    for (let step = 0; step < 250; step += 1) {
-      seed = nextPrng(seed);
-      const event = ALL_EVENTS[seed % ALL_EVENTS.length];
-      expect(event).toBeDefined();
-      if (event === undefined) continue;
-
-      const prev = state;
-      state = reduceMobileNavState(prev, event);
-
-      if (state.viewport === "desktop") {
-        expect(state.drawerOpen).toBe(false);
+    const assertTransitionInvariants = (
+      prev: MobileNavState,
+      event: MobileNavEvent,
+      next: MobileNavState,
+    ) => {
+      if (next.viewport === "desktop") {
+        expect(next.drawerOpen).toBe(false);
       }
-      if (state.drawerOpen) {
-        expect(state.drawerMounted).toBe(true);
+      if (next.drawerOpen) {
+        expect(next.drawerMounted).toBe(true);
       }
-      expect(state.drawerOpen && state.quickOpen).toBe(false);
-      expect(shouldMountDesktopSidebar(state)).toBe(
-        !state.drawerOpen && !state.drawerMounted,
+      expect(next.drawerOpen && next.quickOpen).toBe(false);
+      expect(shouldMountDesktopSidebar(next)).toBe(
+        !next.drawerOpen && !next.drawerMounted,
       );
 
       if (
@@ -253,11 +247,55 @@ describe("B01 mobile shell model and chrome", () => {
         event.type === "nav_link_tapped" ||
         event.type === "channel_join_succeeded"
       ) {
-        expect(state.drawerOpen).toBe(false);
+        expect(next.drawerOpen).toBe(false);
+        expect(next.drawerMounted).toBe(prev.drawerMounted);
+      }
+      if (event.type === "drawer_toggled" && prev.drawerOpen) {
+        expect(next.drawerOpen).toBe(false);
+      }
+      if (event.type === "drawer_exited") {
+        expect(next.drawerMounted).toBe(prev.drawerOpen);
       }
       if (event.type === "channel_join_failed") {
-        expect(state).toEqual(prev);
+        expect(next).toEqual(prev);
       }
+    };
+
+    const stateKey = (item: MobileNavState): string =>
+      `${item.viewport}:${String(item.drawerOpen)}:${String(item.drawerMounted)}:${String(item.quickOpen)}`;
+    const visited = new Map<string, MobileNavState>([
+      [stateKey(INITIAL_MOBILE_NAV_STATE), INITIAL_MOBILE_NAV_STATE],
+    ]);
+    const queue: MobileNavState[] = [INITIAL_MOBILE_NAV_STATE];
+    let transitionsChecked = 0;
+
+    while (queue.length > 0) {
+      const current = queue.shift();
+      if (current === undefined) continue;
+      for (const event of ALL_EVENTS) {
+        const next = reduceMobileNavState(current, event);
+        assertTransitionInvariants(current, event, next);
+        transitionsChecked += 1;
+        const key = stateKey(next);
+        if (!visited.has(key)) {
+          visited.set(key, next);
+          queue.push(next);
+        }
+      }
+    }
+    expect(visited.size).toBe(9);
+    expect(transitionsChecked).toBe(9 * ALL_EVENTS.length);
+
+    let seed = 0x51a7b01;
+    let state: MobileNavState = INITIAL_MOBILE_NAV_STATE;
+    for (let step = 0; step < 250; step += 1) {
+      seed = nextPrng(seed);
+      const event = ALL_EVENTS[(seed >>> 16) % ALL_EVENTS.length];
+      expect(event).toBeDefined();
+      if (event === undefined) continue;
+      const prev = state;
+      state = reduceMobileNavState(prev, event);
+      assertTransitionInvariants(prev, event, state);
     }
 
     const mobileOpen = reduceMobileNavState(
