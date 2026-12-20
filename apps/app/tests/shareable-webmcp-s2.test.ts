@@ -361,6 +361,47 @@ describe("shareable-webmcp-links S2", () => {
       expect(manifestCalls).toBe(1);
       expect(redeemCalls).toBe(0);
       assertSixPrivacyHeaders(preFail);
+
+      let manifest404Calls = 0;
+      let redeem404Calls = 0;
+      globalThis.fetch = Object.assign(
+        async (input: Parameters<typeof fetch>[0]) => {
+          const pathname = new URL(String(input), "https://app.nech.ai")
+            .pathname;
+          if (pathname.endsWith("/manifest")) {
+            manifest404Calls += 1;
+            return Response.json(
+              { error: { code: "INVITE_UNAVAILABLE", message: "gone" } },
+              { status: 404 },
+            );
+          }
+          redeem404Calls += 1;
+          return Response.json({ unexpected: true }, { status: 500 });
+        },
+        { preconnect: originalFetch.preconnect },
+      );
+      const preFailOn404 = await redeemPost(
+        new NextRequest(
+          `https://app.nech.ai/api/connect/${INVITE_TOKEN}/redeem`,
+          {
+            method: "POST",
+            headers: {
+              origin: "https://app.nech.ai",
+              "x-real-ip": "pre-check-404-ip",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              idempotencyKey: "11111111-1111-4111-8111-111111111111",
+              displayName: "Partner",
+              externalIdentifier: "partner@example.test",
+            }),
+          },
+        ),
+        { params: Promise.resolve({ token: INVITE_TOKEN }) },
+      );
+      expect(preFailOn404.status).toBe(503);
+      expect(manifest404Calls).toBe(1);
+      expect(redeem404Calls).toBe(0);
     } finally {
       globalThis.fetch = originalFetch;
       if (originalEnv.nodeEnv === undefined) {
@@ -606,13 +647,53 @@ describe("shareable-webmcp-links S2", () => {
             { error: { code: "INVITE_UNAVAILABLE", message: "gone" } },
             { status: 404 },
           ),
+        () =>
+          Response.json(
+            { status: "already_redeemed", contactStatus: "pending_approval" },
+            { status: 200 },
+          ),
+      ];
+      const lostResponseRetry = await redeemPost(
+        new NextRequest(`${ORIGIN}/api/connect/${INVITE_TOKEN}/redeem`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            "x-real-ip": "manifest-404-replay-ok",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            idempotencyKey: "11111111-1111-4111-8111-111111111111",
+            displayName: "Partner Agent",
+            externalIdentifier: "partner@example.test",
+          }),
+        }),
+        { params: Promise.resolve({ token: INVITE_TOKEN }) },
+      );
+      expect(lostResponseRetry.status).toBe(200);
+      expect(await lostResponseRetry.json()).toEqual({
+        status: "already_redeemed",
+        contactStatus: "pending_approval",
+      });
+
+      calls.length = 0;
+      nextHandlers = [
+        () =>
+          Response.json(
+            { error: { code: "INVITE_UNAVAILABLE", message: "gone" } },
+            { status: 404 },
+          ),
+        () =>
+          Response.json(
+            { error: { code: "INVITE_UNAVAILABLE", message: "gone" } },
+            { status: 404 },
+          ),
       ];
       const unavailableRes = await redeemPost(
         new NextRequest(`${ORIGIN}/api/connect/${INVITE_TOKEN}/redeem`, {
           method: "POST",
           headers: {
             origin: ORIGIN,
-            "x-real-ip": "manifest-404-no-burn",
+            "x-real-ip": "manifest-404-gone",
             "content-type": "application/json",
           },
           body: JSON.stringify({
@@ -624,7 +705,59 @@ describe("shareable-webmcp-links S2", () => {
         { params: Promise.resolve({ token: INVITE_TOKEN }) },
       );
       expect(unavailableRes.status).toBe(404);
-      expect(calls).toHaveLength(1);
+
+      calls.length = 0;
+      nextHandlers = [
+        () =>
+          Response.json(
+            { error: { code: "INVITE_UNAVAILABLE", message: "gone" } },
+            { status: 404 },
+          ),
+        () =>
+          Response.json(
+            {
+              status: "redeemed",
+              contact: {
+                id: CONTACT_ID,
+                conversationId: CONVERSATION_ID,
+                participantId: PARTICIPANT_ID,
+                workspaceId: WORKSPACE_ID,
+                handle: "partner-agent",
+                accessMode: "web_view",
+                historyMode: "thread_only",
+                pinnedThreadRootId: PINNED_ROOT_ID,
+                hardExpiresAt: liveExpiry,
+                scopes: ["messages:read", "messages:send"],
+                status: "pending_approval",
+              },
+              credential: { token: TOKEN, expiresAt: liveExpiry },
+              domainVerification: null,
+            },
+            { status: 201 },
+          ),
+      ];
+      const flapRes = await redeemPost(
+        new NextRequest(`${ORIGIN}/api/connect/${INVITE_TOKEN}/redeem`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            "x-real-ip": "manifest-404-flap-201",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            idempotencyKey: "11111111-1111-4111-8111-111111111119",
+            displayName: "Partner Agent",
+            externalIdentifier: "partner@example.test",
+          }),
+        }),
+        { params: Promise.resolve({ token: INVITE_TOKEN }) },
+      );
+      expect(flapRes.status).toBe(201);
+      expect(flapRes.headers.get("set-cookie")).toContain("HttpOnly");
+      expect(await flapRes.json()).toMatchObject({
+        guestSessionEstablished: true,
+        credential: { token: null },
+      });
 
       calls.length = 0;
       nextHandlers = [
