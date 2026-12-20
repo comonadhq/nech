@@ -1264,4 +1264,110 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
       expect(revokedTouch.value._tag).toBe("Revoked");
     }
   });
+
+  test("regression (S1): presenting a CIMD clientIdUri never matches a DCR authorization code, refresh token, or revocation target", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const dcrClient = await registerClient(`S1 DCR Client ${suffix}`);
+    const attackerCimdUri = `https://attacker-${suffix}.acme.dev/oauth/client.json`;
+    const createdConn = await createConnection(rlsDb, ownerB, {
+      participant: {
+        mode: "create",
+        displayName: `S1 DCR Conn ${suffix}`,
+        participantKind: "agent",
+      },
+      transport: "mcp",
+      provider: "custom",
+      destinationUrl: null,
+      destinationHost: null,
+    });
+    expect(createdConn.ok).toBe(true);
+    if (!createdConn.ok) {
+      throw new Error(createdConn.error.reason);
+    }
+    const conn = createdConn.value;
+
+    const pkce1 = makeVerifier();
+    const dcrCode1 = await issueCode(rlsDb, ownerB, {
+      clientId: dcrClient.clientId,
+      connectionId: conn.connectionId,
+      redirectUri: REDIRECT_URI,
+      resource: MCP_RESOURCE,
+      codeChallenge: pkce1.challenge,
+      scopes: ["messages:read"],
+    });
+    expect(dcrCode1.ok).toBe(true);
+    if (!dcrCode1.ok) {
+      throw new Error("expected DCR code 1");
+    }
+
+    const cimdSpoofExchange = await exchangeCode(rlsDb, {
+      code: dcrCode1.value.code,
+      clientIdUri: attackerCimdUri,
+      redirectUri: REDIRECT_URI,
+      resource: MCP_RESOURCE,
+      codeVerifier: pkce1.verifier,
+    });
+    expect(cimdSpoofExchange.ok).toBe(true);
+    if (cimdSpoofExchange.ok) {
+      expect(cimdSpoofExchange.value._tag).toBe("InvalidGrant");
+    }
+
+    const pkce2 = makeVerifier();
+    const dcrCode2 = await issueCode(rlsDb, ownerB, {
+      clientId: dcrClient.clientId,
+      connectionId: conn.connectionId,
+      redirectUri: REDIRECT_URI,
+      resource: MCP_RESOURCE,
+      codeChallenge: pkce2.challenge,
+      scopes: ["messages:read"],
+    });
+    expect(dcrCode2.ok).toBe(true);
+    if (!dcrCode2.ok) {
+      throw new Error("expected DCR code 2");
+    }
+
+    const dcrExchanged = await exchangeCode(rlsDb, {
+      code: dcrCode2.value.code,
+      clientId: dcrClient.clientId,
+      redirectUri: REDIRECT_URI,
+      resource: MCP_RESOURCE,
+      codeVerifier: pkce2.verifier,
+    });
+    expect(dcrExchanged.ok).toBe(true);
+    if (!dcrExchanged.ok || dcrExchanged.value._tag !== "Issued") {
+      throw new Error("expected DCR token issued");
+    }
+    const dcrRefresh = requireRefreshToken(
+      dcrExchanged.value.token.refreshToken,
+    );
+
+    const cimdSpoofRefresh = await refreshToken(rlsDb, {
+      refreshToken: dcrRefresh,
+      clientIdUri: attackerCimdUri,
+      resource: MCP_RESOURCE,
+    });
+    expect(cimdSpoofRefresh.ok).toBe(true);
+    if (cimdSpoofRefresh.ok) {
+      expect(cimdSpoofRefresh.value._tag).toBe("InvalidGrant");
+    }
+
+    const cimdSpoofRevoke = await revokeToken(rlsDb, {
+      token: dcrRefresh,
+      clientIdUri: attackerCimdUri,
+    });
+    expect(cimdSpoofRevoke.ok).toBe(true);
+    if (cimdSpoofRevoke.ok) {
+      expect(cimdSpoofRevoke.value._tag).toBe("Noop");
+    }
+
+    const genuineRefresh = await refreshToken(rlsDb, {
+      refreshToken: dcrRefresh,
+      clientId: dcrClient.clientId,
+      resource: MCP_RESOURCE,
+    });
+    expect(genuineRefresh.ok).toBe(true);
+    if (genuineRefresh.ok) {
+      expect(genuineRefresh.value._tag).toBe("Issued");
+    }
+  });
 });

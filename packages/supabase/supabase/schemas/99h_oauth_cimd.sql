@@ -1023,14 +1023,22 @@ begin
      for share;
 
   if p_client_id_uri is not null then
-    v_client_matches := (v_client.id is not null and v_client.client_id_uri = p_client_id_uri);
+    v_client_matches := (
+      v_client.id is not null
+      and v_client.client_id_uri is not null
+      and v_client.client_id_uri = p_client_id_uri
+    );
   else
-    v_client_matches := (v_client.id is not null and v_client.client_id_uri is null and v_code.client_id = p_client_id);
+    v_client_matches := (
+      v_client.id is not null
+      and v_client.client_id_uri is null
+      and v_code.client_id = p_client_id
+    );
   end if;
 
   if v_code.revoked_at is not null
      or v_code.expires_at <= v_now
-     or not v_client_matches
+     or v_client_matches is not true
      or v_code.redirect_uri <> p_redirect_uri
      or p_computed_code_challenge is null
      or p_computed_code_challenge !~ '^[A-Za-z0-9_-]{43}$'
@@ -1305,12 +1313,20 @@ begin
   v_now := pg_catalog.clock_timestamp();
 
   if p_client_id_uri is not null then
-    v_client_matches := (v_client.id is not null and v_client.client_id_uri = p_client_id_uri);
+    v_client_matches := (
+      v_client.id is not null
+      and v_client.client_id_uri is not null
+      and v_client.client_id_uri = p_client_id_uri
+    );
   else
-    v_client_matches := (v_client.id is not null and v_client.client_id_uri is null and v_rt.client_id = p_client_id);
+    v_client_matches := (
+      v_client.id is not null
+      and v_client.client_id_uri is null
+      and v_rt.client_id = p_client_id
+    );
   end if;
 
-  if not v_client_matches then
+  if v_client_matches is not true then
     return query select 'invalid_grant'::text, null::uuid, null::uuid, null::uuid, null::uuid, null::uuid, null::text[], null::integer;
     return;
   end if;
@@ -1639,12 +1655,20 @@ begin
      for share;
 
   if p_client_id_uri is not null then
-    v_client_matches := (v_client.id is not null and v_client.client_id_uri = p_client_id_uri);
+    v_client_matches := (
+      v_client.id is not null
+      and v_client.client_id_uri is not null
+      and v_client.client_id_uri = p_client_id_uri
+    );
   else
-    v_client_matches := (v_client.id is not null and v_client.client_id_uri is null and v_token_client_id = p_client_id);
+    v_client_matches := (
+      v_client.id is not null
+      and v_client.client_id_uri is null
+      and v_token_client_id = p_client_id
+    );
   end if;
 
-  if not v_client_matches then
+  if v_client_matches is not true then
     return query select 'noop'::text, null::uuid;
     return;
   end if;
