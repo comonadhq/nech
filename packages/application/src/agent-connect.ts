@@ -373,16 +373,24 @@ function invitations(repo: AgentConnectRepository) {
         let credentialTtlSeconds: number | null;
         let expiresInSeconds: number;
         if (accessMode === "web_view") {
-          credentialTtlSeconds =
+          if (
+            input.credentialTtlSeconds !== undefined &&
+            input.expiresInSeconds !== undefined &&
+            input.credentialTtlSeconds !== input.expiresInSeconds
+          ) {
+            return yield* Effect.fail(
+              invalid(
+                "web_view links require one matching expiry duration between 3600 and 604800 seconds",
+              ),
+            );
+          }
+          const singleTtlSeconds =
             input.credentialTtlSeconds ??
             input.expiresInSeconds ??
             DEFAULT_WEB_VIEW_TTL_SECONDS;
-          expiresInSeconds = input.expiresInSeconds ?? credentialTtlSeconds;
           if (
-            credentialTtlSeconds < SHARE_LINK_MIN_TTL_SECONDS ||
-            credentialTtlSeconds > SHARE_LINK_MAX_TTL_SECONDS ||
-            expiresInSeconds < 1 ||
-            expiresInSeconds > credentialTtlSeconds
+            singleTtlSeconds < SHARE_LINK_MIN_TTL_SECONDS ||
+            singleTtlSeconds > SHARE_LINK_MAX_TTL_SECONDS
           ) {
             return yield* Effect.fail(
               invalid(
@@ -390,6 +398,8 @@ function invitations(repo: AgentConnectRepository) {
               ),
             );
           }
+          credentialTtlSeconds = singleTtlSeconds;
+          expiresInSeconds = singleTtlSeconds;
         } else {
           credentialTtlSeconds = input.credentialTtlSeconds ?? null;
           expiresInSeconds =

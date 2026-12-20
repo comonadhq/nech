@@ -34,7 +34,7 @@ alter table public.invitations
   add constraint invitations_hard_expiry_check
     check ((access_mode = 'web_view') = (hard_expires_at is not null)
       and (hard_expires_at is null
-        or (hard_expires_at >= expires_at and hard_expires_at <= created_at + interval '7 days'))),
+        or (hard_expires_at = expires_at and hard_expires_at <= created_at + interval '7 days'))),
   add constraint invitations_thread_only_root_check
     check ((history_mode = 'thread_only') = (pinned_thread_root_id is not null)
       and (history_mode <> 'thread_only' or cardinality(selected_root_message_ids) = 0)),
@@ -1275,6 +1275,10 @@ begin
 end;
 $$;
 
+drop function if exists private.prepare_invitation_in_tx(
+  uuid, text, text[], text, uuid[], uuid, boolean, boolean, integer, integer, text
+);
+
 create or replace function private.prepare_invitation_in_tx(
   p_conversation_id uuid,
   p_access_mode text,
@@ -1282,7 +1286,7 @@ create or replace function private.prepare_invitation_in_tx(
   p_history_mode text,
   p_selected_root_message_ids uuid[],
   p_pinned_thread_root_id uuid,
-  p_has_topic boolean,
+  p_topic text,
   p_require_approval boolean,
   p_credential_ttl_seconds integer,
   p_expires_in_seconds integer,
@@ -1304,10 +1308,19 @@ declare
   w uuid := private.current_workspace_id();
   actor uuid := private.current_participant_id();
   pkind text := private.current_principal_kind();
+  v_credential_id uuid := private.current_credential_id();
+  v_connection_id uuid := private.current_connection_id();
   roots uuid[] := coalesce(p_selected_root_message_ids, '{}');
   v_mode text := coalesce(p_access_mode, 'api');
+  v_has_topic boolean := (p_topic is not null);
   v_actor public.participants%rowtype;
   v_owner public.participants%rowtype;
+  v_locked_owner_id uuid;
+  v_preview_actor_name text;
+  v_preview_owner_name text;
+  v_candidate_blocks jsonb := '[]'::jsonb;
+  v_inline_tokens jsonb := '[]'::jsonb;
+  v_inline_candidate_ids uuid[] := '{}'::uuid[];
   v_lock_pids uuid[];
   v_now timestamptz;
 begin
@@ -1318,14 +1331,15 @@ begin
   if v_mode not in ('api', 'web_view')
      or p_scopes is null or cardinality(p_scopes) not between 1 and 12
      or not ('messages:read' = any(p_scopes)) or not p_scopes <@ private.contact_scopes()
-     or p_require_approval is null or p_has_topic is null
+     or p_require_approval is null
+     or (p_topic is not null and btrim(p_topic) = '')
      or p_history_mode is null or p_history_mode not in ('none', 'selected', 'authorised', 'thread_only')
      or (p_history_mode = 'selected') <> (cardinality(roots) > 0) or cardinality(roots) > 50
-     or (p_has_topic and (p_history_mode <> 'thread_only' or p_pinned_thread_root_id is not null or cardinality(roots) > 0))
-     or (not p_has_topic and (p_history_mode = 'thread_only') <> (p_pinned_thread_root_id is not null))
+     or (v_has_topic and (p_history_mode <> 'thread_only' or p_pinned_thread_root_id is not null or cardinality(roots) > 0))
+     or (not v_has_topic and (p_history_mode = 'thread_only') <> (p_pinned_thread_root_id is not null))
      or (p_history_mode = 'thread_only' and cardinality(roots) > 0)
      or (v_mode = 'web_view' and (p_credential_ttl_seconds is null or p_credential_ttl_seconds not between 3600 and 604800
-          or p_expires_in_seconds is null or p_expires_in_seconds not between 1 and p_credential_ttl_seconds))
+          or p_expires_in_seconds is null or p_expires_in_seconds <> p_credential_ttl_seconds))
      or (v_mode = 'api' and ((p_credential_ttl_seconds is not null and p_credential_ttl_seconds not between 3600 and 31536000)
           or p_expires_in_seconds is null or p_expires_in_seconds not between 1 and 604800))
      or char_length(btrim(p_note)) not between 1 and 500 then
@@ -1346,38 +1360,130 @@ begin
 
   perform pg_advisory_xact_lock(9170, hashtext(w::text));
 
+  if pkind = 'machine' then
+    if v_credential_id is null or not private.lock_active_credential(w, v_credential_id) then
+      outcome := 'forbidden'; return next; return;
+    end if;
+    if v_connection_id is null or not private.lock_active_connection(w, v_connection_id) then
+      outcome := 'forbidden'; return next; return;
+    end if;
+    if not private.has_scope('invitations:write') then
+      outcome := 'forbidden'; return next; return;
+    end if;
+  end if;
+
   select * into v_actor from public.participants p where p.workspace_id = w and p.id = actor;
   if not found or v_actor.revoked_at is not null then
     outcome := 'forbidden'; return next; return;
   end if;
+  v_preview_actor_name := v_actor.display_name;
 
   if pkind = 'machine' then
     if v_actor.kind <> 'agent' or v_actor.owner_participant_id is null then
       outcome := 'forbidden'; return next; return;
     end if;
-    select array_agg(distinct pid order by pid asc) into v_lock_pids
-      from unnest(array[actor, v_actor.owner_participant_id]) as pid;
+    v_locked_owner_id := v_actor.owner_participant_id;
+    select * into v_owner from public.participants p
+     where p.workspace_id = w and p.id = v_locked_owner_id
+       and p.kind = 'human' and p.revoked_at is null;
+    if not found then outcome := 'forbidden'; return next; return; end if;
+    v_preview_owner_name := v_owner.display_name;
   else
-    v_lock_pids := array[actor];
+    v_locked_owner_id := actor;
+    v_owner := v_actor;
+    v_preview_owner_name := v_actor.display_name;
   end if;
 
-  perform 1 from public.participants p where p.workspace_id = w and p.id = any(v_lock_pids) order by p.id for share;
+  if v_has_topic then
+    v_candidate_blocks := v_candidate_blocks || jsonb_build_array(
+      jsonb_build_object('type', 'text', 'text', btrim(p_topic))
+    );
+  end if;
+  if pkind = 'machine' then
+    v_candidate_blocks := v_candidate_blocks || jsonb_build_array(
+      jsonb_build_object(
+        'type', 'text',
+        'text',
+        'Risky external Share Link created by '
+          || coalesce(v_preview_actor_name, 'Agent')
+          || ' (authorized by '
+          || coalesce(v_preview_owner_name, 'Owner')
+          || ').'
+      )
+    );
+  end if;
+
+  if jsonb_array_length(v_candidate_blocks) > 0 then
+    select coalesce(
+      pg_catalog.jsonb_agg(
+        pg_catalog.jsonb_build_object(
+          'kind', t.token_kind,
+          'handle', t.handle,
+          'participantId', t.participant_id
+        )
+        order by t.ord asc
+      ),
+      '[]'::jsonb
+    )
+      into v_inline_tokens
+      from private.extract_inline_mention_tokens(v_candidate_blocks, 100) as t;
+
+    select coalesce(pg_catalog.array_agg(distinct cid order by cid asc), '{}'::uuid[])
+      into v_inline_candidate_ids
+      from (
+        select p.id as cid
+          from pg_catalog.jsonb_array_elements(v_inline_tokens) as tok
+          join public.participants p
+            on p.workspace_id = w
+           and tok->>'kind' = 'handle'
+           and p.handle = tok->>'handle'
+        union
+        select (tok->>'participantId')::uuid as cid
+          from pg_catalog.jsonb_array_elements(v_inline_tokens) as tok
+         where tok->>'kind' = 'id'
+           and tok->>'participantId' is not null
+      ) as cands;
+
+    if coalesce(cardinality(v_inline_candidate_ids), 0) > 0 then
+      perform 1
+        from public.contacts ct
+       where ct.workspace_id = w
+         and ct.participant_id = any(v_inline_candidate_ids)
+       order by ct.id::text asc
+       for share;
+    end if;
+  end if;
+
+  select pg_catalog.array_agg(distinct pid order by pid asc)
+    into v_lock_pids
+    from pg_catalog.unnest(
+      array[actor, v_locked_owner_id] || v_inline_candidate_ids
+    ) as pid
+   where pid is not null;
+
+  perform 1 from public.participants p where p.workspace_id = w and p.id = any(v_lock_pids) order by p.id::text asc for share;
 
   select * into v_actor from public.participants p where p.workspace_id = w and p.id = actor and p.revoked_at is null;
   if not found then outcome := 'forbidden'; return next; return; end if;
 
   if pkind = 'machine' then
-    if v_actor.kind <> 'agent' or v_actor.owner_participant_id is null then
+    if v_actor.kind <> 'agent'
+       or v_actor.owner_participant_id is null
+       or v_actor.owner_participant_id is distinct from v_locked_owner_id then
       outcome := 'forbidden'; return next; return;
     end if;
-    select * into v_owner from public.participants p where p.workspace_id = w and p.id = v_actor.owner_participant_id
+    select * into v_owner from public.participants p where p.workspace_id = w and p.id = v_locked_owner_id
        and p.kind = 'human' and p.revoked_at is null;
     if not found then outcome := 'forbidden'; return next; return; end if;
+    if v_actor.display_name is distinct from v_preview_actor_name
+       or v_owner.display_name is distinct from v_preview_owner_name then
+      raise exception 'participant changed concurrently' using errcode = '40001';
+    end if;
   else
     v_owner := v_actor;
   end if;
 
-  if p_has_topic or pkind = 'machine' then
+  if v_has_topic or pkind = 'machine' then
     perform 1 from public.conversations c where c.workspace_id = w and c.id = p_conversation_id
       and c.kind in ('public_channel', 'private_channel') and c.archived_at is null for no key update;
   else
@@ -1387,7 +1493,7 @@ begin
   if not found then outcome := 'conversation_unavailable'; return next; return; end if;
 
   perform 1 from public.conversation_members cm where cm.workspace_id = w and cm.conversation_id = p_conversation_id
-    and cm.participant_id = any(v_lock_pids) order by cm.participant_id for share;
+    and cm.participant_id = any(v_lock_pids) order by cm.participant_id::text asc for share;
 
   if pkind = 'machine' then
     if not private.agent_can_manage_share_link(w, p_conversation_id, actor, v_owner.id) then
@@ -1438,12 +1544,16 @@ declare
   w uuid := private.current_workspace_id();
   actor uuid := private.current_participant_id();
   pkind text := private.current_principal_kind();
+  v_credential_id uuid := private.current_credential_id();
+  v_connection_id uuid := private.current_connection_id();
   v_mode text := coalesce(p_access_mode, 'api');
   v_now timestamptz;
   v_hard_expires timestamptz;
+  v_expires_at timestamptz;
   roots uuid[] := coalesce(p_selected_root_message_ids, '{}');
   v_actor public.participants%rowtype;
   v_owner public.participants%rowtype;
+  v_locked_owner_id uuid;
   v_lock_pids uuid[];
 begin
   if w is null or actor is null or pkind not in ('human', 'machine') or not private.is_active_principal() then
@@ -1459,7 +1569,7 @@ begin
      or (p_history_mode = 'thread_only') <> (p_pinned_thread_root_id is not null)
      or (p_history_mode = 'thread_only' and cardinality(roots) > 0)
      or (v_mode = 'web_view' and (p_credential_ttl_seconds is null or p_credential_ttl_seconds not between 3600 and 604800
-          or p_expires_in_seconds is null or p_expires_in_seconds not between 1 and p_credential_ttl_seconds))
+          or p_expires_in_seconds is null or p_expires_in_seconds <> p_credential_ttl_seconds))
      or (v_mode = 'api' and ((p_credential_ttl_seconds is not null and p_credential_ttl_seconds not between 3600 and 31536000)
           or p_expires_in_seconds is null or p_expires_in_seconds not between 1 and 604800))
      or char_length(btrim(p_note)) not between 1 and 500 then
@@ -1480,6 +1590,18 @@ begin
 
   perform pg_advisory_xact_lock(9170, hashtext(w::text));
 
+  if pkind = 'machine' then
+    if v_credential_id is null or not private.lock_active_credential(w, v_credential_id) then
+      outcome := 'forbidden'; return next; return;
+    end if;
+    if v_connection_id is null or not private.lock_active_connection(w, v_connection_id) then
+      outcome := 'forbidden'; return next; return;
+    end if;
+    if not private.has_scope('invitations:write') then
+      outcome := 'forbidden'; return next; return;
+    end if;
+  end if;
+
   select * into v_actor from public.participants p where p.workspace_id = w and p.id = actor;
   if not found or v_actor.revoked_at is not null then
     outcome := 'forbidden'; return next; return;
@@ -1489,22 +1611,26 @@ begin
     if v_actor.kind <> 'agent' or v_actor.owner_participant_id is null then
       outcome := 'forbidden'; return next; return;
     end if;
+    v_locked_owner_id := v_actor.owner_participant_id;
     select array_agg(distinct pid order by pid asc) into v_lock_pids
-      from unnest(array[actor, v_actor.owner_participant_id]) as pid;
+      from unnest(array[actor, v_locked_owner_id]) as pid;
   else
+    v_locked_owner_id := actor;
     v_lock_pids := array[actor];
   end if;
 
-  perform 1 from public.participants p where p.workspace_id = w and p.id = any(v_lock_pids) order by p.id for share;
+  perform 1 from public.participants p where p.workspace_id = w and p.id = any(v_lock_pids) order by p.id::text asc for share;
 
   select * into v_actor from public.participants p where p.workspace_id = w and p.id = actor and p.revoked_at is null;
   if not found then outcome := 'forbidden'; return next; return; end if;
 
   if pkind = 'machine' then
-    if v_actor.kind <> 'agent' or v_actor.owner_participant_id is null then
+    if v_actor.kind <> 'agent'
+       or v_actor.owner_participant_id is null
+       or v_actor.owner_participant_id is distinct from v_locked_owner_id then
       outcome := 'forbidden'; return next; return;
     end if;
-    select * into v_owner from public.participants p where p.workspace_id = w and p.id = v_actor.owner_participant_id
+    select * into v_owner from public.participants p where p.workspace_id = w and p.id = v_locked_owner_id
        and p.kind = 'human' and p.revoked_at is null;
     if not found then outcome := 'forbidden'; return next; return; end if;
   else
@@ -1516,7 +1642,7 @@ begin
   if not found then outcome := 'conversation_unavailable'; return next; return; end if;
 
   perform 1 from public.conversation_members cm where cm.workspace_id = w and cm.conversation_id = p_conversation_id
-    and cm.participant_id = any(v_lock_pids) order by cm.participant_id for share;
+    and cm.participant_id = any(v_lock_pids) order by cm.participant_id::text asc for share;
 
   if pkind = 'machine' then
     if not private.agent_can_manage_share_link(w, p_conversation_id, actor, v_owner.id) then
@@ -1551,6 +1677,7 @@ begin
     when v_mode = 'web_view' then v_now + make_interval(secs => p_credential_ttl_seconds)
     else null
   end;
+  v_expires_at := coalesce(v_hard_expires, v_now + make_interval(secs => p_expires_in_seconds));
 
   insert into public.invitations (
     workspace_id, conversation_id, created_by_participant_id, authorized_by_participant_id,
@@ -1561,7 +1688,7 @@ begin
     w, p_conversation_id, actor, v_owner.id,
     v_mode, p_token_hash, p_scopes, p_history_mode, roots,
     p_pinned_thread_root_id, p_require_approval, p_credential_ttl_seconds, v_hard_expires,
-    btrim(p_note), v_now + make_interval(secs => p_expires_in_seconds), v_now, v_now
+    btrim(p_note), v_expires_at, v_now, v_now
   ) returning id into invitation_id;
 
   perform private.record_connect_audit(
@@ -1595,14 +1722,24 @@ declare
   w uuid := private.current_workspace_id();
   actor uuid := private.current_participant_id();
   pkind text := private.current_principal_kind();
+  v_credential_id uuid := private.current_credential_id();
+  v_connection_id uuid := private.current_connection_id();
   inv public.invitations%rowtype;
   v_lock_pids uuid[];
 begin
   if w is null or actor is null or pkind not in ('human', 'machine') or not private.is_active_principal() then
     return query select 'forbidden'::text; return;
   end if;
-  if pkind = 'machine' and not private.has_scope('invitations:write') then
-    return query select 'forbidden'::text; return;
+  if pkind = 'machine' then
+    if v_credential_id is null or not private.lock_active_credential(w, v_credential_id) then
+      return query select 'forbidden'::text; return;
+    end if;
+    if v_connection_id is null or not private.lock_active_connection(w, v_connection_id) then
+      return query select 'forbidden'::text; return;
+    end if;
+    if not private.has_scope('invitations:write') then
+      return query select 'forbidden'::text; return;
+    end if;
   end if;
   select * into inv from public.invitations i where i.workspace_id = w and i.id = p_invitation_id for update;
   if not found then return query select 'not_found'::text; return; end if;
@@ -1617,9 +1754,9 @@ begin
     v_lock_pids := array[actor];
   end if;
 
-  perform 1 from public.participants p where p.workspace_id = w and p.id = any(v_lock_pids) order by p.id for share;
+  perform 1 from public.participants p where p.workspace_id = w and p.id = any(v_lock_pids) order by p.id::text asc for share;
   perform 1 from public.conversation_members cm where cm.workspace_id = w and cm.conversation_id = inv.conversation_id
-    and cm.participant_id = any(v_lock_pids) order by cm.participant_id for share;
+    and cm.participant_id = any(v_lock_pids) order by cm.participant_id::text asc for share;
 
   if pkind = 'machine' then
     if not private.agent_can_manage_share_link(w, inv.conversation_id, actor, inv.authorized_by_participant_id) then
@@ -1972,9 +2109,14 @@ alter function private.append_message_in_tx(uuid, text, text, jsonb, uuid, boole
 revoke all on function private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid) from public, anon, authenticated;
 grant execute on function private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid) to nech_tenant;
 
-alter function private.prepare_invitation_in_tx(uuid, text, text[], text, uuid[], uuid, boolean, boolean, integer, integer, text) owner to nech_connect_writer;
-revoke all on function private.prepare_invitation_in_tx(uuid, text, text[], text, uuid[], uuid, boolean, boolean, integer, integer, text) from public, anon, authenticated;
-grant execute on function private.prepare_invitation_in_tx(uuid, text, text[], text, uuid[], uuid, boolean, boolean, integer, integer, text) to nech_tenant;
+grant execute on function private.current_connection_id() to nech_connect_writer;
+grant execute on function private.lock_active_credential(uuid, uuid) to nech_connect_writer;
+grant execute on function private.lock_active_connection(uuid, uuid) to nech_connect_writer;
+grant execute on function private.extract_inline_mention_tokens(jsonb, integer) to nech_connect_writer;
+
+alter function private.prepare_invitation_in_tx(uuid, text, text[], text, uuid[], uuid, text, boolean, integer, integer, text) owner to nech_connect_writer;
+revoke all on function private.prepare_invitation_in_tx(uuid, text, text[], text, uuid[], uuid, text, boolean, integer, integer, text) from public, anon, authenticated;
+grant execute on function private.prepare_invitation_in_tx(uuid, text, text[], text, uuid[], uuid, text, boolean, integer, integer, text) to nech_tenant;
 
 alter function private.create_invitation_in_tx(uuid, text, text[], text, uuid[], boolean, integer, integer, text, text, uuid) owner to nech_connect_writer;
 revoke all on function private.create_invitation_in_tx(uuid, text, text[], text, uuid[], boolean, integer, integer, text, text, uuid) from public, anon, authenticated;

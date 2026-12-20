@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mapQuotaError, type DbFailure } from "./billing";
+import { mapPolicyBudgetError } from "./governance";
 import {
   parseConnectionId,
   parseContactId,
@@ -193,16 +194,12 @@ export interface CreateInvitationRecord {
   readonly expiresInSeconds: number;
   readonly note: string | null;
 }
-function isPolicyBudgetError(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false;
-  const code = Reflect.get(error, "code");
-  if (code === "NB409") return true;
-  const cause = Reflect.get(error, "cause");
-  return (
-    typeof cause === "object" &&
-    cause !== null &&
-    Reflect.get(cause, "code") === "NB409"
-  );
+class CreateInvitationSavepointRollback extends Error {
+  readonly failure: AgentConnectFailure;
+  constructor(failure: AgentConnectFailure) {
+    super("create_invitation_savepoint_rollback");
+    this.failure = failure;
+  }
 }
 async function appendTextMessageInTx(
   tx: RlsTx,
@@ -259,99 +256,94 @@ export async function createInvitationInTx(
     return { ok: false, error: failure("invalid_input") };
   }
 
-  await tx.execute(sql`savepoint nech_create_invitation`);
   try {
-    const prepRows =
-      await tx.execute(sql`select * from private.prepare_invitation_in_tx(
-        ${input.conversationId}::uuid, ${accessMode},
-        ${"{" + input.scopes.join(",") + "}"}::text[], ${input.historyMode},
-        ${"{" + input.selectedRootMessageIds.join(",") + "}"}::uuid[],
-        ${initialPinnedRoot}::uuid, ${hasTopic}, ${input.requireApproval},
-        ${input.credentialTtlSeconds}, ${input.expiresInSeconds}, ${input.note}
-      )`);
-    const prep = outcome(prepRows[0], "ready");
-    if (!prep.ok) {
-      await tx.execute(sql`rollback to savepoint nech_create_invitation`);
-      await tx.execute(sql`release savepoint nech_create_invitation`);
-      return prep;
-    }
-
-    const isAgentCaller = prep.value.row.is_agent_caller === true;
-    const actorDisplayName =
-      typeof prep.value.row.actor_display_name === "string"
-        ? prep.value.row.actor_display_name
-        : "Agent";
-    const ownerDisplayName =
-      typeof prep.value.row.owner_display_name === "string"
-        ? prep.value.row.owner_display_name
-        : "Owner";
-
-    let pinnedRootId = initialPinnedRoot;
-    if (topic !== null) {
-      const postedTopic = await appendTextMessageInTx(
-        tx,
-        input.conversationId,
-        topic,
-        null,
-      );
-      if (!postedTopic.ok) {
-        await tx.execute(sql`rollback to savepoint nech_create_invitation`);
-        await tx.execute(sql`release savepoint nech_create_invitation`);
-        return postedTopic;
+    const invitationId = await tx.transaction(async (sp) => {
+      const prepRows =
+        await sp.execute(sql`select * from private.prepare_invitation_in_tx(
+          ${input.conversationId}::uuid, ${accessMode},
+          ${"{" + input.scopes.join(",") + "}"}::text[], ${input.historyMode},
+          ${"{" + input.selectedRootMessageIds.join(",") + "}"}::uuid[],
+          ${initialPinnedRoot}::uuid, ${topic}, ${input.requireApproval},
+          ${input.credentialTtlSeconds}, ${input.expiresInSeconds}, ${input.note}
+        )`);
+      const prep = outcome(prepRows[0], "ready");
+      if (!prep.ok) {
+        throw new CreateInvitationSavepointRollback(prep.error);
       }
-      pinnedRootId = postedTopic.value.messageId;
-    }
 
-    const rows =
-      await tx.execute(sql`select * from private.create_invitation_in_tx(
-        ${input.conversationId}::uuid, ${input.tokenHash},
-        ${"{" + input.scopes.join(",") + "}"}::text[], ${input.historyMode},
-        ${"{" + input.selectedRootMessageIds.join(",") + "}"}::uuid[],
-        ${input.requireApproval}, ${input.credentialTtlSeconds},
-        ${input.expiresInSeconds}, ${input.note}, ${accessMode},
-        ${pinnedRootId}::uuid
-      )`);
-    const result = outcome(rows[0], "created");
-    if (!result.ok) {
-      await tx.execute(sql`rollback to savepoint nech_create_invitation`);
-      await tx.execute(sql`release savepoint nech_create_invitation`);
-      return result;
-    }
-    const id = result.value.row.invitation_id;
-    if (typeof id !== "string" || !isInvitationId(id)) {
-      await tx.execute(sql`rollback to savepoint nech_create_invitation`);
-      await tx.execute(sql`release savepoint nech_create_invitation`);
-      return malformed();
-    }
+      const isAgentCaller = prep.value.row.is_agent_caller === true;
+      const actorDisplayName =
+        typeof prep.value.row.actor_display_name === "string"
+          ? prep.value.row.actor_display_name
+          : "Agent";
+      const ownerDisplayName =
+        typeof prep.value.row.owner_display_name === "string"
+          ? prep.value.row.owner_display_name
+          : "Owner";
 
-    if (isAgentCaller) {
-      const [invRow] = await tx.execute(
-        sql`select hard_expires_at, expires_at from public.invitations where id = ${id}::uuid`,
-      );
-      const deadline = isRecord(invRow)
-        ? (timestamp(invRow.hard_expires_at) ?? timestamp(invRow.expires_at))
-        : undefined;
-      const deadlineText = deadline ? deadline.toISOString() : "soon";
-      const notice = `Risky external Share Link created by ${actorDisplayName} (authorized by ${ownerDisplayName}). Approval is required before the guest can read or send. Expires ${deadlineText}.`;
-      const postedNotice = await appendTextMessageInTx(
-        tx,
-        input.conversationId,
-        notice,
-        input.historyMode === "thread_only" ? pinnedRootId : null,
-      );
-      if (!postedNotice.ok) {
-        await tx.execute(sql`rollback to savepoint nech_create_invitation`);
-        await tx.execute(sql`release savepoint nech_create_invitation`);
-        return postedNotice;
+      let pinnedRootId = initialPinnedRoot;
+      if (topic !== null) {
+        const postedTopic = await appendTextMessageInTx(
+          sp,
+          input.conversationId,
+          topic,
+          null,
+        );
+        if (!postedTopic.ok) {
+          throw new CreateInvitationSavepointRollback(postedTopic.error);
+        }
+        pinnedRootId = postedTopic.value.messageId;
       }
-    }
 
-    await tx.execute(sql`release savepoint nech_create_invitation`);
-    return { ok: true, value: { invitationId: id } } as const;
+      const rows =
+        await sp.execute(sql`select * from private.create_invitation_in_tx(
+          ${input.conversationId}::uuid, ${input.tokenHash},
+          ${"{" + input.scopes.join(",") + "}"}::text[], ${input.historyMode},
+          ${"{" + input.selectedRootMessageIds.join(",") + "}"}::uuid[],
+          ${input.requireApproval}, ${input.credentialTtlSeconds},
+          ${input.expiresInSeconds}, ${input.note}, ${accessMode},
+          ${pinnedRootId}::uuid
+        )`);
+      const result = outcome(rows[0], "created");
+      if (!result.ok) {
+        throw new CreateInvitationSavepointRollback(result.error);
+      }
+      const id = result.value.row.invitation_id;
+      if (typeof id !== "string" || !isInvitationId(id)) {
+        throw new CreateInvitationSavepointRollback({
+          _tag: "StorageUnavailable",
+          reason: "invalid Agent Connect result",
+        });
+      }
+
+      if (isAgentCaller) {
+        const [invRow] = await sp.execute(
+          sql`select hard_expires_at, expires_at from public.invitations where id = ${id}::uuid`,
+        );
+        const deadline = isRecord(invRow)
+          ? (timestamp(invRow.hard_expires_at) ?? timestamp(invRow.expires_at))
+          : undefined;
+        const deadlineText = deadline ? deadline.toISOString() : "soon";
+        const notice = `Risky external Share Link created by ${actorDisplayName} (authorized by ${ownerDisplayName}). Approval is required before the guest can read or send. Expires ${deadlineText}.`;
+        const postedNotice = await appendTextMessageInTx(
+          sp,
+          input.conversationId,
+          notice,
+          input.historyMode === "thread_only" ? pinnedRootId : null,
+        );
+        if (!postedNotice.ok) {
+          throw new CreateInvitationSavepointRollback(postedNotice.error);
+        }
+      }
+
+      return id;
+    });
+    return { ok: true, value: { invitationId } } as const;
   } catch (error) {
-    await tx.execute(sql`rollback to savepoint nech_create_invitation`);
-    await tx.execute(sql`release savepoint nech_create_invitation`);
-    if (isPolicyBudgetError(error)) {
+    if (error instanceof CreateInvitationSavepointRollback) {
+      return { ok: false, error: error.failure };
+    }
+    if (mapPolicyBudgetError(error) !== undefined) {
       return { ok: false, error: failure("throttled") };
     }
     const quota = mapQuotaError(error);

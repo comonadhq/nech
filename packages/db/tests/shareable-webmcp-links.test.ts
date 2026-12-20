@@ -12,7 +12,9 @@ import {
   type MachinePrincipal,
   type ParticipantPrincipal,
   type ParticipantScope,
+  type Result,
 } from "@nech/auth";
+import { sql } from "drizzle-orm";
 import {
   EMPTY_REALTIME_OBJECT_IDS,
   approveContactInTx,
@@ -39,6 +41,7 @@ import {
   unblockContactInTx,
   verifyRealtimeAccess,
   withApprovalTransaction,
+  withRlsTransaction,
 } from "@nech/db";
 import {
   first,
@@ -182,18 +185,23 @@ test("[control:sl-atomic-topic] atomic topic and audit notice roll back complete
       "No Write Scope Bot",
       ["messages:read", "invitations:write"],
     );
+    const recoveryChannel = await f.channel();
     const beforeCounts = first(
       await f.admin<
         {
           readonly messages: number;
           readonly invitations: number;
           readonly outbox: number;
+          readonly audits: number;
+          readonly budgets: number;
           readonly last_sequence: number;
         }[]
       >`select
-          (select count(*)::int from public.messages where workspace_id = ${f.ws}) as messages,
+          (select count(*)::int from public.messages where workspace_id = ${f.ws} and conversation_id = ${f.conv}) as messages,
           (select count(*)::int from public.invitations where workspace_id = ${f.ws}) as invitations,
-          (select count(*)::int from public.outbox_events where workspace_id = ${f.ws}) as outbox,
+          (select count(*)::int from public.outbox_events where workspace_id = ${f.ws} and conversation_id = ${f.conv}) as outbox,
+          (select count(*)::int from public.audit_events where workspace_id = ${f.ws} and event_type = 'invitation.created') as audits,
+          (select count(*)::int from private.workflow_budgets where workspace_id = ${f.ws}) as budgets,
           (select last_sequence::int from public.conversations where id = ${f.conv}) as last_sequence`,
     );
 
@@ -222,15 +230,17 @@ test("[control:sl-atomic-topic] atomic topic and audit notice roll back complete
       workspace_id, scope, conversation_id, burst_per_minute, updated_by_participant_id
     ) values (${f.ws}, 'channel', ${f.conv}, 1, ${f.owner})`;
 
-    const budgetAgent = await createAgentPrincipal(f, f.human, "Budget Bot", [
-      "messages:read",
-      "messages:send",
-      "invitations:write",
-    ]);
+    const budgetAgent = await createAgentPrincipal(
+      f,
+      f.human,
+      "Budget Bot",
+      ["messages:read", "messages:send", "invitations:write"],
+      [f.conv, recoveryChannel],
+    );
 
-    const rolledBack = await f.run(
-      (tx) =>
-        createInvitationInTx(tx, {
+    const committedAfterSavepoint = must(
+      await withRlsTransaction(f.db, budgetAgent.principal, async (tx) => {
+        const failed = await createInvitationInTx(tx, {
           conversationId: f.conv,
           accessMode: "web_view",
           tokenHash: hash(),
@@ -242,13 +252,46 @@ test("[control:sl-atomic-topic] atomic topic and audit notice roll back complete
           credentialTtlSeconds: 3600,
           expiresInSeconds: 3600,
           note: "Must not persist",
-        }),
-      budgetAgent.principal,
+        });
+        expect(failed).toMatchObject({
+          ok: false,
+          error: { _tag: "Conflict", reason: "throttled" },
+        });
+        const recoveryRows = await tx.execute(
+          sql`select outcome, message_id from private.append_message_in_tx(
+            ${recoveryChannel}::uuid, ${randomUUID()}, ${hash()},
+            '[{"type":"text","text":"independent write after savepoint rollback"}]'::jsonb,
+            null::uuid, false, '{}'::uuid[], null, null, null, null, null, null
+          )`,
+        );
+        const recoveryRow = recoveryRows[0];
+        if (
+          typeof recoveryRow !== "object" ||
+          recoveryRow === null ||
+          Reflect.get(recoveryRow, "outcome") !== "ok"
+        ) {
+          throw new Error("expected independent recovery write to commit");
+        }
+        const okResult: Result<{ readonly recoveryMessageId: string }, never> =
+          {
+            ok: true,
+            value: {
+              recoveryMessageId: String(Reflect.get(recoveryRow, "message_id")),
+            },
+          };
+        return okResult;
+      }),
     );
-    expect(rolledBack).toMatchObject({
-      ok: false,
-      error: { _tag: "Conflict", reason: "throttled" },
-    });
+
+    const recoveryFeed = must(
+      await listConversationMessages(f.db, f.human, {
+        conversationId: recoveryChannel,
+        limit: 10,
+      }),
+    );
+    expect(recoveryFeed.messages.map((m) => m.id)).toEqual([
+      must(parseMessageId(committedAfterSavepoint.recoveryMessageId)),
+    ]);
 
     const afterCounts = first(
       await f.admin<
@@ -256,12 +299,16 @@ test("[control:sl-atomic-topic] atomic topic and audit notice roll back complete
           readonly messages: number;
           readonly invitations: number;
           readonly outbox: number;
+          readonly audits: number;
+          readonly budgets: number;
           readonly last_sequence: number;
         }[]
       >`select
-          (select count(*)::int from public.messages where workspace_id = ${f.ws}) as messages,
+          (select count(*)::int from public.messages where workspace_id = ${f.ws} and conversation_id = ${f.conv}) as messages,
           (select count(*)::int from public.invitations where workspace_id = ${f.ws}) as invitations,
-          (select count(*)::int from public.outbox_events where workspace_id = ${f.ws}) as outbox,
+          (select count(*)::int from public.outbox_events where workspace_id = ${f.ws} and conversation_id = ${f.conv}) as outbox,
+          (select count(*)::int from public.audit_events where workspace_id = ${f.ws} and event_type = 'invitation.created') as audits,
+          (select count(*)::int from private.workflow_budgets where workspace_id = ${f.ws} and correlation_key <> ${committedAfterSavepoint.recoveryMessageId}::uuid) as budgets,
           (select last_sequence::int from public.conversations where id = ${f.conv}) as last_sequence`,
     );
     expect(afterCounts).toEqual(beforeCounts);
@@ -557,6 +604,58 @@ test("[control:sl-agent-mcp-db] agent share links isolate own web_view links, re
         agentA.principal,
       ),
     ).toMatchObject({ ok: false, error: { _tag: "Forbidden" } });
+
+    const secondOwner = await createHumanMember(f, "Second Owner");
+    await f.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      values (${f.ws}, ${ownedChannel}, ${secondOwner.participantId}, 'owner')`;
+
+    const lockHeld = Promise.withResolvers<void>();
+    let sawBlockedCreate = false;
+    const transferTx = f.admin.begin(async (tx) => {
+      await tx`select id from public.participants where workspace_id = ${f.ws} and id = ${agentB.participantId} for update`;
+      lockHeld.resolve();
+      const deadline = performance.now() + 2000;
+      while (!sawBlockedCreate && performance.now() < deadline) {
+        const [blocked] = await tx<
+          { readonly waiting: boolean }[]
+        >`select exists(
+            select 1
+              from pg_locks
+             where locktype = 'transactionid'
+               and not granted
+               and pg_backend_pid() = any(pg_blocking_pids(pid))
+          ) as waiting`;
+        sawBlockedCreate = blocked?.waiting === true;
+      }
+      await tx`update public.participants
+        set owner_participant_id = ${secondOwner.participantId}
+        where workspace_id = ${f.ws} and id = ${agentB.participantId}`;
+    });
+    await lockHeld.promise;
+
+    const racedCreate = f.run(
+      (tx) =>
+        createInvitationInTx(tx, {
+          conversationId: ownedChannel,
+          accessMode: "web_view",
+          tokenHash: hash(),
+          scopes: ["messages:read", "messages:send"],
+          historyMode: "none",
+          selectedRootMessageIds: [],
+          requireApproval: true,
+          credentialTtlSeconds: 7200,
+          expiresInSeconds: 7200,
+          note: "Must reject owner changed after lock preview",
+        }),
+      agentB.principal,
+    );
+
+    await transferTx;
+    expect(sawBlockedCreate).toBe(true);
+    expect(await racedCreate).toMatchObject({
+      ok: false,
+      error: { _tag: "Forbidden", reason: "forbidden" },
+    });
   }));
 
 test("[control:sl-thread-only-db] thread_only isolates messages, ordinary replies, writes, artefacts, approvals, search, inbox, and realtime to pinned_thread_root_id", () =>
@@ -935,4 +1034,48 @@ test("[control:sl-channel-owner-revoke-db] channel owners revoke contacts on own
       ok: false,
       error: { _tag: "Conflict", reason: "hard_expired" },
     });
+
+    const raceContact = await f.joinContact({
+      conversationId: chOwned,
+      accessMode: "web_view",
+      credentialTtlSeconds: 7200,
+      expiresInSeconds: 7200,
+      requireApproval: false,
+    });
+    const [raceHandleRow] = await f.admin<
+      { readonly handle: string }[]
+    >`select handle from public.participants where id = ${raceContact.participantId}`;
+    const raceHandle = raceHandleRow?.handle ?? "support-bot";
+    const raceAgent = await createAgentPrincipal(
+      f,
+      channelOwner.principal,
+      "Mention Race Bot",
+      ["messages:read", "messages:send", "invitations:write"],
+      [chOwned],
+    );
+    const [raceInviteRes, raceRevokeRes] = await Promise.all([
+      f.run(
+        (tx) =>
+          createInvitationInTx(tx, {
+            conversationId: chOwned,
+            accessMode: "web_view",
+            tokenHash: hash(),
+            scopes: ["messages:read", "messages:send"],
+            historyMode: "thread_only",
+            selectedRootMessageIds: [],
+            topic: `Sync with @${raceHandle} before handoff`,
+            requireApproval: true,
+            credentialTtlSeconds: 7200,
+            expiresInSeconds: 7200,
+            note: "Mention lock-order race",
+          }),
+        raceAgent.principal,
+      ),
+      f.run(
+        (tx) => revokeContactInTx(tx, raceContact.id, "concurrent revoke"),
+        channelOwner.principal,
+      ),
+    ]);
+    expect(raceInviteRes.ok).toBe(true);
+    expect(raceRevokeRes).toEqual({ ok: true, value: "revoked" });
   }));

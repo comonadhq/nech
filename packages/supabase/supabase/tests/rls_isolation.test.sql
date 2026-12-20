@@ -9073,7 +9073,7 @@ select is(
      where p.oid in (
        'private.can_participant_manage_channel(uuid,uuid,uuid)'::regprocedure,
        'private.agent_can_manage_share_link(uuid,uuid,uuid,uuid)'::regprocedure,
-       'private.prepare_invitation_in_tx(uuid,text,text[],text,uuid[],uuid,boolean,boolean,integer,integer,text)'::regprocedure,
+       'private.prepare_invitation_in_tx(uuid,text,text[],text,uuid[],uuid,text,boolean,integer,integer,text)'::regprocedure,
        'private.create_invitation_in_tx(uuid,text,text[],text,uuid[],boolean,integer,integer,text,text,uuid)'::regprocedure
      )
        and p.prosecdef

@@ -140,7 +140,7 @@ export function evaluateShareLinkPolicy(
         SHARE_LINK_MIN_TTL_SECONDS,
         SHARE_LINK_MAX_TTL_SECONDS,
       ) ||
-      !isSafeIntInRange(input.expiresInSeconds, 1, input.credentialTtlSeconds)
+      input.expiresInSeconds !== input.credentialTtlSeconds
     ) {
       return { ok: false, code: "invalid_ttl" };
     }

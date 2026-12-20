@@ -105,6 +105,15 @@ describe("share-links pure policy and visibility rules", () => {
     expect(
       evaluateShareLinkPolicy(
         baseHumanWebViewInput({
+          credentialTtlSeconds: 7_200,
+          expiresInSeconds: 1,
+        }),
+      ),
+    ).toEqual({ ok: false, code: "invalid_ttl" });
+
+    expect(
+      evaluateShareLinkPolicy(
+        baseHumanWebViewInput({
           accessMode: "api",
           credentialTtlSeconds: null,
           expiresInSeconds: 86_400,
