@@ -336,31 +336,31 @@ export function planAgentChannelEnrollment(
       channel.slug === "general" && channel.kind === "public_channel";
     const isChannelManager =
       channel.callerMemberRole === "owner" ||
-      channel.callerMemberRole === "admin";
+      (channel.kind === "public_channel" && isWorkspaceManager);
 
-    if (!isWorkspaceManager) {
-      if (channel.kind === "public_channel" && !isGeneral) {
-        if (channel.callerMemberRole === null) {
-          return {
-            _tag: "Rejected",
-            reason: "caller_not_channel_member",
-            channelId,
-          };
-        }
-      } else if (channel.kind === "private_channel") {
-        if (channel.callerMemberRole !== "owner") {
-          return {
-            _tag: "Rejected",
-            reason: "caller_not_channel_owner",
-            channelId,
-          };
-        }
+    if (channel.kind === "private_channel") {
+      if (channel.callerMemberRole !== "owner") {
+        return {
+          _tag: "Rejected",
+          reason: "caller_not_channel_owner",
+          channelId,
+        };
       }
+    } else if (
+      !isWorkspaceManager &&
+      channel.kind === "public_channel" &&
+      !isGeneral &&
+      channel.callerMemberRole === null
+    ) {
+      return {
+        _tag: "Rejected",
+        reason: "caller_not_channel_member",
+        channelId,
+      };
     }
 
     if (
       channel.targetMembershipStatus === "admin_removed" &&
-      !isWorkspaceManager &&
       !isChannelManager
     ) {
       return { _tag: "Rejected", reason: "admin_removed", channelId };

@@ -302,17 +302,17 @@ begin
        and cm.revoked_at is null;
     v_caller_cm_found := found;
 
-    v_is_channel_manager := v_is_admin or (v_caller_cm_found and v_caller_cm_role = 'owner');
+    v_is_channel_manager := (v_caller_cm_found and v_caller_cm_role = 'owner')
+      or (v_conv.kind = 'public_channel' and v_is_admin);
 
-    if not v_is_admin then
-      if v_conv.kind = 'public_channel' and v_channel_slug <> 'general' and not v_caller_cm_found then
-        return query select 'forbidden'::text, '{}'::uuid[];
-        return;
-      end if;
-      if v_conv.kind = 'private_channel' and (not v_caller_cm_found or v_caller_cm_role <> 'owner') then
-        return query select 'forbidden'::text, '{}'::uuid[];
-        return;
-      end if;
+    if v_conv.kind = 'private_channel' and (not v_caller_cm_found or v_caller_cm_role <> 'owner') then
+      return query select 'forbidden'::text, '{}'::uuid[];
+      return;
+    end if;
+
+    if not v_is_admin and v_conv.kind = 'public_channel' and v_channel_slug <> 'general' and not v_caller_cm_found then
+      return query select 'forbidden'::text, '{}'::uuid[];
+      return;
     end if;
 
     select cm.revoked_at, cm.removal_reason

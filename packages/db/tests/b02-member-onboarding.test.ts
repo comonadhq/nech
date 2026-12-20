@@ -207,6 +207,26 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
         where workspace_id = ${fx.wsId}::uuid and display_name = 'Rolled Back Bot'`;
       expect(leakedRows).toHaveLength(0);
 
+      const ownerUnownedPriv = await createConnection(fx.rlsDb, fx.owner, {
+        participant: {
+          mode: "create",
+          displayName: "Admin Priv Bypass Bot",
+          participantKind: "agent",
+        },
+        transport: "rest",
+        provider: "custom",
+        joinGeneral: false,
+        channelIds: [fx.memberPrivId],
+      });
+      expect(ownerUnownedPriv.ok).toBe(false);
+      if (!ownerUnownedPriv.ok) {
+        expect(ownerUnownedPriv.error._tag).toBe("Forbidden");
+      }
+      const leakedAdminBypass = await fx.admin`
+        select id from public.participants
+        where workspace_id = ${fx.wsId}::uuid and display_name = 'Admin Priv Bypass Bot'`;
+      expect(leakedAdminBypass).toHaveLength(0);
+
       await fx.admin`
         update public.conversation_members
            set revoked_at = now(), removal_reason = 'admin_removed'

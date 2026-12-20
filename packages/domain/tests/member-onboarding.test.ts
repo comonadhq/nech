@@ -385,6 +385,26 @@ describe("B02 pure member multi-transport onboarding, enrollment, OAuth, and MCP
       alreadyActiveChannelIds: [],
     });
 
+    for (const adminRole of ["owner", "admin"] as const) {
+      expect(
+        planAgentChannelEnrollment({
+          state: makeCaller({
+            callerRole: adminRole,
+            callerParticipantId: OWNER_ID,
+          }),
+          mode: "create",
+          targetParticipantKind: "agent",
+          joinGeneral: false,
+          requestedChannelIds: [PRIVATE_FOREIGN_ID],
+          channels: baseChannels,
+        }),
+      ).toEqual({
+        _tag: "Rejected",
+        reason: "caller_not_channel_owner",
+        channelId: PRIVATE_FOREIGN_ID,
+      });
+    }
+
     const overCapIds = Array.from(
       { length: MAX_AGENT_ENROLLMENT_CHANNELS + 1 },
       () => randomUUID(),
