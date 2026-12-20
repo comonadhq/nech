@@ -191,15 +191,18 @@ export function WorkspaceInvitesDialog({
           ? payload.rawToken
           : null;
       if (mountedRef.current) {
-        applyInviteSession((previous) =>
-          receiveIssuedInviteLink(previous, {
-            workspaceSlug: pending.targetWorkspaceSlug,
-            requestSession: pending.session,
-            rawToken,
-            origin: window.location.origin,
-          }),
-        );
-        toast.success("Invite link created");
+        const previousSession = inviteSessionRef.current;
+        const nextSession = receiveIssuedInviteLink(previousSession, {
+          workspaceSlug: pending.targetWorkspaceSlug,
+          requestSession: pending.session,
+          rawToken,
+          origin: window.location.origin,
+        });
+        if (nextSession !== previousSession) {
+          inviteSessionRef.current = nextSession;
+          setInviteSession(nextSession);
+          toast.success("Invite link created");
+        }
       }
       await queryClient.invalidateQueries({
         queryKey: ["workspace-invites", pending.targetWorkspaceSlug],

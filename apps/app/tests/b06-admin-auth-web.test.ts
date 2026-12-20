@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type {
@@ -16,6 +16,7 @@ import type {
   ListBillingPlansResponseDto,
   ListWorkspaceExportsResponseDto,
 } from "@nech/contracts/schemas";
+import { toast } from "@nech/ui";
 import {
   onlineManager,
   QueryClient,
@@ -5030,6 +5031,107 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expect(snap.linkValue).toBeNull();
       }
       await mounted.unmount();
+    });
+  });
+
+  test("regression (issue #44 S9): WorkspaceInvitesDialog suppresses toast when Workspace A invite finishes late in Workspace B while still invalidating Workspace A invites", async () => {
+    await withMountedDom(async (dom) => {
+      const client = createAppQueryClient();
+      const toastSpy = spyOn(toast, "success");
+      const invalidateSpy = spyOn(client, "invalidateQueries");
+      try {
+        let resolveInvitePost: ((res: Response) => void) | null = null;
+        dom.setFetch(async (input, init) => {
+          const url = typeof input === "string" ? input : input.toString();
+          const method = (init?.method ?? "GET").toUpperCase();
+          if (url.includes("/invites") && method === "GET") {
+            return new Response(JSON.stringify({ invites: [] }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          if (url.includes("/team-a/invites") && method === "POST") {
+            return new Promise<Response>((resolve) => {
+              resolveInvitePost = resolve;
+            });
+          }
+          return new Response(JSON.stringify({}), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        });
+
+        const viewA: WorkspaceShellView = {
+          ...SAMPLE_SHELL_VIEW,
+          workspace: { id: WS_ID, slug: "team-a", name: "Team A" },
+        };
+        const viewB: WorkspaceShellView = {
+          ...SAMPLE_SHELL_VIEW,
+          workspace: {
+            id: "11111111-1111-4111-8111-111111111112",
+            slug: "team-b",
+            name: "Team B",
+          },
+        };
+        let setViewRef: ((next: WorkspaceShellView) => void) | null = null;
+
+        function S9Harness() {
+          const [activeView, setActiveView] =
+            React.useState<WorkspaceShellView>(viewA);
+          setViewRef = setActiveView;
+          return React.createElement(WorkspaceInvitesDialog, {
+            view: activeView,
+          });
+        }
+
+        const mounted = await dom.mount(
+          wrapProviders(React.createElement(S9Harness), {
+            queryClient: client,
+          }),
+        );
+
+        const trigger = walkNodes(mounted.container).find(
+          (node) =>
+            node.tagName === "BUTTON" &&
+            node.getAttribute("aria-label") === "Invite members",
+        );
+        await clickNode(trigger);
+        await flushDom();
+        await submitNode(findFirstByTag(mounted.container, "FORM"));
+        await flushDom();
+        expect(resolveInvitePost).not.toBeNull();
+
+        await React.act(async () => {
+          setViewRef?.(viewB);
+          await Promise.resolve();
+        });
+        await flushDom();
+
+        await React.act(async () => {
+          resolveInvitePost?.(
+            new Response(
+              JSON.stringify({ rawToken: "ws_a_late_toast_token" }),
+              { status: 201, headers: { "content-type": "application/json" } },
+            ),
+          );
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+
+        expect(toastSpy).toHaveBeenCalledTimes(0);
+        expect(invalidateSpy).toHaveBeenCalledWith({
+          queryKey: ["workspace-invites", "team-a"],
+        });
+        expect(mounted.container.textContent).not.toContain(
+          "ws_a_late_toast_token",
+        );
+        expect(client.getMutationCache().getAll()).toHaveLength(0);
+        await mounted.unmount();
+      } finally {
+        toastSpy.mockRestore();
+        invalidateSpy.mockRestore();
+      }
     });
   });
 
