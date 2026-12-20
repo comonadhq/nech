@@ -261,7 +261,10 @@ export function computeGuestPendingPollDelayMs(input: {
     Math.round(backoffMs),
     Math.min(300_000, retryMs),
   );
-  return Math.max(250, Math.min(remainingMs, targetMs));
+  if (remainingMs <= 250 || retryMs >= remainingMs) {
+    return null;
+  }
+  return Math.max(250, Math.min(remainingMs - 1, targetMs));
 }
 
 export function formatGuestExpiryCountdown(

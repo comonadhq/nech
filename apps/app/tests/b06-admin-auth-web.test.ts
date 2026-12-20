@@ -2090,6 +2090,47 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expect(latestGuestRef.current?.terminal).toBeNull();
         expect(latestGuestRef.current?.session?.state).toBe("pending_approval");
         await mounted.unmount();
+
+        scheduled.length = 0;
+        let expiredCalls = 0;
+        const baseNow = Date.now();
+        let fakeNow = baseNow;
+        const origDateNow = Date.now;
+        Date.now = () => fakeNow;
+        const shortExpiryIso = new Date(baseNow + 20_000).toISOString();
+        dom.setFetch(async () => {
+          expiredCalls += 1;
+          return Response.json(
+            { error: { code: "RATE_LIMITED", message: "Too many requests" } },
+            {
+              status: 429,
+              headers: {
+                "Retry-After": "10",
+                [GUEST_EXPIRES_AT_HEADER]: shortExpiryIso,
+              },
+            },
+          );
+        });
+        try {
+          const mounted2 = await dom.mount(React.createElement(GuestBootProbe));
+          await React.act(async () => {
+            await Promise.resolve();
+            await Promise.resolve();
+          });
+          expect(expiredCalls).toBe(1);
+          expect(scheduled[0]?.ms).toBe(10_000);
+          fakeNow = baseNow + 25_000;
+          await React.act(async () => {
+            scheduled[0]?.fn();
+            await Promise.resolve();
+            await Promise.resolve();
+          });
+          expect(expiredCalls).toBe(1);
+          expect(latestGuestRef.current?.terminal).toBe("expired");
+          await mounted2.unmount();
+        } finally {
+          Date.now = origDateNow;
+        }
       } finally {
         window.setTimeout = origSetTimeout;
         window.clearTimeout = origClearTimeout;

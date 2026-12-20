@@ -283,6 +283,15 @@ export function useGuestSession() {
     let retryTimer: number | undefined;
 
     async function boot(): Promise<void> {
+      if (
+        knownHardExpiresAt !== null &&
+        isGuestSessionExpired(knownHardExpiresAt, Date.now())
+      ) {
+        setLoading(false);
+        setBootNotice(null);
+        enterTerminal("expired");
+        return;
+      }
       const res = await fetchGuestSession(null);
       if (cancelled) return;
       if (!res.ok) {
@@ -417,6 +426,10 @@ export function useGuestSession() {
 
     const pollOnce = async () => {
       if (cancelled) return;
+      if (isGuestSessionExpired(pendingHardExpiresAt, Date.now())) {
+        enterTerminal("expired", true);
+        return;
+      }
       const contactId = boundContactIdRef.current ?? pendingContactId;
       const res = await fetchGuestSession(contactId);
       if (cancelled) return;
