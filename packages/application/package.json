@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@nech/auth": "workspace:*",
+    "@nech/contracts": "workspace:*",
     "@nech/domain": "workspace:*",
     "effect": "catalog:"
   },

@@ -366,4 +366,5 @@ export {
 } from "./mentions";
 export * from "./project-steering";
 export * from "./mcp-prompts";
+export * from "./mcp-identity";
 export { AGENT_WAKE_GUIDANCE } from "./agent-presets";

@@ -24,6 +24,10 @@ import {
   type Result,
   type WorkspaceId,
 } from "@nech/auth";
+import {
+  validateClientMetadataUri,
+  type ClientMetadataUriField,
+} from "@nech/contracts";
 import { sql } from "drizzle-orm";
 import {
   getInternalRlsClient,
@@ -49,6 +53,10 @@ export interface OAuthClientRecord {
   readonly scopes: readonly ParticipantScope[];
   readonly createdAt: Date;
   readonly revokedAt: Date | null;
+  readonly logoUri: string | null;
+  readonly clientUri: string | null;
+  readonly policyUri: string | null;
+  readonly tosUri: string | null;
 }
 
 export interface RegisterOAuthClientInput {
@@ -57,6 +65,10 @@ export interface RegisterOAuthClientInput {
   readonly grantTypes: readonly OAuthGrantType[];
   readonly responseTypes: readonly OAuthResponseType[];
   readonly scopes: readonly ParticipantScope[];
+  readonly logoUri?: string | null | undefined;
+  readonly clientUri?: string | null | undefined;
+  readonly policyUri?: string | null | undefined;
+  readonly tosUri?: string | null | undefined;
 }
 
 export type RegisterOAuthClientOutcome =
@@ -220,6 +232,23 @@ function parseResponseTypes(
   return out;
 }
 
+function parseOptionalMetadataUriColumn(
+  raw: unknown,
+  field: ClientMetadataUriField,
+): Result<string | null, StorageFailure> {
+  if (raw === null || raw === undefined) {
+    return { ok: true, value: null };
+  }
+  if (typeof raw !== "string") {
+    return storageError(`unexpected oauth client ${field} column type`);
+  }
+  const checked = validateClientMetadataUri(raw, field);
+  if (!checked.ok) {
+    return storageError(`corrupt oauth client ${field} metadata`);
+  }
+  return { ok: true, value: checked.uri };
+}
+
 function parseClientRow(
   row: Readonly<Record<string, unknown>>,
 ): Result<OAuthClientRecord, StorageFailure> {
@@ -244,6 +273,16 @@ function parseClientRow(
   const scopes = parseScopes(rawScopes);
   const createdAt = parseOptionalDate(row.created_at);
   const revokedAt = parseOptionalDate(row.revoked_at ?? null);
+  const logoUri = parseOptionalMetadataUriColumn(row.logo_uri, "logo_uri");
+  const clientUri = parseOptionalMetadataUriColumn(
+    row.client_uri,
+    "client_uri",
+  );
+  const policyUri = parseOptionalMetadataUriColumn(
+    row.policy_uri,
+    "policy_uri",
+  );
+  const tosUri = parseOptionalMetadataUriColumn(row.tos_uri, "tos_uri");
   if (
     !clientId.ok ||
     grantTypes === undefined ||
@@ -251,7 +290,11 @@ function parseClientRow(
     !scopes.ok ||
     !createdAt.ok ||
     createdAt.value === null ||
-    !revokedAt.ok
+    !revokedAt.ok ||
+    !logoUri.ok ||
+    !clientUri.ok ||
+    !policyUri.ok ||
+    !tosUri.ok
   ) {
     return storageError("corrupt oauth client row metadata");
   }
@@ -267,6 +310,10 @@ function parseClientRow(
       scopes: scopes.value,
       createdAt: createdAt.value,
       revokedAt: revokedAt.value,
+      logoUri: logoUri.value,
+      clientUri: clientUri.value,
+      policyUri: policyUri.value,
+      tosUri: tosUri.value,
     },
   };
 }
@@ -293,13 +340,21 @@ export async function registerOAuthClient(
           response_types,
           token_endpoint_auth_method,
           scopes,
-          created_at
+          created_at,
+          logo_uri,
+          client_uri,
+          policy_uri,
+          tos_uri
         from private.register_oauth_client(
           ${input.clientName}::text,
           ${[...input.redirectUris]}::text[],
           ${[...input.grantTypes]}::text[],
           ${[...input.responseTypes]}::text[],
-          ${[...input.scopes]}::text[]
+          ${[...input.scopes]}::text[],
+          ${input.logoUri ?? null}::text,
+          ${input.clientUri ?? null}::text,
+          ${input.policyUri ?? null}::text,
+          ${input.tosUri ?? null}::text
         )`;
     });
     const row = rows[0];
@@ -350,7 +405,11 @@ export async function lookupOAuthClient(
           token_endpoint_auth_method,
           scopes,
           created_at,
-          revoked_at
+          revoked_at,
+          logo_uri,
+          client_uri,
+          policy_uri,
+          tos_uri
         from private.lookup_oauth_client(${clientId}::uuid)`;
     });
     const row = rows[0];

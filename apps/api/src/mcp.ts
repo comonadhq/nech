@@ -39,6 +39,7 @@ import {
   requestBodyTooLargeMessage,
 } from "@modelcontextprotocol/sdk/server/requestBody.js";
 import type { ParticipantPrincipal } from "@nech/auth";
+import { buildMcpServerInfo, type NechMcpServerInfo } from "@nech/contracts";
 import {
   MCP_EVENT_CALLBACK_ERROR_CODE,
   MCP_EVENTS_EXTENSION_URI,
@@ -204,10 +205,7 @@ type NechMcpCapabilities = ServerCapabilities & {
 type NechInitializeResult = {
   readonly protocolVersion: string;
   readonly capabilities: NechMcpCapabilities;
-  readonly serverInfo: {
-    readonly name: string;
-    readonly version: string;
-  };
+  readonly serverInfo: NechMcpServerInfo;
 };
 
 type NechServerResult =
@@ -336,6 +334,7 @@ async function readResource(
 
 function registerNechMcpHandlers(
   server: NechMcpServer,
+  serverInfo: NechMcpServerInfo,
   baseCapabilities: ServerCapabilities,
   { doors }: McpHandlerDeps,
   context: (info: AuthInfo | undefined) => McpRequestContext,
@@ -354,7 +353,7 @@ function registerNechMcpHandlers(
         ...baseCapabilities,
         events: {},
       },
-      serverInfo: { name: "nech-api", version: "0.1.0" },
+      serverInfo,
     };
   });
   server.fallbackRequestHandler = async (request, extra) => {
@@ -626,18 +625,17 @@ export function createMcpEndpoint(
       [MCP_EVENTS_EXTENSION_URI]: {},
     },
   };
+  const serverInfo = buildMcpServerInfo();
   const server: NechMcpServer = new Server<
     ServerRequest,
     ServerNotification,
     NechServerResult
-  >(
-    { name: "nech-api", version: "0.1.0" },
-    {
-      capabilities: baseCapabilities,
-    },
-  );
+  >(serverInfo, {
+    capabilities: baseCapabilities,
+  });
   registerNechMcpHandlers(
     server,
+    serverInfo,
     baseCapabilities,
     handlers,
     context,

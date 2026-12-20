@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] mutation-cache-secrets spec-links matrix, ChangeProof, and formal/EphemeralMutationCache reference existing files, all 4 criteria, 6 invariants, 9 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/mutation-cache-secrets.md";
-    const linksPath = ".astack/mutation-cache-secrets-links.json";
-    const proofPath = ".astack/proof/mutation-cache-secrets.json";
+  test("[control:spec-trace-valid] mcp-connection-metadata spec-links matrix, ChangeProof, and formal/McpConnectionMetadata reference existing files, all 6 criteria, 6 invariants, 9 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/mcp-connection-metadata.md";
+    const linksPath = ".astack/mcp-connection-metadata-links.json";
+    const proofPath = ".astack/proof/mcp-connection-metadata.json";
     for (const path of [
       planPath,
       linksPath,
@@ -218,13 +218,12 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/shareable-webmcp-links-s2.json",
       ".astack/archive/agent-identity.json",
       ".astack/archive/thread-drawer-refresh-race.json",
+      ".astack/archive/mutation-cache-secrets.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
     expect(
-      existsSync(
-        join(REPO_ROOT, ".astack/proof/thread-drawer-refresh-race.json"),
-      ),
+      existsSync(join(REPO_ROOT, ".astack/proof/mutation-cache-secrets.json")),
     ).toBe(false);
 
     const flyToml = read("infrastructure/fly/fly.toml");
@@ -234,10 +233,10 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(flyToml).toMatch(/memory\s*=\s*"1gb"/);
 
     const plan = read(planPath);
-    const criteria = [...plan.matchAll(/\[criterion:(MC-[A-Z0-9-]+)\]/g)]
+    const criteria = [...plan.matchAll(/\[criterion:(MCP-[A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
-    expect(criteria).toHaveLength(4);
+    expect(criteria).toHaveLength(6);
     expect(new Set(criteria).size).toBe(criteria.length);
 
     const matrix = record(JSON.parse(read(linksPath)));
@@ -269,15 +268,15 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "mc-idem-slot",
-      "mc-cancel-reset",
-      "mc-invite-session",
-      "mc-idem-slot",
+      "mcp-server-info",
+      "mcp-oauth-discovery",
+      "mcp-client-metadata-sql",
+      "mcp-consent-branding",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
-    expect(exemptions).toHaveLength(10);
+    expect(exemptions).toHaveLength(32);
     const exempt = exemptions.map((entry) => {
       const id = textValue(entry.control);
       expect(entry.kind).toBe("regression");
@@ -293,36 +292,36 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("mutation-cache-secrets");
-    expect(proof.base).toBe("734a705d9da9950859f647b1f97f2d6b5c8ae92f");
+    expect(proof.change).toBe("mcp-connection-metadata");
+    expect(proof.base).toBe("a5c22b014f0e1a2ab285161be6f8ca178bc57971");
     const domain = record(proof.domain);
-    expect(domain.context).toBe("Surface");
+    expect(domain.context).toBe("Communication");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "apps/app/src/lib/ephemeral-mutation.ts",
-      symbol: "EphemeralMutationRunState",
+      path: "packages/contracts/src/mcp-identity.ts",
+      symbol: "McpIdentityState",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/EphemeralMutationCache.tla");
-    expect(model.config).toBe("formal/EphemeralMutationCache.cfg");
+    expect(model.module).toBe("formal/McpConnectionMetadata.tla");
+    expect(model.config).toBe("formal/McpConnectionMetadata.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
     expect(invariants).toHaveLength(6);
     expect(invariants[0]).toBe("TypeOK");
-    expect(invariants.at(-1)).toBe("EphemeralMutationSafety");
+    expect(invariants.at(-1)).toBe("McpMetadataSafety");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
       (match) => textValue(match[1]),
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter(
-      (id) => id !== "TypeOK" && id !== "EphemeralMutationSafety",
+      (id) => id !== "TypeOK" && id !== "McpMetadataSafety",
     );
     expect(safety).toHaveLength(4);
     expect(
@@ -339,14 +338,15 @@ describe("PR CI workflow security and pin invariants", () => {
     const negatives = rows(proof.negative);
     expect(negatives).toHaveLength(9);
     for (const requiredAction of [
-      "OpenDialog",
-      "CloseDialog",
-      "BeginMutation",
-      "ConsumePayload",
-      "ReceiveInviteToken",
-      "CancelActiveRun",
-      "SettleRun",
-      "GarbageCollect",
+      "InitializeServer",
+      "LaunchLegalPages",
+      "PublishDiscoveryDocs",
+      "RegisterClient",
+      "ValidateAuthorize",
+      "RevokeClient",
+      "RenderConsent",
+      "ClickLogoPreview",
+      "LogoLoadError",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -397,13 +397,50 @@ describe("PR CI workflow security and pin invariants", () => {
     checkExport(record(domain.aggregate));
 
     const relation = rows(record(proof.abstraction).relation);
-    expect(relation).toHaveLength(6);
-    for (const row of relation) {
-      const concrete = record(row.concrete);
-      checkExport(concrete);
-      const action = textValue(row.modelAction);
-      expect(actions.has(action)).toBe(true);
-    }
+    expect(
+      relation.map((row) => {
+        const concrete = record(row.concrete);
+        checkExport(concrete);
+        const action = textValue(row.modelAction);
+        expect(actions.has(action)).toBe(true);
+        return {
+          modelAction: action,
+          path: textValue(concrete.path),
+          symbol: textValue(concrete.symbol),
+        };
+      }),
+    ).toEqual([
+      {
+        modelAction: "InitializeServer",
+        path: "packages/contracts/src/mcp-identity.ts",
+        symbol: "buildMcpServerInfo",
+      },
+      {
+        modelAction: "PublishDiscoveryDocs",
+        path: "packages/contracts/src/mcp-identity.ts",
+        symbol: "buildOAuthProtectedResourceMetadata",
+      },
+      {
+        modelAction: "PublishDiscoveryDocs",
+        path: "packages/contracts/src/mcp-identity.ts",
+        symbol: "buildOAuthAuthorizationServerMetadata",
+      },
+      {
+        modelAction: "RegisterClient",
+        path: "packages/contracts/src/mcp-identity.ts",
+        symbol: "validateClientMetadataUri",
+      },
+      {
+        modelAction: "ValidateAuthorize",
+        path: "packages/application/src/oauth.ts",
+        symbol: "OAuthServiceLive",
+      },
+      {
+        modelAction: "RenderConsent",
+        path: "packages/contracts/src/mcp-identity.ts",
+        symbol: "classifyClientMetadataHostRelation",
+      },
+    ]);
 
     for (const path of [
       "apps/app/src/components/dialogs/workspace-invites-dialog.tsx",

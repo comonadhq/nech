@@ -89,6 +89,7 @@ import {
   type WorkspaceChromeValue,
 } from "../src/components/workspace-chrome";
 import { WorkspaceShellClient } from "../src/components/workspace-shell-client";
+import { validateOAuthAuthorize } from "../src/lib/api-client";
 import { toApprovalCard } from "../src/lib/approvals-model";
 import type { ConnectPageManifest } from "../src/lib/contacts-model";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
@@ -6161,6 +6162,366 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(findButtonByText(mounted.container, "Save update")).toBeDefined();
       expect(client.getMutationCache().getAll()).toHaveLength(0);
       await mounted.unmount();
+    });
+  });
+
+  test("[control:mcp-consent-branding] OAuthConsentClient shows Nech and Comonad Limited branding, gates third-party logos behind clicks with no-referrer and error fallback, flags mismatched hosts, and drops hostile client URIs", async () => {
+    await withMountedDom(async (dom) => {
+      const baseSummary = {
+        clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        clientName: "Partner MCP",
+        redirectUri: "https://app.partner.com/oauth/callback",
+        resource: "https://api.nech.ai/mcp",
+        codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+        scopes: ["messages:read", "messages:send"] as const,
+        logoUri: "https://cdn.partner.com/logo.png",
+        clientUri: "https://app.partner.com",
+        policyUri: "https://legal.partner.com/docs#privacy",
+        tosUri: "https://app.partner.com/terms",
+      };
+      const rawParams = {
+        client_id: baseSummary.clientId,
+        redirect_uri: baseSummary.redirectUri,
+        response_type: "code",
+        code_challenge: baseSummary.codeChallenge,
+        code_challenge_method: "S256",
+        scope: "messages:read messages:send",
+        resource: baseSummary.resource,
+      };
+      const workspaces = [
+        {
+          workspaceId: WS_ID,
+          workspaceSlug: "acme",
+          workspaceName: "Acme",
+          role: "owner" as const,
+          mcpConnections: [],
+        },
+      ];
+
+      const readReferrerPolicy = (node: FakeDomNode | undefined): unknown =>
+        node === undefined
+          ? null
+          : (node.getAttribute("referrerpolicy") ??
+            node.getAttribute("referrerPolicy") ??
+            Reflect.get(node, "referrerPolicy") ??
+            null);
+
+      const assertNechBranding = (root: FakeDomNode) => {
+        const nechLogo = walkNodes(root).find(
+          (node) =>
+            node.tagName === "IMG" &&
+            node.getAttribute("src") === "/icon-128.png",
+        );
+        expect(nechLogo).toBeDefined();
+        expect(nechLogo?.getAttribute("alt")).toBe("Nech logo");
+        expect(root.textContent).toContain("Nech");
+        expect(root.textContent).toContain("Comonad Limited");
+        const nechLink = walkNodes(root).find(
+          (node) =>
+            node.tagName === "A" &&
+            node.getAttribute("href") === "https://nech.ai",
+        );
+        expect(nechLink?.getAttribute("rel")).toBe("noopener noreferrer");
+        expect(readReferrerPolicy(nechLink)).toBe("no-referrer");
+      };
+
+      const ssrHtml = renderToStaticMarkup(
+        React.createElement(OAuthConsentClient, {
+          state: { kind: "signed_out", summary: baseSummary, rawParams },
+        }),
+      );
+      expect(ssrHtml).toContain('src="/icon-128.png"');
+      expect(ssrHtml).toContain("Comonad Limited");
+      expect(ssrHtml.toLowerCase()).toContain('referrerpolicy="no-referrer"');
+      expect(ssrHtml).not.toContain('src="https://cdn.partner.com/logo.png"');
+
+      const invalidMounted = await dom.mount(
+        wrapProviders(
+          React.createElement(OAuthConsentClient, {
+            state: {
+              kind: "invalid",
+              title: "Invalid authorization request",
+              message: "Unknown client",
+            },
+          }),
+        ),
+      );
+      assertNechBranding(invalidMounted.container);
+      await invalidMounted.unmount();
+
+      for (const state of [
+        { kind: "signed_out" as const, summary: baseSummary, rawParams },
+        {
+          kind: "ready" as const,
+          source: "inline" as const,
+          summary: baseSummary,
+          rawParams,
+          workspaces,
+        },
+        {
+          kind: "ready" as const,
+          source: "cookie" as const,
+          requestFingerprint: "fp-resume-check",
+          summary: baseSummary,
+          workspaces,
+        },
+      ]) {
+        const mounted = await dom.mount(
+          wrapProviders(React.createElement(OAuthConsentClient, { state })),
+        );
+        assertNechBranding(mounted.container);
+        expect(mounted.container.textContent).toContain(
+          "Client-declared details",
+        );
+        expect(mounted.container.textContent).toContain("not verified by Nech");
+        expect(mounted.container.textContent).toContain(
+          "Logo host (cdn.partner.com) differs from redirect URI host (app.partner.com).",
+        );
+        expect(mounted.container.textContent).toContain(
+          "Host differs from redirect URI (app.partner.com).",
+        );
+
+        const initialClientLogo = walkNodes(mounted.container).find(
+          (node) =>
+            node.tagName === "IMG" &&
+            node.getAttribute("src") === "https://cdn.partner.com/logo.png",
+        );
+        expect(initialClientLogo).toBeUndefined();
+
+        const links = walkNodes(mounted.container).filter(
+          (node) =>
+            node.tagName === "A" &&
+            node.getAttribute("href") !== "https://nech.ai",
+        );
+        expect(links.map((node) => node.getAttribute("href"))).toEqual([
+          "https://app.partner.com",
+          "https://legal.partner.com/docs#privacy",
+          "https://app.partner.com/terms",
+        ]);
+        for (const link of links) {
+          expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+          expect(readReferrerPolicy(link)).toBe("no-referrer");
+          expect(link.getAttribute("target")).toBe("_blank");
+        }
+
+        const previewBtn = findButtonByText(
+          mounted.container,
+          "Preview client logo (cdn.partner.com)",
+        );
+        expect(previewBtn).toBeDefined();
+        await clickNode(previewBtn);
+        await flushDom();
+
+        const loadedLogo = walkNodes(mounted.container).find(
+          (node) =>
+            node.tagName === "IMG" &&
+            node.getAttribute("src") === "https://cdn.partner.com/logo.png",
+        );
+        expect(loadedLogo).toBeDefined();
+        expect(readReferrerPolicy(loadedLogo)).toBe("no-referrer");
+        expect(loadedLogo?.getAttribute("alt")).toBe("Partner MCP logo");
+
+        await React.act(async () => {
+          loadedLogo?.dispatchEvent(new FakeDomEvent("error"));
+          await Promise.resolve();
+        });
+        await flushDom();
+
+        const afterErrorLogo = walkNodes(mounted.container).find(
+          (node) =>
+            node.tagName === "IMG" &&
+            node.getAttribute("src") === "https://cdn.partner.com/logo.png",
+        );
+        expect(afterErrorLogo).toBeUndefined();
+        expect(mounted.container.textContent).toContain(
+          "Client logo could not be loaded from cdn.partner.com.",
+        );
+        await mounted.unmount();
+      }
+
+      const hostileMounted = await dom.mount(
+        wrapProviders(
+          React.createElement(OAuthConsentClient, {
+            state: {
+              kind: "ready",
+              source: "inline",
+              rawParams,
+              workspaces,
+              summary: {
+                ...baseSummary,
+                logoUri: "javascript:alert(1)",
+                clientUri: "http://evil.com/phish",
+                policyUri: "https://127.0.0.1/ssrf",
+                tosUri: "https://service.local/tos",
+              },
+            },
+          }),
+        ),
+      );
+      assertNechBranding(hostileMounted.container);
+      expect(hostileMounted.container.textContent).not.toContain(
+        "Client-declared details",
+      );
+      const allImgs = walkNodes(hostileMounted.container).filter(
+        (node) => node.tagName === "IMG",
+      );
+      expect(allImgs.map((node) => node.getAttribute("src"))).toEqual([
+        "/icon-128.png",
+      ]);
+      const allAnchors = walkNodes(hostileMounted.container).filter(
+        (node) => node.tagName === "A",
+      );
+      expect(allAnchors.map((node) => node.getAttribute("href"))).toEqual([
+        "https://nech.ai",
+      ]);
+      await hostileMounted.unmount();
+
+      const longLogoHost = `${"a".repeat(63)}.cdn.partner.com`;
+      const longRedirectHost = `${"b".repeat(63)}.app.partner.com`;
+      const longPolicyHost = `${"c".repeat(63)}.legal.partner.com`;
+      const longHostMounted = await dom.mount(
+        wrapProviders(
+          React.createElement(OAuthConsentClient, {
+            state: {
+              kind: "ready",
+              source: "inline",
+              rawParams,
+              workspaces,
+              summary: {
+                ...baseSummary,
+                redirectUri: `https://${longRedirectHost}/oauth/callback`,
+                logoUri: `https://${longLogoHost}/logo.png`,
+                clientUri: undefined,
+                policyUri: `https://${longPolicyHost}/privacy`,
+                tosUri: undefined,
+              },
+            },
+          }),
+        ),
+      );
+      const longPreviewBtn = findButtonByText(
+        longHostMounted.container,
+        `Preview client logo (${longLogoHost})`,
+      );
+      expect(longPreviewBtn).toBeDefined();
+      if (longPreviewBtn === undefined) {
+        throw new Error("expected long-host preview button");
+      }
+      const longBtnClasses = (longPreviewBtn.getAttribute("class") ?? "")
+        .split(/\s+/)
+        .filter(Boolean);
+      expect(longBtnClasses).toContain("h-auto");
+      expect(longBtnClasses).toContain("max-w-full");
+      expect(longBtnClasses).toContain("whitespace-normal");
+      expect(longBtnClasses).not.toContain("h-8");
+      const longBtnHostSpan = walkNodes(longPreviewBtn).find(
+        (node) => node.tagName === "SPAN" && node.textContent === longLogoHost,
+      );
+      expect(longBtnHostSpan?.getAttribute("class") ?? "").toContain(
+        "break-all",
+      );
+
+      const warningParagraphs = walkNodes(longHostMounted.container).filter(
+        (node) =>
+          node.tagName === "P" &&
+          (node.getAttribute("class") ?? "").includes("text-warning"),
+      );
+      expect(warningParagraphs).toHaveLength(2);
+      for (const warning of warningParagraphs) {
+        expect(warning.getAttribute("class") ?? "").toContain("break-words");
+        const breakAllHosts = walkNodes(warning)
+          .filter(
+            (node) =>
+              node.tagName === "SPAN" &&
+              (node.getAttribute("class") ?? "").includes("break-all"),
+          )
+          .map((node) => node.textContent);
+        expect(breakAllHosts).toContain(longRedirectHost);
+      }
+
+      await clickNode(longPreviewBtn);
+      await flushDom();
+      const longLogoImg = walkNodes(longHostMounted.container).find(
+        (node) =>
+          node.tagName === "IMG" &&
+          node.getAttribute("src") === `https://${longLogoHost}/logo.png`,
+      );
+      expect(longLogoImg).toBeDefined();
+      await React.act(async () => {
+        longLogoImg?.dispatchEvent(new FakeDomEvent("error"));
+        await Promise.resolve();
+      });
+      await flushDom();
+      const longErrorParagraph = walkNodes(longHostMounted.container).find(
+        (node) =>
+          node.tagName === "P" &&
+          node.textContent.includes(
+            `Client logo could not be loaded from ${longLogoHost}.`,
+          ),
+      );
+      expect(longErrorParagraph).toBeDefined();
+      if (longErrorParagraph === undefined) {
+        throw new Error("expected long-host error paragraph");
+      }
+      expect(longErrorParagraph.getAttribute("class") ?? "").toContain(
+        "break-words",
+      );
+      const longErrorHostSpan = walkNodes(longErrorParagraph).find(
+        (node) => node.tagName === "SPAN" && node.textContent === longLogoHost,
+      );
+      expect(longErrorHostSpan?.getAttribute("class") ?? "").toContain(
+        "break-all",
+      );
+      await longHostMounted.unmount();
+
+      dom.setFetch(async () =>
+        Response.json(
+          {
+            valid: true,
+            clientId: baseSummary.clientId,
+            clientName: baseSummary.clientName,
+            redirectUri: baseSummary.redirectUri,
+            resource: baseSummary.resource,
+            codeChallenge: baseSummary.codeChallenge,
+            scopes: ["messages:read"],
+            logoUri: "https://cdn.partner.com/logo.png",
+            clientUri: "javascript:alert(1)",
+            policyUri: "https://legal.partner.com/docs#privacy",
+            tosUri: "http://insecure.partner.com/tos",
+          },
+          { status: 200 },
+        ),
+      );
+      const parsedValid = await validateOAuthAuthorize(rawParams);
+      expect(parsedValid.ok).toBe(true);
+      if (parsedValid.ok && parsedValid.data.valid) {
+        expect(parsedValid.data.logoUri).toBe(
+          "https://cdn.partner.com/logo.png",
+        );
+        expect(parsedValid.data.clientUri).toBeUndefined();
+        expect(parsedValid.data.policyUri).toBe(
+          "https://legal.partner.com/docs#privacy",
+        );
+        expect(parsedValid.data.tosUri).toBeUndefined();
+      }
+
+      dom.setFetch(async () =>
+        Response.json(
+          {
+            valid: true,
+            clientId: baseSummary.clientId,
+            clientName: baseSummary.clientName,
+            redirectUri: baseSummary.redirectUri,
+            resource: baseSummary.resource,
+            codeChallenge: baseSummary.codeChallenge,
+            scopes: ["messages:read"],
+            logoUri: 123,
+          },
+          { status: 200 },
+        ),
+      );
+      const parsedBadType = await validateOAuthAuthorize(rawParams);
+      expect(parsedBadType.ok).toBe(false);
     });
   });
 });

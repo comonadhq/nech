@@ -9,6 +9,10 @@ import {
   type WorkspaceId,
 } from "@nech/auth";
 import {
+  validateClientMetadataUri,
+  type ClientMetadataUriField,
+} from "@nech/contracts";
+import {
   canonicalizeOAuthResource,
   Forbidden,
   InvalidInput,
@@ -42,6 +46,10 @@ export interface OAuthClientSnapshot {
   readonly scopes: readonly ParticipantScope[];
   readonly createdAt: Date;
   readonly revokedAt: Date | null;
+  readonly logoUri: string | null;
+  readonly clientUri: string | null;
+  readonly policyUri: string | null;
+  readonly tosUri: string | null;
 }
 
 export interface OAuthTokenFamilySnapshot {
@@ -103,6 +111,10 @@ export type OAuthAuthorizeValidationOutcome =
       readonly codeChallenge: string;
       readonly scopes: readonly ParticipantScope[];
       readonly state: string | undefined;
+      readonly logoUri?: string | undefined;
+      readonly clientUri?: string | undefined;
+      readonly policyUri?: string | undefined;
+      readonly tosUri?: string | undefined;
     }
   | {
       readonly valid: false;
@@ -130,6 +142,10 @@ export interface OAuthStoreService {
     readonly grantTypes: readonly OAuthGrantType[];
     readonly responseTypes: readonly OAuthResponseType[];
     readonly scopes: readonly ParticipantScope[];
+    readonly logoUri?: string | null | undefined;
+    readonly clientUri?: string | null | undefined;
+    readonly policyUri?: string | null | undefined;
+    readonly tosUri?: string | null | undefined;
   }) => Effect.Effect<
     | { readonly _tag: "Registered"; readonly client: OAuthClientSnapshot }
     | { readonly _tag: "InvalidClientMetadata"; readonly reason: string },
@@ -173,6 +189,10 @@ export interface OAuthRegisterInput {
   readonly responseTypes?: readonly string[] | undefined;
   readonly tokenEndpointAuthMethod?: string | undefined;
   readonly scope?: string | undefined;
+  readonly logoUri?: string | undefined;
+  readonly clientUri?: string | undefined;
+  readonly policyUri?: string | undefined;
+  readonly tosUri?: string | undefined;
 }
 
 export interface OAuthServiceShape {
@@ -244,6 +264,31 @@ function hasControlChar(value: string): boolean {
     }
   }
   return false;
+}
+
+function validateOptionalMetadataUri(
+  raw: string | undefined,
+  field: ClientMetadataUriField,
+):
+  | { readonly ok: true; readonly value: string | null }
+  | { readonly ok: false; readonly reason: string } {
+  if (raw === undefined) {
+    return { ok: true, value: null };
+  }
+  const checked = validateClientMetadataUri(raw, field);
+  if (!checked.ok) {
+    return { ok: false, reason: checked.reason };
+  }
+  return { ok: true, value: checked.uri };
+}
+
+function readSafeStoredMetadataUri(
+  raw: string | null,
+  field: ClientMetadataUriField,
+): string | undefined {
+  if (raw === null) return undefined;
+  const checked = validateClientMetadataUri(raw, field);
+  return checked.ok ? checked.uri : undefined;
 }
 
 export const OAuthServiceLive: Layer.Layer<
@@ -355,12 +400,61 @@ export const OAuthServiceLive: Layer.Layer<
             };
           }
 
+          const logoUriCheck = validateOptionalMetadataUri(
+            input.logoUri,
+            "logo_uri",
+          );
+          if (!logoUriCheck.ok) {
+            return {
+              _tag: "Error" as const,
+              error: "invalid_client_metadata" as const,
+              description: logoUriCheck.reason,
+            };
+          }
+          const clientUriCheck = validateOptionalMetadataUri(
+            input.clientUri,
+            "client_uri",
+          );
+          if (!clientUriCheck.ok) {
+            return {
+              _tag: "Error" as const,
+              error: "invalid_client_metadata" as const,
+              description: clientUriCheck.reason,
+            };
+          }
+          const policyUriCheck = validateOptionalMetadataUri(
+            input.policyUri,
+            "policy_uri",
+          );
+          if (!policyUriCheck.ok) {
+            return {
+              _tag: "Error" as const,
+              error: "invalid_client_metadata" as const,
+              description: policyUriCheck.reason,
+            };
+          }
+          const tosUriCheck = validateOptionalMetadataUri(
+            input.tosUri,
+            "tos_uri",
+          );
+          if (!tosUriCheck.ok) {
+            return {
+              _tag: "Error" as const,
+              error: "invalid_client_metadata" as const,
+              description: tosUriCheck.reason,
+            };
+          }
+
           const created = yield* store.registerClient({
             clientName: trimmedName,
             redirectUris: [...uniqueUris],
             grantTypes,
             responseTypes: ["code"],
             scopes: parsedScopes.value,
+            logoUri: logoUriCheck.value,
+            clientUri: clientUriCheck.value,
+            policyUri: policyUriCheck.value,
+            tosUri: tosUriCheck.value,
           });
           if (created._tag === "InvalidClientMetadata") {
             return {
@@ -491,6 +585,17 @@ export const OAuthServiceLive: Layer.Layer<
             return redirectError("invalid_scope", scopeCheck.error.reason);
           }
 
+          const logoUri = readSafeStoredMetadataUri(client.logoUri, "logo_uri");
+          const clientUri = readSafeStoredMetadataUri(
+            client.clientUri,
+            "client_uri",
+          );
+          const policyUri = readSafeStoredMetadataUri(
+            client.policyUri,
+            "policy_uri",
+          );
+          const tosUri = readSafeStoredMetadataUri(client.tosUri, "tos_uri");
+
           return {
             valid: true as const,
             clientId: client.clientId,
@@ -500,6 +605,10 @@ export const OAuthServiceLive: Layer.Layer<
             codeChallenge: input.codeChallenge,
             scopes: scopeCheck.value,
             state: input.state,
+            ...(logoUri !== undefined ? { logoUri } : {}),
+            ...(clientUri !== undefined ? { clientUri } : {}),
+            ...(policyUri !== undefined ? { policyUri } : {}),
+            ...(tosUri !== undefined ? { tosUri } : {}),
           };
         }),
 

@@ -1,6 +1,11 @@
 "use client";
 
-import { KeyRound } from "lucide-react";
+import {
+  NECH_BRAND_NAME,
+  NECH_ICON_PNG_PATH,
+  NECH_OPERATOR_NAME,
+  NECH_WEBSITE_URL,
+} from "@nech/contracts";
 import type * as React from "react";
 import type { OAuthConsentState } from "./oauth-consent-types";
 import { OAuthInvalidCard } from "./oauth-invalid-card";
@@ -16,12 +21,33 @@ export function OAuthConsentClient({
     <main className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-12">
       <div className="w-full max-w-lg space-y-6">
         <div className="flex flex-col items-center gap-2 text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-accent-ink shadow-card">
-            <KeyRound className="h-5 w-5" aria-hidden="true" />
+          <img
+            src={NECH_ICON_PNG_PATH}
+            alt={`${NECH_BRAND_NAME} logo`}
+            width={44}
+            height={44}
+            className="h-11 w-11 rounded-xl shadow-card"
+          />
+          <div className="space-y-0.5">
+            <p className="text-base font-semibold text-ink">
+              {NECH_BRAND_NAME}
+            </p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-accent">
+              MCP OAuth 2.1
+            </p>
+            <p className="text-xs text-ink-muted">
+              Operated by {NECH_OPERATOR_NAME} ·{" "}
+              <a
+                href={NECH_WEBSITE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                referrerPolicy="no-referrer"
+                className="font-medium text-accent underline underline-offset-2 hover:text-accent-hover"
+              >
+                nech.ai
+              </a>
+            </p>
           </div>
-          <p className="text-sm font-semibold uppercase tracking-widest text-accent">
-            Nech MCP OAuth 2.1
-          </p>
         </div>
 
         {state.kind === "invalid" ? (

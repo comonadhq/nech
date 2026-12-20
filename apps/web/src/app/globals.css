@@ -65,11 +65,18 @@
     padding-block: 0.5rem;
   }
   .wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
     font-weight: 750;
     font-size: 1.25rem;
     margin-right: auto;
     text-decoration: none;
     color: var(--nech-color-ink);
+  }
+  .brand-mark {
+    display: block;
+    border-radius: var(--nech-radius-sm);
   }
   [data-slot="collapsible"] {
     border-block-end: 1px solid var(--nech-color-edge);

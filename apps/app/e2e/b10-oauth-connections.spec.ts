@@ -115,6 +115,8 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
     if (!isRecord(prmJson) || !Array.isArray(prmJson.authorization_servers)) {
       return;
     }
+    expect(prmJson.resource_name).toBe("Nech MCP");
+    expect(prmJson.resource_documentation).toBe("https://nech.ai/docs/mcp");
 
     const asRes = await fetch(
       `${String(prmJson.authorization_servers[0])}/.well-known/oauth-authorization-server`,
@@ -124,6 +126,13 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
     expect(isRecord(asJson)).toBe(true);
     if (!isRecord(asJson)) return;
     expect(asJson.authorization_endpoint).toBe(`${WEB_ORIGIN}/oauth/authorize`);
+    expect(asJson.service_documentation).toBe("https://nech.ai/docs/mcp");
+
+    const oidcRes = await fetch(
+      `${String(prmJson.authorization_servers[0])}/.well-known/openid-configuration`,
+    );
+    expect(oidcRes.status).toBe(200);
+    expect(await oidcRes.json()).toEqual(asJson);
 
     const dcrRes = await fetch(String(asJson.registration_endpoint), {
       method: "POST",
@@ -132,12 +141,19 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         client_name: "Playwright MCP Client",
         redirect_uris: ["http://127.0.0.1/callback"],
         token_endpoint_auth_method: "none",
+        logo_uri: "https://cdn.example.com/playwright-logo.png",
+        client_uri: "https://example.com",
+        policy_uri: "https://example.com/privacy",
+        tos_uri: "https://example.com/terms",
       }),
     });
     expect(dcrRes.status).toBe(201);
     const dcrJson: unknown = await dcrRes.json();
     expect(isRecord(dcrJson)).toBe(true);
     if (!isRecord(dcrJson)) return;
+    expect(dcrJson.logo_uri).toBe(
+      "https://cdn.example.com/playwright-logo.png",
+    );
     const clientId = String(dcrJson.client_id);
 
     const callbackUrl = `http://127.0.0.1:${callbackPort}/callback`;
@@ -177,12 +193,43 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       authUrl.searchParams.set("scope", "messages:read messages:send");
       authUrl.searchParams.set("state", outsiderState);
 
+      const logoRequests: {
+        readonly url: string;
+        readonly referer: string | undefined;
+      }[] = [];
+      await outsiderOAuthPage.route(
+        "https://cdn.example.com/**",
+        async (route) => {
+          const request = route.request();
+          logoRequests.push({
+            url: request.url(),
+            referer: request.headers()["referer"],
+          });
+          await route.abort();
+        },
+      );
+
       await outsiderOAuthPage.goto(authUrl.toString());
       await expect(
         outsiderOAuthPage.getByRole("heading", {
           name: /Sign in to authorize Playwright MCP Client/,
         }),
       ).toBeVisible();
+      await expect(
+        outsiderOAuthPage.getByRole("img", { name: "Nech logo" }),
+      ).toBeVisible();
+      await expect(
+        outsiderOAuthPage.getByText("Comonad Limited"),
+      ).toBeVisible();
+      await expect(
+        outsiderOAuthPage.getByText("Client-declared details"),
+      ).toBeVisible();
+      await expect(
+        outsiderOAuthPage.getByRole("button", {
+          name: "Preview client logo (cdn.example.com)",
+        }),
+      ).toBeVisible();
+      expect(logoRequests).toHaveLength(0);
       await assertZeroAxeViolations(
         outsiderOAuthPage,
         "oauth-authorize-signed-out",
@@ -192,6 +239,46 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         .getByRole("button", { name: "Sign in to continue" })
         .click();
       await outsiderOAuthPage.waitForURL("**/login?next=%2Foauth%2Fcontinue");
+      const pendingCookies = await outsiderOAuthContext.cookies();
+      const pendingOAuthCookie = pendingCookies.find(
+        (cookie) =>
+          cookie.name === "nech_pending_oauth" ||
+          cookie.name === "__Host-nech_pending_oauth",
+      );
+      expect(pendingOAuthCookie).toBeDefined();
+      if (pendingOAuthCookie === undefined) {
+        throw new Error("expected pending OAuth cookie");
+      }
+      expect(pendingOAuthCookie.value.length).toBeLessThanOrEqual(3500);
+      const cookieParts = pendingOAuthCookie.value.split(".");
+      expect(cookieParts).toHaveLength(2);
+      const encodedPayload = cookieParts[0];
+      if (encodedPayload === undefined) {
+        throw new Error("expected pending OAuth cookie payload segment");
+      }
+      const decodedPayloadJson = Buffer.from(
+        encodedPayload,
+        "base64url",
+      ).toString("utf8");
+      const decodedPayload: unknown = JSON.parse(decodedPayloadJson);
+      expect(isRecord(decodedPayload)).toBe(true);
+      if (!isRecord(decodedPayload)) {
+        throw new Error("expected JSON object in pending OAuth cookie");
+      }
+      expect(Object.keys(decodedPayload).sort()).toEqual([
+        "client_id",
+        "code_challenge",
+        "code_challenge_method",
+        "issuedAtMs",
+        "redirect_uri",
+        "response_type",
+        "scope",
+        "state",
+      ]);
+      expect(decodedPayload.client_id).toBe(clientId);
+      expect(decodedPayloadJson).not.toContain("cdn.example.com");
+      expect(decodedPayloadJson).not.toContain("playwright-logo.png");
+      expect(decodedPayloadJson).not.toContain("example.com");
       expect(outsiderOAuthPage.url()).not.toContain(outsiderPkce.challenge);
       expect(outsiderOAuthPage.url()).not.toContain(outsiderState);
       expect(outsiderOAuthPage.url()).not.toContain(clientId);
@@ -201,6 +288,26 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       await expect(
         outsiderOAuthPage.getByText("Workspace membership required"),
       ).toBeVisible();
+      await expect(
+        outsiderOAuthPage.getByText("Client-declared details"),
+      ).toBeVisible();
+      expect(logoRequests).toHaveLength(0);
+      await outsiderOAuthPage
+        .getByRole("button", {
+          name: "Preview client logo (cdn.example.com)",
+        })
+        .click();
+      await expect(
+        outsiderOAuthPage.getByText(
+          "Client logo could not be loaded from cdn.example.com.",
+        ),
+      ).toBeVisible();
+      expect(logoRequests).toEqual([
+        {
+          url: "https://cdn.example.com/playwright-logo.png",
+          referer: undefined,
+        },
+      ]);
       await expect(
         outsiderOAuthPage.getByRole("button", { name: "Approve" }),
       ).toHaveCount(0);
