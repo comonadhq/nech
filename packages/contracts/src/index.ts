@@ -52,7 +52,9 @@ export {
   type AdminCancelRequestResponseDto,
   type AdminRevokeArtefactInputDto,
   type AdminRevokeArtefactResponseDto,
+  type RenameAgentInputDto,
   type AdminUpdateParticipantProfileInputDto,
+  type RenameAgentResponseDto,
   type AdminUpdateParticipantProfileResponseDto,
   type AiStepReportDto,
   type AnswerKnowledgeInputDto,
@@ -362,3 +364,6 @@ export {
   type InlineMentionSpan,
   type InlineMentionScan,
 } from "./mentions";
+export * from "./project-steering";
+export * from "./mcp-prompts";
+export { AGENT_WAKE_GUIDANCE } from "./agent-presets";

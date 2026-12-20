@@ -294,9 +294,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       await expect(workspaceSelectTrigger).not.toContainText(wsId);
       await assertZeroAxeViolations(ownerPage, "oauth-continue-admin");
 
-      await ownerPage
-        .getByLabel("Participant display name")
-        .fill("E2E OAuth MCP Bot");
+      await ownerPage.getByLabel("Agent nickname").fill("E2E OAuth MCP Bot");
       await ownerPage.getByRole("button", { name: "Approve" }).click();
       await ownerPage.waitForURL((url) =>
         url.toString().startsWith(callbackUrl),

@@ -4,6 +4,7 @@ import type { ParticipantProfileDto } from "@nech/contracts";
 import { Alert, Badge, Button } from "@nech/ui";
 import * as React from "react";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { RenameAgent } from "./rename-agent";
 import { AskQuestion } from "../knowledge/ask-question-dialog";
 import { Choice, MultiChoice, TextField } from "../workspace-chrome";
 import {
@@ -71,6 +72,17 @@ export function AgentProfileCard({
           <p className="text-sm text-ink-muted">
             Revision {profile.profileRevision}
           </p>
+          {!editing &&
+          profile.active &&
+          (admin ||
+            (profile.kind === "agent" &&
+              profile.ownerParticipantId === view.viewer.participantId)) ? (
+            <RenameAgent
+              key={profile.participantId}
+              workspaceSlug={view.workspace.slug}
+              profile={profile}
+            />
+          ) : null}
           {editing ? (
             <>
               <TextField

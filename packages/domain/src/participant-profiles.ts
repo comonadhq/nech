@@ -321,6 +321,66 @@ export const UpdateParticipantProfileResponseSchema = Schema.Struct({
   participant: ParticipantProfileSchema,
 });
 
+export const RenameAgentInputSchema = Schema.Struct({
+  participantId: UuidStringSchema,
+  displayName: Schema.String,
+  expectedRevision: NonNegativeIntSchema,
+});
+export const RenameAgentResponseSchema = UpdateParticipantProfileResponseSchema;
+export type RenameAgentInput = Schema.Schema.Type<
+  typeof RenameAgentInputSchema
+>;
+export type RenameAgentResponse = Schema.Schema.Type<
+  typeof RenameAgentResponseSchema
+>;
+export type RenameAgentCommand = Omit<RenameAgentInput, "participantId"> & {
+  readonly participantId: ParticipantId;
+};
+
+export type AgentNicknameResult = Result<string, string>;
+
+export function normalizeAgentDisplayName(raw: string): AgentNicknameResult {
+  const value = raw.trim();
+  if (!value || Array.from(value).length > 120 || /\p{Cc}/u.test(raw)) {
+    return {
+      ok: false,
+      error:
+        "Agent nickname must contain 1 to 120 characters without control characters",
+    };
+  }
+  return { ok: true, value };
+}
+export function agentRenameAuthority(
+  role: "owner" | "admin" | "member",
+  actor: string,
+  target: {
+    readonly active: boolean;
+    readonly kind: string;
+    readonly ownerParticipantId: string | null;
+  },
+) {
+  if (!target.active || (target.kind !== "agent" && target.kind !== "service"))
+    return null;
+  if (target.kind === "agent" && target.ownerParticipantId === actor)
+    return "via_owner";
+  return role === "member" ? null : "via_admin";
+}
+export function parseRenameAgentCommand(
+  input: RenameAgentInput,
+): Effect.Effect<RenameAgentCommand, InvalidInput> {
+  const participantId = parseParticipantId(input.participantId);
+  if (!participantId.ok) return failInvalid("invalid participantId");
+  if (input.expectedRevision > MAX_INT4)
+    return failInvalid("invalid expectedRevision");
+  const name = normalizeAgentDisplayName(input.displayName);
+  if (!name.ok) return failInvalid(name.error);
+  return Effect.succeed({
+    participantId: participantId.value,
+    displayName: name.value,
+    expectedRevision: input.expectedRevision,
+  });
+}
+
 export const AdminUpdateParticipantProfileInputSchema = Schema.Struct({
   participantId: UuidStringSchema,
   handle: Schema.optionalKey(Schema.String),

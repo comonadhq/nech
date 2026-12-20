@@ -66,7 +66,9 @@ import {
   AdminCancelRequestResponseSchema,
   AdminRevokeArtefactInputSchema,
   AdminRevokeArtefactResponseSchema,
+  RenameAgentInputSchema,
   AdminUpdateParticipantProfileInputSchema,
+  RenameAgentResponseSchema,
   AdminUpdateParticipantProfileResponseSchema,
   AnswerKnowledgeInputSchema,
   AnswerKnowledgeResponseSchema,
@@ -233,6 +235,7 @@ import {
   parseAdminCancelHandoffCommand,
   parseAdminCancelRequestCommand,
   parseAdminRevokeArtefactCommand,
+  parseRenameAgentCommand,
   parseAdminUpdateParticipantProfileCommand,
   parseAnswerKnowledgeCommand,
   parseApproveOAuthCommand,
@@ -447,8 +450,11 @@ import {
   type AdminRevokeArtefactCommand,
   type AdminRevokeArtefactInput,
   type AdminRevokeArtefactResponse,
+  type RenameAgentCommand,
   type AdminUpdateParticipantProfileCommand,
+  type RenameAgentInput,
   type AdminUpdateParticipantProfileInput,
+  type RenameAgentResponse,
   type AdminUpdateParticipantProfileResponse,
   type AnsweredKnowledgeSnapshot,
   type AnswerKnowledgeCommand,
@@ -2531,6 +2537,19 @@ export const updateParticipantProfileContract: ContractBridge<
   },
 );
 
+export const renameAgentContract: ContractBridge<
+  RenameAgentInput,
+  RenameAgentResponse
+> = createContractBridge(
+  "participants.renameAgent",
+  RenameAgentInputSchema,
+  RenameAgentResponseSchema,
+  {
+    input: "RenameAgentInput",
+    output: "RenameAgentResponse",
+  },
+);
+
 export const adminUpdateParticipantProfileContract: ContractBridge<
   AdminUpdateParticipantProfileInput,
   AdminUpdateParticipantProfileResponse
@@ -4551,6 +4570,22 @@ export function encodeUpdateParticipantProfile(
   });
 }
 
+export function decodeRenameAgentInput(
+  raw: unknown,
+): Effect.Effect<RenameAgentCommand, InvalidInput> {
+  return renameAgentContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseRenameAgentCommand));
+}
+
+export function encodeRenameAgent(
+  snapshot: ParticipantProfileSnapshot,
+): Effect.Effect<RenameAgentResponse, OutputEncodingFailure> {
+  return renameAgentContract.encodeOutput({
+    participant: toParticipantProfileWireRecord(snapshot),
+  });
+}
+
 export function decodeAdminUpdateParticipantProfileInput(
   raw: unknown,
 ): Effect.Effect<AdminUpdateParticipantProfileCommand, InvalidInput> {
@@ -6142,6 +6177,14 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "UpdateParticipantProfileResponseDto",
       updateParticipantProfileContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RenameAgentInputDto",
+      renameAgentContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RenameAgentResponseDto",
+      renameAgentContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "AdminUpdateParticipantProfileInputDto",

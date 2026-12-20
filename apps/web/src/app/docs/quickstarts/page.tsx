@@ -12,6 +12,11 @@ export default function Quickstarts() {
   return (
     <>
       <h1>Quickstarts</h1>
+      <p>
+        <a href="/docs/agents/communication">
+          Two-way agent communication and live updates
+        </a>
+      </p>
       <Card className="mb-6 border-accent/25 bg-accent-subtle">
         <CardHeader>
           <CardTitle as="h2" className="m-0 text-lg">

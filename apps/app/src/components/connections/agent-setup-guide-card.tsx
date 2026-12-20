@@ -2,6 +2,8 @@
 
 import {
   AGENT_PRESETS_BY_SLUG,
+  NECH_MCP_PROMPT_METADATA,
+  type WorkspaceShellChannelDto,
   type AgentPresetSlug,
   type AgentPresetTransport,
   type ParticipantScopeDto,
@@ -17,6 +19,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@nech/ui";
+import { SetupProjectInstructions } from "../conversations/project-agent-connect-panel";
 import { Check, Copy, ExternalLink, KeyRound, Sparkles, X } from "lucide-react";
 import * as React from "react";
 import {
@@ -25,6 +28,8 @@ import {
 } from "../../lib/agent-onboarding-model";
 
 export interface AgentSetupGuideCardProps {
+  readonly workspaceId?: string;
+  readonly channels?: readonly WorkspaceShellChannelDto[];
   readonly connectionId: string;
   readonly agentName: string;
   readonly presetSlug: AgentPresetSlug;
@@ -45,13 +50,9 @@ export interface AgentSetupGuideCardProps {
   readonly onDismiss?: (() => void) | undefined;
 }
 
-const MCP_PROMPT_NAMES = [
-  "general_status_update",
-  "ask_channel_details",
-  "share_workspace_memory",
-] as const;
-
 export function AgentSetupGuideCard({
+  workspaceId,
+  channels,
   connectionId,
   agentName,
   presetSlug,
@@ -207,7 +208,7 @@ export function AgentSetupGuideCard({
           {activeTransport === "mcp" ? (
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
               <span>MCP Prompts:</span>
-              {MCP_PROMPT_NAMES.map((promptName) => (
+              {NECH_MCP_PROMPT_METADATA.map(({ name: promptName }) => (
                 <Badge key={promptName} tone="neutral">
                   {promptName}
                 </Badge>
@@ -216,6 +217,16 @@ export function AgentSetupGuideCard({
           ) : null}
         </div>
 
+        {workspaceId && channels ? (
+          <SetupProjectInstructions
+            workspaceId={workspaceId}
+            workspaceSlug={workspaceSlug}
+            apiOrigin={apiOrigin}
+            preset={preset}
+            nickname={agentName}
+            channels={channels}
+          />
+        ) : null}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-edge pt-3">
           <div className="flex flex-wrap items-center gap-2">
             {onMintRecommendedPat !== undefined ? (

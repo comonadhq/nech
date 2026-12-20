@@ -5411,6 +5411,28 @@ export interface UpdateParticipantProfileResponseDto {
   };
 }
 
+export interface RenameAgentInputDto {
+  readonly displayName: string;
+  readonly expectedRevision: number;
+  readonly participantId: string;
+}
+
+export interface RenameAgentResponseDto {
+  readonly participant: {
+    readonly active: boolean;
+    readonly capabilities: readonly (string)[];
+    readonly description: string | null;
+    readonly displayName: string;
+    readonly handle: string;
+    readonly kind: "human" | "agent" | "service" | "external_contact";
+    readonly knowledgeDomains: readonly (string)[];
+    readonly ownerParticipantId: string | null;
+    readonly participantId: string;
+    readonly profileRevision: number;
+    readonly role: "owner" | "admin" | "member" | "contact";
+  };
+}
+
 export interface AdminUpdateParticipantProfileInputDto {
   readonly capabilities?: readonly (string)[];
   readonly description?: string | null;

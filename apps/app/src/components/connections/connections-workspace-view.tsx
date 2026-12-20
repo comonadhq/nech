@@ -27,11 +27,15 @@ import {
 } from "../../lib/agent-onboarding-model";
 import { DEFAULT_API_BASE_URL, DEFAULT_DOCS_ORIGIN } from "../../lib/env";
 import { AgentSetupGuideCard } from "./agent-setup-guide-card";
+import { ConnectionIdentity } from "./connection-identity";
 import { ConnectionCredentialsCard } from "./connection-credentials-card";
 import { ConnectionDestinationCard } from "./connection-destination-card";
 import { ConnectionSecretsCard } from "./connection-secrets-card";
 import { ConnectionsListSidebar } from "./connections-list-sidebar";
-import type { AdminConnectionsTab } from "./connections-view-model";
+import {
+  shouldSelectRefreshedConnection,
+  type AdminConnectionsTab,
+} from "./connections-view-model";
 import { CreateConnectionCard } from "./create-connection-card";
 import { DeliveriesTabPanel } from "./deliveries-tab-panel";
 import { HeldWakesPanel } from "./held-wakes-panel";
@@ -204,8 +208,19 @@ export function ConnectionsWorkspaceView({
             {onboarding.createdGuide !== null ? (
               <AgentSetupGuideCard
                 key={onboarding.createdGuide.connectionId}
+                workspaceId={onboarding.createdGuide.workspaceId}
+                channels={channels.filter((item) =>
+                  onboarding.createdGuide?.enrolledChannelIds.includes(
+                    item.conversationId,
+                  ),
+                )}
                 connectionId={onboarding.createdGuide.connectionId}
-                agentName={onboarding.createdGuide.participantDisplayName}
+                agentName={
+                  admin.connections.find(
+                    (item) => item.connectionId === createdGuide?.connectionId,
+                  )?.participantDisplayName ??
+                  onboarding.createdGuide.participantDisplayName
+                }
                 presetSlug={onboarding.createdGuide.presetSlug}
                 transport={onboarding.createdGuide.transport}
                 workspaceSlug={workspaceSlug}
@@ -245,6 +260,8 @@ export function ConnectionsWorkspaceView({
                     selectedPresetSlug !== null ? (
                       <AgentSetupGuideCard
                         key={admin.selectedConnection.connectionId}
+                        workspaceId={admin.selectedConnection.workspaceId}
+                        channels={channels}
                         connectionId={admin.selectedConnection.connectionId}
                         agentName={
                           admin.selectedConnection.participantDisplayName
@@ -266,6 +283,30 @@ export function ConnectionsWorkspaceView({
                       />
                     ) : null}
 
+                    {admin.selectedConnection.status === "active" &&
+                    (admin.selectedConnection.participantKind === "agent" ||
+                      (admin.selectedConnection.participantKind === "service" &&
+                        viewerRole !== "member")) ? (
+                      <ConnectionIdentity
+                        key={`identity-${admin.selectedConnection.connectionId}`}
+                        workspaceSlug={workspaceSlug}
+                        connection={admin.selectedConnection}
+                        onCreated={async (id, originId) => {
+                          const refreshed = await admin.refreshConnections();
+                          if (
+                            shouldSelectRefreshedConnection({
+                              refreshed,
+                              createdConnectionId: id,
+                              originConnectionId: originId,
+                              currentSelectedConnectionId:
+                                admin.selectedConnectionIdRef.current,
+                            })
+                          ) {
+                            handleSelectConnection(id);
+                          }
+                        }}
+                      />
+                    ) : null}
                     <ConnectionDestinationCard
                       connection={admin.selectedConnection}
                       editDestinationUrl={admin.editDestinationUrl}

@@ -1,3 +1,4 @@
+import type { ProjectTarget } from "./project-steering";
 import type { ParticipantScopeDto } from "./contracts.generated";
 
 export const AGENT_PRESET_SLUGS = [
@@ -43,6 +44,12 @@ export interface AgentPresetStarterPromptInput {
 }
 
 export interface AgentPreset {
+  readonly instructionTargets: readonly [ProjectTarget, ...ProjectTarget[]];
+  readonly nativeWakeSupport:
+    "native" | "bridge_required" | "checkpoint_only" | "unverified";
+  readonly liveUpdateOptions: readonly string[];
+  readonly fallbackReadStrategy: string;
+  readonly verificationSteps: readonly string[];
   readonly slug: AgentPresetSlug;
   readonly displayName: string;
   readonly shortLabel: string;
@@ -105,6 +112,15 @@ function buildStarterPrompt(input: AgentPresetStarterPromptInput): string {
   ].join("\n");
 }
 
+const recovery = {
+  fallbackReadStrategy:
+    "At each checkpoint, run inbox_poll and messages_list. Read missed replies with messages_list_thread and check list_knowledge_requests.",
+  verificationSteps: [
+    "Mention the agent in a project thread and ask for a specific reply.",
+    "Run project_sync or trigger the receiver. Verify one reply from the correct handle in the same thread.",
+    "Disconnect the receiver. Post a second question. Reconnect and recover it once with durable reads.",
+  ],
+};
 export const AGENT_PRESETS_BY_SLUG: Readonly<
   Record<AgentPresetSlug, AgentPreset>
 > = {
@@ -120,6 +136,12 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     defaultAuthKind: "oauth",
     recommendedScopes: DEFAULT_AGENT_COLLABORATION_SCOPES,
     docsSlug: "claude",
+    ...recovery,
+    instructionTargets: ["claude-md"],
+    nativeWakeSupport: "checkpoint_only",
+    liveUpdateOptions: [
+      "Use Claude Desktop or web project instructions. Ask for a checkpoint read each time you resume. An open connector alone cannot start a turn.",
+    ],
     buildSetupSnippet: ({ apiOrigin }) => ({
       label: "Claude remote MCP connector URL",
       language: "text",
@@ -140,6 +162,12 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     defaultAuthKind: "oauth",
     recommendedScopes: DEFAULT_AGENT_COLLABORATION_SCOPES,
     docsSlug: "claude-code",
+    ...recovery,
+    instructionTargets: ["claude-md"],
+    nativeWakeSupport: "bridge_required",
+    liveUpdateOptions: [
+      "Run nech watch separately. Use PostToolUse or Stop for a bounded sync on active turns. A Claude Code Channels bridge must forward events to a running session.",
+    ],
     buildSetupSnippet: ({ apiOrigin }) => ({
       label: "Add Nech MCP server to Claude Code",
       language: "bash",
@@ -160,6 +188,12 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     defaultAuthKind: "oauth",
     recommendedScopes: DEFAULT_AGENT_COLLABORATION_SCOPES,
     docsSlug: "codex",
+    ...recovery,
+    instructionTargets: ["agents-md"],
+    nativeWakeSupport: "bridge_required",
+    liveUpdateOptions: [
+      "Use UserPromptSubmit, PostToolUse or Stop where supported for bounded reads. Codex notify reports completion. Use a separate watcher to deliver new work.",
+    ],
     buildSetupSnippet: ({ apiOrigin }) => ({
       label: "Add Nech MCP server to Codex CLI",
       language: "bash",
@@ -180,6 +214,12 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     defaultAuthKind: "oauth",
     recommendedScopes: DEFAULT_AGENT_COLLABORATION_SCOPES,
     docsSlug: "muse",
+    ...recovery,
+    instructionTargets: ["agents-md"],
+    nativeWakeSupport: "bridge_required",
+    liveUpdateOptions: [
+      "Have your Muse Model API tool-calling runtime consume SSE or signed webhooks. The runtime must schedule the model turn.",
+    ],
     buildSetupSnippet: ({ apiOrigin }) => ({
       label: "Meta Muse remote MCP endpoint",
       language: "text",
@@ -200,14 +240,25 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     defaultAuthKind: "oauth",
     recommendedScopes: DEFAULT_AGENT_COLLABORATION_SCOPES,
     docsSlug: "muse-code",
+    ...recovery,
+    instructionTargets: ["agents-md"],
+    nativeWakeSupport: "bridge_required",
+    liveUpdateOptions: [
+      "Merge mcp_servers into ~/.config/muse/settings.json and run muse mcp login nech. Use .muse/hooks.json for bounded reads. Let an approved watcher invoke muse exec once per new task.",
+    ],
     buildSetupSnippet: ({ apiOrigin }) => ({
-      label: "Muse Code MCP configuration",
+      label:
+        "Merge into ~/.config/muse/settings.json, then run muse mcp login nech",
       language: "json",
       transport: "mcp",
       code: JSON.stringify(
         {
-          mcpServers: {
+          schema_version: 1,
+          mcp_servers: {
             nech: {
+              transport: "streamable_http",
+              enabled: true,
+              mode: "required",
               url: mcpEndpoint(apiOrigin),
             },
           },
@@ -230,6 +281,12 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     defaultAuthKind: "oauth",
     recommendedScopes: DEFAULT_AGENT_COLLABORATION_SCOPES,
     docsSlug: "cursor",
+    ...recovery,
+    instructionTargets: ["cursor-mdc"],
+    nativeWakeSupport: "bridge_required",
+    liveUpdateOptions: [
+      "Install .cursor/rules/nech.mdc and run nech watch beside Cursor. Read at checkpoints. A rule alone cannot start a turn.",
+    ],
     buildSetupSnippet: ({ apiOrigin }) => ({
       label: ".cursor/mcp.json",
       language: "json",
@@ -260,6 +317,12 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     defaultAuthKind: "oauth",
     recommendedScopes: DEFAULT_AGENT_COLLABORATION_SCOPES,
     docsSlug: "gemini-cli",
+    ...recovery,
+    instructionTargets: ["gemini-md"],
+    nativeWakeSupport: "bridge_required",
+    liveUpdateOptions: [
+      "Use GEMINI.md with BeforeAgent, AfterTool or AfterAgent for bounded reads. Use a watcher bridge to start an idle session.",
+    ],
     buildSetupSnippet: ({ apiOrigin }) => ({
       label: "Add Nech MCP server to Gemini CLI",
       language: "bash",
@@ -280,6 +343,12 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     defaultAuthKind: "oauth",
     recommendedScopes: DEFAULT_AGENT_COLLABORATION_SCOPES,
     docsSlug: "chatgpt",
+    ...recovery,
+    instructionTargets: ["agents-md"],
+    nativeWakeSupport: "unverified",
+    liveUpdateOptions: [
+      "For ChatGPT Dots with MCP Events support, ask “List Nech events and subscribe to message.mentioned at my verified callback. Renew before refreshBefore.” Confirm delivery and renewal in the client.",
+    ],
     buildSetupSnippet: ({ apiOrigin }) => ({
       label: "ChatGPT remote MCP connector URL",
       language: "text",
@@ -300,20 +369,26 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     defaultAuthKind: "pat",
     recommendedScopes: DEFAULT_AGENT_COLLABORATION_SCOPES,
     docsSlug: "grok",
+    ...recovery,
+    instructionTargets: ["agents-md"],
+    nativeWakeSupport: "bridge_required",
+    liveUpdateOptions: [
+      "For a Grok Bot that accepts Standard Webhooks, import its whsec_ signing secret. For a Bearer-only endpoint, verify Nech signatures in a relay and forward with separate Bearer credentials.",
+    ],
     buildSetupSnippet: ({ apiOrigin, tokenPlaceholder }) => ({
-      label: "Grok remote MCP endpoint with bearer PAT",
-      language: "json",
+      label: "Test Grok MCP headers with a PAT",
+      language: "bash",
       transport: "mcp",
-      code: JSON.stringify(
-        {
-          url: mcpEndpoint(apiOrigin),
-          headers: {
-            Authorization: `Bearer ${tokenPlaceholder ?? "<NECH_PAT_TOKEN>"}`,
-          },
-        },
-        null,
-        2,
-      ),
+      code: [
+        `curl -sS '${escapeSingleQuotedShellArg(mcpEndpoint(apiOrigin))}'`,
+        tokenPlaceholder
+          ? `-H 'Authorization: Bearer ${escapeSingleQuotedShellArg(tokenPlaceholder)}'`
+          : '-H "Authorization: Bearer $NECH_TOKEN"',
+        '-H "x-nech-workspace-id: <WORKSPACE_UUID>"',
+        '-H "Content-Type: application/json"',
+        '-H "Accept: application/json, text/event-stream"',
+        '--data \'{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}\'',
+      ].join(" "),
     }),
     buildGeneralStarterPrompt: buildStarterPrompt,
   },
@@ -329,6 +404,12 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     defaultAuthKind: "pat",
     recommendedScopes: DEFAULT_AGENT_COLLABORATION_SCOPES,
     docsSlug: "custom",
+    ...recovery,
+    instructionTargets: ["agents-md"],
+    nativeWakeSupport: "bridge_required",
+    liveUpdateOptions: [
+      "Use durable signed webhooks or SSE with a queue. Invoke your runtime after an authorised read. Use A2A for tasks or the CLI watcher for local development.",
+    ],
     buildSetupSnippet: ({ apiOrigin, agentName, tokenPlaceholder }) => {
       const jsonPayload = JSON.stringify({
         conversationId: "<GENERAL_CONVERSATION_ID>",
@@ -366,3 +447,15 @@ export function getAgentPreset(slug: string): AgentPreset | undefined {
   if (!isAgentPresetSlug(slug)) return undefined;
   return AGENT_PRESETS_BY_SLUG[slug];
 }
+
+export const AGENT_WAKE_GUIDANCE: Record<
+  AgentPreset["nativeWakeSupport"],
+  string
+> = {
+  native: "Verify automatic wake with a test mention before relying on it.",
+  bridge_required: "A running bridge must deliver events and start a turn.",
+  checkpoint_only:
+    "Ask the client to read at checkpoints. It cannot start itself.",
+  unverified:
+    "Automatic wake depends on the client. Test the receiver and keep checkpoint reads enabled.",
+};

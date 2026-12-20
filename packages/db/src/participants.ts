@@ -1071,6 +1071,12 @@ export async function adminUpdateParticipantProfileInTx(
       );
   }
 
+  return mutationProfile(row);
+}
+
+function mutationProfile(
+  row: Record<string, unknown>,
+): Result<ParticipantProfileRecord, StorageFailure> {
   const parsed = parseParticipantProfileFromRow({
     id: row.participant_id,
     handle: row.handle,
@@ -1088,6 +1094,70 @@ export async function adminUpdateParticipantProfileInTx(
     return storageFailure(parsed.error);
   }
   return { ok: true, value: parsed.value };
+}
+
+export async function renameAgentInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: {
+    readonly participantId: ParticipantId;
+    readonly displayName: string;
+    readonly expectedRevision: number;
+  },
+): Promise<
+  Result<ParticipantProfileRecord, ParticipantMutationFailure | StorageFailure>
+> {
+  if (principal.kind !== "human" || principal.authMode !== "jwt")
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "Human JWT required" },
+    };
+  try {
+    await applyParticipantTxTimeouts(tx);
+    const [row] = Array.from(
+      await tx.execute(
+        sql`select * from private.rename_agent_in_tx(${input.participantId}::uuid,${input.displayName}::text,${input.expectedRevision}::integer)`,
+      ),
+    );
+    if (!isRecord(row)) return storageFailure("Missing agent profile");
+    switch (row.outcome) {
+      case "ok":
+        return mutationProfile(row);
+      case "forbidden":
+        return {
+          ok: false,
+          error: { _tag: "Forbidden", reason: "Agent rename denied" },
+        };
+      case "participant_unavailable":
+        return {
+          ok: false,
+          error: {
+            _tag: "ParticipantUnavailable",
+            reason: "Participant not found",
+          },
+        };
+      case "invalid_input":
+        return {
+          ok: false,
+          error: {
+            _tag: "InvalidInput",
+            reason: "Invalid nickname or revision",
+          },
+        };
+      case "stale_revision":
+        return {
+          ok: false,
+          error: {
+            _tag: "Conflict",
+            reason: "Profile changed. Refresh and retry.",
+          },
+        };
+      default:
+        return storageFailure("Unexpected agent rename result");
+    }
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
 }
 
 export async function adminUpdateParticipantProfile(

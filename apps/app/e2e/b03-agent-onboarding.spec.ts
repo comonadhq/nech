@@ -124,6 +124,17 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     await patDialog.getByRole("button", { name: "Done" }).click();
     await expect(patDialog).toHaveCount(0);
 
+    await page.getByRole("button", { name: "Rename agent" }).click();
+    await page.getByLabel("Agent nickname").fill("Claude Code macbook");
+    await page.getByRole("button", { name: "Save nickname" }).click();
+    await expect(setupGuide.getByTestId("agent-starter-prompt")).toContainText(
+      "Claude Code macbook",
+    );
+    await page.getByRole("button", { name: "Add another connection" }).click();
+    await page.getByRole("button", { name: "Connect transport" }).click();
+    await expect(setupGuide.getByTestId("agent-setup-snippet")).toContainText(
+      "/v1/messages",
+    );
     const postRes = await fetch(`${apiOrigin}/v1/messages`, {
       method: "POST",
       headers: {
@@ -157,6 +168,7 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
       hasText: "Claude Code online in #general with release notes.",
     });
     await expect(agentMessage).toBeVisible();
+    await expect(agentMessage).toContainText("Claude Code macbook");
     await expect(agentMessage.getByTestId("sender-badge")).toHaveText(
       "Claude Code",
     );
@@ -172,6 +184,70 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     await expect(humanMessage.getByTestId("sender-badge")).toHaveCount(0);
     await assertZeroAxeViolations(page, "general-feed-with-sender-badge");
 
+    await page.getByRole("tab", { name: "Instructions" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Connect agents to this project" }),
+    ).toBeVisible();
+    await page
+      .getByRole("combobox", { name: "Connected agent or client preset" })
+      .click();
+    await page.getByRole("option", { name: /Claude Code macbook.*@/ }).click();
+    await page.getByLabel("Repository (optional)").fill("acme/release");
+    await expect(page.getByLabel("Project instructions preview")).toHaveValue(
+      /acme\/release[\s\S]*threadRootMessageId/,
+    );
+    await expect(
+      page.locator("pre").filter({ hasText: "nech watch" }),
+    ).toContainText(board.general);
+    await page.evaluate(() => {
+      const store: string[] = [];
+      Object.defineProperty(window, "__copiedValues", {
+        value: store,
+        configurable: true,
+      });
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (text: string) => {
+            store.push(text);
+          },
+        },
+        configurable: true,
+      });
+    });
+    await page.getByRole("button", { name: "Copy instructions" }).click();
+    await expect(
+      page.getByRole("button", { name: "Instructions copied" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Copy nech watch command" }).click();
+    await expect(
+      page.getByRole("button", { name: "Command copied" }),
+    ).toBeVisible();
+    const copied = await page.evaluate(() => {
+      const store = Reflect.get(window, "__copiedValues");
+      return Array.isArray(store) ? store.map(String) : [];
+    });
+    expect(copied).toHaveLength(2);
+    expect(copied[0]).toContain("acme/release");
+    expect(copied[0]).toContain("threadRootMessageId");
+    expect(copied[1]).toContain("nech watch");
+    expect(copied[1]).toContain(board.general);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async () => {
+            throw new Error("clipboard denied");
+          },
+        },
+        configurable: true,
+      });
+    });
+    await page.getByRole("button", { name: "Copy instructions" }).click();
+    await expect(
+      page.getByText(
+        "Clipboard access failed. Select the text and copy it manually.",
+      ),
+    ).toBeVisible();
+    await assertZeroAxeViolations(page, "project-agent-instructions");
     await page.goto(webOrigin + `/w/${board.slug}/agents`);
     await page.getByTestId("agents-connect-button").click();
     const drawer = page.getByTestId("connect-agent-drawer");

@@ -48,7 +48,15 @@ export async function PATCH(
       "request body must be a JSON object",
     );
   }
-  if (body.destinationUrl !== null && typeof body.destinationUrl !== "string") {
+  const mode = body.deliveryPayloadMode;
+  if (mode !== undefined && mode !== "full" && mode !== "pointer")
+    return jsonError(400, "INVALID_INPUT", "Invalid delivery payload mode");
+  if (
+    (body.destinationUrl === undefined && mode === undefined) ||
+    (body.destinationUrl !== undefined &&
+      body.destinationUrl !== null &&
+      typeof body.destinationUrl !== "string")
+  ) {
     return jsonError(
       400,
       "INVALID_INPUT",
@@ -56,14 +64,20 @@ export async function PATCH(
     );
   }
   const normalizedUrl =
-    body.destinationUrl === null || body.destinationUrl.trim() === ""
+    body.destinationUrl == null || body.destinationUrl.trim() === ""
       ? null
       : body.destinationUrl.trim();
 
   const result = await updateConnection(
     resolved.accessToken,
     resolved.workspaceId,
-    { connectionId, destinationUrl: normalizedUrl },
+    {
+      connectionId,
+      ...(body.destinationUrl !== undefined
+        ? { destinationUrl: normalizedUrl }
+        : {}),
+      ...(mode !== undefined ? { deliveryPayloadMode: mode } : {}),
+    },
     { signal: request.signal },
   );
   return relayApiResult(result);

@@ -90,6 +90,8 @@ describe("B04 agent onboarding documentation catalog", () => {
       "general_status_update",
       "ask_channel_details",
       "share_workspace_memory",
+      "project_start",
+      "project_sync",
     ]);
 
     expect(SELF_MADE_RECIPE_GROUPS.map((group) => group.id)).toEqual([
@@ -182,6 +184,16 @@ describe("B04 agent onboarding documentation catalog", () => {
       expect(html).toContain("general_status_update");
       expect(html).toContain("ask_channel_details");
       expect(html).toContain("share_workspace_memory");
+      for (const item of [
+        "/docs/agents/communication",
+        "What this client can do",
+        "Automatic wake",
+        "project_sync",
+        "project_start",
+        "threadRootMessageId",
+        "Join your project channel",
+      ])
+        expect(html).toContain(item);
       expect(html).toContain("Verify your connection");
       expect(html).toContain("Troubleshooting");
       if (slug === "custom") {
@@ -458,4 +470,32 @@ describe("B04 agent onboarding documentation catalog", () => {
       expect(guide.authOverview).toContain("PAT");
     }
   });
+});
+
+test("communication guide covers all six paths and recovery", async () => {
+  const { default: Page } =
+    await import("../src/app/docs/agents/communication/page");
+  const html = renderToStaticMarkup(React.createElement(Page));
+  for (const value of [
+    "grok.message.received",
+    "mcp.message.created",
+    "outbound_sign",
+    "inbound_verify",
+    "message.appended",
+    "events/subscribe",
+    "refreshBefore",
+    "X-MCP-Subscription-Id",
+    "resources/subscribe",
+    "Last-Event-ID",
+    "/v1/realtime/tickets",
+    "Authorization: Bearer $ticket",
+    "raw_secret.startswith",
+    "nech watch",
+    "inbox_poll",
+    "tasks/get",
+    "message/send",
+  ])
+    expect(html).toContain(value);
+  expect(html).not.toContain("--data-urlencode &quot;ticket=$ticket&quot;");
+  expect(html).not.toContain("ticket=$ticket");
 });

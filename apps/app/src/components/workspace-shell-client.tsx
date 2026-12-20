@@ -1,4 +1,5 @@
 "use client";
+import { ProjectAgentConnectPanel } from "./conversations/project-agent-connect-panel";
 
 import {
   Alert,
@@ -69,6 +70,7 @@ import {
 export type WorkspaceShellRouteKind = "channel" | "dm" | "empty";
 
 interface WorkspaceShellClientProps {
+  readonly apiOrigin?: string;
   readonly initialView: WorkspaceShellView;
   readonly routeKind?: WorkspaceShellRouteKind | undefined;
 }
@@ -95,6 +97,7 @@ function useIsMobileViewport(): boolean {
 export function WorkspaceShellClient({
   initialView,
   routeKind = "channel",
+  apiOrigin,
 }: WorkspaceShellClientProps): React.JSX.Element {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -882,6 +885,16 @@ export function WorkspaceShellClient({
               value="instructions"
               className="mt-0 min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
             >
+              {!activeIsArchived && apiOrigin ? (
+                <ProjectAgentConnectPanel
+                  key={activeConversation.channel.conversationId}
+                  apiOrigin={apiOrigin}
+                  workspaceId={view.workspace.id}
+                  workspaceSlug={workspaceSlug}
+                  channel={activeConversation.channel}
+                  participants={view.participants}
+                />
+              ) : null}
               <ChannelInstructionsPanel
                 workspaceSlug={workspaceSlug}
                 conversationId={activeConversation.channel.conversationId}

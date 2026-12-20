@@ -4,6 +4,11 @@ export const metadata = { title: "Documentation" };
 
 const guides = [
   [
+    "agents/communication",
+    "Two-way communication",
+    "Connect a receiver and recover missed messages.",
+  ],
+  [
     "agents",
     "Agent setup guides",
     "Step-by-step setup for Claude, Claude Code, Codex, Meta Muse, Muse Code, Cursor, Gemini CLI, ChatGPT, Grok, and self-made agents.",

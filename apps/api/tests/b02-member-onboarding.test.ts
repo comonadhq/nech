@@ -1,3 +1,4 @@
+import { NECH_MCP_PROMPT_METADATA } from "@nech/contracts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
@@ -213,6 +214,57 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
     await admin.end({ timeout: 2 });
   });
 
+  test("rename checks membership, service authority, revision and valid names", async () => {
+    const rename = (
+      jwt: string,
+      participantId: string,
+      displayName: string,
+      expectedRevision = 0,
+    ) =>
+      app.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/v1/participants/rename-agent`, {
+          method: "POST",
+          headers: authHeaders(jwt),
+          body: JSON.stringify({
+            participantId,
+            displayName,
+            expectedRevision,
+          }),
+        }),
+      );
+    expect((await rename(memberJwt, foreignAgentPartId, "Denied")).status).toBe(
+      403,
+    );
+    expect((await rename(ownerJwt, foreignServicePartId, "  ")).status).toBe(
+      400,
+    );
+    expect((await rename(ownerJwt, randomUUID(), "Missing")).status).toBe(404);
+    const res = await rename(ownerJwt, foreignServicePartId, "  Nech coder ");
+    expect(res.status).toBe(200);
+    expect(await readJsonObj(res)).toMatchObject({
+      participant: {
+        displayName: "Nech coder",
+        handle: "foreign-service",
+        profileRevision: 1,
+      },
+    });
+    expect((await rename(ownerJwt, foreignServicePartId, "Stale")).status).toBe(
+      409,
+    );
+    expect([
+      ...(await admin`select metadata from public.audit_events where entity_id=${foreignServicePartId} and event_type='participant.profile_updated'`),
+    ]).toEqual([
+      {
+        metadata: {
+          display_name_changed: true,
+          via_admin: true,
+          via_owner: false,
+          handle_changed: false,
+          profile_revision: 1,
+        },
+      },
+    ]);
+  });
   test("[control:b02-cursor-oauth] supports Cursor exact native callback and dynamic localhost loopback ports while rejecting smuggled variants", async () => {
     const smuggledCursorUris = [
       "CURSOR://anysphere.cursor-mcp/oauth/callback",
@@ -518,8 +570,33 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
       "general_status_update",
       "ask_channel_details",
       "share_workspace_memory",
+      "project_start",
+      "project_sync",
     ]);
 
+    expect(prompts).toEqual(NECH_MCP_PROMPT_METADATA);
+    for (const name of ["project_start", "project_sync"]) {
+      const get = async (token: string, args: Record<string, string>) =>
+        readJsonObj(
+          await mcpPost(token, {
+            jsonrpc: "2.0",
+            id: 12,
+            method: "prompts/get",
+            params: { name, arguments: args },
+          }),
+        );
+      expect(await get(agentToken, {})).toMatchObject({
+        error: { code: -32602 },
+      });
+      expect(
+        await get(guestToken, { channel: "dev", task: "Launch" }),
+      ).toMatchObject({ error: { code: -32000, data: { code: "FORBIDDEN" } } });
+      const response = await get(agentToken, {
+        channel: "dev",
+        task: "Launch",
+      });
+      expect(JSON.stringify(response.result)).toContain("messages_list_thread");
+    }
     const registeredMcpTools = new Set(
       listProjectedDoors(createAppRouter()).flatMap((door) =>
         "mcp" in door.meta ? [door.meta.mcp.name] : [],
@@ -630,13 +707,13 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
 
   test("[control:b02-sender-badges-api] member multi-transport agent joins #general, posts updates, manages secrets/deliveries/held wakes, blocks foreign pre-DNS, and projects deterministic senderPrimaryProvider without leaking destination_url", async () => {
     const doors = listProjectedDoors(createAppRouter());
-    expect(doors).toHaveLength(158);
+    expect(doors).toHaveLength(159);
     expect(doors.filter((door) => "mcp" in door.meta)).toHaveLength(92);
     expect(
       doors.filter((door) => door.meta.access === "workspace-admin"),
     ).toHaveLength(30);
     expect(doors.filter((door) => door.meta.access === "human")).toHaveLength(
-      36,
+      37,
     );
 
     dnsCalls.length = 0;

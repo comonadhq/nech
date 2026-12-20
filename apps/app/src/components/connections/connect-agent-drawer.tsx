@@ -123,6 +123,12 @@ export function ConnectAgentDrawer({
             {onboarding.createdGuide !== null ? (
               <AgentSetupGuideCard
                 key={onboarding.createdGuide.connectionId}
+                workspaceId={onboarding.createdGuide.workspaceId}
+                channels={channels.filter((item) =>
+                  onboarding.createdGuide?.enrolledChannelIds.includes(
+                    item.conversationId,
+                  ),
+                )}
                 connectionId={onboarding.createdGuide.connectionId}
                 agentName={onboarding.createdGuide.participantDisplayName}
                 presetSlug={onboarding.createdGuide.presetSlug}

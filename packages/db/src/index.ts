@@ -534,6 +534,7 @@ export {
 } from "./handoffs";
 export {
   adminUpdateParticipantProfile,
+  renameAgentInTx,
   adminUpdateParticipantProfileInTx,
   DEFAULT_PARTICIPANT_DISCOVERY_LIMIT,
   findAgents,

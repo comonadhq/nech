@@ -144,3 +144,18 @@ export function deliveryBadgeTone(
     }
   }
 }
+
+export function shouldSelectRefreshedConnection(input: {
+  readonly refreshed: readonly ConnectionSummaryDto[] | null;
+  readonly createdConnectionId: string;
+  readonly originConnectionId: string;
+  readonly currentSelectedConnectionId: string | null;
+}): boolean {
+  return (
+    input.refreshed !== null &&
+    input.currentSelectedConnectionId === input.originConnectionId &&
+    input.refreshed.some(
+      (item) => item.connectionId === input.createdConnectionId,
+    )
+  );
+}

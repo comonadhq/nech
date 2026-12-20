@@ -1,3 +1,4 @@
+import { resolvePublicSnippetApiOrigin } from "../../../../../lib/env";
 import { notFound, redirect } from "next/navigation";
 import { WorkspaceShellClient } from "../../../../../components/workspace-shell-client";
 import { WorkspaceUnavailable } from "../../../../../components/workspace-unavailable";
@@ -47,7 +48,11 @@ export default async function WorkspaceChannelPage({
         notFound();
       }
       return (
-        <WorkspaceShellClient initialView={outcome.view} routeKind="channel" />
+        <WorkspaceShellClient
+          apiOrigin={resolvePublicSnippetApiOrigin()}
+          initialView={outcome.view}
+          routeKind="channel"
+        />
       );
     }
     case "unauthenticated": {

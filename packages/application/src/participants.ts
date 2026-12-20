@@ -1,6 +1,7 @@
 import type { ParticipantPrincipal } from "@nech/auth";
 import {
   Forbidden,
+  type RenameAgentCommand,
   type AdminUpdateParticipantProfileCommand,
   type Conflict,
   type FindAgentsQuery,
@@ -51,6 +52,9 @@ export interface ParticipantProfileRepository {
   ) => Effect.Effect<FindKnowledgeSourcesSnapshot, ParticipantQueryTxFailure>;
   readonly updateParticipantProfile: (
     command: UpdateParticipantProfileCommand,
+  ) => Effect.Effect<ParticipantProfileSnapshot, ParticipantMutationTxFailure>;
+  readonly renameAgent: (
+    command: RenameAgentCommand,
   ) => Effect.Effect<ParticipantProfileSnapshot, ParticipantMutationTxFailure>;
   readonly adminUpdateParticipantProfile: (
     command: AdminUpdateParticipantProfileCommand,
@@ -133,6 +137,13 @@ export interface ParticipantProfileServiceShape {
   >;
   readonly updateProfile: (
     command: UpdateParticipantProfileCommand,
+  ) => Effect.Effect<
+    ParticipantProfileSnapshot,
+    Unauthenticated | ParticipantMutationTxFailure,
+    ParticipantInvocation
+  >;
+  readonly renameAgent: (
+    command: RenameAgentCommand,
   ) => Effect.Effect<
     ParticipantProfileSnapshot,
     Unauthenticated | ParticipantMutationTxFailure,
@@ -250,6 +261,16 @@ export const ParticipantProfileServiceLive: Layer.Layer<
           }
           return yield* uow.transaction(principal, (repo) =>
             repo.updateParticipantProfile(command),
+          );
+        }),
+      renameAgent: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          if (principal.kind !== "human" || principal.authMode !== "jwt")
+            return yield* new Forbidden({ reason: "Human JWT required" });
+          return yield* uow.transaction(principal, (repo) =>
+            repo.renameAgent(command),
           );
         }),
       adminUpdateProfile: (command) =>

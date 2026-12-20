@@ -30,6 +30,7 @@ import {
 import { Plus } from "lucide-react";
 import type * as React from "react";
 import type { EnrollableChannelPlan } from "../../lib/agent-onboarding-model";
+import { AgentIdentityPreview } from "../agents/agent-identity-preview";
 import { AgentChannelPicker } from "./agent-channel-picker";
 import { AgentPresetPicker } from "./agent-preset-picker";
 
@@ -208,6 +209,11 @@ export function CreateConnectionCard(
             </div>
           </div>
 
+          <AgentIdentityPreview
+            name={props.displayName}
+            provider={props.provider}
+            kind={effectiveKind}
+          />
           {effectiveKind === "agent" &&
           props.enrollablePlan !== undefined &&
           props.joinGeneral !== undefined &&

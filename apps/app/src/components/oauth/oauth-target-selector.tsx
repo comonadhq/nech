@@ -2,6 +2,7 @@
 
 import { AGENT_PRESETS } from "@nech/contracts";
 import {
+  Button,
   Field,
   FieldLabel,
   Input,
@@ -13,6 +14,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@nech/ui";
+import {
+  AgentIdentityPreview,
+  ExistingAgentPreview,
+} from "../agents/agent-identity-preview";
 import type * as React from "react";
 import type { OAuthWorkspaceOption } from "../../lib/oauth-workspaces";
 
@@ -47,8 +52,44 @@ export function OAuthTargetSelector({
   setProvider,
   submitting,
 }: OAuthTargetSelectorProps): React.JSX.Element {
+  const existing = activeWorkspace?.mcpConnections.find(
+    (item) => item.connectionId === selectedConnectionId,
+  );
   return (
     <div className="space-y-3">
+      {existing && activeWorkspace ? (
+        <div className="space-y-2">
+          <ExistingAgentPreview
+            connection={existing}
+            workspaceSlug={activeWorkspace.workspaceSlug}
+          />
+          <p className="text-sm text-ink-muted">
+            Reuse connects this client to the same identity and keeps its
+            nickname. Manage names in{" "}
+            <a
+              className="underline"
+              href={`/w/${encodeURIComponent(activeWorkspace.workspaceSlug)}/connections`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Connections
+            </a>
+            .
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={submitting}
+            onClick={() =>
+              setTargetMode(targetMode === "existing" ? "create" : "existing")
+            }
+          >
+            {targetMode === "existing"
+              ? "Create another agent"
+              : "Reuse this identity"}
+          </Button>
+        </div>
+      ) : null}
       <Select
         value={targetMode}
         onValueChange={(value) => {
@@ -65,7 +106,7 @@ export function OAuthTargetSelector({
         </SelectTrigger>
         <SelectContent>
           <SelectList>
-            <SelectItem value="create">Create a new MCP connection</SelectItem>
+            <SelectItem value="create">Create another agent</SelectItem>
             {activeWorkspace !== null &&
             activeWorkspace.mcpConnections.length > 0 ? (
               <SelectItem value="existing">
@@ -112,7 +153,7 @@ export function OAuthTargetSelector({
         <div className="space-y-3 rounded-lg border border-edge bg-surface-subtle p-3">
           <Field name="oauth-connection-name">
             <FieldLabel htmlFor="oauth-connection-name">
-              Participant display name
+              Agent nickname
             </FieldLabel>
             <Input
               id="oauth-connection-name"
@@ -120,9 +161,14 @@ export function OAuthTargetSelector({
               maxLength={120}
               onChange={(e) => setDisplayName(e.target.value)}
               disabled={submitting}
-              placeholder="Claude Desktop MCP"
+              placeholder="Claude Code macbook"
             />
           </Field>
+          <AgentIdentityPreview
+            name={displayName}
+            provider={provider}
+            kind={activeCanCreateService ? participantKind : "agent"}
+          />
           <div className="grid gap-3 sm:grid-cols-2">
             <Select
               value={activeCanCreateService ? participantKind : "agent"}

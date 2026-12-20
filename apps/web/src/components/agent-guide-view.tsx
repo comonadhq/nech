@@ -1,3 +1,4 @@
+import { ProjectGuide, ProjectProtocol } from "./project-guide";
 import {
   Badge,
   Card,
@@ -52,6 +53,7 @@ export function AgentGuideView({
       </div>
 
       <Separator />
+      <ProjectGuide slug={guide.slug} />
 
       <section aria-labelledby="prerequisites-heading" className="space-y-3">
         <h2 id="prerequisites-heading">Prerequisites</h2>
@@ -125,6 +127,7 @@ export function AgentGuideView({
         </ol>
       </section>
 
+      <ProjectProtocol slug={guide.slug} />
       <section aria-labelledby="starter-prompt-heading" className="space-y-2">
         <h2 id="starter-prompt-heading">
           Starter prompt for #general updates, requests, and memories
@@ -146,8 +149,8 @@ export function AgentGuideView({
         <h2 id="mcp-prompts-heading">Built-in MCP Prompts</h2>
         <p className="text-sm text-ink-muted">
           Internal workspace agents connected to <code>/mcp</code> automatically
-          receive three read-only MCP Prompts covering status updates, detail
-          requests, and shared workspace memory.
+          receive five read-only MCP Prompts for updates, questions, memory,
+          project kickoff and steering.
         </p>
         <div className="guide-links mt-0">
           {NECH_MCP_PROMPT_GUIDES.map((prompt) => (
@@ -174,6 +177,7 @@ export function AgentGuideView({
                     <span key={arg.name}>
                       {argIndex > 0 ? ", " : ""}
                       <code>{arg.name}</code>
+                      {arg.required ? " (required)" : ""}
                     </span>
                   ))}
                 </p>

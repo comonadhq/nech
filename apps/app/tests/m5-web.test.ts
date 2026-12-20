@@ -1,3 +1,4 @@
+import * as renameRoute from "../src/app/api/workspaces/[workspaceSlug]/participants/[participantId]/rename/route";
 import { describe, expect, test, spyOn } from "bun:test";
 import type { MessageMentionDto, MemorySourceViewDto } from "@nech/contracts";
 import * as ui from "@nech/ui";
@@ -1828,6 +1829,25 @@ test("routes enforce admin access, supply path ids and send three fields for wit
         ],
       ]);
     }
+    const rename = { displayName: "Mac", expectedRevision: 3 };
+    expect(
+      (
+        await renameRoute.POST(
+          input({ ...rename, handle: "other" }),
+          routeParams,
+        )
+      ).status,
+    ).toBe(400);
+    expect((await renameRoute.POST(input(rename), routeParams)).status).toBe(
+      403,
+    );
+    expect(calls.splice(0)).toEqual([
+      [
+        "/v1/participants/rename-agent",
+        "POST",
+        { ...rename, participantId: bobId },
+      ],
+    ]);
     const patch = { description: "Updated", expectedRevision: 3 };
     expect(
       (await adminProfileRoute.PATCH(input(patch), routeParams)).status,

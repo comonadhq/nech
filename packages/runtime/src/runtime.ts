@@ -170,6 +170,7 @@ import {
   Unauthenticated,
   type AdminCancelRequestResponse,
   type AdminRevokeArtefactResponse,
+  type RenameAgentResponse,
   type AdminUpdateParticipantProfileResponse,
   type AnswerKnowledgeResponse,
   type ApproveOAuthResponse,
@@ -290,6 +291,7 @@ import {
   decodeAdminCancelHandoffInput,
   decodeAdminCancelRequestInput,
   decodeAdminRevokeArtefactInput,
+  decodeRenameAgentInput,
   decodeAdminUpdateParticipantProfileInput,
   requestApprovalContract,
   getApprovalContract,
@@ -437,6 +439,7 @@ import {
   decodeUpdateParticipantProfileInput,
   decodeWorkspaceShellInput,
   encodeAdminCancelRequest,
+  encodeRenameAgent,
   encodeAdminUpdateParticipantProfile,
   encodeAnswerKnowledge,
   encodeApproveOAuth,
@@ -1989,6 +1992,11 @@ export interface NechProcessRuntime extends PublicConnectMethods {
   ) => Promise<
     Result<UpdateParticipantProfileResponse, ParticipantProfileFailure>
   >;
+  readonly runRenameAgent: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<RenameAgentResponse, ParticipantProfileFailure>>;
   readonly runAdminUpdateParticipantProfile: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -4529,6 +4537,24 @@ export function createProcessRuntime(
         principal,
         program,
         "participant profile update interrupted or failed",
+        options,
+      );
+    },
+
+    runRenameAgent: (principal, rawInput, options) => {
+      const program = decodeRenameAgentInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const profiles = yield* ParticipantProfileService;
+            return yield* profiles.renameAgent(command);
+          }),
+        ),
+        Effect.flatMap(encodeRenameAgent),
+      );
+      return runTenant(
+        principal,
+        program,
+        "agent rename interrupted or failed",
         options,
       );
     },

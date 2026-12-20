@@ -8,6 +8,11 @@ export default function McpReference() {
     <>
       <h1>MCP tools</h1>
       <p>
+        <a href="/docs/agents/communication">
+          Two-way agent communication and live updates
+        </a>
+      </p>
+      <p>
         {REFERENCE.mcpTools.length} tools. Open a tool to see its access
         requirements and input schema.
       </p>

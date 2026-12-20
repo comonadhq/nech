@@ -63,6 +63,7 @@ import {
   adminCancelHandoffContract,
   adminCancelRequestContract,
   adminRevokeArtefactContract,
+  renameAgentContract,
   adminUpdateParticipantProfileContract,
   answerKnowledgeContract,
   approveOAuthContract,
@@ -3645,6 +3646,30 @@ export function createAppRouter() {
           ),
         ),
 
+      renameAgent: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "POST",
+            path: "/v1/participants/rename-agent",
+            status: 200,
+          },
+          description:
+            "Rename an owned agent or workspace service display name without changing its handle or credentials",
+          contract: {
+            inputJsonSchema: renameAgentContract.inputJsonSchema,
+            outputJsonSchema: renameAgentContract.outputJsonSchema,
+          },
+        })
+        .input(renameAgentContract.inputStandardSchema)
+        .output(renameAgentContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRenameAgent(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
       adminUpdateProfile: authorizedProcedure
         .meta({
           access: "workspace-admin",
