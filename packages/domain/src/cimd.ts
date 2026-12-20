@@ -1,0 +1,615 @@
+import {
+  PARTICIPANT_SCOPES,
+  parseOAuthClientId,
+  type OAuthClientId,
+  type ParticipantScope,
+} from "@nech/auth";
+import {
+  CLIENT_METADATA_URI_FIELDS,
+  validateCimdClientIdUri,
+  validateClientMetadataUri,
+  type ClientMetadataUriField,
+} from "@nech/contracts";
+import {
+  OAUTH_MAX_REDIRECT_URIS,
+  parseOAuthScopeString,
+  validateOAuthRedirectUri,
+} from "./oauth";
+
+export const CIMD_DEFAULT_CACHE_TTL_SECONDS = 300;
+export const CIMD_MAX_CACHE_TTL_SECONDS = 86_400;
+export const CIMD_MAX_RESPONSE_BYTES = 16_384;
+export const CIMD_FETCH_TIMEOUT_MS = 5_000;
+export const CIMD_DNS_TIMEOUT_MS = 2_000;
+export const CIMD_RATE_LIMIT_MAX_REQUESTS = 20;
+export const CIMD_RATE_LIMIT_WINDOW_MS = 60_000;
+export const CIMD_MAX_ETAG_LENGTH = 512;
+export const CIMD_MAX_LAST_MODIFIED_LENGTH = 128;
+
+export type CimdCacheMode = "cacheable" | "revalidate" | "no_store";
+
+export interface CimdClientState {
+  readonly clientIdKind: "dcr" | "cimd";
+  readonly cacheMode: CimdCacheMode | null;
+  readonly revoked: boolean;
+  readonly hasValidators: boolean;
+}
+
+export type OAuthClientIdentifier =
+  | { readonly kind: "dcr"; readonly clientId: OAuthClientId }
+  | {
+      readonly kind: "cimd";
+      readonly clientIdUri: string;
+      readonly hostname: string;
+    };
+
+export type OAuthClientIdentifierResult =
+  | { readonly ok: true; readonly value: OAuthClientIdentifier }
+  | { readonly ok: false; readonly reason: string };
+
+export interface CimdDocumentValidationInput {
+  readonly document: unknown;
+  readonly expectedClientIdUri: string;
+}
+
+export interface ValidatedCimdMetadata {
+  readonly clientIdUri: string;
+  readonly hostname: string;
+  readonly clientName: string;
+  readonly redirectUris: readonly string[];
+  readonly grantTypes: readonly ("authorization_code" | "refresh_token")[];
+  readonly responseTypes: readonly ["code"];
+  readonly tokenEndpointAuthMethod: "none";
+  readonly scopes: readonly ParticipantScope[];
+  readonly logoUri: string | null;
+  readonly clientUri: string | null;
+  readonly policyUri: string | null;
+  readonly tosUri: string | null;
+}
+
+export type CimdDocumentValidationResult =
+  | { readonly ok: true; readonly value: ValidatedCimdMetadata }
+  | { readonly ok: false; readonly reason: string };
+
+export interface CimdCacheHeaderInput {
+  readonly headers: Readonly<Record<string, string>>;
+  readonly nowMs: number;
+}
+
+export interface CimdCacheExpiry {
+  readonly mode: CimdCacheMode;
+  readonly ttlSeconds: number;
+  readonly cachedAt: Date;
+  readonly expiresAt: Date;
+  readonly etag: string | null;
+  readonly lastModified: string | null;
+}
+
+export interface CimdStoredCacheSnapshot {
+  readonly revokedAt: Date | null;
+  readonly metadataCacheMode: CimdCacheMode | null;
+  readonly metadataEtag: string | null;
+  readonly metadataLastModified: string | null;
+  readonly metadataExpiresAt: Date | null;
+}
+
+export type CimdLookupAction =
+  | { readonly kind: "revoked" }
+  | { readonly kind: "fresh" }
+  | {
+      readonly kind: "fetch";
+      readonly allowNotModified: boolean;
+      readonly ifNoneMatch: string | null;
+      readonly ifModifiedSince: string | null;
+    };
+
+const NON_NEGATIVE_INT_PATTERN = /^\d+$/;
+
+function isPlainRecord(
+  value: unknown,
+): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function sanitizeHeaderValidator(
+  raw: string | undefined,
+  maxLength: number,
+): string | null {
+  if (raw === undefined) return null;
+  const trimmed = raw.trim();
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > maxLength ||
+    hasControlChars(trimmed)
+  ) {
+    return null;
+  }
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code < 0x20 || code >= 0x7f) {
+      return null;
+    }
+  }
+  return trimmed;
+}
+
+export function formatOAuthClientIdentifier(
+  identifier: OAuthClientIdentifier,
+): string {
+  switch (identifier.kind) {
+    case "dcr":
+      return identifier.clientId;
+    case "cimd":
+      return identifier.clientIdUri;
+    default: {
+      const unhandled: never = identifier;
+      return unhandled;
+    }
+  }
+}
+
+export function parseOAuthClientIdentifier(
+  raw: string,
+): OAuthClientIdentifierResult {
+  if (raw.length === 0) {
+    return { ok: false, reason: "client_id is required" };
+  }
+  if (
+    raw.startsWith("https://") ||
+    raw.startsWith("http://") ||
+    raw.includes("://")
+  ) {
+    const checked = validateCimdClientIdUri(raw);
+    if (!checked.ok) {
+      return { ok: false, reason: checked.reason };
+    }
+    return {
+      ok: true,
+      value: {
+        kind: "cimd",
+        clientIdUri: checked.uri,
+        hostname: checked.hostname,
+      },
+    };
+  }
+  const parsed = parseOAuthClientId(raw);
+  if (!parsed.ok) {
+    return { ok: false, reason: "malformed client_id" };
+  }
+  return {
+    ok: true,
+    value: {
+      kind: "dcr",
+      clientId: parsed.value,
+    },
+  };
+}
+
+export function validateCimdMetadataDocument(
+  input: CimdDocumentValidationInput,
+): CimdDocumentValidationResult {
+  const reject = (reason: string): CimdDocumentValidationResult => ({
+    ok: false,
+    reason,
+  });
+
+  const uriCheck = validateCimdClientIdUri(input.expectedClientIdUri);
+  if (!uriCheck.ok) {
+    return reject(uriCheck.reason);
+  }
+  if (!isPlainRecord(input.document)) {
+    return reject("CIMD document must be a JSON object");
+  }
+  const doc = input.document;
+
+  if (
+    typeof doc.client_id !== "string" ||
+    doc.client_id !== input.expectedClientIdUri
+  ) {
+    return reject("CIMD document client_id must exactly match the fetched URL");
+  }
+
+  if ("client_secret" in doc && doc.client_secret !== undefined) {
+    return reject("CIMD document must not include client_secret");
+  }
+
+  if (doc.token_endpoint_auth_method !== undefined) {
+    if (doc.token_endpoint_auth_method !== "none") {
+      return reject(
+        'CIMD document token_endpoint_auth_method must be "none" or omitted',
+      );
+    }
+  }
+
+  if (typeof doc.client_name !== "string") {
+    return reject("CIMD document client_name must be a string");
+  }
+  const clientName = doc.client_name.trim();
+  if (
+    clientName.length < 1 ||
+    clientName.length > 120 ||
+    hasControlChars(clientName)
+  ) {
+    return reject(
+      "CIMD document client_name must be 1 to 120 non-control characters",
+    );
+  }
+
+  if (!Array.isArray(doc.redirect_uris) || doc.redirect_uris.length === 0) {
+    return reject(
+      "CIMD document redirect_uris must be a non-empty array of strings",
+    );
+  }
+  if (doc.redirect_uris.length > OAUTH_MAX_REDIRECT_URIS) {
+    return reject(
+      `CIMD document redirect_uris exceeds limit of ${OAUTH_MAX_REDIRECT_URIS}`,
+    );
+  }
+  const uniqueRedirects: string[] = [];
+  for (const rawRedirect of doc.redirect_uris) {
+    if (typeof rawRedirect !== "string") {
+      return reject("CIMD document redirect_uris entries must be strings");
+    }
+    const checked = validateOAuthRedirectUri(rawRedirect);
+    if (!checked.ok) {
+      return reject(checked.error.reason);
+    }
+    if (uniqueRedirects.includes(checked.value.redirectUri)) {
+      return reject("CIMD document redirect_uris contains duplicate entry");
+    }
+    uniqueRedirects.push(checked.value.redirectUri);
+  }
+
+  let grantTypes: ("authorization_code" | "refresh_token")[] = [
+    "authorization_code",
+    "refresh_token",
+  ];
+  if (doc.grant_types !== undefined) {
+    if (!Array.isArray(doc.grant_types) || doc.grant_types.length === 0) {
+      return reject(
+        "CIMD document grant_types must be a non-empty array when provided",
+      );
+    }
+    const parsedGrants: ("authorization_code" | "refresh_token")[] = [];
+    for (const rawGrant of doc.grant_types) {
+      if (rawGrant !== "authorization_code" && rawGrant !== "refresh_token") {
+        return reject("CIMD document contains unsupported grant_type");
+      }
+      if (parsedGrants.includes(rawGrant)) {
+        return reject("CIMD document grant_types contains duplicate entry");
+      }
+      parsedGrants.push(rawGrant);
+    }
+    if (!parsedGrants.includes("authorization_code")) {
+      return reject(
+        'CIMD document grant_types must include "authorization_code"',
+      );
+    }
+    grantTypes = parsedGrants;
+  }
+
+  if (doc.response_types !== undefined) {
+    if (
+      !Array.isArray(doc.response_types) ||
+      doc.response_types.length !== 1 ||
+      doc.response_types[0] !== "code"
+    ) {
+      return reject('CIMD document response_types must be ["code"]');
+    }
+  }
+
+  let scopes: readonly ParticipantScope[] = [...PARTICIPANT_SCOPES];
+  if (doc.scope !== undefined) {
+    if (typeof doc.scope !== "string") {
+      return reject("CIMD document scope must be a string when provided");
+    }
+    const parsedScopes = parseOAuthScopeString(doc.scope, PARTICIPANT_SCOPES);
+    if (!parsedScopes.ok) {
+      return reject(parsedScopes.error.reason);
+    }
+    scopes = parsedScopes.value;
+  }
+
+  const optionalUris: Record<ClientMetadataUriField, string | null> = {
+    logo_uri: null,
+    client_uri: null,
+    policy_uri: null,
+    tos_uri: null,
+  };
+  for (const field of CLIENT_METADATA_URI_FIELDS) {
+    if (!(field in doc)) continue;
+    const rawValue = doc[field];
+    if (rawValue === undefined) continue;
+    if (typeof rawValue !== "string") {
+      return reject(`CIMD document ${field} must be a string when present`);
+    }
+    const checked = validateClientMetadataUri(rawValue, field);
+    if (!checked.ok) {
+      return reject(checked.reason);
+    }
+    optionalUris[field] = checked.uri;
+  }
+
+  return {
+    ok: true,
+    value: {
+      clientIdUri: uriCheck.uri,
+      hostname: uriCheck.hostname,
+      clientName,
+      redirectUris: Object.freeze(uniqueRedirects),
+      grantTypes: Object.freeze(grantTypes),
+      responseTypes: ["code"],
+      tokenEndpointAuthMethod: "none",
+      scopes,
+      logoUri: optionalUris.logo_uri,
+      clientUri: optionalUris.client_uri,
+      policyUri: optionalUris.policy_uri,
+      tosUri: optionalUris.tos_uri,
+    },
+  };
+}
+
+interface ParsedCacheControl {
+  readonly noStore: boolean;
+  readonly noCache: boolean;
+  readonly hasSMaxAge: boolean;
+  readonly sMaxAge: number | null;
+  readonly hasMaxAge: boolean;
+  readonly maxAge: number | null;
+}
+
+function parseNonNegativeSeconds(raw: string | null): number | null {
+  if (raw === null || !NON_NEGATIVE_INT_PATTERN.test(raw)) {
+    return null;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    return CIMD_MAX_CACHE_TTL_SECONDS;
+  }
+  return Math.min(parsed, CIMD_MAX_CACHE_TTL_SECONDS);
+}
+
+function parseCacheControlDirectives(
+  rawHeader: string | undefined,
+): ParsedCacheControl {
+  let noStore = false;
+  let noCache = false;
+  let hasSMaxAge = false;
+  let sMaxAge: number | null = null;
+  let hasMaxAge = false;
+  let maxAge: number | null = null;
+
+  if (rawHeader === undefined || rawHeader.trim() === "") {
+    return { noStore, noCache, hasSMaxAge, sMaxAge, hasMaxAge, maxAge };
+  }
+
+  let index = 0;
+  const len = rawHeader.length;
+  while (index < len) {
+    while (
+      index < len &&
+      (rawHeader[index] === "," ||
+        rawHeader[index] === " " ||
+        rawHeader[index] === "\t")
+    ) {
+      index += 1;
+    }
+    if (index >= len) break;
+
+    const nameStart = index;
+    while (
+      index < len &&
+      rawHeader[index] !== "=" &&
+      rawHeader[index] !== "," &&
+      rawHeader[index] !== " " &&
+      rawHeader[index] !== "\t"
+    ) {
+      index += 1;
+    }
+    const name = rawHeader.slice(nameStart, index).toLowerCase();
+
+    while (
+      index < len &&
+      (rawHeader[index] === " " || rawHeader[index] === "\t")
+    ) {
+      index += 1;
+    }
+
+    let value: string | null = null;
+    if (index < len && rawHeader[index] === "=") {
+      index += 1;
+      while (
+        index < len &&
+        (rawHeader[index] === " " || rawHeader[index] === "\t")
+      ) {
+        index += 1;
+      }
+      if (index < len && rawHeader[index] === '"') {
+        index += 1;
+        let unquoted = "";
+        while (index < len && rawHeader[index] !== '"') {
+          if (rawHeader[index] === "\\" && index + 1 < len) {
+            index += 1;
+          }
+          unquoted += rawHeader[index] ?? "";
+          index += 1;
+        }
+        if (index < len && rawHeader[index] === '"') {
+          index += 1;
+        }
+        value = unquoted;
+      } else {
+        const valStart = index;
+        while (index < len && rawHeader[index] !== ",") {
+          index += 1;
+        }
+        value = rawHeader.slice(valStart, index).trim();
+      }
+    }
+
+    while (index < len && rawHeader[index] !== ",") {
+      index += 1;
+    }
+
+    if (name === "no-store") {
+      noStore = true;
+    } else if (name === "no-cache") {
+      noCache = true;
+    } else if (name === "s-maxage") {
+      hasSMaxAge = true;
+      sMaxAge = parseNonNegativeSeconds(value);
+    } else if (name === "max-age") {
+      hasMaxAge = true;
+      maxAge = parseNonNegativeSeconds(value);
+    }
+  }
+
+  return { noStore, noCache, hasSMaxAge, sMaxAge, hasMaxAge, maxAge };
+}
+
+function readHeaderCaseInsensitive(
+  headers: Readonly<Record<string, string>>,
+  target: string,
+): string | undefined {
+  const direct = headers[target];
+  if (direct !== undefined) return direct;
+  const lowerTarget = target.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === lowerTarget) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+export function computeCimdCacheExpiry(
+  input: CimdCacheHeaderInput,
+): CimdCacheExpiry {
+  const cachedAt = new Date(input.nowMs);
+  const cc = parseCacheControlDirectives(
+    readHeaderCaseInsensitive(input.headers, "cache-control"),
+  );
+
+  if (cc.noStore) {
+    return {
+      mode: "no_store",
+      ttlSeconds: 0,
+      cachedAt,
+      expiresAt: cachedAt,
+      etag: null,
+      lastModified: null,
+    };
+  }
+
+  const etag = sanitizeHeaderValidator(
+    readHeaderCaseInsensitive(input.headers, "etag"),
+    CIMD_MAX_ETAG_LENGTH,
+  );
+  const lastModified = sanitizeHeaderValidator(
+    readHeaderCaseInsensitive(input.headers, "last-modified"),
+    CIMD_MAX_LAST_MODIFIED_LENGTH,
+  );
+
+  if (cc.noCache) {
+    return {
+      mode: "revalidate",
+      ttlSeconds: 0,
+      cachedAt,
+      expiresAt: cachedAt,
+      etag,
+      lastModified,
+    };
+  }
+
+  const rawAge = readHeaderCaseInsensitive(input.headers, "age")?.trim();
+  const parsedAge =
+    rawAge !== undefined && NON_NEGATIVE_INT_PATTERN.test(rawAge)
+      ? Math.min(Number.parseInt(rawAge, 10), CIMD_MAX_CACHE_TTL_SECONDS)
+      : 0;
+  const ageSeconds =
+    Number.isSafeInteger(parsedAge) && parsedAge >= 0 ? parsedAge : 0;
+
+  let rawLifetimeSeconds: number;
+  if (cc.hasSMaxAge) {
+    rawLifetimeSeconds = cc.sMaxAge ?? 0;
+  } else if (cc.hasMaxAge) {
+    rawLifetimeSeconds = cc.maxAge ?? 0;
+  } else {
+    const rawExpires = readHeaderCaseInsensitive(input.headers, "expires");
+    if (rawExpires !== undefined) {
+      const parsedExpiresMs = Date.parse(rawExpires);
+      rawLifetimeSeconds = Number.isNaN(parsedExpiresMs)
+        ? 0
+        : Math.max(0, Math.floor((parsedExpiresMs - input.nowMs) / 1000));
+    } else {
+      rawLifetimeSeconds = CIMD_DEFAULT_CACHE_TTL_SECONDS;
+    }
+  }
+
+  const boundedLifetime = Math.min(
+    Math.max(0, rawLifetimeSeconds),
+    CIMD_MAX_CACHE_TTL_SECONDS,
+  );
+  const ttlSeconds = Math.max(0, boundedLifetime - ageSeconds);
+  const mode: CimdCacheMode = ttlSeconds === 0 ? "revalidate" : "cacheable";
+  const expiresAt = new Date(input.nowMs + ttlSeconds * 1000);
+
+  return {
+    mode,
+    ttlSeconds,
+    cachedAt,
+    expiresAt,
+    etag,
+    lastModified,
+  };
+}
+
+export function decideCimdLookupAction(
+  cached: CimdStoredCacheSnapshot | undefined,
+  nowMs: number,
+): CimdLookupAction {
+  if (cached === undefined) {
+    return {
+      kind: "fetch",
+      allowNotModified: false,
+      ifNoneMatch: null,
+      ifModifiedSince: null,
+    };
+  }
+  if (cached.revokedAt !== null) {
+    return { kind: "revoked" };
+  }
+  if (
+    cached.metadataCacheMode === "cacheable" &&
+    cached.metadataExpiresAt !== null &&
+    cached.metadataExpiresAt.getTime() > nowMs
+  ) {
+    return { kind: "fresh" };
+  }
+  if (cached.metadataCacheMode === "no_store") {
+    return {
+      kind: "fetch",
+      allowNotModified: false,
+      ifNoneMatch: null,
+      ifModifiedSince: null,
+    };
+  }
+  const hasValidator =
+    cached.metadataEtag !== null || cached.metadataLastModified !== null;
+  return {
+    kind: "fetch",
+    allowNotModified: hasValidator,
+    ifNoneMatch: cached.metadataEtag,
+    ifModifiedSince: cached.metadataLastModified,
+  };
+}

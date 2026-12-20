@@ -367,6 +367,7 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
       code_challenge_methods_supported: ["S256"],
       token_endpoint_auth_methods_supported: ["none"],
       revocation_endpoint_auth_methods_supported: ["none"],
+      client_id_metadata_document_supported: true,
       scopes_supported: [...PARTICIPANT_SCOPES],
       service_documentation: NECH_MCP_DOCS_URL,
     };

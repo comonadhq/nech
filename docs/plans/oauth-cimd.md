@@ -58,7 +58,7 @@ inv  CI3 CimdClientConfig: Stored CIMD documents enforce exact client_id match, 
 inv  CI4 CimdClientConfig: Auth codes, refresh tokens, and revocations bind to one client identity with zero live token fetches
 cap  OAuthCimdRuntime [network] @ packages/db/src/oauth.ts: lookupOAuthClientByUri(read), upsertCimdOAuthClient(write), touchCimdOAuthClientCache(write)
 step parseOAuthClientIdentifier : string -> OAuthClientIdentifierResult
-step validateCimdMetadataDocument : unknown -> CimdDocumentValidationResult
+step validateCimdMetadataDocument : CimdDocumentValidationInput -> CimdDocumentValidationResult
 step computeCimdCacheExpiry : CimdCacheHeaderInput -> CimdCacheExpiry
 law  L1 CI1 CIMD URL grammar and pinned egress block private, loopback, link-local, metadata, query, dot-segment, and redirect targets   check: prop cimd-ssrf-and-url
 law  L2 CI2 DCR UUID and CIMD URI lookups stay disjoint and revoked CIMD rows refuse upsert and revalidation   check: prop cimd-sql-cache-and-isolation

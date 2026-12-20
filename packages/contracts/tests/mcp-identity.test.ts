@@ -17,6 +17,7 @@ import {
   NECH_SERVER_NAME,
   NECH_SERVER_TITLE,
   NECH_WEBSITE_URL,
+  validateCimdClientIdUri,
   validateClientMetadataUri,
 } from "../src";
 
@@ -112,6 +113,7 @@ describe("MCP server identity, OAuth discovery metadata, and RFC 7591 URI valida
       code_challenge_methods_supported: ["S256"],
       token_endpoint_auth_methods_supported: ["none"],
       revocation_endpoint_auth_methods_supported: ["none"],
+      client_id_metadata_document_supported: true,
       scopes_supported: ["messages:read", "messages:send"],
       service_documentation: NECH_MCP_DOCS_URL,
     });
@@ -280,5 +282,57 @@ describe("MCP server identity, OAuth discovery metadata, and RFC 7591 URI valida
         "http://127.0.0.1:8787/callback",
       ),
     ).toEqual({ kind: "native_redirect", metadataHost: "example.com" });
+  });
+
+  test("[control:cimd-discovery-metadata] validateCimdClientIdUri enforces strict non-normalized public HTTPS non-root URLs", () => {
+    const validCases = [
+      ["https://client.example.com/oauth/client.json", "client.example.com"],
+      ["https://client.example.com/app/", "client.example.com"],
+      ["https://xn--bcher-kva.com/mcp/meta.json", "xn--bcher-kva.com"],
+      ["https://a.co/v1/client%20meta.json", "a.co"],
+    ] as const;
+    for (const [uri, expectedHost] of validCases) {
+      expect(validateCimdClientIdUri(uri)).toEqual({
+        ok: true,
+        uri,
+        hostname: expectedHost,
+      });
+    }
+
+    const rejectedCases: readonly string[] = [
+      "",
+      "https://client.example.com",
+      "https://client.example.com/",
+      "https://client.example.com//client.json",
+      "https://CLIENT.example.com/oauth/client.json",
+      "HTTPS://client.example.com/oauth/client.json",
+      "http://client.example.com/oauth/client.json",
+      "https://client.example.com:443/oauth/client.json",
+      "https://client.example.com:8443/oauth/client.json",
+      "https://user:pass@client.example.com/oauth/client.json",
+      "https://client.example.com/oauth/./client.json",
+      "https://client.example.com/oauth/../client.json",
+      "https://client.example.com/oauth/%2e/client.json",
+      "https://client.example.com/oauth/%2E%2e/client.json",
+      "https://client.example.com/oauth/a%2fb",
+      "https://client.example.com/oauth/a%5cb",
+      "https://client.example.com/oauth/a%00b",
+      "https://client.example.com/oauth/a%2",
+      "https://client.example.com/oauth/client.json?v=1",
+      "https://client.example.com/oauth/client.json#frag",
+      "https://127.0.0.1/oauth/client.json",
+      "https://169.254.169.254/latest/meta-data",
+      "https://[::1]/oauth/client.json",
+      "https://0x7f.0x0.0x0.0x1/oauth/client.json",
+      "https://localhost/oauth/client.json",
+      "https://app.local/oauth/client.json",
+      "https://app.internal/oauth/client.json",
+      "https://app.example/oauth/client.json",
+      "https://bücher.com/oauth/client.json",
+      `https://client.example.com/${"a".repeat(2040)}`,
+    ];
+    for (const uri of rejectedCases) {
+      expect(validateCimdClientIdUri(uri).ok).toBe(false);
+    }
   });
 });

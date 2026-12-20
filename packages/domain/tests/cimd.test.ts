@@ -1,0 +1,313 @@
+import { describe, expect, test } from "bun:test";
+import { PARTICIPANT_SCOPES } from "@nech/auth";
+import {
+  CIMD_DEFAULT_CACHE_TTL_SECONDS,
+  CIMD_MAX_CACHE_TTL_SECONDS,
+  computeCimdCacheExpiry,
+  decideCimdLookupAction,
+  formatOAuthClientIdentifier,
+  parseOAuthClientIdentifier,
+  validateCimdMetadataDocument,
+} from "../src";
+
+const VALID_CIMD_URL = "https://client.partner.com/oauth/client-metadata.json";
+const VALID_UUID = "11111111-1111-4111-8111-111111111111";
+
+describe("OAuth CIMD domain rules", () => {
+  test("[control:cimd-ssrf-and-url] parseOAuthClientIdentifier distinguishes DCR UUIDs from strict public HTTPS CIMD URLs", () => {
+    const dcr = parseOAuthClientIdentifier(VALID_UUID);
+    expect(dcr.ok).toBe(true);
+    if (!dcr.ok || dcr.value.kind !== "dcr") {
+      throw new Error("expected DCR client identifier");
+    }
+    expect(String(dcr.value.clientId)).toBe(VALID_UUID);
+    expect(formatOAuthClientIdentifier(dcr.value)).toBe(VALID_UUID);
+
+    const cimd = parseOAuthClientIdentifier(VALID_CIMD_URL);
+    expect(cimd).toEqual({
+      ok: true,
+      value: {
+        kind: "cimd",
+        clientIdUri: VALID_CIMD_URL,
+        hostname: "client.partner.com",
+      },
+    });
+    if (cimd.ok) {
+      expect(formatOAuthClientIdentifier(cimd.value)).toBe(VALID_CIMD_URL);
+    }
+
+    for (const bad of [
+      "",
+      "not-a-uuid",
+      "http://client.partner.com/oauth/client.json",
+      "https://CLIENT.partner.com/oauth/client.json",
+      "https://client.partner.com",
+      "https://client.partner.com/",
+      "https://client.partner.com:443/oauth/client.json",
+      "https://client.partner.com/oauth/../client.json",
+      "https://client.partner.com/oauth/%2e%2e/client.json",
+      "https://client.partner.com/oauth/client.json?bust=1",
+      "https://client.partner.com/oauth/client.json#frag",
+      "https://127.0.0.1/oauth/client.json",
+      "https://169.254.169.254/latest/meta-data",
+      "https://[::1]/oauth/client.json",
+      "https://localhost/oauth/client.json",
+      "https://service.local/oauth/client.json",
+      "https://app.internal/oauth/client.json",
+    ]) {
+      expect(parseOAuthClientIdentifier(bad).ok).toBe(false);
+    }
+  });
+
+  test("[control:cimd-document-and-cache] validateCimdMetadataDocument enforces exact client_id equality, public PKCE auth none, valid redirects, and metadata URLs", () => {
+    const minimal = validateCimdMetadataDocument({
+      expectedClientIdUri: VALID_CIMD_URL,
+      document: {
+        client_id: VALID_CIMD_URL,
+        client_name: "Partner MCP Host",
+        redirect_uris: ["https://client.partner.com/oauth/callback"],
+      },
+    });
+    expect(minimal).toEqual({
+      ok: true,
+      value: {
+        clientIdUri: VALID_CIMD_URL,
+        hostname: "client.partner.com",
+        clientName: "Partner MCP Host",
+        redirectUris: ["https://client.partner.com/oauth/callback"],
+        grantTypes: ["authorization_code", "refresh_token"],
+        responseTypes: ["code"],
+        tokenEndpointAuthMethod: "none",
+        scopes: [...PARTICIPANT_SCOPES],
+        logoUri: null,
+        clientUri: null,
+        policyUri: null,
+        tosUri: null,
+      },
+    });
+
+    const full = validateCimdMetadataDocument({
+      expectedClientIdUri: VALID_CIMD_URL,
+      document: {
+        client_id: VALID_CIMD_URL,
+        client_name: "  Full Partner  ",
+        redirect_uris: [
+          "http://127.0.0.1/callback",
+          "cursor://anysphere.cursor-mcp/oauth/callback",
+        ],
+        grant_types: ["authorization_code"],
+        response_types: ["code"],
+        token_endpoint_auth_method: "none",
+        scope: "messages:read messages:send",
+        logo_uri: "https://cdn.partner.com/logo.png",
+        client_uri: "https://partner.com",
+        policy_uri: "https://partner.com/legal#privacy",
+        tos_uri: "https://partner.com/terms",
+      },
+    });
+    expect(full.ok).toBe(true);
+    if (full.ok) {
+      expect(full.value.clientName).toBe("Full Partner");
+      expect(full.value.grantTypes).toEqual(["authorization_code"]);
+      expect(full.value.scopes).toEqual(["messages:read", "messages:send"]);
+      expect(full.value.logoUri).toBe("https://cdn.partner.com/logo.png");
+      expect(full.value.policyUri).toBe("https://partner.com/legal#privacy");
+    }
+
+    const baseDoc = {
+      client_id: VALID_CIMD_URL,
+      client_name: "Partner",
+      redirect_uris: ["https://client.partner.com/cb"],
+    };
+    const invalidDocs: readonly unknown[] = [
+      null,
+      [],
+      {
+        ...baseDoc,
+        client_id: "https://client.partner.com/oauth/other.json",
+      },
+      { ...baseDoc, client_id: `${VALID_CIMD_URL} ` },
+      { ...baseDoc, client_secret: "secret_123" },
+      { ...baseDoc, token_endpoint_auth_method: "client_secret_basic" },
+      { ...baseDoc, token_endpoint_auth_method: "client_secret_post" },
+      { ...baseDoc, token_endpoint_auth_method: "private_key_jwt" },
+      { ...baseDoc, token_endpoint_auth_method: null },
+      { ...baseDoc, client_name: "   " },
+      { ...baseDoc, client_name: "Bad\u0085Name" },
+      { ...baseDoc, redirect_uris: [] },
+      { ...baseDoc, redirect_uris: ["http://partner.com/cb"] },
+      {
+        ...baseDoc,
+        redirect_uris: [
+          "https://client.partner.com/cb",
+          "https://client.partner.com/cb",
+        ],
+      },
+      { ...baseDoc, grant_types: ["refresh_token"] },
+      { ...baseDoc, grant_types: ["client_credentials"] },
+      { ...baseDoc, response_types: ["token"] },
+      { ...baseDoc, scope: "admin:all" },
+      { ...baseDoc, scope: 123 },
+      { ...baseDoc, logo_uri: null },
+      { ...baseDoc, logo_uri: "https://cdn.partner.com/logo.png#frag" },
+      { ...baseDoc, client_uri: "http://partner.com" },
+      { ...baseDoc, policy_uri: "https://127.0.0.1/privacy" },
+      { ...baseDoc, tos_uri: "https://service.local/tos" },
+    ];
+    for (const document of invalidDocs) {
+      expect(
+        validateCimdMetadataDocument({
+          expectedClientIdUri: VALID_CIMD_URL,
+          document,
+        }).ok,
+      ).toBe(false);
+    }
+  });
+
+  test("[control:cimd-document-and-cache] computeCimdCacheExpiry and decideCimdLookupAction enforce RFC 9111 precedence, bounds, and no-store isolation", () => {
+    const nowMs = Date.UTC(2026, 11, 20, 12, 0, 0);
+
+    const noStore = computeCimdCacheExpiry({
+      nowMs,
+      headers: {
+        "cache-control": "public, max-age=3600, no-store, s-maxage=7200",
+        etag: '"v1"',
+        "last-modified": "Sun, 20 Dec 2026 11:00:00 GMT",
+        expires: "Mon, 21 Dec 2026 12:00:00 GMT",
+      },
+    });
+    expect(noStore).toEqual({
+      mode: "no_store",
+      ttlSeconds: 0,
+      cachedAt: new Date(nowMs),
+      expiresAt: new Date(nowMs),
+      etag: null,
+      lastModified: null,
+    });
+
+    const noCache = computeCimdCacheExpiry({
+      nowMs,
+      headers: {
+        "Cache-Control": 'public, no-cache, max-age="3600"',
+        ETag: 'W/"abc"',
+      },
+    });
+    expect(noCache).toEqual({
+      mode: "revalidate",
+      ttlSeconds: 0,
+      cachedAt: new Date(nowMs),
+      expiresAt: new Date(nowMs),
+      etag: 'W/"abc"',
+      lastModified: null,
+    });
+
+    const sMaxAgeWins = computeCimdCacheExpiry({
+      nowMs,
+      headers: {
+        "cache-control": "max-age=60, s-maxage=600",
+        age: "120",
+        expires: "Mon, 21 Dec 2026 12:00:00 GMT",
+      },
+    });
+    expect(sMaxAgeWins.mode).toBe("cacheable");
+    expect(sMaxAgeWins.ttlSeconds).toBe(480);
+    expect(sMaxAgeWins.expiresAt.getTime()).toBe(nowMs + 480_000);
+
+    const clampedMax = computeCimdCacheExpiry({
+      nowMs,
+      headers: { "cache-control": "max-age=999999" },
+    });
+    expect(clampedMax.mode).toBe("cacheable");
+    expect(clampedMax.ttlSeconds).toBe(CIMD_MAX_CACHE_TTL_SECONDS);
+
+    const malformedMaxAge = computeCimdCacheExpiry({
+      nowMs,
+      headers: { "cache-control": "max-age=abc" },
+    });
+    expect(malformedMaxAge.mode).toBe("revalidate");
+    expect(malformedMaxAge.ttlSeconds).toBe(0);
+
+    const expiresFuture = computeCimdCacheExpiry({
+      nowMs,
+      headers: { expires: new Date(nowMs + 900_000).toUTCString() },
+    });
+    expect(expiresFuture.mode).toBe("cacheable");
+    expect(expiresFuture.ttlSeconds).toBe(900);
+
+    const expiresZero = computeCimdCacheExpiry({
+      nowMs,
+      headers: { expires: "0" },
+    });
+    expect(expiresZero.mode).toBe("revalidate");
+    expect(expiresZero.ttlSeconds).toBe(0);
+
+    const defaultTtl = computeCimdCacheExpiry({ nowMs, headers: {} });
+    expect(defaultTtl.mode).toBe("cacheable");
+    expect(defaultTtl.ttlSeconds).toBe(CIMD_DEFAULT_CACHE_TTL_SECONDS);
+
+    expect(decideCimdLookupAction(undefined, nowMs)).toEqual({
+      kind: "fetch",
+      allowNotModified: false,
+      ifNoneMatch: null,
+      ifModifiedSince: null,
+    });
+    expect(
+      decideCimdLookupAction(
+        {
+          revokedAt: new Date(nowMs - 1000),
+          metadataCacheMode: "cacheable",
+          metadataEtag: '"v1"',
+          metadataLastModified: null,
+          metadataExpiresAt: new Date(nowMs + 60_000),
+        },
+        nowMs,
+      ),
+    ).toEqual({ kind: "revoked" });
+    expect(
+      decideCimdLookupAction(
+        {
+          revokedAt: null,
+          metadataCacheMode: "cacheable",
+          metadataEtag: '"v1"',
+          metadataLastModified: null,
+          metadataExpiresAt: new Date(nowMs + 60_000),
+        },
+        nowMs,
+      ),
+    ).toEqual({ kind: "fresh" });
+    expect(
+      decideCimdLookupAction(
+        {
+          revokedAt: null,
+          metadataCacheMode: "revalidate",
+          metadataEtag: '"v1"',
+          metadataLastModified: "Sun, 20 Dec 2026 11:00:00 GMT",
+          metadataExpiresAt: new Date(nowMs),
+        },
+        nowMs,
+      ),
+    ).toEqual({
+      kind: "fetch",
+      allowNotModified: true,
+      ifNoneMatch: '"v1"',
+      ifModifiedSince: "Sun, 20 Dec 2026 11:00:00 GMT",
+    });
+    expect(
+      decideCimdLookupAction(
+        {
+          revokedAt: null,
+          metadataCacheMode: "no_store",
+          metadataEtag: '"ignored"',
+          metadataLastModified: null,
+          metadataExpiresAt: new Date(nowMs + 60_000),
+        },
+        nowMs,
+      ),
+    ).toEqual({
+      kind: "fetch",
+      allowNotModified: false,
+      ifNoneMatch: null,
+      ifModifiedSince: null,
+    });
+  });
+});
