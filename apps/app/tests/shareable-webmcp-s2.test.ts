@@ -376,32 +376,64 @@ describe("shareable-webmcp-links S2", () => {
             );
           }
           redeem404Calls += 1;
-          return Response.json({ unexpected: true }, { status: 500 });
+          return Response.json(
+            { status: "already_redeemed", contactStatus: "active" },
+            { status: 200 },
+          );
         },
         { preconnect: originalFetch.preconnect },
       );
-      const preFailOn404 = await redeemPost(
+      const preFailGuestOn404 = await redeemPost(
         new NextRequest(
           `https://app.nech.ai/api/connect/${INVITE_TOKEN}/redeem`,
           {
             method: "POST",
             headers: {
               origin: "https://app.nech.ai",
-              "x-real-ip": "pre-check-404-ip",
+              "x-real-ip": "pre-check-404-guest-ip",
               "content-type": "application/json",
             },
             body: JSON.stringify({
               idempotencyKey: "11111111-1111-4111-8111-111111111111",
               displayName: "Partner",
               externalIdentifier: "partner@example.test",
+              guestSession: true,
             }),
           },
         ),
         { params: Promise.resolve({ token: INVITE_TOKEN }) },
       );
-      expect(preFailOn404.status).toBe(503);
+      expect(preFailGuestOn404.status).toBe(503);
       expect(manifest404Calls).toBe(1);
       expect(redeem404Calls).toBe(0);
+
+      const apiRetryWithoutSecret = await redeemPost(
+        new NextRequest(
+          `https://app.nech.ai/api/connect/${INVITE_TOKEN}/redeem`,
+          {
+            method: "POST",
+            headers: {
+              origin: "https://app.nech.ai",
+              "x-real-ip": "pre-check-404-api-ip",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              idempotencyKey: "11111111-1111-4111-8111-111111111111",
+              displayName: "API Partner",
+              externalIdentifier: "api-partner@example.test",
+            }),
+          },
+        ),
+        { params: Promise.resolve({ token: INVITE_TOKEN }) },
+      );
+      expect(apiRetryWithoutSecret.status).toBe(200);
+      expect(apiRetryWithoutSecret.headers.get("set-cookie")).toBeNull();
+      expect(await apiRetryWithoutSecret.json()).toEqual({
+        status: "already_redeemed",
+        contactStatus: "active",
+      });
+      expect(manifest404Calls).toBe(2);
+      expect(redeem404Calls).toBe(1);
     } finally {
       globalThis.fetch = originalFetch;
       if (originalEnv.nodeEnv === undefined) {

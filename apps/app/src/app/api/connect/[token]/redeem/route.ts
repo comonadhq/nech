@@ -216,18 +216,20 @@ export async function POST(
 
   const manifestResult = await getConnectManifest(token, request.signal);
   if (manifestResult.status === 404) {
-    const replayPreCheck = validateGuestSessionPreRedeem(
-      {
-        displayName: displayName || "External Guest",
-        handle,
-        workspaceName: "W".repeat(120),
-        conversationName: "C".repeat(120),
-        scopes: GUEST_GRANT_SCOPES,
-      },
-      { canonicalOrigin },
-    );
-    if (!replayPreCheck.ok) {
-      return preRedeemFailureResponse(replayPreCheck.reason);
+    if (wantsGuestSession) {
+      const replayPreCheck = validateGuestSessionPreRedeem(
+        {
+          displayName: displayName || "External Guest",
+          handle,
+          workspaceName: "W".repeat(120),
+          conversationName: "C".repeat(120),
+          scopes: GUEST_GRANT_SCOPES,
+        },
+        { canonicalOrigin },
+      );
+      if (!replayPreCheck.ok) {
+        return preRedeemFailureResponse(replayPreCheck.reason);
+      }
     }
     const upstreamBody = hasBffWrapper ? stripGuestBffFields(body) : body;
     const replay = await redeemConnectInvitation(
