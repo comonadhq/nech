@@ -1466,7 +1466,7 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
     expect(crossWsList.status).toBe(404);
   });
 
-  test("[control:mcp-server-info] /mcp initialize returns full Implementation across every supported protocolVersion and unknown fallback", async () => {
+  test("[control:mcp-server-info-http] /mcp initialize returns full Implementation across every supported protocolVersion and unknown fallback", async () => {
     const expectedInfo = buildMcpServerInfo();
     const versionMatrix = [
       ...SUPPORTED_PROTOCOL_VERSIONS.map((v) => [v, v] as const),

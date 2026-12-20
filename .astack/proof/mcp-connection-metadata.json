@@ -1,0 +1,364 @@
+{
+  "version": 1,
+  "change": "mcp-connection-metadata",
+  "base": "a5c22b014f0e1a2ab285161be6f8ca178bc57971",
+  "scope": [
+    {
+      "path": "packages/contracts/package.json",
+      "obligation": "MCP-ID-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "MCP-ID-01"
+    },
+    {
+      "path": "packages/contracts/src/mcp-identity.ts",
+      "obligation": "MCP-ID-01"
+    },
+    {
+      "path": "packages/contracts/src/mcp-identity-icon.ts",
+      "obligation": "MCP-ID-01"
+    },
+    {
+      "path": "packages/contracts/tests/mcp-identity.test.ts",
+      "obligation": "MCP-ID-01"
+    },
+    {
+      "path": "apps/web/public/*",
+      "obligation": "MCP-BRAND-01"
+    },
+    {
+      "path": "apps/web/src/app/globals.css",
+      "obligation": "MCP-BRAND-01"
+    },
+    {
+      "path": "apps/web/src/app/layout.tsx",
+      "obligation": "MCP-BRAND-01"
+    },
+    {
+      "path": "apps/web/e2e/b24-web.spec.ts",
+      "obligation": "MCP-BRAND-01"
+    },
+    {
+      "path": "apps/app/public/*",
+      "obligation": "MCP-BRAND-01"
+    },
+    {
+      "path": "apps/app/src/app/layout.tsx",
+      "obligation": "MCP-BRAND-01"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "MCP-CONSENT-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/*",
+      "obligation": "MCP-CONSENT-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "MCP-CONSENT-01"
+    },
+    {
+      "path": "apps/app/e2e/b10-oauth-connections.spec.ts",
+      "obligation": "MCP-CONSENT-01"
+    },
+    {
+      "path": "apps/api/src/mcp.ts",
+      "obligation": "MCP-ID-01"
+    },
+    {
+      "path": "apps/api/src/oauth.ts",
+      "obligation": "MCP-DISC-01"
+    },
+    {
+      "path": "apps/api/tests/oauth-mcp.test.ts",
+      "obligation": "MCP-DISC-01"
+    },
+    {
+      "path": "packages/application/package.json",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
+      "path": "packages/application/src/oauth.ts",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
+      "path": "packages/db/package.json",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
+      "path": "packages/db/src/oauth.ts",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
+      "path": "packages/db/tests/b10-oauth-and-secrets.test.ts",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99f_mcp_connection_metadata.sql",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20261226000100_mcp_connection_metadata.sql",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
+      "path": "tests/mcp-brand-assets.test.ts",
+      "obligation": "MCP-BRAND-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "MCP-PROOF-01"
+    },
+    {
+      "path": "formal/McpConnectionMetadata.*",
+      "obligation": "MCP-PROOF-01"
+    },
+    {
+      "path": "docs/plans/mcp-connection-metadata.md",
+      "obligation": "MCP-PROOF-01"
+    },
+    {
+      "path": ".astack/**",
+      "obligation": "MCP-PROOF-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/mcp-connection-metadata.md",
+    "aggregate": {
+      "path": "packages/contracts/src/mcp-identity.ts",
+      "symbol": "McpIdentityState"
+    },
+    "terms": ["Workspace", "Connection", "Participant"],
+    "invariants": [
+      {
+        "name": "serverInfo carries inline PNG under 10 KB, never inline SVG, and JSON under 16000 chars",
+        "modelRef": "ServerInfoCompliant"
+      },
+      {
+        "name": "OAuth discovery never advertises unvalidated or non-HTTPS documentation, policy, or terms URIs",
+        "modelRef": "DiscoveryMetadataSafe"
+      },
+      {
+        "name": "Stored and rendered RFC 7591 client metadata URIs always satisfy public HTTPS validation",
+        "modelRef": "ClientMetadataValidated"
+      },
+      {
+        "name": "OAuth consent displays Nech branding, gates third-party logo loads behind clicks, and blocks referrers",
+        "modelRef": "ConsentPrivacyGuarded"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/mcp-connection-metadata-links.json",
+      "criteria": [
+        "MCP-ID-01",
+        "MCP-DISC-01",
+        "MCP-BRAND-01",
+        "MCP-CLIENT-META-01",
+        "MCP-CONSENT-01",
+        "MCP-PROOF-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0010-mcp-oauth-pkce-and-admin-connections-ui.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D1"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Shared MCP Implementation identity, inline PNG icon limits, OAuth RFC 9728 and RFC 8414 builders, and pure ES2023 public HTTPS URI validation behind packages/contracts/src/mcp-identity.ts while enforcing identical SQL checks in Migration 25 and click-gated client logo rendering in OAuthClientMetadata.",
+    "callersKnow": [
+      "buildMcpServerInfo supplies identical Implementation metadata to both the MCP Server constructor and the initialize handler with an inline 128x128 PNG under 10 KB first and https://nech.ai/icon-128.png second.",
+      "buildOAuthProtectedResourceMetadata and buildOAuthAuthorizationServerMetadata emit live validated HTTPS documentation URIs and omit unpublished policy or terms URIs until legal pages ship.",
+      "validateClientMetadataUri enforces one bounded ASCII public HTTPS grammar across application registration, DB row parsing, API client parsing, and consent UI, mirrored by private.is_valid_public_https_uri in PostgreSQL."
+    ],
+    "deletionTest": "Removing packages/contracts/src/mcp-identity.ts forces apps/api, packages/application, packages/db, apps/app, and apps/web to duplicate serverInfo strings, icon budgets, discovery fields, and HTTPS URI validation with high drift risk.",
+    "alternatives": [
+      {
+        "name": "Auto-load third-party logo_uri on /oauth/authorize and advertise 404 policy URLs ahead of issues #30 and #33",
+        "rejectedBecause": "Passive logo requests leak visitor IPs and authorization timing to untrusted OAuth clients before interaction, and advertising 404 policy URIs breaks RFC 9728, RFC 8414, and directory review."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/contracts/src/mcp-identity.ts",
+          "symbol": "buildMcpServerInfo"
+        },
+        "modelAction": "InitializeServer"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/mcp-identity.ts",
+          "symbol": "buildOAuthProtectedResourceMetadata"
+        },
+        "modelAction": "PublishDiscoveryDocs"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/mcp-identity.ts",
+          "symbol": "buildOAuthAuthorizationServerMetadata"
+        },
+        "modelAction": "PublishDiscoveryDocs"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/mcp-identity.ts",
+          "symbol": "validateClientMetadataUri"
+        },
+        "modelAction": "RegisterClient"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/mcp-identity.ts",
+          "symbol": "buildDirectorySubmissionMetadata"
+        },
+        "modelAction": "ValidateAuthorize"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/mcp-identity.ts",
+          "symbol": "classifyClientMetadataHostRelation"
+        },
+        "modelAction": "RenderConsent"
+      }
+    ],
+    "omitted": [
+      "Exact PNG binary decoding, HTTP headers across nech.ai, docs.nech.ai, and app.nech.ai, PostgreSQL CHECK constraints, pgTAP ACL checks, and Playwright browser consent flows are verified by unit, pgTAP, API, and E2E suites."
+    ]
+  },
+  "model": {
+    "module": "formal/McpConnectionMetadata.tla",
+    "config": "formal/McpConnectionMetadata.cfg",
+    "invariants": [
+      "TypeOK",
+      "ServerInfoCompliant",
+      "DiscoveryMetadataSafe",
+      "ClientMetadataValidated",
+      "ConsentPrivacyGuarded",
+      "McpMetadataSafety"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Finite protocol versions, icon categories, live legal-page transitions, client metadata URI classes, revocation, and consent preview phases."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/McpConnectionMetadata.tla",
+      "action": "InitializeServer",
+      "original": "  /\\ inlineIconKind' = \"png_valid\"",
+      "replacement": "  /\\ inlineIconKind' = \"svg\"",
+      "defect": "N01: Emitting an inline SVG icon in serverInfo violates ServerInfoCompliant",
+      "expect": {
+        "kind": "invariant",
+        "name": "ServerInfoCompliant"
+      }
+    },
+    {
+      "file": "formal/McpConnectionMetadata.tla",
+      "action": "InitializeServer",
+      "original": "  /\\ serverInfoChars' = \"under_16k\"",
+      "replacement": "  /\\ serverInfoChars' = \"over_16k\"",
+      "defect": "N02: Exceeding the 16000 character serverInfo JSON budget violates ServerInfoCompliant",
+      "expect": {
+        "kind": "invariant",
+        "name": "ServerInfoCompliant"
+      }
+    },
+    {
+      "file": "formal/McpConnectionMetadata.tla",
+      "action": "PublishDiscoveryDocs",
+      "original": "  /\\ prmPolicyPublished' = policyPageLive",
+      "replacement": "  /\\ prmPolicyPublished' = TRUE",
+      "defect": "N03: Advertising resource_policy_uri before policy pages are live violates DiscoveryMetadataSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "DiscoveryMetadataSafe"
+      }
+    },
+    {
+      "file": "formal/McpConnectionMetadata.tla",
+      "action": "PublishDiscoveryDocs",
+      "original": "  /\\ oidcAliasMatchesAs' = TRUE",
+      "replacement": "  /\\ oidcAliasMatchesAs' = FALSE",
+      "defect": "N04: Serving divergent /.well-known/openid-configuration metadata violates DiscoveryMetadataSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "DiscoveryMetadataSafe"
+      }
+    },
+    {
+      "file": "formal/McpConnectionMetadata.tla",
+      "action": "RegisterClient",
+      "original": "  /\\ IF u = \"hostile_uri\"\n       THEN /\\ storedClientMeta' = storedClientMeta",
+      "replacement": "  /\\ IF FALSE\n       THEN /\\ storedClientMeta' = storedClientMeta",
+      "defect": "N05: Persisting unvalidated hostile client metadata URIs in RegisterClient violates ClientMetadataValidated",
+      "expect": {
+        "kind": "invariant",
+        "name": "ClientMetadataValidated"
+      }
+    },
+    {
+      "file": "formal/McpConnectionMetadata.tla",
+      "action": "ValidateAuthorize",
+      "original": "  /\\ IF clientRevoked \\/ storedClientMeta = \"hostile_uri\"\n       THEN authorizeSummaryMeta' = \"none\"",
+      "replacement": "  /\\ IF storedClientMeta = \"hostile_uri\"\n       THEN authorizeSummaryMeta' = \"none\"",
+      "defect": "N06: Surfacing stored client metadata for a revoked client violates ClientMetadataValidated",
+      "expect": {
+        "kind": "invariant",
+        "name": "ClientMetadataValidated"
+      }
+    },
+    {
+      "file": "formal/McpConnectionMetadata.tla",
+      "action": "ValidateAuthorize",
+      "original": "  /\\ cookieHasClientMeta' = FALSE",
+      "replacement": "  /\\ cookieHasClientMeta' = TRUE",
+      "defect": "N07: Embedding client metadata in the pending OAuth cookie violates ClientMetadataValidated",
+      "expect": {
+        "kind": "invariant",
+        "name": "ClientMetadataValidated"
+      }
+    },
+    {
+      "file": "formal/McpConnectionMetadata.tla",
+      "action": "RenderConsent",
+      "original": "  /\\ userClickedLogoPreview' = FALSE\n  /\\ thirdPartyLogoLoaded' = FALSE",
+      "replacement": "  /\\ userClickedLogoPreview' = FALSE\n  /\\ thirdPartyLogoLoaded' = (phase \\in {\"signed_out\", \"ready\"} /\\ authorizeSummaryMeta = \"valid_https\")",
+      "defect": "N08: Auto-loading third-party logo_uri on consent render without user click violates ConsentPrivacyGuarded",
+      "expect": {
+        "kind": "invariant",
+        "name": "ConsentPrivacyGuarded"
+      }
+    },
+    {
+      "file": "formal/McpConnectionMetadata.tla",
+      "action": "ClickLogoPreview",
+      "original": "  /\\ userClickedLogoPreview' = TRUE\n  /\\ thirdPartyLogoLoaded' = TRUE\n  /\\ referrerLeak' = FALSE",
+      "replacement": "  /\\ userClickedLogoPreview' = TRUE\n  /\\ thirdPartyLogoLoaded' = TRUE\n  /\\ referrerLeak' = TRUE",
+      "defect": "N09: Loading a client logo without no-referrer protection violates ConsentPrivacyGuarded",
+      "expect": {
+        "kind": "invariant",
+        "name": "ConsentPrivacyGuarded"
+      }
+    }
+  ],
+  "limits": [
+    "The TLA+ model abstracts PNG decoding, ASCII/Punycode URI syntax, SQL CHECK constraints, and browser DOM events; those properties are verified directly by packages/contracts/tests/mcp-identity.test.ts, tests/mcp-brand-assets.test.ts, pgTAP, apps/api/tests/oauth-mcp.test.ts, apps/app/tests/b06-admin-auth-web.test.ts, and Playwright E2E."
+  ]
+}

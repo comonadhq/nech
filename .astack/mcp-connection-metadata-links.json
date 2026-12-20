@@ -1,0 +1,205 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/mcp-connection-metadata.md"],
+  "tests": [
+    "packages/contracts/tests/mcp-identity.test.ts",
+    "tests/mcp-brand-assets.test.ts",
+    "apps/web/e2e/b24-web.spec.ts",
+    "packages/db/tests/b10-oauth-and-secrets.test.ts",
+    "apps/api/tests/oauth-mcp.test.ts",
+    "apps/app/tests/b06-admin-auth-web.test.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "MCP-ID-01",
+      "controls": ["mcp-server-info", "mcp-server-info-http"]
+    },
+    {
+      "criterion": "MCP-DISC-01",
+      "controls": ["mcp-oauth-discovery", "b10-mcp-discovery"]
+    },
+    {
+      "criterion": "MCP-BRAND-01",
+      "controls": ["mcp-brand-assets-parity", "mcp-brand-assets-http"]
+    },
+    {
+      "criterion": "MCP-CLIENT-META-01",
+      "controls": [
+        "mcp-client-uri-grammar",
+        "mcp-client-metadata-sql",
+        "mcp-client-metadata-api"
+      ]
+    },
+    {
+      "criterion": "MCP-CONSENT-01",
+      "controls": ["mcp-consent-branding"]
+    },
+    {
+      "criterion": "MCP-PROOF-01",
+      "controls": ["spec-trace-valid"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b24-web-e2e",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/web/e2e/b24-web.spec.ts."
+    },
+    {
+      "control": "b10-oauth-tx-commit",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b10-oauth-and-secrets.test.ts."
+    },
+    {
+      "control": "b10-oauth-admin-revoke-family",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b10-oauth-and-secrets.test.ts."
+    },
+    {
+      "control": "b10-oauth-revoke-client",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b10-oauth-and-secrets.test.ts."
+    },
+    {
+      "control": "b10-oauth-family-lock",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b10-oauth-and-secrets.test.ts."
+    },
+    {
+      "control": "b10-secrets-door",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b10-oauth-and-secrets.test.ts."
+    },
+    {
+      "control": "b10-oauth-dcr-harden",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/oauth-mcp.test.ts."
+    },
+    {
+      "control": "b10-oauth-pkce-http",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/oauth-mcp.test.ts."
+    },
+    {
+      "control": "b10-oauth-resource-http",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/oauth-mcp.test.ts."
+    },
+    {
+      "control": "b10-oauth-token-contract",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/oauth-mcp.test.ts."
+    },
+    {
+      "control": "b10-oauth-tx-commit-http",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/oauth-mcp.test.ts."
+    },
+    {
+      "control": "b10-oauth-replay-family",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/oauth-mcp.test.ts."
+    },
+    {
+      "control": "b10-mcp-http-edge",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/oauth-mcp.test.ts."
+    },
+    {
+      "control": "b10-oauth-audience-http",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/oauth-mcp.test.ts."
+    },
+    {
+      "control": "b10-oauth-admin-revoke-family-http",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/oauth-mcp.test.ts."
+    },
+    {
+      "control": "b10-oauth-revoke-client-http",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/oauth-mcp.test.ts."
+    },
+    {
+      "control": "b10-secrets-door-http",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/oauth-mcp.test.ts."
+    },
+    {
+      "control": "b10-signing-secret-meta-http",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/oauth-mcp.test.ts."
+    },
+    {
+      "control": "b06-connections-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-oauth-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-governance-approvals-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-billing-auth-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-auth-connect-ui",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-module-size",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mc-mounted-invites",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mc-mounted-shell",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mc-mounted-thread",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mc-mounted-memory",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}
