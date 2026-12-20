@@ -397,13 +397,50 @@ describe("PR CI workflow security and pin invariants", () => {
     checkExport(record(domain.aggregate));
 
     const relation = rows(record(proof.abstraction).relation);
-    expect(relation).toHaveLength(6);
-    for (const row of relation) {
-      const concrete = record(row.concrete);
-      checkExport(concrete);
-      const action = textValue(row.modelAction);
-      expect(actions.has(action)).toBe(true);
-    }
+    expect(
+      relation.map((row) => {
+        const concrete = record(row.concrete);
+        checkExport(concrete);
+        const action = textValue(row.modelAction);
+        expect(actions.has(action)).toBe(true);
+        return {
+          modelAction: action,
+          path: textValue(concrete.path),
+          symbol: textValue(concrete.symbol),
+        };
+      }),
+    ).toEqual([
+      {
+        modelAction: "InitializeServer",
+        path: "packages/contracts/src/mcp-identity.ts",
+        symbol: "buildMcpServerInfo",
+      },
+      {
+        modelAction: "PublishDiscoveryDocs",
+        path: "packages/contracts/src/mcp-identity.ts",
+        symbol: "buildOAuthProtectedResourceMetadata",
+      },
+      {
+        modelAction: "PublishDiscoveryDocs",
+        path: "packages/contracts/src/mcp-identity.ts",
+        symbol: "buildOAuthAuthorizationServerMetadata",
+      },
+      {
+        modelAction: "RegisterClient",
+        path: "packages/contracts/src/mcp-identity.ts",
+        symbol: "validateClientMetadataUri",
+      },
+      {
+        modelAction: "ValidateAuthorize",
+        path: "packages/application/src/oauth.ts",
+        symbol: "OAuthServiceLive",
+      },
+      {
+        modelAction: "RenderConsent",
+        path: "packages/contracts/src/mcp-identity.ts",
+        symbol: "classifyClientMetadataHostRelation",
+      },
+    ]);
 
     for (const path of [
       "apps/app/src/components/dialogs/workspace-invites-dialog.tsx",

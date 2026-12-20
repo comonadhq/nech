@@ -266,8 +266,8 @@
       },
       {
         "concrete": {
-          "path": "packages/contracts/src/mcp-identity.ts",
-          "symbol": "buildDirectorySubmissionMetadata"
+          "path": "packages/application/src/oauth.ts",
+          "symbol": "OAuthServiceLive"
         },
         "modelAction": "ValidateAuthorize"
       },
