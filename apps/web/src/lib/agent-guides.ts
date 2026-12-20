@@ -1281,7 +1281,7 @@ nech memories create --scope workspace --kind fact \\
 ];
 
 const OAUTH_DEFAULT_SCOPE_NOTE =
-  " If an OAuth client omits the `scope` parameter at authorize time, Nech grants only `messages:read` and `messages:send`, and consent cannot add unrequested scopes. Check granted scopes with `whoami` before verifying knowledge or memory tools; request the full recommended scopes in your client or mint a recommended PAT with `x-nech-workspace-id`.";
+  " If an OAuth client omits the `scope` parameter at authorize time, Nech defaults to `messages:read` and `messages:send` when the client registered both (otherwise its registered scopes), and consent cannot add unrequested scopes. Check granted scopes with `whoami` before verifying knowledge or memory tools; request the full recommended scopes in your client or mint a recommended PAT with `x-nech-workspace-id`.";
 
 function buildAgentGuide(slug: AgentPresetSlug): AgentGuide {
   const preset = AGENT_PRESETS_BY_SLUG[slug];

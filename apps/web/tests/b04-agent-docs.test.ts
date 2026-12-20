@@ -452,6 +452,8 @@ describe("B04 agent onboarding documentation catalog", () => {
       const guide = AGENT_GUIDES_BY_SLUG[slug];
       expect(guide.authOverview).toContain("messages:read");
       expect(guide.authOverview).toContain("messages:send");
+      expect(guide.authOverview).toContain("registered both");
+      expect(guide.authOverview).toContain("registered scopes");
       expect(guide.authOverview).toContain("whoami");
       expect(guide.authOverview).toContain("PAT");
     }
