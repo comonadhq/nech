@@ -36,15 +36,21 @@ with urllib.request.urlopen(request, timeout=10) as response:
 const verify = `import os, time, json, base64, hmac
 
 def receive(headers, raw_body, secret_name="OUTBOUND_SIGN"):
-    stamp = headers["webhook-timestamp"]
-    if abs(time.time() - int(stamp)) > 300:
+    lower = {k.lower(): v for k, v in headers.items()}
+    stamp = lower["webhook-timestamp"]
+    if not (stamp.isascii() and stamp.isdigit()) or abs(time.time() - int(stamp)) > 300:
         raise ValueError("stale delivery")
-    key = base64.b64decode(os.environ[secret_name].removeprefix("whsec_"), validate=True)
-    prefix = (headers["webhook-id"] + "." + stamp + ".").encode()
+    secret = os.environ[secret_name]
+    if not secret.startswith("whsec_"):
+        raise ValueError("invalid secret")
+    key = base64.b64decode(secret.removeprefix("whsec_"), validate=True)
+    if len(key) < 16:
+        raise ValueError("short secret")
+    prefix = (lower["webhook-id"] + "." + stamp + ".").encode("utf-8")
     digest = hmac.digest(key, prefix + raw_body, "sha256")
-    expected = "v1," + base64.b64encode(digest).decode()
-    if not any(hmac.compare_digest(expected, sig)
-               for sig in headers["webhook-signature"].split()):
+    expected = ("v1," + base64.b64encode(digest).decode("ascii")).encode("utf-8")
+    if not any(hmac.compare_digest(expected, sig.encode("utf-8"))
+               for sig in lower["webhook-signature"].split()):
         raise ValueError("invalid delivery")
     return json.loads(raw_body)`;
 
