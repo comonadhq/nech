@@ -1,9 +1,22 @@
+import type { WorkspaceShellDirectMessageDto } from "@nech/contracts";
 import {
   formatOversightConversationLabel,
   type OversightConversationSummary,
 } from "../../lib/oversight-model";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
-import { formatDirectMessageLabel } from "./workspace-data-hooks";
+
+export function formatDirectMessageLabel(
+  dm: WorkspaceShellDirectMessageDto,
+  viewerParticipantId: string,
+): string {
+  const others = dm.participants.filter(
+    (member) => member.participantId !== viewerParticipantId,
+  );
+  if (others.length === 0) {
+    return dm.participants.map((member) => member.displayName).join(", ");
+  }
+  return others.map((member) => member.displayName).join(", ");
+}
 
 export const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
 

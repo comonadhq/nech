@@ -1,6 +1,5 @@
 "use client";
 
-import type { WorkspaceShellDirectMessageDto } from "@nech/contracts";
 import * as React from "react";
 import {
   bindCursor,
@@ -16,19 +15,9 @@ import {
 } from "../../lib/m4-client-model";
 import { readApiError, readApiErrorDto, readJsonSafe } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { formatDirectMessageLabel } from "./mobile-shell-model";
 
-export function formatDirectMessageLabel(
-  dm: WorkspaceShellDirectMessageDto,
-  viewerParticipantId: string,
-): string {
-  const others = dm.participants.filter(
-    (member) => member.participantId !== viewerParticipantId,
-  );
-  if (others.length === 0) {
-    return dm.participants.map((member) => member.displayName).join(", ");
-  }
-  return others.map((member) => member.displayName).join(", ");
-}
+export { formatDirectMessageLabel };
 
 export async function workspaceRead<T>(
   path: string,
