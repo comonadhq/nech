@@ -425,7 +425,8 @@ function registerNechMcpHandlers(
         description: door.meta.mcp.description,
         inputSchema: {
           type: "object" as const,
-          ...door.meta.contract.inputJsonSchema,
+          ...(door.meta.mcp.inputJsonSchema ??
+            door.meta.contract.inputJsonSchema),
         },
         outputSchema: {
           type: "object" as const,
@@ -452,7 +453,7 @@ function registerNechMcpHandlers(
 
     try {
       const output = await door.invoke(
-        procedureContext,
+        { ...procedureContext, doorTransport: "mcp" },
         request.params.arguments ?? {},
       );
       const structured = isRecord(output) ? { ...output } : { result: output };

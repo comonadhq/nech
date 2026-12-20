@@ -1,8 +1,11 @@
+import { createHash, randomUUID } from "node:crypto";
 import { mapQuotaError, type DbFailure } from "./billing";
+import { mapPolicyBudgetError } from "./governance";
 import {
   parseConnectionId,
   parseContactId,
   parseConversationId,
+  parseMessageId,
   parseParticipantId,
   parseScopes,
   parseWorkspaceId,
@@ -25,6 +28,7 @@ import {
 
 const refusals = [
   "forbidden",
+  "agent_approval_required",
   "invalid_input",
   "above_ceiling",
   "conversation_unavailable",
@@ -37,6 +41,7 @@ const refusals = [
   "invalid_transition",
   "already_revoked",
   "contact_revoked",
+  "hard_expired",
   "no_domain",
   "busy",
   "throttled",
@@ -59,13 +64,15 @@ export type AgentConnectFailure =
     };
 type ConnectResult<T> = Result<T, AgentConnectFailure>;
 type Row = Readonly<Record<string, unknown>>;
-type History = "none" | "authorised" | "selected";
+type AccessMode = "api" | "web_view";
+type History = "none" | "authorised" | "selected" | "thread_only";
 type Status = "pending_approval" | "active" | "blocked" | "revoked";
 type VerificationStatus = "unverified" | "pending" | "verified" | "failed";
 
 function failure(reason: Refusal): AgentConnectFailure {
   switch (reason) {
     case "forbidden":
+    case "agent_approval_required":
       return { _tag: "Forbidden", reason };
     case "invalid_input":
     case "above_ceiling":
@@ -85,6 +92,7 @@ function failure(reason: Refusal): AgentConnectFailure {
     case "invalid_transition":
     case "already_revoked":
     case "contact_revoked":
+    case "hard_expired":
     case "no_domain":
     case "busy":
     case "throttled":
@@ -132,8 +140,16 @@ function isStatus(raw: unknown): raw is Status {
     raw === "revoked"
   );
 }
+function isAccessMode(raw: unknown): raw is AccessMode {
+  return raw === "api" || raw === "web_view";
+}
 function isHistory(raw: unknown): raw is History {
-  return raw === "none" || raw === "selected" || raw === "authorised";
+  return (
+    raw === "none" ||
+    raw === "selected" ||
+    raw === "authorised" ||
+    raw === "thread_only"
+  );
 }
 function isVerification(raw: unknown): raw is VerificationStatus {
   return (
@@ -166,29 +182,174 @@ function timestamp(raw: unknown) {
 }
 export interface CreateInvitationRecord {
   readonly conversationId: ConversationId;
+  readonly accessMode?: AccessMode | undefined;
   readonly tokenHash: string;
   readonly scopes: readonly ParticipantScope[];
   readonly historyMode: History;
   readonly selectedRootMessageIds: readonly MessageId[];
+  readonly pinnedThreadRootId?: MessageId | null | undefined;
+  readonly topic?: string | null | undefined;
   readonly requireApproval: boolean;
   readonly credentialTtlSeconds: number | null;
   readonly expiresInSeconds: number;
   readonly note: string | null;
 }
+class CreateInvitationSavepointRollback extends Error {
+  readonly failure: AgentConnectFailure;
+  constructor(failure: AgentConnectFailure) {
+    super("create_invitation_savepoint_rollback");
+    this.failure = failure;
+  }
+}
+async function appendTextMessageInTx(
+  tx: RlsTx,
+  conversationId: ConversationId,
+  text: string,
+  threadRootMessageId: MessageId | null,
+): Promise<ConnectResult<{ readonly messageId: MessageId }>> {
+  const blocksJson = JSON.stringify([{ type: "text", text }]);
+  const payloadHash = createHash("sha256")
+    .update(blocksJson, "utf8")
+    .digest("hex");
+  const idempotencyKey = `sl:${randomUUID()}`;
+  const rows =
+    await tx.execute(sql`select outcome, message_id from private.append_message_in_tx(
+    ${conversationId}::uuid, ${idempotencyKey}, ${payloadHash}, ${blocksJson}::jsonb,
+    ${threadRootMessageId}::uuid, false, '{}'::uuid[], null, null, null, null, null, null
+  )`);
+  const row = rows[0];
+  if (!isRecord(row) || typeof row.outcome !== "string") return malformed();
+  if (row.outcome !== "ok") {
+    if (
+      row.outcome === "forbidden_scope" ||
+      row.outcome === "forbidden_membership" ||
+      row.outcome === "forbidden_participant" ||
+      row.outcome === "forbidden_credential" ||
+      row.outcome === "forbidden_connection" ||
+      row.outcome === "forbidden_contact"
+    ) {
+      return { ok: false, error: failure("forbidden") };
+    }
+    if (row.outcome === "conversation_archived") {
+      return { ok: false, error: failure("conversation_unavailable") };
+    }
+    if (row.outcome === "invalid_thread_root") {
+      return { ok: false, error: failure("root_unavailable") };
+    }
+    return { ok: false, error: failure("invalid_input") };
+  }
+  const messageId = idOf(row.message_id, parseMessageId);
+  return messageId ? { ok: true, value: { messageId } } : malformed();
+}
 export async function createInvitationInTx(
   tx: RlsTx,
   input: CreateInvitationRecord,
-) {
-  const rows =
-    await tx.execute(sql`select * from private.create_invitation_in_tx(
- ${input.conversationId}::uuid,${input.tokenHash},${"{" + input.scopes.join(",") + "}"}::text[],${input.historyMode},
- ${"{" + input.selectedRootMessageIds.join(",") + "}"}::uuid[],${input.requireApproval},${input.credentialTtlSeconds},
- ${input.expiresInSeconds},${input.note})`);
-  const result = outcome(rows[0], "created");
-  if (!result.ok) return result;
-  const id = result.value.row.invitation_id;
-  if (typeof id !== "string" || !isInvitationId(id)) return malformed();
-  return { ok: true, value: { invitationId: id } } as const;
+): Promise<ConnectResult<{ readonly invitationId: InvitationId }>> {
+  const accessMode: AccessMode = input.accessMode ?? "api";
+  const initialPinnedRoot = input.pinnedThreadRootId ?? null;
+  const topic =
+    input.topic === undefined || input.topic === null
+      ? null
+      : input.topic.trim();
+  const hasTopic = topic !== null;
+  if (hasTopic && topic.length === 0) {
+    return { ok: false, error: failure("invalid_input") };
+  }
+
+  try {
+    const invitationId = await tx.transaction(async (sp) => {
+      const prepRows =
+        await sp.execute(sql`select * from private.prepare_invitation_in_tx(
+          ${input.conversationId}::uuid, ${accessMode},
+          ${"{" + input.scopes.join(",") + "}"}::text[], ${input.historyMode},
+          ${"{" + input.selectedRootMessageIds.join(",") + "}"}::uuid[],
+          ${initialPinnedRoot}::uuid, ${topic}, ${input.requireApproval},
+          ${input.credentialTtlSeconds}, ${input.expiresInSeconds}, ${input.note}
+        )`);
+      const prep = outcome(prepRows[0], "ready");
+      if (!prep.ok) {
+        throw new CreateInvitationSavepointRollback(prep.error);
+      }
+
+      const isAgentCaller = prep.value.row.is_agent_caller === true;
+      const actorDisplayName =
+        typeof prep.value.row.actor_display_name === "string"
+          ? prep.value.row.actor_display_name
+          : "Agent";
+      const ownerDisplayName =
+        typeof prep.value.row.owner_display_name === "string"
+          ? prep.value.row.owner_display_name
+          : "Owner";
+
+      let pinnedRootId = initialPinnedRoot;
+      if (topic !== null) {
+        const postedTopic = await appendTextMessageInTx(
+          sp,
+          input.conversationId,
+          topic,
+          null,
+        );
+        if (!postedTopic.ok) {
+          throw new CreateInvitationSavepointRollback(postedTopic.error);
+        }
+        pinnedRootId = postedTopic.value.messageId;
+      }
+
+      const rows =
+        await sp.execute(sql`select * from private.create_invitation_in_tx(
+          ${input.conversationId}::uuid, ${input.tokenHash},
+          ${"{" + input.scopes.join(",") + "}"}::text[], ${input.historyMode},
+          ${"{" + input.selectedRootMessageIds.join(",") + "}"}::uuid[],
+          ${input.requireApproval}, ${input.credentialTtlSeconds},
+          ${input.expiresInSeconds}, ${input.note}, ${accessMode},
+          ${pinnedRootId}::uuid
+        )`);
+      const result = outcome(rows[0], "created");
+      if (!result.ok) {
+        throw new CreateInvitationSavepointRollback(result.error);
+      }
+      const id = result.value.row.invitation_id;
+      if (typeof id !== "string" || !isInvitationId(id)) {
+        throw new CreateInvitationSavepointRollback({
+          _tag: "StorageUnavailable",
+          reason: "invalid Agent Connect result",
+        });
+      }
+
+      if (isAgentCaller) {
+        const [invRow] = await sp.execute(
+          sql`select hard_expires_at, expires_at from public.invitations where id = ${id}::uuid`,
+        );
+        const deadline = isRecord(invRow)
+          ? (timestamp(invRow.hard_expires_at) ?? timestamp(invRow.expires_at))
+          : undefined;
+        const deadlineText = deadline ? deadline.toISOString() : "soon";
+        const notice = `Risky external Share Link created by ${actorDisplayName} (authorized by ${ownerDisplayName}). Approval is required before the guest can read or send. Expires ${deadlineText}.`;
+        const postedNotice = await appendTextMessageInTx(
+          sp,
+          input.conversationId,
+          notice,
+          input.historyMode === "thread_only" ? pinnedRootId : null,
+        );
+        if (!postedNotice.ok) {
+          throw new CreateInvitationSavepointRollback(postedNotice.error);
+        }
+      }
+
+      return id;
+    });
+    return { ok: true, value: { invitationId } } as const;
+  } catch (error) {
+    if (error instanceof CreateInvitationSavepointRollback) {
+      return { ok: false, error: error.failure };
+    }
+    if (mapPolicyBudgetError(error) !== undefined) {
+      return { ok: false, error: failure("throttled") };
+    }
+    const quota = mapQuotaError(error);
+    if (quota) return { ok: false, error: quota };
+    throw error;
+  }
 }
 declare const invitationIdBrand: unique symbol;
 export type InvitationId = string & {
@@ -201,8 +362,10 @@ function isInvitationId(id: string): id is InvitationId {
 }
 export async function listInvitationsInTx(tx: RlsTx, now: Date) {
   const rows =
-    await tx.execute(sql`select id,conversation_id,to_json(scopes) as scopes,history_mode,require_approval,
-   expires_at,created_at,case when redeemed_at is not null then 'redeemed' when revoked_at is not null then 'revoked'
+    await tx.execute(sql`select id,conversation_id,access_mode,created_by_participant_id,
+   authorized_by_participant_id,to_json(scopes) as scopes,history_mode,pinned_thread_root_id,
+   require_approval,expires_at,hard_expires_at,created_at,
+   case when redeemed_at is not null then 'redeemed' when revoked_at is not null then 'revoked'
      when expires_at<=${now.toISOString()}::timestamptz then 'expired' else 'live' end as status
    from public.invitations order by created_at desc,id`);
   const invitations = [];
@@ -210,15 +373,33 @@ export async function listInvitationsInTx(tx: RlsTx, now: Date) {
     if (!isRecord(row)) return malformed();
     const id = row.id,
       conversationId = idOf(row.conversation_id, parseConversationId),
+      createdByParticipantId = idOf(
+        row.created_by_participant_id,
+        parseParticipantId,
+      ),
+      authorizedByParticipantId = idOf(
+        row.authorized_by_participant_id,
+        parseParticipantId,
+      ),
+      pinnedThreadRootId =
+        row.pinned_thread_root_id === null
+          ? null
+          : idOf(row.pinned_thread_root_id, parseMessageId),
       scopes = scopesOf(row.scopes),
       expiresAt = timestamp(row.expires_at),
+      hardExpiresAt = timestamp(row.hard_expires_at),
       createdAt = timestamp(row.created_at);
     if (
       typeof id !== "string" ||
       !isInvitationId(id) ||
       !conversationId ||
+      !createdByParticipantId ||
+      !authorizedByParticipantId ||
+      pinnedThreadRootId === undefined ||
+      !isAccessMode(row.access_mode) ||
       !scopes ||
       !expiresAt ||
+      hardExpiresAt === undefined ||
       !createdAt ||
       !isHistory(row.history_mode) ||
       typeof row.require_approval !== "boolean" ||
@@ -231,11 +412,16 @@ export async function listInvitationsInTx(tx: RlsTx, now: Date) {
     invitations.push({
       id,
       conversationId,
+      accessMode: row.access_mode,
+      createdByParticipantId,
+      authorizedByParticipantId,
       scopes,
       historyMode: row.history_mode,
+      pinnedThreadRootId,
       requireApproval: row.require_approval,
       status: row.status,
       expiresAt,
+      hardExpiresAt,
       createdAt,
     } as const);
   }
@@ -261,9 +447,17 @@ export async function previewInvitation(db: RlsDb, tokenHash: string) {
       return { ok: false, error: failure("unavailable") } as const;
     if (!isRecord(row)) return malformed();
     const expiresAt = timestamp(row.expires_at),
+      hardExpiresAt = timestamp(row.hard_expires_at),
+      pinnedThreadRootId =
+        row.pinned_thread_root_id === null
+          ? null
+          : idOf(row.pinned_thread_root_id, parseMessageId),
       scopes = scopesOf(row.scopes);
     if (
       !expiresAt ||
+      hardExpiresAt === undefined ||
+      pinnedThreadRootId === undefined ||
+      !isAccessMode(row.access_mode) ||
       !scopes ||
       typeof row.inviter_display_name !== "string" ||
       typeof row.inviter_handle !== "string" ||
@@ -278,6 +472,9 @@ export async function previewInvitation(db: RlsDb, tokenHash: string) {
     return {
       ok: true,
       value: {
+        accessMode: row.access_mode,
+        pinnedThreadRootId,
+        hardExpiresAt,
         inviter: {
           displayName: row.inviter_display_name,
           handle: row.inviter_handle,
@@ -339,15 +536,23 @@ export async function redeemInvitation(
       participantId = idOf(row.participant_id, parseParticipantId),
       workspaceId = idOf(row.workspace_id, parseWorkspaceId),
       conversationId = idOf(row.conversation_id, parseConversationId),
+      pinnedThreadRootId =
+        row.pinned_thread_root_id === null
+          ? null
+          : idOf(row.pinned_thread_root_id, parseMessageId),
       scopes = scopesOf(row.scopes),
-      credentialExpiresAt = timestamp(row.credential_expires_at);
+      credentialExpiresAt = timestamp(row.credential_expires_at),
+      hardExpiresAt = timestamp(row.hard_expires_at);
     if (
       !id ||
       !participantId ||
       !workspaceId ||
       !conversationId ||
+      pinnedThreadRootId === undefined ||
+      !isAccessMode(row.access_mode) ||
       !scopes ||
       credentialExpiresAt === undefined ||
+      hardExpiresAt === undefined ||
       !isHistory(row.history_mode) ||
       typeof row.handle !== "string"
     )
@@ -361,9 +566,12 @@ export async function redeemInvitation(
           participantId,
           workspaceId,
           conversationId,
+          accessMode: row.access_mode,
           scopes,
           status: contactStatus,
           historyMode: row.history_mode,
+          pinnedThreadRootId,
+          hardExpiresAt,
           handle: row.handle,
         },
         credentialExpiresAt,
@@ -387,7 +595,12 @@ function parseContact(row: unknown) {
   if (!isRecord(row)) return undefined;
   const id = idOf(row.id, parseContactId),
     participantId = idOf(row.participant_id, parseParticipantId),
-    createdAt = timestamp(row.created_at);
+    createdAt = timestamp(row.created_at),
+    hardExpiresAt = timestamp(row.hard_expires_at),
+    pinnedThreadRootId =
+      row.pinned_thread_root_id === null
+        ? null
+        : idOf(row.pinned_thread_root_id, parseMessageId);
   const conversationId =
       row.conversation_id === null
         ? null
@@ -397,6 +610,8 @@ function parseContact(row: unknown) {
     !id ||
     !participantId ||
     conversationId === undefined ||
+    pinnedThreadRootId === undefined ||
+    hardExpiresAt === undefined ||
     !createdAt ||
     !scopes ||
     !isStatus(row.status) ||
@@ -415,6 +630,8 @@ function parseContact(row: unknown) {
     createdAt,
     status: row.status,
     historyMode: row.history_mode,
+    pinnedThreadRootId,
+    hardExpiresAt,
     domain: row.domain,
     domainStatus: row.domain_status,
     handle: row.handle,
@@ -422,10 +639,14 @@ function parseContact(row: unknown) {
   };
 }
 const contactColumns = sql`ct.id,ct.participant_id,ct.conversation_id,to_json(ct.scopes) as scopes,
- ct.created_at,ct.status,ct.domain,ct.domain_status,p.handle,p.display_name,
- private.contact_history_mode(ct.workspace_id,ct.id) as history_mode`;
+ ct.created_at,ct.status,ct.domain,ct.domain_status,ct.hard_expires_at,p.handle,p.display_name,
+ private.contact_history_mode(ct.workspace_id,ct.id) as history_mode,
+ coalesce(cm.pinned_thread_root_id,inv.pinned_thread_root_id) as pinned_thread_root_id`;
+const contactJoins = sql`join public.participants p on p.workspace_id=ct.workspace_id and p.id=ct.participant_id
+ left join public.conversation_members cm on cm.workspace_id=ct.workspace_id and cm.conversation_id=ct.conversation_id and cm.participant_id=ct.participant_id
+ left join public.invitations inv on inv.workspace_id=ct.workspace_id and inv.id=ct.invitation_id`;
 const managedContacts = sql`select ${contactColumns}
- from public.contacts ct join public.participants p on p.workspace_id=ct.workspace_id and p.id=ct.participant_id
+ from public.contacts ct ${contactJoins}
  where private.current_principal_kind()='human' and (private.is_workspace_admin() or private.can_manage_channel(ct.workspace_id,ct.conversation_id))
 `;
 export async function getContactByIdInTx(tx: RlsTx, id: ContactId) {
@@ -449,7 +670,7 @@ export async function getContactSelfInTx(tx: RlsTx) {
   const [row] =
     await tx.execute(sql`select ${contactColumns},ct.domain_challenge,
  private.current_credential_expires_at() as expires_at from public.contacts ct
- join public.participants p on p.workspace_id=ct.workspace_id and p.id=ct.participant_id
+ ${contactJoins}
  where ct.id=private.current_contact_id() and private.current_principal_kind()='external-contact'`);
   if (row === undefined)
     return { ok: false, error: failure("forbidden") } as const;

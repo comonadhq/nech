@@ -513,8 +513,9 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
       ok: true,
       value: [...PARTICIPANT_SCOPES],
     });
-    expect(PARTICIPANT_SCOPES.length).toBe(16);
-    expect(PARTICIPANT_SCOPES.join(" ").length).toBe(238);
+    expect(PARTICIPANT_SCOPES.length).toBe(17);
+    expect(PARTICIPANT_SCOPES.join(" ").length).toBe(256);
+    expect(PARTICIPANT_SCOPES).toContain("invitations:write");
   });
 
   test("lists active workspaces for a verified human JWT and rejects invalid tokens", async () => {

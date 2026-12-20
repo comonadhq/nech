@@ -301,7 +301,7 @@ test("[control:b17-doors-parity] every contact tool requires a contact and DELET
   withConnect(async (f) => {
     const doors = listProjectedDoors(createAppRouter());
     expect(doors).toHaveLength(158);
-    expect(doors.filter((d) => isMcpProjectedMeta(d.meta))).toHaveLength(89);
+    expect(doors.filter((d) => isMcpProjectedMeta(d.meta))).toHaveLength(92);
     expect(API_ERROR_CODES).toHaveLength(43);
     const { token } = await f.join();
     const tools = [

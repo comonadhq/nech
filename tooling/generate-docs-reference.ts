@@ -23,7 +23,10 @@ export function renderDocsReference(): string {
           meta.access === "participant"
             ? [meta.scope, ...(meta.alsoRequires ?? [])]
             : [meta.access],
-        inputSchema: { type: "object", ...meta.contract.inputJsonSchema },
+        inputSchema: {
+          type: "object",
+          ...(meta.mcp.inputJsonSchema ?? meta.contract.inputJsonSchema),
+        },
       },
     ];
   });

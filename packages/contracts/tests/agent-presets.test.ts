@@ -55,6 +55,9 @@ describe("B02 canonical AGENT_PRESETS catalog", () => {
       for (const scope of DEFAULT_AGENT_COLLABORATION_SCOPES) {
         expect(preset.recommendedScopes).toContain(scope);
       }
+      expect(preset.recommendedScopes).toContain("artefacts:read");
+      expect(preset.recommendedScopes).toContain("artefacts:write");
+      expect(preset.recommendedScopes).not.toContain("invitations:write");
 
       const snippet = preset.buildSetupSnippet({
         apiOrigin: "https://api.nech.ai",

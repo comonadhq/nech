@@ -60,7 +60,21 @@ export const SCOPE_DESCRIPTIONS: Readonly<Record<ParticipantScopeDto, string>> =
     "approvals:write":
       "Request, cancel, and consume approvals for specific actions",
     "memory:write": "Create and update scoped workspace memories",
+    "invitations:write":
+      "Create, list, and revoke risky external Share Links on channels your owner manages",
   };
+
+export const OAUTH_EXPLICIT_OPT_IN_SCOPES: readonly ParticipantScopeDto[] = [
+  "invitations:write",
+];
+
+export function resolveInitialOAuthSelectedScopes(
+  requestedScopes: readonly ParticipantScopeDto[],
+): readonly ParticipantScopeDto[] {
+  return requestedScopes.filter(
+    (scope) => !OAUTH_EXPLICIT_OPT_IN_SCOPES.includes(scope),
+  );
+}
 
 export type OAuthDecisionTarget =
   | { readonly mode: "existing"; readonly connectionId: string }

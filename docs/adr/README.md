@@ -30,3 +30,4 @@
 | [0026](./0026-agent-oversight-ownership-and-member-mcp-oauth.md)                       | Agent Oversight scopes non-member reads to Agent Owners and opens MCP OAuth to members                        | Accepted |
 | [0027](./0027-ui-sdk-hard-gate-and-beta-26-primitives.md)                              | UI SDK Gate enforces @ui-sdk/react 0.1.0-beta.26 across all web apps with zero exemptions                     | Accepted |
 | [0028](./0028-member-multi-transport-agents-general-enrollment-and-oauth-callbacks.md) | Members manage owned multi-transport agents with #general enrollment and Cursor and localhost OAuth callbacks | Accepted |
+| [0029](./0029-shareable-webmcp-links-and-thread-isolation.md)                          | Managers and opted-in agents share channels or pinned threads through time-limited WebMCP Share Links         | Accepted |

@@ -3,6 +3,11 @@ import { Exit, Schema } from "effect";
 import { ParticipantScopeSchema } from "./connections";
 import { parseDestinationUrl } from "./egress";
 import { IsoUtcTimestampSchema, UuidStringSchema } from "./messaging";
+import {
+  InvitationAccessModeSchema,
+  SHARE_LINK_MAX_TTL_SECONDS,
+  SHARE_LINK_MIN_TTL_SECONDS,
+} from "./share-links";
 
 export const CONTACT_SCOPES = [
   "messages:read",
@@ -23,6 +28,7 @@ export const HistoryModeSchema = Schema.Literals([
   "none",
   "selected",
   "authorised",
+  "thread_only",
 ]);
 export const ContactStatusSchema = Schema.Literals([
   "pending_approval",
@@ -234,8 +240,16 @@ const CountSchema = Schema.Int.check(
 );
 export const CreateInvitationInputSchema = Schema.Struct({
   conversationId: UuidStringSchema,
+  accessMode: Schema.optionalKey(InvitationAccessModeSchema),
   scopes: Schema.optionalKey(GrantScopesSchema),
   historyMode: Schema.optionalKey(HistoryModeSchema),
+  pinnedThreadRootId: Schema.optionalKey(UuidStringSchema),
+  topic: Schema.optionalKey(
+    ConnectTextSchema.check(
+      Schema.isMinCodePoints(1),
+      Schema.isMaxCodePoints(2000),
+    ),
+  ),
   selectedRootMessageIds: Schema.optionalKey(
     Schema.Array(UuidStringSchema).check(
       Schema.isMinLength(1),
@@ -245,7 +259,7 @@ export const CreateInvitationInputSchema = Schema.Struct({
   requireApproval: Schema.optionalKey(Schema.Boolean),
   credentialTtlSeconds: Schema.optionalKey(
     Schema.Int.check(
-      Schema.isGreaterThanOrEqualTo(86400),
+      Schema.isGreaterThanOrEqualTo(SHARE_LINK_MIN_TTL_SECONDS),
       Schema.isLessThanOrEqualTo(31536000),
     ),
   ),
@@ -262,18 +276,42 @@ export const CreateInvitationInputSchema = Schema.Struct({
     ),
   ),
 });
+export const CreateShareLinkMcpInputSchema = Schema.Struct({
+  ...CreateInvitationInputSchema.fields,
+  accessMode: Schema.optionalKey(Schema.Literal("web_view")),
+  credentialTtlSeconds: Schema.optionalKey(
+    Schema.Int.check(
+      Schema.isGreaterThanOrEqualTo(SHARE_LINK_MIN_TTL_SECONDS),
+      Schema.isLessThanOrEqualTo(SHARE_LINK_MAX_TTL_SECONDS),
+    ),
+  ),
+  expiresInSeconds: Schema.optionalKey(
+    Schema.Int.check(
+      Schema.isGreaterThanOrEqualTo(SHARE_LINK_MIN_TTL_SECONDS),
+      Schema.isLessThanOrEqualTo(SHARE_LINK_MAX_TTL_SECONDS),
+    ),
+  ),
+});
 export const InvitationSummarySchema = Schema.Struct({
   id: UuidStringSchema,
   conversationId: UuidStringSchema,
+  accessMode: InvitationAccessModeSchema,
+  createdByParticipantId: UuidStringSchema,
+  authorizedByParticipantId: UuidStringSchema,
   scopes: GrantScopesSchema,
   historyMode: HistoryModeSchema,
+  pinnedThreadRootId: Schema.NullOr(UuidStringSchema),
   requireApproval: Schema.Boolean,
   status: Schema.Literals(["live", "redeemed", "revoked", "expired"]),
   expiresAt: IsoUtcTimestampSchema,
+  hardExpiresAt: Schema.NullOr(IsoUtcTimestampSchema),
   createdAt: IsoUtcTimestampSchema,
 });
 export const InvitationManifestSchema = Schema.Struct({
   agentConnect: Schema.Literal(1),
+  accessMode: InvitationAccessModeSchema,
+  pinnedThreadRootId: Schema.NullOr(UuidStringSchema),
+  hardExpiresAt: Schema.NullOr(IsoUtcTimestampSchema),
   inviter: Schema.Struct({ displayName: Schema.String, handle: Schema.String }),
   workspace: Schema.Struct({ name: Schema.String }),
   conversation: Schema.Struct({
@@ -338,8 +376,11 @@ export const RedeemInvitationResponseSchema = Schema.Union([
       status: ContactStatusSchema,
       workspaceId: UuidStringSchema,
       conversationId: UuidStringSchema,
+      accessMode: InvitationAccessModeSchema,
       scopes: GrantScopesSchema,
       historyMode: HistoryModeSchema,
+      pinnedThreadRootId: Schema.NullOr(UuidStringSchema),
+      hardExpiresAt: Schema.NullOr(IsoUtcTimestampSchema),
     }),
     credential: Schema.Struct({
       token: Schema.String,
@@ -368,6 +409,8 @@ export const ContactSummarySchema = Schema.Struct({
   conversationId: Schema.NullOr(UuidStringSchema),
   scopes: Schema.Array(ParticipantScopeSchema),
   historyMode: HistoryModeSchema,
+  pinnedThreadRootId: Schema.NullOr(UuidStringSchema),
+  hardExpiresAt: Schema.NullOr(IsoUtcTimestampSchema),
   domain: Schema.NullOr(Schema.String),
   domainStatus: DomainStatusSchema,
   createdAt: IsoUtcTimestampSchema,

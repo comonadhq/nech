@@ -40,6 +40,7 @@ export {
   listHeldWakesContract,
   releaseHeldWakeContract,
   createInvitationContract,
+  createShareLinkMcpInputJsonSchema,
   listInvitationsContract,
   revokeInvitationContract,
   listContactsContract,

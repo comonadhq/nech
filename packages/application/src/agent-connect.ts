@@ -9,6 +9,7 @@ import {
   parseConversationId,
   parseMessageId,
   type ExternalContactPrincipal,
+  type MachinePrincipal,
   type ParticipantPrincipal,
   type ContactId,
   type HumanPrincipal,
@@ -25,6 +26,8 @@ import {
   InvalidInput,
   StorageUnavailable,
   INVITATION_DEFAULT_TTL_SECONDS,
+  SHARE_LINK_MAX_TTL_SECONDS,
+  SHARE_LINK_MIN_TTL_SECONDS,
   parseDestinationUrl,
   parseVerificationDomain,
   parseWellKnownFetch,
@@ -43,6 +46,7 @@ import {
   type ConnectLimits as Limits,
   type ContactScope,
   type HistoryMode,
+  type InvitationAccessMode,
 } from "@nech/domain";
 import { Context, Effect, Layer } from "effect";
 import { ParticipantInvocation } from "./messaging";
@@ -152,12 +156,17 @@ export function verifyContactDomain(
   });
 }
 
+export type InvitationManagerPrincipal = HumanPrincipal | MachinePrincipal;
+
 export interface InvitationCreation {
   readonly conversationId: ConversationId;
+  readonly accessMode: InvitationAccessMode;
   readonly tokenHash: string;
   readonly scopes: readonly ContactScope[];
   readonly historyMode: HistoryMode;
   readonly selectedRootMessageIds: readonly MessageId[];
+  readonly pinnedThreadRootId: MessageId | null;
+  readonly topic: string | null;
   readonly requireApproval: boolean;
   readonly credentialTtlSeconds: number | null;
   readonly expiresInSeconds: number;
@@ -175,15 +184,15 @@ export interface ConnectLimitsUpdate {
 }
 export interface AgentConnectRepository {
   readonly createInvitation: (
-    actor: HumanPrincipal,
+    actor: InvitationManagerPrincipal,
     input: InvitationCreation,
   ) => Operation<InvitationSummary>;
   readonly listInvitations: (
-    actor: HumanPrincipal,
+    actor: InvitationManagerPrincipal,
     conversationId?: string,
   ) => Operation<readonly InvitationSummary[]>;
   readonly revokeInvitation: (
-    actor: HumanPrincipal,
+    actor: InvitationManagerPrincipal,
     id: string,
   ) => Operation<"revoked">;
   readonly listContacts: (
@@ -238,6 +247,21 @@ const human = Effect.gen(function* () {
     );
   return principal;
 });
+const invitationManager = Effect.gen(function* () {
+  const principal = yield* (yield* ParticipantInvocation).currentPrincipal;
+  if (principal.kind === "human") return principal;
+  if (
+    principal.kind === "machine" &&
+    principal.scopes.includes("invitations:write")
+  ) {
+    return principal;
+  }
+  return yield* Effect.fail(
+    new Forbidden({
+      reason: "human session or invitations:write agent required",
+    }),
+  );
+});
 const self = Effect.gen(function* () {
   const principal = yield* (yield* ParticipantInvocation).currentPrincipal;
   if (principal.kind !== "external-contact")
@@ -250,14 +274,45 @@ function invalid(reason: string) {
   return new InvalidInput({ reason, issues: [reason] });
 }
 
+const DEFAULT_WEB_VIEW_TTL_SECONDS = 14_400;
+
 function invitations(repo: AgentConnectRepository) {
   return {
     create: (input: CreateInvitationInput, connectOrigin: string) =>
       Effect.gen(function* () {
-        const actor = yield* human;
+        const actor = yield* invitationManager;
         const conversation = parseConversationId(input.conversationId);
         if (!conversation.ok)
           return yield* Effect.fail(invalid(conversation.error));
+
+        const accessMode: InvitationAccessMode =
+          input.accessMode ?? (actor.kind === "machine" ? "web_view" : "api");
+
+        if (actor.kind === "machine" && accessMode !== "web_view") {
+          return yield* Effect.fail(
+            new Forbidden({ reason: "agents may only create web_view links" }),
+          );
+        }
+
+        const rawTopic = input.topic === undefined ? null : input.topic.trim();
+        if (rawTopic !== null && rawTopic.length === 0) {
+          return yield* Effect.fail(invalid("topic must not be blank"));
+        }
+
+        let pinnedThreadRootId: MessageId | null = null;
+        if (input.pinnedThreadRootId !== undefined) {
+          const parsedRoot = parseMessageId(input.pinnedThreadRootId);
+          if (!parsedRoot.ok)
+            return yield* Effect.fail(invalid(parsedRoot.error));
+          pinnedThreadRootId = parsedRoot.value;
+        }
+
+        const historyMode: HistoryMode =
+          input.historyMode ??
+          (rawTopic !== null || pinnedThreadRootId !== null
+            ? "thread_only"
+            : "none");
+
         const selectedRootMessageIds: MessageId[] = [];
         for (const raw of input.selectedRootMessageIds ?? []) {
           const root = parseMessageId(raw);
@@ -265,23 +320,105 @@ function invitations(repo: AgentConnectRepository) {
           selectedRootMessageIds.push(root.value);
         }
         if (
-          (input.historyMode === "selected") !==
+          (historyMode === "selected") !==
           selectedRootMessageIds.length > 0
-        )
+        ) {
           return yield* Effect.fail(
             invalid("selected history requires thread roots"),
           );
+        }
+        if (rawTopic !== null) {
+          if (
+            historyMode !== "thread_only" ||
+            pinnedThreadRootId !== null ||
+            selectedRootMessageIds.length > 0
+          ) {
+            return yield* Effect.fail(
+              invalid(
+                "topic requires thread_only history without pinnedThreadRootId",
+              ),
+            );
+          }
+        } else if (historyMode === "thread_only") {
+          if (
+            pinnedThreadRootId === null ||
+            selectedRootMessageIds.length > 0
+          ) {
+            return yield* Effect.fail(
+              invalid(
+                "thread_only history requires pinnedThreadRootId or topic",
+              ),
+            );
+          }
+        } else if (pinnedThreadRootId !== null) {
+          return yield* Effect.fail(
+            invalid("pinnedThreadRootId is only valid for thread_only history"),
+          );
+        }
+
+        const requireApproval = input.requireApproval ?? true;
+        if (actor.kind === "machine") {
+          if (!requireApproval) {
+            return yield* Effect.fail(
+              new Forbidden({ reason: "agent_approval_required" }),
+            );
+          }
+          if (historyMode !== "thread_only" && historyMode !== "none") {
+            return yield* Effect.fail(
+              invalid("agents may only share thread_only or none history"),
+            );
+          }
+        }
+
+        let credentialTtlSeconds: number | null;
+        let expiresInSeconds: number;
+        if (accessMode === "web_view") {
+          if (
+            input.credentialTtlSeconds !== undefined &&
+            input.expiresInSeconds !== undefined &&
+            input.credentialTtlSeconds !== input.expiresInSeconds
+          ) {
+            return yield* Effect.fail(
+              invalid(
+                "web_view links require one matching expiry duration between 3600 and 604800 seconds",
+              ),
+            );
+          }
+          const singleTtlSeconds =
+            input.credentialTtlSeconds ??
+            input.expiresInSeconds ??
+            DEFAULT_WEB_VIEW_TTL_SECONDS;
+          if (
+            singleTtlSeconds < SHARE_LINK_MIN_TTL_SECONDS ||
+            singleTtlSeconds > SHARE_LINK_MAX_TTL_SECONDS
+          ) {
+            return yield* Effect.fail(
+              invalid(
+                "web_view links require fixed expiry between 3600 and 604800 seconds",
+              ),
+            );
+          }
+          credentialTtlSeconds = singleTtlSeconds;
+          expiresInSeconds = singleTtlSeconds;
+        } else {
+          credentialTtlSeconds = input.credentialTtlSeconds ?? null;
+          expiresInSeconds =
+            input.expiresInSeconds ?? INVITATION_DEFAULT_TTL_SECONDS;
+        }
+
         const token = generateInvitationToken();
         const invitation = yield* repo.createInvitation(actor, {
           conversationId: conversation.value,
+          accessMode,
           selectedRootMessageIds,
+          pinnedThreadRootId,
+          topic: rawTopic,
           tokenHash: token.tokenHash,
           scopes: input.scopes ?? ["messages:read", "messages:send"],
-          historyMode: input.historyMode ?? "none",
-          requireApproval: input.requireApproval ?? true,
-          credentialTtlSeconds: input.credentialTtlSeconds ?? null,
-          expiresInSeconds:
-            input.expiresInSeconds ?? INVITATION_DEFAULT_TTL_SECONDS,
+          historyMode,
+          requireApproval,
+          credentialTtlSeconds,
+          expiresInSeconds,
           note: input.note ?? null,
         });
         return {
@@ -294,14 +431,16 @@ function invitations(repo: AgentConnectRepository) {
       Effect.gen(function* () {
         return {
           invitations: yield* repo.listInvitations(
-            yield* human,
+            yield* invitationManager,
             conversationId,
           ),
         };
       }),
     revoke: (id: string) =>
       Effect.gen(function* () {
-        return { status: yield* repo.revokeInvitation(yield* human, id) };
+        return {
+          status: yield* repo.revokeInvitation(yield* invitationManager, id),
+        };
       }),
   };
 }

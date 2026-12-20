@@ -45,6 +45,7 @@ import {
   listHeldWakesContract,
   releaseHeldWakeContract,
   createInvitationContract,
+  createShareLinkMcpInputJsonSchema,
   listInvitationsContract,
   revokeInvitationContract,
   listContactsContract,
@@ -202,6 +203,7 @@ export interface ProcedureRestMeta {
 export interface ProcedureMcpMeta {
   readonly name: string;
   readonly description: string;
+  readonly inputJsonSchema?: JsonSchemaObject | undefined;
 }
 
 export interface ProcedureContractMeta {
@@ -215,6 +217,7 @@ export interface ParticipantProcedureMeta {
   readonly mcp: ProcedureMcpMeta;
   readonly scope: ParticipantScope;
   readonly alsoRequires?: readonly ParticipantScope[] | undefined;
+  readonly secretResponse?: true;
   readonly contract: ProcedureContractMeta;
 }
 
@@ -300,6 +303,7 @@ export interface ApiContext {
   readonly auth: ApiAuthState;
   readonly signal?: AbortSignal | undefined;
   readonly canonicalMcpResource?: string | undefined;
+  readonly doorTransport?: "rest" | "trpc" | "mcp" | undefined;
 }
 
 const t = initTRPC
@@ -520,10 +524,15 @@ export function createAppRouter() {
     invitations: t.router({
       create: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "participant",
+          scope: "invitations:write",
           rest: { method: "POST", path: "/v1/invitations", status: 201 },
-          description:
-            "Create a single-use Invitation for a channel you manage",
+          mcp: {
+            name: "create_share_link",
+            description:
+              "Create a risky time-limited Share Link (web_view) for a channel or pinned thread",
+            inputJsonSchema: createShareLinkMcpInputJsonSchema,
+          },
           secretResponse: true,
           contract: {
             inputJsonSchema: createInvitationContract.inputJsonSchema,
@@ -532,19 +541,39 @@ export function createAppRouter() {
         })
         .input(createInvitationContract.inputStandardSchema)
         .output(createInvitationContract.outputStandardSchema)
-        .mutation(async ({ ctx, input }) =>
-          unwrapResult(
-            await ctx.runtime.runCreateInvitation(ctx.principal, input, {
-              signal: ctx.signal,
-            }),
-          ),
-        ),
+        .mutation(async ({ ctx, input }) => {
+          if (ctx.doorTransport === "mcp" && input.accessMode === "api") {
+            throw toTrpcError({
+              code: "INVALID_INPUT",
+              message: "create_share_link only supports web_view Share Links",
+              httpStatus: 400,
+              trpcCode: "BAD_REQUEST",
+            });
+          }
+          const effectiveInput =
+            ctx.doorTransport === "mcp"
+              ? { ...input, accessMode: "web_view" as const }
+              : input;
+          return unwrapResult(
+            await ctx.runtime.runCreateInvitation(
+              ctx.principal,
+              effectiveInput,
+              {
+                signal: ctx.signal,
+              },
+            ),
+          );
+        }),
       list: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "participant",
+          scope: "invitations:write",
           rest: { method: "GET", path: "/v1/invitations", status: 200 },
-          description: "List Invitations for a channel you manage",
-
+          mcp: {
+            name: "list_share_links",
+            description:
+              "List Share Links for channels you or your Agent Owner manage",
+          },
           contract: {
             inputJsonSchema: listInvitationsContract.inputJsonSchema,
             outputJsonSchema: listInvitationsContract.outputJsonSchema,
@@ -561,10 +590,14 @@ export function createAppRouter() {
         ),
       revoke: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "participant",
+          scope: "invitations:write",
           rest: { method: "DELETE", path: "/v1/invitations", status: 200 },
-          description: "Revoke an unused Invitation for a channel you manage",
-
+          mcp: {
+            name: "revoke_share_link",
+            description:
+              "Revoke an unused Share Link for a channel you or your Agent Owner manage",
+          },
           contract: {
             inputJsonSchema: revokeInvitationContract.inputJsonSchema,
             outputJsonSchema: revokeInvitationContract.outputJsonSchema,
@@ -663,9 +696,10 @@ export function createAppRouter() {
         ),
       revoke: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: { method: "DELETE", path: "/v1/contacts", status: 200 },
-          description: "Revoke a contact and its credentials",
+          description:
+            "Revoke a contact and its credentials for a channel you manage",
 
           contract: {
             inputJsonSchema: revokeContactContract.inputJsonSchema,
@@ -4353,6 +4387,7 @@ function isProcedureMeta(value: unknown): value is ProcedureMeta {
       (Array.isArray(value.alsoRequires) &&
         value.alsoRequires.every((item) => isParticipantScope(item)));
     return (
+      (value.secretResponse === undefined || value.secretResponse === true) &&
       isRecord(value.mcp) &&
       typeof value.mcp.name === "string" &&
       typeof value.mcp.description === "string" &&

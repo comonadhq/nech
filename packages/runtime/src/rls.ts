@@ -3483,6 +3483,7 @@ export function makeAgentConnectStoreLayer(
           ...i,
           createdAt: i.createdAt.toISOString(),
           expiresAt: i.expiresAt.toISOString(),
+          hardExpiresAt: i.hardExpiresAt?.toISOString() ?? null,
         }),
       ),
     } as const;
@@ -3494,7 +3495,11 @@ export function makeAgentConnectStoreLayer(
     return {
       ok: true,
       value: result.value.map((c) =>
-        decodeContact({ ...c, createdAt: c.createdAt.toISOString() }),
+        decodeContact({
+          ...c,
+          createdAt: c.createdAt.toISOString(),
+          hardExpiresAt: c.hardExpiresAt?.toISOString() ?? null,
+        }),
       ),
     } as const;
   };
@@ -3507,6 +3512,7 @@ export function makeAgentConnectStoreLayer(
       value: Schema.decodeUnknownSync(ContactSelfSchema)({
         ...profile,
         createdAt: profile.createdAt.toISOString(),
+        hardExpiresAt: profile.hardExpiresAt?.toISOString() ?? null,
         credentialExpiresAt: profile.credentialExpiresAt?.toISOString() ?? null,
       }),
     } as const;
@@ -3580,6 +3586,7 @@ export function makeAgentConnectStoreLayer(
           value: decodeContact({
             ...contact,
             createdAt: contact.createdAt.toISOString(),
+            hardExpiresAt: contact.hardExpiresAt?.toISOString() ?? null,
           }),
         };
       }),

@@ -1251,6 +1251,8 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
           migrationsDir,
           "20261223000100_member_multi_transport_and_agent_onboarding.sql",
         ),
+        join(migrationsDir, "20261224000100_shareable_webmcp_links.sql"),
+        join(migrationsDir, "20261224000100_shareable_webmcp_links.sql"),
       ];
       const reapply = Bun.spawnSync(
         [

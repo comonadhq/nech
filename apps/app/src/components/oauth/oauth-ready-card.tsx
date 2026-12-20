@@ -29,6 +29,7 @@ import { useOptionalQueryClient } from "../providers";
 import { submitOAuthDecision } from "./oauth-api";
 import {
   buildOAuthDecisionPayload,
+  resolveInitialOAuthSelectedScopes,
   type OAuthConsentState,
   type OAuthDecisionPayload,
 } from "./oauth-consent-types";
@@ -66,7 +67,7 @@ export function OAuthReadyCard({
   );
   const [selectedScopes, setSelectedScopes] = React.useState<
     readonly ParticipantScopeDto[]
-  >([...state.summary.scopes]);
+  >(() => resolveInitialOAuthSelectedScopes(state.summary.scopes));
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
   const activeWorkspace =

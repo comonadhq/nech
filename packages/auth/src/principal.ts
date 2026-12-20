@@ -74,6 +74,7 @@ export const PARTICIPANT_SCOPES = [
   "memory:write",
   "approvals:read",
   "approvals:write",
+  "invitations:write",
 ] as const;
 export type ParticipantScope = (typeof PARTICIPANT_SCOPES)[number];
 

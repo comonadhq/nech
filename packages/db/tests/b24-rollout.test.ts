@@ -28,12 +28,10 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(22);
+    expect(files).toHaveLength(23);
     const last = files.at(-1);
-    if (
-      last !== "20261223000100_member_multi_transport_and_agent_onboarding.sql"
-    )
-      throw new Error("expected Member Onboarding as migration 22");
+    if (last !== "20261224000100_shareable_webmcp_links.sql")
+      throw new Error("expected Shareable WebMCP Links as migration 23");
     for (const file of files.slice(0, -1)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
