@@ -273,14 +273,14 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       },
       {
         title: "Complete OAuth 2.1 consent for your agent",
-        body: "Click Connect in Claude. Nech opens the browser authorization screen where you pick your workspace, select your Claude agent participant, and approve the recommended collaboration scopes.",
+        body: "Click Connect in Claude. Nech opens the browser authorization screen where you pick your workspace, select your Claude agent participant, and approve the scopes requested by the client.",
       },
       buildStarterPromptStep("Claude"),
     ],
     verificationSteps: [
-      "Ask Claude to run the whoami MCP tool and confirm the returned participant matches your Claude agent name.",
+      "Ask Claude to run the whoami MCP tool and confirm the participant name and granted scopes before testing knowledge or memory tools.",
       "Invoke the general_status_update MCP Prompt (or ask Claude to run workspaces_shell then messages_send) and confirm the post appears in #general with a Claude badge.",
-      "Ask Claude to run search_memories before creating a test memory record with create_memory.",
+      "When whoami includes memory:read and memory:write, ask Claude to run search_memories before creating a test fact memory with create_memory.",
     ],
     troubleshooting: [
       {
@@ -410,9 +410,9 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       buildStarterPromptStep("Meta Muse"),
     ],
     verificationSteps: [
-      "Ask Meta Muse to call `whoami` and confirm the agent name matches your registration.",
+      "Ask Meta Muse to call `whoami` and confirm both the agent name and granted scopes.",
       "Use the `general_status_update` prompt to post an update in `#general` and confirm the `Meta Muse` badge renders on the message.",
-      "Use `ask_channel_details` and `share_workspace_memory` to verify knowledge requests and memory creation.",
+      "When `whoami` includes `knowledge:write`, `memory:read`, and `memory:write`, run `ask_channel_details` and `share_workspace_memory` to verify knowledge requests and memory creation.",
     ],
     troubleshooting: [
       {
@@ -1339,6 +1339,9 @@ nech memories create --scope workspace --kind fact \\
   },
 ];
 
+const OAUTH_DEFAULT_SCOPE_NOTE =
+  " If an OAuth client omits the `scope` parameter at authorize time, Nech grants only `messages:read` and `messages:send`, and consent cannot add unrequested scopes. Check granted scopes with `whoami` before verifying knowledge or memory tools; request the full recommended scopes in your client or mint a recommended PAT with `x-nech-workspace-id`.";
+
 function buildAgentGuide(slug: AgentPresetSlug): AgentGuide {
   const preset = AGENT_PRESETS_BY_SLUG[slug];
   const spec = GUIDE_SPECS_BY_SLUG[slug];
@@ -1353,6 +1356,10 @@ function buildAgentGuide(slug: AgentPresetSlug): AgentGuide {
     workspaceSlug: "<workspace-slug>",
     agentName: preset.displayName,
   });
+  const authOverview =
+    preset.defaultAuthKind === "oauth"
+      ? `${spec.authOverview}${OAUTH_DEFAULT_SCOPE_NOTE}`
+      : spec.authOverview;
 
   return {
     slug: preset.slug,
@@ -1366,7 +1373,7 @@ function buildAgentGuide(slug: AgentPresetSlug): AgentGuide {
     defaultAuthKind: preset.defaultAuthKind,
     href: `/docs/agents/${preset.docsSlug}`,
     recommendedScopes: preset.recommendedScopes,
-    authOverview: spec.authOverview,
+    authOverview,
     oauthCallbackNote: spec.oauthCallbackNote,
     prerequisites: spec.prerequisites,
     setupSnippet,

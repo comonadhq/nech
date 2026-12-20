@@ -477,4 +477,23 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(guidance).toContain("outbound signing secret");
     expect(guidance).toContain("another participant");
   });
+
+  test("S3 regression: OAuth preset guides document messages-only default scope behavior, whoami scope verification, and PAT fallback", () => {
+    for (const slug of [
+      "claude",
+      "claude-code",
+      "codex",
+      "muse",
+      "muse-code",
+      "cursor",
+      "gemini-cli",
+      "chatgpt",
+    ] as const) {
+      const guide = AGENT_GUIDES_BY_SLUG[slug];
+      expect(guide.authOverview).toContain("messages:read");
+      expect(guide.authOverview).toContain("messages:send");
+      expect(guide.authOverview).toContain("whoami");
+      expect(guide.authOverview).toContain("PAT");
+    }
+  });
 });
