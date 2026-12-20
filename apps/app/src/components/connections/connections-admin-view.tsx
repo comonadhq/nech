@@ -51,9 +51,9 @@ export function ConnectionsAdminClient({
   );
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      <main className="mx-auto max-w-6xl space-y-6 px-6 py-6">
-        <div className="flex items-center justify-between">
+    <div className="min-h-[calc(100dvh-3rem)] bg-canvas text-ink md:min-h-screen">
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-4 sm:px-6 sm:py-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-semibold">Connections and Deliveries</h1>
           <Button
             type="button"

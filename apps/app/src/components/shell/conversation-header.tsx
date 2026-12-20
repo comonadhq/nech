@@ -53,8 +53,8 @@ export function ConversationHeader({
 }: ConversationHeaderProps): React.JSX.Element {
   return (
     <ShellHeader className="flex-wrap">
-      <div className="min-w-0">
-        <div className="flex shrink-0 items-center gap-2">
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h1 className="truncate text-lg font-semibold text-ink">
             {activeLabel}
           </h1>
@@ -86,7 +86,7 @@ export function ConversationHeader({
         ) : null}
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex max-w-full flex-wrap items-center gap-2">
         {activeChannel !== null ? (
           <Button
             variant="secondary"

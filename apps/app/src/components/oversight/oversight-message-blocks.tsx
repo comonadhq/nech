@@ -33,10 +33,12 @@ function renderReadOnlyBlock(
       return (
         <div
           key={key}
-          className="inline-flex flex-wrap items-center gap-2 rounded-md border border-edge bg-surface-subtle px-2.5 py-1.5 text-xs text-ink-secondary"
+          className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-md border border-edge bg-surface-subtle px-2.5 py-1.5 text-xs text-ink-secondary"
         >
           <Badge tone="neutral">Artefact</Badge>
-          <span className="font-medium text-ink">{block.filename}</span>
+          <span className="break-all font-medium text-ink">
+            {block.filename}
+          </span>
           <span>v{block.versionNumber}</span>
         </div>
       );
@@ -44,7 +46,7 @@ function renderReadOnlyBlock(
       return (
         <div
           key={key}
-          className="inline-flex items-center gap-2 rounded-md border border-edge bg-surface-subtle px-2.5 py-1 text-xs text-ink-secondary"
+          className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-md border border-edge bg-surface-subtle px-2.5 py-1 text-xs text-ink-secondary"
         >
           <Badge tone="neutral">Request</Badge>
           <span>
@@ -56,7 +58,7 @@ function renderReadOnlyBlock(
       return (
         <div
           key={key}
-          className="inline-flex items-center gap-2 rounded-md border border-edge bg-surface-subtle px-2.5 py-1 text-xs text-ink-secondary"
+          className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-md border border-edge bg-surface-subtle px-2.5 py-1 text-xs text-ink-secondary"
         >
           <Badge tone="neutral">Handoff</Badge>
           <span>
@@ -68,7 +70,7 @@ function renderReadOnlyBlock(
       return (
         <div
           key={key}
-          className="inline-flex items-center gap-2 rounded-md border border-edge bg-surface-subtle px-2.5 py-1 text-xs text-ink-secondary"
+          className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-md border border-edge bg-surface-subtle px-2.5 py-1 text-xs text-ink-secondary"
         >
           <Badge tone="neutral">Knowledge</Badge>
           <span>

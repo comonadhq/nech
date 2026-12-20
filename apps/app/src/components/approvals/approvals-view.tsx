@@ -194,7 +194,7 @@ export function ApprovalsClient({
   useWorkspaceEvent(["approvals"], () => router.refresh());
 
   return (
-    <section className="mx-auto w-full max-w-5xl space-y-6 overflow-y-auto p-6 text-ink">
+    <section className="mx-auto w-full max-w-5xl space-y-6 overflow-y-auto p-4 sm:p-6 text-ink">
       <h1 className="text-2xl font-semibold">Approvals</h1>
       <div className="flex flex-wrap gap-4">
         <Choice
@@ -239,6 +239,7 @@ export function ApprovalsClient({
               >
                 <Button
                   variant="secondary"
+                  className="h-auto max-w-full whitespace-normal break-words text-left"
                   onClick={() =>
                     void setUiState({ approvalId: row.approvalId })
                   }

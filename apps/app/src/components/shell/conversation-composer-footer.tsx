@@ -53,7 +53,7 @@ export function ConversationComposerFooter({
     isSending;
 
   return (
-    <footer className="border-t border-edge bg-surface px-6 py-4">
+    <footer className="border-t border-edge bg-surface px-4 py-3 sm:px-6 sm:py-4">
       {pendingSend !== null && pendingSend.errorMessage !== null ? (
         <div className="mb-3">
           <Alert tone="danger">

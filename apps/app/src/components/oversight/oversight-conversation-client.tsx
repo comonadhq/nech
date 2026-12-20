@@ -420,7 +420,7 @@ export function OversightConversationClient({
   }
 
   const messagesFeedContent = (
-    <ScrollArea className="h-full flex-1 px-6 py-5">
+    <ScrollArea className="h-full flex-1 px-4 py-4 sm:px-6 sm:py-5">
       <div className="mb-4">
         <Alert tone="info" data-testid="oversight-readonly-banner">
           <AlertTitle>Read-only Agent Oversight</AlertTitle>
@@ -475,9 +475,9 @@ export function OversightConversationClient({
   );
 
   return (
-    <ShellMain className="relative md:h-dvh md:min-h-0 md:overflow-hidden">
+    <ShellMain className="relative min-h-[calc(100dvh-3rem)] md:h-dvh md:min-h-0 md:overflow-hidden">
       <ShellHeader className="flex-wrap">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="ghost"
@@ -615,7 +615,7 @@ export function OversightConversationClient({
           <TabsPanel
             key={entityTab}
             value={entityTab}
-            className="mt-0 min-h-0 flex-1 overflow-y-auto px-6 py-5"
+            className="mt-0 min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
           >
             <OversightEntitiesPanel
               workspaceSlug={workspaceSlug}
@@ -629,7 +629,7 @@ export function OversightConversationClient({
 
         <TabsPanel
           value="members"
-          className="mt-0 min-h-0 flex-1 overflow-y-auto px-6 py-5"
+          className="mt-0 min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
         >
           <div className="space-y-2.5">
             {conversation.members.map((member) => {
@@ -668,7 +668,7 @@ export function OversightConversationClient({
         {isChannel ? (
           <TabsPanel
             value="instructions"
-            className="mt-0 min-h-0 flex-1 overflow-y-auto px-6 py-5"
+            className="mt-0 min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
           >
             {detail.instructions === null ||
             detail.instructions.latest === null ? (
@@ -678,7 +678,7 @@ export function OversightConversationClient({
             ) : (
               <Card>
                 <CardHeader>
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <CardTitle as="h2">
                       Version {detail.instructions.latest.version}
                     </CardTitle>
@@ -692,7 +692,7 @@ export function OversightConversationClient({
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <p className="whitespace-pre-wrap text-sm text-ink">
+                  <p className="whitespace-pre-wrap break-words text-sm text-ink">
                     {detail.instructions.latest.body}
                   </p>
                 </CardContent>

@@ -24,7 +24,7 @@ export function GovernanceClient(
   const gov = useGovernanceData(props);
 
   return (
-    <section className="mx-auto w-full max-w-4xl space-y-5 overflow-y-auto p-6 text-ink">
+    <section className="mx-auto w-full max-w-4xl space-y-5 overflow-y-auto p-4 sm:p-6 text-ink">
       <h1 className="text-2xl font-semibold">Governance</h1>
       <Tabs
         value={gov.scope}

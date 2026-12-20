@@ -113,13 +113,13 @@ export function HandoffOverviewTab({
                   data-testid="evidence-message-item"
                   className="rounded-lg border border-edge p-3 text-xs"
                 >
-                  <div className="flex items-center justify-between text-ink-muted">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-ink-muted">
                     <span>
                       Message #{item.sequence} by {item.senderDisplayName}
                     </span>
                     <span>{formatUtcDateTime(item.postedAt)} UTC</span>
                   </div>
-                  <p className="mt-1 whitespace-pre-wrap text-ink">
+                  <p className="mt-1 whitespace-pre-wrap break-words text-ink">
                     {item.blocks
                       .filter((b) => b.type === "text")
                       .map((b) => b.text)

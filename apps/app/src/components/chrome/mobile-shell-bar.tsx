@@ -116,6 +116,12 @@ export function MobileNavDrawer({
   onChannelJoinResult,
   onSignOut,
 }: MobileNavDrawerProps): React.JSX.Element {
+  const drawerLayerRef = React.useRef<HTMLDivElement | null>(null);
+  useShortcut("mod+k", onOpenQuickSwitch, {
+    layer: drawerLayerRef,
+    when: () => open,
+  });
+
   return (
     <Drawer open={open} side="left" modal onOpenChange={onOpenChange}>
       <DrawerBackdrop />
@@ -124,31 +130,33 @@ export function MobileNavDrawer({
         data-testid="mobile-nav-drawer"
         className="w-[min(20rem,88vw)] max-w-none border-sidebar-border bg-sidebar p-0 text-sidebar-ink"
       >
-        <DrawerTitle className="sr-only">Workspace navigation</DrawerTitle>
-        <DrawerDescription className="sr-only">
-          Browse channels, direct messages, and workspace views.
-        </DrawerDescription>
-        <WorkspaceSidebarContent
-          workspaceSlug={workspaceSlug}
-          view={view}
-          hasOwnedAgents={hasOwnedAgents}
-          agentDms={agentDms}
-          realtimeStatus={realtimeStatus}
-          signingOut={signingOut}
-          onOpenQuickSwitch={onOpenQuickSwitch}
-          onNavigate={onNavigate}
-          onChannelJoinResult={onChannelJoinResult}
-          onSignOut={onSignOut}
-          headerAction={
-            <DrawerClose
-              aria-label="Close navigation"
-              data-testid="mobile-nav-close"
-              className="h-8 w-8 border-sidebar-border bg-sidebar-surface px-0 text-sidebar-ink hover:bg-sidebar-hover"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </DrawerClose>
-          }
-        />
+        <div ref={drawerLayerRef} className="flex min-h-0 flex-1 flex-col">
+          <DrawerTitle className="sr-only">Workspace navigation</DrawerTitle>
+          <DrawerDescription className="sr-only">
+            Browse channels, direct messages, and workspace views.
+          </DrawerDescription>
+          <WorkspaceSidebarContent
+            workspaceSlug={workspaceSlug}
+            view={view}
+            hasOwnedAgents={hasOwnedAgents}
+            agentDms={agentDms}
+            realtimeStatus={realtimeStatus}
+            signingOut={signingOut}
+            onOpenQuickSwitch={onOpenQuickSwitch}
+            onNavigate={onNavigate}
+            onChannelJoinResult={onChannelJoinResult}
+            onSignOut={onSignOut}
+            headerAction={
+              <DrawerClose
+                aria-label="Close navigation"
+                data-testid="mobile-nav-close"
+                className="h-8 w-8 border-sidebar-border bg-sidebar-surface px-0 text-sidebar-ink hover:bg-sidebar-hover"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </DrawerClose>
+            }
+          />
+        </div>
       </DrawerContent>
     </Drawer>
   );

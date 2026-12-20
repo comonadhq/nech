@@ -217,10 +217,10 @@ export function CommunicationsListClient({
   }
 
   return (
-    <ShellMain className="min-h-screen bg-canvas">
+    <ShellMain className="min-h-[calc(100dvh-3rem)] bg-canvas md:min-h-screen">
       <ShellHeader>
-        <div>
-          <div className="flex items-center gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
             <Eye className="h-4 w-4 text-accent" aria-hidden="true" />
             <h1 className="text-lg font-semibold text-ink">
               Agent Communications
@@ -242,7 +242,7 @@ export function CommunicationsListClient({
         </Button>
       </ShellHeader>
 
-      <ScrollArea className="flex-1 p-6">
+      <ScrollArea className="flex-1 p-4 sm:p-6">
         <div className="mx-auto max-w-5xl space-y-6">
           {ownedAgents.length === 0 && conversations.length === 0 ? (
             <Alert tone="info">
@@ -347,7 +347,10 @@ export function CommunicationsListClient({
                 </div>
               </div>
 
-              <form onSubmit={handleSearchSubmit} className="flex gap-2">
+              <form
+                onSubmit={handleSearchSubmit}
+                className="flex flex-col gap-2 sm:flex-row"
+              >
                 <Input
                   type="search"
                   aria-label="Search agent messages"
@@ -374,8 +377,8 @@ export function CommunicationsListClient({
           {submittedSearch !== "" ? (
             <Card data-testid="oversight-search-results">
               <CardHeader>
-                <div className="flex items-center justify-between gap-2">
-                  <CardTitle as="h2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle as="h2" className="min-w-0 break-words">
                     Search results for &ldquo;{submittedSearch}&rdquo;
                   </CardTitle>
                   <Button

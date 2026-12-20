@@ -157,8 +157,8 @@ export function ArtefactsListCard({
                         data-artefact-id={item.id}
                         onClick={() => onSelect(item.id)}
                       >
-                        <span className="flex w-full items-center justify-between gap-2">
-                          <span className="truncate font-medium">
+                        <span className="flex min-w-0 w-full items-center justify-between gap-2">
+                          <span className="min-w-0 truncate font-medium">
                             {item.title}
                           </span>
                           <Badge tone={artefactScanTone(scanStatus, isRevoked)}>

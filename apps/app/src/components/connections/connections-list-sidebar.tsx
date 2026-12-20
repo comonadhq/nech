@@ -39,8 +39,8 @@ export function ConnectionsListSidebar({
                   className="h-auto w-full flex-col items-start gap-1 px-3 py-2.5 text-left"
                   onClick={() => onSelect(conn.connectionId)}
                 >
-                  <span className="flex w-full items-center justify-between gap-2">
-                    <span className="truncate font-semibold">
+                  <span className="flex min-w-0 w-full items-center justify-between gap-2">
+                    <span className="min-w-0 truncate font-semibold">
                       {conn.participantDisplayName}
                     </span>
                     <Badge

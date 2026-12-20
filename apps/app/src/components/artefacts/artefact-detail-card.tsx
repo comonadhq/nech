@@ -114,7 +114,7 @@ export function ArtefactDetailCard({
                     {activeDetail.contentTruncated ? " · truncated" : ""}
                   </h2>
                   <ScrollArea className="max-h-64 rounded-lg border border-edge bg-surface-subtle">
-                    <pre className="whitespace-pre-wrap p-3 font-mono text-xs text-ink">
+                    <pre className="overflow-x-auto whitespace-pre-wrap break-words p-3 font-mono text-xs text-ink">
                       {activeDetail.content}
                     </pre>
                   </ScrollArea>

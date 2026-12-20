@@ -80,10 +80,11 @@ export function ApprovalContent({
           <p>Reason: {card.reason}</p>
           <p>Consequences: {card.consequences}</p>
           <p>
-            Parameters SHA-256: <code>{card.parametersSha256}</code>
+            Parameters SHA-256:{" "}
+            <code className="break-all">{card.parametersSha256}</code>
           </p>
           {card.artefact ? (
-            <p>
+            <p className="break-all">
               Artefact {card.artefact.versionId} · {card.artefact.sha256}
             </p>
           ) : null}

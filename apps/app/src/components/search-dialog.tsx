@@ -164,7 +164,7 @@ export function SearchDialog({
         <form onSubmit={runSearch} className="mt-4 space-y-3">
           <div className="space-y-1.5">
             <Label htmlFor="workspace-search-input">Search query</Label>
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <Input
                 id="workspace-search-input"
                 type="search"

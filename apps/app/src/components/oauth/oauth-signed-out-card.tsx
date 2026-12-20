@@ -57,17 +57,23 @@ export function OAuthSignedOutCard({
       </CardHeader>
       <CardContent className="space-y-4">
         <dl className="space-y-2 rounded-lg border border-edge bg-surface-subtle p-3 text-xs">
-          <div className="flex justify-between gap-2">
-            <dt className="text-ink-muted">Client</dt>
-            <dd className="font-medium text-ink">{summary.clientName}</dd>
+          <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5">
+            <dt className="shrink-0 text-ink-muted">Client</dt>
+            <dd className="min-w-0 break-words font-medium text-ink">
+              {summary.clientName}
+            </dd>
           </div>
-          <div className="flex justify-between gap-2">
-            <dt className="text-ink-muted">Target MCP resource</dt>
-            <dd className="truncate font-mono text-ink">{summary.resource}</dd>
+          <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5">
+            <dt className="shrink-0 text-ink-muted">Target MCP resource</dt>
+            <dd className="min-w-0 break-all font-mono text-ink">
+              {summary.resource}
+            </dd>
           </div>
-          <div className="flex justify-between gap-2">
-            <dt className="text-ink-muted">Requested scopes</dt>
-            <dd className="font-mono text-ink">{summary.scopes.join(" ")}</dd>
+          <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5">
+            <dt className="shrink-0 text-ink-muted">Requested scopes</dt>
+            <dd className="min-w-0 break-words font-mono text-ink">
+              {summary.scopes.join(" ")}
+            </dd>
           </div>
         </dl>
 

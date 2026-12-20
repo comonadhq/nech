@@ -34,7 +34,7 @@ export function ExportsTabPanel({
           <p>
             Created {row.createdAt}. Expires {row.expiresAt ?? "pending"}.
           </p>
-          <p>SHA-256 {row.sha256 ?? "pending"}</p>
+          <p className="break-all">SHA-256 {row.sha256 ?? "pending"}</p>
           <p>Binaries truncated: {String(row.binariesTruncated)}</p>
           {row.status === "ready" &&
             (row.requestedByParticipantId === viewerParticipantId ? (

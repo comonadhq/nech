@@ -175,7 +175,7 @@ export function HandoffDetailCard({
                   <ScrollArea className="max-h-96 rounded-lg border border-edge bg-surface-subtle">
                     <pre
                       data-testid="handoff-markdown-preview"
-                      className="whitespace-pre-wrap p-3 font-mono text-xs text-ink"
+                      className="overflow-x-auto whitespace-pre-wrap break-words p-3 font-mono text-xs text-ink"
                     >
                       {activeDetail.markdown}
                     </pre>
@@ -186,7 +186,7 @@ export function HandoffDetailCard({
                   <ScrollArea className="max-h-96 rounded-lg border border-edge bg-surface-subtle">
                     <pre
                       data-testid="handoff-manifest-preview"
-                      className="whitespace-pre-wrap p-3 font-mono text-xs text-ink"
+                      className="overflow-x-auto whitespace-pre-wrap break-words p-3 font-mono text-xs text-ink"
                     >
                       {JSON.stringify(activeDetail.manifest, null, 2)}
                     </pre>
