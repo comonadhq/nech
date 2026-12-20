@@ -28,18 +28,49 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(25);
-    const last = files.at(-1);
-    if (last !== "20261226000100_mcp_connection_metadata.sql")
-      throw new Error("expected MCP Connection Metadata as migration 25");
-    for (const file of files.slice(0, -1)) await apply(file);
+    expect(files).toHaveLength(26);
+    const addMetadata = files.at(-2);
+    const validateMetadata = files.at(-1);
+    if (
+      addMetadata !== "20261226000100_mcp_connection_metadata.sql" ||
+      validateMetadata !== "20261226000200_mcp_connection_metadata_validate.sql"
+    )
+      throw new Error(
+        "expected MCP Connection Metadata add and validate migrations as 25 and 26",
+      );
+    for (const file of files.slice(0, -2)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
     const legacyClientId = crypto.randomUUID();
     await db`insert into public.workspaces(id,slug,name) values (${workspaceId},'old-workspace','Old Workspace')`;
     await db`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values (${owner},${workspaceId},'human','owner',gen_random_uuid(),'Owner')`;
     await db`insert into private.oauth_clients(id,client_name,redirect_uris,scopes) values (${legacyClientId},'Legacy Pre-M25',array['http://127.0.0.1/cb'],array['messages:read'])`;
-    await apply(last);
+    await apply(addMetadata);
+    const metadataConstraintNames = [
+      "oauth_clients_client_uri_check",
+      "oauth_clients_logo_uri_check",
+      "oauth_clients_policy_uri_check",
+      "oauth_clients_tos_uri_check",
+    ];
+    const afterM25 = await db<
+      { readonly conname: string; readonly convalidated: boolean }[]
+    >`select conname, convalidated from pg_constraint where conrelid = 'private.oauth_clients'::regclass and conname in ${db(metadataConstraintNames)} order by conname`;
+    expect([...afterM25]).toEqual(
+      metadataConstraintNames.map((conname) => ({
+        conname,
+        convalidated: false,
+      })),
+    );
+    await apply(validateMetadata);
+    const afterM26 = await db<
+      { readonly conname: string; readonly convalidated: boolean }[]
+    >`select conname, convalidated from pg_constraint where conrelid = 'private.oauth_clients'::regclass and conname in ${db(metadataConstraintNames)} order by conname`;
+    expect([...afterM26]).toEqual(
+      metadataConstraintNames.map((conname) => ({
+        conname,
+        convalidated: true,
+      })),
+    );
     expect([
       ...(await db`select id,display_name from public.participants where workspace_id=${workspaceId}`),
     ]).toEqual([{ id: owner, display_name: "Owner" }]);
@@ -62,6 +93,10 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
       expect(actual.columns).toEqual(expected.columns);
       expect(actual.functions).toEqual(expected.functions);
       expect(actual.policies).toEqual(expected.policies);
+      const liveConstraints = await live<
+        { readonly conname: string; readonly convalidated: boolean }[]
+      >`select conname, convalidated from pg_constraint where conrelid = 'private.oauth_clients'::regclass and conname in ${live(metadataConstraintNames)} order by conname`;
+      expect([...liveConstraints]).toEqual([...afterM26]);
     } finally {
       await live.end();
     }

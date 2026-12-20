@@ -104,28 +104,24 @@ alter table private.oauth_clients
 alter table private.oauth_clients
   add constraint oauth_clients_logo_uri_check
   check (logo_uri is null or private.is_valid_public_https_uri(logo_uri, false)) not valid;
-alter table private.oauth_clients validate constraint oauth_clients_logo_uri_check;
 
 alter table private.oauth_clients
   drop constraint if exists oauth_clients_client_uri_check;
 alter table private.oauth_clients
   add constraint oauth_clients_client_uri_check
   check (client_uri is null or private.is_valid_public_https_uri(client_uri, true)) not valid;
-alter table private.oauth_clients validate constraint oauth_clients_client_uri_check;
 
 alter table private.oauth_clients
   drop constraint if exists oauth_clients_policy_uri_check;
 alter table private.oauth_clients
   add constraint oauth_clients_policy_uri_check
   check (policy_uri is null or private.is_valid_public_https_uri(policy_uri, true)) not valid;
-alter table private.oauth_clients validate constraint oauth_clients_policy_uri_check;
 
 alter table private.oauth_clients
   drop constraint if exists oauth_clients_tos_uri_check;
 alter table private.oauth_clients
   add constraint oauth_clients_tos_uri_check
   check (tos_uri is null or private.is_valid_public_https_uri(tos_uri, true)) not valid;
-alter table private.oauth_clients validate constraint oauth_clients_tos_uri_check;
 
 drop function if exists private.register_oauth_client(text, text[], text[], text[], text[]);
 drop function if exists private.register_oauth_client(text, text[], text[], text[], text[], text, text, text, text);

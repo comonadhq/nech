@@ -136,7 +136,15 @@
       "obligation": "MCP-CLIENT-META-01"
     },
     {
+      "path": "packages/supabase/supabase/schemas/99g_mcp_connection_metadata_validate.sql",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
       "path": "packages/supabase/supabase/migrations/20261226000100_mcp_connection_metadata.sql",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20261226000200_mcp_connection_metadata_validate.sql",
       "obligation": "MCP-CLIENT-META-01"
     },
     {
@@ -214,7 +222,7 @@
     ]
   },
   "abstraction": {
-    "hides": "Shared MCP Implementation identity, inline PNG icon limits, OAuth RFC 9728 and RFC 8414 builders, and pure ES2023 public HTTPS URI validation behind packages/contracts/src/mcp-identity.ts while enforcing identical SQL checks in Migration 25 and click-gated client logo rendering in OAuthClientMetadata.",
+    "hides": "Shared MCP Implementation identity, inline PNG icon limits, OAuth RFC 9728 and RFC 8414 builders, and pure ES2023 public HTTPS URI validation behind packages/contracts/src/mcp-identity.ts while enforcing identical SQL checks across Migrations 25 and 26 and click-gated client logo rendering in OAuthClientMetadata.",
     "callersKnow": [
       "buildMcpServerInfo supplies identical Implementation metadata to both the MCP Server constructor and the initialize handler with an inline 128x128 PNG under 10 KB first and https://nech.ai/icon-128.png second.",
       "buildOAuthProtectedResourceMetadata and buildOAuthAuthorizationServerMetadata emit live validated HTTPS documentation URIs and omit unpublished policy or terms URIs until legal pages ship.",

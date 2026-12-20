@@ -137,6 +137,7 @@ test("[control:migration-resume-converges] resume and reapply record each migrat
     "20261224000100",
     "20261225000100",
     "20261226000100",
+    "20261226000200",
   ]);
 
   const roleAudit = await tempAdmin<
