@@ -1,87 +1,92 @@
 @import "@nech/ui/styles.css";
 @source "../../src";
 
-.site-header {
-  border-bottom: 1px solid var(--nech-color-edge);
-  background: var(--nech-color-surface);
+@layer base {
+  main {
+    max-width: 64rem;
+    margin-inline: auto;
+    padding-inline: clamp(1.25rem, 5vw, 4rem);
+    padding-block: clamp(2.5rem, 7vw, 6rem);
+  }
+  h1 {
+    font-size: clamp(2rem, 6vw, 4rem);
+    font-weight: 650;
+    letter-spacing: -0.045em;
+    line-height: 1.06;
+    margin-bottom: 1.25rem;
+    overflow-wrap: anywhere;
+  }
+  h2 {
+    font-size: 1.35rem;
+    font-weight: 650;
+    margin-block: 2rem 0.5rem;
+    overflow-wrap: anywhere;
+  }
+  code {
+    overflow-wrap: anywhere;
+  }
+  p {
+    max-width: 68ch;
+    line-height: 1.65;
+    margin-bottom: 1rem;
+  }
+  a {
+    color: var(--nech-color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  pre {
+    max-width: 100%;
+    overflow-x: auto;
+    border-radius: var(--nech-radius-md);
+    background: var(--nech-color-surface-subtle);
+    padding: 1rem;
+    font-size: 0.85rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 }
-.site-header nav,
-main {
-  max-width: 64rem;
-  margin-inline: auto;
-  padding-inline: clamp(1.25rem, 5vw, 4rem);
-}
-.site-header nav {
-  display: flex;
-  flex-wrap: wrap;
-  row-gap: 0.5rem;
-  column-gap: clamp(0.75rem, 3vw, 1.75rem);
-  align-items: center;
-  min-height: var(--nech-space-header-height);
-  padding-block: 0.5rem;
-}
-.wordmark {
-  font-weight: 750;
-  font-size: 1.25rem;
-  margin-right: auto;
-  text-decoration: none;
-  color: var(--nech-color-ink);
-}
-main {
-  padding-block: clamp(2.5rem, 7vw, 6rem);
-}
-h1 {
-  font-size: clamp(2rem, 6vw, 4rem);
-  font-weight: 650;
-  letter-spacing: -0.045em;
-  line-height: 1.06;
-  margin-bottom: 1.25rem;
-  overflow-wrap: anywhere;
-}
-h2 {
-  font-size: 1.35rem;
-  font-weight: 650;
-  margin-block: 2rem 0.5rem;
-  overflow-wrap: anywhere;
-}
-code {
-  overflow-wrap: anywhere;
-}
-p {
-  max-width: 68ch;
-  line-height: 1.65;
-  margin-bottom: 1rem;
-}
-a {
-  color: var(--nech-color-accent);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-[data-slot="collapsible"] {
-  border-block-end: 1px solid var(--nech-color-edge);
-  padding: 0.85rem 0;
-}
-[data-slot="collapsible-trigger"] {
-  cursor: pointer;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-[data-slot="collapsible"][data-open] > [data-slot="collapsible-trigger"] {
-  margin-bottom: 0.85rem;
-}
-pre {
-  max-width: 100%;
-  overflow-x: auto;
-  border-radius: var(--nech-radius-md);
-  background: var(--nech-color-surface-subtle);
-  padding: 1rem;
-  font-size: 0.85rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.guide-links {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
-  gap: 1rem;
-  margin-top: 2rem;
+
+@layer components {
+  .site-header {
+    border-bottom: 1px solid var(--nech-color-edge);
+    background: var(--nech-color-surface);
+  }
+  .site-header nav {
+    max-width: 64rem;
+    margin-inline: auto;
+    padding-inline: clamp(1.25rem, 5vw, 4rem);
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+    column-gap: clamp(0.75rem, 3vw, 1.75rem);
+    align-items: center;
+    min-height: var(--nech-space-header-height);
+    padding-block: 0.5rem;
+  }
+  .wordmark {
+    font-weight: 750;
+    font-size: 1.25rem;
+    margin-right: auto;
+    text-decoration: none;
+    color: var(--nech-color-ink);
+  }
+  [data-slot="collapsible"] {
+    border-block-end: 1px solid var(--nech-color-edge);
+    padding: 0.85rem 0;
+  }
+  [data-slot="collapsible-trigger"] {
+    cursor: pointer;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  [data-slot="collapsible"][data-open] > [data-slot="collapsible-trigger"] {
+    margin-bottom: 0.85rem;
+  }
+  .guide-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+    gap: 1rem;
+    margin-top: 2rem;
+  }
 }

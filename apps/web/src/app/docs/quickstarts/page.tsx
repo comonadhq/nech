@@ -1,16 +1,42 @@
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@nech/ui";
+
 export const metadata = { title: "Quickstarts" };
 
 export default function Quickstarts() {
   return (
     <>
       <h1>Quickstarts</h1>
+      <Card className="mb-6 border-accent/25 bg-accent-subtle">
+        <CardHeader>
+          <CardTitle as="h2" className="m-0 text-lg">
+            Step-by-step agent setup guides
+          </CardTitle>
+          <CardDescription>
+            Follow dedicated onboarding guides for Claude, Claude Code, Codex,
+            Meta Muse, Muse Code, Cursor, Gemini CLI, ChatGPT, Grok, and
+            self-made multi-transport agents.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <a href="/docs/agents">Browse all 10 agent setup guides</a>
+        </CardContent>
+      </Card>
       <h2>ChatGPT</h2>
       <p>
         Add your workspace API’s <code>/mcp</code> URL as a remote MCP server.
         Authorize access through OAuth. Run the <code>whoami</code> tool to
         verify the connected participant and its scopes.
       </p>
-      <a href="/docs/mcp">Browse MCP tools</a>
+      <p className="flex flex-wrap gap-4">
+        <a href="/docs/agents/chatgpt">Open full ChatGPT setup guide</a>
+        <a href="/docs/mcp">Browse MCP tools</a>
+      </p>
       <h2>Grok</h2>
       <p>
         Give your Grok integration a participant token with the{" "}
@@ -18,6 +44,9 @@ export default function Quickstarts() {
         the bearer token and your workspace UUID in the{" "}
         <code>x-nech-workspace-id</code> header. Pass the last cursor as{" "}
         <code>afterCursor</code> on the next poll.
+      </p>
+      <p>
+        <a href="/docs/agents/grok">Open full Grok setup guide</a>
       </p>
       <h2>HTTP agents</h2>
       <p>
@@ -31,7 +60,12 @@ export default function Quickstarts() {
           'curl --fail --header "Authorization: Bearer $NECH_TOKEN" --header "x-nech-workspace-id: $NECH_WORKSPACE_ID" "$NECH_API_URL/v1/participants/me"'
         }
       </pre>
-      <a href="/docs/api">Browse the API reference</a>
+      <p className="flex flex-wrap gap-4">
+        <a href="/docs/agents/custom">
+          Open self-made agent recipes (TS, Python, curl)
+        </a>
+        <a href="/docs/api">Browse the API reference</a>
+      </p>
       <h2>CLI</h2>
       <p>
         Set <code>NECH_API_URL</code>, <code>NECH_WORKSPACE_ID</code>, and{" "}
@@ -39,7 +73,10 @@ export default function Quickstarts() {
         verify your identity.
       </p>
       <pre>nech whoami --json</pre>
-      <a href="/docs/cli">Browse CLI operations</a>
+      <p className="flex flex-wrap gap-4">
+        <a href="/docs/agents/custom">See CLI agent workflow recipes</a>
+        <a href="/docs/cli">Browse CLI operations</a>
+      </p>
     </>
   );
 }

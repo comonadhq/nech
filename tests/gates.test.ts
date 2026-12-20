@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { NECH_MCP_PROMPTS, resolveMcpPrompt } from "@nech/domain";
 import { parseSync } from "oxc-parser";
+import { NECH_MCP_PROMPT_GUIDES } from "../apps/web/src/lib/agent-guides";
 import {
   formatLine,
   parseLegs,
@@ -203,16 +205,16 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] B03/S1 spec-links matrix, ChangeProof, and formal/B03OnboardingShell reference existing files, all 7 criteria, 5 invariants, 8 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/mobile-agents-docs/B03.md";
-    const linksPath = ".astack/mobile-agents-docs-b03-s1-links.json";
-    const proofPath = ".astack/proof/mobile-agents-docs-b03-s1.json";
+  test("[control:spec-trace-valid] B04/S1 spec-links matrix, ChangeProof, and formal/B04AgentDocs reference existing files, all 6 criteria, 5 invariants, 6 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/mobile-agents-docs/B04.md";
+    const linksPath = ".astack/mobile-agents-docs-b04-s1-links.json";
+    const proofPath = ".astack/proof/mobile-agents-docs-b04-s1.json";
     for (const path of [planPath, linksPath, proofPath]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
     expect(
       existsSync(
-        join(REPO_ROOT, ".astack/proof/mobile-agents-docs-b02-s1.json"),
+        join(REPO_ROOT, ".astack/proof/mobile-agents-docs-b03-s1.json"),
       ),
     ).toBe(false);
 
@@ -223,10 +225,10 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(flyToml).toMatch(/memory\s*=\s*"1gb"/);
 
     const plan = read(planPath);
-    const criteria = [...plan.matchAll(/\[criterion:(B03-[A-Z0-9-]+)\]/g)]
+    const criteria = [...plan.matchAll(/\[criterion:(B04-[A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
-    expect(criteria).toHaveLength(7);
+    expect(criteria).toHaveLength(6);
     expect(new Set(criteria).size).toBe(criteria.length);
 
     const matrix = record(JSON.parse(read(linksPath)));
@@ -257,15 +259,11 @@ describe("PR CI workflow security and pin invariants", () => {
     const props = [...plan.matchAll(/check:\s*prop\s+([\w.-]+)/g)].map(
       (match) => textValue(match[1]),
     );
-    expect(props).toEqual([
-      "b03-sidebar-collapse-model",
-      "b03-agent-onboarding-model",
-      "b03-sender-badge-model",
-    ]);
+    expect(props).toEqual(["b04-agent-guides-catalog", "b04-agent-guides-ssr"]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
-    expect(exemptions).toHaveLength(14);
+    expect(exemptions).toHaveLength(6);
     const exempt = exemptions.map((entry) => {
       const id = textValue(entry.control);
       expect(entry.kind).toBe("regression");
@@ -281,23 +279,23 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("mobile-agents-docs-b03-s1");
-    expect(proof.base).toBe("24fb6195cdd5cddb04a84444d6d19536fb492919");
+    expect(proof.change).toBe("mobile-agents-docs-b04-s1");
+    expect(proof.base).toBe("5d4174dcaa036ab42320b2c205fc90438685e0be");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Surface");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "apps/app/src/lib/agent-onboarding-model.ts",
-      symbol: "AgentOnboardingUiState",
+      path: "apps/web/src/lib/agent-guides.ts",
+      symbol: "AgentGuideCatalog",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/B03OnboardingShell.tla");
-    expect(model.config).toBe("formal/B03OnboardingShell.cfg");
+    expect(model.module).toBe("formal/B04AgentDocs.tla");
+    expect(model.config).toBe("formal/B04AgentDocs.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
@@ -325,19 +323,14 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(8);
+    expect(negatives).toHaveLength(6);
     for (const requiredAction of [
-      "ChangeViewport",
-      "SetMobileDrawer",
-      "ToggleDesktopCollapse",
-      "ToggleDesktopMinimize",
-      "RequestParticipantKind",
-      "SelectOnboardingPreset",
-      "ToggleExtraChannel",
-      "StartAdminMint",
-      "StartGuidedMint",
-      "FinishSecretMint",
-      "ProjectSenderBadge",
+      "ResolveRoute",
+      "FilterCatalog",
+      "SelectRecipeTab",
+      "TriggerCopy",
+      "ResetCopy",
+      "NavigateDocsNav",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -388,12 +381,39 @@ describe("PR CI workflow security and pin invariants", () => {
     checkExport(record(domain.aggregate));
 
     const relation = rows(record(proof.abstraction).relation);
-    expect(relation).toHaveLength(7);
+    expect(relation).toHaveLength(5);
     for (const row of relation) {
       const concrete = record(row.concrete);
       checkExport(concrete);
       const action = textValue(row.modelAction);
       expect(actions.has(action)).toBe(true);
+    }
+  });
+
+  test("F4 regression: apps/web NECH_MCP_PROMPT_GUIDES matches live NECH_MCP_PROMPTS names, arguments, and cited tools", () => {
+    expect(NECH_MCP_PROMPT_GUIDES.map((p) => p.name)).toEqual(
+      NECH_MCP_PROMPTS.map((p) => p.name),
+    );
+    for (const domainPrompt of NECH_MCP_PROMPTS) {
+      const docsPrompt = NECH_MCP_PROMPT_GUIDES.find(
+        (item) => item.name === domainPrompt.name,
+      );
+      expect(docsPrompt).toBeDefined();
+      expect(docsPrompt?.arguments.map((arg) => arg.name)).toEqual(
+        domainPrompt.arguments.map((arg) => arg.name),
+      );
+      const resolved = resolveMcpPrompt({
+        principalKind: "agent",
+        name: domainPrompt.name,
+      });
+      expect(resolved.ok).toBe(true);
+      if (!resolved.ok) continue;
+      const renderedText = resolved.value.messages
+        .map((m) => m.content.text)
+        .join("\n");
+      for (const citedTool of docsPrompt?.citedTools ?? []) {
+        expect(renderedText).toContain(citedTool);
+      }
     }
   });
 });
