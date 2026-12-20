@@ -147,14 +147,51 @@ export function buildShareChannelInput(
   }
 }
 
+function isDeadlineElapsed(
+  isoDeadline: string | null | undefined,
+  nowMs: number,
+): boolean {
+  if (isoDeadline === null || isoDeadline === undefined) return false;
+  const deadlineMs = Date.parse(isoDeadline);
+  return !Number.isFinite(deadlineMs) || nowMs >= deadlineMs;
+}
+
+export function isExternalContactActiveAt(
+  contact: ContactRow,
+  nowMs: number = Date.now(),
+): boolean {
+  if (contact.status !== "active" && contact.status !== "pending_approval") {
+    return false;
+  }
+  return !isDeadlineElapsed(contact.hardExpiresAt, nowMs);
+}
+
+export function isShareLinkLiveAt(
+  invitation: InvitationRow,
+  nowMs: number = Date.now(),
+): boolean {
+  if (invitation.status !== "live" || invitation.accessMode !== "web_view") {
+    return false;
+  }
+  if (isDeadlineElapsed(invitation.expiresAt, nowMs)) {
+    return false;
+  }
+  if (isDeadlineElapsed(invitation.hardExpiresAt, nowMs)) {
+    return false;
+  }
+  return true;
+}
+
 export function countActiveExternalAccess(input: {
   readonly contacts: readonly ContactRow[];
   readonly invitations: readonly InvitationRow[];
   readonly conversationId?: string | undefined;
+  readonly nowMs?: number | undefined;
 }): {
   readonly activeContacts: number;
   readonly liveShareLinks: number;
 } {
+  const nowMs = input.nowMs ?? Date.now();
   let activeContacts = 0;
   for (const contact of input.contacts) {
     if (
@@ -163,7 +200,7 @@ export function countActiveExternalAccess(input: {
     ) {
       continue;
     }
-    if (contact.status === "active" || contact.status === "pending_approval") {
+    if (isExternalContactActiveAt(contact, nowMs)) {
       activeContacts += 1;
     }
   }
@@ -175,7 +212,7 @@ export function countActiveExternalAccess(input: {
     ) {
       continue;
     }
-    if (invitation.status === "live" && invitation.accessMode === "web_view") {
+    if (isShareLinkLiveAt(invitation, nowMs)) {
       liveShareLinks += 1;
     }
   }

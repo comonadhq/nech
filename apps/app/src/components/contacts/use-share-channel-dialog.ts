@@ -19,6 +19,8 @@ import { useCopyOnce } from "../copy-once-dialog";
 import {
   buildShareChannelInput,
   createDefaultShareChannelForm,
+  isExternalContactActiveAt,
+  isShareLinkLiveAt,
   type ShareChannelForm,
 } from "./share-channel-model";
 
@@ -90,16 +92,16 @@ export function useShareChannelDialog(options: {
     void reloadLists(form.conversationId);
   }, [form.conversationId, open, reloadLists]);
 
+  const nowMs = Date.now();
   const liveShareLinks = invitations.filter(
     (item) =>
       item.conversationId === form.conversationId &&
-      item.status === "live" &&
-      item.accessMode === "web_view",
+      isShareLinkLiveAt(item, nowMs),
   );
   const activeChannelContacts = contacts.filter(
     (contact) =>
       contact.conversationId === form.conversationId &&
-      (contact.status === "active" || contact.status === "pending_approval"),
+      isExternalContactActiveAt(contact, nowMs),
   );
   const input = buildShareChannelInput(form);
 
