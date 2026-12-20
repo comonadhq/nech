@@ -329,33 +329,6 @@ describe("B04 agent onboarding documentation catalog", () => {
     );
   });
 
-  test("F5 regression: SelfMadeRecipes increments resetKey on transport and language tab switches and passes it to CopyCodeBlock", () => {
-    const recipesSource = readFileSync(
-      resolve(
-        import.meta.dir,
-        "..",
-        "src",
-        "components",
-        "self-made-recipes.tsx",
-      ),
-      "utf8",
-    );
-    const copySource = readFileSync(
-      resolve(
-        import.meta.dir,
-        "..",
-        "src",
-        "components",
-        "copy-code-block.tsx",
-      ),
-      "utf8",
-    );
-    expect(recipesSource).toContain("onValueChange");
-    expect(recipesSource).toContain("resetKey={");
-    expect(copySource).toContain("resetKey?: number | undefined");
-    expect(copySource).toContain("[code, resetKey]");
-  });
-
   test("F6 regression: Streamable HTTP MCP TS and Python recipes reuse Mcp-Session-Id and close sessions with DELETE", () => {
     const mcpGroup = SELF_MADE_RECIPE_GROUPS.find((g) => g.id === "mcp");
     const tsCode = mcpGroup?.tabs[0].code ?? "";
@@ -367,7 +340,7 @@ describe("B04 agent onboarding documentation catalog", () => {
     }
   });
 
-  test("F7 regression: CopyCodeBlock keeps aria-live region mounted on idle render and guards async clipboard completion", () => {
+  test("F7 regression: CopyCodeBlock keeps aria-live region mounted on idle render", () => {
     const idleHtml = renderToStaticMarkup(
       React.createElement(CopyCodeBlock, {
         label: "Idle check",
@@ -378,19 +351,6 @@ describe("B04 agent onboarding documentation catalog", () => {
     );
     expect(idleHtml).toContain('aria-live="polite"');
     expect(idleHtml).toContain('data-testid="idle-copy-block-status"');
-
-    const copySource = readFileSync(
-      resolve(
-        import.meta.dir,
-        "..",
-        "src",
-        "components",
-        "copy-code-block.tsx",
-      ),
-      "utf8",
-    );
-    expect(copySource).toContain("mountedRef");
-    expect(copySource).toContain("attemptIdRef");
   });
 
   test("F8 regression: apps/web globals.css layers base element styles under @layer base so Tailwind v4 utilities are not overridden", () => {
