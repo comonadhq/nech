@@ -62,6 +62,18 @@ export function evaluateWebMcpWriteDecision(
   return { executeWrite: true };
 }
 
+export type WebMcpAnswerKnowledgeInput =
+  | {
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial";
+      readonly answer: string;
+      readonly note?: string | undefined;
+    }
+  | {
+      readonly knowledgeRequestId: string;
+      readonly outcome: "unknown" | "restricted" | "declined";
+    };
+
 export interface WebMcpGuestHandlers {
   readonly getChannelContext: () => Promise<unknown>;
   readonly listMessages: (input: {
@@ -100,12 +112,9 @@ export interface WebMcpGuestHandlers {
     readonly question: string;
     readonly purpose: string;
   }) => Promise<unknown>;
-  readonly answerKnowledge: (input: {
-    readonly knowledgeRequestId: string;
-    readonly outcome: string;
-    readonly answer?: string | undefined;
-    readonly note?: string | undefined;
-  }) => Promise<unknown>;
+  readonly answerKnowledge: (
+    input: WebMcpAnswerKnowledgeInput,
+  ) => Promise<unknown>;
 }
 
 function hasScope(
@@ -540,20 +549,37 @@ export function buildGuestWebMcpTools(options: {
     tools.push({
       name: "nech_answer_knowledge",
       description:
-        "Answer an open knowledge request. Consequential write requiring explicit human confirmation.",
+        "Answer an open knowledge request with an answer/partial body or a withheld outcome (unknown, restricted, declined). Consequential write requiring explicit human confirmation.",
       inputSchema: {
         type: "object",
-        required: ["knowledgeRequestId", "outcome"],
-        properties: {
-          knowledgeRequestId: { type: "string" },
-          outcome: {
-            type: "string",
-            enum: ["answered", "partial", "unknown", "restricted", "declined"],
+        oneOf: [
+          {
+            type: "object",
+            required: ["knowledgeRequestId", "outcome", "answer"],
+            properties: {
+              knowledgeRequestId: { type: "string" },
+              outcome: {
+                type: "string",
+                enum: ["answered", "partial"],
+              },
+              answer: { type: "string" },
+              note: { type: "string" },
+            },
+            additionalProperties: false,
           },
-          answer: { type: "string" },
-          note: { type: "string" },
-        },
-        additionalProperties: false,
+          {
+            type: "object",
+            required: ["knowledgeRequestId", "outcome"],
+            properties: {
+              knowledgeRequestId: { type: "string" },
+              outcome: {
+                type: "string",
+                enum: ["unknown", "restricted", "declined"],
+              },
+            },
+            additionalProperties: false,
+          },
+        ],
       },
       annotations: { consequentialHint: true, untrustedContentHint: true },
       execute: async (input) => {
@@ -572,19 +598,73 @@ export function buildGuestWebMcpTools(options: {
             error: "Valid knowledgeRequestId and outcome are required.",
           };
         }
-        const answer = readOptionalString(input, "answer");
-        const note = readOptionalString(input, "note");
+        let payload: WebMcpAnswerKnowledgeInput;
+        let details: readonly (readonly [string, string])[];
+        if (
+          outcome === "unknown" ||
+          outcome === "restricted" ||
+          outcome === "declined"
+        ) {
+          if (input.answer !== undefined || input.note !== undefined) {
+            return {
+              ok: false,
+              error:
+                "answer and note are not permitted when outcome is unknown, restricted, or declined.",
+            };
+          }
+          payload = { knowledgeRequestId, outcome };
+          details = [
+            ["Request", knowledgeRequestId],
+            ["Outcome", outcome],
+          ];
+        } else if (outcome === "answered" || outcome === "partial") {
+          const answer = readOptionalString(input, "answer");
+          if (answer === undefined || Array.from(answer).length > 12_000) {
+            return {
+              ok: false,
+              error:
+                "Non-blank answer up to 12000 characters is required when outcome is answered or partial.",
+            };
+          }
+          let note: string | undefined;
+          if (input.note !== undefined) {
+            note = readOptionalString(input, "note");
+            if (note === undefined || Array.from(note).length > 2_000) {
+              return {
+                ok: false,
+                error: "note must be a non-blank string up to 2000 characters.",
+              };
+            }
+          }
+          payload =
+            note !== undefined
+              ? { knowledgeRequestId, outcome, answer, note }
+              : { knowledgeRequestId, outcome, answer };
+          details =
+            note !== undefined
+              ? [
+                  ["Request", knowledgeRequestId],
+                  ["Outcome", outcome],
+                  ["Answer", answer],
+                  ["Note", note],
+                ]
+              : [
+                  ["Request", knowledgeRequestId],
+                  ["Outcome", outcome],
+                  ["Answer", answer],
+                ];
+        } else {
+          return {
+            ok: false,
+            error: "Valid knowledgeRequestId and outcome are required.",
+          };
+        }
         const confirmed = await confirmWrite({
           id: crypto.randomUUID(),
           toolName: "nech_answer_knowledge",
           kind: "answer_knowledge",
-          summary: `Answer knowledge request (${outcome})`,
-          details: [
-            ["Request", knowledgeRequestId],
-            ["Outcome", outcome],
-            ["Answer", answer ?? "(none)"],
-            ["Note", note ?? "(none)"],
-          ],
+          summary: `Answer knowledge request (${payload.outcome})`,
+          details,
         });
         const decision = evaluateWebMcpWriteDecision({
           sessionActive: session.state === "active",
@@ -601,12 +681,7 @@ export function buildGuestWebMcpTools(options: {
             reason: decision.reason,
           };
         }
-        return handlers.answerKnowledge({
-          knowledgeRequestId,
-          outcome,
-          answer,
-          note,
-        });
+        return handlers.answerKnowledge(payload);
       },
     });
   }

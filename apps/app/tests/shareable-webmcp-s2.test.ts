@@ -41,6 +41,7 @@ import { GuestGuardrailsBanner } from "../src/components/guest/guest-guardrails-
 import { GuestMessagesPanel } from "../src/components/guest/guest-messages-panel";
 import { OAuthScopesFieldset } from "../src/components/oauth/oauth-scopes-fieldset";
 import { parseInvitationInput } from "../src/lib/contacts-model";
+import { parseKnowledgeActionBody } from "../src/lib/m5-client-model";
 import {
   buildClearGuestSessionCookieOptions,
   buildGuestSessionCookieOptions,
@@ -1708,6 +1709,8 @@ describe("shareable-webmcp-links S2", () => {
   test("[control:sl-webmcp-bridge] registers scope-gated tools on document or navigator fallback and executes zero writes when confirmation is cancelled", async () => {
     let messageWrites = 0;
     let artefactWrites = 0;
+    const answerKnowledgePayloads: Array<Readonly<Record<string, unknown>>> =
+      [];
     const listMessageCalls: unknown[] = [];
     const handlers: WebMcpGuestHandlers = {
       getChannelContext: async () => ({ channel: "general" }),
@@ -1727,7 +1730,10 @@ describe("shareable-webmcp-links S2", () => {
       },
       listKnowledgeRequests: async () => ({ requests: [] }),
       askKnowledge: async () => ({ ok: true }),
-      answerKnowledge: async () => ({ ok: true }),
+      answerKnowledge: async (input) => {
+        answerKnowledgePayloads.push(input);
+        return { ok: true };
+      },
     };
 
     const pendingTools = buildGuestWebMcpTools({
@@ -1881,6 +1887,82 @@ describe("shareable-webmcp-links S2", () => {
     });
     expect(confirmedPublish).toMatchObject({ ok: true, filename: "notes.txt" });
     expect(artefactWrites).toBe(1);
+
+    expect(answerTool?.inputSchema).toMatchObject({
+      type: "object",
+      oneOf: [
+        {
+          required: ["knowledgeRequestId", "outcome", "answer"],
+        },
+        {
+          required: ["knowledgeRequestId", "outcome"],
+        },
+      ],
+    });
+    const confirmsBefore = capturedConfirmRequests.length;
+    const withheldWithNote = await answerTool?.execute({
+      knowledgeRequestId: ARTEFACT_ID,
+      outcome: "unknown",
+      note: "Cannot answer",
+    });
+    expect(withheldWithNote).toMatchObject({ ok: false });
+    const withheldWithAnswer = await answerTool?.execute({
+      knowledgeRequestId: ARTEFACT_ID,
+      outcome: "declined",
+      answer: "Declined body",
+    });
+    expect(withheldWithAnswer).toMatchObject({ ok: false });
+    const answeredWithoutBody = await answerTool?.execute({
+      knowledgeRequestId: ARTEFACT_ID,
+      outcome: "answered",
+    });
+    expect(answeredWithoutBody).toMatchObject({ ok: false });
+    expect(capturedConfirmRequests.length).toBe(confirmsBefore);
+    expect(answerKnowledgePayloads).toHaveLength(0);
+
+    const confirmedWithheld = await answerTool?.execute({
+      knowledgeRequestId: ARTEFACT_ID,
+      outcome: "restricted",
+    });
+    expect(confirmedWithheld).toEqual({ ok: true });
+    expect(capturedConfirmRequests.at(-1)?.details).toEqual([
+      ["Request", ARTEFACT_ID],
+      ["Outcome", "restricted"],
+    ]);
+    expect(answerKnowledgePayloads[0]).toEqual({
+      knowledgeRequestId: ARTEFACT_ID,
+      outcome: "restricted",
+    });
+    const { knowledgeRequestId: _id1, ...withheldWire } =
+      answerKnowledgePayloads[0] ?? {};
+    expect(
+      parseKnowledgeActionBody({
+        action: "answer",
+        idempotencyKey: "webmcp-answer-1",
+        ...withheldWire,
+      }),
+    ).toBeDefined();
+
+    const confirmedPartial = await answerTool?.execute({
+      knowledgeRequestId: ARTEFACT_ID,
+      outcome: "partial",
+      answer: "Partial verified answer",
+    });
+    expect(confirmedPartial).toEqual({ ok: true });
+    expect(answerKnowledgePayloads[1]).toEqual({
+      knowledgeRequestId: ARTEFACT_ID,
+      outcome: "partial",
+      answer: "Partial verified answer",
+    });
+    const { knowledgeRequestId: _id2, ...partialWire } =
+      answerKnowledgePayloads[1] ?? {};
+    expect(
+      parseKnowledgeActionBody({
+        action: "answer",
+        idempotencyKey: "webmcp-answer-2",
+        ...partialWire,
+      }),
+    ).toBeDefined();
 
     const registeredDoc: WebMcpToolDefinition[] = [];
     const signals: AbortSignal[] = [];
