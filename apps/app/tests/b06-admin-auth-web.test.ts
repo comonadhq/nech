@@ -1433,6 +1433,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
                 participantId: "88888888-8888-4888-8888-888888888802",
                 displayName: "Connected Agent",
                 handle: "connected-agent",
+                accessMode: "api",
                 status: "active",
                 domain: "agent.example",
                 domainStatus: "pending",

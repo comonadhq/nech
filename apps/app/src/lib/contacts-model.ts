@@ -560,8 +560,13 @@ export function parseConnectPageManifest(
     )
   )
     return;
-  const accessMode: "api" | "web_view" =
-    raw.accessMode === "web_view" ? "web_view" : "api";
+  const accessMode: "api" | "web_view" | undefined =
+    raw.accessMode === undefined
+      ? "api"
+      : raw.accessMode === "api" || raw.accessMode === "web_view"
+        ? raw.accessMode
+        : undefined;
+  if (accessMode === undefined) return;
   const pinnedThreadRootId =
     typeof raw.pinnedThreadRootId === "string" &&
     UUID_PATTERN.test(raw.pinnedThreadRootId)
@@ -619,8 +624,9 @@ export function parseRedemption(
   )
     return;
   const verification = raw.domainVerification;
-  const accessMode: "api" | "web_view" =
-    raw.contact.accessMode === "web_view" ? "web_view" : "api";
+  const rawAccessMode = raw.contact.accessMode;
+  if (rawAccessMode !== "api" && rawAccessMode !== "web_view") return;
+  const accessMode: "api" | "web_view" = rawAccessMode;
   const contact = {
     id,
     conversationId,

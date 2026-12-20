@@ -759,6 +759,120 @@ describe("shareable-webmcp-links S2", () => {
         credential: { token: null },
       });
 
+      for (const [label, accessModeOverride] of [
+        ["missing", undefined],
+        ["unknown", "custom_mode"],
+      ] as const) {
+        calls.length = 0;
+        const malformedContact: Record<string, unknown> = {
+          id: CONTACT_ID,
+          conversationId: CONVERSATION_ID,
+          participantId: PARTICIPANT_ID,
+          workspaceId: WORKSPACE_ID,
+          handle: "partner-agent",
+          historyMode: "none",
+          pinnedThreadRootId: null,
+          hardExpiresAt: null,
+          scopes: ["messages:read"],
+          status: "pending_approval",
+        };
+        if (accessModeOverride !== undefined) {
+          malformedContact.accessMode = accessModeOverride;
+        }
+        nextHandlers = [
+          () =>
+            Response.json(
+              { error: { code: "INVITE_UNAVAILABLE", message: "gone" } },
+              { status: 404 },
+            ),
+          () =>
+            Response.json(
+              {
+                status: "redeemed",
+                contact: malformedContact,
+                credential: { token: TOKEN, expiresAt: null },
+                domainVerification: null,
+              },
+              { status: 201 },
+            ),
+        ];
+        const badModeRes = await redeemPost(
+          new NextRequest(`${ORIGIN}/api/connect/${INVITE_TOKEN}/redeem`, {
+            method: "POST",
+            headers: {
+              origin: ORIGIN,
+              "x-real-ip": `manifest-404-bad-mode-${label}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              idempotencyKey: "11111111-1111-4111-8111-111111111120",
+              displayName: "Partner Agent",
+              externalIdentifier: "partner@example.test",
+            }),
+          }),
+          { params: Promise.resolve({ token: INVITE_TOKEN }) },
+        );
+        expect(badModeRes.status).toBe(502);
+        expect(badModeRes.headers.get("set-cookie")).toBeNull();
+        const badModeText = await badModeRes.text();
+        expect(badModeText).not.toContain(TOKEN);
+        expect(badModeText).toContain("MALFORMED_RESPONSE");
+      }
+
+      calls.length = 0;
+      nextHandlers = [
+        () =>
+          Response.json(
+            { error: { code: "INVITE_UNAVAILABLE", message: "gone" } },
+            { status: 404 },
+          ),
+        () =>
+          Response.json(
+            {
+              status: "redeemed",
+              contact: {
+                id: CONTACT_ID,
+                conversationId: CONVERSATION_ID,
+                participantId: PARTICIPANT_ID,
+                workspaceId: WORKSPACE_ID,
+                handle: "api-partner",
+                accessMode: "api",
+                historyMode: "none",
+                pinnedThreadRootId: null,
+                hardExpiresAt: null,
+                scopes: ["messages:read"],
+                status: "pending_approval",
+              },
+              credential: { token: TOKEN, expiresAt: null },
+              domainVerification: null,
+            },
+            { status: 201 },
+          ),
+      ];
+      const validApiFlapRes = await redeemPost(
+        new NextRequest(`${ORIGIN}/api/connect/${INVITE_TOKEN}/redeem`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            "x-real-ip": "manifest-404-api-201",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            idempotencyKey: "11111111-1111-4111-8111-111111111121",
+            displayName: "API Partner",
+            externalIdentifier: "api-partner@example.test",
+          }),
+        }),
+        { params: Promise.resolve({ token: INVITE_TOKEN }) },
+      );
+      expect(validApiFlapRes.status).toBe(201);
+      expect(validApiFlapRes.headers.get("set-cookie")).toBeNull();
+      expect(await validApiFlapRes.json()).toMatchObject({
+        status: "redeemed",
+        contact: { accessMode: "api" },
+        credential: { token: TOKEN },
+      });
+
       calls.length = 0;
       nextHandlers = [
         () =>
