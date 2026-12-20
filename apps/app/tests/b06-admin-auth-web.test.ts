@@ -4584,6 +4584,179 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }
     });
   });
+
+  test("regression (S3 manual page-3 error): background refresh loading pages 1 and 2 keeps manual page-3 error until a request passes cursor 201", async () => {
+    await withMountedDom(async (dom) => {
+      const rootId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa10";
+      const reply201Text = "Reply 201 manual page-3 recovered";
+      const makeMsg = (seq: number, text: string, isRoot = false) => ({
+        id: isRoot
+          ? rootId
+          : `55555555-6666-4777-8888-${String(seq).padStart(12, "0")}`,
+        conversationId: CONV_ID,
+        senderParticipantId: PART_ID,
+        senderDisplayName: "Alice",
+        senderHandle: "alice",
+        sequence: String(seq),
+        postedAt: "2026-12-20T10:00:00.000Z",
+        threadRootMessageId: isRoot ? null : rootId,
+        broadcastToChannel: false,
+        replyCount: isRoot ? 201 : 0,
+        latestReplyAt: isRoot ? "2026-12-20T10:05:00.000Z" : null,
+        latestReply: null,
+        revisionCount: 0,
+        editedAt: null,
+        deletedAt: null,
+        status: "live" as const,
+        kind: "message" as const,
+        requestId: null,
+        handoffId: null,
+        knowledgeRequestId: null,
+        correlationId: null,
+        causationId: null,
+        blocks: [{ type: "text" as const, text }],
+        mentions: [],
+      });
+      const rootMsg = makeMsg(1, "S3 manual page-3 root", true);
+      const page1Replies = Array.from({ length: 100 }, (_, idx) =>
+        makeMsg(idx + 2, `Reply ${idx + 1}`),
+      );
+      const page2Replies = Array.from({ length: 100 }, (_, idx) =>
+        makeMsg(idx + 102, `Reply ${idx + 101}`),
+      );
+      const page3Replies = [makeMsg(202, reply201Text)];
+
+      const afterSeqRequests: string[] = [];
+      let failPage3 = true;
+
+      dom.setFetch(async (input) => {
+        const rawUrl = typeof input === "string" ? input : input.toString();
+        const url = new URL(rawUrl, "http://127.0.0.1:3700");
+        if (url.pathname === "/api/workspaces/team/messages/thread") {
+          const afterSeq = url.searchParams.get("afterSequence");
+          if (afterSeq === null) {
+            return Response.json({
+              root: rootMsg,
+              replies: page1Replies,
+              hasMore: true,
+              nextAfterSequence: "101",
+            });
+          }
+          afterSeqRequests.push(afterSeq);
+          if (afterSeq === "101") {
+            return Response.json({
+              root: rootMsg,
+              replies: page2Replies,
+              hasMore: true,
+              nextAfterSequence: "201",
+            });
+          }
+          if (failPage3) {
+            return Response.json(
+              { error: { message: "Page 3 temporary outage" } },
+              { status: 503 },
+            );
+          }
+          return Response.json({
+            root: rootMsg,
+            replies: page3Replies,
+            hasMore: false,
+            nextAfterSequence: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const setTickRef: {
+        current: React.Dispatch<React.SetStateAction<number>> | null;
+      } = { current: null };
+
+      function ThreadDrawerManualPage3Harness() {
+        const [tick, setTick] = React.useState(0);
+        setTickRef.current = setTick;
+        return React.createElement(ThreadDrawer, {
+          workspaceSlug: "team",
+          view: SAMPLE_SHELL_VIEW,
+          conversationId: CONV_ID,
+          threadRootMessageId: rootId,
+          refreshTick: tick,
+          isChannel: true,
+          isArchived: false,
+          isMobile: false,
+          members: [],
+          onClose: () => undefined,
+          onOpenRevisions: () => undefined,
+          onMutated: async () => undefined,
+        });
+      }
+
+      const queryClient = createAppQueryClient();
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origRaf = window.requestAnimationFrame;
+      const origCancelRaf = window.cancelAnimationFrame;
+      Reflect.set(window, "setTimeout", globalThis.setTimeout);
+      Reflect.set(window, "clearTimeout", globalThis.clearTimeout);
+      Reflect.set(window, "requestAnimationFrame", () => 1);
+      Reflect.set(window, "cancelAnimationFrame", () => undefined);
+      try {
+        const mounted = await dom.mount(
+          wrapProviders(React.createElement(ThreadDrawerManualPage3Harness), {
+            queryClient,
+            chrome: SAMPLE_CHROME,
+          }),
+        );
+        await flushDom();
+        await flushDom();
+
+        await clickNode(
+          findButtonByText(mounted.container, "Load more replies"),
+        );
+        await flushDom();
+        await flushDom();
+        expect(afterSeqRequests).toEqual(["101"]);
+
+        await clickNode(
+          findButtonByText(mounted.container, "Load more replies"),
+        );
+        await flushDom();
+        await flushDom();
+        expect(afterSeqRequests).toEqual(["101", "201"]);
+        expect(mounted.container.textContent).toContain(
+          "Page 3 temporary outage",
+        );
+
+        await React.act(async () => {
+          setTickRef.current?.(1);
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+        expect(afterSeqRequests).toEqual(["101", "201", "101"]);
+        expect(mounted.container.textContent).toContain(
+          "Page 3 temporary outage",
+        );
+
+        failPage3 = false;
+        await clickNode(
+          findButtonByText(mounted.container, "Load more replies"),
+        );
+        await flushDom();
+        await flushDom();
+        expect(afterSeqRequests).toEqual(["101", "201", "101", "201"]);
+        expect(mounted.container.textContent).toContain(reply201Text);
+        expect(mounted.container.textContent).not.toContain(
+          "Page 3 temporary outage",
+        );
+        await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.requestAnimationFrame = origRaf;
+        window.cancelAnimationFrame = origCancelRaf;
+      }
+    });
+  });
 });
 
 interface DomEventRecord {

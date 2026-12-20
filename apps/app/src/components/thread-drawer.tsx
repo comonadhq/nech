@@ -151,10 +151,49 @@ export function resolveDisplayedThread(params: {
 interface ThreadSnapshot {
   readonly thread: WebListThreadMessagesResponse;
   readonly pageError: string | null;
-  readonly firstPageNextAfterSequence: string | null;
   readonly wasLoadingMore: boolean;
   readonly completedTick: number;
   readonly fulfilledDrainTicket: number;
+}
+
+type LoadMoreErrorOrigin =
+  | { readonly kind: "none" }
+  | { readonly kind: "snapshot" }
+  | { readonly kind: "manual"; readonly failedCursor: string };
+
+function isCursorPast(
+  nextCursor: string | null,
+  failedCursor: string,
+): boolean {
+  if (
+    nextCursor === null ||
+    !/^[1-9][0-9]*$/.test(nextCursor) ||
+    !/^[1-9][0-9]*$/.test(failedCursor)
+  ) {
+    return false;
+  }
+  return BigInt(nextCursor) > BigInt(failedCursor);
+}
+
+function shouldClearLoadMoreError(
+  origin: LoadMoreErrorOrigin,
+  snapshot: ThreadSnapshot,
+): boolean {
+  switch (origin.kind) {
+    case "none":
+    case "snapshot":
+      return true;
+    case "manual":
+      return (
+        !snapshot.thread.hasMore ||
+        snapshot.wasLoadingMore ||
+        isCursorPast(snapshot.thread.nextAfterSequence, origin.failedCursor)
+      );
+    default: {
+      const unreachable: never = origin;
+      return unreachable;
+    }
+  }
 }
 
 interface ThreadDrawerProps {
@@ -203,9 +242,9 @@ export function ThreadDrawer({
   const [loadMoreError, setLoadMoreError] = React.useState<string | null>(null);
   const loadMoreErrorRef = React.useRef<string | null>(null);
   loadMoreErrorRef.current = loadMoreError;
-  const loadMoreErrorSourceRef = React.useRef<"snapshot" | "manual" | null>(
-    null,
-  );
+  const loadMoreErrorOriginRef = React.useRef<LoadMoreErrorOrigin>({
+    kind: "none",
+  });
 
   const refreshProgressRef = React.useRef<{
     threadKey: string;
@@ -291,7 +330,7 @@ export function ThreadDrawer({
     const restored = pendingReplyRef.current;
     setLoadingMore(false);
     setLoadMoreError(null);
-    loadMoreErrorSourceRef.current = null;
+    loadMoreErrorOriginRef.current = { kind: "none" };
     setReplyText(restored?.text ?? "");
     setBroadcast(restored?.broadcastToChannel === true);
     setSendError(restored?.errorMessage ?? null);
@@ -343,7 +382,7 @@ export function ThreadDrawer({
       setLoadingMore(false);
       if (wasLoadingMore) {
         setLoadMoreError(null);
-        loadMoreErrorSourceRef.current = null;
+        loadMoreErrorOriginRef.current = { kind: "none" };
       }
 
       const currentProgress =
@@ -452,7 +491,6 @@ export function ThreadDrawer({
           nextAfterSequence,
         },
         pageError,
-        firstPageNextAfterSequence: firstPage.nextAfterSequence,
         wasLoadingMore,
         completedTick: refreshTick,
         fulfilledDrainTicket,
@@ -495,7 +533,7 @@ export function ThreadDrawer({
     if (threadQuery.isFetching) return;
     if (threadQuery.isError) {
       setLoadMoreError(null);
-      loadMoreErrorSourceRef.current = null;
+      loadMoreErrorOriginRef.current = { kind: "none" };
       resolveRefreshWaiters(refreshTick);
       return;
     }
@@ -526,18 +564,16 @@ export function ThreadDrawer({
           }),
         };
       }
-      if (
-        snapshot.pageError !== null ||
-        loadMoreErrorSourceRef.current === "snapshot" ||
-        !snapshot.thread.hasMore ||
-        snapshot.thread.nextAfterSequence !==
-          snapshot.firstPageNextAfterSequence ||
-        snapshot.wasLoadingMore
-      ) {
+      if (snapshot.pageError !== null) {
         loadMoreErrorRef.current = snapshot.pageError;
-        loadMoreErrorSourceRef.current =
-          snapshot.pageError !== null ? "snapshot" : null;
+        loadMoreErrorOriginRef.current = { kind: "snapshot" };
         setLoadMoreError(snapshot.pageError);
+      } else if (
+        shouldClearLoadMoreError(loadMoreErrorOriginRef.current, snapshot)
+      ) {
+        loadMoreErrorRef.current = null;
+        loadMoreErrorOriginRef.current = { kind: "none" };
+        setLoadMoreError(null);
       }
       resolveRefreshWaiters(snapshot.completedTick);
     }
@@ -562,6 +598,7 @@ export function ThreadDrawer({
       loadingMoreRef.current = { threadKey: threadIdentityKey, active: true };
       setLoadingMore(true);
       setLoadMoreError(null);
+      loadMoreErrorOriginRef.current = { kind: "none" };
 
       try {
         const result = await fetchThreadPage({
@@ -573,7 +610,10 @@ export function ThreadDrawer({
         });
         if (loadMoreSeqRef.current !== reqSeq) return;
         if (!result.ok) {
-          loadMoreErrorSourceRef.current = "manual";
+          loadMoreErrorOriginRef.current = {
+            kind: "manual",
+            failedCursor: afterSequence,
+          };
           setLoadMoreError(result.error);
           return;
         }
@@ -583,7 +623,10 @@ export function ThreadDrawer({
           (parsed.nextAfterSequence === null ||
             parsed.nextAfterSequence === afterSequence)
         ) {
-          loadMoreErrorSourceRef.current = "manual";
+          loadMoreErrorOriginRef.current = {
+            kind: "manual",
+            failedCursor: afterSequence,
+          };
           setLoadMoreError("Unable to load more replies.");
           return;
         }
@@ -598,7 +641,6 @@ export function ThreadDrawer({
             return {
               thread: parsed,
               pageError: null,
-              firstPageNextAfterSequence: parsed.nextAfterSequence,
               wasLoadingMore: false,
               completedTick: refreshTick,
               fulfilledDrainTicket: 0,
@@ -622,8 +664,6 @@ export function ThreadDrawer({
           return {
             thread: nextThread,
             pageError: null,
-            firstPageNextAfterSequence:
-              prev?.firstPageNextAfterSequence ?? parsed.nextAfterSequence,
             wasLoadingMore: prev?.wasLoadingMore ?? false,
             completedTick: prev?.completedTick ?? refreshTick,
             fulfilledDrainTicket: 0,
@@ -632,7 +672,10 @@ export function ThreadDrawer({
       } catch (err: unknown) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         if (loadMoreSeqRef.current === reqSeq) {
-          loadMoreErrorSourceRef.current = "manual";
+          loadMoreErrorOriginRef.current = {
+            kind: "manual",
+            failedCursor: afterSequence,
+          };
           setLoadMoreError("Network error while loading more replies.");
         }
       } finally {
@@ -691,10 +734,11 @@ export function ThreadDrawer({
     loadingMoreRef.current = { threadKey: threadIdentityKey, active: true };
     setLoadingMore(true);
     setLoadMoreError(null);
+    loadMoreErrorOriginRef.current = { kind: "none" };
 
     const reportTargetPageError = (message: string): void => {
       loadMoreErrorRef.current = message;
-      loadMoreErrorSourceRef.current = "manual";
+      loadMoreErrorOriginRef.current = { kind: "snapshot" };
       setLoadMoreError(message);
       queryClient.setQueryData<ThreadSnapshot>(threadQueryKey, (prev) =>
         prev === undefined ? prev : { ...prev, pageError: message },
@@ -762,8 +806,6 @@ export function ThreadDrawer({
             return {
               thread: nextThread,
               pageError: null,
-              firstPageNextAfterSequence:
-                prev?.firstPageNextAfterSequence ?? nextAfterSequence,
               wasLoadingMore: false,
               completedTick: refreshTick,
               fulfilledDrainTicket: 0,
