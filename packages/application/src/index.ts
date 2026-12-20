@@ -13,9 +13,14 @@ export {
   type IssueOAuthCodeTxCommand,
 } from "./connections";
 export {
+  CimdMetadataPort,
   OAuthService,
   OAuthServiceLive,
   OAuthStore,
+  type CimdClientSnapshot,
+  type CimdFetchRequest,
+  type CimdFetchResult,
+  type CimdMetadataPortService,
   type OAuthAuthorizeValidationOutcome,
   type OAuthAuthorizeValidationRequest,
   type OAuthClientSnapshot,

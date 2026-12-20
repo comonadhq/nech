@@ -133,6 +133,7 @@ export interface SendPinnedOptions {
   readonly deadlineMs?: number | undefined;
   readonly nowMs?: (() => number) | undefined;
   readonly maxResponseBytes?: number | undefined;
+  readonly allowNotModified?: boolean | undefined;
   readonly ca?: string | Buffer | readonly (string | Buffer)[] | undefined;
 }
 
@@ -395,7 +396,11 @@ export function sendPinned(
 
         req = https.request(requestOptions, (res) => {
           const status = res.statusCode ?? 0;
-          if (status >= 300 && status < 400) {
+          if (
+            status >= 300 &&
+            status < 400 &&
+            !(status === 304 && options?.allowNotModified === true)
+          ) {
             res.destroy();
             req?.destroy();
             finish(Effect.fail(new RedirectRefused({ status })));

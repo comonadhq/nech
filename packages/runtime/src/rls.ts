@@ -266,6 +266,9 @@ import {
   searchMemories,
   searchMessagesInTx,
   setConnectionSecretInTx,
+  touchCimdOAuthClientCache,
+  upsertCimdOAuthClient,
+  lookupOAuthClientByUri,
   transitionHandoffInTx,
   transitionMemoryInTx,
   transitionRequestInTx,
@@ -1461,7 +1464,28 @@ function createConnectionAdminScope(
 
     issueOAuthCode: (command) =>
       runDbCall(
-        () => issueOAuthAuthorizationCodeInTx(rlsTx, principal, command),
+        () =>
+          issueOAuthAuthorizationCodeInTx(
+            rlsTx,
+            principal,
+            command.clientIdentifier.kind === "cimd"
+              ? {
+                  clientIdUri: command.clientIdentifier.clientIdUri,
+                  connectionId: command.connectionId,
+                  redirectUri: command.redirectUri,
+                  resource: command.resource,
+                  codeChallenge: command.codeChallenge,
+                  scopes: command.scopes,
+                }
+              : {
+                  clientId: command.clientIdentifier.clientId,
+                  connectionId: command.connectionId,
+                  redirectUri: command.redirectUri,
+                  resource: command.resource,
+                  codeChallenge: command.codeChallenge,
+                  scopes: command.scopes,
+                },
+          ),
         mapIssueOAuthCodeFailure,
       ),
 
@@ -1586,19 +1610,80 @@ export function makeOAuthStoreService(rlsDb: RlsDb): OAuthStoreService {
         () => lookupOAuthClient(rlsDb, clientId),
         (err) => new StorageUnavailable({ reason: err.reason }),
       ),
+    lookupClientByUri: (clientIdUri) =>
+      runDbCall(
+        () => lookupOAuthClientByUri(rlsDb, clientIdUri),
+        (err) => new StorageUnavailable({ reason: err.reason }),
+      ),
+    upsertCimdClient: (input) =>
+      runDbCall(
+        () => upsertCimdOAuthClient(rlsDb, input),
+        (err) => new StorageUnavailable({ reason: err.reason }),
+      ),
+    touchCimdClientCache: (input) =>
+      runDbCall(
+        () => touchCimdOAuthClientCache(rlsDb, input),
+        (err) => new StorageUnavailable({ reason: err.reason }),
+      ),
     exchangeCode: (input) =>
       runDbCall(
-        () => exchangeCode(rlsDb, input),
+        () =>
+          exchangeCode(
+            rlsDb,
+            input.clientIdentifier.kind === "cimd"
+              ? {
+                  code: input.code,
+                  clientIdUri: input.clientIdentifier.clientIdUri,
+                  redirectUri: input.redirectUri,
+                  resource: input.resource,
+                  codeVerifier: input.codeVerifier,
+                }
+              : {
+                  code: input.code,
+                  clientId: input.clientIdentifier.clientId,
+                  redirectUri: input.redirectUri,
+                  resource: input.resource,
+                  codeVerifier: input.codeVerifier,
+                },
+          ),
         (err) => new StorageUnavailable({ reason: err.reason }),
       ),
     refreshToken: (input) =>
       runDbCall(
-        () => refreshToken(rlsDb, input),
+        () =>
+          refreshToken(
+            rlsDb,
+            input.clientIdentifier.kind === "cimd"
+              ? {
+                  refreshToken: input.refreshToken,
+                  clientIdUri: input.clientIdentifier.clientIdUri,
+                  resource: input.resource,
+                  requestedScopes: input.requestedScopes,
+                }
+              : {
+                  refreshToken: input.refreshToken,
+                  clientId: input.clientIdentifier.clientId,
+                  resource: input.resource,
+                  requestedScopes: input.requestedScopes,
+                },
+          ),
         (err) => new StorageUnavailable({ reason: err.reason }),
       ),
     revokeToken: (input) =>
       runDbCall(
-        () => revokeToken(rlsDb, input),
+        () =>
+          revokeToken(
+            rlsDb,
+            input.clientIdentifier.kind === "cimd"
+              ? {
+                  token: input.token,
+                  clientIdUri: input.clientIdentifier.clientIdUri,
+                }
+              : {
+                  token: input.token,
+                  clientId: input.clientIdentifier.clientId,
+                },
+          ),
         (err) => new StorageUnavailable({ reason: err.reason }),
       ),
   };

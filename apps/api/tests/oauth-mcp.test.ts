@@ -26,10 +26,12 @@ import {
   createRlsDb,
   type RlsDb,
 } from "@nech/db";
+import type { CimdFetchRequest, CimdFetchResult } from "@nech/application";
 import {
   createProcessRuntime,
   createRlsProcessLayer,
   isRecord,
+  makeCimdMetadataFake,
   type NechProcessRuntime,
 } from "@nech/runtime";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
@@ -1639,5 +1641,474 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
     expect(revokedValidate.valid).toBe(false);
     expect(revokedValidate.error).toBe("invalid_client");
     expect("logoUri" in revokedValidate).toBe(false);
+  });
+
+  test("[control:cimd-oauth-lifecycle] [control:cimd-document-and-cache] CIMD authorize, cacheable/304/no_store modes, metadata drift at approve, offline token/refresh/revoke, error non-caching, and per-IP uncached rate limit", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const cacheableUri = `https://agent-${suffix}.acme.dev/oauth/client.json`;
+    const noStoreUri = `https://nostore-${suffix}.acme.dev/oauth/client.json`;
+    const hostileUri = `https://hostile-${suffix}.acme.dev/oauth/client.json`;
+    const redirectUri = `https://agent-${suffix}.acme.dev/callback`;
+    const otherRedirectUri = `https://agent-${suffix}.acme.dev/callback-v2`;
+
+    let cimdClockMs = Date.parse("2026-12-20T12:00:00.000Z");
+    const fetchLog: CimdFetchRequest[] = [];
+    let fetchHandler: (req: CimdFetchRequest) => CimdFetchResult = () => ({
+      kind: "unavailable",
+      reason: "network",
+    });
+
+    const cimdRuntime = createProcessRuntime(
+      createRlsProcessLayer(runtimeDb, {
+        now: () => new Date(cimdClockMs),
+        cimdMetadataLayer: makeCimdMetadataFake(
+          (req) => {
+            fetchLog.push(req);
+            return fetchHandler(req);
+          },
+          { now: () => new Date(cimdClockMs) },
+        ),
+      }),
+    );
+
+    const cimdApp = createApiApp({
+      runtime: cimdRuntime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+      webOrigin: WEB_ORIGIN,
+      trustProxy: true,
+      now: () => new Date(cimdClockMs),
+      oauthCimdFetchRateLimit: { maxRequests: 3, windowMs: 60_000 },
+    });
+
+    const validate = (
+      payload: Readonly<Record<string, unknown>>,
+      ip = "198.51.100.10",
+    ) =>
+      cimdApp.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "fly-client-ip": ip,
+          },
+          body: JSON.stringify(payload),
+        }),
+      );
+
+    const cimdForm = (path: string, fields: Readonly<Record<string, string>>) =>
+      cimdApp.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}${path}`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/x-www-form-urlencoded",
+            "fly-client-ip": "198.51.100.10",
+          },
+          body: new URLSearchParams(fields).toString(),
+        }),
+      );
+
+    const pkce = makePkcePair();
+
+    fetchHandler = () => ({
+      kind: "document",
+      headers: {
+        "cache-control": "max-age=300",
+        etag: '"acme-v1"',
+      },
+      document: {
+        client_id: cacheableUri,
+        client_name: "Acme CIMD Bot",
+        redirect_uris: [redirectUri],
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        token_endpoint_auth_method: "none",
+        scope: "messages:read messages:send",
+        logo_uri: "https://cdn.acme.dev/logo.png",
+        client_uri: "https://acme.dev",
+      },
+    });
+
+    const firstValRes = await validate({
+      client_id: cacheableUri,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      code_challenge: pkce.challenge,
+      code_challenge_method: "S256",
+      scope: "messages:read",
+      resource: CANONICAL_RESOURCE,
+      state: "st-cimd-1",
+    });
+    expect(firstValRes.status).toBe(200);
+    const firstVal = await readJsonObj(firstValRes);
+    expect(firstVal.valid).toBe(true);
+    expect(firstVal.clientId).toBe(cacheableUri);
+    expect(firstVal.clientIdKind).toBe("cimd");
+    expect(firstVal.clientIdHost).toBe(`agent-${suffix}.acme.dev`);
+    expect(firstVal.clientName).toBe("Acme CIMD Bot");
+    expect(firstVal.logoUri).toBe("https://cdn.acme.dev/logo.png");
+    expect(fetchLog).toHaveLength(1);
+    expect(fetchLog[0]?.allowNotModified).toBe(false);
+
+    for (let i = 0; i < 5; i += 1) {
+      const hitRes = await validate({
+        client_id: cacheableUri,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        code_challenge: pkce.challenge,
+        code_challenge_method: "S256",
+        scope: "messages:read",
+        resource: CANONICAL_RESOURCE,
+      });
+      expect(hitRes.status).toBe(200);
+      expect((await readJsonObj(hitRes)).valid).toBe(true);
+    }
+    expect(fetchLog).toHaveLength(1);
+
+    const approveRes = await cimdApp.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/oauth/approve`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${ownerBJwt}`,
+          "x-nech-workspace-id": wsBId,
+        },
+        body: JSON.stringify({
+          clientId: cacheableUri,
+          redirectUri,
+          resource: CANONICAL_RESOURCE,
+          codeChallenge: pkce.challenge,
+          codeChallengeMethod: "S256",
+          scopes: ["messages:read"],
+          state: "st-cimd-1",
+          target: { mode: "existing", connectionId: connMcpBId },
+        }),
+      }),
+    );
+    expect(approveRes.status).toBe(201);
+    const approved = await readJsonObj(approveRes);
+    const authCode = String(approved.code);
+    expect(fetchLog).toHaveLength(1);
+
+    fetchHandler = () => {
+      throw new Error("token and revoke endpoints must never fetch CIMD URLs");
+    };
+
+    const tokenRes = await cimdForm("/oauth/token", {
+      grant_type: "authorization_code",
+      client_id: cacheableUri,
+      code: authCode,
+      redirect_uri: redirectUri,
+      code_verifier: pkce.verifier,
+      resource: CANONICAL_RESOURCE,
+    });
+    expect(tokenRes.status).toBe(200);
+    const token1 = await readJsonObj(tokenRes);
+    const access1 = String(token1.access_token);
+    const refresh1 = String(token1.refresh_token);
+    expect(fetchLog).toHaveLength(1);
+
+    const mcpOk = await cimdApp.fetch(
+      new Request(CANONICAL_RESOURCE, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${access1}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/list",
+          params: {},
+        }),
+      }),
+    );
+    expect(mcpOk.status).toBe(200);
+
+    const refreshRes = await cimdForm("/oauth/token", {
+      grant_type: "refresh_token",
+      client_id: cacheableUri,
+      refresh_token: refresh1,
+      resource: CANONICAL_RESOURCE,
+    });
+    expect(refreshRes.status).toBe(200);
+    const token2 = await readJsonObj(refreshRes);
+    const access2 = String(token2.access_token);
+    const refresh2 = String(token2.refresh_token);
+    expect(fetchLog).toHaveLength(1);
+
+    const revokeRes = await cimdForm("/oauth/revoke", {
+      client_id: cacheableUri,
+      token: refresh2,
+    });
+    expect(revokeRes.status).toBe(200);
+    expect(fetchLog).toHaveLength(1);
+
+    const postRevokeMcp = await cimdApp.fetch(
+      new Request(CANONICAL_RESOURCE, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${access2}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/list",
+          params: {},
+        }),
+      }),
+    );
+    expect(postRevokeMcp.status).toBe(401);
+
+    cimdClockMs += 301_000;
+    fetchHandler = () => ({
+      kind: "not_modified",
+      headers: {
+        "cache-control": "max-age=600",
+        etag: '"acme-v2"',
+      },
+    });
+    const revalRes = await validate(
+      {
+        client_id: cacheableUri,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        code_challenge: pkce.challenge,
+        code_challenge_method: "S256",
+        scope: "messages:read",
+        resource: CANONICAL_RESOURCE,
+      },
+      "198.51.100.11",
+    );
+    expect(revalRes.status).toBe(200);
+    expect((await readJsonObj(revalRes)).valid).toBe(true);
+    expect(fetchLog).toHaveLength(2);
+    expect(fetchLog[1]?.allowNotModified).toBe(true);
+    expect(fetchLog[1]?.ifNoneMatch).toBe('"acme-v1"');
+
+    const revalHitRes = await validate(
+      {
+        client_id: cacheableUri,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        code_challenge: pkce.challenge,
+        code_challenge_method: "S256",
+        scope: "messages:read",
+        resource: CANONICAL_RESOURCE,
+      },
+      "198.51.100.11",
+    );
+    expect(revalHitRes.status).toBe(200);
+    expect(fetchLog).toHaveLength(2);
+
+    cimdClockMs += 601_000;
+    fetchHandler = () => ({
+      kind: "document",
+      headers: { "cache-control": "max-age=300", etag: '"acme-v3"' },
+      document: {
+        client_id: cacheableUri,
+        client_name: "Acme CIMD Bot",
+        redirect_uris: [otherRedirectUri],
+        grant_types: ["authorization_code"],
+        response_types: ["code"],
+        token_endpoint_auth_method: "none",
+        scope: "messages:read",
+      },
+    });
+    const driftedApprove = await cimdApp.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/oauth/approve`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${ownerBJwt}`,
+          "x-nech-workspace-id": wsBId,
+        },
+        body: JSON.stringify({
+          clientId: cacheableUri,
+          redirectUri,
+          resource: CANONICAL_RESOURCE,
+          codeChallenge: pkce.challenge,
+          codeChallengeMethod: "S256",
+          scopes: ["messages:read"],
+          target: { mode: "existing", connectionId: connMcpBId },
+        }),
+      }),
+    );
+    expect(driftedApprove.status).toBe(400);
+    expect(fetchLog).toHaveLength(3);
+
+    fetchHandler = () => ({
+      kind: "document",
+      headers: {
+        "cache-control": "no-store",
+        etag: '"must-not-store"',
+      },
+      document: {
+        client_id: noStoreUri,
+        client_name: "NoStore CIMD Bot",
+        redirect_uris: [redirectUri],
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        token_endpoint_auth_method: "none",
+        scope: "messages:read",
+      },
+    });
+    const noStoreVal1 = await validate(
+      {
+        client_id: noStoreUri,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        code_challenge: pkce.challenge,
+        code_challenge_method: "S256",
+        scope: "messages:read",
+        resource: CANONICAL_RESOURCE,
+      },
+      "198.51.100.12",
+    );
+    expect(noStoreVal1.status).toBe(200);
+    expect((await readJsonObj(noStoreVal1)).valid).toBe(true);
+    const noStoreBeforeApprove = await admin`
+      select count(*)::integer as count
+      from private.oauth_clients
+      where client_id_uri = ${noStoreUri}
+    `;
+    expect(Number(noStoreBeforeApprove[0]?.count ?? -1)).toBe(0);
+
+    const pkceNoStore = makePkcePair();
+    const noStoreApprove = await cimdApp.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/oauth/approve`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${ownerBJwt}`,
+          "x-nech-workspace-id": wsBId,
+        },
+        body: JSON.stringify({
+          clientId: noStoreUri,
+          redirectUri,
+          resource: CANONICAL_RESOURCE,
+          codeChallenge: pkceNoStore.challenge,
+          codeChallengeMethod: "S256",
+          scopes: ["messages:read"],
+          target: { mode: "existing", connectionId: connMcpBId },
+        }),
+      }),
+    );
+    expect(noStoreApprove.status).toBe(201);
+    const noStoreCode = String((await readJsonObj(noStoreApprove)).code);
+    const noStoreRow = await admin`
+      select metadata_cache_mode, metadata_etag, metadata_last_modified
+      from private.oauth_clients
+      where client_id_uri = ${noStoreUri}
+    `;
+    expect(noStoreRow[0]).toEqual({
+      metadata_cache_mode: "no_store",
+      metadata_etag: null,
+      metadata_last_modified: null,
+    });
+
+    const fetchesBeforeNoStoreToken = fetchLog.length;
+    const noStoreTokenRes = await cimdForm("/oauth/token", {
+      grant_type: "authorization_code",
+      client_id: noStoreUri,
+      code: noStoreCode,
+      redirect_uri: redirectUri,
+      code_verifier: pkceNoStore.verifier,
+      resource: CANONICAL_RESOURCE,
+    });
+    expect(noStoreTokenRes.status).toBe(200);
+    expect(fetchLog).toHaveLength(fetchesBeforeNoStoreToken);
+
+    const noStoreValAfter = await validate(
+      {
+        client_id: noStoreUri,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        code_challenge: pkce.challenge,
+        code_challenge_method: "S256",
+        scope: "messages:read",
+        resource: CANONICAL_RESOURCE,
+      },
+      "198.51.100.12",
+    );
+    expect(noStoreValAfter.status).toBe(200);
+    expect(fetchLog.at(-1)?.allowNotModified).toBe(false);
+    expect(fetchLog.at(-1)?.ifNoneMatch).toBeNull();
+
+    for (const hostileResult of [
+      {
+        kind: "document" as const,
+        headers: { "cache-control": "max-age=600" },
+        document: {
+          client_id: "https://mismatch.acme.dev/client.json",
+          client_name: "Wrong ID",
+          redirect_uris: [redirectUri],
+        },
+      },
+      {
+        kind: "document" as const,
+        headers: { "cache-control": "max-age=600" },
+        document: {
+          client_id: hostileUri,
+          client_name: "Confidential",
+          redirect_uris: [redirectUri],
+          token_endpoint_auth_method: "client_secret_basic",
+          client_secret: "nope",
+        },
+      },
+      { kind: "unavailable" as const, reason: "redirect" as const },
+    ]) {
+      fetchHandler = () => hostileResult;
+      const hostileRes = await validate(
+        {
+          client_id: hostileUri,
+          redirect_uri: redirectUri,
+          response_type: "code",
+          code_challenge: pkce.challenge,
+          code_challenge_method: "S256",
+          scope: "messages:read",
+          resource: CANONICAL_RESOURCE,
+        },
+        "198.51.100.13",
+      );
+      expect(hostileRes.status).toBe(200);
+      const hostileJson = await readJsonObj(hostileRes);
+      expect(hostileJson.valid).toBe(false);
+      expect(hostileJson.redirectAllowed).toBe(false);
+      expect(hostileJson.error).toBe("invalid_client");
+    }
+    const hostileRows = await admin`
+      select count(*)::integer as count
+      from private.oauth_clients
+      where client_id_uri = ${hostileUri}
+    `;
+    expect(Number(hostileRows[0]?.count ?? -1)).toBe(0);
+
+    const rateLimitedRes = await validate(
+      {
+        client_id: hostileUri,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        code_challenge: pkce.challenge,
+        code_challenge_method: "S256",
+        scope: "messages:read",
+        resource: CANONICAL_RESOURCE,
+      },
+      "198.51.100.13",
+    );
+    expect(rateLimitedRes.status).toBe(429);
+    expect(
+      Number(rateLimitedRes.headers.get("retry-after") ?? "0"),
+    ).toBeGreaterThan(0);
+    const rateLimitedJson = await readJsonObj(rateLimitedRes);
+    expect(rateLimitedJson.valid).toBe(false);
+    expect(rateLimitedJson.redirectAllowed).toBe(false);
+    expect(rateLimitedJson.error).toBe("invalid_client");
+
+    await cimdRuntime.dispose();
   });
 });

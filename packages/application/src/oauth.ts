@@ -14,15 +14,21 @@ import {
 } from "@nech/contracts";
 import {
   canonicalizeOAuthResource,
+  computeCimdCacheExpiry,
+  decideCimdLookupAction,
   Forbidden,
+  formatOAuthClientIdentifier,
   InvalidInput,
   isValidOAuthPkceChallenge,
   matchesRegisteredRedirectUri,
   OAUTH_MAX_REDIRECT_URIS,
   parseOAuthScopeString,
+  validateCimdMetadataDocument,
   validateOAuthRedirectUri,
   type ApproveOAuthCommand,
   type ApproveOAuthResponse,
+  type CimdCacheMode,
+  type OAuthClientIdentifier,
   type StorageUnavailable,
   type Unauthenticated,
 } from "@nech/domain";
@@ -51,6 +57,57 @@ export interface OAuthClientSnapshot {
   readonly policyUri: string | null;
   readonly tosUri: string | null;
 }
+
+export interface CimdClientSnapshot extends OAuthClientSnapshot {
+  readonly clientIdUri: string;
+  readonly metadataCacheMode: CimdCacheMode;
+  readonly metadataEtag: string | null;
+  readonly metadataLastModified: string | null;
+  readonly metadataCachedAt: Date;
+  readonly metadataExpiresAt: Date;
+}
+
+export interface CimdFetchRequest {
+  readonly clientIdUri: string;
+  readonly allowNotModified: boolean;
+  readonly ifNoneMatch: string | null;
+  readonly ifModifiedSince: string | null;
+}
+
+export type CimdFetchResult =
+  | {
+      readonly kind: "document";
+      readonly document: unknown;
+      readonly headers: Readonly<Record<string, string>>;
+    }
+  | {
+      readonly kind: "not_modified";
+      readonly headers: Readonly<Record<string, string>>;
+    }
+  | {
+      readonly kind: "unavailable";
+      readonly reason:
+        | "invalid_url"
+        | "redirect"
+        | "too_large"
+        | "timeout"
+        | "content_type"
+        | "json"
+        | "status"
+        | "network";
+    };
+
+export interface CimdMetadataPortService {
+  readonly fetchDocument: (
+    request: CimdFetchRequest,
+  ) => Effect.Effect<CimdFetchResult>;
+  readonly now?: (() => Date) | undefined;
+}
+
+export class CimdMetadataPort extends Context.Service<
+  CimdMetadataPort,
+  CimdMetadataPortService
+>()("@nech/application/CimdMetadataPort") {}
 
 export interface OAuthTokenFamilySnapshot {
   readonly workspaceId: WorkspaceId;
@@ -90,7 +147,7 @@ export type OAuthRegisterClientOutcome =
     };
 
 export interface OAuthAuthorizeValidationRequest {
-  readonly clientId: OAuthClientId | null;
+  readonly clientIdentifier: OAuthClientIdentifier | null;
   readonly redirectUri: string | undefined;
   readonly responseType: string | undefined;
   readonly codeChallenge: string | undefined;
@@ -99,12 +156,16 @@ export interface OAuthAuthorizeValidationRequest {
   readonly resource: string | undefined;
   readonly state: string | undefined;
   readonly canonicalResource: string;
+  readonly checkUncachedCimdFetchRateLimit?:
+    (() => Promise<number>) | undefined;
 }
 
 export type OAuthAuthorizeValidationOutcome =
   | {
       readonly valid: true;
-      readonly clientId: OAuthClientId;
+      readonly clientId: string;
+      readonly clientIdKind: "dcr" | "cimd";
+      readonly clientIdHost?: string | undefined;
       readonly clientName: string;
       readonly redirectUri: string;
       readonly resource: string;
@@ -122,6 +183,7 @@ export type OAuthAuthorizeValidationOutcome =
       readonly error:
         "invalid_request" | "invalid_client" | "invalid_redirect_uri";
       readonly errorDescription: string;
+      readonly retryAfterSeconds?: number | undefined;
     }
   | {
       readonly valid: false;
@@ -154,22 +216,61 @@ export interface OAuthStoreService {
   readonly lookupClient: (
     clientId: OAuthClientId,
   ) => Effect.Effect<OAuthClientSnapshot | undefined, StorageUnavailable>;
+  readonly lookupClientByUri: (
+    clientIdUri: string,
+  ) => Effect.Effect<CimdClientSnapshot | undefined, StorageUnavailable>;
+  readonly upsertCimdClient: (input: {
+    readonly clientIdUri: string;
+    readonly clientName: string;
+    readonly redirectUris: readonly string[];
+    readonly grantTypes: readonly OAuthGrantType[];
+    readonly responseTypes: readonly OAuthResponseType[];
+    readonly scopes: readonly ParticipantScope[];
+    readonly logoUri?: string | null | undefined;
+    readonly clientUri?: string | null | undefined;
+    readonly policyUri?: string | null | undefined;
+    readonly tosUri?: string | null | undefined;
+    readonly metadataCacheMode: CimdCacheMode;
+    readonly metadataEtag?: string | null | undefined;
+    readonly metadataLastModified?: string | null | undefined;
+    readonly metadataCachedAt: Date;
+    readonly metadataExpiresAt: Date;
+  }) => Effect.Effect<
+    | { readonly _tag: "Upserted"; readonly client: CimdClientSnapshot }
+    | { readonly _tag: "Revoked"; readonly reason: string }
+    | { readonly _tag: "InvalidClientMetadata"; readonly reason: string },
+    StorageUnavailable
+  >;
+  readonly touchCimdClientCache: (input: {
+    readonly clientIdUri: string;
+    readonly metadataCacheMode: CimdCacheMode;
+    readonly metadataEtag?: string | null | undefined;
+    readonly metadataLastModified?: string | null | undefined;
+    readonly metadataCachedAt: Date;
+    readonly metadataExpiresAt: Date;
+  }) => Effect.Effect<
+    | { readonly _tag: "Updated"; readonly client: CimdClientSnapshot }
+    | { readonly _tag: "NotFound"; readonly reason: string }
+    | { readonly _tag: "Revoked"; readonly reason: string }
+    | { readonly _tag: "InvalidInput"; readonly reason: string },
+    StorageUnavailable
+  >;
   readonly exchangeCode: (input: {
     readonly code: string;
-    readonly clientId: OAuthClientId;
+    readonly clientIdentifier: OAuthClientIdentifier;
     readonly redirectUri: string;
     readonly resource: string;
     readonly codeVerifier: string;
   }) => Effect.Effect<OAuthTokenExchangeOutcome, StorageUnavailable>;
   readonly refreshToken: (input: {
     readonly refreshToken: string;
-    readonly clientId: OAuthClientId;
+    readonly clientIdentifier: OAuthClientIdentifier;
     readonly resource: string;
     readonly requestedScopes?: readonly ParticipantScope[] | undefined;
   }) => Effect.Effect<OAuthTokenExchangeOutcome, StorageUnavailable>;
   readonly revokeToken: (input: {
     readonly token: string;
-    readonly clientId: OAuthClientId;
+    readonly clientIdentifier: OAuthClientIdentifier;
   }) => Effect.Effect<
     | { readonly _tag: "Revoked"; readonly familyId: OAuthFamilyId }
     | { readonly _tag: "Noop" },
@@ -215,7 +316,7 @@ export interface OAuthServiceShape {
   >;
   readonly exchangeCode: (input: {
     readonly code: string;
-    readonly clientId: OAuthClientId;
+    readonly clientIdentifier: OAuthClientIdentifier;
     readonly redirectUri: string;
     readonly resource: string | undefined;
     readonly canonicalResource: string;
@@ -223,14 +324,14 @@ export interface OAuthServiceShape {
   }) => Effect.Effect<OAuthTokenExchangeOutcome, StorageUnavailable>;
   readonly refreshToken: (input: {
     readonly refreshToken: string;
-    readonly clientId: OAuthClientId;
+    readonly clientIdentifier: OAuthClientIdentifier;
     readonly resource: string | undefined;
     readonly canonicalResource: string;
     readonly scope: string | undefined;
   }) => Effect.Effect<OAuthTokenExchangeOutcome, StorageUnavailable>;
   readonly revokeToken: (input: {
     readonly token: string;
-    readonly clientId: OAuthClientId;
+    readonly clientIdentifier: OAuthClientIdentifier;
   }) => Effect.Effect<
     | { readonly _tag: "Ok" }
     | { readonly _tag: "InvalidClient"; readonly reason: string },
@@ -242,6 +343,24 @@ export class OAuthService extends Context.Service<
   OAuthService,
   OAuthServiceShape
 >()("@nech/application/OAuthService") {}
+
+interface ResolvedAuthorizeClient {
+  readonly clientName: string;
+  readonly redirectUris: readonly string[];
+  readonly scopes: readonly ParticipantScope[];
+  readonly logoUri: string | null;
+  readonly clientUri: string | null;
+  readonly policyUri: string | null;
+  readonly tosUri: string | null;
+}
+
+type ResolveCimdForValidateResult =
+  | { readonly ok: true; readonly client: ResolvedAuthorizeClient }
+  | {
+      readonly ok: false;
+      readonly errorDescription: string;
+      readonly retryAfterSeconds?: number | undefined;
+    };
 
 function buildRedirectWithParams(
   redirectUri: string,
@@ -291,15 +410,183 @@ function readSafeStoredMetadataUri(
   return checked.ok ? checked.uri : undefined;
 }
 
+function mergeNotModifiedValidators(
+  expiry: ReturnType<typeof computeCimdCacheExpiry>,
+  cached: CimdClientSnapshot,
+): {
+  readonly etag: string | null;
+  readonly lastModified: string | null;
+} {
+  if (expiry.mode === "no_store") {
+    return { etag: null, lastModified: null };
+  }
+  return {
+    etag: expiry.etag ?? cached.metadataEtag,
+    lastModified: expiry.lastModified ?? cached.metadataLastModified,
+  };
+}
+
 export const OAuthServiceLive: Layer.Layer<
   OAuthService,
   never,
-  OAuthStore | ConnectionUnitOfWork
+  OAuthStore | ConnectionUnitOfWork | CimdMetadataPort
 > = Layer.effect(
   OAuthService,
   Effect.gen(function* () {
     const store = yield* OAuthStore;
     const connectionUow = yield* ConnectionUnitOfWork;
+    const cimdPort = yield* CimdMetadataPort;
+
+    const readNowMs = (): number => (cimdPort.now?.() ?? new Date()).getTime();
+
+    const resolveCimdForValidate = (
+      clientIdUri: string,
+      checkRateLimit?: () => Promise<number>,
+    ): Effect.Effect<ResolveCimdForValidateResult, StorageUnavailable> =>
+      Effect.gen(function* () {
+        const cached = yield* store.lookupClientByUri(clientIdUri);
+        const nowMs = readNowMs();
+        const action = decideCimdLookupAction(cached, nowMs);
+
+        if (action.kind === "revoked") {
+          return {
+            ok: false as const,
+            errorDescription: "unknown or revoked OAuth client",
+          };
+        }
+        if (action.kind === "fresh" && cached !== undefined) {
+          return { ok: true as const, client: cached };
+        }
+
+        if (checkRateLimit !== undefined) {
+          const retryAfter = yield* Effect.tryPromise({
+            try: () => checkRateLimit(),
+            catch: () => 0,
+          }).pipe(Effect.catch(() => Effect.succeed(0)));
+          if (retryAfter > 0) {
+            return {
+              ok: false as const,
+              errorDescription: "too many client metadata fetch requests",
+              retryAfterSeconds: retryAfter,
+            };
+          }
+        }
+
+        const fetchArgs =
+          action.kind === "fetch"
+            ? action
+            : {
+                allowNotModified: false,
+                ifNoneMatch: null,
+                ifModifiedSince: null,
+              };
+        const fetched = yield* cimdPort.fetchDocument({
+          clientIdUri,
+          allowNotModified: fetchArgs.allowNotModified,
+          ifNoneMatch: fetchArgs.ifNoneMatch,
+          ifModifiedSince: fetchArgs.ifModifiedSince,
+        });
+
+        if (fetched.kind === "unavailable") {
+          return {
+            ok: false as const,
+            errorDescription: "unable to fetch client metadata document",
+          };
+        }
+
+        if (fetched.kind === "not_modified") {
+          if (cached === undefined || !fetchArgs.allowNotModified) {
+            return {
+              ok: false as const,
+              errorDescription: "unexpected 304 response for uncached client",
+            };
+          }
+          const expiry = computeCimdCacheExpiry({
+            headers: fetched.headers,
+            nowMs: readNowMs(),
+          });
+          const validators = mergeNotModifiedValidators(expiry, cached);
+          const touched = yield* store.touchCimdClientCache({
+            clientIdUri,
+            metadataCacheMode: expiry.mode,
+            metadataEtag: validators.etag,
+            metadataLastModified: validators.lastModified,
+            metadataCachedAt: expiry.cachedAt,
+            metadataExpiresAt: expiry.expiresAt,
+          });
+          if (touched._tag !== "Updated") {
+            return {
+              ok: false as const,
+              errorDescription: "unknown or revoked OAuth client",
+            };
+          }
+          return { ok: true as const, client: touched.client };
+        }
+
+        const validated = validateCimdMetadataDocument({
+          document: fetched.document,
+          expectedClientIdUri: clientIdUri,
+        });
+        if (!validated.ok) {
+          return {
+            ok: false as const,
+            errorDescription: validated.reason,
+          };
+        }
+
+        const expiry = computeCimdCacheExpiry({
+          headers: fetched.headers,
+          nowMs: readNowMs(),
+        });
+
+        if (expiry.mode === "no_store") {
+          if (cached !== undefined && cached.metadataCacheMode !== "no_store") {
+            const purged = yield* store.touchCimdClientCache({
+              clientIdUri,
+              metadataCacheMode: "no_store",
+              metadataEtag: null,
+              metadataLastModified: null,
+              metadataCachedAt: expiry.cachedAt,
+              metadataExpiresAt: expiry.expiresAt,
+            });
+            if (purged._tag === "Revoked") {
+              return {
+                ok: false as const,
+                errorDescription: "unknown or revoked OAuth client",
+              };
+            }
+          }
+          return { ok: true as const, client: validated.value };
+        }
+
+        const upserted = yield* store.upsertCimdClient({
+          clientIdUri: validated.value.clientIdUri,
+          clientName: validated.value.clientName,
+          redirectUris: validated.value.redirectUris,
+          grantTypes: validated.value.grantTypes,
+          responseTypes: validated.value.responseTypes,
+          scopes: validated.value.scopes,
+          logoUri: validated.value.logoUri,
+          clientUri: validated.value.clientUri,
+          policyUri: validated.value.policyUri,
+          tosUri: validated.value.tosUri,
+          metadataCacheMode: expiry.mode,
+          metadataEtag: expiry.etag,
+          metadataLastModified: expiry.lastModified,
+          metadataCachedAt: expiry.cachedAt,
+          metadataExpiresAt: expiry.expiresAt,
+        });
+        if (upserted._tag !== "Upserted") {
+          return {
+            ok: false as const,
+            errorDescription:
+              upserted._tag === "Revoked"
+                ? "unknown or revoked OAuth client"
+                : upserted.reason,
+          };
+        }
+        return { ok: true as const, client: upserted.client };
+      });
 
     return {
       registerClient: (input) =>
@@ -470,7 +757,7 @@ export const OAuthServiceLive: Layer.Layer<
 
       validateAuthorize: (input) =>
         Effect.gen(function* () {
-          if (input.clientId === null) {
+          if (input.clientIdentifier === null) {
             return {
               valid: false as const,
               redirectAllowed: false as const,
@@ -478,15 +765,40 @@ export const OAuthServiceLive: Layer.Layer<
               errorDescription: "missing or malformed client_id",
             };
           }
-          const client = yield* store.lookupClient(input.clientId);
-          if (client === undefined || client.revokedAt !== null) {
-            return {
-              valid: false as const,
-              redirectAllowed: false as const,
-              error: "invalid_client" as const,
-              errorDescription: "unknown or revoked OAuth client",
-            };
+
+          let resolved: ResolvedAuthorizeClient;
+          if (input.clientIdentifier.kind === "dcr") {
+            const client = yield* store.lookupClient(
+              input.clientIdentifier.clientId,
+            );
+            if (client === undefined || client.revokedAt !== null) {
+              return {
+                valid: false as const,
+                redirectAllowed: false as const,
+                error: "invalid_client" as const,
+                errorDescription: "unknown or revoked OAuth client",
+              };
+            }
+            resolved = client;
+          } else {
+            const cimd = yield* resolveCimdForValidate(
+              input.clientIdentifier.clientIdUri,
+              input.checkUncachedCimdFetchRateLimit,
+            );
+            if (!cimd.ok) {
+              return {
+                valid: false as const,
+                redirectAllowed: false as const,
+                error: "invalid_client" as const,
+                errorDescription: cimd.errorDescription,
+                ...(cimd.retryAfterSeconds !== undefined
+                  ? { retryAfterSeconds: cimd.retryAfterSeconds }
+                  : {}),
+              };
+            }
+            resolved = cimd.client;
           }
+
           if (input.redirectUri === undefined || input.redirectUri === "") {
             return {
               valid: false as const,
@@ -500,7 +812,7 @@ export const OAuthServiceLive: Layer.Layer<
           if (
             !uriValid.ok ||
             !matchesRegisteredRedirectUri({
-              registeredUris: client.redirectUris,
+              registeredUris: resolved.redirectUris,
               candidateUri: verifiedRedirectUri,
               mode: "authorize",
             })
@@ -572,35 +884,42 @@ export const OAuthServiceLive: Layer.Layer<
           }
 
           const defaultAuthorizeScopes: readonly ParticipantScope[] =
-            client.scopes.includes("messages:read") &&
-            client.scopes.includes("messages:send")
+            resolved.scopes.includes("messages:read") &&
+            resolved.scopes.includes("messages:send")
               ? ["messages:read", "messages:send"]
-              : client.scopes;
+              : resolved.scopes;
           const scopeCheck = parseOAuthScopeString(
             input.scope,
-            client.scopes,
+            resolved.scopes,
             defaultAuthorizeScopes,
           );
           if (!scopeCheck.ok) {
             return redirectError("invalid_scope", scopeCheck.error.reason);
           }
 
-          const logoUri = readSafeStoredMetadataUri(client.logoUri, "logo_uri");
+          const logoUri = readSafeStoredMetadataUri(
+            resolved.logoUri,
+            "logo_uri",
+          );
           const clientUri = readSafeStoredMetadataUri(
-            client.clientUri,
+            resolved.clientUri,
             "client_uri",
           );
           const policyUri = readSafeStoredMetadataUri(
-            client.policyUri,
+            resolved.policyUri,
             "policy_uri",
           );
-          const tosUri = readSafeStoredMetadataUri(client.tosUri, "tos_uri");
+          const tosUri = readSafeStoredMetadataUri(resolved.tosUri, "tos_uri");
 
           return {
             valid: true as const,
-            clientId: client.clientId,
-            clientName: client.clientName,
-            redirectUri: input.redirectUri,
+            clientId: formatOAuthClientIdentifier(input.clientIdentifier),
+            clientIdKind: input.clientIdentifier.kind,
+            ...(input.clientIdentifier.kind === "cimd"
+              ? { clientIdHost: input.clientIdentifier.hostname }
+              : {}),
+            clientName: resolved.clientName,
+            redirectUri: verifiedRedirectUri,
             resource: resourceCheck.value,
             codeChallenge: input.codeChallenge,
             scopes: scopeCheck.value,
@@ -625,29 +944,6 @@ export const OAuthServiceLive: Layer.Layer<
             );
           }
 
-          const client = yield* store.lookupClient(command.clientId);
-          if (client === undefined || client.revokedAt !== null) {
-            return yield* Effect.fail(
-              new InvalidInput({
-                reason: "unknown or revoked OAuth client",
-                issues: ["unknown or revoked OAuth client"],
-              }),
-            );
-          }
-          if (
-            !matchesRegisteredRedirectUri({
-              registeredUris: client.redirectUris,
-              candidateUri: command.redirectUri,
-              mode: "authorize",
-            })
-          ) {
-            return yield* Effect.fail(
-              new InvalidInput({
-                reason: "redirect_uri is not registered for this OAuth client",
-                issues: ["redirect_uri mismatch"],
-              }),
-            );
-          }
           const resourceCheck = canonicalizeOAuthResource(
             command.resource,
             canonicalResource,
@@ -660,14 +956,203 @@ export const OAuthServiceLive: Layer.Layer<
               }),
             );
           }
-          for (const scope of command.scopes) {
-            if (!client.scopes.includes(scope)) {
+
+          const validateRedirectAndScopes = (
+            redirectUris: readonly string[],
+            allowedScopes: readonly ParticipantScope[],
+          ): Effect.Effect<void, InvalidInput> =>
+            Effect.suspend(() => {
+              if (
+                !matchesRegisteredRedirectUri({
+                  registeredUris: redirectUris,
+                  candidateUri: command.redirectUri,
+                  mode: "authorize",
+                })
+              ) {
+                return Effect.fail(
+                  new InvalidInput({
+                    reason:
+                      "redirect_uri is not registered for this OAuth client",
+                    issues: ["redirect_uri mismatch"],
+                  }),
+                );
+              }
+              for (const scope of command.scopes) {
+                if (!allowedScopes.includes(scope)) {
+                  return Effect.fail(
+                    new InvalidInput({
+                      reason: `scope "${scope}" is not allowed for this client`,
+                      issues: [`scope "${scope}" not allowed`],
+                    }),
+                  );
+                }
+              }
+              return Effect.void;
+            });
+
+          if (command.clientIdentifier.kind === "dcr") {
+            const client = yield* store.lookupClient(
+              command.clientIdentifier.clientId,
+            );
+            if (client === undefined || client.revokedAt !== null) {
               return yield* Effect.fail(
                 new InvalidInput({
-                  reason: `scope "${scope}" is not allowed for this client`,
-                  issues: [`scope "${scope}" not allowed`],
+                  reason: "unknown or revoked OAuth client",
+                  issues: ["unknown or revoked OAuth client"],
                 }),
               );
+            }
+            yield* validateRedirectAndScopes(
+              client.redirectUris,
+              client.scopes,
+            );
+          } else {
+            const clientIdUri = command.clientIdentifier.clientIdUri;
+            const cached = yield* store.lookupClientByUri(clientIdUri);
+            const action = decideCimdLookupAction(cached, readNowMs());
+
+            if (action.kind === "revoked") {
+              return yield* Effect.fail(
+                new InvalidInput({
+                  reason: "unknown or revoked OAuth client",
+                  issues: ["unknown or revoked OAuth client"],
+                }),
+              );
+            }
+            if (action.kind === "fresh" && cached !== undefined) {
+              yield* validateRedirectAndScopes(
+                cached.redirectUris,
+                cached.scopes,
+              );
+            } else {
+              const fetchArgs =
+                action.kind === "fetch"
+                  ? action
+                  : {
+                      allowNotModified: false,
+                      ifNoneMatch: null,
+                      ifModifiedSince: null,
+                    };
+              const fetched = yield* cimdPort.fetchDocument({
+                clientIdUri,
+                allowNotModified: fetchArgs.allowNotModified,
+                ifNoneMatch: fetchArgs.ifNoneMatch,
+                ifModifiedSince: fetchArgs.ifModifiedSince,
+              });
+              if (fetched.kind === "unavailable") {
+                return yield* Effect.fail(
+                  new InvalidInput({
+                    reason: "unable to fetch client metadata document",
+                    issues: ["client metadata fetch failed"],
+                  }),
+                );
+              }
+              if (fetched.kind === "not_modified") {
+                if (cached === undefined || !fetchArgs.allowNotModified) {
+                  return yield* Effect.fail(
+                    new InvalidInput({
+                      reason: "unexpected 304 response for uncached client",
+                      issues: ["unexpected 304 response"],
+                    }),
+                  );
+                }
+                const expiry = computeCimdCacheExpiry({
+                  headers: fetched.headers,
+                  nowMs: readNowMs(),
+                });
+                const validators = mergeNotModifiedValidators(expiry, cached);
+                const touched = yield* store.touchCimdClientCache({
+                  clientIdUri,
+                  metadataCacheMode: expiry.mode,
+                  metadataEtag: validators.etag,
+                  metadataLastModified: validators.lastModified,
+                  metadataCachedAt: expiry.cachedAt,
+                  metadataExpiresAt: expiry.expiresAt,
+                });
+                if (touched._tag !== "Updated") {
+                  return yield* Effect.fail(
+                    new InvalidInput({
+                      reason: "unknown or revoked OAuth client",
+                      issues: ["unknown or revoked OAuth client"],
+                    }),
+                  );
+                }
+                yield* validateRedirectAndScopes(
+                  touched.client.redirectUris,
+                  touched.client.scopes,
+                );
+              } else {
+                const validated = validateCimdMetadataDocument({
+                  document: fetched.document,
+                  expectedClientIdUri: clientIdUri,
+                });
+                if (!validated.ok) {
+                  return yield* Effect.fail(
+                    new InvalidInput({
+                      reason: validated.reason,
+                      issues: [validated.reason],
+                    }),
+                  );
+                }
+                const expiry = computeCimdCacheExpiry({
+                  headers: fetched.headers,
+                  nowMs: readNowMs(),
+                });
+                if (
+                  expiry.mode === "no_store" &&
+                  cached !== undefined &&
+                  cached.metadataCacheMode !== "no_store"
+                ) {
+                  const purged = yield* store.touchCimdClientCache({
+                    clientIdUri,
+                    metadataCacheMode: "no_store",
+                    metadataEtag: null,
+                    metadataLastModified: null,
+                    metadataCachedAt: expiry.cachedAt,
+                    metadataExpiresAt: expiry.expiresAt,
+                  });
+                  if (purged._tag === "Revoked") {
+                    return yield* Effect.fail(
+                      new InvalidInput({
+                        reason: "unknown or revoked OAuth client",
+                        issues: ["unknown or revoked OAuth client"],
+                      }),
+                    );
+                  }
+                }
+                yield* validateRedirectAndScopes(
+                  validated.value.redirectUris,
+                  validated.value.scopes,
+                );
+                const upserted = yield* store.upsertCimdClient({
+                  clientIdUri: validated.value.clientIdUri,
+                  clientName: validated.value.clientName,
+                  redirectUris: validated.value.redirectUris,
+                  grantTypes: validated.value.grantTypes,
+                  responseTypes: validated.value.responseTypes,
+                  scopes: validated.value.scopes,
+                  logoUri: validated.value.logoUri,
+                  clientUri: validated.value.clientUri,
+                  policyUri: validated.value.policyUri,
+                  tosUri: validated.value.tosUri,
+                  metadataCacheMode: expiry.mode,
+                  metadataEtag: expiry.etag,
+                  metadataLastModified: expiry.lastModified,
+                  metadataCachedAt: expiry.cachedAt,
+                  metadataExpiresAt: expiry.expiresAt,
+                });
+                if (upserted._tag !== "Upserted") {
+                  return yield* Effect.fail(
+                    new InvalidInput({
+                      reason:
+                        upserted._tag === "Revoked"
+                          ? "unknown or revoked OAuth client"
+                          : upserted.reason,
+                      issues: ["client metadata rejected"],
+                    }),
+                  );
+                }
+              }
             }
           }
 
@@ -715,7 +1200,7 @@ export const OAuthServiceLive: Layer.Layer<
                 }
               }
               return yield* scope.issueOAuthCode({
-                clientId: command.clientId,
+                clientIdentifier: command.clientIdentifier,
                 connectionId,
                 redirectUri: command.redirectUri,
                 resource: resourceCheck.value,
@@ -750,7 +1235,7 @@ export const OAuthServiceLive: Layer.Layer<
             : input.redirectUri;
           const outcome = yield* store.exchangeCode({
             code: input.code,
-            clientId: input.clientId,
+            clientIdentifier: input.clientIdentifier,
             redirectUri: safeRedirectUri,
             resource: effectiveResource,
             codeVerifier: input.codeVerifier,
@@ -783,7 +1268,7 @@ export const OAuthServiceLive: Layer.Layer<
           }
           const outcome = yield* store.refreshToken({
             refreshToken: input.refreshToken,
-            clientId: input.clientId,
+            clientIdentifier: input.clientIdentifier,
             resource: resourceCheck.ok ? resourceCheck.value : "",
             requestedScopes,
           });
@@ -798,7 +1283,12 @@ export const OAuthServiceLive: Layer.Layer<
 
       revokeToken: (input) =>
         Effect.gen(function* () {
-          const client = yield* store.lookupClient(input.clientId);
+          const client =
+            input.clientIdentifier.kind === "cimd"
+              ? yield* store.lookupClientByUri(
+                  input.clientIdentifier.clientIdUri,
+                )
+              : yield* store.lookupClient(input.clientIdentifier.clientId);
           if (client === undefined || client.revokedAt !== null) {
             return {
               _tag: "InvalidClient" as const,

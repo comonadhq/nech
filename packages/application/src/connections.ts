@@ -1,6 +1,5 @@
 import type {
   ConnectionId,
-  OAuthClientId,
   ParticipantPrincipal,
   ParticipantScope,
   WorkspaceId,
@@ -26,6 +25,7 @@ import {
   type ListDeliveriesQuery,
   type ListDeliveriesSnapshot,
   type ListSigningSecretsCommand,
+  type OAuthClientIdentifier,
   type RedriveDeliveriesCommand,
   type RedriveDeliveriesSnapshot,
   type RevokeConnectionCommand,
@@ -78,7 +78,7 @@ export class DestinationResolver extends Context.Service<
 >()("@nech/application/DestinationResolver") {}
 
 export interface IssueOAuthCodeTxCommand {
-  readonly clientId: OAuthClientId;
+  readonly clientIdentifier: OAuthClientIdentifier;
   readonly connectionId: ConnectionId;
   readonly redirectUri: string;
   readonly resource: string;

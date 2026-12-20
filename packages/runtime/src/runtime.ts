@@ -43,7 +43,11 @@ import {
   mayClaimAdapterEvent,
   type AdapterFailure,
 } from "@nech/application";
-import { Forbidden, type AdapterEventClaim } from "@nech/domain";
+import {
+  Forbidden,
+  type AdapterEventClaim,
+  type OAuthClientIdentifier,
+} from "@nech/domain";
 import { parseAdapterId, type JwtHumanPrincipal } from "@nech/auth";
 import * as store from "@nech/db";
 import {
@@ -102,6 +106,7 @@ import {
   OAuthService,
   OAuthServiceLive,
   OAuthStore,
+  CimdMetadataPort,
   OversightService,
   OversightServiceLive,
   OversightUnitOfWork,
@@ -134,7 +139,6 @@ import {
   parseArtefactId,
   type ArtefactVersionId,
   type HandoffExportId,
-  type OAuthClientId,
   type OutboxId,
   type ParticipantPrincipal,
   type Result,
@@ -547,6 +551,7 @@ import {
   type SharedRateLimitPort,
 } from "./rate-limit";
 import { redactSecrets } from "./redaction";
+import { makeCimdMetadataLayer } from "./cimd-fetcher";
 import {
   makeAgentConnectStoreLayer,
   makeArtefactObjectStoreLayer,
@@ -732,6 +737,7 @@ export type ProcessRuntimeServices =
   | ConnectionUnitOfWork
   | DestinationResolver
   | OAuthStore
+  | CimdMetadataPort
   | RequestUnitOfWork
   | ArtefactUnitOfWork
   | ArtefactObjectStore
@@ -795,6 +801,18 @@ const unavailableOAuthStoreLayer: Layer.Layer<OAuthStore> = Layer.succeed(
         new StorageUnavailable({ reason: "oauth store service unavailable" }),
       ),
     lookupClient: () =>
+      Effect.fail(
+        new StorageUnavailable({ reason: "oauth store service unavailable" }),
+      ),
+    lookupClientByUri: () =>
+      Effect.fail(
+        new StorageUnavailable({ reason: "oauth store service unavailable" }),
+      ),
+    upsertCimdClient: () =>
+      Effect.fail(
+        new StorageUnavailable({ reason: "oauth store service unavailable" }),
+      ),
+    touchCimdClientCache: () =>
       Effect.fail(
         new StorageUnavailable({ reason: "oauth store service unavailable" }),
       ),
@@ -1008,6 +1026,7 @@ const publicUnavailable = async () => ({
 export interface CreateRlsProcessLayerOptions {
   readonly billing?: BillingLayerOptions;
   readonly domainVerificationLayer?: Layer.Layer<DomainVerificationPort>;
+  readonly cimdMetadataLayer?: Layer.Layer<CimdMetadataPort>;
   readonly now?: () => Date;
   readonly secretCipher?: SecretCipher | undefined;
   readonly egressPolicy?: EgressPolicy | undefined;
@@ -1062,6 +1081,7 @@ export function createProcessLayer(
     {},
   ),
   oversightUnitOfWorkLayer: Layer.Layer<OversightUnitOfWork> = unavailableOversightUnitOfWorkLayer,
+  cimdMetadataLayer: Layer.Layer<CimdMetadataPort> = makeCimdMetadataLayer(),
 ): Layer.Layer<ProcessRuntimeServices> {
   const connectServices = Layer.provide(
     Layer.mergeAll(
@@ -1085,7 +1105,11 @@ export function createProcessLayer(
     ConnectionServiceLive,
     connectionDeps,
   );
-  const oauthDeps = Layer.merge(oauthStoreLayer, connectionUnitOfWorkLayer);
+  const oauthDeps = Layer.mergeAll(
+    oauthStoreLayer,
+    connectionUnitOfWorkLayer,
+    cimdMetadataLayer,
+  );
   const oauthServices = Layer.provideMerge(OAuthServiceLive, oauthDeps);
   const requestServices = Layer.provideMerge(
     RequestServiceLive,
@@ -1208,6 +1232,12 @@ export function createRlsProcessLayer(
       dnsLookup: options?.dnsLookup,
     }),
     makeOversightUnitOfWorkLayer(rlsDb),
+    options?.cimdMetadataLayer ??
+      makeCimdMetadataLayer({
+        lookup: options?.dnsLookup,
+        ca: options?.egressPolicy?.ca,
+        now: options?.now,
+      }),
   );
 }
 
@@ -1732,7 +1762,7 @@ export interface NechProcessRuntime extends PublicConnectMethods {
   readonly runOAuthExchangeCode: (
     input: {
       readonly code: string;
-      readonly clientId: OAuthClientId;
+      readonly clientIdentifier: OAuthClientIdentifier;
       readonly redirectUri: string;
       readonly resource: string | undefined;
       readonly canonicalResource: string;
@@ -1743,7 +1773,7 @@ export interface NechProcessRuntime extends PublicConnectMethods {
   readonly runOAuthRefreshToken: (
     input: {
       readonly refreshToken: string;
-      readonly clientId: OAuthClientId;
+      readonly clientIdentifier: OAuthClientIdentifier;
       readonly resource: string | undefined;
       readonly canonicalResource: string;
       readonly scope: string | undefined;
@@ -1753,7 +1783,7 @@ export interface NechProcessRuntime extends PublicConnectMethods {
   readonly runOAuthRevokeToken: (
     input: {
       readonly token: string;
-      readonly clientId: OAuthClientId;
+      readonly clientIdentifier: OAuthClientIdentifier;
     },
     options?: RunInvocationOptions,
   ) => Promise<

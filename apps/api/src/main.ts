@@ -212,6 +212,7 @@ export interface ApiAppDeps extends AdapterRouteDeps {
   readonly webOrigin?: string | undefined;
   readonly trustProxy?: boolean | undefined;
   readonly oauthRegisterRateLimit?: OAuthRegisterRateLimitConfig | undefined;
+  readonly oauthCimdFetchRateLimit?: OAuthRegisterRateLimitConfig | undefined;
 }
 
 async function resolveApiContext(
@@ -531,6 +532,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     trustProxy: deps.trustProxy ?? false,
     now: deps.now,
     registerRateLimit: deps.oauthRegisterRateLimit,
+    cimdFetchRateLimit: deps.oauthCimdFetchRateLimit,
     sharedLimiter: deps.oauthRegisterRateLimit?.maxEntries
       ? deps.sharedLimiter
       : sharedLimiter,
