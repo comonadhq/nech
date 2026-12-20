@@ -24,10 +24,13 @@ import { QuickSwitcher } from "../quick-switcher";
 import {
   DESKTOP_MEDIA_QUERY,
   INITIAL_MOBILE_NAV_STATE,
+  parseDesktopSidebarMode,
   reduceMobileNavState,
+  resolveDesktopSidebarRenderMode,
   resolveMobileHeaderTitle,
-  shouldMountDesktopSidebar,
+  SIDEBAR_MODE_STORAGE_KEY,
 } from "./mobile-shell-model";
+import { DesktopSidebarRestoreBar, SidebarRail } from "./sidebar-rail";
 import { WorkspaceSidebar, WorkspaceSidebarContent } from "./workspace-sidebar";
 
 export interface MobileShellBarProps {
@@ -198,7 +201,37 @@ export function WorkspaceChromeShell({
     reduceMobileNavState,
     INITIAL_MOBILE_NAV_STATE,
   );
+  const [sidebarHydrated, setSidebarHydrated] = React.useState(false);
   useShortcut("mod+k", () => dispatchNav({ type: "quick_toggled" }));
+  useShortcut("mod+b", () =>
+    dispatchNav({ type: "desktop_sidebar_toggle_collapse" }),
+  );
+
+  React.useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(SIDEBAR_MODE_STORAGE_KEY);
+      const parsed = parseDesktopSidebarMode(stored);
+      if (parsed !== "expanded") {
+        dispatchNav({ type: "desktop_sidebar_set", mode: parsed });
+      }
+    } catch {
+      setSidebarHydrated(true);
+      return;
+    }
+    setSidebarHydrated(true);
+  }, []);
+
+  React.useEffect(() => {
+    if (!sidebarHydrated) return;
+    try {
+      window.localStorage.setItem(
+        SIDEBAR_MODE_STORAGE_KEY,
+        navState.desktopSidebarMode,
+      );
+    } catch {
+      return;
+    }
+  }, [sidebarHydrated, navState.desktopSidebarMode]);
 
   React.useEffect(() => {
     const media = window.matchMedia(DESKTOP_MEDIA_QUERY);
@@ -219,12 +252,17 @@ export function WorkspaceChromeShell({
 
   const showAgentDms = hasOwnedAgents || agentDms.length > 0;
   const mobileTitle = resolveMobileHeaderTitle(pathname, view, agentDms);
+  const desktopRenderMode = resolveDesktopSidebarRenderMode(navState);
+  const frameSidebarMode =
+    desktopRenderMode === "unmounted"
+      ? navState.desktopSidebarMode
+      : desktopRenderMode;
   const handleOpenQuickSwitch = () =>
     dispatchNav({ type: "quick_set", open: true });
 
   return (
-    <ShellFrame>
-      {shouldMountDesktopSidebar(navState) ? (
+    <ShellFrame sidebarMode={frameSidebarMode}>
+      {desktopRenderMode === "expanded" ? (
         <WorkspaceSidebar
           workspaceSlug={workspaceSlug}
           view={view}
@@ -233,6 +271,30 @@ export function WorkspaceChromeShell({
           realtimeStatus={realtimeStatus}
           signingOut={signingOut}
           onOpenQuickSwitch={handleOpenQuickSwitch}
+          onMinimizeSidebar={() =>
+            dispatchNav({ type: "desktop_sidebar_set", mode: "minimized" })
+          }
+          onCollapseSidebar={() =>
+            dispatchNav({ type: "desktop_sidebar_set", mode: "collapsed" })
+          }
+          onSignOut={onSignOut}
+        />
+      ) : null}
+      {desktopRenderMode === "minimized" ? (
+        <SidebarRail
+          workspaceSlug={workspaceSlug}
+          view={view}
+          hasOwnedAgents={hasOwnedAgents}
+          agentDms={agentDms}
+          realtimeStatus={realtimeStatus}
+          signingOut={signingOut}
+          onOpenQuickSwitch={handleOpenQuickSwitch}
+          onExpandSidebar={() =>
+            dispatchNav({ type: "desktop_sidebar_set", mode: "expanded" })
+          }
+          onCollapseSidebar={() =>
+            dispatchNav({ type: "desktop_sidebar_set", mode: "collapsed" })
+          }
           onSignOut={onSignOut}
         />
       ) : null}
@@ -266,6 +328,19 @@ export function WorkspaceChromeShell({
         agentDms={agentDms}
       />
       <div className="min-w-0">
+        {desktopRenderMode === "collapsed" ? (
+          <DesktopSidebarRestoreBar
+            workspaceName={view.workspace.name}
+            realtimeStatus={realtimeStatus}
+            onExpandSidebar={() =>
+              dispatchNav({ type: "desktop_sidebar_set", mode: "expanded" })
+            }
+            onMinimizeSidebar={() =>
+              dispatchNav({ type: "desktop_sidebar_set", mode: "minimized" })
+            }
+            onOpenQuickSwitch={handleOpenQuickSwitch}
+          />
+        ) : null}
         <MobileShellBar
           workspaceName={view.workspace.name}
           title={mobileTitle}

@@ -63,27 +63,22 @@ Done when. Mobile `390x844` Playwright gates pass with zero overflow, `R4` proof
 
 ### M1 Mobile-ready Nech shell and multi-agent backend foundation
 
-State. now
+State. exited
 Demo. On `390x844` mobile, a member opens the drawer sidebar with zero overflow, creates an agent in `#general`, and authorizes Cursor over OAuth.
-Proof. `bun run check:all && bun run build && bun run test:e2e:ui && astack check proof --base main`
-Depends on. None.
-Blocks.
-- B01 Deliver mobile drawer sidebar, responsive `@nech/ui` primitives, overflow fixes across `apps/app` and `apps/web`, and `390x844` Playwright gate. Lane. a. Brief. B01.md.
-- B02 Ship `ADR 0028` and Migration 22 for member multi-transport owned agents, `#general` enrollment, OAuth compatibility, MCP Prompts, sender badges, and `R4` proof. Lane. b. Brief. B02.md.
 
 ### M2 Guided agent onboarding UX and step-by-step agent docs
 
-State. next
-Demo. A user picks any of 10 agent presets in `apps/app`, copies its setup command, sees its badge in `#general`, and follows `/docs/agents/<slug>`.
-Proof. `bun run check && bun run build && bun run test:e2e:ui`
+State. now
+Demo. A user minimizes or collapses the desktop sidebar, connects any of 10 agent presets, and views its badge in `#general`. The user also follows `/docs/agents/<slug>`.
+Proof. `bun run check && bun run build && bun run test:e2e:ui && astack check proof --base main`
 Depends on. M1.
 Blocks.
-- B03 Build guided multi-agent onboarding flow, full-transport member connection views, and feed agent badges in `apps/app`. Lane. a. Depends on. B01, B02. Brief. stub.
-- B04 Publish dedicated step-by-step guides for all 10 agent presets and self-made starter recipes under `/docs/agents/<slug>` in `apps/web`. Lane. c. Depends on. B02. Brief. stub.
+- B03 Build collapsible and minimizable desktop sidebar, guided multi-agent onboarding flow, full-transport member connection views, and feed agent badges in `apps/app`. Lane. a. Brief. B03.md.
+- B04 Publish dedicated step-by-step guides for all 10 agent presets and self-made starter recipes under `/docs/agents/<slug>` in `apps/web`. Lane. c. Brief. B04.md.
 
 ## Not yet specified
 
-- Exact `B03` and `B04` step tables stay stubbed until `M1` (`B01` and `B02`) completes or briefs open two sessions ahead.
+None.
 
 ## Unresolved questions
 
