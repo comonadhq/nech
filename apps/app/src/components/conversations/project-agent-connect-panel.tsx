@@ -14,6 +14,7 @@ import {
 } from "@nech/contracts";
 import {
   Alert,
+  Textarea,
   Badge,
   Button,
   Card,
@@ -241,9 +242,13 @@ function ProjectInstructionsEditor({
         <code>{PROJECT_TARGETS[target]}</code>. Keep credentials outside the
         repository.
       </p>
-      <pre className="max-h-56 max-w-full overflow-auto whitespace-pre-wrap break-all rounded-lg border border-edge bg-surface-subtle p-3 text-xs">
-        {instructions}
-      </pre>
+      <Textarea
+        readOnly
+        rows={9}
+        value={instructions}
+        aria-label="Project instructions preview"
+        className="max-h-56 max-w-full overflow-auto whitespace-pre-wrap break-all rounded-lg border border-edge bg-surface-subtle p-3 text-xs"
+      />
       <Button type="button" onClick={() => void copy(instructions)}>
         {copied === instructions ? "Instructions copied" : "Copy instructions"}
       </Button>

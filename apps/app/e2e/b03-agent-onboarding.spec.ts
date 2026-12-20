@@ -193,9 +193,9 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
       .click();
     await page.getByRole("option", { name: /Claude Code macbook.*@/ }).click();
     await page.getByLabel("Repository (optional)").fill("acme/release");
-    await expect(
-      page.locator("pre").filter({ hasText: "threadRootMessageId" }),
-    ).toContainText("acme/release");
+    await expect(page.getByLabel("Project instructions preview")).toHaveValue(
+      /acme\/release[\s\S]*threadRootMessageId/,
+    );
     await expect(
       page.locator("pre").filter({ hasText: "nech watch" }),
     ).toContainText(board.general);
