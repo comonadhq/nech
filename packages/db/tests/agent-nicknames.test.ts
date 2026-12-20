@@ -9,7 +9,7 @@ import {
 } from "@nech/db";
 import { fixture, first, must } from "./b17-schema-counts.test";
 
-test("two concurrent renames commit once, preserve access and audit only the change flags", () =>
+test("[control:nickname-cas] two concurrent renames commit once, preserve access and audit only the change flags", () =>
   fixture(async (f) => {
     const created = must(
       await createConnection(f.db, f.human, {

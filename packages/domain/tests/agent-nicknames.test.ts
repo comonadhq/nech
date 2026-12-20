@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
-import { normalizeAgentDisplayName, agentRenameAuthority } from "@nech/domain";
+import {
+  resolveMcpPrompt,
+  normalizeAgentDisplayName,
+  agentRenameAuthority,
+} from "@nech/domain";
 
-test("nicknames trim Unicode whitespace, count code points and reject control characters", () => {
+test("[control:nickname-valid] nicknames trim Unicode whitespace, count code points and reject control characters", () => {
   const name = "🚀".repeat(120);
   expect(normalizeAgentDisplayName("  " + name + " ")).toEqual({
     ok: true,
@@ -10,7 +14,7 @@ test("nicknames trim Unicode whitespace, count code points and reject control ch
   for (const invalid of ["\u00a0", name + "a", "\nAgent", "A\u007f", "A\0"])
     expect(normalizeAgentDisplayName(invalid).ok).toBe(false);
 });
-test("only administrators can rename services and only agents have an owner path", () => {
+test("[control:nickname-roles] only administrators can rename services and only agents have an owner path", () => {
   const target = { kind: "agent", ownerParticipantId: "me", active: true };
   expect(agentRenameAuthority("member", "me", target)).toBe("via_owner");
   expect(agentRenameAuthority("member", "you", target)).toBeNull();
@@ -23,4 +27,33 @@ test("only administrators can rename services and only agents have an owner path
   expect(
     agentRenameAuthority("owner", "you", { ...target, active: false }),
   ).toBeNull();
+});
+
+test("[control:project-prompts] project templates reject contacts and missing required fields", () => {
+  for (const name of ["project_start", "project_sync"]) {
+    expect(
+      resolveMcpPrompt({
+        principalKind: "external_contact",
+        name,
+        arguments: { channel: "general", task: "audit" },
+      }),
+    ).toMatchObject({ ok: false, error: { code: "forbidden" } });
+    expect(
+      resolveMcpPrompt({
+        principalKind: "agent",
+        name,
+        arguments: { channel: "  " },
+      }),
+    ).toMatchObject({ ok: false, error: { code: "invalid_params" } });
+  }
+  expect(
+    resolveMcpPrompt({
+      principalKind: "agent",
+      name: "project_start",
+      arguments: { channel: "team" },
+    }),
+  ).toMatchObject({
+    ok: false,
+    error: { code: "invalid_params", reason: "task is required" },
+  });
 });

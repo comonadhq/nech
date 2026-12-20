@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "change": "agent-identity",
+  "base": "ccb4e9e1772fffd46b43300a06d20da9a8dc93e2",
+  "scope": [
+    {
+      "path": "packages/domain/**",
+      "obligation": "ID-AUTH-01"
+    },
+    {
+      "path": "packages/application/**",
+      "obligation": "ID-AUTH-01"
+    },
+    {
+      "path": "packages/runtime/**",
+      "obligation": "ID-AUTH-01"
+    },
+    {
+      "path": "apps/api/**",
+      "obligation": "ID-AUTH-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "ID-AUTH-01"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "ID-AUTH-01"
+    },
+    {
+      "path": "packages/supabase/**",
+      "obligation": "ID-CAS-01"
+    },
+    {
+      "path": "packages/db/**",
+      "obligation": "ID-CAS-01"
+    },
+    {
+      "path": "packages/contracts/**",
+      "obligation": "ID-PROJECT-01"
+    },
+    {
+      "path": "apps/app/**",
+      "obligation": "ID-PROJECT-01"
+    },
+    {
+      "path": "apps/web/**",
+      "obligation": "ID-PROJECT-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "ID-PROJECT-01"
+    },
+    {
+      "path": "formal/AgentIdentity.*",
+      "obligation": "ID-PROJECT-01"
+    },
+    {
+      "path": "docs/plans/agent-identity.md",
+      "obligation": "ID-PROJECT-01"
+    },
+    {
+      "path": ".astack/**",
+      "obligation": "ID-PROJECT-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/agent-identity.md",
+    "aggregate": {
+      "path": "packages/domain/src/participant-profiles.ts",
+      "symbol": "RenameAgentCommand"
+    },
+    "terms": [
+      "Participant",
+      "Agent Owner",
+      "Connection",
+      "Channel",
+      "Agent Preset",
+      "MCP Prompt"
+    ],
+    "invariants": [
+      {
+        "name": "Only an active human with authority can change a distinct nickname at the expected revision",
+        "modelRef": "AuthorizedChange"
+      },
+      {
+        "name": "Each material rename increments the profile revision and audit count together",
+        "modelRef": "OneAuditPerRevision"
+      },
+      {
+        "name": "External contacts cannot read project prompts",
+        "modelRef": "InternalPrompts"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/agent-identity-links.json",
+      "criteria": ["ID-AUTH-01", "ID-CAS-01", "ID-PROJECT-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0028-member-multi-transport-agents-general-enrollment-and-oauth-callbacks.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0028-member-multi-transport-agents-general-enrollment-and-oauth-callbacks.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The operation locks the actor and target in ID order and commits the audit with the participant update.",
+    "callersKnow": [
+      "Submit the observed revision with the nickname. Resolve a conflict before another write.",
+      "A project prompt describes work. The caller still needs each tool scope."
+    ],
+    "deletionTest": "A general profile patch cannot grant nickname access without also exposing unrelated fields.",
+    "alternatives": [
+      {
+        "name": "Rename during OAuth approval",
+        "rejectedBecause": "Consent would silently change the identity for other transports."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/participants.ts",
+          "symbol": "renameAgentInTx"
+        },
+        "modelAction": "Rename"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/member-onboarding.ts",
+          "symbol": "resolveMcpPrompt"
+        },
+        "modelAction": "GetPrompt"
+      }
+    ],
+    "omitted": [
+      "pgTAP exercises real RLS and JWT session bindings. Browser tests cover clipboard controls and navigation."
+    ]
+  },
+  "model": {
+    "module": "formal/AgentIdentity.tla",
+    "config": "formal/AgentIdentity.cfg",
+    "invariants": [
+      "TypeOK",
+      "AuthorizedChange",
+      "OneAuditPerRevision",
+      "InternalPrompts"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Six actor classes, five targets, two names, two commits and a revocation."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/AgentIdentity.tla",
+      "action": "Rename",
+      "original": "/\\ CanRename",
+      "replacement": "/\\ TRUE",
+      "defect": "A caller can write after revocation",
+      "expect": {
+        "kind": "invariant",
+        "name": "AuthorizedChange"
+      }
+    },
+    {
+      "file": "formal/AgentIdentity.tla",
+      "action": "Rename",
+      "original": "/\\ expected = revision",
+      "replacement": "/\\ TRUE",
+      "defect": "A stale draft can overwrite a concurrent rename",
+      "expect": {
+        "kind": "invariant",
+        "name": "AuthorizedChange"
+      }
+    },
+    {
+      "file": "formal/AgentIdentity.tla",
+      "action": "Rename",
+      "original": "/\\ requested # name",
+      "replacement": "/\\ TRUE",
+      "defect": "An identical retry can increment the revision",
+      "expect": {
+        "kind": "invariant",
+        "name": "AuthorizedChange"
+      }
+    },
+    {
+      "file": "formal/AgentIdentity.tla",
+      "action": "Rename",
+      "original": "/\\ audits' = audits + 1",
+      "replacement": "/\\ audits' = audits",
+      "defect": "A rename can lose its audit event",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneAuditPerRevision"
+      }
+    },
+    {
+      "file": "formal/AgentIdentity.tla",
+      "action": "GetPrompt",
+      "original": "/\\ actor # \"contact\"",
+      "replacement": "/\\ TRUE",
+      "defect": "A contact can read a project prompt",
+      "expect": {
+        "kind": "invariant",
+        "name": "InternalPrompts"
+      }
+    }
+  ],
+  "limits": [
+    "The model treats each transaction as atomic. The DB race test exercises lock serialization.",
+    "The instruction files guide clients. The model makes no claim about third-party execution."
+  ]
+}

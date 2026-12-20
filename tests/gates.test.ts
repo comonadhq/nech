@@ -209,7 +209,7 @@ describe("PR CI workflow security and pin invariants", () => {
   test("[control:spec-trace-valid] shareable-webmcp-links S1 spec-links matrix, ChangeProof, and formal/ShareableWebMcp reference existing files, all 8 criteria, 6 invariants, 8 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/shareable-webmcp-links.md";
     const linksPath = ".astack/shareable-webmcp-links-s1-links.json";
-    const proofPath = ".astack/proof/shareable-webmcp-links-s1.json";
+    const proofPath = ".astack/archive/shareable-webmcp-links-s1.json";
     for (const path of [planPath, linksPath, proofPath]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }

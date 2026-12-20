@@ -7,7 +7,7 @@ import {
   PROJECT_TARGETS,
 } from "@nech/contracts";
 
-test("four project formats keep thread and recovery rules with Cursor frontmatter only for Cursor", () => {
+test("[control:project-files] four project formats keep thread and recovery rules with Cursor frontmatter only for Cursor", () => {
   expect(Object.values(PROJECT_TARGETS)).toEqual([
     "CLAUDE.md",
     "AGENTS.md",
@@ -48,7 +48,7 @@ test("four project formats keep thread and recovery rules with Cursor frontmatte
 function isTarget(value: string): value is keyof typeof PROJECT_TARGETS {
   return Object.hasOwn(PROJECT_TARGETS, value);
 }
-test("watcher quotes shell arguments and keeps secrets out of the command", () => {
+test("[control:project-watch] watcher quotes shell arguments and keeps secrets out of the command", () => {
   expect(
     buildProjectWatcherCommand({
       apiOrigin: "https://api.nech.ai/",
@@ -59,7 +59,7 @@ test("watcher quotes shell arguments and keeps secrets out of the command", () =
     "NECH_API_URL='https://api.nech.ai' NECH_WORKSPACE_ID='abc' nech watch --conversation 'a'\\''b'",
   );
 });
-test("all clients have a recovery strategy and correct Muse Code and Grok headers", () => {
+test("[control:project-presets] all clients have a recovery strategy and correct Muse Code and Grok headers", () => {
   const input = {
     apiOrigin: "https://api.nech.ai",
     workspaceSlug: "acme",

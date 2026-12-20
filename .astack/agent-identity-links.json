@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/agent-identity.md"],
+  "tests": [
+    "packages/domain/tests/agent-nicknames.test.ts",
+    "packages/db/tests/agent-nicknames.test.ts",
+    "packages/contracts/tests/project-steering.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "ID-AUTH-01",
+      "controls": ["nickname-valid", "nickname-roles"]
+    },
+    {
+      "criterion": "ID-CAS-01",
+      "controls": ["nickname-cas"]
+    },
+    {
+      "criterion": "ID-PROJECT-01",
+      "controls": [
+        "project-files",
+        "project-watch",
+        "project-presets",
+        "project-prompts"
+      ]
+    }
+  ],
+  "exemptions": []
+}

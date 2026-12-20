@@ -337,7 +337,9 @@ export type RenameAgentCommand = Omit<RenameAgentInput, "participantId"> & {
   readonly participantId: ParticipantId;
 };
 
-export function normalizeAgentDisplayName(raw: string): Result<string, string> {
+export type AgentNicknameResult = Result<string, string>;
+
+export function normalizeAgentDisplayName(raw: string): AgentNicknameResult {
   const value = raw.trim();
   if (
     !value ||
