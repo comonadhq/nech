@@ -235,6 +235,7 @@ export function commitThreadRefreshProgress(
   const drainDoneTicket =
     params.fulfilledDrainTicket > 0 &&
     params.pageError === null &&
+    !params.hasMore &&
     params.fulfilledDrainTicket <= state.drainRequestTicket &&
     params.fulfilledDrainTicket > state.drainDoneTicket
       ? params.fulfilledDrainTicket

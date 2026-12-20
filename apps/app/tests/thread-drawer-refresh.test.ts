@@ -257,7 +257,7 @@ describe("ThreadDrawer refresh progress state machine", () => {
     });
     expect(outOfBoundsTicket.drainDoneTicket).toBe(0);
 
-    const afterTicket1Commit = commitThreadRefreshProgress(afterReply2, {
+    const stillHasMore = commitThreadRefreshProgress(afterReply2, {
       activeTick: 3,
       completedTick: 3,
       isFetching: false,
@@ -266,6 +266,20 @@ describe("ThreadDrawer refresh progress state machine", () => {
       identityMatches: true,
       mergedCount: 101,
       hasMore: true,
+      pageError: null,
+      fulfilledDrainTicket: 1,
+    });
+    expect(stillHasMore.drainDoneTicket).toBe(0);
+
+    const afterTicket1Commit = commitThreadRefreshProgress(afterReply2, {
+      activeTick: 3,
+      completedTick: 3,
+      isFetching: false,
+      isError: false,
+      isPlaceholderData: false,
+      identityMatches: true,
+      mergedCount: 101,
+      hasMore: false,
       pageError: null,
       fulfilledDrainTicket: 1,
     });

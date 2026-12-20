@@ -4046,6 +4046,195 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }
     });
   });
+
+  test("regression (S3): repeated or missing pagination cursor reports page error, keeps reply drain open, and recovers on next refresh", async () => {
+    await withMountedDom(async (dom) => {
+      const rootId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6";
+      const sentReplyText = "Reply 101 S3 drain token";
+      const makeMsg = (seq: number, text: string, isRoot = false) => ({
+        id: isRoot
+          ? rootId
+          : `11111111-2222-4333-8444-${String(seq).padStart(12, "0")}`,
+        conversationId: CONV_ID,
+        senderParticipantId: PART_ID,
+        senderDisplayName: "Alice",
+        senderHandle: "alice",
+        sequence: String(seq),
+        postedAt: "2026-12-20T10:00:00.000Z",
+        threadRootMessageId: isRoot ? null : rootId,
+        broadcastToChannel: false,
+        replyCount: isRoot ? 101 : 0,
+        latestReplyAt: isRoot ? "2026-12-20T10:05:00.000Z" : null,
+        latestReply: null,
+        revisionCount: 0,
+        editedAt: null,
+        deletedAt: null,
+        status: "live" as const,
+        kind: "message" as const,
+        requestId: null,
+        handoffId: null,
+        knowledgeRequestId: null,
+        correlationId: null,
+        causationId: null,
+        blocks: [{ type: "text" as const, text }],
+        mentions: [],
+      });
+      const rootMsg = makeMsg(1, "S3 cursor root", true);
+      const page1Replies = Array.from({ length: 100 }, (_, idx) =>
+        makeMsg(idx + 2, `Reply ${idx + 1}`),
+      );
+      const sentReply = makeMsg(102, sentReplyText);
+
+      const afterSeqRequests: string[] = [];
+      let page1Mode: "normal" | "missing_cursor" = "normal";
+      let page2Mode: "repeat_cursor" | "normal" = "repeat_cursor";
+
+      dom.setFetch(async (input, init) => {
+        const rawUrl = typeof input === "string" ? input : input.toString();
+        const url = new URL(rawUrl, "http://127.0.0.1:3700");
+        if (
+          url.pathname === "/api/workspaces/team/messages" &&
+          init?.method === "POST"
+        ) {
+          return Response.json(
+            {
+              id: sentReply.id,
+              conversationId: CONV_ID,
+              sequence: "102",
+              postedAt: sentReply.postedAt,
+              inboxCount: 1,
+              replayed: false,
+              threadRootMessageId: rootId,
+              broadcastToChannel: false,
+              mentionParticipantIds: [],
+            },
+            { status: 201 },
+          );
+        }
+        if (url.pathname === "/api/workspaces/team/messages/thread") {
+          const afterSeq = url.searchParams.get("afterSequence");
+          if (afterSeq === null) {
+            return Response.json({
+              root: rootMsg,
+              replies: page1Replies,
+              hasMore: true,
+              nextAfterSequence: page1Mode === "missing_cursor" ? null : "101",
+            });
+          }
+          afterSeqRequests.push(afterSeq);
+          if (page2Mode === "repeat_cursor") {
+            return Response.json({
+              root: rootMsg,
+              replies: [],
+              hasMore: true,
+              nextAfterSequence: "101",
+            });
+          }
+          return Response.json({
+            root: rootMsg,
+            replies: [sentReply],
+            hasMore: false,
+            nextAfterSequence: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const setTickRef: {
+        current: React.Dispatch<React.SetStateAction<number>> | null;
+      } = { current: null };
+
+      function ThreadDrawerS3Harness() {
+        const [tick, setTick] = React.useState(0);
+        setTickRef.current = setTick;
+        return React.createElement(ThreadDrawer, {
+          workspaceSlug: "team",
+          view: SAMPLE_SHELL_VIEW,
+          conversationId: CONV_ID,
+          threadRootMessageId: rootId,
+          refreshTick: tick,
+          isChannel: true,
+          isArchived: false,
+          isMobile: false,
+          members: [],
+          onClose: () => undefined,
+          onOpenRevisions: () => undefined,
+          onMutated: async () => {
+            setTick((prev) => prev + 1);
+          },
+        });
+      }
+
+      const queryClient = createAppQueryClient();
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origRaf = window.requestAnimationFrame;
+      const origCancelRaf = window.cancelAnimationFrame;
+      Reflect.set(window, "setTimeout", globalThis.setTimeout);
+      Reflect.set(window, "clearTimeout", globalThis.clearTimeout);
+      Reflect.set(window, "requestAnimationFrame", () => 1);
+      Reflect.set(window, "cancelAnimationFrame", () => undefined);
+      try {
+        const mounted = await dom.mount(
+          wrapProviders(React.createElement(ThreadDrawerS3Harness), {
+            queryClient,
+            chrome: SAMPLE_CHROME,
+          }),
+        );
+        await flushDom();
+        await flushDom();
+
+        const textarea = walkNodes(mounted.container).find(
+          (node) => node.id === "thread-reply-input",
+        );
+        expect(textarea).toBeDefined();
+        await setInputValue(textarea, sentReplyText);
+        const form = walkNodes(mounted.container).find(
+          (node) => node.tagName === "FORM",
+        );
+        expect(form).toBeDefined();
+        await submitNode(form);
+        await flushDom();
+        await flushDom();
+        expect(afterSeqRequests).toEqual(["101"]);
+        expect(mounted.container.textContent).toContain(
+          "Unable to load more replies.",
+        );
+        expect(mounted.container.textContent).not.toContain(sentReplyText);
+
+        page1Mode = "missing_cursor";
+        await React.act(async () => {
+          setTickRef.current?.(2);
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+        expect(mounted.container.textContent).toContain(
+          "Unable to load more replies.",
+        );
+
+        page1Mode = "normal";
+        page2Mode = "normal";
+        await React.act(async () => {
+          setTickRef.current?.(3);
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+        expect(afterSeqRequests).toEqual(["101", "101"]);
+        expect(mounted.container.textContent).toContain(sentReplyText);
+        expect(mounted.container.textContent).not.toContain(
+          "Unable to load more replies.",
+        );
+        await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.requestAnimationFrame = origRaf;
+        window.cancelAnimationFrame = origCancelRaf;
+      }
+    });
+  });
 });
 
 interface DomEventRecord {

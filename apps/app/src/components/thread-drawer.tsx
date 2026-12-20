@@ -379,15 +379,23 @@ export function ThreadDrawer({
       let nextAfterSequence = firstPage.nextAfterSequence;
       let pageError: string | null = null;
 
+      const needsMoreReplies = (): boolean =>
+        shouldDrainToTail ||
+        merged.length < targetLoadedCount ||
+        (wantedTargetId !== null &&
+          latestRoot.id !== wantedTargetId &&
+          !seen.has(wantedTargetId));
+
+      if (hasMore && nextAfterSequence === null && needsMoreReplies()) {
+        pageError = "Unable to load more replies.";
+      }
+
       while (
         !signal.aborted &&
+        pageError === null &&
         hasMore &&
         nextAfterSequence !== null &&
-        (shouldDrainToTail ||
-          merged.length < targetLoadedCount ||
-          (wantedTargetId !== null &&
-            latestRoot.id !== wantedTargetId &&
-            !seen.has(wantedTargetId)))
+        needsMoreReplies()
       ) {
         const prevCursor = nextAfterSequence;
         const nextResult = await fetchThreadPage({
@@ -411,7 +419,13 @@ export function ThreadDrawer({
         }
         hasMore = nextPage.hasMore;
         nextAfterSequence = nextPage.nextAfterSequence;
-        if (nextAfterSequence === prevCursor) break;
+        if (
+          hasMore &&
+          (nextAfterSequence === null || nextAfterSequence === prevCursor)
+        ) {
+          pageError = "Unable to load more replies.";
+          break;
+        }
       }
 
       if (signal.aborted) {
@@ -419,7 +433,7 @@ export function ThreadDrawer({
       }
 
       const fulfilledDrainTicket =
-        shouldDrainToTail && pageError === null ? drainTicket : 0;
+        shouldDrainToTail && pageError === null && !hasMore ? drainTicket : 0;
 
       return {
         thread: {
@@ -550,6 +564,14 @@ export function ThreadDrawer({
           return;
         }
         const parsed = result.data;
+        if (
+          parsed.hasMore &&
+          (parsed.nextAfterSequence === null ||
+            parsed.nextAfterSequence === afterSequence)
+        ) {
+          setLoadMoreError("Unable to load more replies.");
+          return;
+        }
         queryClient.setQueryData<ThreadSnapshot>(threadQueryKey, (prev) => {
           const baseThread =
             prev?.thread ??
@@ -741,7 +763,13 @@ export function ThreadDrawer({
               fulfilledDrainTicket: 0,
             };
           });
-          if (nextAfterSequence === prevCursor) break;
+          if (
+            hasMore &&
+            (nextAfterSequence === null || nextAfterSequence === prevCursor)
+          ) {
+            setLoadMoreError("Unable to load more replies.");
+            break;
+          }
         }
       } catch (err: unknown) {
         if (!active || loadMoreSeqRef.current !== reqSeq) return;
