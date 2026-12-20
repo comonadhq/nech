@@ -19,7 +19,194 @@ import {
 } from "../../../../lib/route-helpers";
 import { isRecord } from "../../../../lib/shared";
 
-const MAX_MULTIPART_UPLOAD_BYTES = 26_214_400 + 262_144;
+const MAX_ARTEFACT_FILE_BYTES = 26_214_400;
+const MAX_MULTIPART_UPLOAD_BYTES = MAX_ARTEFACT_FILE_BYTES + 262_144;
+
+const ALLOWED_UPLOAD_FIELDS: ReadonlySet<string> = new Set([
+  "file",
+  "conversationId",
+  "idempotencyKey",
+  "artefactId",
+  "requestId",
+  "sourceMessageId",
+  "title",
+  "description",
+  "filename",
+  "mimeType",
+  "expectedSha256",
+]);
+
+const PASSTHROUGH_UPLOAD_TEXT_FIELDS = [
+  "artefactId",
+  "requestId",
+  "sourceMessageId",
+  "description",
+  "filename",
+  "mimeType",
+  "expectedSha256",
+] as const;
+
+type MultipartValidationResult =
+  | {
+      readonly ok: true;
+      readonly contentType: string;
+      readonly buffer: ArrayBuffer;
+    }
+  | { readonly ok: false; readonly response: NextResponse };
+
+async function validateAndRebindGuestMultipart(
+  rawBuffer: ArrayBuffer,
+  contentType: string,
+  conversationId: string,
+): Promise<MultipartValidationResult> {
+  let formData: FormData;
+  try {
+    formData = await new Response(rawBuffer, {
+      headers: { "content-type": contentType },
+    }).formData();
+  } catch {
+    return {
+      ok: false,
+      response: jsonError(
+        400,
+        "INVALID_INPUT",
+        "Malformed multipart/form-data upload.",
+        CONNECT_RESPONSE_HEADERS,
+      ),
+    };
+  }
+
+  const seenFields = new Set<string>();
+  const textFields = new Map<string, string>();
+  let filePart: Blob | undefined;
+
+  for (const [key, value] of formData.entries()) {
+    if (!ALLOWED_UPLOAD_FIELDS.has(key) || seenFields.has(key)) {
+      return {
+        ok: false,
+        response: jsonError(
+          400,
+          "INVALID_INPUT",
+          `Invalid or duplicate multipart field "${key}".`,
+          CONNECT_RESPONSE_HEADERS,
+        ),
+      };
+    }
+    seenFields.add(key);
+    if (key === "file") {
+      const candidate: unknown = value;
+      if (!(candidate instanceof Blob)) {
+        return {
+          ok: false,
+          response: jsonError(
+            400,
+            "INVALID_INPUT",
+            "Multipart file part must be binary content.",
+            CONNECT_RESPONSE_HEADERS,
+          ),
+        };
+      }
+      filePart = candidate;
+    } else if (typeof value === "string") {
+      textFields.set(key, value);
+    } else {
+      return {
+        ok: false,
+        response: jsonError(
+          400,
+          "INVALID_INPUT",
+          `Multipart field "${key}" must be text.`,
+          CONNECT_RESPONSE_HEADERS,
+        ),
+      };
+    }
+  }
+
+  if (filePart === undefined || filePart.size <= 0) {
+    return {
+      ok: false,
+      response: jsonError(
+        400,
+        "INVALID_INPUT",
+        "Multipart upload requires a non-empty file.",
+        CONNECT_RESPONSE_HEADERS,
+      ),
+    };
+  }
+
+  if (filePart.size > MAX_ARTEFACT_FILE_BYTES) {
+    return {
+      ok: false,
+      response: jsonError(
+        413,
+        "PAYLOAD_TOO_LARGE",
+        "Artefact file exceeds 25 MiB limit.",
+        CONNECT_RESPONSE_HEADERS,
+      ),
+    };
+  }
+
+  const suppliedConversation = textFields.get("conversationId")?.trim();
+  if (
+    suppliedConversation !== undefined &&
+    suppliedConversation !== "" &&
+    suppliedConversation !== conversationId
+  ) {
+    return {
+      ok: false,
+      response: jsonError(
+        403,
+        "FORBIDDEN",
+        "Guests can only upload artefacts to the shared conversation.",
+        CONNECT_RESPONSE_HEADERS,
+      ),
+    };
+  }
+
+  const outbound = new FormData();
+  outbound.set("conversationId", conversationId);
+  const rawKey = textFields.get("idempotencyKey")?.trim() ?? "";
+  outbound.set(
+    "idempotencyKey",
+    rawKey.length >= 16 && rawKey.length <= 128 ? rawKey : crypto.randomUUID(),
+  );
+  const fileName =
+    filePart instanceof File && filePart.name.trim().length > 0
+      ? filePart.name
+      : textFields.get("filename")?.trim() || "upload";
+  const rawTitle = textFields.get("title")?.trim() ?? "";
+  if (rawTitle.length > 0) {
+    outbound.set("title", rawTitle);
+  } else if (!textFields.has("artefactId")) {
+    outbound.set("title", fileName);
+  }
+  for (const field of PASSTHROUGH_UPLOAD_TEXT_FIELDS) {
+    const value = textFields.get(field);
+    if (value !== undefined) {
+      outbound.set(field, value);
+    }
+  }
+  outbound.set("file", filePart, fileName);
+
+  const encoded = new Response(outbound);
+  const outboundContentType = encoded.headers.get("content-type");
+  if (outboundContentType === null) {
+    return {
+      ok: false,
+      response: jsonError(
+        400,
+        "INVALID_INPUT",
+        "Unable to serialize multipart upload.",
+        CONNECT_RESPONSE_HEADERS,
+      ),
+    };
+  }
+  return {
+    ok: true,
+    contentType: outboundContentType,
+    buffer: await encoded.arrayBuffer(),
+  };
+}
 
 function isMultipartHeader(contentType: string | null): boolean {
   if (contentType === null) return false;
@@ -225,12 +412,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         CONNECT_RESPONSE_HEADERS,
       );
     }
+    const validated = await validateAndRebindGuestMultipart(
+      read.buffer,
+      contentType,
+      ctx.session.conversationId,
+    );
+    if (!validated.ok) return validated.response;
     return relayGuestApiResult(
       await uploadArtefactMultipart(
         ctx.call.accessToken,
         ctx.call.workspaceId,
-        contentType,
-        read.buffer,
+        validated.contentType,
+        validated.buffer,
         { signal: request.signal },
       ),
     );

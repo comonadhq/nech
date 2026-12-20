@@ -853,6 +853,137 @@ describe("shareable-webmcp-links S2", () => {
       );
       expect(badPostOrigin.status).toBe(403);
 
+      calls.length = 0;
+      const oversizedForm = new FormData();
+      oversizedForm.set(
+        "file",
+        new File([new Uint8Array(26_214_401)], "too-big.bin", {
+          type: "application/octet-stream",
+        }),
+      );
+      oversizedForm.set("title", "Too big");
+      const oversizedEncoded = new Response(oversizedForm);
+      const oversizedRes = await guestArtefactsPost(
+        new NextRequest(`${ORIGIN}/api/guest/artefacts`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            cookie: cookieHeader,
+            [GUEST_CONTACT_HEADER]: CONTACT_ID,
+            "content-type": oversizedEncoded.headers.get("content-type") ?? "",
+          },
+          body: await oversizedEncoded.arrayBuffer(),
+        }),
+      );
+      expect(oversizedRes.status).toBe(413);
+      expect(calls).toHaveLength(0);
+      assertSixPrivacyHeaders(oversizedRes);
+
+      const foreignConvForm = new FormData();
+      foreignConvForm.set("conversationId", OTHER_ROOT_ID);
+      foreignConvForm.set(
+        "file",
+        new File(["hello"], "note.txt", { type: "text/plain" }),
+      );
+      const foreignConvEncoded = new Response(foreignConvForm);
+      const foreignConvRes = await guestArtefactsPost(
+        new NextRequest(`${ORIGIN}/api/guest/artefacts`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            cookie: cookieHeader,
+            [GUEST_CONTACT_HEADER]: CONTACT_ID,
+            "content-type":
+              foreignConvEncoded.headers.get("content-type") ?? "",
+          },
+          body: await foreignConvEncoded.arrayBuffer(),
+        }),
+      );
+      expect(foreignConvRes.status).toBe(403);
+      expect(calls).toHaveLength(0);
+      assertSixPrivacyHeaders(foreignConvRes);
+
+      let forwardedConversationId: string | null = null;
+      const noConvForm = new FormData();
+      noConvForm.set(
+        "file",
+        new File(["clean text"], "note.txt", { type: "text/plain" }),
+      );
+      const noConvEncoded = new Response(noConvForm);
+      const origSpyUpload = globalThis.fetch;
+      globalThis.fetch = Object.assign(
+        async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+          const url = new URL(String(input), ORIGIN);
+          if (url.pathname === "/v1/artefacts/upload") {
+            const ct = new Headers(init?.headers).get("content-type") ?? "";
+            const parsedForm = await new Response(init?.body ?? null, {
+              headers: { "content-type": ct },
+            }).formData();
+            const conv = parsedForm.get("conversationId");
+            forwardedConversationId = typeof conv === "string" ? conv : null;
+            return Response.json(
+              {
+                replayed: false,
+                artefact: {
+                  id: ARTEFACT_ID,
+                  conversationId: CONVERSATION_ID,
+                  createdAt: "2030-01-01T20:01:00.000Z",
+                  createdByParticipantId: PARTICIPANT_ID,
+                  description: null,
+                  isRestricted: false,
+                  requestId: null,
+                  revokedAt: null,
+                  revokedByParticipantId: null,
+                  revokeReason: null,
+                  sourceMessageId: null,
+                  latestVersionNumber: 1,
+                  title: "note.txt",
+                  updatedAt: "2030-01-01T20:01:00.000Z",
+                },
+                version: {
+                  id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                  artefactId: ARTEFACT_ID,
+                  versionNumber: 1,
+                  filename: "note.txt",
+                  declaredMimeType: "text/plain",
+                  detectedMimeType: "text/plain",
+                  sizeBytes: 10,
+                  sha256: "a".repeat(64),
+                  scanStatus: "pending",
+                  scanEngine: null,
+                  scanVerdict: null,
+                  scannedAt: null,
+                  createdAt: "2030-01-01T20:01:00.000Z",
+                  updatedAt: "2030-01-01T20:01:00.000Z",
+                  uploadedByParticipantId: PARTICIPANT_ID,
+                  revokedAt: null,
+                  revokedByParticipantId: null,
+                  revokeReason: null,
+                },
+              },
+              { status: 201 },
+            );
+          }
+          return origSpyUpload(input, init);
+        },
+        { preconnect: originalFetch.preconnect },
+      );
+      const sessionConvRes = await guestArtefactsPost(
+        new NextRequest(`${ORIGIN}/api/guest/artefacts`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            cookie: cookieHeader,
+            [GUEST_CONTACT_HEADER]: CONTACT_ID,
+            "content-type": noConvEncoded.headers.get("content-type") ?? "",
+          },
+          body: await noConvEncoded.arrayBuffer(),
+        }),
+      );
+      globalThis.fetch = origSpyUpload;
+      expect(sessionConvRes.status).toBe(201);
+      expect(forwardedConversationId).toBe(CONVERSATION_ID);
+
       const badKnowledgeGet = await guestKnowledgeGet(
         new NextRequest(
           `${ORIGIN}/api/guest/knowledge?knowledgeRequestId=bad`,
