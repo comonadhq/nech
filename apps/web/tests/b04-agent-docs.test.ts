@@ -456,4 +456,14 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(restGroup?.tabs[0].code).toContain("activeConversation?.channel");
     expect(restGroup?.tabs[1].code).toContain('active.get("channel")');
   });
+
+  test("S1 regression: Grok and Self-made guides explain how to obtain workspaceId from /api/workspaces/<slug>/connections", () => {
+    for (const slug of ["grok", "custom"] as const) {
+      const stepsText = AGENT_GUIDES_BY_SLUG[slug].steps
+        .map((step) => `${step.title} ${step.body}`)
+        .join("\n");
+      expect(stepsText).toContain("/api/workspaces/");
+      expect(stepsText).toContain("workspaceId");
+    }
+  });
 });

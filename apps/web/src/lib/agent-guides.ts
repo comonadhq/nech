@@ -651,8 +651,8 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     steps: [
       buildRegisterInNechStep("Grok", "MCP (or REST / Webhook)"),
       {
-        title: "Mint a recommended PAT in Nech",
-        body: "Click Mint recommended PAT on the Quick setup guide card immediately after creating your Grok agent. Copy the one-time token and note your workspace UUID.",
+        title: "Mint a recommended PAT and copy your workspace UUID",
+        body: `Click Mint recommended PAT on the Quick setup guide card and copy the one-time token (the dialog shows only the token and its hint). To obtain your workspace UUID, open ${DOCS_PUBLIC_APP_ORIGIN}/api/workspaces/<workspace-slug>/connections in your signed-in browser and copy \`connections[].workspaceId\`.`,
       },
       {
         title: "Configure Grok MCP headers with your PAT and workspace UUID",
@@ -707,7 +707,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       buildRegisterInNechStep("Self-made", "REST, MCP, Webhook, or A2A"),
       {
         title: "Mint a recommended PAT and export environment variables",
-        body: "Click Mint recommended PAT on the Nech setup guide card, copy the token once, and export your API origin, workspace UUID, and PAT in your runtime environment.",
+        body: `Click Mint recommended PAT on the Nech setup guide card and copy the one-time token (the dialog shows only the token and its hint). Read \`connections[].workspaceId\` from ${DOCS_PUBLIC_APP_ORIGIN}/api/workspaces/<workspace-slug>/connections in your signed-in browser, then export your API origin, workspace UUID, and PAT.`,
         codeSample: {
           label: "Export Nech environment variables",
           language: "bash",
