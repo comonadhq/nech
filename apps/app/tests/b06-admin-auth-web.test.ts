@@ -4765,160 +4765,159 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
 
   test("regression (issue #44): WorkspaceInvitesDialog keeps raw invite URLs out of MutationCache, clears component memory on close, and drops late tokens from closed sessions", async () => {
     await withMountedDom(async (dom) => {
-      const readMutationCacheJson = (client: QueryClient): string =>
-        JSON.stringify(
-          client
-            .getMutationCache()
-            .getAll()
-            .map((entry) => entry.state),
-        );
-
       for (const client of [createAppQueryClient(), new QueryClient()]) {
-        let resolveFirstIssue: ((res: Response) => void) | null = null;
-        let resolveSecondIssue: ((res: Response) => void) | null = null;
-        let postCount = 0;
+        const audit = attachMutationCacheAudit(client);
+        try {
+          let resolveFirstIssue: ((res: Response) => void) | null = null;
+          let resolveSecondIssue: ((res: Response) => void) | null = null;
+          let postCount = 0;
 
-        dom.setFetch(async (input, init) => {
-          const url = typeof input === "string" ? input : input.toString();
-          const method = (init?.method ?? "GET").toUpperCase();
-          if (url.includes("/invites") && method === "GET") {
-            return new Response(JSON.stringify({ invites: [] }), {
+          dom.setFetch(async (input, init) => {
+            const url = typeof input === "string" ? input : input.toString();
+            const method = (init?.method ?? "GET").toUpperCase();
+            if (url.includes("/invites") && method === "GET") {
+              return new Response(JSON.stringify({ invites: [] }), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              });
+            }
+            if (url.includes("/invites") && method === "POST") {
+              postCount += 1;
+              const currentPost = postCount;
+              return new Promise<Response>((resolve) => {
+                if (currentPost === 1) {
+                  resolveFirstIssue = resolve;
+                } else {
+                  resolveSecondIssue = resolve;
+                }
+              });
+            }
+            return new Response(JSON.stringify({}), {
               status: 200,
               headers: { "content-type": "application/json" },
             });
-          }
-          if (url.includes("/invites") && method === "POST") {
-            postCount += 1;
-            const currentPost = postCount;
-            return new Promise<Response>((resolve) => {
-              if (currentPost === 1) {
-                resolveFirstIssue = resolve;
-              } else {
-                resolveSecondIssue = resolve;
-              }
-            });
-          }
-          return new Response(JSON.stringify({}), {
-            status: 200,
-            headers: { "content-type": "application/json" },
           });
-        });
 
-        const mounted = await dom.mount(
-          wrapProviders(
-            React.createElement(WorkspaceInvitesDialog, {
-              view: SAMPLE_SHELL_VIEW,
-            }),
-            { queryClient: client },
-          ),
-        );
-
-        const trigger = walkNodes(mounted.container).find(
-          (node) =>
-            node.tagName === "BUTTON" &&
-            node.getAttribute("aria-label") === "Invite members",
-        );
-        expect(trigger).toBeDefined();
-        await clickNode(trigger);
-        await flushDom();
-
-        const form = findFirstByTag(mounted.container, "FORM");
-        expect(form).toBeDefined();
-        await submitNode(form);
-        await flushDom();
-        expect(resolveFirstIssue).not.toBeNull();
-
-        await React.act(async () => {
-          resolveFirstIssue?.(
-            new Response(
-              JSON.stringify({ rawToken: "ws_invite_secret_token_999" }),
-              {
-                status: 201,
-                headers: { "content-type": "application/json" },
-              },
+          const mounted = await dom.mount(
+            wrapProviders(
+              React.createElement(WorkspaceInvitesDialog, {
+                view: SAMPLE_SHELL_VIEW,
+              }),
+              { queryClient: client },
             ),
           );
-          await Promise.resolve();
-        });
-        await flushDom();
-        await flushDom();
 
-        const linkInput = walkNodes(mounted.container).find(
-          (node) =>
-            node.tagName === "INPUT" &&
-            node.getAttribute("aria-label") === "Generated invite link",
-        );
-        expect(linkInput?.value).toBe(
-          "https://app.nech.dev/invite/ws_invite_secret_token_999",
-        );
-        expect(readMutationCacheJson(client)).not.toContain(
-          "ws_invite_secret_token_999",
-        );
-        expect(readMutationCacheJson(client)).not.toContain("/invite/");
-        expect(client.getMutationCache().getAll()).toHaveLength(0);
-
-        const closeBtn = findButtonByText(mounted.container, "Close");
-        expect(closeBtn).toBeDefined();
-        await clickNode(closeBtn);
-        await flushDom();
-
-        const linkAfterClose = walkNodes(mounted.container).find(
-          (node) =>
-            node.tagName === "INPUT" &&
-            node.getAttribute("aria-label") === "Generated invite link",
-        );
-        expect(linkAfterClose).toBeUndefined();
-
-        await clickNode(trigger);
-        await flushDom();
-        const linkOnReopen = walkNodes(mounted.container).find(
-          (node) =>
-            node.tagName === "INPUT" &&
-            node.getAttribute("aria-label") === "Generated invite link",
-        );
-        expect(linkOnReopen).toBeUndefined();
-
-        const form2 = findFirstByTag(mounted.container, "FORM");
-        expect(form2).toBeDefined();
-        await submitNode(form2);
-        await flushDom();
-        expect(resolveSecondIssue).not.toBeNull();
-
-        const closeBtn2 = findButtonByText(mounted.container, "Close");
-        expect(closeBtn2).toBeDefined();
-        await clickNode(closeBtn2);
-        await flushDom();
-
-        await React.act(async () => {
-          resolveSecondIssue?.(
-            new Response(
-              JSON.stringify({ rawToken: "ws_invite_late_token_888" }),
-              {
-                status: 201,
-                headers: { "content-type": "application/json" },
-              },
-            ),
+          const trigger = walkNodes(mounted.container).find(
+            (node) =>
+              node.tagName === "BUTTON" &&
+              node.getAttribute("aria-label") === "Invite members",
           );
-          await Promise.resolve();
-        });
-        await flushDom();
-        await flushDom();
+          expect(trigger).toBeDefined();
+          await clickNode(trigger);
+          await flushDom();
 
-        expect(readMutationCacheJson(client)).not.toContain(
-          "ws_invite_late_token_888",
-        );
-        expect(client.getMutationCache().getAll()).toHaveLength(0);
+          const form = findFirstByTag(mounted.container, "FORM");
+          expect(form).toBeDefined();
+          await submitNode(form);
+          await flushDom();
+          expect(resolveFirstIssue).not.toBeNull();
 
-        await clickNode(trigger);
-        await flushDom();
-        const lateLinkInput = walkNodes(mounted.container).find(
-          (node) =>
-            node.tagName === "INPUT" &&
-            node.getAttribute("aria-label") === "Generated invite link",
-        );
-        expect(lateLinkInput).toBeUndefined();
+          await React.act(async () => {
+            resolveFirstIssue?.(
+              new Response(
+                JSON.stringify({ rawToken: "ws_invite_secret_token_999" }),
+                {
+                  status: 201,
+                  headers: { "content-type": "application/json" },
+                },
+              ),
+            );
+            await Promise.resolve();
+          });
+          await flushDom();
+          await flushDom();
 
-        await mounted.unmount();
+          const linkInput = walkNodes(mounted.container).find(
+            (node) =>
+              node.tagName === "INPUT" &&
+              node.getAttribute("aria-label") === "Generated invite link",
+          );
+          expect(linkInput?.value).toBe(
+            "https://app.nech.dev/invite/ws_invite_secret_token_999",
+          );
+          audit.expectCleanAndTransitioned([
+            "ws_invite_secret_token_999",
+            "/invite/",
+          ]);
+          expect(client.getMutationCache().getAll()).toHaveLength(0);
+
+          const closeBtn = findButtonByText(mounted.container, "Close");
+          expect(closeBtn).toBeDefined();
+          await clickNode(closeBtn);
+          await flushDom();
+
+          const linkAfterClose = walkNodes(mounted.container).find(
+            (node) =>
+              node.tagName === "INPUT" &&
+              node.getAttribute("aria-label") === "Generated invite link",
+          );
+          expect(linkAfterClose).toBeUndefined();
+
+          await clickNode(trigger);
+          await flushDom();
+          const linkOnReopen = walkNodes(mounted.container).find(
+            (node) =>
+              node.tagName === "INPUT" &&
+              node.getAttribute("aria-label") === "Generated invite link",
+          );
+          expect(linkOnReopen).toBeUndefined();
+
+          const form2 = findFirstByTag(mounted.container, "FORM");
+          expect(form2).toBeDefined();
+          await submitNode(form2);
+          await flushDom();
+          expect(resolveSecondIssue).not.toBeNull();
+
+          const closeBtn2 = findButtonByText(mounted.container, "Close");
+          expect(closeBtn2).toBeDefined();
+          await clickNode(closeBtn2);
+          await flushDom();
+
+          await React.act(async () => {
+            resolveSecondIssue?.(
+              new Response(
+                JSON.stringify({ rawToken: "ws_invite_late_token_888" }),
+                {
+                  status: 201,
+                  headers: { "content-type": "application/json" },
+                },
+              ),
+            );
+            await Promise.resolve();
+          });
+          await flushDom();
+          await flushDom();
+
+          audit.expectCleanAndTransitioned([
+            "ws_invite_secret_token_999",
+            "ws_invite_late_token_888",
+            "/invite/",
+          ]);
+          expect(client.getMutationCache().getAll()).toHaveLength(0);
+
+          await clickNode(trigger);
+          await flushDom();
+          const lateLinkInput = walkNodes(mounted.container).find(
+            (node) =>
+              node.tagName === "INPUT" &&
+              node.getAttribute("aria-label") === "Generated invite link",
+          );
+          expect(lateLinkInput).toBeUndefined();
+
+          await mounted.unmount();
+        } finally {
+          audit.unsubscribe();
+        }
       }
     });
   });
@@ -5036,14 +5035,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
 
   test("regression (issue #44): WorkspaceShellClient keeps message idempotency keys out of MutationCache during flight, after settlement, and while offline", async () => {
     await withMountedDom(async (dom) => {
-      const readMutationCacheJson = (client: QueryClient): string =>
-        JSON.stringify(
-          client
-            .getMutationCache()
-            .getAll()
-            .map((entry) => entry.state),
-        );
-
       const activeChannel = SAMPLE_SHELL_VIEW.channels[0];
       expect(activeChannel).toBeDefined();
       if (activeChannel === undefined) return;
@@ -5072,100 +5063,11 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       };
 
       for (const client of [createAppQueryClient(), new QueryClient()]) {
-        const capturedKeys: string[] = [];
-        let resolveSend: ((res: Response) => void) | null = null;
-
-        dom.setFetch(async (input, init) => {
-          const url = typeof input === "string" ? input : input.toString();
-          const method = (init?.method ?? "GET").toUpperCase();
-          if (url.includes("/messages") && method === "POST") {
-            const parsed: unknown =
-              typeof init?.body === "string" ? JSON.parse(init.body) : null;
-            if (
-              typeof parsed === "object" &&
-              parsed !== null &&
-              "idempotencyKey" in parsed &&
-              typeof parsed.idempotencyKey === "string"
-            ) {
-              capturedKeys.push(parsed.idempotencyKey);
-            }
-            return new Promise<Response>((resolve) => {
-              resolveSend = resolve;
-            });
-          }
-          if (url.includes("/shell")) {
-            return new Response(JSON.stringify(activeShellView), {
-              status: 200,
-              headers: { "content-type": "application/json" },
-            });
-          }
-          if (url.includes("/artefacts")) {
-            return new Response(
-              JSON.stringify({ artefacts: [], nextCursor: null }),
-              { status: 200, headers: { "content-type": "application/json" } },
-            );
-          }
-          return new Response(JSON.stringify({}), {
-            status: 200,
-            headers: { "content-type": "application/json" },
-          });
-        });
-
-        const mounted = await dom.mount(
-          wrapProviders(
-            React.createElement(WorkspaceShellClient, {
-              initialView: activeShellView,
-              routeKind: "channel",
-            }),
-            { queryClient: client, chrome: SAMPLE_CHROME },
-          ),
-        );
-        await flushDom();
-
-        const textarea = findById(mounted.container, "channel-message-input");
-        expect(textarea).toBeDefined();
-        await setInputValue(textarea, "Hello MutationCache check");
-        const composerForm = walkNodes(mounted.container).find(
-          (node) =>
-            node.tagName === "FORM" &&
-            findById(node, "channel-message-input") !== undefined,
-        );
-        expect(composerForm).toBeDefined();
-        await submitNode(composerForm);
-        await flushDom();
-
-        expect(capturedKeys).toHaveLength(1);
-        const sentKey = capturedKeys[0] ?? "";
-        expect(sentKey.length).toBeGreaterThan(10);
-        expect(readMutationCacheJson(client)).not.toContain(sentKey);
-
-        await React.act(async () => {
-          resolveSend?.(
-            new Response(
-              JSON.stringify({
-                id: "77777777-7777-4777-8777-777777777701",
-                conversationId: CONV_ID,
-                sequence: "1",
-                postedAt: "2026-12-20T00:00:00.000Z",
-                inboxCount: 1,
-                replayed: false,
-                threadRootMessageId: null,
-                broadcastToChannel: false,
-                mentionParticipantIds: [],
-              }),
-              { status: 201, headers: { "content-type": "application/json" } },
-            ),
-          );
-          await Promise.resolve();
-        });
-        await flushDom();
-        await flushDom();
-
-        expect(readMutationCacheJson(client)).not.toContain(sentKey);
-        expect(client.getMutationCache().getAll()).toHaveLength(0);
-
-        onlineManager.setOnline(false);
+        const audit = attachMutationCacheAudit(client);
         try {
+          const capturedKeys: string[] = [];
+          let resolveSend: ((res: Response) => void) | null = null;
+
           dom.setFetch(async (input, init) => {
             const url = typeof input === "string" ? input : input.toString();
             const method = (init?.method ?? "GET").toUpperCase();
@@ -5180,41 +5082,134 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
               ) {
                 capturedKeys.push(parsed.idempotencyKey);
               }
-              throw new TypeError("offline");
+              return new Promise<Response>((resolve) => {
+                resolveSend = resolve;
+              });
             }
-            return new Response(JSON.stringify(activeShellView), {
+            if (url.includes("/shell")) {
+              return new Response(JSON.stringify(activeShellView), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              });
+            }
+            if (url.includes("/artefacts")) {
+              return new Response(
+                JSON.stringify({ artefacts: [], nextCursor: null }),
+                {
+                  status: 200,
+                  headers: { "content-type": "application/json" },
+                },
+              );
+            }
+            return new Response(JSON.stringify({}), {
               status: 200,
               headers: { "content-type": "application/json" },
             });
           });
-          await setInputValue(textarea, "Offline shell send");
+
+          const mounted = await dom.mount(
+            wrapProviders(
+              React.createElement(WorkspaceShellClient, {
+                initialView: activeShellView,
+                routeKind: "channel",
+              }),
+              { queryClient: client, chrome: SAMPLE_CHROME },
+            ),
+          );
+          await flushDom();
+
+          const textarea = findById(mounted.container, "channel-message-input");
+          expect(textarea).toBeDefined();
+          await setInputValue(textarea, "Hello MutationCache check");
+          const composerForm = walkNodes(mounted.container).find(
+            (node) =>
+              node.tagName === "FORM" &&
+              findById(node, "channel-message-input") !== undefined,
+          );
+          expect(composerForm).toBeDefined();
           await submitNode(composerForm);
           await flushDom();
-          await flushDom();
-          expect(capturedKeys).toHaveLength(2);
-          const offlineKey = capturedKeys[1] ?? "";
-          expect(offlineKey.length).toBeGreaterThan(10);
-          expect(readMutationCacheJson(client)).not.toContain(offlineKey);
-          expect(client.getMutationCache().getAll()).toHaveLength(0);
-        } finally {
-          onlineManager.setOnline(true);
-        }
 
-        await mounted.unmount();
+          expect(capturedKeys).toHaveLength(1);
+          const sentKey = capturedKeys[0] ?? "";
+          expect(sentKey.length).toBeGreaterThan(10);
+          expect(audit.statuses).toContain("pending");
+          expect(audit.snapshots.join("\n")).not.toContain(sentKey);
+
+          await React.act(async () => {
+            resolveSend?.(
+              new Response(
+                JSON.stringify({
+                  id: "77777777-7777-4777-8777-777777777701",
+                  conversationId: CONV_ID,
+                  sequence: "1",
+                  postedAt: "2026-12-20T00:00:00.000Z",
+                  inboxCount: 1,
+                  replayed: false,
+                  threadRootMessageId: null,
+                  broadcastToChannel: false,
+                  mentionParticipantIds: [],
+                }),
+                {
+                  status: 201,
+                  headers: { "content-type": "application/json" },
+                },
+              ),
+            );
+            await Promise.resolve();
+          });
+          await flushDom();
+          await flushDom();
+
+          audit.expectCleanAndTransitioned([sentKey]);
+          expect(client.getMutationCache().getAll()).toHaveLength(0);
+
+          onlineManager.setOnline(false);
+          try {
+            dom.setFetch(async (input, init) => {
+              const url = typeof input === "string" ? input : input.toString();
+              const method = (init?.method ?? "GET").toUpperCase();
+              if (url.includes("/messages") && method === "POST") {
+                const parsed: unknown =
+                  typeof init?.body === "string" ? JSON.parse(init.body) : null;
+                if (
+                  typeof parsed === "object" &&
+                  parsed !== null &&
+                  "idempotencyKey" in parsed &&
+                  typeof parsed.idempotencyKey === "string"
+                ) {
+                  capturedKeys.push(parsed.idempotencyKey);
+                }
+                throw new TypeError("offline");
+              }
+              return new Response(JSON.stringify(activeShellView), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              });
+            });
+            await setInputValue(textarea, "Offline shell send");
+            await submitNode(composerForm);
+            await flushDom();
+            await flushDom();
+            expect(capturedKeys).toHaveLength(2);
+            const offlineKey = capturedKeys[1] ?? "";
+            expect(offlineKey.length).toBeGreaterThan(10);
+            audit.expectCleanAndTransitioned([sentKey, offlineKey]);
+            expect(client.getMutationCache().getAll()).toHaveLength(0);
+          } finally {
+            onlineManager.setOnline(true);
+          }
+
+          await mounted.unmount();
+        } finally {
+          audit.unsubscribe();
+        }
       }
     });
   });
 
   test("regression (issue #44): ThreadDrawer keeps reply idempotency keys out of MutationCache and prevents stale aborted runs from resetting a newer thread reply", async () => {
     await withMountedDom(async (dom) => {
-      const readMutationCacheJson = (client: QueryClient): string =>
-        JSON.stringify(
-          client
-            .getMutationCache()
-            .getAll()
-            .map((entry) => entry.state),
-        );
-
       const rootIdA = "77777777-7777-4777-8777-777777777710";
       const rootIdB = "77777777-7777-4777-8777-777777777711";
       const makeThreadPayload = (rootId: string) => ({
@@ -5252,146 +5247,157 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       });
 
       for (const client of [createAppQueryClient(), new QueryClient()]) {
-        const capturedKeys: string[] = [];
-        let resolveReply1: ((res: Response) => void) | null = null;
-        let resolveReply2: ((res: Response) => void) | null = null;
-        let setRootRef: ((rootId: string) => void) | null = null;
-        let setTickRef: ((tick: number) => void) | null = null;
+        const audit = attachMutationCacheAudit(client);
+        try {
+          const capturedKeys: string[] = [];
+          let resolveReply1: ((res: Response) => void) | null = null;
+          let resolveReply2: ((res: Response) => void) | null = null;
+          let setRootRef: ((rootId: string) => void) | null = null;
+          let setTickRef: ((tick: number) => void) | null = null;
 
-        dom.setFetch(async (input, init) => {
-          const url = typeof input === "string" ? input : input.toString();
-          const method = (init?.method ?? "GET").toUpperCase();
-          if (url.includes("/messages/thread")) {
-            const parsedUrl = new URL(url, "https://app.nech.dev");
-            const requestedRoot =
-              parsedUrl.searchParams.get("threadRootMessageId") ?? rootIdA;
-            return new Response(
-              JSON.stringify(makeThreadPayload(requestedRoot)),
-              { status: 200, headers: { "content-type": "application/json" } },
-            );
-          }
-          if (url.includes("/messages") && method === "POST") {
-            const parsed: unknown =
-              typeof init?.body === "string" ? JSON.parse(init.body) : null;
-            if (
-              typeof parsed === "object" &&
-              parsed !== null &&
-              "idempotencyKey" in parsed &&
-              typeof parsed.idempotencyKey === "string"
-            ) {
-              capturedKeys.push(parsed.idempotencyKey);
+          dom.setFetch(async (input, init) => {
+            const url = typeof input === "string" ? input : input.toString();
+            const method = (init?.method ?? "GET").toUpperCase();
+            if (url.includes("/messages/thread")) {
+              const parsedUrl = new URL(url, "https://app.nech.dev");
+              const requestedRoot =
+                parsedUrl.searchParams.get("threadRootMessageId") ?? rootIdA;
+              return new Response(
+                JSON.stringify(makeThreadPayload(requestedRoot)),
+                {
+                  status: 200,
+                  headers: { "content-type": "application/json" },
+                },
+              );
             }
-            const callIndex = capturedKeys.length;
-            return new Promise<Response>((resolve, reject) => {
-              init?.signal?.addEventListener("abort", () => {
-                reject(new DOMException("Aborted", "AbortError"));
-              });
-              if (callIndex === 1) {
-                resolveReply1 = resolve;
-              } else {
-                resolveReply2 = resolve;
+            if (url.includes("/messages") && method === "POST") {
+              const parsed: unknown =
+                typeof init?.body === "string" ? JSON.parse(init.body) : null;
+              if (
+                typeof parsed === "object" &&
+                parsed !== null &&
+                "idempotencyKey" in parsed &&
+                typeof parsed.idempotencyKey === "string"
+              ) {
+                capturedKeys.push(parsed.idempotencyKey);
               }
+              const callIndex = capturedKeys.length;
+              return new Promise<Response>((resolve, reject) => {
+                init?.signal?.addEventListener("abort", () => {
+                  reject(new DOMException("Aborted", "AbortError"));
+                });
+                if (callIndex === 1) {
+                  resolveReply1 = resolve;
+                } else {
+                  resolveReply2 = resolve;
+                }
+              });
+            }
+            return new Response(JSON.stringify({}), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          });
+
+          function Harness() {
+            const [rootId, setRootId] = React.useState(rootIdA);
+            const [tick, setTick] = React.useState(0);
+            setRootRef = setRootId;
+            setTickRef = setTick;
+            return React.createElement(ThreadDrawer, {
+              workspaceSlug: "team",
+              view: SAMPLE_SHELL_VIEW,
+              conversationId: CONV_ID,
+              threadRootMessageId: rootId,
+              refreshTick: tick,
+              isChannel: true,
+              isArchived: false,
+              isMobile: false,
+              members: [],
+              onClose: () => undefined,
+              onOpenRevisions: () => undefined,
+              onMutated: async () => {
+                setTick((prev) => prev + 1);
+              },
             });
           }
-          return new Response(JSON.stringify({}), {
-            status: 200,
-            headers: { "content-type": "application/json" },
-          });
-        });
 
-        function Harness() {
-          const [rootId, setRootId] = React.useState(rootIdA);
-          const [tick, setTick] = React.useState(0);
-          setRootRef = setRootId;
-          setTickRef = setTick;
-          return React.createElement(ThreadDrawer, {
-            workspaceSlug: "team",
-            view: SAMPLE_SHELL_VIEW,
-            conversationId: CONV_ID,
-            threadRootMessageId: rootId,
-            refreshTick: tick,
-            isChannel: true,
-            isArchived: false,
-            isMobile: false,
-            members: [],
-            onClose: () => undefined,
-            onOpenRevisions: () => undefined,
-            onMutated: async () => {
-              setTick((prev) => prev + 1);
-            },
-          });
-        }
-
-        const mounted = await dom.mount(
-          wrapProviders(React.createElement(Harness), {
-            queryClient: client,
-            chrome: SAMPLE_CHROME,
-          }),
-        );
-        await flushDom();
-
-        const replyInput = findById(mounted.container, "thread-reply-input");
-        const replyForm = findFirstByTag(mounted.container, "FORM");
-        expect(replyInput).toBeDefined();
-        expect(replyForm).toBeDefined();
-
-        await setInputValue(replyInput, "First thread reply");
-        await submitNode(replyForm);
-        await flushDom();
-
-        expect(capturedKeys).toHaveLength(1);
-        expect(resolveReply1).not.toBeNull();
-        const key1 = capturedKeys[0] ?? "";
-        expect(key1.length).toBeGreaterThan(10);
-        expect(readMutationCacheJson(client)).not.toContain(key1);
-
-        await React.act(async () => {
-          setRootRef?.(rootIdB);
-          await Promise.resolve();
-        });
-        await flushDom();
-
-        const replyInputB = findById(mounted.container, "thread-reply-input");
-        const replyFormB = findFirstByTag(mounted.container, "FORM");
-        await setInputValue(replyInputB, "Second thread reply");
-        await submitNode(replyFormB);
-        await flushDom();
-
-        expect(capturedKeys).toHaveLength(2);
-        expect(resolveReply2).not.toBeNull();
-        const key2 = capturedKeys[1] ?? "";
-        expect(key2.length).toBeGreaterThan(10);
-        expect(readMutationCacheJson(client)).not.toContain(key1);
-        expect(readMutationCacheJson(client)).not.toContain(key2);
-        expect(mounted.container.textContent).toContain("Sending...");
-
-        await React.act(async () => {
-          resolveReply2?.(
-            new Response(
-              JSON.stringify({
-                id: "77777777-7777-4777-8777-777777777712",
-                conversationId: CONV_ID,
-                sequence: "2",
-                postedAt: "2026-12-20T00:00:01.000Z",
-                inboxCount: 1,
-                replayed: false,
-                threadRootMessageId: rootIdB,
-                broadcastToChannel: false,
-                mentionParticipantIds: [],
-              }),
-              { status: 201, headers: { "content-type": "application/json" } },
-            ),
+          const mounted = await dom.mount(
+            wrapProviders(React.createElement(Harness), {
+              queryClient: client,
+              chrome: SAMPLE_CHROME,
+            }),
           );
-          await Promise.resolve();
-        });
-        await flushDom();
-        await flushDom();
+          await flushDom();
 
-        expect(readMutationCacheJson(client)).not.toContain(key1);
-        expect(readMutationCacheJson(client)).not.toContain(key2);
-        expect(client.getMutationCache().getAll()).toHaveLength(0);
-        expect(setTickRef).not.toBeNull();
-        await mounted.unmount();
+          const replyInput = findById(mounted.container, "thread-reply-input");
+          const replyForm = findFirstByTag(mounted.container, "FORM");
+          expect(replyInput).toBeDefined();
+          expect(replyForm).toBeDefined();
+
+          await setInputValue(replyInput, "First thread reply");
+          await submitNode(replyForm);
+          await flushDom();
+
+          expect(capturedKeys).toHaveLength(1);
+          expect(resolveReply1).not.toBeNull();
+          const key1 = capturedKeys[0] ?? "";
+          expect(key1.length).toBeGreaterThan(10);
+          expect(audit.statuses).toContain("pending");
+          expect(audit.snapshots.join("\n")).not.toContain(key1);
+
+          await React.act(async () => {
+            setRootRef?.(rootIdB);
+            await Promise.resolve();
+          });
+          await flushDom();
+
+          const replyInputB = findById(mounted.container, "thread-reply-input");
+          const replyFormB = findFirstByTag(mounted.container, "FORM");
+          await setInputValue(replyInputB, "Second thread reply");
+          await submitNode(replyFormB);
+          await flushDom();
+
+          expect(capturedKeys).toHaveLength(2);
+          expect(resolveReply2).not.toBeNull();
+          const key2 = capturedKeys[1] ?? "";
+          expect(key2.length).toBeGreaterThan(10);
+          expect(audit.snapshots.join("\n")).not.toContain(key1);
+          expect(audit.snapshots.join("\n")).not.toContain(key2);
+          expect(mounted.container.textContent).toContain("Sending...");
+
+          await React.act(async () => {
+            resolveReply2?.(
+              new Response(
+                JSON.stringify({
+                  id: "77777777-7777-4777-8777-777777777712",
+                  conversationId: CONV_ID,
+                  sequence: "2",
+                  postedAt: "2026-12-20T00:00:01.000Z",
+                  inboxCount: 1,
+                  replayed: false,
+                  threadRootMessageId: rootIdB,
+                  broadcastToChannel: false,
+                  mentionParticipantIds: [],
+                }),
+                {
+                  status: 201,
+                  headers: { "content-type": "application/json" },
+                },
+              ),
+            );
+            await Promise.resolve();
+          });
+          await flushDom();
+          await flushDom();
+
+          audit.expectCleanAndTransitioned([key1, key2]);
+          expect(client.getMutationCache().getAll()).toHaveLength(0);
+          expect(setTickRef).not.toBeNull();
+          await mounted.unmount();
+        } finally {
+          audit.unsubscribe();
+        }
       }
     });
   });
@@ -5595,14 +5601,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
 
   test("regression (issue #44): MemoryEditor keeps idempotency keys out of MutationCache across ambiguous retries and resets on settlement", async () => {
     await withMountedDom(async (dom) => {
-      const readMutationCacheJson = (client: QueryClient): string =>
-        JSON.stringify(
-          client
-            .getMutationCache()
-            .getAll()
-            .map((entry) => entry.state),
-        );
-
       const memoryId = "88888888-8888-4888-8888-888888888801";
       const detail: GetMemoryResponseDto = {
         latestSources: [],
@@ -5661,108 +5659,117 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       };
 
       for (const client of [createAppQueryClient(), new QueryClient()]) {
-        const capturedKeys: string[] = [];
-        let resolveAttempt1: ((res: Response) => void) | null = null;
-        let resolveAttempt2: ((res: Response) => void) | null = null;
-        let savedCount = 0;
+        const audit = attachMutationCacheAudit(client);
+        try {
+          const capturedKeys: string[] = [];
+          let resolveAttempt1: ((res: Response) => void) | null = null;
+          let resolveAttempt2: ((res: Response) => void) | null = null;
+          let savedCount = 0;
 
-        dom.setFetch(async (input, init) => {
-          const url = typeof input === "string" ? input : input.toString();
-          if (url.includes(`/memories/${memoryId}`)) {
-            const parsed: unknown =
-              typeof init?.body === "string" ? JSON.parse(init.body) : null;
-            if (
-              typeof parsed === "object" &&
-              parsed !== null &&
-              "idempotencyKey" in parsed &&
-              typeof parsed.idempotencyKey === "string"
-            ) {
-              capturedKeys.push(parsed.idempotencyKey);
-            }
-            const attempt = capturedKeys.length;
-            return new Promise<Response>((resolve) => {
-              if (attempt === 1) {
-                resolveAttempt1 = resolve;
-              } else {
-                resolveAttempt2 = resolve;
+          dom.setFetch(async (input, init) => {
+            const url = typeof input === "string" ? input : input.toString();
+            if (url.includes(`/memories/${memoryId}`)) {
+              const parsed: unknown =
+                typeof init?.body === "string" ? JSON.parse(init.body) : null;
+              if (
+                typeof parsed === "object" &&
+                parsed !== null &&
+                "idempotencyKey" in parsed &&
+                typeof parsed.idempotencyKey === "string"
+              ) {
+                capturedKeys.push(parsed.idempotencyKey);
               }
-            });
-          }
-          return new Response(JSON.stringify({}), {
-            status: 200,
-            headers: { "content-type": "application/json" },
-          });
-        });
-
-        const mounted = await dom.mount(
-          wrapProviders(
-            React.createElement(MemoryEditor, {
-              detail,
-              target: null,
-              action: "update",
-              onClose: () => undefined,
-              onSaved: () => {
-                savedCount += 1;
-              },
-              reload: async () => undefined,
-              unavailable: false,
-            }),
-            { queryClient: client, chrome: SAMPLE_CHROME },
-          ),
-        );
-
-        const saveBtn = findButtonByText(mounted.container, "Save update");
-        expect(saveBtn).toBeDefined();
-        await clickNode(saveBtn);
-        await flushDom();
-
-        expect(capturedKeys).toHaveLength(1);
-        expect(resolveAttempt1).not.toBeNull();
-        const key1 = capturedKeys[0] ?? "";
-        expect(key1.length).toBeGreaterThan(10);
-        expect(readMutationCacheJson(client)).not.toContain(key1);
-
-        await React.act(async () => {
-          resolveAttempt1?.(
-            new Response(
-              JSON.stringify({
-                error: { code: "INTERNAL_ERROR", message: "Temporary 500" },
-              }),
-              { status: 500, headers: { "content-type": "application/json" } },
-            ),
-          );
-          await Promise.resolve();
-        });
-        await flushDom();
-        await flushDom();
-
-        expect(savedCount).toBe(0);
-        expect(readMutationCacheJson(client)).not.toContain(key1);
-        expect(client.getMutationCache().getAll()).toHaveLength(0);
-
-        await clickNode(findButtonByText(mounted.container, "Save update"));
-        await flushDom();
-
-        expect(capturedKeys).toHaveLength(2);
-        expect(capturedKeys[1]).toBe(key1);
-        expect(readMutationCacheJson(client)).not.toContain(key1);
-
-        await React.act(async () => {
-          resolveAttempt2?.(
-            new Response(JSON.stringify(writeResponse), {
+              const attempt = capturedKeys.length;
+              return new Promise<Response>((resolve) => {
+                if (attempt === 1) {
+                  resolveAttempt1 = resolve;
+                } else {
+                  resolveAttempt2 = resolve;
+                }
+              });
+            }
+            return new Response(JSON.stringify({}), {
               status: 200,
               headers: { "content-type": "application/json" },
-            }),
-          );
-          await Promise.resolve();
-        });
-        await flushDom();
-        await flushDom();
+            });
+          });
 
-        expect(savedCount).toBe(1);
-        expect(readMutationCacheJson(client)).not.toContain(key1);
-        expect(client.getMutationCache().getAll()).toHaveLength(0);
-        await mounted.unmount();
+          const mounted = await dom.mount(
+            wrapProviders(
+              React.createElement(MemoryEditor, {
+                detail,
+                target: null,
+                action: "update",
+                onClose: () => undefined,
+                onSaved: () => {
+                  savedCount += 1;
+                },
+                reload: async () => undefined,
+                unavailable: false,
+              }),
+              { queryClient: client, chrome: SAMPLE_CHROME },
+            ),
+          );
+
+          const saveBtn = findButtonByText(mounted.container, "Save update");
+          expect(saveBtn).toBeDefined();
+          await clickNode(saveBtn);
+          await flushDom();
+
+          expect(capturedKeys).toHaveLength(1);
+          expect(resolveAttempt1).not.toBeNull();
+          const key1 = capturedKeys[0] ?? "";
+          expect(key1.length).toBeGreaterThan(10);
+          expect(audit.statuses).toContain("pending");
+          expect(audit.snapshots.join("\n")).not.toContain(key1);
+
+          await React.act(async () => {
+            resolveAttempt1?.(
+              new Response(
+                JSON.stringify({
+                  error: { code: "INTERNAL_ERROR", message: "Temporary 500" },
+                }),
+                {
+                  status: 500,
+                  headers: { "content-type": "application/json" },
+                },
+              ),
+            );
+            await Promise.resolve();
+          });
+          await flushDom();
+          await flushDom();
+
+          expect(savedCount).toBe(0);
+          audit.expectCleanAndTransitioned([key1]);
+          expect(client.getMutationCache().getAll()).toHaveLength(0);
+
+          await clickNode(findButtonByText(mounted.container, "Save update"));
+          await flushDom();
+
+          expect(capturedKeys).toHaveLength(2);
+          expect(capturedKeys[1]).toBe(key1);
+          expect(audit.snapshots.join("\n")).not.toContain(key1);
+
+          await React.act(async () => {
+            resolveAttempt2?.(
+              new Response(JSON.stringify(writeResponse), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              }),
+            );
+            await Promise.resolve();
+          });
+          await flushDom();
+          await flushDom();
+
+          expect(savedCount).toBe(1);
+          audit.expectCleanAndTransitioned([key1]);
+          expect(client.getMutationCache().getAll()).toHaveLength(0);
+          await mounted.unmount();
+        } finally {
+          audit.unsubscribe();
+        }
       }
     });
   });
@@ -6330,6 +6337,64 @@ async function setInputValue(
       new FakeDomEvent("change", { bubbles: true, cancelable: true }),
     );
   });
+}
+
+function attachMutationCacheAudit(client: QueryClient): {
+  readonly snapshots: readonly string[];
+  readonly statuses: readonly string[];
+  readonly eventTypes: readonly string[];
+  readonly expectCleanAndTransitioned: (
+    forbiddenValues: readonly string[],
+    requiredStatuses?: readonly string[],
+  ) => void;
+  readonly unsubscribe: () => void;
+} {
+  const snapshots: string[] = [];
+  const statuses: string[] = [];
+  const eventTypes: string[] = [];
+  const unsubscribe = client.getMutationCache().subscribe((event) => {
+    eventTypes.push(event.type);
+    if (event.mutation === undefined) return;
+    const state = event.mutation.state;
+    statuses.push(state.status);
+    snapshots.push(
+      JSON.stringify({
+        type: event.type,
+        status: state.status,
+        variables: state.variables,
+        data: state.data,
+        error: state.error instanceof Error ? state.error.message : state.error,
+      }),
+    );
+  });
+  return {
+    snapshots,
+    statuses,
+    eventTypes,
+    expectCleanAndTransitioned: (
+      forbiddenValues,
+      requiredStatuses = ["pending", "success"],
+    ) => {
+      expect(eventTypes).toContain("added");
+      expect(eventTypes).toContain("updated");
+      expect(eventTypes).toContain("removed");
+      for (const status of requiredStatuses) {
+        expect(statuses).toContain(status);
+        expect(
+          snapshots.some(
+            (snap) =>
+              snap.includes('"type":"updated"') &&
+              snap.includes(`"status":"${status}"`),
+          ),
+        ).toBe(true);
+      }
+      const joined = snapshots.join("\n");
+      for (const forbidden of forbiddenValues) {
+        expect(joined).not.toContain(forbidden);
+      }
+    },
+    unsubscribe,
+  };
 }
 
 function wrapProviders(
