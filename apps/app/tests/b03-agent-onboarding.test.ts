@@ -1,3 +1,4 @@
+import { ProjectAgentConnectPanel } from "../src/components/conversations/project-agent-connect-panel";
 import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -614,6 +615,30 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
         ),
       );
 
+    const panelHtml = wrap(
+      React.createElement(ProjectAgentConnectPanel, {
+        workspaceSlug: "team",
+        workspaceId: WS_ID,
+        apiOrigin: "https://api.nech.ai",
+        channel: makeChannel({
+          slug: "release",
+          conversationId: GENERAL_ID,
+          instructionVersion: 7,
+        }),
+        participants: [],
+      }),
+    );
+    for (const value of [
+      "Connect agents to this project",
+      "#release",
+      "version 7",
+      "Copy instructions",
+      "Copy nech watch command",
+      GENERAL_ID,
+      "threadRootMessageId",
+      "Automatic wake",
+    ])
+      expect(panelHtml).toContain(value);
     const memberHtml = wrap(
       React.createElement(MemberConnectionsClient, {
         workspaceSlug: "team",
@@ -623,6 +648,9 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
         docsOrigin: "https://docs.nech.ai",
       }),
     );
+    expect(memberHtml).toContain("project_start");
+    expect(memberHtml).toContain("project_sync");
+    expect(memberHtml).toContain("Copy instructions");
     expect(memberHtml).toContain("Rename agent");
     expect(memberHtml).toContain("Add another connection");
     expect(memberHtml).toContain("My Agent Connections");

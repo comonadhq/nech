@@ -205,6 +205,12 @@ export function ConnectionsWorkspaceView({
             {onboarding.createdGuide !== null ? (
               <AgentSetupGuideCard
                 key={onboarding.createdGuide.connectionId}
+                workspaceId={onboarding.createdGuide.workspaceId}
+                channels={channels.filter((item) =>
+                  onboarding.createdGuide?.enrolledChannelIds.includes(
+                    item.conversationId,
+                  ),
+                )}
                 connectionId={onboarding.createdGuide.connectionId}
                 agentName={
                   admin.connections.find(
@@ -251,6 +257,8 @@ export function ConnectionsWorkspaceView({
                     selectedPresetSlug !== null ? (
                       <AgentSetupGuideCard
                         key={admin.selectedConnection.connectionId}
+                        workspaceId={admin.selectedConnection.workspaceId}
+                        channels={channels}
                         connectionId={admin.selectedConnection.connectionId}
                         agentName={
                           admin.selectedConnection.participantDisplayName

@@ -447,3 +447,15 @@ export function getAgentPreset(slug: string): AgentPreset | undefined {
   if (!isAgentPresetSlug(slug)) return undefined;
   return AGENT_PRESETS_BY_SLUG[slug];
 }
+
+export const AGENT_WAKE_GUIDANCE: Record<
+  AgentPreset["nativeWakeSupport"],
+  string
+> = {
+  native: "Verify automatic wake with a test mention before relying on it.",
+  bridge_required: "A running bridge must deliver events and start a turn.",
+  checkpoint_only:
+    "Ask the client to read at checkpoints. It cannot start itself.",
+  unverified:
+    "Automatic wake depends on the client. Test the receiver and keep checkpoint reads enabled.",
+};

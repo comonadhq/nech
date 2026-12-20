@@ -184,6 +184,22 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     await expect(humanMessage.getByTestId("sender-badge")).toHaveCount(0);
     await assertZeroAxeViolations(page, "general-feed-with-sender-badge");
 
+    await page.getByRole("tab", { name: "Instructions" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Connect agents to this project" }),
+    ).toBeVisible();
+    await page
+      .getByRole("combobox", { name: "Connected agent or client preset" })
+      .click();
+    await page.getByRole("option", { name: /Claude Code macbook.*@/ }).click();
+    await page.getByLabel("Repository (optional)").fill("acme/release");
+    await expect(
+      page.locator("pre").filter({ hasText: "threadRootMessageId" }),
+    ).toContainText("acme/release");
+    await expect(
+      page.locator("pre").filter({ hasText: "nech watch" }),
+    ).toContainText(board.general);
+    await assertZeroAxeViolations(page, "project-agent-instructions");
     await page.goto(webOrigin + `/w/${board.slug}/agents`);
     await page.getByTestId("agents-connect-button").click();
     const drawer = page.getByTestId("connect-agent-drawer");

@@ -366,3 +366,4 @@ export {
 } from "./mentions";
 export * from "./project-steering";
 export * from "./mcp-prompts";
+export { AGENT_WAKE_GUIDANCE } from "./agent-presets";
