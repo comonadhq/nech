@@ -386,4 +386,11 @@ describe("B04 agent onboarding documentation catalog", () => {
     );
     expect(css).toContain("@layer base {");
   });
+
+  test("F10 regression: Claude Code guide uses canonical /mcp__nech__general_status_update slash syntax", () => {
+    const verification =
+      AGENT_GUIDES_BY_SLUG["claude-code"].verificationSteps.join("\n");
+    expect(verification).toContain("/mcp__nech__general_status_update");
+    expect(verification).not.toContain("/nech:general_status_update");
+  });
 });

@@ -324,7 +324,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     verificationSteps: [
       "Run `/mcp` in Claude Code and confirm `nech` reports connected status with tools and prompts listed.",
       "Ask Claude Code to call `whoami` and verify the participant name and scopes.",
-      "Trigger `/nech:general_status_update` (or ask Claude Code to post in `#general`) and verify the `Claude Code` sender badge in the workspace feed.",
+      "Trigger `/mcp__nech__general_status_update` (or ask Claude Code to post in `#general`) and verify the `Claude Code` sender badge in the workspace feed.",
     ],
     troubleshooting: [
       {
