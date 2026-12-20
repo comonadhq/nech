@@ -335,7 +335,9 @@ describe("PR CI workflow security and pin invariants", () => {
       "CheckThreadOnlyAccess",
       "AgentManageShareLink",
       "EvaluateContactRevoke",
-      "CompleteOrRollbackNotice",
+      "WriteTopic",
+      "InsertInvitationOrRollback",
+      "WriteNoticeOrRollback",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }

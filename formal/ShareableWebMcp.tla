@@ -4,56 +4,54 @@ EXTENDS Naturals
 VARIABLES
   clock,
   hardDeadline,
+  hasRotated,
+  lastRotateClock,
   rotatedExpiry,
-  rotatedPastDeadline,
-  ttlBoundValid,
+  webViewTtl,
+  webViewInviteTtl,
   guestTarget,
   guestReadAllowed,
   guestWriteAllowed,
   agentOwner,
   ownerManagesChannel,
   authorizedBy,
+  lastManageOwner,
+  lastManageOwnerActive,
   agentRequireApproval,
   agentHistoryMode,
   agentAccessMode,
-  agentStaleCommitted,
-  contactChannelOwned,
-  callerIsAdmin,
-  revokeCommittedValid,
-  nonAdminBlockCommitted,
+  lastRevokeAuthorized,
+  lastBlockByAdmin,
   txPhase,
   topicPosted,
   inviteInserted,
-  noticePosted,
-  orphanedTopic,
-  silentAgentInvite
+  noticePosted
 
 vars == <<
   clock,
   hardDeadline,
+  hasRotated,
+  lastRotateClock,
   rotatedExpiry,
-  rotatedPastDeadline,
-  ttlBoundValid,
+  webViewTtl,
+  webViewInviteTtl,
   guestTarget,
   guestReadAllowed,
   guestWriteAllowed,
   agentOwner,
   ownerManagesChannel,
   authorizedBy,
+  lastManageOwner,
+  lastManageOwnerActive,
   agentRequireApproval,
   agentHistoryMode,
   agentAccessMode,
-  agentStaleCommitted,
-  contactChannelOwned,
-  callerIsAdmin,
-  revokeCommittedValid,
-  nonAdminBlockCommitted,
+  lastRevokeAuthorized,
+  lastBlockByAdmin,
   txPhase,
   topicPosted,
   inviteInserted,
-  noticePosted,
-  orphanedTopic,
-  silentAgentInvite
+  noticePosted
 >>
 
 Owners == {"owner_a", "owner_b"}
@@ -65,34 +63,34 @@ TxPhases == {"idle", "prepared", "topic_written", "invite_written", "committed"}
 TypeOK ==
   /\ clock \in 0..3
   /\ hardDeadline \in 1..2
+  /\ hasRotated \in BOOLEAN
+  /\ lastRotateClock \in 0..3
   /\ rotatedExpiry \in 0..3
-  /\ rotatedPastDeadline \in BOOLEAN
-  /\ ttlBoundValid \in BOOLEAN
+  /\ webViewTtl \in 0..3
+  /\ webViewInviteTtl \in 0..3
   /\ guestTarget \in Targets
   /\ guestReadAllowed \in BOOLEAN
   /\ guestWriteAllowed \in BOOLEAN
   /\ agentOwner \in Owners
   /\ ownerManagesChannel \in BOOLEAN
   /\ authorizedBy \in {"none", "owner_a", "owner_b"}
+  /\ lastManageOwner \in {"none", "owner_a", "owner_b"}
+  /\ lastManageOwnerActive \in BOOLEAN
   /\ agentRequireApproval \in BOOLEAN
   /\ agentHistoryMode \in AgentHistoryModes
   /\ agentAccessMode \in AccessModes
-  /\ agentStaleCommitted \in BOOLEAN
-  /\ contactChannelOwned \in BOOLEAN
-  /\ callerIsAdmin \in BOOLEAN
-  /\ revokeCommittedValid \in BOOLEAN
-  /\ nonAdminBlockCommitted \in BOOLEAN
+  /\ lastRevokeAuthorized \in BOOLEAN
+  /\ lastBlockByAdmin \in BOOLEAN
   /\ txPhase \in TxPhases
   /\ topicPosted \in BOOLEAN
   /\ inviteInserted \in BOOLEAN
   /\ noticePosted \in BOOLEAN
-  /\ orphanedTopic \in BOOLEAN
-  /\ silentAgentInvite \in BOOLEAN
 
 WebViewTtlAndThreadOnlyBounds ==
-  /\ ttlBoundValid
+  /\ webViewTtl \in 1..2
+  /\ webViewInviteTtl = webViewTtl
   /\ rotatedExpiry <= hardDeadline
-  /\ ~rotatedPastDeadline
+  /\ hasRotated => (lastRotateClock < hardDeadline)
   /\ guestReadAllowed => (guestTarget = "pinned_root")
   /\ guestWriteAllowed => (guestTarget = "pinned_root")
 
@@ -100,15 +98,16 @@ AgentAuthorityAndOwnershipBounds ==
   /\ agentAccessMode = "web_view"
   /\ agentRequireApproval
   /\ agentHistoryMode \in {"none", "thread_only"}
-  /\ ~agentStaleCommitted
+  /\ (lastManageOwner # "none") =>
+       (lastManageOwner = authorizedBy /\ lastManageOwnerActive)
 
 ChannelOwnerRevokeBounds ==
-  /\ revokeCommittedValid
-  /\ ~nonAdminBlockCommitted
+  /\ lastRevokeAuthorized
+  /\ lastBlockByAdmin
 
 AtomicTopicAndNoticeBounds ==
-  /\ ~orphanedTopic
-  /\ ~silentAgentInvite
+  /\ (txPhase = "idle") => (~topicPosted /\ ~inviteInserted /\ ~noticePosted)
+  /\ (txPhase = "committed") => (topicPosted /\ inviteInserted /\ noticePosted)
 
 ShareLinkSafety ==
   /\ WebViewTtlAndThreadOnlyBounds
@@ -119,74 +118,79 @@ ShareLinkSafety ==
 Init ==
   /\ clock = 0
   /\ hardDeadline = 2
+  /\ hasRotated = FALSE
+  /\ lastRotateClock = 0
   /\ rotatedExpiry = 0
-  /\ rotatedPastDeadline = FALSE
-  /\ ttlBoundValid = TRUE
+  /\ webViewTtl = 1
+  /\ webViewInviteTtl = 1
   /\ guestTarget = "none"
   /\ guestReadAllowed = FALSE
   /\ guestWriteAllowed = FALSE
   /\ agentOwner = "owner_a"
   /\ ownerManagesChannel = TRUE
   /\ authorizedBy = "none"
+  /\ lastManageOwner = "none"
+  /\ lastManageOwnerActive = TRUE
   /\ agentRequireApproval = TRUE
   /\ agentHistoryMode = "thread_only"
   /\ agentAccessMode = "web_view"
-  /\ agentStaleCommitted = FALSE
-  /\ contactChannelOwned = TRUE
-  /\ callerIsAdmin = FALSE
-  /\ revokeCommittedValid = TRUE
-  /\ nonAdminBlockCommitted = FALSE
+  /\ lastRevokeAuthorized = TRUE
+  /\ lastBlockByAdmin = TRUE
   /\ txPhase = "idle"
   /\ topicPosted = FALSE
   /\ inviteInserted = FALSE
   /\ noticePosted = FALSE
-  /\ orphanedTopic = FALSE
-  /\ silentAgentInvite = FALSE
 
 EvaluateShareLink ==
-  /\ \E ttlOk \in BOOLEAN, mode \in AccessModes, reqApp \in BOOLEAN, hist \in AgentHistoryModes :
-       LET admitted == ttlOk /\ mode = "web_view" /\ reqApp /\ hist \in {"none", "thread_only"}
+  /\ \E ttl \in 0..3, invTtl \in 0..3, mode \in AccessModes, reqApp \in BOOLEAN, hist \in AgentHistoryModes :
+       LET admitted ==
+             /\ ttl \in 1..2
+             /\ invTtl = ttl
+             /\ mode = "web_view"
+             /\ reqApp
+             /\ hist \in {"none", "thread_only"}
        IN IF admitted
-            THEN /\ ttlBoundValid' = ttlOk
+            THEN /\ webViewTtl' = ttl
+                 /\ webViewInviteTtl' = invTtl
                  /\ agentAccessMode' = mode
                  /\ agentRequireApproval' = reqApp
                  /\ agentHistoryMode' = hist
-            ELSE UNCHANGED <<ttlBoundValid, agentAccessMode, agentRequireApproval, agentHistoryMode>>
+            ELSE UNCHANGED <<webViewTtl, webViewInviteTtl, agentAccessMode, agentRequireApproval, agentHistoryMode>>
   /\ UNCHANGED <<
-       clock, hardDeadline, rotatedExpiry, rotatedPastDeadline,
+       clock, hardDeadline, hasRotated, lastRotateClock, rotatedExpiry,
        guestTarget, guestReadAllowed, guestWriteAllowed,
-       agentOwner, ownerManagesChannel, authorizedBy, agentStaleCommitted,
-       contactChannelOwned, callerIsAdmin, revokeCommittedValid, nonAdminBlockCommitted,
-       txPhase, topicPosted, inviteInserted, noticePosted, orphanedTopic, silentAgentInvite
+       agentOwner, ownerManagesChannel, authorizedBy, lastManageOwner, lastManageOwnerActive,
+       lastRevokeAuthorized, lastBlockByAdmin,
+       txPhase, topicPosted, inviteInserted, noticePosted
      >>
 
 AdvanceClock ==
   /\ clock < 3
   /\ clock' = clock + 1
   /\ UNCHANGED <<
-       hardDeadline, rotatedExpiry, rotatedPastDeadline, ttlBoundValid,
+       hardDeadline, hasRotated, lastRotateClock, rotatedExpiry,
+       webViewTtl, webViewInviteTtl,
        guestTarget, guestReadAllowed, guestWriteAllowed,
-       agentOwner, ownerManagesChannel, authorizedBy,
-       agentRequireApproval, agentHistoryMode, agentAccessMode, agentStaleCommitted,
-       contactChannelOwned, callerIsAdmin, revokeCommittedValid, nonAdminBlockCommitted,
-       txPhase, topicPosted, inviteInserted, noticePosted, orphanedTopic, silentAgentInvite
+       agentOwner, ownerManagesChannel, authorizedBy, lastManageOwner, lastManageOwnerActive,
+       agentRequireApproval, agentHistoryMode, agentAccessMode,
+       lastRevokeAuthorized, lastBlockByAdmin,
+       txPhase, topicPosted, inviteInserted, noticePosted
      >>
 
 RotateCredential ==
+  /\ clock < hardDeadline
   /\ \E reqEnd \in 1..3 :
-       IF clock < hardDeadline
-         THEN /\ LET clamped == IF reqEnd <= hardDeadline THEN reqEnd ELSE hardDeadline
-                 IN rotatedExpiry' = clamped
-              /\ rotatedPastDeadline' = FALSE
-         ELSE /\ rotatedExpiry' = rotatedExpiry
-              /\ rotatedPastDeadline' = FALSE
+       LET clamped == IF reqEnd <= hardDeadline THEN reqEnd ELSE hardDeadline
+       IN /\ rotatedExpiry' = clamped
+          /\ hasRotated' = TRUE
+          /\ lastRotateClock' = clock
   /\ UNCHANGED <<
-       clock, hardDeadline, ttlBoundValid,
+       clock, hardDeadline, webViewTtl, webViewInviteTtl,
        guestTarget, guestReadAllowed, guestWriteAllowed,
-       agentOwner, ownerManagesChannel, authorizedBy,
-       agentRequireApproval, agentHistoryMode, agentAccessMode, agentStaleCommitted,
-       contactChannelOwned, callerIsAdmin, revokeCommittedValid, nonAdminBlockCommitted,
-       txPhase, topicPosted, inviteInserted, noticePosted, orphanedTopic, silentAgentInvite
+       agentOwner, ownerManagesChannel, authorizedBy, lastManageOwner, lastManageOwnerActive,
+       agentRequireApproval, agentHistoryMode, agentAccessMode,
+       lastRevokeAuthorized, lastBlockByAdmin,
+       txPhase, topicPosted, inviteInserted, noticePosted
      >>
 
 CheckThreadOnlyAccess ==
@@ -196,11 +200,12 @@ CheckThreadOnlyAccess ==
           /\ guestReadAllowed' = (~writeOp /\ visible)
           /\ guestWriteAllowed' = (writeOp /\ visible)
   /\ UNCHANGED <<
-       clock, hardDeadline, rotatedExpiry, rotatedPastDeadline, ttlBoundValid,
-       agentOwner, ownerManagesChannel, authorizedBy,
-       agentRequireApproval, agentHistoryMode, agentAccessMode, agentStaleCommitted,
-       contactChannelOwned, callerIsAdmin, revokeCommittedValid, nonAdminBlockCommitted,
-       txPhase, topicPosted, inviteInserted, noticePosted, orphanedTopic, silentAgentInvite
+       clock, hardDeadline, hasRotated, lastRotateClock, rotatedExpiry,
+       webViewTtl, webViewInviteTtl,
+       agentOwner, ownerManagesChannel, authorizedBy, lastManageOwner, lastManageOwnerActive,
+       agentRequireApproval, agentHistoryMode, agentAccessMode,
+       lastRevokeAuthorized, lastBlockByAdmin,
+       txPhase, topicPosted, inviteInserted, noticePosted
      >>
 
 ChangeAgentOwnership ==
@@ -208,42 +213,47 @@ ChangeAgentOwnership ==
        /\ agentOwner' = nextOwner
        /\ ownerManagesChannel' = manages
   /\ UNCHANGED <<
-       clock, hardDeadline, rotatedExpiry, rotatedPastDeadline, ttlBoundValid,
+       clock, hardDeadline, hasRotated, lastRotateClock, rotatedExpiry,
+       webViewTtl, webViewInviteTtl,
        guestTarget, guestReadAllowed, guestWriteAllowed,
-       authorizedBy, agentRequireApproval, agentHistoryMode, agentAccessMode, agentStaleCommitted,
-       contactChannelOwned, callerIsAdmin, revokeCommittedValid, nonAdminBlockCommitted,
-       txPhase, topicPosted, inviteInserted, noticePosted, orphanedTopic, silentAgentInvite
+       authorizedBy, lastManageOwner, lastManageOwnerActive,
+       agentRequireApproval, agentHistoryMode, agentAccessMode,
+       lastRevokeAuthorized, lastBlockByAdmin,
+       txPhase, topicPosted, inviteInserted, noticePosted
      >>
 
 AgentManageShareLink ==
   /\ authorizedBy # "none"
-  /\ LET allowed == (agentOwner = authorizedBy /\ ownerManagesChannel)
-     IN IF allowed
-          THEN agentStaleCommitted' = FALSE
-          ELSE agentStaleCommitted' = FALSE
+  /\ agentOwner = authorizedBy
+  /\ ownerManagesChannel
+  /\ lastManageOwner' = agentOwner
+  /\ lastManageOwnerActive' = ownerManagesChannel
   /\ UNCHANGED <<
-       clock, hardDeadline, rotatedExpiry, rotatedPastDeadline, ttlBoundValid,
+       clock, hardDeadline, hasRotated, lastRotateClock, rotatedExpiry,
+       webViewTtl, webViewInviteTtl,
        guestTarget, guestReadAllowed, guestWriteAllowed,
        agentOwner, ownerManagesChannel, authorizedBy,
        agentRequireApproval, agentHistoryMode, agentAccessMode,
-       contactChannelOwned, callerIsAdmin, revokeCommittedValid, nonAdminBlockCommitted,
-       txPhase, topicPosted, inviteInserted, noticePosted, orphanedTopic, silentAgentInvite
+       lastRevokeAuthorized, lastBlockByAdmin,
+       txPhase, topicPosted, inviteInserted, noticePosted
      >>
 
 EvaluateContactRevoke ==
   /\ \E isAdmin \in BOOLEAN, ownsChan \in BOOLEAN, act \in {"revoke", "block", "unblock"} :
-       LET allowRevoke == (act = "revoke" /\ (isAdmin \/ ownsChan))
-           allowBlock == (act \in {"block", "unblock"} /\ isAdmin)
-       IN /\ callerIsAdmin' = isAdmin
-          /\ contactChannelOwned' = ownsChan
-          /\ revokeCommittedValid' = IF allowRevoke THEN (isAdmin \/ ownsChan) ELSE TRUE
-          /\ nonAdminBlockCommitted' = IF allowBlock THEN ~isAdmin ELSE FALSE
+       IF act = "revoke"
+         THEN /\ (isAdmin \/ ownsChan)
+              /\ lastRevokeAuthorized' = (isAdmin \/ ownsChan)
+              /\ UNCHANGED lastBlockByAdmin
+         ELSE /\ isAdmin
+              /\ lastBlockByAdmin' = isAdmin
+              /\ UNCHANGED lastRevokeAuthorized
   /\ UNCHANGED <<
-       clock, hardDeadline, rotatedExpiry, rotatedPastDeadline, ttlBoundValid,
+       clock, hardDeadline, hasRotated, lastRotateClock, rotatedExpiry,
+       webViewTtl, webViewInviteTtl,
        guestTarget, guestReadAllowed, guestWriteAllowed,
-       agentOwner, ownerManagesChannel, authorizedBy,
-       agentRequireApproval, agentHistoryMode, agentAccessMode, agentStaleCommitted,
-       txPhase, topicPosted, inviteInserted, noticePosted, orphanedTopic, silentAgentInvite
+       agentOwner, ownerManagesChannel, authorizedBy, lastManageOwner, lastManageOwnerActive,
+       agentRequireApproval, agentHistoryMode, agentAccessMode,
+       txPhase, topicPosted, inviteInserted, noticePosted
      >>
 
 BeginAtomicShareTx ==
@@ -251,55 +261,72 @@ BeginAtomicShareTx ==
   /\ ownerManagesChannel
   /\ txPhase' = "prepared"
   /\ authorizedBy' = agentOwner
+  /\ lastManageOwner' = "none"
+  /\ lastManageOwnerActive' = TRUE
   /\ topicPosted' = FALSE
   /\ inviteInserted' = FALSE
   /\ noticePosted' = FALSE
   /\ UNCHANGED <<
-       clock, hardDeadline, rotatedExpiry, rotatedPastDeadline, ttlBoundValid,
+       clock, hardDeadline, hasRotated, lastRotateClock, rotatedExpiry,
+       webViewTtl, webViewInviteTtl,
        guestTarget, guestReadAllowed, guestWriteAllowed,
        agentOwner, ownerManagesChannel,
-       agentRequireApproval, agentHistoryMode, agentAccessMode, agentStaleCommitted,
-       contactChannelOwned, callerIsAdmin, revokeCommittedValid, nonAdminBlockCommitted,
-       orphanedTopic, silentAgentInvite
+       agentRequireApproval, agentHistoryMode, agentAccessMode,
+       lastRevokeAuthorized, lastBlockByAdmin
      >>
 
-WriteTopicAndInvite ==
+WriteTopic ==
   /\ txPhase = "prepared"
-  /\ txPhase' = "invite_written"
+  /\ txPhase' = "topic_written"
   /\ topicPosted' = TRUE
-  /\ inviteInserted' = TRUE
   /\ UNCHANGED <<
-       clock, hardDeadline, rotatedExpiry, rotatedPastDeadline, ttlBoundValid,
+       clock, hardDeadline, hasRotated, lastRotateClock, rotatedExpiry,
+       webViewTtl, webViewInviteTtl,
        guestTarget, guestReadAllowed, guestWriteAllowed,
-       agentOwner, ownerManagesChannel, authorizedBy,
-       agentRequireApproval, agentHistoryMode, agentAccessMode, agentStaleCommitted,
-       contactChannelOwned, callerIsAdmin, revokeCommittedValid, nonAdminBlockCommitted,
-       noticePosted, orphanedTopic, silentAgentInvite
+       agentOwner, ownerManagesChannel, authorizedBy, lastManageOwner, lastManageOwnerActive,
+       agentRequireApproval, agentHistoryMode, agentAccessMode,
+       lastRevokeAuthorized, lastBlockByAdmin,
+       inviteInserted, noticePosted
      >>
 
-CompleteOrRollbackNotice ==
+InsertInvitationOrRollback ==
+  /\ txPhase = "topic_written"
+  /\ \E inviteOk \in BOOLEAN :
+       IF inviteOk
+         THEN /\ txPhase' = "invite_written"
+              /\ inviteInserted' = TRUE
+              /\ UNCHANGED <<topicPosted, noticePosted>>
+         ELSE /\ txPhase' = "idle"
+              /\ topicPosted' = FALSE
+              /\ inviteInserted' = FALSE
+              /\ noticePosted' = FALSE
+  /\ UNCHANGED <<
+       clock, hardDeadline, hasRotated, lastRotateClock, rotatedExpiry,
+       webViewTtl, webViewInviteTtl,
+       guestTarget, guestReadAllowed, guestWriteAllowed,
+       agentOwner, ownerManagesChannel, authorizedBy, lastManageOwner, lastManageOwnerActive,
+       agentRequireApproval, agentHistoryMode, agentAccessMode,
+       lastRevokeAuthorized, lastBlockByAdmin
+     >>
+
+WriteNoticeOrRollback ==
   /\ txPhase = "invite_written"
   /\ \E noticeOk \in BOOLEAN :
        IF noticeOk
          THEN /\ txPhase' = "committed"
               /\ noticePosted' = TRUE
-              /\ orphanedTopic' = FALSE
-              /\ silentAgentInvite' = FALSE
               /\ UNCHANGED <<topicPosted, inviteInserted>>
-         ELSE /\ LET rollbackClearsTopic == TRUE
-                     rollbackClearsInvite == TRUE
-                 IN /\ txPhase' = "idle"
-                    /\ topicPosted' = ~rollbackClearsTopic
-                    /\ inviteInserted' = ~rollbackClearsInvite
-                    /\ noticePosted' = FALSE
-                    /\ orphanedTopic' = ~rollbackClearsTopic
-                    /\ silentAgentInvite' = ~rollbackClearsInvite
+         ELSE /\ txPhase' = "idle"
+              /\ topicPosted' = FALSE
+              /\ inviteInserted' = FALSE
+              /\ noticePosted' = FALSE
   /\ UNCHANGED <<
-       clock, hardDeadline, rotatedExpiry, rotatedPastDeadline, ttlBoundValid,
+       clock, hardDeadline, hasRotated, lastRotateClock, rotatedExpiry,
+       webViewTtl, webViewInviteTtl,
        guestTarget, guestReadAllowed, guestWriteAllowed,
-       agentOwner, ownerManagesChannel, authorizedBy,
-       agentRequireApproval, agentHistoryMode, agentAccessMode, agentStaleCommitted,
-       contactChannelOwned, callerIsAdmin, revokeCommittedValid, nonAdminBlockCommitted
+       agentOwner, ownerManagesChannel, authorizedBy, lastManageOwner, lastManageOwnerActive,
+       agentRequireApproval, agentHistoryMode, agentAccessMode,
+       lastRevokeAuthorized, lastBlockByAdmin
      >>
 
 ResetAtomicShareTx ==
@@ -309,12 +336,12 @@ ResetAtomicShareTx ==
   /\ inviteInserted' = FALSE
   /\ noticePosted' = FALSE
   /\ UNCHANGED <<
-       clock, hardDeadline, rotatedExpiry, rotatedPastDeadline, ttlBoundValid,
+       clock, hardDeadline, hasRotated, lastRotateClock, rotatedExpiry,
+       webViewTtl, webViewInviteTtl,
        guestTarget, guestReadAllowed, guestWriteAllowed,
-       agentOwner, ownerManagesChannel, authorizedBy,
-       agentRequireApproval, agentHistoryMode, agentAccessMode, agentStaleCommitted,
-       contactChannelOwned, callerIsAdmin, revokeCommittedValid, nonAdminBlockCommitted,
-       orphanedTopic, silentAgentInvite
+       agentOwner, ownerManagesChannel, authorizedBy, lastManageOwner, lastManageOwnerActive,
+       agentRequireApproval, agentHistoryMode, agentAccessMode,
+       lastRevokeAuthorized, lastBlockByAdmin
      >>
 
 Next ==
@@ -326,8 +353,9 @@ Next ==
   \/ AgentManageShareLink
   \/ EvaluateContactRevoke
   \/ BeginAtomicShareTx
-  \/ WriteTopicAndInvite
-  \/ CompleteOrRollbackNotice
+  \/ WriteTopic
+  \/ InsertInvitationOrRollback
+  \/ WriteNoticeOrRollback
   \/ ResetAtomicShareTx
 
 Spec == Init /\ [][Next]_vars

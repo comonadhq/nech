@@ -191,7 +191,7 @@
           "path": "packages/db/src/agent-connect.ts",
           "symbol": "createInvitationInTx"
         },
-        "modelAction": "CompleteOrRollbackNotice"
+        "modelAction": "WriteNoticeOrRollback"
       }
     ],
     "omitted": [
@@ -221,8 +221,8 @@
     {
       "file": "formal/ShareableWebMcp.tla",
       "action": "RotateCredential",
-      "original": "         THEN /\\ LET clamped == IF reqEnd <= hardDeadline THEN reqEnd ELSE hardDeadline",
-      "replacement": "         THEN /\\ LET clamped == reqEnd",
+      "original": "       LET clamped == IF reqEnd <= hardDeadline THEN reqEnd ELSE hardDeadline",
+      "replacement": "       LET clamped == reqEnd",
       "defect": "N01: allowing credential rotation to exceed hardDeadline breaks fixed web_view expiry and violates WebViewTtlAndThreadOnlyBounds",
       "expect": {
         "kind": "invariant",
@@ -243,8 +243,8 @@
     {
       "file": "formal/ShareableWebMcp.tla",
       "action": "EvaluateShareLink",
-      "original": "       LET admitted == ttlOk /\\ mode = \"web_view\" /\\ reqApp /\\ hist \\in {\"none\", \"thread_only\"}",
-      "replacement": "       LET admitted == ttlOk /\\ mode = \"web_view\" /\\ hist \\in {\"none\", \"thread_only\"}",
+      "original": "             /\\ reqApp",
+      "replacement": "             /\\ TRUE",
       "defect": "N03: permitting agent Share Links with requireApproval false breaks mandatory approval and violates AgentAuthorityAndOwnershipBounds",
       "expect": {
         "kind": "invariant",
@@ -254,8 +254,8 @@
     {
       "file": "formal/ShareableWebMcp.tla",
       "action": "AgentManageShareLink",
-      "original": "          ELSE agentStaleCommitted' = FALSE",
-      "replacement": "          ELSE agentStaleCommitted' = TRUE",
+      "original": "  /\\ agentOwner = authorizedBy\n  /\\ ownerManagesChannel",
+      "replacement": "  /\\ TRUE",
       "defect": "N04: committing agent preview, redeem, list, or revoke after ownership transfer or lost channel authority violates AgentAuthorityAndOwnershipBounds",
       "expect": {
         "kind": "invariant",
@@ -265,8 +265,8 @@
     {
       "file": "formal/ShareableWebMcp.tla",
       "action": "EvaluateContactRevoke",
-      "original": "       LET allowRevoke == (act = \"revoke\" /\\ (isAdmin \\/ ownsChan))",
-      "replacement": "       LET allowRevoke == (act = \"revoke\")",
+      "original": "         THEN /\\ (isAdmin \\/ ownsChan)",
+      "replacement": "         THEN /\\ TRUE",
       "defect": "N05: allowing a non-admin non-owner to revoke an External Contact on a foreign channel violates ChannelOwnerRevokeBounds",
       "expect": {
         "kind": "invariant",
@@ -276,8 +276,8 @@
     {
       "file": "formal/ShareableWebMcp.tla",
       "action": "EvaluateContactRevoke",
-      "original": "           allowBlock == (act \\in {\"block\", \"unblock\"} /\\ isAdmin)",
-      "replacement": "           allowBlock == (act \\in {\"block\", \"unblock\"} /\\ (isAdmin \\/ ownsChan))",
+      "original": "         ELSE /\\ isAdmin",
+      "replacement": "         ELSE /\\ (isAdmin \\/ ownsChan)",
       "defect": "N06: allowing a non-admin channel owner to block or unblock an External Contact violates ChannelOwnerRevokeBounds",
       "expect": {
         "kind": "invariant",
@@ -286,10 +286,10 @@
     },
     {
       "file": "formal/ShareableWebMcp.tla",
-      "action": "CompleteOrRollbackNotice",
-      "original": "         ELSE /\\ LET rollbackClearsTopic == TRUE",
-      "replacement": "         ELSE /\\ LET rollbackClearsTopic == FALSE",
-      "defect": "N07: failing to roll back the topic root when the audit notice fails leaves an orphaned topic and violates AtomicTopicAndNoticeBounds",
+      "action": "InsertInvitationOrRollback",
+      "original": "       IF inviteOk\n         THEN /\\ txPhase' = \"invite_written\"\n              /\\ inviteInserted' = TRUE\n              /\\ UNCHANGED <<topicPosted, noticePosted>>\n         ELSE /\\ txPhase' = \"idle\"\n              /\\ topicPosted' = FALSE\n              /\\ inviteInserted' = FALSE\n              /\\ noticePosted' = FALSE",
+      "replacement": "       IF inviteOk\n         THEN /\\ txPhase' = \"invite_written\"\n              /\\ inviteInserted' = TRUE\n              /\\ UNCHANGED <<topicPosted, noticePosted>>\n         ELSE /\\ txPhase' = \"idle\"\n              /\\ topicPosted' = TRUE\n              /\\ inviteInserted' = FALSE\n              /\\ noticePosted' = FALSE",
+      "defect": "N07: failing to roll back the topic root when invitation insertion fails leaves an orphaned topic and violates AtomicTopicAndNoticeBounds",
       "expect": {
         "kind": "invariant",
         "name": "AtomicTopicAndNoticeBounds"
@@ -297,9 +297,9 @@
     },
     {
       "file": "formal/ShareableWebMcp.tla",
-      "action": "CompleteOrRollbackNotice",
-      "original": "                     rollbackClearsInvite == TRUE",
-      "replacement": "                     rollbackClearsInvite == FALSE",
+      "action": "WriteNoticeOrRollback",
+      "original": "       IF noticeOk\n         THEN /\\ txPhase' = \"committed\"\n              /\\ noticePosted' = TRUE\n              /\\ UNCHANGED <<topicPosted, inviteInserted>>\n         ELSE /\\ txPhase' = \"idle\"\n              /\\ topicPosted' = FALSE\n              /\\ inviteInserted' = FALSE\n              /\\ noticePosted' = FALSE",
+      "replacement": "       IF noticeOk\n         THEN /\\ txPhase' = \"committed\"\n              /\\ noticePosted' = TRUE\n              /\\ UNCHANGED <<topicPosted, inviteInserted>>\n         ELSE /\\ txPhase' = \"idle\"\n              /\\ topicPosted' = FALSE\n              /\\ inviteInserted' = TRUE\n              /\\ noticePosted' = FALSE",
       "defect": "N08: failing to roll back the invitation when the audit notice fails leaves a silent agent Share Link and violates AtomicTopicAndNoticeBounds",
       "expect": {
         "kind": "invariant",
