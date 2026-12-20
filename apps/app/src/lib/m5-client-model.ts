@@ -212,6 +212,12 @@ export const parseFindKnowledgeSourcesResponse = parser(
 export const parseGetParticipantInput = parser(
   exact<Dto.GetParticipantInputDto>({ participantId: id }),
 );
+export const parseRenameAgentBody = parser(
+  exact<Omit<Dto.RenameAgentInputDto, "participantId">>({
+    displayName: nonBlank(120),
+    expectedRevision: nonNegative,
+  }),
+);
 export const parseGetParticipantResponse = parser(
   exact<Dto.GetParticipantResponseDto>({ participant }),
 );

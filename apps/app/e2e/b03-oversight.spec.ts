@@ -137,9 +137,7 @@ test.describe("[control:b03-oversight-e2e]", () => {
       ).toHaveCount(0);
       await assertZeroAxeViolations(bobPage, "b03-oauth-continue-member");
 
-      await bobPage
-        .getByLabel("Participant display name")
-        .fill("Bob Oversight Agent");
+      await bobPage.getByLabel("Agent nickname").fill("Bob Oversight Agent");
       await bobPage.getByRole("button", { name: "Approve" }).click();
       await bobPage.waitForURL((url) => url.toString().startsWith(callbackUrl));
       const callbackParams = new URL(bobPage.url()).searchParams;

@@ -49,9 +49,7 @@ export function OAuthReadyCard({
     initialWorkspace?.workspaceId ?? "",
   );
   const [targetMode, setTargetMode] = React.useState<"create" | "existing">(
-    initialWorkspace !== null && initialWorkspace.mcpConnections.length > 0
-      ? "existing"
-      : "create",
+    "create",
   );
   const [selectedConnectionId, setSelectedConnectionId] = React.useState(
     initialWorkspace?.mcpConnections[0]?.connectionId ?? "",
@@ -106,7 +104,7 @@ export function OAuthReadyCard({
       setParticipantKind("agent");
     }
     if (nextWs !== undefined && nextWs.mcpConnections.length > 0) {
-      setTargetMode("existing");
+      setTargetMode("create");
       setSelectedConnectionId(nextWs.mcpConnections[0]?.connectionId ?? "");
     } else {
       setTargetMode("create");

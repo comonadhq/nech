@@ -623,6 +623,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
         docsOrigin: "https://docs.nech.ai",
       }),
     );
+    expect(memberHtml).toContain("Rename agent");
+    expect(memberHtml).toContain("Add another connection");
     expect(memberHtml).toContain("My Agent Connections");
     expect(memberHtml).toContain("Join #general automatically");
     expect(memberHtml).toContain("Quick setup guide: Claude Code");
@@ -721,6 +723,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
         submitting: false,
       }),
     );
+    expect(oauthHtml).toContain("Agent nickname");
+    expect(oauthHtml).toContain("@cursor-agent");
     expect(oauthHtml).toContain("Provider label");
     expect(oauthHtml).toContain("Cursor");
 

@@ -27,6 +27,7 @@ import {
 } from "../../lib/agent-onboarding-model";
 import { DEFAULT_API_BASE_URL, DEFAULT_DOCS_ORIGIN } from "../../lib/env";
 import { AgentSetupGuideCard } from "./agent-setup-guide-card";
+import { ConnectionIdentity } from "./connection-identity";
 import { ConnectionCredentialsCard } from "./connection-credentials-card";
 import { ConnectionDestinationCard } from "./connection-destination-card";
 import { ConnectionSecretsCard } from "./connection-secrets-card";
@@ -205,7 +206,12 @@ export function ConnectionsWorkspaceView({
               <AgentSetupGuideCard
                 key={onboarding.createdGuide.connectionId}
                 connectionId={onboarding.createdGuide.connectionId}
-                agentName={onboarding.createdGuide.participantDisplayName}
+                agentName={
+                  admin.connections.find(
+                    (item) => item.connectionId === createdGuide?.connectionId,
+                  )?.participantDisplayName ??
+                  onboarding.createdGuide.participantDisplayName
+                }
                 presetSlug={onboarding.createdGuide.presetSlug}
                 transport={onboarding.createdGuide.transport}
                 workspaceSlug={workspaceSlug}
@@ -266,6 +272,20 @@ export function ConnectionsWorkspaceView({
                       />
                     ) : null}
 
+                    {admin.selectedConnection.status === "active" &&
+                    (admin.selectedConnection.participantKind === "agent" ||
+                      (admin.selectedConnection.participantKind === "service" &&
+                        viewerRole !== "member")) ? (
+                      <ConnectionIdentity
+                        key={admin.selectedConnection.connectionId}
+                        workspaceSlug={workspaceSlug}
+                        connection={admin.selectedConnection}
+                        onCreated={async (id) => {
+                          dismissCreatedGuide();
+                          await admin.refreshConnections(id);
+                        }}
+                      />
+                    ) : null}
                     <ConnectionDestinationCard
                       connection={admin.selectedConnection}
                       editDestinationUrl={admin.editDestinationUrl}

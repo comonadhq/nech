@@ -124,6 +124,17 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     await patDialog.getByRole("button", { name: "Done" }).click();
     await expect(patDialog).toHaveCount(0);
 
+    await page.getByRole("button", { name: "Rename agent" }).click();
+    await page.getByLabel("Agent nickname").fill("Claude Code macbook");
+    await page.getByRole("button", { name: "Save nickname" }).click();
+    await expect(setupGuide.getByTestId("agent-starter-prompt")).toContainText(
+      "Claude Code macbook",
+    );
+    await page.getByRole("button", { name: "Add another connection" }).click();
+    await page.getByRole("button", { name: "Connect transport" }).click();
+    await expect(setupGuide.getByTestId("agent-setup-snippet")).toContainText(
+      "/v1/messages",
+    );
     const postRes = await fetch(`${apiOrigin}/v1/messages`, {
       method: "POST",
       headers: {
@@ -157,6 +168,7 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
       hasText: "Claude Code online in #general with release notes.",
     });
     await expect(agentMessage).toBeVisible();
+    await expect(agentMessage).toContainText("Claude Code macbook");
     await expect(agentMessage.getByTestId("sender-badge")).toHaveText(
       "Claude Code",
     );

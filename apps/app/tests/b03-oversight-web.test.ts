@@ -939,6 +939,11 @@ describe("B03 oversight and member connection BFF routes", () => {
           });
         }
         if (url.includes("/v1/connections") && init?.method === "PATCH") {
+          expect(JSON.parse(String(init.body))).toEqual({
+            connectionId: CONN_ID,
+            destinationUrl: "https://example.com/hook",
+            deliveryPayloadMode: "pointer",
+          });
           return Response.json({
             connectionId: CONN_ID,
             destinationUrl: "https://example.com/hook",
@@ -1021,7 +1026,10 @@ describe("B03 oversight and member connection BFF routes", () => {
         const patchRes = await patchConnectionRoute(
           makeRequest(`connections/${CONN_ID}`, {
             method: "PATCH",
-            body: { destinationUrl: "https://example.com/hook" },
+            body: {
+              destinationUrl: "https://example.com/hook",
+              deliveryPayloadMode: "pointer",
+            },
           }),
           {
             params: Promise.resolve({

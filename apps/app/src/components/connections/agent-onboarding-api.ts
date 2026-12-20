@@ -24,7 +24,14 @@ export type GuidedApiResult<T> =
 
 export async function createGuidedAgentConnection(
   workspaceSlug: string,
-  input: GuidedCreateConnectionInput,
+  input:
+    | GuidedCreateConnectionInput
+    | {
+        readonly participantId: string;
+        readonly transport: AgentPresetTransport;
+        readonly provider: string;
+        readonly destinationUrl?: string;
+      },
 ): Promise<GuidedApiResult<CreateConnectionResponseDto>> {
   const encodedSlug = encodeURIComponent(workspaceSlug);
   let response: Response;
