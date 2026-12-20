@@ -1,0 +1,458 @@
+{
+  "version": 1,
+  "change": "oauth-cimd",
+  "base": "7d644e816292173ba31207897a19dcaad07dea30",
+  "scope": [
+    {
+      "path": "packages/contracts/src/mcp-identity.ts",
+      "obligation": "CIMD-DISC-01"
+    },
+    {
+      "path": "packages/contracts/tests/mcp-identity.test.ts",
+      "obligation": "CIMD-URL-01"
+    },
+    {
+      "path": "packages/domain/src/cimd.ts",
+      "obligation": "CIMD-URL-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "CIMD-URL-01"
+    },
+    {
+      "path": "packages/domain/src/oauth.ts",
+      "obligation": "CIMD-TOKEN-01"
+    },
+    {
+      "path": "packages/domain/tests/cimd.test.ts",
+      "obligation": "CIMD-URL-01"
+    },
+    {
+      "path": "packages/domain/tests/oauth.test.ts",
+      "obligation": "CIMD-TOKEN-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99h_oauth_cimd.sql",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99i_oauth_cimd_validate.sql",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20261227000100_oauth_cimd.sql",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20261227000200_oauth_cimd_validate.sql",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/db/src/oauth.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/db/tests/b10-oauth-and-secrets.test.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/application/src/connections.ts",
+      "obligation": "CIMD-TOKEN-01"
+    },
+    {
+      "path": "packages/application/src/oauth.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/application/src/index.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/runtime/src/egress.ts",
+      "obligation": "CIMD-FETCH-01"
+    },
+    {
+      "path": "packages/runtime/src/cimd-fetcher.ts",
+      "obligation": "CIMD-FETCH-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "CIMD-FETCH-01"
+    },
+    {
+      "path": "packages/runtime/tests/cimd-fetcher.test.ts",
+      "obligation": "CIMD-FETCH-01"
+    },
+    {
+      "path": "apps/api/src/oauth.ts",
+      "obligation": "CIMD-TOKEN-01"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "apps/api/tests/oauth-mcp.test.ts",
+      "obligation": "CIMD-TOKEN-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
+      "path": "apps/app/src/lib/oauth-cookie.ts",
+      "obligation": "CIMD-CONSENT-01"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "CIMD-CONSENT-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/*",
+      "obligation": "CIMD-CONSENT-01"
+    },
+    {
+      "path": "apps/app/tests/return-url.test.ts",
+      "obligation": "CIMD-CONSENT-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "CIMD-CONSENT-01"
+    },
+    {
+      "path": "apps/app/e2e/b10-oauth-connections.spec.ts",
+      "obligation": "CIMD-CONSENT-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "CIMD-TOKEN-01"
+    },
+    {
+      "path": "docs/adr/0030-oauth-client-id-metadata-documents.md",
+      "obligation": "CIMD-PROOF-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "CIMD-PROOF-01"
+    },
+    {
+      "path": "docs/plans/oauth-cimd.md",
+      "obligation": "CIMD-PROOF-01"
+    },
+    {
+      "path": "formal/OAuthCimd.*",
+      "obligation": "CIMD-PROOF-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "CIMD-PROOF-01"
+    },
+    {
+      "path": ".astack/**",
+      "obligation": "CIMD-PROOF-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/oauth-cimd.md",
+    "aggregate": {
+      "path": "packages/domain/src/cimd.ts",
+      "symbol": "CimdClientState"
+    },
+    "terms": ["Workspace", "Connection", "Participant"],
+    "invariants": [
+      {
+        "name": "CIMD URLs satisfy public HTTPS non-root syntax with zero SSRF targets or redirects before connect",
+        "modelRef": "SsrfAndUrlSafe"
+      },
+      {
+        "name": "DCR UUID and CIMD URL lookups stay disjoint and revoked rows never resurrect on upsert",
+        "modelRef": "DcrCimdDisjointAndRevocationSafe"
+      },
+      {
+        "name": "Stored CIMD documents enforce exact client_id match, public auth none, valid redirects, and zero cached errors",
+        "modelRef": "CacheAndDocumentSafe"
+      },
+      {
+        "name": "Auth codes, refresh tokens, and revocations bind to one client identity with zero live token fetches",
+        "modelRef": "TokenLifecycleOfflineSafe"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/oauth-cimd-links.json",
+      "criteria": [
+        "CIMD-DISC-01",
+        "CIMD-URL-01",
+        "CIMD-FETCH-01",
+        "CIMD-CACHE-01",
+        "CIMD-TOKEN-01",
+        "CIMD-CONSENT-01",
+        "CIMD-PROOF-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0010-mcp-oauth-pkce-and-admin-connections-ui.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0030-oauth-client-id-metadata-documents.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0030-oauth-client-id-metadata-documents.md",
+        "decision": "D2"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Un-normalized CIMD URL validation, pinned HTTPS fetching with opt-in conditional 304 support, three-mode RFC 9111 caching (`cacheable`, `revalidate`, `no_store`), disjoint DCR/CIMD PostgreSQL storage across Migrations 27 and 28, and verified CIMD host disclosure on OAuth consent behind @nech/contracts, @nech/domain, @nech/db, @nech/application, and @nech/runtime.",
+    "callersKnow": [
+      "parseOAuthClientIdentifier and validateCimdClientIdUri separate DCR UUIDs from public HTTPS non-root CIMD URLs before any DNS lookup or SQL write.",
+      "makeCimdMetadataLayer enforces pinned HTTPS egress, refuses all redirects and unsolicited 304 responses, caps bodies at 16 KiB JSON and 5s timeout, and feeds OAuthServiceLive.",
+      "lookupOAuthClient, lookupOAuthClientByUri, upsertCimdOAuthClient, touchCimdOAuthClientCache, exchangeCode, refreshToken, and revokeToken keep DCR UUIDs and CIMD URLs disjoint while resolving token and revoke calls strictly offline."
+    ],
+    "deletionTest": "Removing packages/domain/src/cimd.ts and packages/runtime/src/cimd-fetcher.ts forces API routes, OAuth services, and UI consent flows to duplicate URL syntax, SSRF pinning, RFC 9111 cache precedence, and no-store durability rules with high drift risk.",
+    "alternatives": [
+      {
+        "name": "Convert private.oauth_clients.id from uuid to text and follow HTTP 3xx redirects during CIMD discovery",
+        "rejectedBecause": "Rewriting UUID foreign keys requires exclusive table locks across live OAuth tables, and following redirects widens the SSRF attack surface while weakening exact client_id identity."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/contracts/src/mcp-identity.ts",
+          "symbol": "validateCimdClientIdUri"
+        },
+        "modelAction": "ParseAndValidateUrl"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/cimd.ts",
+          "symbol": "parseOAuthClientIdentifier"
+        },
+        "modelAction": "ParseAndValidateUrl"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/cimd-fetcher.ts",
+          "symbol": "makeCimdMetadataLayer"
+        },
+        "modelAction": "FetchCimdDocument"
+      },
+      {
+        "concrete": {
+          "path": "packages/application/src/oauth.ts",
+          "symbol": "OAuthServiceLive"
+        },
+        "modelAction": "ValidateAuthorizeCimd"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/oauth.ts",
+          "symbol": "touchCimdOAuthClientCache"
+        },
+        "modelAction": "TouchCimdCache304"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/oauth.ts",
+          "symbol": "lookupOAuthClient"
+        },
+        "modelAction": "LookupDcrClient"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/oauth.ts",
+          "symbol": "upsertCimdOAuthClient"
+        },
+        "modelAction": "ApproveCimdGrant"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/oauth.ts",
+          "symbol": "exchangeCode"
+        },
+        "modelAction": "ExchangeAndRefreshOffline"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/oauth.ts",
+          "symbol": "revokeToken"
+        },
+        "modelAction": "RevokeTokenOffline"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/oauth/oauth-client-metadata.tsx",
+          "symbol": "OAuthClientMetadata"
+        },
+        "modelAction": "RenderCimdConsent"
+      }
+    ],
+    "omitted": [
+      "Exact ASCII/percent-encoding URL regexes, TLS certificate verification, chunked transfer byte limits, PostgreSQL RLS policies, column grants, advisory lock serialization, and Playwright browser DOM flows are verified by unit, pgTAP, DB, runtime TLS, API, mounted, and Playwright E2E tests."
+    ]
+  },
+  "model": {
+    "module": "formal/OAuthCimd.tla",
+    "config": "formal/OAuthCimd.cfg",
+    "invariants": [
+      "TypeOK",
+      "SsrfAndUrlSafe",
+      "DcrCimdDisjointAndRevocationSafe",
+      "CacheAndDocumentSafe",
+      "TokenLifecycleOfflineSafe",
+      "OAuthCimdSafety"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Finite URL, IP, HTTP response, document validity, RFC 9111 cache mode, revocation, caller identity, and consent redirect-host relation domains."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/OAuthCimd.tla",
+      "action": "FetchCimdDocument",
+      "original": "       THEN /\\ connectedToHostile' = FALSE",
+      "replacement": "       THEN /\\ connectedToHostile' = TRUE",
+      "defect": "N01: Connecting to an invalid URL or private IP target in FetchCimdDocument violates SsrfAndUrlSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "SsrfAndUrlSafe"
+      }
+    },
+    {
+      "file": "formal/OAuthCimd.tla",
+      "action": "FetchCimdDocument",
+      "original": "              /\\ redirectFollowed' = FALSE",
+      "replacement": "              /\\ redirectFollowed' = TRUE",
+      "defect": "N02: Following an HTTP 3xx redirect during CIMD metadata fetch violates SsrfAndUrlSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "SsrfAndUrlSafe"
+      }
+    },
+    {
+      "file": "formal/OAuthCimd.tla",
+      "action": "LookupDcrClient",
+      "original": "  /\\ dcrLookupHitCimd' = FALSE",
+      "replacement": "  /\\ dcrLookupHitCimd' = cimdRowStored",
+      "defect": "N03: Returning a CIMD surrogate UUID row from DCR LookupDcrClient violates DcrCimdDisjointAndRevocationSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "DcrCimdDisjointAndRevocationSafe"
+      }
+    },
+    {
+      "file": "formal/OAuthCimd.tla",
+      "action": "TouchCimdCache304",
+      "original": "       THEN /\\ cimdMutatedWhileRevoked' = FALSE",
+      "replacement": "       THEN /\\ cimdMutatedWhileRevoked' = TRUE",
+      "defect": "N04: Mutating or resurrecting a revoked CIMD row during TouchCimdCache304 violates DcrCimdDisjointAndRevocationSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "DcrCimdDisjointAndRevocationSafe"
+      }
+    },
+    {
+      "file": "formal/OAuthCimd.tla",
+      "action": "ValidateAuthorizeCimd",
+      "original": "                  /\\ noStoreWrittenOnValidate' = FALSE",
+      "replacement": "                  /\\ noStoreWrittenOnValidate' = TRUE",
+      "defect": "N05: Persisting a Cache-Control no-store CIMD document during ValidateAuthorizeCimd violates CacheAndDocumentSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "CacheAndDocumentSafe"
+      }
+    },
+    {
+      "file": "formal/OAuthCimd.tla",
+      "action": "ValidateAuthorizeCimd",
+      "original": "                /\\ authorizeMode' = \"none\"\n                /\\ errorCached' = FALSE",
+      "replacement": "                /\\ authorizeMode' = \"none\"\n                /\\ errorCached' = TRUE",
+      "defect": "N06: Caching a mismatched or invalid CIMD document during ValidateAuthorizeCimd violates CacheAndDocumentSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "CacheAndDocumentSafe"
+      }
+    },
+    {
+      "file": "formal/OAuthCimd.tla",
+      "action": "ExchangeAndRefreshOffline",
+      "original": "  /\\ ~cimdRevoked\n  /\\ tokenFlowRemoteFetch' = FALSE",
+      "replacement": "  /\\ ~cimdRevoked\n  /\\ tokenFlowRemoteFetch' = TRUE",
+      "defect": "N07: Issuing an outbound HTTP fetch during token exchange or refresh violates TokenLifecycleOfflineSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "TokenLifecycleOfflineSafe"
+      }
+    },
+    {
+      "file": "formal/OAuthCimd.tla",
+      "action": "ExchangeAndRefreshOffline",
+      "original": "            /\\ crossClientTokenAccepted' = FALSE",
+      "replacement": "            /\\ crossClientTokenAccepted' = TRUE",
+      "defect": "N08: Accepting a mismatched CIMD URI or surrogate DCR UUID during token exchange violates TokenLifecycleOfflineSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "TokenLifecycleOfflineSafe"
+      }
+    }
+  ],
+  "limits": [
+    "The TLA+ model abstracts ASCII/percent-encoding URL checks, TLS hostname pinning, 16 KiB response caps, 5s timeouts, PostgreSQL RLS and column grants, and Playwright DOM rendering; those are verified by packages/contracts/tests/mcp-identity.test.ts, packages/domain/tests/cimd.test.ts, packages/runtime/tests/cimd-fetcher.test.ts, pgTAP, packages/db/tests/b10-oauth-and-secrets.test.ts, apps/api/tests/oauth-mcp.test.ts, apps/app/tests/return-url.test.ts, apps/app/tests/b06-admin-auth-web.test.ts, and Playwright E2E."
+  ]
+}
