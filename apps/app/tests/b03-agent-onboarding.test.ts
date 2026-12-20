@@ -1051,4 +1051,19 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     expect(webhookAgentHtml).toContain("WEBHOOK");
     expect(webhookAgentHtml).not.toContain("MCP Prompts:");
   });
+
+  test("F6 regression: inferOAuthPresetSlug recognizes hyphenated and underscored CLI client names", () => {
+    expect(
+      inferOAuthPresetSlug("claude-code", "http://127.0.0.1:4321/cb"),
+    ).toBe("claude-code");
+    expect(
+      inferOAuthPresetSlug("claude_code", "http://127.0.0.1:4321/cb"),
+    ).toBe("claude-code");
+    expect(inferOAuthPresetSlug("muse-code", "http://localhost:8085/cb")).toBe(
+      "muse-code",
+    );
+    expect(inferOAuthPresetSlug("muse_code", "http://localhost:8085/cb")).toBe(
+      "muse-code",
+    );
+  });
 });

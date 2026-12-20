@@ -168,7 +168,7 @@ export function inferOAuthPresetSlug(
   if (normalizedUri.startsWith("cursor://")) {
     return "cursor";
   }
-  const normalizedName = clientName.trim().toLowerCase();
+  const normalizedName = clientName.trim().toLowerCase().replace(/[-_]+/g, " ");
   if (normalizedName.includes("claude code")) return "claude-code";
   if (normalizedName.includes("claude")) return "claude";
   if (normalizedName.includes("codex")) return "codex";
