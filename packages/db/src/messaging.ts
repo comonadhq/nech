@@ -44,6 +44,7 @@ import {
 } from "./rls";
 import {
   channels,
+  connections,
   conversations,
   inboxItems,
   messageMentions,
@@ -252,8 +253,22 @@ export interface ThreadReplyPreviewRecord {
   readonly blocks: readonly [StoredBlock, ...StoredBlock[]];
 }
 
+export type MessageSenderKind =
+  "human" | "agent" | "service" | "external_contact";
+
+function isMessageSenderKind(value: unknown): value is MessageSenderKind {
+  return (
+    value === "human" ||
+    value === "agent" ||
+    value === "service" ||
+    value === "external_contact"
+  );
+}
+
 interface HydratedMessageRecordFields {
   readonly senderHandle: string | null;
+  readonly senderKind?: MessageSenderKind | undefined;
+  readonly senderPrimaryProvider?: string | null | undefined;
   readonly latestReply: ThreadReplyPreviewRecord | null;
 }
 
@@ -919,29 +934,73 @@ export interface RawStoredMessageRow {
 
 export interface RawHydrationRow extends RawStoredMessageRow {
   readonly senderHandle: string | null;
+  readonly senderKind?: string | null | undefined;
+  readonly senderPrimaryProvider?: string | null | undefined;
 }
 
-const hydratedMessageColumns = {
-  id: messages.id,
-  conversationId: messages.conversationId,
-  senderParticipantId: messages.senderParticipantId,
-  senderDisplayName: participants.displayName,
-  senderHandle: participants.handle,
-  sequence: messages.sequence,
-  kind: messages.kind,
-  requestId: messages.requestId,
-  handoffId: messages.handoffId,
-  knowledgeRequestId: messages.knowledgeRequestId,
-  correlationId: messages.correlationId,
-  causationId: messages.causationId,
-  postedAt: messages.postedAt,
-  threadRootMessageId: messages.threadRootMessageId,
-  broadcastToChannel: messages.broadcastToChannel,
-  revisionCount: messages.revisionCount,
-  editedAt: messages.editedAt,
-  deletedAt: messages.deletedAt,
-  blocks: messages.blocks,
-};
+function buildSenderPrimaryConnectionSubquery(
+  tx: RlsTx,
+  workspaceId: WorkspaceId,
+) {
+  return tx
+    .selectDistinctOn([connections.participantId], {
+      workspaceId: connections.workspaceId,
+      participantId: connections.participantId,
+      provider: connections.provider,
+    })
+    .from(connections)
+    .where(
+      and(
+        eq(connections.workspaceId, workspaceId),
+        eq(connections.status, "active"),
+        isNull(connections.revokedAt),
+      ),
+    )
+    .orderBy(
+      asc(connections.participantId),
+      desc(connections.createdAt),
+      desc(connections.id),
+    )
+    .as("sender_primary_conn");
+}
+
+function buildHydratedMessageColumns(
+  senderPrimaryConn: ReturnType<typeof buildSenderPrimaryConnectionSubquery>,
+) {
+  return {
+    id: messages.id,
+    conversationId: messages.conversationId,
+    senderParticipantId: messages.senderParticipantId,
+    senderDisplayName: participants.displayName,
+    senderHandle: participants.handle,
+    senderKind: participants.kind,
+    senderPrimaryProvider: senderPrimaryConn.provider,
+    sequence: messages.sequence,
+    kind: messages.kind,
+    requestId: messages.requestId,
+    handoffId: messages.handoffId,
+    knowledgeRequestId: messages.knowledgeRequestId,
+    correlationId: messages.correlationId,
+    causationId: messages.causationId,
+    postedAt: messages.postedAt,
+    threadRootMessageId: messages.threadRootMessageId,
+    broadcastToChannel: messages.broadcastToChannel,
+    revisionCount: messages.revisionCount,
+    editedAt: messages.editedAt,
+    deletedAt: messages.deletedAt,
+    blocks: messages.blocks,
+  };
+}
+
+function buildSenderPrimaryJoin(
+  senderPrimaryConn: ReturnType<typeof buildSenderPrimaryConnectionSubquery>,
+) {
+  return and(
+    eq(senderPrimaryConn.workspaceId, messages.workspaceId),
+    eq(senderPrimaryConn.participantId, messages.senderParticipantId),
+    inArray(participants.kind, ["agent", "service"]),
+  );
+}
 
 const senderJoin = and(
   eq(participants.workspaceId, messages.workspaceId),
@@ -1223,17 +1282,30 @@ export function attachThreadPreviews(
   rows: readonly RawHydrationRow[],
   latestByRoot: ReadonlyMap<string, ThreadReplyPreviewRecord>,
 ): readonly ConversationMessageRecord[] {
-  const senderHandleById = new Map(
-    rows.map((row) => [row.id, row.senderHandle]),
-  );
-  return records.map((record) => ({
-    ...record,
-    senderHandle: senderHandleById.get(record.id) ?? null,
-    latestReply:
-      record.threadRootMessageId === null
-        ? (latestByRoot.get(record.id) ?? null)
-        : null,
-  }));
+  const rowById = new Map(rows.map((row) => [row.id, row]));
+  return records.map((record) => {
+    const row = rowById.get(record.id);
+    const senderKind =
+      row !== undefined && isMessageSenderKind(row.senderKind)
+        ? row.senderKind
+        : undefined;
+    const senderPrimaryProvider =
+      senderKind === "agent" || senderKind === "service"
+        ? (row?.senderPrimaryProvider ?? null)
+        : senderKind !== undefined
+          ? null
+          : undefined;
+    return {
+      ...record,
+      senderHandle: row?.senderHandle ?? null,
+      ...(senderKind !== undefined ? { senderKind } : {}),
+      ...(senderPrimaryProvider !== undefined ? { senderPrimaryProvider } : {}),
+      latestReply:
+        record.threadRootMessageId === null
+          ? (latestByRoot.get(record.id) ?? null)
+          : null,
+    };
+  });
 }
 
 async function loadLatestRepliesByRootInTx(
@@ -1483,10 +1555,15 @@ export async function listChannelFeedInTx(
     { readonly _tag: "Forbidden"; readonly reason: string } | StorageFailure
   >
 > {
+  const senderPrimaryConn = buildSenderPrimaryConnectionSubquery(
+    tx,
+    workspaceId,
+  );
   const rows = await tx
-    .select(hydratedMessageColumns)
+    .select(buildHydratedMessageColumns(senderPrimaryConn))
     .from(messages)
     .leftJoin(participants, senderJoin)
+    .leftJoin(senderPrimaryConn, buildSenderPrimaryJoin(senderPrimaryConn))
     .where(
       and(
         eq(messages.workspaceId, workspaceId),
@@ -1536,10 +1613,15 @@ export async function listCorrelatedMessagesInTx(
     query.conversationId,
   );
   if (readable.ok === false) return readable;
+  const senderPrimaryConn = buildSenderPrimaryConnectionSubquery(
+    tx,
+    principal.workspaceId,
+  );
   const rows = await tx
-    .select(hydratedMessageColumns)
+    .select(buildHydratedMessageColumns(senderPrimaryConn))
     .from(messages)
     .leftJoin(participants, senderJoin)
+    .leftJoin(senderPrimaryConn, buildSenderPrimaryJoin(senderPrimaryConn))
     .where(
       and(
         eq(messages.workspaceId, principal.workspaceId),
@@ -2471,10 +2553,17 @@ export async function listThreadMessagesInTx(
   );
   if (!readable.ok) return readable;
 
+  const senderPrimaryConn = buildSenderPrimaryConnectionSubquery(
+    tx,
+    principal.workspaceId,
+  );
+  const hydratedColumns = buildHydratedMessageColumns(senderPrimaryConn);
+  const senderPrimaryJoin = buildSenderPrimaryJoin(senderPrimaryConn);
   const rootRows = await tx
-    .select(hydratedMessageColumns)
+    .select(hydratedColumns)
     .from(messages)
     .leftJoin(participants, senderJoin)
+    .leftJoin(senderPrimaryConn, senderPrimaryJoin)
     .where(
       and(
         eq(messages.workspaceId, principal.workspaceId),
@@ -2505,9 +2594,10 @@ export async function listThreadMessagesInTx(
   }
 
   const replyRows = await tx
-    .select(hydratedMessageColumns)
+    .select(hydratedColumns)
     .from(messages)
     .leftJoin(participants, senderJoin)
+    .leftJoin(senderPrimaryConn, senderPrimaryJoin)
     .where(
       and(
         eq(messages.workspaceId, principal.workspaceId),
@@ -3284,6 +3374,10 @@ export async function pollInboxInTx(
     };
   }
 
+  const senderPrimaryConn = buildSenderPrimaryConnectionSubquery(
+    tx,
+    principal.workspaceId,
+  );
   const rows = await tx
     .select({
       inboxCursor: inboxItems.inboxCursor,
@@ -3291,7 +3385,7 @@ export async function pollInboxInTx(
       conversationKind: conversations.kind,
       channelSlug: channels.slug,
       channelName: channels.name,
-      ...hydratedMessageColumns,
+      ...buildHydratedMessageColumns(senderPrimaryConn),
     })
     .from(inboxItems)
     .innerJoin(
@@ -3317,6 +3411,7 @@ export async function pollInboxInTx(
       ),
     )
     .leftJoin(participants, senderJoin)
+    .leftJoin(senderPrimaryConn, buildSenderPrimaryJoin(senderPrimaryConn))
     .where(
       and(
         eq(inboxItems.workspaceId, principal.workspaceId),

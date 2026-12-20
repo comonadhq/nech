@@ -859,11 +859,46 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
     );
     expect(queryParamOnPost.status).toBe(400);
 
-    for (const deniedHeaders of [
-      memberAHeaders(),
-      agentAHeaders(),
-      guestAHeaders(),
-    ]) {
+    const memberScopedList = await app.fetch(
+      new Request("http://localhost/v1/deliveries", {
+        method: "GET",
+        headers: {
+          authorization: memberAHeaders().authorization,
+          "x-nech-workspace-id": memberAHeaders()["x-nech-workspace-id"],
+        },
+      }),
+    );
+    expect(memberScopedList.status).toBe(200);
+    expect(await readJsonObj(memberScopedList)).toEqual({
+      items: [],
+      nextBeforeDeliveryId: null,
+      hasMore: false,
+    });
+
+    const memberForeignFilterList = await app.fetch(
+      new Request(
+        `http://localhost/v1/deliveries?connectionId=${connAgentAId}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: memberAHeaders().authorization,
+            "x-nech-workspace-id": memberAHeaders()["x-nech-workspace-id"],
+          },
+        },
+      ),
+    );
+    expect(memberForeignFilterList.status).toBe(403);
+
+    const memberForeignRedrive = await app.fetch(
+      new Request("http://localhost/v1/deliveries/redrive", {
+        method: "POST",
+        headers: memberAHeaders(),
+        body: JSON.stringify({ mode: "single", deliveryId: dlv1 }),
+      }),
+    );
+    expect(memberForeignRedrive.status).toBe(403);
+
+    for (const deniedHeaders of [agentAHeaders(), guestAHeaders()]) {
       const deniedList = await app.fetch(
         new Request("http://localhost/v1/deliveries", {
           method: "GET",

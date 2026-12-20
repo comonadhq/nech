@@ -1050,27 +1050,46 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
     );
     expect(forbiddenService.status).toBe(403);
 
-    const forbiddenRest = await app.fetch(
+    const allowedRest = await app.fetch(
       new Request("http://localhost/v1/connections", {
         method: "POST",
         headers: memberAHeaders,
         body: JSON.stringify({
-          displayName: "Forbidden REST Bot",
+          displayName: "Member Self-Service REST Bot",
           participantKind: "agent",
           transport: "rest",
           provider: "custom",
         }),
       }),
     );
-    expect(forbiddenRest.status).toBe(403);
+    expect(allowedRest.status).toBe(201);
+    const createdRestConnId = strField(
+      asObj(await allowedRest.json()),
+      "connectionId",
+    );
 
-    const forbiddenSigningSecrets = await app.fetch(
+    const ownedSigningSecrets = await app.fetch(
       new Request(
         `http://localhost/v1/connection-signing-secrets?connectionId=${createdConnId}`,
         { method: "GET", headers: memberAHeaders },
       ),
     );
+    expect(ownedSigningSecrets.status).toBe(200);
+
+    const forbiddenSigningSecrets = await app.fetch(
+      new Request(
+        `http://localhost/v1/connection-signing-secrets?connectionId=${connServiceId}`,
+        { method: "GET", headers: memberAHeaders },
+      ),
+    );
     expect(forbiddenSigningSecrets.status).toBe(403);
+
+    await app.fetch(
+      new Request(
+        `http://localhost/v1/connections?connectionId=${createdRestConnId}`,
+        { method: "DELETE", headers: memberAHeaders },
+      ),
+    );
 
     const verifier =
       "member-pkce-verifier-0123456789abcdefghijklmnopqrstuvwxyz";

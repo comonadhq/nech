@@ -95,10 +95,12 @@ export interface IssuedOAuthCodeSnapshot {
 }
 
 export interface ConnectionAdminScope {
-  readonly assertWorkspaceAdmin: () => Effect.Effect<
-    void,
-    Forbidden | StorageUnavailable
-  >;
+  readonly assertCanCreateConnectionTarget: (
+    participant: CreateConnectionCommand["participant"],
+  ) => Effect.Effect<void, ConnectionScopeFailure>;
+  readonly assertCanManageConnection: (
+    connectionId: ConnectionId,
+  ) => Effect.Effect<void, ConnectionScopeFailure>;
   readonly createConnection: (
     command: CreateConnectionCommand,
   ) => Effect.Effect<CreatedConnectionSnapshot, ConnectionScopeFailure>;
@@ -308,17 +310,28 @@ export const ConnectionServiceLive: Layer.Layer<
         return yield* unitOfWork.transaction(principal, run);
       });
 
-    const resolveIfPresent = (
+    const resolveForCreate = (
       principal: ParticipantPrincipal,
+      participant: CreateConnectionCommand["participant"],
       destination: CanonicalDestinationUrl | null,
-    ): Effect.Effect<
-      void,
-      Forbidden | DestinationRejected | StorageUnavailable
-    > =>
+    ): Effect.Effect<void, DestinationRejected | ConnectionScopeFailure> =>
       Effect.gen(function* () {
         if (destination === null) return;
         yield* unitOfWork.transaction(principal, (scope) =>
-          scope.assertWorkspaceAdmin(),
+          scope.assertCanCreateConnectionTarget(participant),
+        );
+        yield* resolver.resolveDestination(destination);
+      });
+
+    const resolveForUpdate = (
+      principal: ParticipantPrincipal,
+      connectionId: ConnectionId,
+      destination: CanonicalDestinationUrl | null,
+    ): Effect.Effect<void, DestinationRejected | ConnectionScopeFailure> =>
+      Effect.gen(function* () {
+        if (destination === null) return;
+        yield* unitOfWork.transaction(principal, (scope) =>
+          scope.assertCanManageConnection(connectionId),
         );
         yield* resolver.resolveDestination(destination);
       });
@@ -329,7 +342,11 @@ export const ConnectionServiceLive: Layer.Layer<
           const invocation = yield* ParticipantInvocation;
           const principal = yield* invocation.currentPrincipal;
           yield* requireHumanAdminPrincipal(principal);
-          yield* resolveIfPresent(principal, command.destination);
+          yield* resolveForCreate(
+            principal,
+            command.participant,
+            command.destination,
+          );
           return yield* unitOfWork.transaction(principal, (scope) =>
             scope.createConnection(command),
           );
@@ -343,7 +360,7 @@ export const ConnectionServiceLive: Layer.Layer<
           const principal = yield* invocation.currentPrincipal;
           yield* requireHumanAdminPrincipal(principal);
           const { connectionId, destination, deliveryPayloadMode } = command;
-          yield* resolveIfPresent(principal, destination ?? null);
+          yield* resolveForUpdate(principal, connectionId, destination ?? null);
           return yield* unitOfWork.transaction(principal, (scope) =>
             Effect.gen(function* () {
               if (destination !== undefined) {

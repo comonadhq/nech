@@ -181,6 +181,8 @@ import {
   askKnowledgeInTx,
   cancelKnowledgeRequestInTx,
   createChannelInTx,
+  assertCanCreateConnectionTargetInTx,
+  assertCanManageConnectionInTx,
   createConnectionInTx,
   createDirectMessageInTx,
   createHandoffInTx,
@@ -206,7 +208,6 @@ import {
   issueOAuthAuthorizationCodeInTx,
   issueStreamTicketInTx,
   issueWorkspaceInviteInTx,
-  isWorkspaceAdminInTx,
   joinPublicChannelInTx,
   leaveConversationInTx,
   listArtefactsInTx,
@@ -1283,21 +1284,17 @@ function createConnectionAdminScope(
   secretCipher: SecretCipher | undefined,
 ): ConnectionAdminScope {
   return {
-    assertWorkspaceAdmin: () =>
+    assertCanCreateConnectionTarget: (participant) =>
       runDbCall(
-        () => isWorkspaceAdminInTx(rlsTx),
-        (err) => new StorageUnavailable({ reason: err.reason }),
-      ).pipe(
-        Effect.flatMap((isAdmin) =>
-          isAdmin
-            ? Effect.void
-            : Effect.fail(
-                new Forbidden({
-                  reason:
-                    "workspace admin authority required to manage connections",
-                }),
-              ),
-        ),
+        () =>
+          assertCanCreateConnectionTargetInTx(rlsTx, principal, participant),
+        mapConnectionAdminFailure,
+      ),
+
+    assertCanManageConnection: (connectionId) =>
+      runDbCall(
+        () => assertCanManageConnectionInTx(rlsTx, principal, connectionId),
+        mapConnectionAdminFailure,
       ),
 
     createConnection: (command) =>
@@ -1316,6 +1313,8 @@ function createConnectionAdminScope(
               command.destination === null
                 ? null
                 : command.destination.hostname,
+            joinGeneral: command.joinGeneral,
+            channelIds: command.channelIds,
           }),
         mapConnectionAdminFailure,
       ),

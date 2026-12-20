@@ -1509,7 +1509,7 @@ export function createAppRouter() {
           access: "human",
           rest: { method: "POST", path: "/v1/connections", status: 201 },
           description:
-            "Create a Connection bound to a new or existing agent or service Participant; members are limited to owned agent MCP Connections",
+            "Create a Connection bound to a new or existing agent or service Participant; members may create owned agent Connections across mcp, rest, webhook, and a2a with optional channel enrollment",
           contract: {
             inputJsonSchema: createConnectionContract.inputJsonSchema,
             outputJsonSchema: createConnectionContract.outputJsonSchema,
@@ -1530,7 +1530,7 @@ export function createAppRouter() {
           access: "human",
           rest: { method: "GET", path: "/v1/connections", status: 200 },
           description:
-            "List Workspace Connections visible to the caller; members see owned agent MCP Connections with zeroed secret counts",
+            "List Workspace Connections visible to the caller; members see owned agent Connections across all transports",
           contract: {
             inputJsonSchema: listConnectionsContract.inputJsonSchema,
             outputJsonSchema: listConnectionsContract.outputJsonSchema,
@@ -1548,10 +1548,10 @@ export function createAppRouter() {
 
       update: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: { method: "PATCH", path: "/v1/connections", status: 200 },
           description:
-            "Update or clear an active Connection outbound destination URL after egress policy validation",
+            "Update or clear an active Connection outbound destination URL after egress policy validation; members may update owned active agent Connections",
           contract: {
             inputJsonSchema: updateConnectionContract.inputJsonSchema,
             outputJsonSchema: updateConnectionContract.outputJsonSchema,
@@ -1572,7 +1572,7 @@ export function createAppRouter() {
           access: "human",
           rest: { method: "DELETE", path: "/v1/connections", status: 200 },
           description:
-            "Revoke a Workspace Connection idempotently; members may revoke owned agent MCP Connections",
+            "Revoke a Workspace Connection idempotently; members may revoke owned agent Connections across all transports",
           contract: {
             inputJsonSchema: revokeConnectionContract.inputJsonSchema,
             outputJsonSchema: revokeConnectionContract.outputJsonSchema,
@@ -1590,14 +1590,14 @@ export function createAppRouter() {
 
       issueCredential: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: {
             method: "POST",
             path: "/v1/connection-credentials",
             status: 201,
           },
           description:
-            "Mint a one-time nech_pat_ bearer credential for an active Connection with explicit participant scopes",
+            "Mint a one-time nech_pat_ bearer credential for an active Connection with explicit participant scopes; members may issue credentials on owned active agent Connections",
           secretResponse: true,
           contract: {
             inputJsonSchema: issueCredentialContract.inputJsonSchema,
@@ -1623,7 +1623,7 @@ export function createAppRouter() {
             status: 200,
           },
           description:
-            "List bearer credential metadata for a Connection; members see nech_mcp_ credentials on owned agent MCP Connections",
+            "List bearer credential metadata for a Connection; members see credentials on owned agent Connections",
           contract: {
             inputJsonSchema: listConnectionCredentialsContract.inputJsonSchema,
             outputJsonSchema:
@@ -1646,14 +1646,14 @@ export function createAppRouter() {
 
       rotateCredential: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: {
             method: "POST",
             path: "/v1/connection-credentials/rotate",
             status: 201,
           },
           description:
-            "Rotate a live bearer credential into a new nech_pat_ successor with bounded overlap and at most two live tokens per lineage",
+            "Rotate a live bearer credential into a new nech_pat_ successor with bounded overlap and at most two live tokens per lineage; members may rotate credentials on owned active agent Connections",
           secretResponse: true,
           contract: {
             inputJsonSchema: rotateCredentialContract.inputJsonSchema,
@@ -1679,7 +1679,7 @@ export function createAppRouter() {
             status: 200,
           },
           description:
-            "Revoke a Connection bearer credential idempotently; members may revoke nech_mcp_ credentials on owned agent MCP Connections",
+            "Revoke a Connection bearer credential idempotently; members may revoke credentials on owned agent Connections",
           contract: {
             inputJsonSchema: revokeCredentialContract.inputJsonSchema,
             outputJsonSchema: revokeCredentialContract.outputJsonSchema,
@@ -1697,14 +1697,14 @@ export function createAppRouter() {
 
       setSigningSecret: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: {
             method: "POST",
             path: "/v1/connection-signing-secrets",
             status: 201,
           },
           description:
-            "Store an encrypted inbound_verify provider secret or mint an encrypted outbound_sign whsec_ secret with bounded 2-secret overlap",
+            "Store an encrypted inbound_verify provider secret or mint an encrypted outbound_sign whsec_ secret with bounded 2-secret overlap; members may manage secrets on owned active agent Connections",
           secretResponse: true,
           contract: {
             inputJsonSchema: setSigningSecretContract.inputJsonSchema,
@@ -1723,14 +1723,14 @@ export function createAppRouter() {
 
       listSigningSecrets: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: {
             method: "GET",
             path: "/v1/connection-signing-secrets",
             status: 200,
           },
           description:
-            "List signing secret metadata (purpose, version, status, expiry, revocation) for a Connection without secret bytes or key identifiers",
+            "List signing secret metadata (purpose, version, status, expiry, revocation) for a Connection without secret bytes or key identifiers; members may inspect owned agent Connections",
           contract: {
             inputJsonSchema: listSigningSecretsContract.inputJsonSchema,
             outputJsonSchema: listSigningSecretsContract.outputJsonSchema,
@@ -1748,14 +1748,14 @@ export function createAppRouter() {
 
       revokeSigningSecret: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: {
             method: "DELETE",
             path: "/v1/connection-signing-secrets",
             status: 200,
           },
           description:
-            "Revoke a Connection signing secret idempotently and revoke the hidden webhook_binding credential when the last inbound secret revokes",
+            "Revoke a Connection signing secret idempotently and revoke the hidden webhook_binding credential when the last inbound secret revokes; members may revoke secrets on owned agent Connections",
           contract: {
             inputJsonSchema: revokeSigningSecretContract.inputJsonSchema,
             outputJsonSchema: revokeSigningSecretContract.outputJsonSchema,
@@ -2221,9 +2221,10 @@ export function createAppRouter() {
     deliveries: t.router({
       listHeld: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: { method: "GET", path: "/v1/deliveries/held", status: 200 },
-          description: "List held wakes in the workspace",
+          description:
+            "List held wakes in the workspace; members see held wakes on owned active agent Connections",
           contract: {
             inputJsonSchema: listHeldWakesContract.inputJsonSchema,
             outputJsonSchema: listHeldWakesContract.outputJsonSchema,
@@ -2240,14 +2241,14 @@ export function createAppRouter() {
         ),
       releaseHeld: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: {
             method: "POST",
             path: "/v1/deliveries/release-held",
             status: 200,
           },
           description:
-            "Release the latest eligible held wake for one connection and conversation",
+            "Release the latest eligible held wake for one connection and conversation; members may release held wakes for owned active agent Connections",
           contract: {
             inputJsonSchema: releaseHeldWakeContract.inputJsonSchema,
             outputJsonSchema: releaseHeldWakeContract.outputJsonSchema,
@@ -2264,10 +2265,10 @@ export function createAppRouter() {
         ),
       list: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: { method: "GET", path: "/v1/deliveries", status: 200 },
           description:
-            "List outbound webhook Deliveries for the Workspace with optional status, connectionId, and keyset cursor filters",
+            "List outbound webhook Deliveries for the Workspace with optional status, connectionId, and keyset cursor filters; members see owned active agent Deliveries",
           contract: {
             inputJsonSchema: listDeliveriesContract.inputJsonSchema,
             outputJsonSchema: listDeliveriesContract.outputJsonSchema,
@@ -2285,10 +2286,10 @@ export function createAppRouter() {
 
       redrive: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: { method: "POST", path: "/v1/deliveries/redrive", status: 200 },
           description:
-            "Explicitly redrive a single dead-letter Delivery or a bounded batch up to 50 for an active Connection with audit logging",
+            "Explicitly redrive a single dead-letter Delivery or a bounded batch up to 50 for an active Connection with audit logging; members may redrive owned active agent Deliveries",
           contract: {
             inputJsonSchema: redriveDeliveriesContract.inputJsonSchema,
             outputJsonSchema: redriveDeliveriesContract.outputJsonSchema,

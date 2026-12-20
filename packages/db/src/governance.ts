@@ -1,4 +1,3 @@
-import { isWorkspaceAdminInTx } from "./connections";
 import {
   parseHeldWakeId,
   parseOutboxId,
@@ -184,29 +183,41 @@ export async function listHeldWakesInTx(
     limit = 50,
   }: PageInput & { readonly connectionId?: string },
 ): Promise<DbResult<unknown>> {
-  const admin = await isWorkspaceAdminInTx(tx);
-  if (!admin.ok) return admin;
-  if (!admin.value)
-    return {
-      ok: false,
-      error: { _tag: "Forbidden", reason: "workspace admin required" },
-    };
   const rows =
-    await tx.execute(sql`select id as "heldWakeId",connection_id as "connectionId",conversation_id as "conversationId",latest_message_id as "latestMessageId",
+    await tx.execute(sql`select outcome,id as "heldWakeId",connection_id as "connectionId",conversation_id as "conversationId",latest_message_id as "latestMessageId",
  latest_sequence::text as "latestSequence",held_count as "heldCount",hold_reason as "holdReason",
  to_char(first_held_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "firstHeldAt",
  to_char(last_held_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "lastHeldAt",
  to_char(release_after at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "releaseAfter"
  from private.list_held_wakes_in_tx(${connectionId ?? null}::uuid,${cursor ?? null}::uuid,${limit + 1}::integer) order by id`);
-  const items = Array.from(rows).slice(0, limit);
+  const list = Array.from(rows);
+  const firstRow = list[0];
+  if (firstRow !== undefined) {
+    if (!isRecord(firstRow) || typeof firstRow.outcome !== "string") {
+      return corrupt("missing held wake list outcome");
+    }
+    if (firstRow.outcome === "forbidden") {
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "held wake access denied" },
+      };
+    }
+    if (firstRow.outcome !== "ok") {
+      return corrupt("unknown held wake list outcome");
+    }
+  }
+  const items = list.slice(0, limit).map((row) => {
+    const { outcome: _outcome, ...rest } = row;
+    return rest;
+  });
   const last = items.at(-1)?.heldWakeId;
   const more =
-    rows.length > limit ||
+    list.length > limit ||
     (limit === 200 &&
-      rows.length === limit &&
+      list.length === limit &&
       (
         await tx.execute(
-          sql`select id from private.list_held_wakes_in_tx(${connectionId ?? null}::uuid,${last}::uuid,1)`,
+          sql`select id from private.list_held_wakes_in_tx(${connectionId ?? null}::uuid,${last}::uuid,1) where outcome = 'ok'`,
         )
       ).length > 0);
   return { ok: true, value: { items, nextCursor: more ? last : null } };

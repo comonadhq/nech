@@ -1233,7 +1233,9 @@ export type ConversationMessageDto = {
   readonly revisionCount: number;
   readonly senderDisplayName: string;
   readonly senderHandle: string | null;
+  readonly senderKind?: "human" | "agent" | "service" | "external_contact";
   readonly senderParticipantId: string;
+  readonly senderPrimaryProvider?: string | null;
   readonly sequence: string;
   readonly status: "live" | "redacted";
   readonly threadRootMessageId: string | null;
@@ -1265,7 +1267,9 @@ export type ConversationMessageDto = {
   readonly revisionCount: number;
   readonly senderDisplayName: string;
   readonly senderHandle: string | null;
+  readonly senderKind?: "human" | "agent" | "service" | "external_contact";
   readonly senderParticipantId: string;
+  readonly senderPrimaryProvider?: string | null;
   readonly sequence: string;
   readonly status: "deleted";
   readonly threadRootMessageId: string | null;
@@ -1510,7 +1514,9 @@ export interface ListThreadMessagesResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "live" | "redacted";
     readonly threadRootMessageId: string | null;
@@ -1542,7 +1548,9 @@ export interface ListThreadMessagesResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "deleted";
     readonly threadRootMessageId: string | null;
@@ -1642,7 +1650,9 @@ export interface ListThreadMessagesResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "live" | "redacted";
     readonly threadRootMessageId: string | null;
@@ -1674,7 +1684,9 @@ export interface ListThreadMessagesResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "deleted";
     readonly threadRootMessageId: string | null;
@@ -1784,7 +1796,9 @@ export interface ListMessagesResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "live" | "redacted";
     readonly threadRootMessageId: string | null;
@@ -1816,7 +1830,9 @@ export interface ListMessagesResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "deleted";
     readonly threadRootMessageId: string | null;
@@ -2740,7 +2756,9 @@ export type WorkspaceShellMessageDto = {
   readonly revisionCount: number;
   readonly senderDisplayName: string;
   readonly senderHandle: string | null;
+  readonly senderKind?: "human" | "agent" | "service" | "external_contact";
   readonly senderParticipantId: string;
+  readonly senderPrimaryProvider?: string | null;
   readonly sequence: string;
   readonly status: "live" | "redacted";
   readonly threadRootMessageId: string | null;
@@ -2772,7 +2790,9 @@ export type WorkspaceShellMessageDto = {
   readonly revisionCount: number;
   readonly senderDisplayName: string;
   readonly senderHandle: string | null;
+  readonly senderKind?: "human" | "agent" | "service" | "external_contact";
   readonly senderParticipantId: string;
+  readonly senderPrimaryProvider?: string | null;
   readonly sequence: string;
   readonly status: "deleted";
   readonly threadRootMessageId: string | null;
@@ -2994,7 +3014,9 @@ export interface WorkspaceShellResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "live" | "redacted";
     readonly threadRootMessageId: string | null;
@@ -3026,7 +3048,9 @@ export interface WorkspaceShellResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "deleted";
     readonly threadRootMessageId: string | null;
@@ -3062,9 +3086,11 @@ export interface WorkspaceShellResponseDto {
 }
 
 export interface CreateConnectionInputDto {
+  readonly channelIds?: readonly (string)[];
   readonly deliveryPayloadMode?: "full" | "pointer";
   readonly destinationUrl?: string | null;
   readonly displayName?: string;
+  readonly joinGeneral?: boolean;
   readonly participantId?: string;
   readonly participantKind?: "agent" | "service";
   readonly provider: string;
@@ -3076,6 +3102,7 @@ export interface CreateConnectionResponseDto {
   readonly contactId?: string | null;
   readonly createdAt: string;
   readonly destinationUrl: string | null;
+  readonly enrolledChannelIds?: readonly (string)[];
   readonly ownerParticipantId: string | null;
   readonly participantDisplayName: string;
   readonly participantId: string;
@@ -3433,7 +3460,9 @@ export interface InboxItemDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "live" | "redacted";
     readonly threadRootMessageId: string | null;
@@ -3465,7 +3494,9 @@ export interface InboxItemDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "deleted";
     readonly threadRootMessageId: string | null;
@@ -3575,7 +3606,9 @@ export interface InboxPollResponseDto {
       readonly revisionCount: number;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly sequence: string;
       readonly status: "live" | "redacted";
       readonly threadRootMessageId: string | null;
@@ -3607,7 +3640,9 @@ export interface InboxPollResponseDto {
       readonly revisionCount: number;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly sequence: string;
       readonly status: "deleted";
       readonly threadRootMessageId: string | null;
@@ -6606,7 +6641,9 @@ export interface OversightListMessagesResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "live" | "redacted";
     readonly threadRootMessageId: string | null;
@@ -6638,7 +6675,9 @@ export interface OversightListMessagesResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "deleted";
     readonly threadRootMessageId: string | null;
@@ -6753,7 +6792,9 @@ export interface OversightListThreadResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "live" | "redacted";
     readonly threadRootMessageId: string | null;
@@ -6785,7 +6826,9 @@ export interface OversightListThreadResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "deleted";
     readonly threadRootMessageId: string | null;
@@ -6885,7 +6928,9 @@ export interface OversightListThreadResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "live" | "redacted";
     readonly threadRootMessageId: string | null;
@@ -6917,7 +6962,9 @@ export interface OversightListThreadResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "deleted";
     readonly threadRootMessageId: string | null;
@@ -9209,10 +9256,31 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   }
                 ]
               },
+              "senderKind": {
+                "enum": [
+                  "human",
+                  "agent",
+                  "service",
+                  "external_contact"
+                ],
+                "type": "string"
+              },
               "senderParticipantId": {
                 "format": "uuid",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                 "type": "string"
+              },
+              "senderPrimaryProvider": {
+                "anyOf": [
+                  {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "sequence": {
                 "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
@@ -9430,10 +9498,31 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   }
                 ]
               },
+              "senderKind": {
+                "enum": [
+                  "human",
+                  "agent",
+                  "service",
+                  "external_contact"
+                ],
+                "type": "string"
+              },
               "senderParticipantId": {
                 "format": "uuid",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                 "type": "string"
+              },
+              "senderPrimaryProvider": {
+                "anyOf": [
+                  {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "sequence": {
                 "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",

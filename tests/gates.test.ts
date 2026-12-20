@@ -203,16 +203,18 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] B01/S1 spec-links matrix, ChangeProof, and formal/B01MobileShell reference existing files, all 7 criteria, 4 invariants, 7 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/mobile-agents-docs/B01.md";
-    const linksPath = ".astack/mobile-agents-docs-b01-s1-links.json";
-    const proofPath = ".astack/proof/mobile-agents-docs-b01-s1.json";
+  test("[control:spec-trace-valid] B02/S1 spec-links matrix, ChangeProof, and formal/B02MemberAgentOnboarding reference existing files, all 15 criteria, 5 invariants, 9 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/mobile-agents-docs/B02.md";
+    const linksPath = ".astack/mobile-agents-docs-b02-s1-links.json";
+    const proofPath = ".astack/proof/mobile-agents-docs-b02-s1.json";
     for (const path of [planPath, linksPath, proofPath]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
-    expect(existsSync(join(REPO_ROOT, ".astack/proof/b06-e2e-fix.json"))).toBe(
-      false,
-    );
+    expect(
+      existsSync(
+        join(REPO_ROOT, ".astack/proof/mobile-agents-docs-b01-s1.json"),
+      ),
+    ).toBe(false);
 
     const flyToml = read("infrastructure/fly/fly.toml");
     expect(flyToml).toMatch(/\[\[vm\]\]/);
@@ -221,10 +223,10 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(flyToml).toMatch(/memory\s*=\s*"1gb"/);
 
     const plan = read(planPath);
-    const criteria = [...plan.matchAll(/\[criterion:(B01-[A-Z0-9-]+)\]/g)]
+    const criteria = [...plan.matchAll(/\[criterion:(B02-[A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
-    expect(criteria).toHaveLength(7);
+    expect(criteria).toHaveLength(15);
     expect(new Set(criteria).size).toBe(criteria.length);
 
     const matrix = record(JSON.parse(read(linksPath)));
@@ -256,9 +258,10 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "b01-mobile-nav-model",
-      "b01-mobile-nav-model",
-      "b01-ui-responsive-primitives",
+      "b02-member-multi-transport",
+      "b02-channel-enrollment",
+      "b02-oauth-prompts",
+      "b02-channel-archive-race",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
@@ -279,34 +282,37 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("mobile-agents-docs-b01-s1");
-    expect(proof.base).toBe("473fa9de2a4cb589be084642c7fda0b17561585a");
+    expect(proof.change).toBe("mobile-agents-docs-b02-s1");
+    expect(proof.base).toBe("11328bb50f7adc350e5de48e322f2823b81d2f1c");
     const domain = record(proof.domain);
-    expect(domain.context).toBe("Surface");
+    expect(domain.context).toBe("Communication");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "apps/app/src/components/chrome/mobile-shell-model.ts",
-      symbol: "MobileNavState",
+      path: "packages/domain/src/member-onboarding.ts",
+      symbol: "MemberOnboardingState",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/B01MobileShell.tla");
-    expect(model.config).toBe("formal/B01MobileShell.cfg");
+    expect(model.module).toBe("formal/B02MemberAgentOnboarding.tla");
+    expect(model.config).toBe("formal/B02MemberAgentOnboarding.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(4);
+    expect(invariants).toHaveLength(5);
     expect(invariants[0]).toBe("TypeOK");
+    expect(invariants.at(-1)).toBe("Safety");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
       (match) => textValue(match[1]),
     );
     expect(invariants).toEqual(cfgInvariants);
-    const safety = invariants.filter((id) => id !== "TypeOK");
+    const safety = invariants.filter(
+      (id) => id !== "TypeOK" && id !== "Safety",
+    );
     expect(safety).toHaveLength(3);
     expect(
       rows(domain.invariants)
@@ -320,7 +326,20 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(7);
+    expect(negatives).toHaveLength(9);
+    for (const requiredAction of [
+      "PreDnsCheck",
+      "AcquireOwnerLock",
+      "CommitMemberWrite",
+      "BeginCreateAndEnroll",
+      "CommitCreateAndEnroll",
+      "AuthorizeOAuthCode",
+      "ExchangeOAuthToken",
+      "ServeMcpPrompt",
+      "ProjectOversightMessage",
+    ]) {
+      expect(actions.has(requiredAction)).toBe(true);
+    }
     const defects = new Set<string>();
     for (const [index, item] of negatives.entries()) {
       expect(item.file).toBe(model.module);
@@ -368,7 +387,7 @@ describe("PR CI workflow security and pin invariants", () => {
     checkExport(record(domain.aggregate));
 
     const relation = rows(record(proof.abstraction).relation);
-    expect(relation).toHaveLength(7);
+    expect(relation).toHaveLength(9);
     for (const row of relation) {
       const concrete = record(row.concrete);
       checkExport(concrete);

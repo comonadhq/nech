@@ -1756,7 +1756,7 @@ export async function runDoorParitySuite(
       path: "/v1/connections",
       method: "patch",
       operationId: "connections.update",
-      access: "workspace-admin",
+      access: "human",
     },
     {
       path: "/v1/connections",
@@ -1768,7 +1768,7 @@ export async function runDoorParitySuite(
       path: "/v1/connection-credentials",
       method: "post",
       operationId: "connections.issueCredential",
-      access: "workspace-admin",
+      access: "human",
       secretResponse: true,
     },
     {
@@ -1781,7 +1781,7 @@ export async function runDoorParitySuite(
       path: "/v1/connection-credentials/rotate",
       method: "post",
       operationId: "connections.rotateCredential",
-      access: "workspace-admin",
+      access: "human",
       secretResponse: true,
     },
     {
@@ -1794,14 +1794,14 @@ export async function runDoorParitySuite(
       path: "/v1/connection-signing-secrets",
       method: "post",
       operationId: "connections.setSigningSecret",
-      access: "workspace-admin",
+      access: "human",
       secretResponse: true,
     },
     {
       path: "/v1/connection-signing-secrets",
       method: "delete",
       operationId: "connections.revokeSigningSecret",
-      access: "workspace-admin",
+      access: "human",
     },
   ];
   const openApiHasHumanJwtAuth =
@@ -1919,16 +1919,31 @@ export async function runDoorParitySuite(
     readonly path: string;
     readonly method: "get" | "post";
     readonly operationId: string;
+    readonly access: "workspace-admin" | "human";
   }[] = [
     {
       path: "/v1/deliveries",
       method: "get",
       operationId: "deliveries.list",
+      access: "human",
     },
     {
       path: "/v1/deliveries/redrive",
       method: "post",
       operationId: "deliveries.redrive",
+      access: "human",
+    },
+    {
+      path: "/v1/deliveries/held",
+      method: "get",
+      operationId: "deliveries.listHeld",
+      access: "human",
+    },
+    {
+      path: "/v1/deliveries/release-held",
+      method: "post",
+      operationId: "deliveries.releaseHeld",
+      access: "human",
     },
   ];
   const openApiHasB09Paths =
@@ -1949,26 +1964,33 @@ export async function runDoorParitySuite(
           param.name === "x-nech-workspace-id" &&
           param.required === true,
       );
-      const hasHumanSecurity =
+      const expectedSecurityKey =
+        spec.access === "workspace-admin"
+          ? "humanJwtAuth"
+          : "humanParticipantJwtAuth";
+      const hasExpectedSecurity =
         Array.isArray(op.security) &&
         op.security.some(
-          (entry) => isRecord(entry) && Array.isArray(entry.humanJwtAuth),
+          (entry) =>
+            isRecord(entry) && Array.isArray(entry[expectedSecurityKey]),
         );
-      const hasRoles =
-        Array.isArray(op["x-nech-roles"]) &&
-        op["x-nech-roles"].includes("owner") &&
-        op["x-nech-roles"].includes("admin");
+      const rolesOk =
+        spec.access === "workspace-admin"
+          ? Array.isArray(op["x-nech-roles"]) &&
+            op["x-nech-roles"].includes("owner") &&
+            op["x-nech-roles"].includes("admin")
+          : !("x-nech-roles" in op);
       const queryOnlyOk =
         spec.method === "get" ? !("requestBody" in op) : "requestBody" in op;
       return (
         op.operationId === spec.operationId &&
-        op["x-nech-access"] === "workspace-admin" &&
+        op["x-nech-access"] === spec.access &&
         !("x-nech-mcp-tool" in op) &&
         !("x-nech-scope" in op) &&
         !("x-nech-secret-response" in op) &&
         hasWorkspaceHeader &&
-        hasHumanSecurity &&
-        hasRoles &&
+        hasExpectedSecurity &&
+        rolesOk &&
         queryOnlyOk
       );
     });
@@ -1984,7 +2006,7 @@ export async function runDoorParitySuite(
       path: "/v1/connection-signing-secrets",
       method: "get",
       operationId: "connections.listSigningSecrets",
-      access: "workspace-admin",
+      access: "human",
     },
     {
       path: "/v1/oauth/approve",
@@ -4629,19 +4651,22 @@ export async function runDoorParitySuite(
       memberListDeliveriesOutcomes.mcp.rawText,
     );
     const memberListDeliveriesMatched =
-      !memberListDeliveriesOutcomes.trpc.ok &&
-      memberListDeliveriesOutcomes.trpc.code === "FORBIDDEN" &&
-      !memberListDeliveriesOutcomes.rest.ok &&
-      memberListDeliveriesOutcomes.rest.code === "FORBIDDEN" &&
+      memberListDeliveriesOutcomes.trpc.ok &&
+      memberListDeliveriesOutcomes.rest.ok &&
+      isRecord(memberListDeliveriesOutcomes.trpc.body) &&
+      Array.isArray(memberListDeliveriesOutcomes.trpc.body.items) &&
+      memberListDeliveriesOutcomes.trpc.body.items.length === 0 &&
+      JSON.stringify(memberListDeliveriesOutcomes.trpc.body) ===
+        JSON.stringify(memberListDeliveriesOutcomes.rest.body) &&
       !memberListDeliveriesOutcomes.mcp.ok &&
       memberListDeliveriesOutcomes.mcp.code === "INVALID_INPUT";
     cases.push({
-      name: "b09-deliveries-list-member-denied",
+      name: "b09-deliveries-list-member-scoped",
       matched: memberListDeliveriesMatched,
       outcomes: memberListDeliveriesOutcomes,
       detail: memberListDeliveriesMatched
-        ? "human member denied with FORBIDDEN on REST and tRPC and excluded from MCP"
-        : "human member was not properly denied on deliveries.list",
+        ? "human member sees empty owned-agent deliveries on REST and tRPC while MCP rejects deliveries_list"
+        : "human member deliveries.list did not match scoped self-service contract",
     });
   }
 

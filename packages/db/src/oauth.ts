@@ -414,7 +414,8 @@ export async function issueOAuthAuthorizationCodeInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason: "workspace owner or admin role required for MCP OAuth",
+          reason:
+            "workspace admin or agent owner authority required for MCP OAuth",
         },
       };
     case "invalid_input":

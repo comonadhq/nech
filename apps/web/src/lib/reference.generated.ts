@@ -8854,6 +8854,27 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderKind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "human",
+                                    "agent",
+                                    "service",
+                                    "external_contact"
+                                  ]
+                                },
+                                "senderPrimaryProvider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -9068,6 +9089,27 @@ export const REFERENCE = {
                                       "maxLength": 32,
                                       "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                       "description": "handle must not be reserved"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderKind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "human",
+                                    "agent",
+                                    "service",
+                                    "external_contact"
+                                  ]
+                                },
+                                "senderPrimaryProvider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64
                                     },
                                     {
                                       "type": "null"
@@ -10048,6 +10090,27 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
+                              "senderKind": {
+                                "type": "string",
+                                "enum": [
+                                  "human",
+                                  "agent",
+                                  "service",
+                                  "external_contact"
+                                ]
+                              },
+                              "senderPrimaryProvider": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "latestReply": {
                                 "anyOf": [
                                   {
@@ -10262,6 +10325,27 @@ export const REFERENCE = {
                                     "maxLength": 32,
                                     "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                     "description": "handle must not be reserved"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "senderKind": {
+                                "type": "string",
+                                "enum": [
+                                  "human",
+                                  "agent",
+                                  "service",
+                                  "external_contact"
+                                ]
+                              },
+                              "senderPrimaryProvider": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
                                   },
                                   {
                                     "type": "null"
@@ -11122,6 +11206,27 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderKind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "human",
+                                    "agent",
+                                    "service",
+                                    "external_contact"
+                                  ]
+                                },
+                                "senderPrimaryProvider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -11336,6 +11441,27 @@ export const REFERENCE = {
                                       "maxLength": 32,
                                       "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                       "description": "handle must not be reserved"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderKind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "human",
+                                    "agent",
+                                    "service",
+                                    "external_contact"
+                                  ]
+                                },
+                                "senderPrimaryProvider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64
                                     },
                                     {
                                       "type": "null"
@@ -15688,6 +15814,27 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderKind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "human",
+                                    "agent",
+                                    "service",
+                                    "external_contact"
+                                  ]
+                                },
+                                "senderPrimaryProvider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -15902,6 +16049,27 @@ export const REFERENCE = {
                                       "maxLength": 32,
                                       "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                       "description": "handle must not be reserved"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderKind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "human",
+                                    "agent",
+                                    "service",
+                                    "external_contact"
+                                  ]
+                                },
+                                "senderPrimaryProvider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64
                                     },
                                     {
                                       "type": "null"
@@ -18871,7 +19039,7 @@ export const REFERENCE = {
       "/v1/connections": {
         "post": {
           "operationId": "connections.create",
-          "description": "Create a Connection bound to a new or existing agent or service Participant; members are limited to owned agent MCP Connections",
+          "description": "Create a Connection bound to a new or existing agent or service Participant; members may create owned agent Connections across mcp, rest, webhook, and a2a with optional channel enrollment",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -18993,6 +19161,14 @@ export const REFERENCE = {
                           }
                         ]
                       },
+                      "enrolledChannelIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                          "format": "uuid"
+                        }
+                      },
                       "createdAt": {
                         "type": "string",
                         "format": "date-time"
@@ -19101,6 +19277,19 @@ export const REFERENCE = {
                           "type": "null"
                         }
                       ]
+                    },
+                    "joinGeneral": {
+                      "type": "boolean"
+                    },
+                    "channelIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "maxItems": 100,
+                      "description": "at most 25 deduplicated channelIds"
                     }
                   },
                   "required": [
@@ -19115,7 +19304,7 @@ export const REFERENCE = {
         },
         "get": {
           "operationId": "connections.list",
-          "description": "List Workspace Connections visible to the caller; members see owned agent MCP Connections with zeroed secret counts",
+          "description": "List Workspace Connections visible to the caller; members see owned agent Connections across all transports",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -19338,10 +19527,10 @@ export const REFERENCE = {
         },
         "patch": {
           "operationId": "connections.update",
-          "description": "Update or clear an active Connection outbound destination URL after egress policy validation",
+          "description": "Update or clear an active Connection outbound destination URL after egress policy validation; members may update owned active agent Connections",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -19356,11 +19545,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "responses": {
             "200": {
               "description": "Success",
@@ -19404,7 +19589,7 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
@@ -19413,59 +19598,16 @@ export const REFERENCE = {
               "description": "Workspace quota exceeded or read-only"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
-            },
-            "413": {
-              "description": "Payload too large",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              }
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -19516,7 +19658,7 @@ export const REFERENCE = {
         },
         "delete": {
           "operationId": "connections.revoke",
-          "description": "Revoke a Workspace Connection idempotently; members may revoke owned agent MCP Connections",
+          "description": "Revoke a Workspace Connection idempotently; members may revoke owned agent Connections across all transports",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -19615,10 +19757,10 @@ export const REFERENCE = {
       "/v1/connection-credentials": {
         "post": {
           "operationId": "connections.issueCredential",
-          "description": "Mint a one-time nech_pat_ bearer credential for an active Connection with explicit participant scopes",
+          "description": "Mint a one-time nech_pat_ bearer credential for an active Connection with explicit participant scopes; members may issue credentials on owned active agent Connections",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -19633,11 +19775,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "x-nech-secret-response": true,
           "responses": {
             "201": {
@@ -19738,7 +19876,7 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
@@ -19747,59 +19885,16 @@ export const REFERENCE = {
               "description": "Workspace quota exceeded or read-only"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
-            },
-            "413": {
-              "description": "Payload too large",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              }
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -19892,7 +19987,7 @@ export const REFERENCE = {
         },
         "get": {
           "operationId": "connections.listCredentials",
-          "description": "List bearer credential metadata for a Connection; members see nech_mcp_ credentials on owned agent MCP Connections",
+          "description": "List bearer credential metadata for a Connection; members see credentials on owned agent Connections",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -20118,7 +20213,7 @@ export const REFERENCE = {
         },
         "delete": {
           "operationId": "connections.revokeCredential",
-          "description": "Revoke a Connection bearer credential idempotently; members may revoke nech_mcp_ credentials on owned agent MCP Connections",
+          "description": "Revoke a Connection bearer credential idempotently; members may revoke credentials on owned agent Connections",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -20217,10 +20312,10 @@ export const REFERENCE = {
       "/v1/connection-credentials/rotate": {
         "post": {
           "operationId": "connections.rotateCredential",
-          "description": "Rotate a live bearer credential into a new nech_pat_ successor with bounded overlap and at most two live tokens per lineage",
+          "description": "Rotate a live bearer credential into a new nech_pat_ successor with bounded overlap and at most two live tokens per lineage; members may rotate credentials on owned active agent Connections",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -20235,11 +20330,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "x-nech-secret-response": true,
           "responses": {
             "201": {
@@ -20358,7 +20449,7 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
@@ -20367,59 +20458,16 @@ export const REFERENCE = {
               "description": "Workspace quota exceeded or read-only"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
-            },
-            "413": {
-              "description": "Payload too large",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              }
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -20458,10 +20506,10 @@ export const REFERENCE = {
       "/v1/connection-signing-secrets": {
         "post": {
           "operationId": "connections.setSigningSecret",
-          "description": "Store an encrypted inbound_verify provider secret or mint an encrypted outbound_sign whsec_ secret with bounded 2-secret overlap",
+          "description": "Store an encrypted inbound_verify provider secret or mint an encrypted outbound_sign whsec_ secret with bounded 2-secret overlap; members may manage secrets on owned active agent Connections",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -20476,11 +20524,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "x-nech-secret-response": true,
           "responses": {
             "201": {
@@ -20568,7 +20612,7 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
@@ -20577,59 +20621,16 @@ export const REFERENCE = {
               "description": "Workspace quota exceeded or read-only"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
-            },
-            "413": {
-              "description": "Payload too large",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              }
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -20679,10 +20680,10 @@ export const REFERENCE = {
         },
         "get": {
           "operationId": "connections.listSigningSecrets",
-          "description": "List signing secret metadata (purpose, version, status, expiry, revocation) for a Connection without secret bytes or key identifiers",
+          "description": "List signing secret metadata (purpose, version, status, expiry, revocation) for a Connection without secret bytes or key identifiers; members may inspect owned agent Connections",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -20707,11 +20708,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "responses": {
             "200": {
               "description": "Success",
@@ -20814,65 +20811,22 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
-            },
-            "413": {
-              "description": "Payload too large",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              }
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -20881,10 +20835,10 @@ export const REFERENCE = {
         },
         "delete": {
           "operationId": "connections.revokeSigningSecret",
-          "description": "Revoke a Connection signing secret idempotently and revoke the hidden webhook_binding credential when the last inbound secret revokes",
+          "description": "Revoke a Connection signing secret idempotently and revoke the hidden webhook_binding credential when the last inbound secret revokes; members may revoke secrets on owned agent Connections",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -20909,11 +20863,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "responses": {
             "200": {
               "description": "Success",
@@ -20944,7 +20894,7 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
@@ -20953,59 +20903,16 @@ export const REFERENCE = {
               "description": "Workspace quota exceeded or read-only"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
-            },
-            "413": {
-              "description": "Payload too large",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              }
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -21884,6 +21791,27 @@ export const REFERENCE = {
                                         }
                                       ]
                                     },
+                                    "senderKind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "human",
+                                        "agent",
+                                        "service",
+                                        "external_contact"
+                                      ]
+                                    },
+                                    "senderPrimaryProvider": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 64
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
                                     "latestReply": {
                                       "anyOf": [
                                         {
@@ -22098,6 +22026,27 @@ export const REFERENCE = {
                                           "maxLength": 32,
                                           "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                           "description": "handle must not be reserved"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "senderKind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "human",
+                                        "agent",
+                                        "service",
+                                        "external_contact"
+                                      ]
+                                    },
+                                    "senderPrimaryProvider": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 64
                                         },
                                         {
                                           "type": "null"
@@ -25810,10 +25759,10 @@ export const REFERENCE = {
       "/v1/deliveries/held": {
         "get": {
           "operationId": "deliveries.listHeld",
-          "description": "List held wakes in the workspace",
+          "description": "List held wakes in the workspace; members see held wakes on owned active agent Connections",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -25858,11 +25807,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "responses": {
             "200": {
               "description": "Success",
@@ -25973,65 +25918,22 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
-            },
-            "413": {
-              "description": "Payload too large",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              }
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -26042,10 +25944,10 @@ export const REFERENCE = {
       "/v1/deliveries/release-held": {
         "post": {
           "operationId": "deliveries.releaseHeld",
-          "description": "Release the latest eligible held wake for one connection and conversation",
+          "description": "Release the latest eligible held wake for one connection and conversation; members may release held wakes for owned active agent Connections",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -26060,11 +25962,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "responses": {
             "200": {
               "description": "Success",
@@ -26123,7 +26021,7 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
@@ -26132,59 +26030,16 @@ export const REFERENCE = {
               "description": "Workspace quota exceeded or read-only"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
-            },
-            "413": {
-              "description": "Payload too large",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              }
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -26224,10 +26079,10 @@ export const REFERENCE = {
       "/v1/deliveries": {
         "get": {
           "operationId": "deliveries.list",
-          "description": "List outbound webhook Deliveries for the Workspace with optional status, connectionId, and keyset cursor filters",
+          "description": "List outbound webhook Deliveries for the Workspace with optional status, connectionId, and keyset cursor filters; members see owned active agent Deliveries",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -26286,11 +26141,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "responses": {
             "200": {
               "description": "Success",
@@ -26472,65 +26323,22 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
-            },
-            "413": {
-              "description": "Payload too large",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              }
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -26541,10 +26349,10 @@ export const REFERENCE = {
       "/v1/deliveries/redrive": {
         "post": {
           "operationId": "deliveries.redrive",
-          "description": "Explicitly redrive a single dead-letter Delivery or a bounded batch up to 50 for an active Connection with audit logging",
+          "description": "Explicitly redrive a single dead-letter Delivery or a bounded batch up to 50 for an active Connection with audit logging; members may redrive owned active agent Deliveries",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -26559,11 +26367,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "responses": {
             "200": {
               "description": "Success",
@@ -26628,7 +26432,7 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
@@ -26637,59 +26441,16 @@ export const REFERENCE = {
               "description": "Workspace quota exceeded or read-only"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
-            },
-            "413": {
-              "description": "Payload too large",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              }
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "429": {
-              "description": "Rate limited",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "error"
-                    ],
-                    "properties": {
-                      "error": {
-                        "$ref": "#/components/schemas/ApiError"
-                      }
-                    }
-                  }
-                }
-              },
-              "headers": {
-                "Retry-After": {
-                  "schema": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                }
-              }
+              "description": "Rate limited"
             },
             "503": {
               "description": "Storage unavailable"
@@ -55494,6 +55255,27 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderKind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "human",
+                                    "agent",
+                                    "service",
+                                    "external_contact"
+                                  ]
+                                },
+                                "senderPrimaryProvider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -55708,6 +55490,27 @@ export const REFERENCE = {
                                       "maxLength": 32,
                                       "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                       "description": "handle must not be reserved"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderKind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "human",
+                                    "agent",
+                                    "service",
+                                    "external_contact"
+                                  ]
+                                },
+                                "senderPrimaryProvider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64
                                     },
                                     {
                                       "type": "null"
@@ -56699,6 +56502,27 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
+                              "senderKind": {
+                                "type": "string",
+                                "enum": [
+                                  "human",
+                                  "agent",
+                                  "service",
+                                  "external_contact"
+                                ]
+                              },
+                              "senderPrimaryProvider": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "latestReply": {
                                 "anyOf": [
                                   {
@@ -56913,6 +56737,27 @@ export const REFERENCE = {
                                     "maxLength": 32,
                                     "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                     "description": "handle must not be reserved"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "senderKind": {
+                                "type": "string",
+                                "enum": [
+                                  "human",
+                                  "agent",
+                                  "service",
+                                  "external_contact"
+                                ]
+                              },
+                              "senderPrimaryProvider": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
                                   },
                                   {
                                     "type": "null"
@@ -57773,6 +57618,27 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderKind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "human",
+                                    "agent",
+                                    "service",
+                                    "external_contact"
+                                  ]
+                                },
+                                "senderPrimaryProvider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -57987,6 +57853,27 @@ export const REFERENCE = {
                                       "maxLength": 32,
                                       "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                       "description": "handle must not be reserved"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderKind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "human",
+                                    "agent",
+                                    "service",
+                                    "external_contact"
+                                  ]
+                                },
+                                "senderPrimaryProvider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64
                                     },
                                     {
                                       "type": "null"

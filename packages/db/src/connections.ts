@@ -7,6 +7,7 @@ import {
   type ContactId,
   parseConnectionId,
   parseConnectionSecretId,
+  parseConversationId,
   parseCredentialId,
   parseInboundSigningSecret,
   parseOutboundSigningSecret,
@@ -16,6 +17,7 @@ import {
   PARTICIPANT_SCOPES,
   type ConnectionId,
   type ConnectionSecretId,
+  type ConversationId,
   type CredentialId,
   type ParticipantId,
   type ParticipantPrincipal,
@@ -94,6 +96,14 @@ export interface CreateConnectionInput {
   readonly destinationUrl?: string | null;
   readonly destinationHost?: string | null;
   readonly deliveryPayloadMode?: PayloadMode | undefined;
+  readonly joinGeneral?: boolean | undefined;
+  readonly channelIds?: readonly ConversationId[] | undefined;
+}
+
+export interface EnrollOwnedAgentChannelsInput {
+  readonly participantId: ParticipantId;
+  readonly joinGeneral: boolean;
+  readonly channelIds: readonly ConversationId[];
 }
 
 export interface CreatedConnection {
@@ -110,6 +120,7 @@ export interface CreatedConnection {
   readonly status: ConnectionStatus;
   readonly destinationUrl: string | null;
   readonly createdAt: Date;
+  readonly enrolledChannelIds: readonly ConversationId[];
 }
 
 export interface ConnectionSummary {
@@ -367,28 +378,263 @@ export async function isWorkspaceAdminInTx(
   }
 }
 
-async function assertWorkspaceAdminInTx(
+export async function assertCanCreateConnectionTargetInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
-  action: string,
+  participant: CreateConnectionParticipantInput,
 ): Promise<Result<void, ConnectionAdminFailure | StorageFailure>> {
-  const humanCheck = requireHumanPrincipal(principal, action);
+  const humanCheck = requireHumanPrincipal(principal, "create connections");
   if (!humanCheck.ok) return humanCheck;
 
-  const rows = await tx.execute(
-    sql`select private.is_workspace_admin() as is_admin`,
+  const statusRows = await tx.execute(
+    sql`select
+      private.is_active_principal() as active,
+      private.current_auth_mode() as auth_mode,
+      private.is_workspace_admin() as is_admin`,
   );
-  const first = rows[0];
-  if (!isRecord(first) || first.is_admin !== true) {
+  const status = statusRows[0];
+  if (
+    !isRecord(status) ||
+    status.active !== true ||
+    status.auth_mode !== "jwt"
+  ) {
     return {
       ok: false,
       error: {
         _tag: "Forbidden",
-        reason: `workspace admin authority required to ${action}`,
+        reason: "active human JWT authority required to create connections",
+      },
+    };
+  }
+
+  const isAdmin = status.is_admin === true;
+  if (participant.mode === "create") {
+    if (!isAdmin && participant.participantKind !== "agent") {
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason:
+            "workspace admin authority required to create service connections",
+        },
+      };
+    }
+    return { ok: true, value: undefined };
+  }
+
+  if (isAdmin) {
+    return { ok: true, value: undefined };
+  }
+
+  const targetRows = await tx.execute(
+    sql`select kind, owner_participant_id, revoked_at
+      from public.participants
+     where workspace_id = ${principal.workspaceId}::uuid
+       and id = ${participant.participantId}::uuid`,
+  );
+  const target = targetRows[0];
+  if (!isRecord(target)) {
+    return {
+      ok: false,
+      error: {
+        _tag: "ParticipantUnavailable",
+        reason: "target agent participant is unavailable",
+      },
+    };
+  }
+  if (
+    target.kind !== "agent" ||
+    target.revoked_at !== null ||
+    target.owner_participant_id !== principal.participantId
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "caller is not authorized to attach a connection to this agent",
       },
     };
   }
   return { ok: true, value: undefined };
+}
+
+export async function assertCanManageConnectionInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  connectionId: ConnectionId,
+): Promise<Result<void, ConnectionAdminFailure | StorageFailure>> {
+  const existing = await getWorkspaceConnectionInTx(
+    tx,
+    principal,
+    connectionId,
+  );
+  if (!existing.ok) return existing;
+  if (existing.value.status !== "active" || existing.value.revokedAt !== null) {
+    return {
+      ok: false,
+      error: {
+        _tag: "ConnectionUnavailable",
+        reason: "connection is unavailable or revoked",
+      },
+    };
+  }
+  if (existing.value.contactId !== null) {
+    return {
+      ok: false,
+      error: {
+        _tag: "ContactWebhookManagedByContact",
+        reason: "contact_webhook_managed_by_contact",
+      },
+    };
+  }
+  return { ok: true, value: undefined };
+}
+
+export async function enrollOwnedAgentChannelsInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: EnrollOwnedAgentChannelsInput,
+): Promise<
+  Result<readonly ConversationId[], ConnectionAdminFailure | StorageFailure>
+> {
+  const humanCheck = requireHumanPrincipal(
+    principal,
+    "enroll agent into channels",
+  );
+  if (!humanCheck.ok) return humanCheck;
+
+  const channelIdsLiteral = `{${input.channelIds.join(",")}}`;
+  const rows = await tx.execute(
+    sql`select outcome, enrolled_channel_ids
+      from private.enroll_owned_agent_channels_in_tx(
+        ${input.participantId}::uuid,
+        ${input.joinGeneral}::boolean,
+        ${channelIdsLiteral}::uuid[]
+      )`,
+  );
+  const row = rows[0];
+  if (!isRecord(row) || typeof row.outcome !== "string") {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: "enroll_owned_agent_channels_in_tx returned empty result",
+      },
+    };
+  }
+
+  const outcome = (
+    [
+      "ok",
+      "forbidden",
+      "invalid_input",
+      "participant_unavailable",
+      "channel_not_found",
+      "not_a_channel",
+      "channel_archived",
+      "admin_removed",
+    ] as const
+  ).find((value) => value === row.outcome);
+  if (outcome === undefined) {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: `unexpected enroll_owned_agent_channels_in_tx outcome "${row.outcome}"`,
+      },
+    };
+  }
+
+  switch (outcome) {
+    case "forbidden":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason:
+            "caller is not authorized to enroll this agent into the requested channel",
+        },
+      };
+    case "admin_removed":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: "agent was removed from this channel by an administrator",
+        },
+      };
+    case "channel_archived":
+      return {
+        ok: false,
+        error: {
+          _tag: "Conflict",
+          reason: "target channel is archived",
+        },
+      };
+    case "participant_unavailable":
+      return {
+        ok: false,
+        error: {
+          _tag: "ParticipantUnavailable",
+          reason: "target agent participant is unavailable",
+        },
+      };
+    case "channel_not_found":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "requested channel was not found in this workspace",
+        },
+      };
+    case "not_a_channel":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "target conversation is not a channel",
+        },
+      };
+    case "invalid_input":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "invalid channel enrollment parameters",
+        },
+      };
+    case "ok": {
+      const rawIds = parseStringArray(row.enrolled_channel_ids);
+      if (rawIds === undefined) {
+        return {
+          ok: false,
+          error: {
+            _tag: "StorageUnavailable",
+            reason: "corrupt enrolled_channel_ids array",
+          },
+        };
+      }
+      const enrolledChannelIds: ConversationId[] = [];
+      for (const rawId of rawIds) {
+        const parsed = parseConversationId(rawId);
+        if (!parsed.ok) {
+          return {
+            ok: false,
+            error: {
+              _tag: "StorageUnavailable",
+              reason: "corrupt enrolled channel identifier",
+            },
+          };
+        }
+        enrolledChannelIds.push(parsed.value);
+      }
+      return { ok: true, value: Object.freeze(enrolledChannelIds) };
+    }
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
+  }
 }
 
 function parseConnectionSummaryRow(
@@ -567,7 +813,8 @@ export async function createConnectionInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason: "workspace admin authority required to create connections",
+          reason:
+            "workspace admin or agent owner authority required to create connections",
         },
       };
     case "invalid_input":
@@ -631,8 +878,36 @@ export async function createConnectionInTx(
           },
         };
       }
-      if (row.participant_kind === "external_contact")
-        return getWorkspaceConnectionInTx(tx, principal, parsedConn.value);
+      if (row.participant_kind === "external_contact") {
+        const summary = await getWorkspaceConnectionInTx(
+          tx,
+          principal,
+          parsedConn.value,
+        );
+        if (!summary.ok) return summary;
+        return {
+          ok: true,
+          value: {
+            ...summary.value,
+            enrolledChannelIds: [],
+          },
+        };
+      }
+      const shouldJoinGeneral =
+        input.joinGeneral ??
+        (input.participant.mode === "create" &&
+          input.participant.participantKind === "agent");
+      const extraChannelIds = input.channelIds ?? [];
+      let enrolledChannelIds: readonly ConversationId[] = [];
+      if (shouldJoinGeneral || extraChannelIds.length > 0) {
+        const enrolled = await enrollOwnedAgentChannelsInTx(tx, principal, {
+          participantId: parsedPart.value,
+          joinGeneral: shouldJoinGeneral,
+          channelIds: extraChannelIds,
+        });
+        if (!enrolled.ok) return enrolled;
+        enrolledChannelIds = enrolled.value;
+      }
       return {
         ok: true,
         value: {
@@ -649,6 +924,7 @@ export async function createConnectionInTx(
           status: row.status,
           destinationUrl: row.destination_url,
           createdAt: parsedCreatedAt.value,
+          enrolledChannelIds,
         },
       };
     }
@@ -850,7 +1126,8 @@ export async function updateConnectionDestinationInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason: "workspace admin authority required to update connections",
+          reason:
+            "workspace admin or agent owner authority required to update connections",
         },
       };
     case "invalid_input":
@@ -1001,7 +1278,8 @@ export async function revokeConnectionInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason: "workspace admin authority required to revoke connections",
+          reason:
+            "workspace admin or agent owner authority required to revoke connections",
         },
       };
     case "invalid_input":
@@ -1135,7 +1413,8 @@ export async function issueCredentialInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason: "workspace admin authority required to issue credentials",
+          reason:
+            "workspace admin or agent owner authority required to issue credentials",
         },
       };
     case "invalid_input":
@@ -1399,7 +1678,8 @@ export async function rotateCredentialInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason: "workspace admin authority required to rotate credentials",
+          reason:
+            "workspace admin or agent owner authority required to rotate credentials",
         },
       };
     case "invalid_input":
@@ -1783,7 +2063,7 @@ export async function setConnectionSecretInTx(
         error: {
           _tag: "Forbidden",
           reason:
-            "workspace admin authority required to configure signing secrets",
+            "workspace admin or agent owner authority required to configure signing secrets",
         },
       };
     case "invalid_input":
@@ -1921,7 +2201,7 @@ export async function revokeConnectionSecretInTx(
         error: {
           _tag: "Forbidden",
           reason:
-            "workspace admin authority required to revoke signing secrets",
+            "workspace admin or agent owner authority required to revoke signing secrets",
         },
       };
     case "invalid_input":
@@ -2379,13 +2659,6 @@ export async function listConnectionSigningSecretsInTx(
     ConnectionAdminFailure | StorageFailure
   >
 > {
-  const adminCheck = await assertWorkspaceAdminInTx(
-    tx,
-    principal,
-    "list connection signing secrets",
-  );
-  if (!adminCheck.ok) return adminCheck;
-
   const existingConn = await getWorkspaceConnectionInTx(
     tx,
     principal,

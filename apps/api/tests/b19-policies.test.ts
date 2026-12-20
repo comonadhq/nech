@@ -126,8 +126,18 @@ test("[control:b19-policy-doors] versions and authority follow the target and on
         version: 1,
       });
     }
+    expect(await body(await f.request("/v1/deliveries/held", jwt))).toEqual({
+      items: [],
+      nextCursor: null,
+    });
     expect(
-      await body(await f.request("/v1/deliveries/held", jwt), 403),
+      await body(
+        await f.request(
+          `/v1/deliveries/held?connectionId=${bot.connection}`,
+          jwt,
+        ),
+        403,
+      ),
     ).toMatchObject({ error: { code: "FORBIDDEN" } });
     expect(
       await body(

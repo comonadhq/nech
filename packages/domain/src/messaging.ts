@@ -386,8 +386,25 @@ export const ThreadReplyPreviewSchema = Schema.Struct({
   postedAt: IsoUtcTimestampSchema,
 });
 
+export const MESSAGE_SENDER_KIND_VALUES = [
+  "human",
+  "agent",
+  "service",
+  "external_contact",
+] as const;
+export const MessageSenderKindSchema = Schema.Literals([
+  ...MESSAGE_SENDER_KIND_VALUES,
+]);
+export type MessageSenderKind = (typeof MESSAGE_SENDER_KIND_VALUES)[number];
+
 const HYDRATED_MESSAGE_FIELDS = {
   senderHandle: Schema.NullOr(HandleSchema),
+  senderKind: Schema.optionalKey(MessageSenderKindSchema),
+  senderPrimaryProvider: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
+    ),
+  ),
   latestReply: Schema.NullOr(ThreadReplyPreviewSchema),
 };
 
@@ -891,6 +908,8 @@ export interface ThreadReplyPreviewSnapshot {
 
 interface HydratedMessageSnapshotFields {
   readonly senderHandle: string | null;
+  readonly senderKind?: MessageSenderKind | undefined;
+  readonly senderPrimaryProvider?: string | null | undefined;
   readonly latestReply: ThreadReplyPreviewSnapshot | null;
 }
 
@@ -1577,6 +1596,12 @@ export function toConversationMessageWireRecord(
   return {
     ...toDeliveryMessageWireRecord(message),
     senderHandle: message.senderHandle,
+    ...(message.senderKind !== undefined
+      ? { senderKind: message.senderKind }
+      : {}),
+    ...(message.senderPrimaryProvider !== undefined
+      ? { senderPrimaryProvider: message.senderPrimaryProvider }
+      : {}),
     latestReply:
       message.latestReply === null
         ? null

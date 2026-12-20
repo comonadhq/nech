@@ -3,6 +3,7 @@ import {
   PARTICIPANT_SCOPES,
   parseConnectionId,
   parseConnectionSecretId,
+  parseConversationId,
   parseCredentialId,
   parseInboundSigningSecret,
   parseParticipantId,
@@ -10,6 +11,7 @@ import {
   type ContactId,
   type ConnectionId,
   type ConnectionSecretId,
+  type ConversationId,
   type CredentialId,
   type ParticipantId,
   type ParticipantScope,
@@ -28,6 +30,10 @@ import {
   type CanonicalDestinationUrl,
   type DestinationPolicyOptions,
 } from "./egress";
+import {
+  MAX_AGENT_ENROLLMENT_CHANNELS,
+  resolveDefaultJoinGeneral,
+} from "./member-onboarding";
 import { parseStandardWebhookSecret } from "./mcp-events";
 import {
   Conflict,
@@ -115,6 +121,19 @@ const InboundSecretInputSchema = Schema.String.check(
   Schema.isMaxLength(1024),
 );
 
+const AgentChannelIdsInputSchema = Schema.Array(UuidStringSchema).check(
+  Schema.isMaxLength(MAX_AGENT_ENROLLMENT_CHANNELS * 4),
+  Schema.makeFilter(
+    (ids: readonly string[]) =>
+      new Set(ids.map((id) => id.toLowerCase())).size <=
+      MAX_AGENT_ENROLLMENT_CHANNELS,
+    {
+      description: `at most ${MAX_AGENT_ENROLLMENT_CHANNELS} deduplicated channelIds`,
+      toJsonSchema: () => ({}),
+    },
+  ),
+);
+
 export const CreateConnectionInputSchema = Schema.Struct({
   participantId: Schema.optionalKey(UuidStringSchema),
   displayName: Schema.optionalKey(NonBlankNameSchema),
@@ -123,6 +142,8 @@ export const CreateConnectionInputSchema = Schema.Struct({
   transport: ConnectionTransportSchema,
   provider: ProviderSlugSchema,
   destinationUrl: Schema.optionalKey(Schema.NullOr(DestinationUrlInputSchema)),
+  joinGeneral: Schema.optionalKey(Schema.Boolean),
+  channelIds: Schema.optionalKey(AgentChannelIdsInputSchema),
 });
 
 export const CreateConnectionResponseSchema = Schema.Struct({
@@ -138,6 +159,7 @@ export const CreateConnectionResponseSchema = Schema.Struct({
   provider: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
   status: ConnectionStatusSchema,
   destinationUrl: Schema.NullOr(DestinationUrlInputSchema),
+  enrolledChannelIds: Schema.optionalKey(Schema.Array(UuidStringSchema)),
   createdAt: IsoUtcTimestampSchema,
 });
 
@@ -459,6 +481,8 @@ export interface CreateConnectionCommand {
   readonly transport: ConnectionTransport;
   readonly provider: string;
   readonly destination: CanonicalDestinationUrl | null;
+  readonly joinGeneral: boolean;
+  readonly channelIds: readonly ConversationId[];
 }
 
 export interface SetPayloadModeCommand {
@@ -527,6 +551,7 @@ export interface CreatedConnectionSnapshot {
   readonly provider: string;
   readonly status: ConnectionStatus;
   readonly destinationUrl: string | null;
+  readonly enrolledChannelIds?: readonly ConversationId[] | undefined;
   readonly createdAt: Date;
 }
 
@@ -713,12 +738,47 @@ export function parseCreateConnectionCommand(
       destination = parsedDest.value;
     }
 
+    const dedupChannels: ConversationId[] = [];
+    const seenChannels = new Set<string>();
+    for (const rawChannelId of input.channelIds ?? []) {
+      const parsedChannel = parseConversationId(rawChannelId);
+      if (!parsedChannel.ok) {
+        return Effect.fail(
+          new InvalidInput({
+            reason: parsedChannel.error,
+            issues: [parsedChannel.error],
+          }),
+        );
+      }
+      const key = parsedChannel.value.toLowerCase();
+      if (!seenChannels.has(key)) {
+        seenChannels.add(key);
+        dedupChannels.push(parsedChannel.value);
+      }
+    }
+    if (dedupChannels.length > MAX_AGENT_ENROLLMENT_CHANNELS) {
+      return Effect.fail(
+        new InvalidInput({
+          reason: `channelIds must contain at most ${MAX_AGENT_ENROLLMENT_CHANNELS} deduplicated channels`,
+          issues: ["channelIds limit exceeded"],
+        }),
+      );
+    }
+
+    const joinGeneral = resolveDefaultJoinGeneral(
+      participant.mode,
+      participant.mode === "create" ? participant.participantKind : "agent",
+      input.joinGeneral,
+    );
+
     return Effect.succeed({
       participant,
       deliveryPayloadMode: input.deliveryPayloadMode,
       transport: input.transport,
       provider: input.provider.trim().toLowerCase(),
       destination,
+      joinGeneral,
+      channelIds: dedupChannels,
     });
   });
 }
@@ -1042,6 +1102,9 @@ export function toCreatedConnectionWireRecord(
     provider: snapshot.provider,
     status: snapshot.status,
     destinationUrl: snapshot.destinationUrl,
+    ...(snapshot.enrolledChannelIds !== undefined
+      ? { enrolledChannelIds: [...snapshot.enrolledChannelIds] }
+      : {}),
     createdAt: snapshot.createdAt.toISOString(),
   };
 }

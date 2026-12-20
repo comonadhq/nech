@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Effect, Exit, Schema } from "effect";
 import {
   ApproveOAuthInputSchema,
+  CURSOR_OAUTH_REDIRECT_URI,
   canonicalizeOAuthResource,
   matchesRegisteredRedirectUri,
   parseApproveOAuthCommand,
@@ -71,46 +72,112 @@ describe("B10 pure OAuth 2.1 domain rules", () => {
       "https://client.example.com/cb",
     ];
     expect(
-      matchesRegisteredRedirectUri(
-        registered,
-        "http://127.0.0.1:59999/callback",
-        "authorize",
-      ),
+      matchesRegisteredRedirectUri({
+        registeredUris: registered,
+        candidateUri: "http://127.0.0.1:59999/callback",
+        mode: "authorize",
+      }),
     ).toBe(true);
     expect(
-      matchesRegisteredRedirectUri(
-        registered,
-        "http://[::1]:59999/cb",
-        "authorize",
-      ),
+      matchesRegisteredRedirectUri({
+        registeredUris: registered,
+        candidateUri: "http://[::1]:59999/cb",
+        mode: "authorize",
+      }),
     ).toBe(true);
     expect(
-      matchesRegisteredRedirectUri(
-        registered,
-        "http://127.0.0.1:59999/callback",
-        "token",
-      ),
+      matchesRegisteredRedirectUri({
+        registeredUris: registered,
+        candidateUri: "http://127.0.0.1:59999/callback",
+        mode: "token",
+      }),
     ).toBe(false);
     expect(
-      matchesRegisteredRedirectUri(
-        registered,
-        "http://127.0.0.1:59999/other",
-        "authorize",
-      ),
+      matchesRegisteredRedirectUri({
+        registeredUris: registered,
+        candidateUri: "http://127.0.0.1:59999/other",
+        mode: "authorize",
+      }),
     ).toBe(false);
     expect(
-      matchesRegisteredRedirectUri(
-        registered,
-        "http://localhost:59999/local",
-        "authorize",
-      ),
+      matchesRegisteredRedirectUri({
+        registeredUris: registered,
+        candidateUri: "http://localhost:59999/local",
+        mode: "authorize",
+      }),
+    ).toBe(true);
+    expect(
+      matchesRegisteredRedirectUri({
+        registeredUris: registered,
+        candidateUri: "http://localhost:59999/local",
+        mode: "token",
+      }),
     ).toBe(false);
     expect(
-      matchesRegisteredRedirectUri(
-        registered,
-        "https://client.example.com:8443/cb",
-        "authorize",
-      ),
+      matchesRegisteredRedirectUri({
+        registeredUris: registered,
+        candidateUri: "https://client.example.com:8443/cb",
+        mode: "authorize",
+      }),
+    ).toBe(false);
+  });
+
+  test("[control:b02-oauth-smuggling] allows only exact raw Cursor callback and rejects smuggled Cursor variants and cross-host loopback ports", () => {
+    const exactCursor = validateOAuthRedirectUri(CURSOR_OAUTH_REDIRECT_URI);
+    expect(exactCursor.ok).toBe(true);
+    if (exactCursor.ok) {
+      expect(exactCursor.value.kind).toBe("native_allowlisted");
+      expect(exactCursor.value.protocol).toBe("cursor:");
+      expect(exactCursor.value.redirectUri).toBe(CURSOR_OAUTH_REDIRECT_URI);
+    }
+
+    const smuggledCursorVariants = [
+      "CURSOR://anysphere.cursor-mcp/oauth/callback",
+      "cursor://anysphere.cursor-mcp/oauth/callback/",
+      "cursor://anysphere.cursor-mcp/oauth/callback?next=https://evil.test",
+      "cursor://anysphere.cursor-mcp/oauth/callback#frag",
+      "cursor://anysphere.cursor-mcp/oauth/../oauth/callback",
+      "cursor://anysphere.cursor-mcp:443/oauth/callback",
+      "cursor://user@anysphere.cursor-mcp/oauth/callback",
+      "cursor://anysphere.cursor-mcp/oauth/callback\\extra",
+      "cursor://evil.cursor-mcp/oauth/callback",
+      "vscode://anysphere.cursor-mcp/oauth/callback",
+    ];
+    for (const smuggled of smuggledCursorVariants) {
+      const checked = validateOAuthRedirectUri(smuggled);
+      expect(checked.ok, `expected rejection for ${smuggled}`).toBe(false);
+      if (!checked.ok) {
+        expect(checked.error.code).toBe("invalid_redirect_uri");
+      }
+    }
+
+    expect(
+      matchesRegisteredRedirectUri({
+        registeredUris: [CURSOR_OAUTH_REDIRECT_URI],
+        candidateUri: CURSOR_OAUTH_REDIRECT_URI,
+        mode: "authorize",
+      }),
+    ).toBe(true);
+    expect(
+      matchesRegisteredRedirectUri({
+        registeredUris: [CURSOR_OAUTH_REDIRECT_URI],
+        candidateUri: `${CURSOR_OAUTH_REDIRECT_URI}?extra=1`,
+        mode: "authorize",
+      }),
+    ).toBe(false);
+    expect(
+      matchesRegisteredRedirectUri({
+        registeredUris: ["http://127.0.0.1:8787/cb"],
+        candidateUri: "http://localhost:8787/cb",
+        mode: "authorize",
+      }),
+    ).toBe(false);
+    expect(
+      matchesRegisteredRedirectUri({
+        registeredUris: ["http://localhost:8787/cb"],
+        candidateUri: "http://[::1]:8787/cb",
+        mode: "authorize",
+      }),
     ).toBe(false);
   });
 

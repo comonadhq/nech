@@ -211,9 +211,12 @@ export {
   type VerifyRealtimeAccessOptions,
 } from "./realtime";
 export {
+  assertCanCreateConnectionTargetInTx,
+  assertCanManageConnectionInTx,
   createConnection,
   createConnectionInTx,
   DEFAULT_OVERLAP_SECONDS,
+  enrollOwnedAgentChannelsInTx,
   getWorkspaceConnection,
   getWorkspaceConnectionInTx,
   issueCredential,
@@ -252,6 +255,7 @@ export {
   type CreateConnectionParticipantInput,
   type CreatedConnection,
   type CredentialSummary,
+  type EnrollOwnedAgentChannelsInput,
   type IssueCredentialInput,
   type IssuedCredential,
   type ResealConnectionSecretInput,
