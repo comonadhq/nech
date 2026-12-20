@@ -695,8 +695,8 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
           method: "POST",
           headers: authHeaders(token, wsAId),
           body: JSON.stringify({
-            displayName: "Unauthorized Bot",
-            participantKind: "agent",
+            displayName: "Unauthorized Service",
+            participantKind: "service",
             transport: "rest",
             provider: "custom",
           }),
@@ -707,8 +707,8 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
           method: "POST",
           headers: authHeaders(token, wsAId),
           body: JSON.stringify({
-            displayName: "Unauthorized Bot",
-            participantKind: "agent",
+            displayName: "Unauthorized Service",
+            participantKind: "service",
             transport: "rest",
             provider: "custom",
           }),
@@ -728,19 +728,19 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
       );
       expect(demotedListRes.status).toBe(200);
       expect(await demotedListRes.json()).toEqual({ connections: [] });
-      const demotedCreateRestRes = await app.fetch(
+      const demotedCreateServiceRes = await app.fetch(
         new Request("http://localhost/v1/connections", {
           method: "POST",
           headers: authHeaders(adminAJwt, wsAId),
           body: JSON.stringify({
-            displayName: "Demoted Admin Rest Bot",
-            participantKind: "agent",
+            displayName: "Demoted Admin Service",
+            participantKind: "service",
             transport: "rest",
             provider: "custom",
           }),
         }),
       );
-      expect(demotedCreateRestRes.status).toBe(403);
+      expect(demotedCreateServiceRes.status).toBe(403);
     } finally {
       await admin`update public.participants set role = 'admin' where id = ${partAdminAId}::uuid`;
     }

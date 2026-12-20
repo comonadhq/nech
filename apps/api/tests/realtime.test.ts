@@ -2679,7 +2679,8 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
     if (sseConnId === undefined || ssePartId === undefined) return;
 
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
-      values (${wsAId}::uuid, ${generalAId}::uuid, ${ssePartId}::uuid, 'member')`;
+      values (${wsAId}::uuid, ${generalAId}::uuid, ${ssePartId}::uuid, 'member')
+      on conflict (workspace_id, conversation_id, participant_id) do nothing`;
 
     const issueRes = await app.fetch(
       new Request("http://localhost/v1/connection-credentials", {

@@ -2,8 +2,10 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import {
   CallToolRequestSchema,
+  GetPromptRequestSchema,
   InitializeRequestSchema,
   LATEST_PROTOCOL_VERSION,
+  ListPromptsRequestSchema,
   ListToolsRequestSchema,
   ListResourcesRequestSchema,
   ListResourceTemplatesRequestSchema,
@@ -44,6 +46,10 @@ import {
   planResourceRead,
   type SubscribeDecision,
 } from "@nech/domain";
+import {
+  getMcpPromptForPrincipal,
+  listMcpPromptsForPrincipal,
+} from "./mcp-prompts";
 import {
   holdsDoorScopes,
   isMcpProjectedMeta,
@@ -467,6 +473,62 @@ function registerNechMcpHandlers(
     }
   });
 
+  server.setRequestHandler(ListPromptsRequestSchema, async (_, extra) => {
+    const { principal } = context(extra.authInfo);
+    const listed = listMcpPromptsForPrincipal(principal);
+    if (!listed.ok) {
+      throw rpcError(-32000, listed.error.reason, {
+        code: "FORBIDDEN",
+        message: listed.error.reason,
+      });
+    }
+    return {
+      prompts: listed.value.map((prompt) => ({
+        name: prompt.name,
+        title: prompt.title,
+        description: prompt.description,
+        arguments: prompt.arguments.map((arg) => ({
+          name: arg.name,
+          description: arg.description,
+          required: arg.required,
+        })),
+      })),
+    };
+  });
+  server.setRequestHandler(GetPromptRequestSchema, async (request, extra) => {
+    const { principal } = context(extra.authInfo);
+    const resolved = getMcpPromptForPrincipal(
+      principal,
+      request.params.name,
+      request.params.arguments,
+    );
+    if (!resolved.ok) {
+      switch (resolved.error.code) {
+        case "forbidden":
+          throw rpcError(-32000, resolved.error.reason, {
+            code: "FORBIDDEN",
+            message: resolved.error.reason,
+          });
+        case "invalid_params":
+          throw rpcError(-32602, resolved.error.reason);
+        default: {
+          const unhandled: never = resolved.error.code;
+          return unhandled;
+        }
+      }
+    }
+    return {
+      description: resolved.value.description,
+      messages: resolved.value.messages.map((message) => ({
+        role: message.role,
+        content: {
+          type: message.content.type,
+          text: message.content.text,
+        },
+      })),
+    };
+  });
+
   const mimeType = "application/json";
   server.setRequestHandler(ListResourcesRequestSchema, async (_, extra) => {
     context(extra.authInfo);
@@ -557,6 +619,7 @@ export function createMcpEndpoint(
   }
   const baseCapabilities: ServerCapabilities = {
     tools: {},
+    prompts: {},
     resources: subscriptions ? { subscribe: true } : {},
     extensions: {
       [MCP_EVENTS_EXTENSION_URI]: {},

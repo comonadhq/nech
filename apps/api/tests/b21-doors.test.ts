@@ -34,7 +34,7 @@ test("[control:b21-door-counts] the pre-billing doors retain their access and MC
       d.procedurePath !== "participants.revokeAgent",
   );
   expect(legacy).toHaveLength(136);
-  expect(legacy.filter((d) => d.meta.access === "human")).toHaveLength(16);
+  expect(legacy.filter((d) => d.meta.access === "human")).toHaveLength(26);
   expect(legacy.filter((d) => "mcp" in d.meta)).toHaveLength(89);
 });
 test("[control:b21-openapi-secret] only secret responses carry the OpenAPI flag", () => {
@@ -52,12 +52,15 @@ test("[control:b21-openapi-secret] only secret responses carry the OpenAPI flag"
     .map((d) => d.procedurePath);
   expect(expected).toHaveLength(12);
   expect(flagged.sort()).toEqual(expected.sort());
+  const humanSecretDoors = new Set([
+    "adapters.createLinkCode",
+    "oauth.approve",
+    "connections.issueCredential",
+    "connections.rotateCredential",
+    "connections.setSigningSecret",
+  ]);
   for (const d of doors) {
-    if (
-      d.meta.access !== "human" ||
-      d.procedurePath === "adapters.createLinkCode" ||
-      d.procedurePath === "oauth.approve"
-    )
+    if (d.meta.access !== "human" || humanSecretDoors.has(d.procedurePath))
       continue;
     const { method, path } = d.meta.rest;
     expect(paths[path]?.[method.toLowerCase()]).not.toHaveProperty(key);
