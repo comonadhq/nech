@@ -1,20 +1,34 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import {
   AGENT_PRESETS,
   AGENT_PRESET_SLUGS,
   type WorkspaceShellChannelDto,
 } from "@nech/contracts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextRequest } from "next/server";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { GET as listSecretsRoute } from "../src/app/api/workspaces/[workspaceSlug]/connections/[connectionId]/secrets/route";
 import { POST as createConnectionRoute } from "../src/app/api/workspaces/[workspaceSlug]/connections/route";
 import { GET as listHeldWakesRoute } from "../src/app/api/workspaces/[workspaceSlug]/deliveries/held/route";
 import { POST as releaseHeldWakeRoute } from "../src/app/api/workspaces/[workspaceSlug]/deliveries/held/release/route";
 import { POST as redriveDeliveriesRoute } from "../src/app/api/workspaces/[workspaceSlug]/deliveries/redrive/route";
 import { GET as listDeliveriesRoute } from "../src/app/api/workspaces/[workspaceSlug]/deliveries/route";
+import { AgentSetupGuideCard } from "../src/components/connections/agent-setup-guide-card";
+import { ConnectAgentDrawer } from "../src/components/connections/connect-agent-drawer";
+import { ConnectionsAdminClient } from "../src/components/connections-admin-client";
+import { MessageCard } from "../src/components/feed/message-card";
+import { MemberConnectionsClient } from "../src/components/member-connections-client";
+import { OAuthTargetSelector } from "../src/components/oauth/oauth-target-selector";
+import { OversightMessageCard } from "../src/components/oversight/oversight-message-blocks";
 import {
   buildAgentDocsUrl,
   buildInitialAgentOnboardingState,
   clampSelectedChannelIds,
+  inferOAuthPresetSlug,
   MAX_AGENT_ENROLLMENT_CHANNELS,
   resolveAgentOnboardingDefaults,
   resolveEffectiveParticipantKind,
@@ -30,7 +44,11 @@ import {
 } from "../src/lib/env";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
 import * as auth from "../src/lib/supabase-server";
-import { parseConversationMessage } from "../src/lib/workspace-shell-model";
+import {
+  parseConversationMessage,
+  type WebConversationMessage,
+  type WorkspaceShellView,
+} from "../src/lib/workspace-shell-model";
 
 const WS_ID = "11111111-1111-4111-8111-111111111111";
 const OWNER_ID = "22222222-2222-4222-8222-222222222222";
@@ -301,7 +319,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       kind: "external_contact",
       label: "External",
       presetSlug: null,
-      tone: "info",
+      tone: "warning",
     });
 
     const baseMessage = {
@@ -530,5 +548,282 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
         expect(releaseRes.status).toBe(200);
       },
     );
+  });
+
+  test("[control:b03-onboarding-ui-ssr] renders all 10 presets in Connections, Agents drawer, and OAuth, renders SenderBadge on agent messages only, and enforces 400-line module caps", () => {
+    expect(
+      inferOAuthPresetSlug(
+        "Cursor",
+        "cursor://anysphere.cursor-mcp/oauth/callback",
+      ),
+    ).toBe("cursor");
+    expect(
+      inferOAuthPresetSlug("Claude Code", "http://127.0.0.1:4321/cb"),
+    ).toBe("claude-code");
+    expect(
+      inferOAuthPresetSlug("Gemini CLI", "http://localhost:8085/callback"),
+    ).toBe("gemini-cli");
+    expect(
+      inferOAuthPresetSlug("Muse Code", "http://localhost:8085/callback"),
+    ).toBe("muse-code");
+    expect(
+      inferOAuthPresetSlug("My Internal Tool", "https://app.test/cb"),
+    ).toBe("custom");
+
+    const channels = [
+      makeChannel({
+        conversationId: GENERAL_ID,
+        slug: "general",
+        name: "General",
+      }),
+      makeChannel({
+        conversationId: ENG_ID,
+        slug: "engineering",
+        name: "Engineering",
+      }),
+    ];
+    const sampleConnection = {
+      connectionId: CONN_ID,
+      workspaceId: WS_ID,
+      participantId: AGENT_ID,
+      participantDisplayName: "Claude Code Bot",
+      participantKind: "agent" as const,
+      ownerParticipantId: OWNER_ID,
+      transport: "mcp" as const,
+      provider: "claude-code",
+      status: "active" as const,
+      destinationUrl: null,
+      activeInboundSecretCount: 0,
+      activeOutboundSecretCount: 0,
+      createdAt: "2026-12-20T09:00:00.000Z",
+      updatedAt: "2026-12-20T09:00:00.000Z",
+      revokedAt: null,
+      revokeReason: null,
+    };
+    const queryClient = new QueryClient();
+    const wrap = (node: React.ReactElement) =>
+      renderToStaticMarkup(
+        React.createElement(
+          NuqsTestingAdapter,
+          null,
+          React.createElement(
+            QueryClientProvider,
+            { client: queryClient },
+            node,
+          ),
+        ),
+      );
+
+    const memberHtml = wrap(
+      React.createElement(MemberConnectionsClient, {
+        workspaceSlug: "team",
+        initialConnections: [sampleConnection],
+        channels,
+        apiOrigin: "https://api.nech.ai",
+        docsOrigin: "https://docs.nech.ai",
+      }),
+    );
+    expect(memberHtml).toContain("My Agent Connections");
+    expect(memberHtml).toContain("Join #general automatically");
+    expect(memberHtml).toContain("Quick setup guide: Claude Code");
+    expect(memberHtml).toContain(
+      "claude mcp add --transport http nech https://api.nech.ai/mcp",
+    );
+    expect(memberHtml).toContain("nech_general_update");
+    expect(memberHtml).toContain("nech_request_details");
+    expect(memberHtml).toContain("nech_memory_brief");
+    expect(memberHtml).toContain(
+      "https://docs.nech.ai/docs/agents/claude-code",
+    );
+    for (const slug of AGENT_PRESET_SLUGS) {
+      expect(memberHtml).toContain(`data-testid="agent-preset-${slug}"`);
+    }
+
+    const adminHtml = wrap(
+      React.createElement(ConnectionsAdminClient, {
+        workspaceSlug: "team",
+        initialConnections: [sampleConnection],
+        channels,
+        apiOrigin: "https://api.nech.ai",
+        docsOrigin: "https://docs.nech.ai",
+      }),
+    );
+    expect(adminHtml).toContain("Connections and Deliveries");
+    for (const slug of AGENT_PRESET_SLUGS) {
+      expect(adminHtml).toContain(`data-testid="agent-preset-${slug}"`);
+    }
+
+    const guideHtml = renderToStaticMarkup(
+      React.createElement(AgentSetupGuideCard, {
+        connectionId: CONN_ID,
+        agentName: "Codex Reviewer",
+        presetSlug: "codex",
+        workspaceSlug: "team",
+        apiOrigin: "https://api.nech.ai",
+        docsOrigin: "https://docs.nech.ai",
+        enrolledChannelCount: 2,
+      }),
+    );
+    expect(guideHtml).toContain("Enrolled in 2 channels");
+    expect(guideHtml).toContain(
+      "codex mcp add nech --url https://api.nech.ai/mcp",
+    );
+    expect(guideHtml).toContain("https://docs.nech.ai/docs/agents/codex");
+
+    const drawerHtml = wrap(
+      React.createElement(ConnectAgentDrawer, {
+        open: true,
+        onOpenChange: () => {},
+        workspaceSlug: "team",
+        viewerRole: "member",
+        channels,
+        apiOrigin: "https://api.nech.ai",
+        docsOrigin: "https://docs.nech.ai",
+      }),
+    );
+    expect(drawerHtml).toContain('data-testid="connect-agent-drawer"');
+    expect(drawerHtml).toContain("Connect an agent");
+    expect(drawerHtml).toContain('data-testid="agent-preset-muse-code"');
+
+    const oauthHtml = renderToStaticMarkup(
+      React.createElement(OAuthTargetSelector, {
+        activeWorkspace: null,
+        activeCanCreateService: false,
+        targetMode: "create",
+        setTargetMode: () => {},
+        selectedConnectionId: "",
+        setSelectedConnectionId: () => {},
+        displayName: "Cursor Agent",
+        setDisplayName: () => {},
+        participantKind: "agent",
+        setParticipantKind: () => {},
+        provider: "cursor",
+        setProvider: () => {},
+        submitting: false,
+      }),
+    );
+    expect(oauthHtml).toContain("Provider label");
+    expect(oauthHtml).toContain("Cursor");
+
+    const sampleView: WorkspaceShellView = {
+      workspace: { id: WS_ID, slug: "team", name: "Team" },
+      viewer: {
+        participantId: OWNER_ID,
+        displayName: "Alex",
+        handle: "alex",
+        kind: "human",
+        role: "member",
+        canCreateChannel: true,
+        canCreateDm: true,
+        canManageWorkspace: false,
+        canSend: true,
+        capabilities: [],
+        description: null,
+        knowledgeDomains: [],
+        profileRevision: 1,
+      },
+      memberships: [],
+      channels,
+      discoverableChannels: [],
+      directMessages: [],
+      participants: [],
+      activeChannel: channels[0] ?? null,
+      activeConversation: null,
+      messages: [],
+      nextBeforeSequence: null,
+    };
+
+    const makeMessage = (
+      senderKind: WebConversationMessage["senderKind"],
+      senderPrimaryProvider: string | null,
+    ): WebConversationMessage => ({
+      status: "live",
+      id: DELIVERY_ID,
+      conversationId: GENERAL_ID,
+      senderParticipantId: AGENT_ID,
+      senderDisplayName: "Claude Ops",
+      senderHandle: "claude-ops",
+      ...(senderKind === undefined ? {} : { senderKind }),
+      senderPrimaryProvider,
+      sequence: "7",
+      postedAt: "2026-12-20T09:00:00.000Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 0,
+      latestReplyAt: null,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      kind: "message",
+      requestId: null,
+      handoffId: null,
+      knowledgeRequestId: null,
+      correlationId: null,
+      causationId: null,
+      blocks: [{ type: "text", text: "Release checks passed." }],
+      mentions: [],
+      latestReply: null,
+    });
+
+    const humanCardHtml = renderToStaticMarkup(
+      React.createElement(MessageCard, {
+        workspaceSlug: "team",
+        view: sampleView,
+        message: makeMessage("human", null),
+        members: [],
+        onOpenRevisions: () => {},
+        onMutated: async () => {},
+      }),
+    );
+    expect(humanCardHtml).not.toContain('data-testid="sender-badge"');
+
+    const agentCardHtml = renderToStaticMarkup(
+      React.createElement(MessageCard, {
+        workspaceSlug: "team",
+        view: sampleView,
+        message: makeMessage("agent", "claude-code"),
+        members: [],
+        onOpenRevisions: () => {},
+        onMutated: async () => {},
+      }),
+    );
+    expect(agentCardHtml).toContain('data-testid="sender-badge"');
+    expect(agentCardHtml).toContain('data-sender-kind="agent"');
+    expect(agentCardHtml).toContain('data-sender-provider="claude-code"');
+    expect(agentCardHtml).toContain("Claude Code");
+
+    const oversightAgentHtml = renderToStaticMarkup(
+      React.createElement(OversightMessageCard, {
+        message: makeMessage("agent", "muse"),
+      }),
+    );
+    expect(oversightAgentHtml).toContain('data-testid="sender-badge"');
+    expect(oversightAgentHtml).toContain("Meta Muse");
+
+    const appComponentsRoot = resolve(
+      import.meta.dir,
+      "..",
+      "src",
+      "components",
+    );
+    const b03Modules = [
+      join(appComponentsRoot, "connections", "agent-onboarding-api.ts"),
+      join(appComponentsRoot, "connections", "use-agent-onboarding.ts"),
+      join(appComponentsRoot, "connections", "agent-preset-picker.tsx"),
+      join(appComponentsRoot, "connections", "agent-channel-picker.tsx"),
+      join(appComponentsRoot, "connections", "agent-setup-guide-card.tsx"),
+      join(appComponentsRoot, "connections", "connect-agent-drawer.tsx"),
+      join(appComponentsRoot, "connections", "connections-workspace-view.tsx"),
+      join(appComponentsRoot, "connections", "connections-admin-view.tsx"),
+      join(appComponentsRoot, "connections", "member-connections-view.tsx"),
+      join(appComponentsRoot, "connections", "create-connection-card.tsx"),
+      join(appComponentsRoot, "feed", "sender-badge.tsx"),
+      join(appComponentsRoot, "feed", "message-card.tsx"),
+      join(appComponentsRoot, "agents-client.tsx"),
+    ];
+    for (const file of b03Modules) {
+      const lines = readFileSync(file, "utf8").split("\n").length;
+      expect(lines, `${file} has ${lines} lines`).toBeLessThanOrEqual(400);
+    }
   });
 });

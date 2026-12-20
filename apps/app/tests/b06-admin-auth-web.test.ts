@@ -330,7 +330,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     );
     expect(memberHtml).toContain("My Agent Connections");
     expect(memberHtml).toContain("Scout");
-    expect(memberHtml).not.toContain("Issue PAT credential");
+    expect(memberHtml).toContain("Issue PAT credential");
+    expect(memberHtml).toContain("Dead-Letter");
+    expect(memberHtml).toContain("Held wakes");
 
     const heldHtml = renderWithProviders(
       React.createElement(HeldWakesPanel, { workspaceSlug: "team" }),

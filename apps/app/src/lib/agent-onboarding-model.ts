@@ -156,11 +156,32 @@ export function buildAgentDocsUrl(
   return `${normalized}/docs/agents/${presetSlug}`;
 }
 
+export function inferOAuthPresetSlug(
+  clientName: string,
+  redirectUri: string,
+): AgentPresetSlug {
+  const normalizedUri = redirectUri.trim().toLowerCase();
+  if (normalizedUri.startsWith("cursor://")) {
+    return "cursor";
+  }
+  const normalizedName = clientName.trim().toLowerCase();
+  if (normalizedName.includes("claude code")) return "claude-code";
+  if (normalizedName.includes("claude")) return "claude";
+  if (normalizedName.includes("codex")) return "codex";
+  if (normalizedName.includes("muse code")) return "muse-code";
+  if (normalizedName.includes("muse")) return "muse";
+  if (normalizedName.includes("cursor")) return "cursor";
+  if (normalizedName.includes("gemini")) return "gemini-cli";
+  if (normalizedName.includes("chatgpt")) return "chatgpt";
+  if (normalizedName.includes("grok")) return "grok";
+  return "custom";
+}
+
 export interface SenderBadgeSpec {
   readonly kind: "agent" | "service" | "external_contact";
   readonly label: string;
   readonly presetSlug: AgentPresetSlug | null;
-  readonly tone: "accent" | "neutral" | "info";
+  readonly tone: "accent" | "neutral" | "warning";
 }
 
 export function resolveSenderBadgeSpec(
@@ -203,7 +224,7 @@ export function resolveSenderBadgeSpec(
         kind: "external_contact",
         label: "External",
         presetSlug: null,
-        tone: "info",
+        tone: "warning",
       };
     default: {
       const unhandled: never = senderKind;

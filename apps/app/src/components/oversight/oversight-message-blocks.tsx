@@ -8,6 +8,7 @@ import type {
   WebConversationMessage,
   WebStoredBlock,
 } from "../../lib/workspace-shell-model";
+import { SenderBadge } from "../feed/sender-badge";
 
 function renderReadOnlyBlock(
   block: WebStoredBlock,
@@ -126,6 +127,10 @@ export function OversightMessageCard({
           <span className="text-sm font-semibold text-ink">
             {message.senderDisplayName}
           </span>
+          <SenderBadge
+            senderKind={message.senderKind}
+            senderPrimaryProvider={message.senderPrimaryProvider}
+          />
           {message.senderHandle !== null ? (
             <span className="font-mono text-xs text-ink-muted">
               @{message.senderHandle}

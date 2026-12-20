@@ -1,6 +1,8 @@
 "use client";
 
 import { Alert, Button, Tabs, TabsList, TabsPanel, TabsTab } from "@nech/ui";
+import { useQueryClient } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
 import * as React from "react";
@@ -9,14 +11,29 @@ import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { AgentProfileCard } from "./agents/agent-profile-card";
 import { AGENT_DIRECTORY_KINDS } from "./agents/agents-model";
 import { useAgentsData } from "./agents/use-agents-data";
+import { ConnectAgentDrawer } from "./connections/connect-agent-drawer";
 import { Check, MultiChoice, TextField } from "./workspace-chrome";
+
+export interface AgentsClientProps {
+  readonly view: WorkspaceShellView;
+  readonly apiOrigin?: string | undefined;
+  readonly docsOrigin?: string | undefined;
+}
 
 export function AgentsClient({
   view,
-}: {
-  readonly view: WorkspaceShellView;
-}): React.JSX.Element {
+  apiOrigin,
+  docsOrigin,
+}: AgentsClientProps): React.JSX.Element {
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const [connectOpen, setConnectOpen] = React.useState(false);
+  const connectableRole =
+    view.viewer.role === "owner" ||
+    view.viewer.role === "admin" ||
+    view.viewer.role === "member"
+      ? view.viewer.role
+      : null;
   const [urlParticipantId, setUrlParticipantId] = useQueryState(
     "participantId",
     parseAsString.withDefault("").withOptions({ history: "replace" }),
@@ -46,9 +63,26 @@ export function AgentsClient({
     <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Agents</h1>
-        <Button onClick={() => data.openSelfProfile(view.viewer.participantId)}>
-          Edit my profile
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {connectableRole !== null ? (
+            <Button
+              type="button"
+              variant="primary"
+              data-testid="agents-connect-button"
+              onClick={() => setConnectOpen(true)}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Connect an agent</span>
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => data.openSelfProfile(view.viewer.participantId)}
+          >
+            Edit my profile
+          </Button>
+        </div>
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-4">
@@ -148,6 +182,23 @@ export function AgentsClient({
           onReloadProfile={data.reloadProfile}
         />
       </div>
+      {connectableRole !== null ? (
+        <ConnectAgentDrawer
+          open={connectOpen}
+          onOpenChange={setConnectOpen}
+          workspaceSlug={view.workspace.slug}
+          viewerRole={connectableRole}
+          channels={view.channels}
+          apiOrigin={apiOrigin}
+          docsOrigin={docsOrigin}
+          onCreated={async (created) => {
+            await queryClient.invalidateQueries({
+              queryKey: ["agents-directory", view.workspace.slug],
+            });
+            data.open(created.participantId);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

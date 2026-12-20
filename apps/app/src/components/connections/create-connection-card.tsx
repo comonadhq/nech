@@ -1,6 +1,11 @@
 "use client";
 
 import {
+  AGENT_PRESETS,
+  type AgentPresetSlug,
+  type AgentPresetTransport,
+} from "@nech/contracts";
+import {
   Alert,
   AlertDescription,
   AlertTitle,
@@ -24,33 +29,58 @@ import {
 } from "@nech/ui";
 import { Plus } from "lucide-react";
 import type * as React from "react";
+import type { EnrollableChannelPlan } from "../../lib/agent-onboarding-model";
+import { AgentChannelPicker } from "./agent-channel-picker";
+import { AgentPresetPicker } from "./agent-preset-picker";
 
 export interface CreateConnectionCardProps {
   readonly displayName: string;
   readonly setDisplayName: (value: string) => void;
   readonly kind: "agent" | "service";
   readonly setKind: (value: "agent" | "service") => void;
-  readonly transport: "webhook" | "mcp" | "rest" | "a2a";
-  readonly setTransport: (value: "webhook" | "mcp" | "rest" | "a2a") => void;
+  readonly participantKindLocked?: boolean | undefined;
+  readonly transport: AgentPresetTransport;
+  readonly setTransport: (value: AgentPresetTransport) => void;
   readonly provider: string;
   readonly setProvider: (value: string) => void;
+  readonly presetSlug?: AgentPresetSlug | undefined;
+  readonly onSelectPreset?: ((slug: AgentPresetSlug) => void) | undefined;
+  readonly docsOrigin?: string | undefined;
+  readonly enrollablePlan?: EnrollableChannelPlan | undefined;
+  readonly joinGeneral?: boolean | undefined;
+  readonly setJoinGeneral?: ((checked: boolean) => void) | undefined;
+  readonly selectedChannelIds?: readonly string[] | undefined;
+  readonly onToggleChannel?:
+    ((conversationId: string, checked: boolean) => void) | undefined;
   readonly destinationUrl: string;
   readonly setDestinationUrl: (value: string) => void;
   readonly creating: boolean;
   readonly error: string | null;
   readonly onSubmit: (event: React.FormEvent<HTMLFormElement>) => Promise<void>;
+  readonly idPrefix?: string | undefined;
+  readonly title?: string | undefined;
+  readonly description?: string | undefined;
+  readonly submitLabel?: string | undefined;
 }
 
 export function CreateConnectionCard(
   props: CreateConnectionCardProps,
 ): React.JSX.Element {
+  const idPrefix = props.idPrefix ?? "conn";
+  const displayNameId = `${idPrefix}-display-name`;
+  const destinationUrlId = `${idPrefix}-destination-url`;
+  const participantKindLocked = props.participantKindLocked === true;
+  const effectiveKind = participantKindLocked ? "agent" : props.kind;
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h2">Create connection</CardTitle>
+        <CardTitle as="h2">{props.title ?? "Create connection"}</CardTitle>
         <CardDescription>
-          Register a new agent or service participant connection for MCP,
-          webhooks, REST, or A2A.
+          {props.description ??
+            (participantKindLocked
+              ? "Pick an agent client, enroll it in #general, and connect over MCP, REST, webhooks, or A2A."
+              : "Pick an agent client or register a workspace service across MCP, webhooks, REST, or A2A.")}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -62,14 +92,25 @@ export function CreateConnectionCard(
             </Alert>
           ) : null}
 
+          {props.presetSlug !== undefined &&
+          props.onSelectPreset !== undefined &&
+          props.docsOrigin !== undefined ? (
+            <AgentPresetPicker
+              selectedSlug={props.presetSlug}
+              onSelect={props.onSelectPreset}
+              docsOrigin={props.docsOrigin}
+              disabled={props.creating}
+            />
+          ) : null}
+
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field name="conn-display-name">
-              <FieldLabel htmlFor="conn-display-name">Display name</FieldLabel>
+            <Field name={displayNameId}>
+              <FieldLabel htmlFor={displayNameId}>Display name</FieldLabel>
               <Input
-                id="conn-display-name"
+                id={displayNameId}
                 value={props.displayName}
                 maxLength={120}
-                placeholder="Webhook Bot"
+                placeholder="Claude Release Assistant"
                 onChange={(e) => props.setDisplayName(e.target.value)}
                 disabled={props.creating}
               />
@@ -77,9 +118,12 @@ export function CreateConnectionCard(
 
             <div>
               <Select
-                value={props.kind}
+                value={effectiveKind}
                 onValueChange={(value) => {
-                  if (value === "agent" || value === "service") {
+                  if (
+                    value === "agent" ||
+                    (!participantKindLocked && value === "service")
+                  ) {
                     props.setKind(value);
                   }
                 }}
@@ -87,13 +131,17 @@ export function CreateConnectionCard(
                 <SelectLabel className="mb-1.5 block text-sm font-medium text-ink">
                   Participant kind
                 </SelectLabel>
-                <SelectTrigger disabled={props.creating}>
+                <SelectTrigger
+                  disabled={props.creating || participantKindLocked}
+                >
                   <SelectValue placeholder="Kind" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectList>
                     <SelectItem value="agent">Agent</SelectItem>
-                    <SelectItem value="service">Service</SelectItem>
+                    {!participantKindLocked ? (
+                      <SelectItem value="service">Service</SelectItem>
+                    ) : null}
                   </SelectList>
                 </SelectContent>
               </Select>
@@ -121,9 +169,9 @@ export function CreateConnectionCard(
                 </SelectTrigger>
                 <SelectContent>
                   <SelectList>
-                    <SelectItem value="webhook">webhook</SelectItem>
                     <SelectItem value="mcp">mcp</SelectItem>
                     <SelectItem value="rest">rest</SelectItem>
+                    <SelectItem value="webhook">webhook</SelectItem>
                     <SelectItem value="a2a">a2a</SelectItem>
                   </SelectList>
                 </SelectContent>
@@ -145,21 +193,44 @@ export function CreateConnectionCard(
                 </SelectTrigger>
                 <SelectContent>
                   <SelectList>
-                    <SelectItem value="custom">custom</SelectItem>
-                    <SelectItem value="chatgpt">chatgpt</SelectItem>
-                    <SelectItem value="grok">grok</SelectItem>
+                    {AGENT_PRESETS.map((preset) => (
+                      <SelectItem
+                        key={preset.slug}
+                        value={preset.slug}
+                        label={preset.displayName}
+                      >
+                        {preset.displayName}
+                      </SelectItem>
+                    ))}
                   </SelectList>
                 </SelectContent>
               </Select>
             </div>
           </div>
 
-          <Field name="conn-destination-url">
-            <FieldLabel htmlFor="conn-destination-url">
+          {effectiveKind === "agent" &&
+          props.enrollablePlan !== undefined &&
+          props.joinGeneral !== undefined &&
+          props.setJoinGeneral !== undefined &&
+          props.selectedChannelIds !== undefined &&
+          props.onToggleChannel !== undefined ? (
+            <AgentChannelPicker
+              plan={props.enrollablePlan}
+              joinGeneral={props.joinGeneral}
+              onJoinGeneralChange={props.setJoinGeneral}
+              selectedChannelIds={props.selectedChannelIds}
+              onToggleChannel={props.onToggleChannel}
+              disabled={props.creating}
+              idPrefix={idPrefix}
+            />
+          ) : null}
+
+          <Field name={destinationUrlId}>
+            <FieldLabel htmlFor={destinationUrlId}>
               Outbound destination URL (optional, HTTPS required)
             </FieldLabel>
             <Input
-              id="conn-destination-url"
+              id={destinationUrlId}
               value={props.destinationUrl}
               placeholder="https://hooks.example.com/nech"
               onChange={(e) => props.setDestinationUrl(e.target.value)}
@@ -173,7 +244,11 @@ export function CreateConnectionCard(
 
           <Button type="submit" variant="primary" disabled={props.creating}>
             <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>{props.creating ? "Creating..." : "Create connection"}</span>
+            <span>
+              {props.creating
+                ? "Creating..."
+                : (props.submitLabel ?? "Create connection")}
+            </span>
           </Button>
         </form>
       </CardContent>

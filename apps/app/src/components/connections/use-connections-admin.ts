@@ -372,6 +372,7 @@ export function useConnectionsAdmin(
     revokingConn: revokeConnMutation.isPending,
     handleRevokeConnection,
     isSecretMintBusy,
+    enqueueEphemeralSecretItem,
     copyOnceDialog,
     ...credentialsState,
     ...secretsState,

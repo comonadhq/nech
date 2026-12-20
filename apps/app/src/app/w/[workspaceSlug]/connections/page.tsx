@@ -3,6 +3,11 @@ import { ConnectionsAdminClient } from "../../../../components/connections-admin
 import { MemberConnectionsClient } from "../../../../components/member-connections-client";
 import { WorkspaceUnavailable } from "../../../../components/workspace-unavailable";
 import { listConnections } from "../../../../lib/api-client";
+import {
+  getApiBaseUrl,
+  resolveDocsOrigin,
+  resolvePublicApiUrl,
+} from "../../../../lib/env";
 import { sanitizeReturnUrl } from "../../../../lib/return-url";
 import { loadWorkspaceChrome } from "../../../../lib/workspace-shell";
 
@@ -41,11 +46,21 @@ export default async function WorkspaceConnectionsPage({
     return <WorkspaceUnavailable message={listed.message} />;
   }
 
+  const publicApi = resolvePublicApiUrl();
+  const apiOrigin = publicApi.ok ? publicApi.origin : getApiBaseUrl();
+  const docsOrigin = resolveDocsOrigin();
+  const resolvedTab =
+    tab === "held" || tab === "deliveries" ? tab : "connections";
+
   if (outcome.viewerRole === "member") {
     return (
       <MemberConnectionsClient
         workspaceSlug={workspaceSlug}
+        initialTab={resolvedTab}
         initialConnections={listed.data.connections}
+        channels={outcome.view.channels}
+        apiOrigin={apiOrigin}
+        docsOrigin={docsOrigin}
       />
     );
   }
@@ -53,8 +68,11 @@ export default async function WorkspaceConnectionsPage({
   return (
     <ConnectionsAdminClient
       workspaceSlug={workspaceSlug}
-      initialTab={tab === "held" || tab === "deliveries" ? tab : "connections"}
+      initialTab={resolvedTab}
       initialConnections={listed.data.connections}
+      channels={outcome.view.channels}
+      apiOrigin={apiOrigin}
+      docsOrigin={docsOrigin}
     />
   );
 }

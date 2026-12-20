@@ -1347,7 +1347,7 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
     expect(outsiderHtml).not.toContain(">Approve<");
   });
 
-  test("[control:b03-member-connections-ui] renders member-scoped MCP Connections without admin PAT, secret, or delivery controls and builds admin owner patches", () => {
+  test("[control:b03-member-connections-ui] renders full-transport member Connections with 10 presets, PATs, secrets, deliveries, agent-only lock, and builds admin owner patches", () => {
     const sampleConnection = {
       connectionId: CONN_ID,
       workspaceId: WS_ID,
@@ -1356,7 +1356,7 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
       participantKind: "agent" as const,
       ownerParticipantId: OWNER_ID,
       transport: "mcp" as const,
-      provider: "chatgpt",
+      provider: "claude-code",
       status: "active" as const,
       destinationUrl: null,
       activeInboundSecretCount: 0,
@@ -1369,20 +1369,27 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
     const queryClient = new QueryClient();
     const html = renderToStaticMarkup(
       React.createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        React.createElement(MemberConnectionsClient, {
-          workspaceSlug: "team",
-          initialConnections: [sampleConnection],
-        }),
+        NuqsTestingAdapter,
+        null,
+        React.createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          React.createElement(MemberConnectionsClient, {
+            workspaceSlug: "team",
+            initialConnections: [sampleConnection],
+          }),
+        ),
       ),
     );
     expect(html).toContain("My Agent Connections");
     expect(html).toContain("Scout MCP");
     expect(html).toContain("Revoke connection");
-    expect(html).not.toContain("Issue PAT credential");
-    expect(html).not.toContain("Dead-Letter");
-    expect(html).not.toContain("Generate outbound secret");
+    expect(html).toContain("Issue PAT credential");
+    expect(html).toContain("Dead-Letter");
+    expect(html).toContain("Held wakes");
+    expect(html).toContain("Generate outbound secret");
+    expect(html).toContain("Join #general automatically");
+    expect(html).not.toContain('data-value="service"');
 
     const baseProfile = {
       participantId: AGENT_ID,

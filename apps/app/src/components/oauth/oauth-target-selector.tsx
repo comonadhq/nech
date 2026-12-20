@@ -1,5 +1,6 @@
 "use client";
 
+import { AGENT_PRESETS } from "@nech/contracts";
 import {
   Field,
   FieldLabel,
@@ -164,9 +165,15 @@ export function OAuthTargetSelector({
               </SelectTrigger>
               <SelectContent>
                 <SelectList>
-                  <SelectItem value="chatgpt">chatgpt</SelectItem>
-                  <SelectItem value="grok">grok</SelectItem>
-                  <SelectItem value="custom">custom</SelectItem>
+                  {AGENT_PRESETS.map((preset) => (
+                    <SelectItem
+                      key={preset.slug}
+                      value={preset.slug}
+                      label={preset.displayName}
+                    >
+                      {preset.displayName}
+                    </SelectItem>
+                  ))}
                 </SelectList>
               </SelectContent>
             </Select>

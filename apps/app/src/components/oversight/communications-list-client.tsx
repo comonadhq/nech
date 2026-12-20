@@ -249,7 +249,7 @@ export function CommunicationsListClient({
               <AlertTitle>No owned active agents</AlertTitle>
               <AlertDescription>
                 You do not own any active agents in this workspace yet.
-                Authorize or register an MCP agent in Connections to inspect its
+                Authorize or register an agent in Connections to inspect its
                 conversations here.
               </AlertDescription>
               <div className="mt-3">
