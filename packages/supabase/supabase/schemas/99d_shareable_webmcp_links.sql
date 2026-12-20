@@ -1318,8 +1318,8 @@ declare
   v_locked_owner_id uuid;
   v_preview_actor_name text;
   v_preview_owner_name text;
-  v_candidate_blocks jsonb := '[]'::jsonb;
-  v_inline_tokens jsonb := '[]'::jsonb;
+  v_topic_blocks jsonb := '[]'::jsonb;
+  v_notice_blocks jsonb := '[]'::jsonb;
   v_inline_candidate_ids uuid[] := '{}'::uuid[];
   v_lock_pids uuid[];
   v_now timestamptz;
@@ -1395,12 +1395,12 @@ begin
   end if;
 
   if v_has_topic then
-    v_candidate_blocks := v_candidate_blocks || jsonb_build_array(
+    v_topic_blocks := jsonb_build_array(
       jsonb_build_object('type', 'text', 'text', btrim(p_topic))
     );
   end if;
   if pkind = 'machine' then
-    v_candidate_blocks := v_candidate_blocks || jsonb_build_array(
+    v_notice_blocks := jsonb_build_array(
       jsonb_build_object(
         'type', 'text',
         'text',
@@ -1413,35 +1413,30 @@ begin
     );
   end if;
 
-  if jsonb_array_length(v_candidate_blocks) > 0 then
-    select coalesce(
-      pg_catalog.jsonb_agg(
-        pg_catalog.jsonb_build_object(
-          'kind', t.token_kind,
-          'handle', t.handle,
-          'participantId', t.participant_id
-        )
-        order by t.ord asc
-      ),
-      '[]'::jsonb
-    )
-      into v_inline_tokens
-      from private.extract_inline_mention_tokens(v_candidate_blocks, 100) as t;
-
+  if jsonb_array_length(v_topic_blocks) > 0 or jsonb_array_length(v_notice_blocks) > 0 then
     select coalesce(pg_catalog.array_agg(distinct cid order by cid asc), '{}'::uuid[])
       into v_inline_candidate_ids
       from (
+        with extracted as (
+          select t.token_kind, t.handle, t.participant_id
+            from private.extract_inline_mention_tokens(v_topic_blocks, 50) as t
+           where jsonb_array_length(v_topic_blocks) > 0
+          union all
+          select t.token_kind, t.handle, t.participant_id
+            from private.extract_inline_mention_tokens(v_notice_blocks, 50) as t
+           where jsonb_array_length(v_notice_blocks) > 0
+        )
         select p.id as cid
-          from pg_catalog.jsonb_array_elements(v_inline_tokens) as tok
+          from extracted as tok
           join public.participants p
             on p.workspace_id = w
-           and tok->>'kind' = 'handle'
-           and p.handle = tok->>'handle'
+           and tok.token_kind = 'handle'
+           and p.handle = tok.handle
         union
-        select (tok->>'participantId')::uuid as cid
-          from pg_catalog.jsonb_array_elements(v_inline_tokens) as tok
-         where tok->>'kind' = 'id'
-           and tok->>'participantId' is not null
+        select tok.participant_id as cid
+          from extracted as tok
+         where tok.token_kind = 'id'
+           and tok.participant_id is not null
       ) as cands;
 
     if coalesce(cardinality(v_inline_candidate_ids), 0) > 0 then

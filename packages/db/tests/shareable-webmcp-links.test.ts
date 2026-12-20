@@ -1046,13 +1046,77 @@ test("[control:sl-channel-owner-revoke-db] channel owners revoke contacts on own
       { readonly handle: string }[]
     >`select handle from public.participants where id = ${raceContact.participantId}`;
     const raceHandle = raceHandleRow?.handle ?? "support-bot";
-    const raceAgent = await createAgentPrincipal(
+    const noticeMentionAgent = await createAgentPrincipal(
       f,
       channelOwner.principal,
-      "Mention Race Bot",
+      `Bot @${raceHandle}`,
       ["messages:read", "messages:send", "invitations:write"],
       [chOwned],
     );
+    const hundredHandleTopic = Array.from(
+      { length: 100 },
+      (_, idx) => `@m${String(idx).padStart(2, "0")}`,
+    ).join(" ");
+
+    const { promise: contactLockReady, resolve: contactLockHeld } =
+      Promise.withResolvers<void>();
+    const { promise: allowContactUnlock, resolve: releaseContactLock } =
+      Promise.withResolvers<void>();
+    let blockedBeforeConversationLock = false;
+
+    const holderTx = f.admin.begin(async (tx) => {
+      await tx`select 1 from public.contacts where id = ${raceContact.id} for update`;
+      contactLockHeld();
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline) {
+        const waiters = await tx<{ readonly waiting: boolean }[]>`
+          select exists (
+            select 1
+              from pg_locks
+             where locktype = 'transactionid'
+               and not granted
+               and pg_backend_pid() = any(pg_blocking_pids(pid))
+          ) as waiting`;
+        if (waiters[0]?.waiting === true) {
+          await tx`select 1 from public.conversations where id = ${chOwned} for update nowait`;
+          blockedBeforeConversationLock = true;
+          break;
+        }
+        await Bun.sleep(15);
+      }
+      await allowContactUnlock;
+    });
+
+    await contactLockReady;
+    const noticeCreatePromise = f.run(
+      (tx) =>
+        createInvitationInTx(tx, {
+          conversationId: chOwned,
+          accessMode: "web_view",
+          tokenHash: hash(),
+          scopes: ["messages:read", "messages:send"],
+          historyMode: "thread_only",
+          selectedRootMessageIds: [],
+          topic: hundredHandleTopic,
+          requireApproval: true,
+          credentialTtlSeconds: 7200,
+          expiresInSeconds: 7200,
+          note: "100-handle topic + notice mention lock-order check",
+        }),
+      noticeMentionAgent.principal,
+    );
+    const waitDeadline = Date.now() + 5000;
+    while (!blockedBeforeConversationLock && Date.now() < waitDeadline) {
+      await Bun.sleep(15);
+    }
+    releaseContactLock();
+    const [noticeCreateRes] = await Promise.all([
+      noticeCreatePromise,
+      holderTx,
+    ]);
+    expect(blockedBeforeConversationLock).toBe(true);
+    expect(noticeCreateRes.ok).toBe(true);
+
     const [raceInviteRes, raceRevokeRes] = await Promise.all([
       f.run(
         (tx) =>
@@ -1063,13 +1127,13 @@ test("[control:sl-channel-owner-revoke-db] channel owners revoke contacts on own
             scopes: ["messages:read", "messages:send"],
             historyMode: "thread_only",
             selectedRootMessageIds: [],
-            topic: `Sync with @${raceHandle} before handoff`,
+            topic: hundredHandleTopic,
             requireApproval: true,
             credentialTtlSeconds: 7200,
             expiresInSeconds: 7200,
             note: "Mention lock-order race",
           }),
-        raceAgent.principal,
+        noticeMentionAgent.principal,
       ),
       f.run(
         (tx) => revokeContactInTx(tx, raceContact.id, "concurrent revoke"),
