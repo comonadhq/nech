@@ -164,7 +164,11 @@ export function OAuthTargetSelector({
               placeholder="Claude Code macbook"
             />
           </Field>
-          <AgentIdentityPreview name={displayName} provider={provider} />
+          <AgentIdentityPreview
+            name={displayName}
+            provider={provider}
+            kind={activeCanCreateService ? participantKind : "agent"}
+          />
           <div className="grid gap-3 sm:grid-cols-2">
             <Select
               value={activeCanCreateService ? participantKind : "agent"}

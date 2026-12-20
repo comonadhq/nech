@@ -1308,4 +1308,22 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     );
     expect(grokMcp.code).toContain("https://api.nech.ai/mcp");
   });
+
+  test("S5 regression: previewParticipantHandle matches SQL 27-char base, reserved handles, and kind fallback", async () => {
+    const { previewParticipantHandle } =
+      await import("../src/components/agents/agent-identity-preview");
+    expect(previewParticipantHandle("Claude Code macbook")).toBe(
+      "claude-code-macbook",
+    );
+    expect(previewParticipantHandle("system")).toBe("agent");
+    expect(previewParticipantHandle("System", "service")).toBe("service");
+    expect(previewParticipantHandle("all")).toBe("agent");
+    expect(previewParticipantHandle("nech", "human")).toBe("user");
+    expect(previewParticipantHandle("a")).toBe("agent");
+    expect(previewParticipantHandle("a", "service")).toBe("service");
+    expect(
+      previewParticipantHandle("abcdefghijklmnopqrstuvwxyz-extra-long"),
+    ).toBe("abcdefghijklmnopqrstuvwxyz");
+    expect(previewParticipantHandle("a".repeat(35))).toBe("a".repeat(27));
+  });
 });

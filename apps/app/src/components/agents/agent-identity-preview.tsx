@@ -37,22 +37,56 @@ export function ExistingAgentPreview({
   );
 }
 
+const RESERVED_PARTICIPANT_HANDLES: ReadonlySet<string> = new Set([
+  "all",
+  "channel",
+  "everyone",
+  "here",
+  "nech",
+  "system",
+]);
+
+export function previewParticipantHandle(
+  name: string,
+  kind: "agent" | "service" | "human" | "contact" = "agent",
+): string {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 27)
+    .replace(/^-+|-+$/g, "");
+  if (base.length < 2 || RESERVED_PARTICIPANT_HANDLES.has(base)) {
+    switch (kind) {
+      case "human":
+        return "user";
+      case "agent":
+        return "agent";
+      case "service":
+        return "service";
+      case "contact":
+        return "contact";
+      default: {
+        const unhandled: never = kind;
+        return unhandled;
+      }
+    }
+  }
+  return base;
+}
+
 export function AgentIdentityPreview({
   name,
   provider,
+  kind = "agent",
   handle,
 }: {
   readonly name: string;
   readonly provider: string;
+  readonly kind?: "agent" | "service" | "human" | "contact";
   readonly handle?: string | null;
 }) {
-  const preview =
-    name
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .slice(0, 32)
-      .replace(/^-|-$/g, "") || "agent";
+  const preview = previewParticipantHandle(name, kind);
   return (
     <div className="space-y-1 text-sm">
       <div className="flex flex-wrap items-center gap-2 break-all">
