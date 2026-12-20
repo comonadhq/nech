@@ -352,4 +352,30 @@ describe("B04 agent onboarding documentation catalog", () => {
       expect(code).toContain("finally");
     }
   });
+
+  test("F7 regression: CopyCodeBlock keeps aria-live region mounted on idle render and guards async clipboard completion", () => {
+    const idleHtml = renderToStaticMarkup(
+      React.createElement(CopyCodeBlock, {
+        label: "Idle check",
+        language: "bash",
+        code: "nech whoami --json",
+        testId: "idle-copy-block",
+      }),
+    );
+    expect(idleHtml).toContain('aria-live="polite"');
+    expect(idleHtml).toContain('data-testid="idle-copy-block-status"');
+
+    const copySource = readFileSync(
+      resolve(
+        import.meta.dir,
+        "..",
+        "src",
+        "components",
+        "copy-code-block.tsx",
+      ),
+      "utf8",
+    );
+    expect(copySource).toContain("mountedRef");
+    expect(copySource).toContain("attemptIdRef");
+  });
 });

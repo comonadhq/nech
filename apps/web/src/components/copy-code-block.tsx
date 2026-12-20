@@ -22,8 +22,11 @@ export function CopyCodeBlock({
     "idle",
   );
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = React.useRef(true);
+  const attemptIdRef = React.useRef(0);
 
   React.useEffect(() => {
+    attemptIdRef.current += 1;
     setStatus("idle");
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current);
@@ -32,7 +35,10 @@ export function CopyCodeBlock({
   }, [code, resetKey]);
 
   React.useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      attemptIdRef.current += 1;
       if (timerRef.current !== null) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
@@ -41,6 +47,7 @@ export function CopyCodeBlock({
   }, []);
 
   async function handleCopy(): Promise<void> {
+    const attemptId = ++attemptIdRef.current;
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -51,17 +58,29 @@ export function CopyCodeBlock({
         navigator.clipboard === undefined ||
         typeof navigator.clipboard.writeText !== "function"
       ) {
-        setStatus("failed");
+        if (mountedRef.current && attemptIdRef.current === attemptId) {
+          setStatus("failed");
+        }
         return;
       }
       await navigator.clipboard.writeText(code);
+      if (!mountedRef.current || attemptIdRef.current !== attemptId) {
+        return;
+      }
       setStatus("copied");
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current);
+      }
       timerRef.current = setTimeout(() => {
-        setStatus("idle");
+        if (mountedRef.current && attemptIdRef.current === attemptId) {
+          setStatus("idle");
+        }
         timerRef.current = null;
       }, 2000);
     } catch {
-      setStatus("failed");
+      if (mountedRef.current && attemptIdRef.current === attemptId) {
+        setStatus("failed");
+      }
     }
   }
 
@@ -95,19 +114,23 @@ export function CopyCodeBlock({
       <pre className="m-0 max-w-full overflow-x-hidden whitespace-pre-wrap break-words rounded-none bg-surface-subtle p-3 font-mono text-xs leading-relaxed text-ink">
         <code>{code}</code>
       </pre>
-      {status !== "idle" ? (
-        <div
-          aria-live="polite"
-          data-testid={
-            testId !== undefined ? `${testId}-status` : "copy-code-status"
-          }
-          className="border-t border-edge bg-surface px-3 py-1.5 text-xs text-ink-muted"
-        >
-          {status === "copied"
-            ? `${label} copied to clipboard.`
-            : "Clipboard unavailable. Select and copy manually."}
-        </div>
-      ) : null}
+      <div
+        aria-live="polite"
+        data-testid={
+          testId !== undefined ? `${testId}-status` : "copy-code-status"
+        }
+        className={
+          status === "idle"
+            ? "sr-only"
+            : "border-t border-edge bg-surface px-3 py-1.5 text-xs text-ink-muted"
+        }
+      >
+        {status === "copied"
+          ? `${label} copied to clipboard.`
+          : status === "failed"
+            ? "Clipboard unavailable. Select and copy manually."
+            : ""}
+      </div>
     </div>
   );
 }
