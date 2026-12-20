@@ -109,7 +109,57 @@ export async function POST(
   const wantsGuestSession = body.guestSession === true;
   const includeApiToken = body.includeApiToken === true;
   const hasBffWrapper = "guestSession" in body || "includeApiToken" in body;
-  if (!wantsGuestSession) {
+  const canonicalOrigin = getCanonicalWebOrigin();
+
+  const manifestResult = await getConnectManifest(token, request.signal);
+  if (manifestResult.status === 404) {
+    const upstreamBody = hasBffWrapper ? stripGuestBffFields(body) : body;
+    const replay = await redeemConnectInvitation(
+      token,
+      upstreamBody,
+      request.signal,
+    );
+    if (replay.status === 201) {
+      const parsedReplay = parseRedemption(replay.body);
+      if (
+        parsedReplay === undefined ||
+        (parsedReplay.status === "redeemed" &&
+          parsedReplay.contact.accessMode === "web_view")
+      ) {
+        return guestJsonError(
+          503,
+          "GUEST_SESSION_UNAVAILABLE",
+          "Could not verify guest link metadata before redemption.",
+        );
+      }
+    }
+    return relayConnectResult(replay);
+  }
+  if (manifestResult.status !== 200) {
+    return relayConnectResult(manifestResult);
+  }
+
+  const manifest = parseConnectPageManifest(
+    manifestResult.body,
+    canonicalOrigin,
+  );
+  if (manifest === undefined) {
+    return guestJsonError(
+      502,
+      "MALFORMED_RESPONSE",
+      "Invalid invitation manifest.",
+    );
+  }
+
+  if (manifest.accessMode === "api") {
+    if (wantsGuestSession) {
+      return jsonError(
+        400,
+        "INVALID_INPUT",
+        "This invitation does not support browser guest sessions.",
+        CONNECT_RESPONSE_HEADERS,
+      );
+    }
     const upstreamBody = hasBffWrapper ? stripGuestBffFields(body) : body;
     return relayConnectResult(
       await redeemConnectInvitation(token, upstreamBody, request.signal),
@@ -120,60 +170,19 @@ export async function POST(
     typeof body.displayName === "string" ? body.displayName.trim() : "";
   const handle =
     typeof body.handle === "string" ? body.handle.trim() : undefined;
-  const configCheck = validateGuestSessionPreRedeem({
-    displayName: displayName || "External Guest",
-    handle,
-    workspaceName: "W".repeat(120),
-    conversationName: "C".repeat(120),
-  });
-  if (!configCheck.ok) {
-    return guestJsonError(
-      configCheck.reason === "secret_unavailable"
-        ? 503
-        : configCheck.reason === "expired"
-          ? 410
-          : 400,
-      configCheck.reason === "secret_unavailable"
-        ? "GUEST_SESSION_UNAVAILABLE"
-        : configCheck.reason === "expired"
-          ? "GUEST_SESSION_EXPIRED"
-          : "GUEST_SESSION_TOO_LARGE",
-      configCheck.reason === "secret_unavailable"
-        ? "Guest browser sessions are not configured on this server."
-        : configCheck.reason === "expired"
-          ? "This share link has expired."
-          : "Guest session metadata exceeds cookie size limits.",
-    );
-  }
-
-  const manifestResult = await getConnectManifest(token, request.signal);
-  if (manifestResult.status !== 200) {
-    return relayConnectResult(manifestResult);
-  }
-  const canonicalOrigin = getCanonicalWebOrigin();
-  const manifest = parseConnectPageManifest(
-    manifestResult.body,
-    canonicalOrigin,
+  const exactSizeCheck = validateGuestSessionPreRedeem(
+    {
+      displayName: displayName || "External Guest",
+      handle,
+      workspaceName: manifest.workspace.name,
+      conversationName: manifest.conversation.name,
+      historyMode: manifest.grant.historyMode,
+      pinnedThreadRootId: manifest.pinnedThreadRootId,
+      scopes: manifest.grant.scopes,
+      hardExpiresAt: manifest.hardExpiresAt ?? manifest.expiresAt,
+    },
+    { canonicalOrigin },
   );
-  if (manifest === undefined || manifest.accessMode !== "web_view") {
-    return jsonError(
-      400,
-      "INVALID_INPUT",
-      "This invitation does not support browser guest sessions.",
-      CONNECT_RESPONSE_HEADERS,
-    );
-  }
-
-  const exactSizeCheck = validateGuestSessionPreRedeem({
-    displayName: displayName || "External Guest",
-    handle,
-    workspaceName: manifest.workspace.name,
-    conversationName: manifest.conversation.name,
-    historyMode: manifest.grant.historyMode,
-    pinnedThreadRootId: manifest.pinnedThreadRootId,
-    scopes: manifest.grant.scopes,
-    hardExpiresAt: manifest.hardExpiresAt ?? manifest.expiresAt,
-  });
   if (!exactSizeCheck.ok) {
     return guestJsonError(
       exactSizeCheck.reason === "secret_unavailable"
@@ -209,7 +218,11 @@ export async function POST(
     parsed.status !== "redeemed" ||
     parsed.contact.accessMode !== "web_view"
   ) {
-    return relayConnectResult(redeemed);
+    return guestJsonError(
+      502,
+      "MALFORMED_RESPONSE",
+      "Invalid guest redemption response.",
+    );
   }
 
   const hardExpiresAt =

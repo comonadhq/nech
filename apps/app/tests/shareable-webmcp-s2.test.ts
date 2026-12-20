@@ -294,10 +294,33 @@ describe("shareable-webmcp-links S2", () => {
       webOrigin: process.env.NECH_WEB_ORIGIN,
     };
     const originalFetch = globalThis.fetch;
-    let fetchCalls = 0;
+    let manifestCalls = 0;
+    let redeemCalls = 0;
     globalThis.fetch = Object.assign(
-      async () => {
-        fetchCalls += 1;
+      async (input: Parameters<typeof fetch>[0]) => {
+        const pathname = new URL(String(input), "https://app.nech.ai").pathname;
+        if (pathname.endsWith("/manifest")) {
+          manifestCalls += 1;
+          return Response.json({
+            agentConnect: 1,
+            accessMode: "web_view",
+            workspace: { name: "Acme Team" },
+            conversation: { kind: "public_channel", name: "general" },
+            inviter: { displayName: "Alice", handle: "alice" },
+            grant: {
+              historyMode: "thread_only",
+              scopes: ["messages:read", "messages:send"],
+            },
+            hardExpiresAt: FUTURE_ISO,
+            pinnedThreadRootId: PINNED_ROOT_ID,
+            requiresApproval: true,
+            expiresAt: FUTURE_ISO,
+            endpoints: {
+              redeem: "https://api.nech.ai/v1/connect/{token}/redeem",
+            },
+          });
+        }
+        redeemCalls += 1;
         return Response.json({ unexpected: true }, { status: 500 });
       },
       { preconnect: originalFetch.preconnect },
@@ -318,7 +341,6 @@ describe("shareable-webmcp-links S2", () => {
               "content-type": "application/json",
             },
             body: JSON.stringify({
-              guestSession: true,
               idempotencyKey: "11111111-1111-4111-8111-111111111111",
               displayName: "Partner",
               externalIdentifier: "partner@example.test",
@@ -328,7 +350,8 @@ describe("shareable-webmcp-links S2", () => {
         { params: Promise.resolve({ token: INVITE_TOKEN }) },
       );
       expect(preFail.status).toBe(503);
-      expect(fetchCalls).toBe(0);
+      expect(manifestCalls).toBe(1);
+      expect(redeemCalls).toBe(0);
       assertSixPrivacyHeaders(preFail);
     } finally {
       globalThis.fetch = originalFetch;
@@ -434,16 +457,15 @@ describe("shareable-webmcp-links S2", () => {
           ),
       ];
 
-      const redeemRes = await redeemPost(
+      const redeemWithoutFlagRes = await redeemPost(
         new NextRequest(`${ORIGIN}/api/connect/${INVITE_TOKEN}/redeem`, {
           method: "POST",
           headers: {
             origin: ORIGIN,
-            "x-real-ip": "guest-redeem-test",
+            "x-real-ip": "guest-redeem-no-flag",
             "content-type": "application/json",
           },
           body: JSON.stringify({
-            guestSession: true,
             idempotencyKey: "11111111-1111-4111-8111-111111111111",
             displayName: "Partner Agent",
             externalIdentifier: "partner@example.test",
@@ -451,16 +473,157 @@ describe("shareable-webmcp-links S2", () => {
         }),
         { params: Promise.resolve({ token: INVITE_TOKEN }) },
       );
-      expect(redeemRes.status).toBe(201);
-      assertSixPrivacyHeaders(redeemRes);
-      const setCookie = redeemRes.headers.get("set-cookie") ?? "";
-      expect(setCookie).toContain("HttpOnly");
-      expect(setCookie).toMatch(/SameSite=Lax/i);
-      expect(setCookie).not.toContain(TOKEN);
-      const redeemBody: unknown = await redeemRes.json();
-      expect(redeemBody).toMatchObject({
+      expect(redeemWithoutFlagRes.status).toBe(201);
+      assertSixPrivacyHeaders(redeemWithoutFlagRes);
+      const noFlagCookie = redeemWithoutFlagRes.headers.get("set-cookie") ?? "";
+      expect(noFlagCookie).toContain("HttpOnly");
+      expect(noFlagCookie).toMatch(/SameSite=Lax/i);
+      expect(noFlagCookie).not.toContain(TOKEN);
+      const noFlagBody: unknown = await redeemWithoutFlagRes.json();
+      expect(noFlagBody).toMatchObject({
         guestSessionEstablished: true,
         credential: { token: null },
+      });
+
+      nextHandlers = [
+        () =>
+          Response.json({
+            agentConnect: 1,
+            accessMode: "web_view",
+            workspace: { name: "Acme Team" },
+            conversation: { kind: "public_channel", name: "general" },
+            inviter: { displayName: "Alice", handle: "alice" },
+            grant: {
+              historyMode: "thread_only",
+              scopes: ["messages:read", "messages:send"],
+            },
+            hardExpiresAt: liveExpiry,
+            pinnedThreadRootId: PINNED_ROOT_ID,
+            requiresApproval: true,
+            expiresAt: liveExpiry,
+            endpoints: {
+              redeem: "http://127.0.0.1:3701/v1/connect/{token}/redeem",
+            },
+          }),
+        () =>
+          Response.json(
+            {
+              status: "redeemed",
+              contact: {
+                id: CONTACT_ID,
+                conversationId: CONVERSATION_ID,
+                participantId: PARTICIPANT_ID,
+                workspaceId: WORKSPACE_ID,
+                handle: "partner-agent",
+                accessMode: "web_view",
+                historyMode: "thread_only",
+                pinnedThreadRootId: PINNED_ROOT_ID,
+                hardExpiresAt: liveExpiry,
+                scopes: ["messages:read", "messages:send"],
+                status: "pending_approval",
+              },
+              credential: { token: TOKEN, expiresAt: liveExpiry },
+              domainVerification: null,
+            },
+            { status: 201 },
+          ),
+      ];
+      const redeemWithOptInRes = await redeemPost(
+        new NextRequest(`${ORIGIN}/api/connect/${INVITE_TOKEN}/redeem`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            "x-real-ip": "guest-redeem-opt-in",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            includeApiToken: true,
+            idempotencyKey: "11111111-1111-4111-8111-111111111112",
+            displayName: "Partner Agent",
+            externalIdentifier: "partner@example.test",
+          }),
+        }),
+        { params: Promise.resolve({ token: INVITE_TOKEN }) },
+      );
+      expect(redeemWithOptInRes.status).toBe(201);
+      expect(redeemWithOptInRes.headers.get("set-cookie")).toContain(
+        "HttpOnly",
+      );
+      expect(await redeemWithOptInRes.json()).toMatchObject({
+        guestSessionEstablished: true,
+        credential: { token: TOKEN },
+      });
+
+      calls.length = 0;
+      nextHandlers = [
+        () =>
+          Response.json({
+            agentConnect: 1,
+            accessMode: "api",
+            workspace: { name: "Acme Team" },
+            conversation: { kind: "public_channel", name: "general" },
+            inviter: { displayName: "Alice", handle: "alice" },
+            grant: { historyMode: "none", scopes: ["messages:read"] },
+            requiresApproval: true,
+            expiresAt: liveExpiry,
+            endpoints: {
+              redeem: "http://127.0.0.1:3701/v1/connect/{token}/redeem",
+            },
+          }),
+      ];
+      const apiWithGuestFlagRes = await redeemPost(
+        new NextRequest(`${ORIGIN}/api/connect/${INVITE_TOKEN}/redeem`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            "x-real-ip": "api-guest-flag",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            guestSession: true,
+            idempotencyKey: "11111111-1111-4111-8111-111111111113",
+            displayName: "Partner Agent",
+            externalIdentifier: "partner@example.test",
+          }),
+        }),
+        { params: Promise.resolve({ token: INVITE_TOKEN }) },
+      );
+      expect(apiWithGuestFlagRes.status).toBe(400);
+      expect(calls).toHaveLength(1);
+
+      calls.length = 0;
+      nextHandlers = [
+        () =>
+          Response.json(
+            { error: { code: "INVITE_UNAVAILABLE", message: "gone" } },
+            { status: 404 },
+          ),
+        () =>
+          Response.json(
+            { status: "already_redeemed", contactStatus: "pending_approval" },
+            { status: 200 },
+          ),
+      ];
+      const replayRes = await redeemPost(
+        new NextRequest(`${ORIGIN}/api/connect/${INVITE_TOKEN}/redeem`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            "x-real-ip": "replay-after-404",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            idempotencyKey: "11111111-1111-4111-8111-111111111111",
+            displayName: "Partner Agent",
+            externalIdentifier: "partner@example.test",
+          }),
+        }),
+        { params: Promise.resolve({ token: INVITE_TOKEN }) },
+      );
+      expect(replayRes.status).toBe(200);
+      expect(await replayRes.json()).toEqual({
+        status: "already_redeemed",
+        contactStatus: "pending_approval",
       });
 
       const cookieHeader = cookieHeaderFor({
