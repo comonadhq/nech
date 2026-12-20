@@ -174,7 +174,7 @@ export const NECH_MCP_PROMPT_GUIDES: readonly McpPromptGuideSpec[] = [
     title: "Request missing details from a channel",
     description:
       "Ask a channel for missing details or create a trackable Knowledge Request in #general.",
-    citedTools: ["workspaces_shell", "ask_agent"],
+    citedTools: ["search_memories", "ask_agent", "messages_send"],
     arguments: [
       {
         name: "channel",

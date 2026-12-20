@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { NECH_MCP_PROMPTS, resolveMcpPrompt } from "@nech/domain";
 import { parseSync } from "oxc-parser";
+import { NECH_MCP_PROMPT_GUIDES } from "../apps/web/src/lib/agent-guides";
 import {
   formatLine,
   parseLegs,
@@ -385,6 +387,33 @@ describe("PR CI workflow security and pin invariants", () => {
       checkExport(concrete);
       const action = textValue(row.modelAction);
       expect(actions.has(action)).toBe(true);
+    }
+  });
+
+  test("F4 regression: apps/web NECH_MCP_PROMPT_GUIDES matches live NECH_MCP_PROMPTS names, arguments, and cited tools", () => {
+    expect(NECH_MCP_PROMPT_GUIDES.map((p) => p.name)).toEqual(
+      NECH_MCP_PROMPTS.map((p) => p.name),
+    );
+    for (const domainPrompt of NECH_MCP_PROMPTS) {
+      const docsPrompt = NECH_MCP_PROMPT_GUIDES.find(
+        (item) => item.name === domainPrompt.name,
+      );
+      expect(docsPrompt).toBeDefined();
+      expect(docsPrompt?.arguments.map((arg) => arg.name)).toEqual(
+        domainPrompt.arguments.map((arg) => arg.name),
+      );
+      const resolved = resolveMcpPrompt({
+        principalKind: "agent",
+        name: domainPrompt.name,
+      });
+      expect(resolved.ok).toBe(true);
+      if (!resolved.ok) continue;
+      const renderedText = resolved.value.messages
+        .map((m) => m.content.text)
+        .join("\n");
+      for (const citedTool of docsPrompt?.citedTools ?? []) {
+        expect(renderedText).toContain(citedTool);
+      }
     }
   });
 });
