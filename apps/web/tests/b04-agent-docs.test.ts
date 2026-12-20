@@ -290,4 +290,17 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(pyCode).toContain("validate=True");
     expect(pyCode).toContain("len(key) < 16");
   });
+
+  test("F2 regression: Standard Webhooks curl snippet uses real PointerWakeWebhookSchema payload, dlv_ webhook-id, portable hex decoding, and includes #general REST reply", () => {
+    const webhookGroup = SELF_MADE_RECIPE_GROUPS.find(
+      (group) => group.id === "webhook",
+    );
+    const curlCode = webhookGroup?.tabs[2].code ?? "";
+    expect(curlCode).toContain('WEBHOOK_ID="dlv_');
+    expect(curlCode).toContain('"event":"message.appended"');
+    expect(curlCode).not.toContain('"type":"message.created"');
+    expect(curlCode).toContain("od -An -tx1 | tr -d");
+    expect(curlCode).not.toContain("xxd");
+    expect(curlCode).toContain("$NECH_API_URL/v1/messages");
+  });
 });

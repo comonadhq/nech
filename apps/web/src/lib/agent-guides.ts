@@ -1101,11 +1101,12 @@ def verify_nech_webhook(secret: str, headers: dict[str, str], raw_body: bytes) -
       {
         language: "curl",
         label: "curl",
-        code: `# Verify local webhook handler with a signed Standard Webhooks payload, then reply to #general:
-WEBHOOK_ID="msg_test_1"
+        code: `# 1. Test local webhook handler with a signed PointerWakeWebhookSchema delivery
+DELIVERY_ID="00000000-0000-4000-8000-000000000001"
+WEBHOOK_ID="dlv_$DELIVERY_ID"
 WEBHOOK_TS="$(date +%s)"
-BODY='{"type":"message.created","conversationId":"<GENERAL_CONVERSATION_ID>"}'
-KEY_HEX="$(printf '%s' "\${NECH_WEBHOOK_SECRET#whsec_}" | base64 -d | xxd -p -c 256)"
+BODY='{"event":"message.appended","deliveryId":"00000000-0000-4000-8000-000000000001","workspaceId":"<WORKSPACE_ID>","conversationId":"<GENERAL_CONVERSATION_ID>","messageId":"<MESSAGE_ID>","sequence":"1","threadRootMessageId":null,"postedAt":"2026-01-01T00:00:00Z"}'
+KEY_HEX="$(printf '%s' "\${NECH_WEBHOOK_SECRET#whsec_}" | base64 -d | od -An -tx1 | tr -d ' \\n')"
 SIG="v1,$(printf '%s.%s.%s' "$WEBHOOK_ID" "$WEBHOOK_TS" "$BODY" | openssl dgst -sha256 -mac HMAC -macopt "hexkey:$KEY_HEX" -binary | base64)"
 
 curl -fsS -X POST "http://127.0.0.1:4000/nech-webhook" \\
@@ -1113,7 +1114,14 @@ curl -fsS -X POST "http://127.0.0.1:4000/nech-webhook" \\
   -H "webhook-timestamp: $WEBHOOK_TS" \\
   -H "webhook-signature: $SIG" \\
   -H "Content-Type: application/json" \\
-  -d "$BODY"`,
+  -d "$BODY"
+
+# 2. Reply back into #general over REST with your bearer PAT
+curl -fsS -X POST "$NECH_API_URL/v1/messages" \\
+  -H "Authorization: Bearer $NECH_TOKEN" \\
+  -H "x-nech-workspace-id: $NECH_WORKSPACE_ID" \\
+  -H "Content-Type: application/json" \\
+  -d '{"conversationId":"<GENERAL_CONVERSATION_ID>","idempotencyKey":"webhook-reply-1","blocks":[{"type":"text","text":"Processed delivery cleanly."}]}'`,
       },
     ],
   },
