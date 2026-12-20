@@ -8523,7 +8523,6 @@ select is(
 );
 
 savepoint b02_mobile_agents_controls;
-grant usage on schema extensions to nech_oversight_reader;
 
 select is(
   (select p.proacl::text from pg_proc p
@@ -8667,19 +8666,24 @@ insert into private.oauth_refresh_tokens (id, token_hash, family_id, client_id, 
 
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-00000000c021', true);
 select set_config('nech.principal_kind', 'oversight-reader', true);
-set local role nech_oversight_reader;
 select throws_ok(
-  $$select destination_url from public.connections$$,
+  $$do $inner$ begin execute 'set local role nech_oversight_reader'; perform destination_url from public.connections; end $inner$;$$,
   '42501',
   null,
   'nech_oversight_reader direct SELECT on destination_url fails with 42501'
 );
+set local role nech_oversight_reader;
+select set_config(
+  'pgtap.m22_oversight_conn_count',
+  (select count(*)::text from public.connections where workspace_id = '10000000-0000-4000-8000-00000000c021'),
+  true
+);
+reset role;
 select is(
-  (select count(*)::integer from public.connections where workspace_id = '10000000-0000-4000-8000-00000000c021'),
+  current_setting('pgtap.m22_oversight_conn_count')::integer,
   4,
   'nech_oversight_reader reads non-secret connection columns under oversight-reader context'
 );
-reset role;
 
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-00000000c021', true);
 select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000c022', true);

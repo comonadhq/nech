@@ -878,6 +878,9 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
       expect(foreignFilterDeliveries.ok).toBe(false);
       if (!foreignFilterDeliveries.ok) {
         expect(foreignFilterDeliveries.error._tag).toBe("Forbidden");
+        expect(foreignFilterDeliveries.error.reason).toContain(
+          "workspace admin or agent owner authority",
+        );
       }
 
       const foreignCursorDeliveries = await listDeliveries(

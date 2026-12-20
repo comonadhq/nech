@@ -192,7 +192,7 @@ export function evaluateMemberTransportAccess(
 
 export type EnrollmentChannelKind =
   "public_channel" | "private_channel" | "dm" | "group_dm";
-export type EnrollmentCallerChannelRole = "owner" | "admin" | "member" | null;
+export type EnrollmentCallerChannelRole = "owner" | "member" | "guest" | null;
 export type EnrollmentTargetMembershipStatus =
   "none" | "active" | "left" | "admin_removed";
 

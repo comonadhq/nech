@@ -1127,7 +1127,8 @@ export async function listDeliveriesInTx(
       ok: false,
       error: {
         _tag: "Forbidden",
-        reason: "workspace admin authority is required to list deliveries",
+        reason:
+          "workspace admin or agent owner authority is required to list deliveries",
       },
     };
   }
@@ -1312,7 +1313,8 @@ export async function redriveDeliveriesInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason: "workspace admin authority is required to redrive deliveries",
+          reason:
+            "workspace admin or agent owner authority is required to redrive deliveries",
         },
       };
     case "invalid_input":

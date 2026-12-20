@@ -813,7 +813,8 @@ export async function createConnectionInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason: "workspace admin authority required to create connections",
+          reason:
+            "workspace admin or agent owner authority required to create connections",
         },
       };
     case "invalid_input":
@@ -1125,7 +1126,8 @@ export async function updateConnectionDestinationInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason: "workspace admin authority required to update connections",
+          reason:
+            "workspace admin or agent owner authority required to update connections",
         },
       };
     case "invalid_input":
@@ -1276,7 +1278,8 @@ export async function revokeConnectionInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason: "workspace admin authority required to revoke connections",
+          reason:
+            "workspace admin or agent owner authority required to revoke connections",
         },
       };
     case "invalid_input":
@@ -1410,7 +1413,8 @@ export async function issueCredentialInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason: "workspace admin authority required to issue credentials",
+          reason:
+            "workspace admin or agent owner authority required to issue credentials",
         },
       };
     case "invalid_input":
@@ -1674,7 +1678,8 @@ export async function rotateCredentialInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason: "workspace admin authority required to rotate credentials",
+          reason:
+            "workspace admin or agent owner authority required to rotate credentials",
         },
       };
     case "invalid_input":
@@ -2058,7 +2063,7 @@ export async function setConnectionSecretInTx(
         error: {
           _tag: "Forbidden",
           reason:
-            "workspace admin authority required to configure signing secrets",
+            "workspace admin or agent owner authority required to configure signing secrets",
         },
       };
     case "invalid_input":
@@ -2196,7 +2201,7 @@ export async function revokeConnectionSecretInTx(
         error: {
           _tag: "Forbidden",
           reason:
-            "workspace admin authority required to revoke signing secrets",
+            "workspace admin or agent owner authority required to revoke signing secrets",
         },
       };
     case "invalid_input":
