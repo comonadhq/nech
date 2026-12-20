@@ -683,8 +683,8 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
     expect(reloadedFilters).toHaveLength(1);
   });
 
-  test("[control:b11-web-scopes] validates all 16 participant scopes and approves OAuth decisions carrying requests, artefacts, handoffs, knowledge, and memory scopes", async () => {
-    expect(ALL_PARTICIPANT_SCOPES).toHaveLength(16);
+  test("[control:b11-web-scopes] validates all 17 participant scopes and approves OAuth decisions carrying requests, artefacts, handoffs, knowledge, and memory scopes", async () => {
+    expect(ALL_PARTICIPANT_SCOPES).toHaveLength(17);
     for (const scope of ALL_PARTICIPANT_SCOPES) {
       expect(isParticipantScopeDto(scope)).toBe(true);
     }

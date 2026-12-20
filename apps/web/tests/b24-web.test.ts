@@ -123,7 +123,7 @@ test("[control:b24-web-site] readers can reach every guide and inspect the compl
   for (const path of Object.keys(REFERENCE.openapi.paths))
     expect(api).toContain(path);
   const mcp = renderToStaticMarkup(Mcp());
-  expect(mcp.match(/data-slot="collapsible-trigger"/g)).toHaveLength(89);
+  expect(mcp.match(/data-slot="collapsible-trigger"/g)).toHaveLength(92);
   for (const tool of REFERENCE.mcpTools) expect(mcp).toContain(tool.name);
   expect(mcp).toContain("Input schema");
   expect(mcp).toContain("messages:read");

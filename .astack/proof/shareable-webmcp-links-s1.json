@@ -40,6 +40,10 @@
       "path": "apps/web/src/lib/reference.generated.ts",
       "obligation": "SL-API-MCP-01"
     },
+    {
+      "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "SL-API-MCP-01"
+    },
     { "path": "tooling/parity-doors.ts", "obligation": "SL-API-MCP-01" }
   ],
   "domain": {
