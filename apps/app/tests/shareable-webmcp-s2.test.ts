@@ -993,7 +993,11 @@ describe("shareable-webmcp-links S2", () => {
       const forwardedConversation: { current: string | null } = {
         current: null,
       };
+      const forwardedIdempotencyKey: { current: string | null } = {
+        current: null,
+      };
       const noConvForm = new FormData();
+      noConvForm.set("idempotencyKey", "upload-1");
       noConvForm.set(
         "file",
         new File(["clean text"], "note.txt", { type: "text/plain" }),
@@ -1011,6 +1015,9 @@ describe("shareable-webmcp-links S2", () => {
             const conv = parsedForm.get("conversationId");
             forwardedConversation.current =
               typeof conv === "string" ? conv : null;
+            const idem = parsedForm.get("idempotencyKey");
+            forwardedIdempotencyKey.current =
+              typeof idem === "string" ? idem : null;
             return Response.json(
               {
                 replayed: false,
@@ -1073,6 +1080,49 @@ describe("shareable-webmcp-links S2", () => {
       globalThis.fetch = origSpyUpload;
       expect(sessionConvRes.status).toBe(201);
       expect(forwardedConversation.current).toBe(CONVERSATION_ID);
+      expect(forwardedIdempotencyKey.current).toBe("upload-1");
+
+      calls.length = 0;
+      const blankKeyForm = new FormData();
+      blankKeyForm.set("idempotencyKey", "   ");
+      blankKeyForm.set(
+        "file",
+        new File(["clean text"], "note.txt", { type: "text/plain" }),
+      );
+      const blankKeyEncoded = new Response(blankKeyForm);
+      const blankKeyRes = await guestArtefactsPost(
+        new NextRequest(`${ORIGIN}/api/guest/artefacts`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            cookie: cookieHeader,
+            [GUEST_CONTACT_HEADER]: CONTACT_ID,
+            "content-type": blankKeyEncoded.headers.get("content-type") ?? "",
+          },
+          body: await blankKeyEncoded.arrayBuffer(),
+        }),
+      );
+      expect(blankKeyRes.status).toBe(400);
+      expect(calls).toHaveLength(0);
+
+      const badMsgKeyRes = await guestMessagesPost(
+        new NextRequest(`${ORIGIN}/api/guest/messages`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            cookie: cookieHeader,
+            [GUEST_CONTACT_HEADER]: CONTACT_ID,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            text: "hello",
+            threadRootMessageId: PINNED_ROOT_ID,
+            idempotencyKey: "x".repeat(257),
+          }),
+        }),
+      );
+      expect(badMsgKeyRes.status).toBe(400);
+      expect(calls).toHaveLength(0);
 
       const badKnowledgeGet = await guestKnowledgeGet(
         new NextRequest(

@@ -6,6 +6,7 @@ import {
 import { CONNECT_RESPONSE_HEADERS } from "../../../../lib/connect-route";
 import {
   relayGuestApiResult,
+  resolveGuestIdempotencyKey,
   resolveGuestSessionFromRequest,
 } from "../../../../lib/guest-bff-helpers";
 import {
@@ -120,6 +121,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const action = parsedBody.body.action;
   if (action === "ask") {
+    const keyResult = resolveGuestIdempotencyKey(
+      parsedBody.body.idempotencyKey,
+    );
+    if (!keyResult.ok) return keyResult.response;
     const askCandidate: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(parsedBody.body)) {
       if (key === "action") continue;
@@ -128,11 +133,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const askInput = parseAskKnowledgeInput({
       ...askCandidate,
       conversationId: ctx.session.conversationId,
-      idempotencyKey:
-        typeof parsedBody.body.idempotencyKey === "string" &&
-        parsedBody.body.idempotencyKey.trim().length >= 16
-          ? parsedBody.body.idempotencyKey.trim()
-          : crypto.randomUUID(),
+      idempotencyKey: keyResult.value,
     });
     if (askInput === undefined) {
       return jsonError(
@@ -166,17 +167,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         CONNECT_RESPONSE_HEADERS,
       );
     }
+    const keyResult = resolveGuestIdempotencyKey(
+      parsedBody.body.idempotencyKey,
+    );
+    if (!keyResult.ok) return keyResult.response;
     const candidate: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(parsedBody.body)) {
       if (key === "knowledgeRequestId") continue;
       candidate[key] = value;
     }
-    if (
-      typeof candidate.idempotencyKey !== "string" ||
-      candidate.idempotencyKey.trim().length < 16
-    ) {
-      candidate.idempotencyKey = crypto.randomUUID();
-    }
+    candidate.idempotencyKey = keyResult.value;
     const answerAction = parseKnowledgeActionBody(candidate);
     if (answerAction === undefined || answerAction.action !== "answer") {
       return jsonError(

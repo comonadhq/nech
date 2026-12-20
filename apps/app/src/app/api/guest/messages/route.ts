@@ -3,6 +3,7 @@ import { readWorkspaceData, sendMessage } from "../../../../lib/api-client";
 import { CONNECT_RESPONSE_HEADERS } from "../../../../lib/connect-route";
 import {
   relayGuestApiResult,
+  resolveGuestIdempotencyKey,
   resolveGuestSessionFromRequest,
 } from "../../../../lib/guest-bff-helpers";
 import { parseListMessagesResponse } from "../../../../lib/m5-client-model";
@@ -171,13 +172,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
   }
 
-  const rawIdempotencyKey = parsedBody.body.idempotencyKey;
-  const idempotencyKey =
-    typeof rawIdempotencyKey === "string" &&
-    rawIdempotencyKey.trim().length >= 16 &&
-    rawIdempotencyKey.trim().length <= 128
-      ? rawIdempotencyKey.trim()
-      : crypto.randomUUID();
+  const keyResult = resolveGuestIdempotencyKey(parsedBody.body.idempotencyKey);
+  if (!keyResult.ok) return keyResult.response;
+  const idempotencyKey = keyResult.value;
 
   return relayGuestApiResult(
     await sendMessage(

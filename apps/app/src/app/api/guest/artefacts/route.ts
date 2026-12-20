@@ -9,6 +9,7 @@ import {
 import { CONNECT_RESPONSE_HEADERS } from "../../../../lib/connect-route";
 import {
   relayGuestApiResult,
+  resolveGuestIdempotencyKey,
   resolveGuestSessionFromRequest,
 } from "../../../../lib/guest-bff-helpers";
 import { UUID_PATTERN } from "../../../../lib/return-url";
@@ -165,11 +166,13 @@ async function validateAndRebindGuestMultipart(
 
   const outbound = new FormData();
   outbound.set("conversationId", conversationId);
-  const rawKey = textFields.get("idempotencyKey")?.trim() ?? "";
-  outbound.set(
-    "idempotencyKey",
-    rawKey.length >= 16 && rawKey.length <= 128 ? rawKey : crypto.randomUUID(),
+  const keyResult = resolveGuestIdempotencyKey(
+    textFields.has("idempotencyKey")
+      ? textFields.get("idempotencyKey")
+      : undefined,
   );
+  if (!keyResult.ok) return keyResult;
+  outbound.set("idempotencyKey", keyResult.value);
   const fileName =
     filePart instanceof File && filePart.name.trim().length > 0
       ? filePart.name
@@ -225,12 +228,11 @@ function parseGuestPublishBody(
   ) {
     return undefined;
   }
-  const idempotencyKey =
-    typeof raw.idempotencyKey === "string" &&
-    raw.idempotencyKey.trim().length >= 16 &&
-    raw.idempotencyKey.trim().length <= 128
-      ? raw.idempotencyKey.trim()
-      : crypto.randomUUID();
+  const keyResult = resolveGuestIdempotencyKey(raw.idempotencyKey);
+  if (!keyResult.ok) {
+    return undefined;
+  }
+  const idempotencyKey = keyResult.value;
   const optionalFields = [
     raw.artefactId,
     raw.sourceMessageId,

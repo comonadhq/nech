@@ -146,6 +146,42 @@ export function resolveGuestSessionFromRequest(
   };
 }
 
+export type ResolvedIdempotencyKey =
+  | { readonly ok: true; readonly value: string }
+  | { readonly ok: false; readonly response: NextResponse };
+
+export function resolveGuestIdempotencyKey(
+  raw: unknown,
+): ResolvedIdempotencyKey {
+  if (raw === undefined) {
+    return { ok: true, value: crypto.randomUUID() };
+  }
+  if (typeof raw !== "string") {
+    return {
+      ok: false,
+      response: jsonError(
+        400,
+        "INVALID_INPUT",
+        "idempotencyKey must be a string between 1 and 256 characters.",
+        CONNECT_RESPONSE_HEADERS,
+      ),
+    };
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length < 1 || trimmed.length > 256) {
+    return {
+      ok: false,
+      response: jsonError(
+        400,
+        "INVALID_INPUT",
+        "idempotencyKey must be between 1 and 256 characters.",
+        CONNECT_RESPONSE_HEADERS,
+      ),
+    };
+  }
+  return { ok: true, value: trimmed };
+}
+
 export function relayGuestApiResult<T>(
   result: ApiCallResult<T>,
   cryptoOptions?: GuestCookieCryptoOptions,
