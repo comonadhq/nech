@@ -2412,4 +2412,80 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
 
     await s4Runtime.dispose();
   });
+
+  test("regression (S9): validateAuthorize fails closed with 503 when the CIMD rate limiter throws", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const uri = `https://s9-${suffix}.acme.dev/oauth/client.json`;
+    const redirectUri = `https://s9-${suffix}.acme.dev/callback`;
+    const pkce = makePkcePair();
+    const clockMs = Date.parse("2026-12-20T18:00:00.000Z");
+    let fetchCount = 0;
+
+    const s9Runtime = createProcessRuntime(
+      createRlsProcessLayer(runtimeDb, {
+        now: () => new Date(clockMs),
+        cimdMetadataLayer: makeCimdMetadataFake(
+          () => {
+            fetchCount += 1;
+            return {
+              kind: "document",
+              headers: { "cache-control": "public, max-age=300" },
+              document: {
+                client_id: uri,
+                client_name: "S9 Client",
+                redirect_uris: [redirectUri],
+                token_endpoint_auth_method: "none",
+                scope: "messages:read",
+              },
+            };
+          },
+          { now: () => new Date(clockMs) },
+        ),
+      }),
+    );
+
+    const s9App = createApiApp({
+      runtime: s9Runtime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+      webOrigin: WEB_ORIGIN,
+      trustProxy: true,
+      now: () => new Date(clockMs),
+      sharedLimiter: {
+        hit: async () => {
+          throw new Error("redis unavailable");
+        },
+        peek: async () => {
+          throw new Error("redis unavailable");
+        },
+      },
+    });
+
+    const res = await s9App.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "fly-client-ip": "198.51.100.99",
+        },
+        body: JSON.stringify({
+          client_id: uri,
+          redirect_uri: redirectUri,
+          response_type: "code",
+          code_challenge: pkce.challenge,
+          code_challenge_method: "S256",
+          scope: "messages:read",
+          resource: CANONICAL_RESOURCE,
+        }),
+      }),
+    );
+
+    expect(res.status).toBe(503);
+    const body = await readJsonObj(res);
+    expect(body.error).toBe("temporarily_unavailable");
+    expect(fetchCount).toBe(0);
+
+    await s9Runtime.dispose();
+  });
 });

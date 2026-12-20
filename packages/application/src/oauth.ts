@@ -29,7 +29,7 @@ import {
   type ApproveOAuthResponse,
   type CimdCacheMode,
   type OAuthClientIdentifier,
-  type StorageUnavailable,
+  StorageUnavailable,
   type Unauthenticated,
 } from "@nech/domain";
 import { Context, Effect, Layer } from "effect";
@@ -462,8 +462,11 @@ export const OAuthServiceLive: Layer.Layer<
         if (checkRateLimit !== undefined) {
           const retryAfter = yield* Effect.tryPromise({
             try: () => checkRateLimit(),
-            catch: () => 0,
-          }).pipe(Effect.catch(() => Effect.succeed(0)));
+            catch: () =>
+              new StorageUnavailable({
+                reason: "client metadata fetch rate limit unavailable",
+              }),
+          });
           if (retryAfter > 0) {
             return {
               ok: false as const,
