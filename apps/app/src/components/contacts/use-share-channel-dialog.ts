@@ -23,6 +23,7 @@ import {
   isShareLinkLiveAt,
   type ShareChannelForm,
 } from "./share-channel-model";
+import { useExternalExpiryClock } from "./use-external-expiry-clock";
 
 export function useShareChannelDialog(options: {
   readonly workspaceSlug: string;
@@ -92,7 +93,11 @@ export function useShareChannelDialog(options: {
     void reloadLists(form.conversationId);
   }, [form.conversationId, open, reloadLists]);
 
-  const nowMs = Date.now();
+  const nowMs = useExternalExpiryClock({
+    contacts,
+    invitations,
+    conversationId: form.conversationId,
+  });
   const liveShareLinks = invitations.filter(
     (item) =>
       item.conversationId === form.conversationId &&

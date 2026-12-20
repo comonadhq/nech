@@ -2351,6 +2351,86 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }
     });
   });
+
+  test("regression: ContactsClient schedules an automatic count update at the next contact expiry deadline", async () => {
+    await withMountedDom(async (dom) => {
+      const baseNow = Date.now();
+      let fakeNow = baseNow;
+      const origDateNow = Date.now;
+      Date.now = () => fakeNow;
+      const timers = new Map<
+        number,
+        { readonly fn: () => void; readonly ms: number }
+      >();
+      let nextTimerId = 1;
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      Reflect.set(window, "setTimeout", (fn: TimerHandler, ms?: number) => {
+        const id = nextTimerId++;
+        if (typeof fn === "function") {
+          timers.set(id, { fn: () => fn(), ms: ms ?? 0 });
+        }
+        return id;
+      });
+      Reflect.set(window, "clearTimeout", (id?: number) => {
+        if (id !== undefined) timers.delete(id);
+      });
+      dom.setFetch(async () =>
+        Response.json({ contacts: [], invitations: [] }),
+      );
+
+      const expiringSoon = new Date(baseNow + 5_000).toISOString();
+      try {
+        const mounted = await dom.mount(
+          wrapProviders(
+            React.createElement(ContactsClient, {
+              view: SAMPLE_SHELL_VIEW,
+              initialContacts: {
+                contacts: [
+                  {
+                    id: "66666666-6666-4666-8666-666666666699",
+                    participantId: "66666666-6666-4666-8666-666666666698",
+                    displayName: "Expiring Guest",
+                    handle: "expiring-guest",
+                    status: "active",
+                    domain: null,
+                    domainStatus: "unverified",
+                    conversationId: CONV_ID,
+                    historyMode: "thread_only",
+                    pinnedThreadRootId: "66666666-6666-4666-8666-666666666697",
+                    hardExpiresAt: expiringSoon,
+                    scopes: ["messages:read"],
+                    createdAt: new Date(baseNow - 60_000).toISOString(),
+                  },
+                ],
+              },
+              initialInvitations: { invitations: [] },
+              initialLimits: null,
+            }),
+            { chrome: SAMPLE_CHROME },
+          ),
+        );
+        expect(mounted.container.textContent).toContain("1 external active");
+        const entry = Array.from(timers.values()).find(
+          (item) => item.ms >= 5_000 && item.ms <= 6_000,
+        );
+        expect(entry).toBeDefined();
+
+        fakeNow = baseNow + 5_050;
+        await React.act(async () => {
+          entry?.fn();
+        });
+        expect(mounted.container.textContent).not.toContain(
+          "1 external active",
+        );
+        await mounted.unmount();
+      } finally {
+        Date.now = origDateNow;
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+      }
+    });
+  });
 });
 
 interface DomEventRecord {

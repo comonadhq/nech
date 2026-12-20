@@ -182,6 +182,45 @@ export function isShareLinkLiveAt(
   return true;
 }
 
+export function findNextExternalExpiryMs(input: {
+  readonly contacts: readonly ContactRow[];
+  readonly invitations: readonly InvitationRow[];
+  readonly conversationId?: string | undefined;
+  readonly nowMs: number;
+}): number | null {
+  let earliest: number | null = null;
+  const consider = (iso: string | null | undefined) => {
+    if (iso === null || iso === undefined) return;
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms) || ms <= input.nowMs) return;
+    if (earliest === null || ms < earliest) earliest = ms;
+  };
+  for (const contact of input.contacts) {
+    if (
+      input.conversationId !== undefined &&
+      contact.conversationId !== input.conversationId
+    ) {
+      continue;
+    }
+    if (isExternalContactActiveAt(contact, input.nowMs)) {
+      consider(contact.hardExpiresAt);
+    }
+  }
+  for (const invitation of input.invitations) {
+    if (
+      input.conversationId !== undefined &&
+      invitation.conversationId !== input.conversationId
+    ) {
+      continue;
+    }
+    if (isShareLinkLiveAt(invitation, input.nowMs)) {
+      consider(invitation.expiresAt);
+      consider(invitation.hardExpiresAt);
+    }
+  }
+  return earliest;
+}
+
 export function countActiveExternalAccess(input: {
   readonly contacts: readonly ContactRow[];
   readonly invitations: readonly InvitationRow[];

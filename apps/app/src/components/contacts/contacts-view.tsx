@@ -23,6 +23,7 @@ import { InvitationsTabPanel } from "./invitations-tab-panel";
 import { ShareChannelDialog } from "./share-channel-dialog";
 import { countActiveExternalAccess } from "./share-channel-model";
 import { useContactsData } from "./use-contacts-data";
+import { useExternalExpiryClock } from "./use-external-expiry-clock";
 
 export interface ContactsProps {
   readonly view: WorkspaceShellView;
@@ -54,9 +55,16 @@ export function ContactsClient({
       conversationId: channel.conversationId,
       name: channel.name,
     }));
+  const contactRows = state.contacts?.contacts ?? [];
+  const invitationRows = state.invitations?.invitations ?? [];
+  const nowMs = useExternalExpiryClock({
+    contacts: contactRows,
+    invitations: invitationRows,
+  });
   const externalCounts = countActiveExternalAccess({
-    contacts: state.contacts?.contacts ?? [],
-    invitations: state.invitations?.invitations ?? [],
+    contacts: contactRows,
+    invitations: invitationRows,
+    nowMs,
   });
 
   return (
