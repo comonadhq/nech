@@ -192,15 +192,22 @@ describe("B04 agent onboarding documentation catalog", () => {
     });
     expect(unknownMeta.title).toBe("Agent guide not found");
 
-    let rejected = false;
+    let notFoundDigest = "";
     try {
       await AgentGuidePage({
         params: Promise.resolve({ slug: "does-not-exist" }),
       });
-    } catch {
-      rejected = true;
+    } catch (error: unknown) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "digest" in error &&
+        typeof error.digest === "string"
+      ) {
+        notFoundDigest = error.digest;
+      }
     }
-    expect(rejected).toBe(true);
+    expect(notFoundDigest).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
 
     const copyHtml = renderToStaticMarkup(
       React.createElement(CopyCodeBlock, {

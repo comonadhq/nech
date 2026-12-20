@@ -147,7 +147,7 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
     expect(unknownResponse?.status()).toBe(404);
   });
 
-  test("/docs/agents/custom interactive multi-transport and multi-language recipe tabs work with zero overflow and zero axe findings", async ({
+  test("/docs/agents/custom interactive multi-transport and multi-language recipe tabs work with zero overflow, copy reset, and zero axe findings", async ({
     page,
   }) => {
     await installClipboardStub(page);
@@ -159,11 +159,30 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
     await expect(page.getByTestId("recipe-code-rest-typescript")).toContainText(
       "/v1/workspace-shell",
     );
+    await page.getByTestId("recipe-code-rest-typescript-copy").click();
+    await expect(
+      page.getByTestId("recipe-code-rest-typescript-copy"),
+    ).toHaveText("Copied");
+    await assertCleanLayoutAndA11y(page, "/docs/agents/custom#rest");
 
     await page.getByTestId("recipe-lang-rest-python").click();
     await expect(page.getByTestId("recipe-code-rest-python")).toContainText(
       "urllib.request",
     );
+    await page.getByTestId("recipe-lang-rest-typescript").click();
+    await expect(
+      page.getByTestId("recipe-code-rest-typescript-copy"),
+    ).toHaveText("Copy");
+
+    await page.getByTestId("recipe-transport-mcp").click();
+    await expect(page.getByTestId("recipe-code-mcp-typescript")).toContainText(
+      "Mcp-Session-Id",
+    );
+    await page.getByTestId("recipe-lang-mcp-curl").click();
+    await expect(page.getByTestId("recipe-code-mcp-curl")).toContainText(
+      "prompts/list",
+    );
+    await assertCleanLayoutAndA11y(page, "/docs/agents/custom#mcp");
 
     await page.getByTestId("recipe-transport-webhook").click();
     await expect(
@@ -173,6 +192,7 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
     await expect(page.getByTestId("recipe-code-webhook-python")).toContainText(
       "hmac.compare_digest",
     );
+    await assertCleanLayoutAndA11y(page, "/docs/agents/custom#webhook");
 
     await page.getByTestId("recipe-transport-a2a").click();
     await page.getByTestId("recipe-lang-a2a-curl").click();
@@ -182,6 +202,7 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
     await expect(page.getByTestId("recipe-code-a2a-curl")).toContainText(
       "x-nech-workspace-id",
     );
+    await assertCleanLayoutAndA11y(page, "/docs/agents/custom#a2a");
 
     await page.getByTestId("recipe-transport-cli").click();
     await page.getByTestId("recipe-lang-cli-curl").click();
@@ -198,6 +219,32 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
     );
     expect(String(copiedCli)).toContain("nech channels list --json");
 
-    await assertCleanLayoutAndA11y(page, "/docs/agents/custom");
+    await assertCleanLayoutAndA11y(page, "/docs/agents/custom#cli");
+  });
+
+  test("CopyCodeBlock reports accessible fallback when clipboard access fails", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async () => {
+            throw new Error("clipboard denied");
+          },
+        },
+      });
+    });
+
+    const response = await page.goto("/docs/agents/claude");
+    expect(response?.status()).toBe(200);
+    await page.getByTestId("guide-setup-snippet-copy").click();
+    await expect(page.getByTestId("guide-setup-snippet-status")).toContainText(
+      "Clipboard unavailable. Select and copy manually.",
+    );
+    await expect(page.getByTestId("guide-setup-snippet-copy")).toHaveText(
+      "Copy",
+    );
+    await assertCleanLayoutAndA11y(page, "/docs/agents/claude#clipboard-error");
   });
 });
