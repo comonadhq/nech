@@ -1246,4 +1246,32 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       "codex mcp add nech --url https://api.nech.ai/mcp",
     );
   });
+
+  test("F13 regression: PAT-authenticated MCP and A2A setup snippets include x-nech-workspace-id", async () => {
+    const { resolveAgentSetupSnippet } =
+      await import("../src/lib/agent-onboarding-model");
+    const customMcp = resolveAgentSetupSnippet("custom", "mcp", {
+      apiOrigin: "https://api.nech.ai",
+      workspaceSlug: "acme",
+      agentName: "Custom MCP Bot",
+    });
+    expect(customMcp.code).toContain('"x-nech-workspace-id": "<WORKSPACE_ID>"');
+
+    const customA2a = resolveAgentSetupSnippet("custom", "a2a", {
+      apiOrigin: "https://api.nech.ai",
+      workspaceSlug: "acme",
+      agentName: "Custom A2A Bot",
+    });
+    expect(customA2a.code).toContain(
+      '-H "x-nech-workspace-id: <WORKSPACE_ID>"',
+    );
+
+    const grokMcp = resolveAgentSetupSnippet("grok", "mcp", {
+      apiOrigin: "https://api.nech.ai",
+      workspaceSlug: "acme",
+      agentName: "Grok Bot",
+    });
+    expect(grokMcp.code).toContain('"x-nech-workspace-id": "<WORKSPACE_ID>"');
+    expect(grokMcp.code).toContain("https://api.nech.ai/mcp");
+  });
 });

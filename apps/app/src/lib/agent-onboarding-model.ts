@@ -182,13 +182,35 @@ export function resolveAgentSetupSnippet(
 ): AgentPresetSnippet {
   const preset = AGENT_PRESETS_BY_SLUG[presetSlug];
   const defaultSnippet = preset.buildSetupSnippet(input);
-  if (defaultSnippet.transport === transport) {
-    return defaultSnippet;
-  }
   const baseOrigin = input.apiOrigin.endsWith("/")
     ? input.apiOrigin.slice(0, -1)
     : input.apiOrigin;
   const token = input.tokenPlaceholder ?? "$NECH_TOKEN";
+  const patPlaceholder = input.tokenPlaceholder ?? "<NECH_PAT_TOKEN>";
+
+  if (defaultSnippet.transport === transport) {
+    if (
+      preset.defaultAuthKind === "pat" &&
+      transport === "mcp" &&
+      !defaultSnippet.code.includes("x-nech-workspace-id")
+    ) {
+      return {
+        ...defaultSnippet,
+        code: JSON.stringify(
+          {
+            url: `${baseOrigin}/mcp`,
+            headers: {
+              Authorization: `Bearer ${patPlaceholder}`,
+              "x-nech-workspace-id": "<WORKSPACE_ID>",
+            },
+          },
+          null,
+          2,
+        ),
+      };
+    }
+    return defaultSnippet;
+  }
 
   switch (transport) {
     case "mcp":
@@ -202,7 +224,8 @@ export function resolveAgentSetupSnippet(
               nech: {
                 url: `${baseOrigin}/mcp`,
                 headers: {
-                  Authorization: `Bearer ${input.tokenPlaceholder ?? "<NECH_PAT_TOKEN>"}`,
+                  Authorization: `Bearer ${patPlaceholder}`,
+                  "x-nech-workspace-id": "<WORKSPACE_ID>",
                 },
               },
             },
@@ -256,6 +279,7 @@ export function resolveAgentSetupSnippet(
           `curl -sS ${baseOrigin}/.well-known/agent-card.json`,
           `curl -sS -X POST ${baseOrigin}/a2a \\`,
           `  -H "Authorization: Bearer ${token}" \\`,
+          `  -H "x-nech-workspace-id: <WORKSPACE_ID>" \\`,
           `  -H "Content-Type: application/json" \\`,
           `  -d '${escapedA2aPayload}'`,
         ].join("\n"),
