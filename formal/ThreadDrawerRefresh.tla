@@ -95,7 +95,7 @@ StartRefresh ==
   /\ LET
        nextTick == activeTick + 1
        wasLoading == loadingMore
-       nextPending == IF wasLoading THEN 2 ELSE pendingTarget
+       nextPending == IF wasLoading \/ committedReplies = 2 THEN 2 ELSE pendingTarget
        needPage2 ==
          (committedReplies = 2)
          \/ wasLoading
@@ -163,7 +163,7 @@ CommitRefresh ==
         /\ lastSettledClean' = TRUE
         /\ lastSettledPages' = inFlightPages
      \/ /\ inFlightState = "page_err"
-        /\ committedReplies' = committedReplies
+        /\ committedReplies' = inFlightPages
         /\ pendingTarget' = pendingTarget
         /\ drainDone' = drainDone
         /\ inFlightState' = "idle"

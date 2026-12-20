@@ -348,4 +348,47 @@ describe("ThreadDrawer refresh progress state machine", () => {
     });
     expect(clearedOnCommit.pendingLoadMoreTarget).toBe(0);
   });
+
+  test("S1 regression: planThreadRefreshFetch saves loadedCount above pageSize so a page-2 error recovers on the next refresh", () => {
+    const startPlan = planThreadRefreshFetch(initialThreadRefreshProgress(), {
+      loadedCount: 101,
+      wasLoadingMore: false,
+    });
+    expect(startPlan.targetLoadedCount).toBe(101);
+    expect(startPlan.nextState.pendingLoadMoreTarget).toBe(101);
+
+    const afterPage2Error = commitThreadRefreshProgress(startPlan.nextState, {
+      activeTick: 1,
+      completedTick: 1,
+      isFetching: false,
+      isError: false,
+      isPlaceholderData: false,
+      identityMatches: true,
+      mergedCount: 100,
+      hasMore: true,
+      pageError: "Temporary 503",
+      fulfilledDrainTicket: 0,
+    });
+    expect(afterPage2Error.pendingLoadMoreTarget).toBe(101);
+
+    const retryPlan = planThreadRefreshFetch(afterPage2Error, {
+      loadedCount: 100,
+      wasLoadingMore: false,
+    });
+    expect(retryPlan.targetLoadedCount).toBe(101);
+
+    const recovered = commitThreadRefreshProgress(retryPlan.nextState, {
+      activeTick: 2,
+      completedTick: 2,
+      isFetching: false,
+      isError: false,
+      isPlaceholderData: false,
+      identityMatches: true,
+      mergedCount: 101,
+      hasMore: false,
+      pageError: null,
+      fulfilledDrainTicket: 0,
+    });
+    expect(recovered.pendingLoadMoreTarget).toBe(0);
+  });
 });

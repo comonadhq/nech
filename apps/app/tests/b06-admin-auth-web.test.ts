@@ -3704,6 +3704,165 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }
     });
   });
+
+  test("regression (S1): ThreadDrawer recovers page 2 after a transient page-2 error drops 101 committed replies to 100", async () => {
+    await withMountedDom(async (dom) => {
+      const rootId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4";
+      const reply101Text = "Reply 101 S1 recovery token";
+      const makeMsg = (seq: number, text: string, isRoot = false) => ({
+        id: isRoot
+          ? rootId
+          : `eeeeeeee-eeee-4eee-8eee-${String(seq).padStart(12, "0")}`,
+        conversationId: CONV_ID,
+        senderParticipantId: PART_ID,
+        senderDisplayName: "Alice",
+        senderHandle: "alice",
+        sequence: String(seq),
+        postedAt: "2026-12-20T10:00:00.000Z",
+        threadRootMessageId: isRoot ? null : rootId,
+        broadcastToChannel: false,
+        replyCount: isRoot ? 101 : 0,
+        latestReplyAt: isRoot ? "2026-12-20T10:05:00.000Z" : null,
+        latestReply: null,
+        revisionCount: 0,
+        editedAt: null,
+        deletedAt: null,
+        status: "live" as const,
+        kind: "message" as const,
+        requestId: null,
+        handoffId: null,
+        knowledgeRequestId: null,
+        correlationId: null,
+        causationId: null,
+        blocks: [{ type: "text" as const, text }],
+        mentions: [],
+      });
+      const rootMsg = makeMsg(1, "S1 recovery root", true);
+      const page1Replies = Array.from({ length: 100 }, (_, idx) =>
+        makeMsg(idx + 2, `Reply ${idx + 1}`),
+      );
+      const page2Replies = [makeMsg(102, reply101Text)];
+
+      const afterSeqRequests: string[] = [];
+      let failPage2 = false;
+
+      dom.setFetch(async (input) => {
+        const rawUrl = typeof input === "string" ? input : input.toString();
+        const url = new URL(rawUrl, "http://127.0.0.1:3700");
+        if (url.pathname === "/api/workspaces/team/messages/thread") {
+          const afterSeq = url.searchParams.get("afterSequence");
+          if (afterSeq === null) {
+            return Response.json({
+              root: rootMsg,
+              replies: page1Replies,
+              hasMore: true,
+              nextAfterSequence: "101",
+            });
+          }
+          afterSeqRequests.push(afterSeq);
+          if (failPage2) {
+            return Response.json(
+              { error: { message: "Temporary page 2 outage" } },
+              { status: 503 },
+            );
+          }
+          return Response.json({
+            root: rootMsg,
+            replies: page2Replies,
+            hasMore: false,
+            nextAfterSequence: null,
+          });
+        }
+        return Response.json({ ok: true }, { status: 200 });
+      });
+
+      const setTickRef: {
+        current: React.Dispatch<React.SetStateAction<number>> | null;
+      } = { current: null };
+
+      function ThreadDrawerS1Harness() {
+        const [tick, setTick] = React.useState(0);
+        setTickRef.current = setTick;
+        return React.createElement(ThreadDrawer, {
+          workspaceSlug: "team",
+          view: SAMPLE_SHELL_VIEW,
+          conversationId: CONV_ID,
+          threadRootMessageId: rootId,
+          refreshTick: tick,
+          isChannel: true,
+          isArchived: false,
+          isMobile: false,
+          members: [],
+          onClose: () => undefined,
+          onOpenRevisions: () => undefined,
+          onMutated: async () => undefined,
+        });
+      }
+
+      const queryClient = createAppQueryClient();
+      const origSetTimeout = window.setTimeout;
+      const origClearTimeout = window.clearTimeout;
+      const origRaf = window.requestAnimationFrame;
+      const origCancelRaf = window.cancelAnimationFrame;
+      Reflect.set(window, "setTimeout", globalThis.setTimeout);
+      Reflect.set(window, "clearTimeout", globalThis.clearTimeout);
+      Reflect.set(window, "requestAnimationFrame", () => 1);
+      Reflect.set(window, "cancelAnimationFrame", () => undefined);
+      try {
+        const mounted = await dom.mount(
+          wrapProviders(React.createElement(ThreadDrawerS1Harness), {
+            queryClient,
+            chrome: SAMPLE_CHROME,
+          }),
+        );
+        await flushDom();
+        await flushDom();
+
+        const loadMoreBtn = findButtonByText(
+          mounted.container,
+          "Load more replies",
+        );
+        expect(loadMoreBtn).toBeDefined();
+        await clickNode(loadMoreBtn);
+        await flushDom();
+        await flushDom();
+        expect(afterSeqRequests).toEqual(["101"]);
+        expect(mounted.container.textContent).toContain(reply101Text);
+
+        failPage2 = true;
+        await React.act(async () => {
+          setTickRef.current?.(1);
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+        expect(afterSeqRequests).toEqual(["101", "101"]);
+        expect(mounted.container.textContent).toContain(
+          "Temporary page 2 outage",
+        );
+        expect(mounted.container.textContent).not.toContain(reply101Text);
+
+        failPage2 = false;
+        await React.act(async () => {
+          setTickRef.current?.(2);
+          await Promise.resolve();
+        });
+        await flushDom();
+        await flushDom();
+        expect(afterSeqRequests).toEqual(["101", "101", "101"]);
+        expect(mounted.container.textContent).toContain(reply101Text);
+        expect(mounted.container.textContent).not.toContain(
+          "Temporary page 2 outage",
+        );
+        await mounted.unmount();
+      } finally {
+        window.setTimeout = origSetTimeout;
+        window.clearTimeout = origClearTimeout;
+        window.requestAnimationFrame = origRaf;
+        window.cancelAnimationFrame = origCancelRaf;
+      }
+    });
+  });
 });
 
 interface DomEventRecord {

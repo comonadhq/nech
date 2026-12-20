@@ -165,14 +165,16 @@ export function planThreadRefreshFetch(
     readonly pageSize?: number;
   },
 ): ThreadRefreshPlan {
+  const pageSize = params.pageSize ?? 100;
   const targetLoadedCount = computeThreadRefreshTarget({
     loadedCount: params.loadedCount,
     wasLoadingMore: params.wasLoadingMore,
     pendingLoadMoreTarget: state.pendingLoadMoreTarget,
-    ...(params.pageSize !== undefined ? { pageSize: params.pageSize } : {}),
+    pageSize,
   });
   const pendingLoadMoreTarget =
-    params.wasLoadingMore && targetLoadedCount > state.pendingLoadMoreTarget
+    targetLoadedCount > pageSize &&
+    targetLoadedCount > state.pendingLoadMoreTarget
       ? targetLoadedCount
       : state.pendingLoadMoreTarget;
   return {

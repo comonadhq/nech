@@ -176,8 +176,8 @@
     {
       "file": "formal/ThreadDrawerRefresh.tla",
       "action": "CommitRefresh",
-      "original": "     \\/ /\\ inFlightState = \"page_err\"\n        /\\ committedReplies' = committedReplies\n        /\\ pendingTarget' = pendingTarget",
-      "replacement": "     \\/ /\\ inFlightState = \"page_err\"\n        /\\ committedReplies' = committedReplies\n        /\\ pendingTarget' = 0",
+      "original": "     \\/ /\\ inFlightState = \"page_err\"\n        /\\ committedReplies' = inFlightPages\n        /\\ pendingTarget' = pendingTarget",
+      "replacement": "     \\/ /\\ inFlightState = \"page_err\"\n        /\\ committedReplies' = inFlightPages\n        /\\ pendingTarget' = 0",
       "defect": "N04: Clearing pendingLoadMoreTarget on a transient page-2 error drops page 2 on the next refresh",
       "expect": {
         "kind": "invariant",
