@@ -1,6 +1,6 @@
 begin;
 
-select plan(908);
+select plan(962);
 
 select is(
   (
@@ -7834,7 +7834,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.consume_adapter_link_code(uuid,text,bigint,bigint,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_runtime}'::text[]),
     ('private.create_adapter_link_code_in_tx(uuid,text,integer)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.current_adapter_delivery_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_adapter_writer}'::text[]),
-    ('private.current_auth_mode()'::regprocedure, 'postgres', false, '{postgres,nech_ticket_writer,nech_message_writer,nech_governance_writer,nech_tenant,nech_worker,nech_auth_helper,nech_adapter_writer,nech_knowledge_writer,nech_compliance_writer,nech_audit_reader,nech_mcp_events_writer,nech_oversight_reader,nech_connection_writer,nech_oauth_writer}'::text[]),
+    ('private.current_auth_mode()'::regprocedure, 'postgres', false, '{postgres,nech_ticket_writer,nech_message_writer,nech_governance_writer,nech_tenant,nech_worker,nech_auth_helper,nech_adapter_writer,nech_knowledge_writer,nech_compliance_writer,nech_audit_reader,nech_mcp_events_writer,nech_oversight_reader,nech_connection_writer,nech_oauth_writer,nech_connect_writer,nech_delivery_writer}'::text[]),
     ('private.expand_adapter_outbox_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
     ('private.freeze_adapter_email_payload_in_tx(uuid,bigint,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
     ('private.has_idempotent_message_in_tx(uuid,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
@@ -8431,9 +8431,14 @@ select is(
   'member cannot create service connection'
 );
 select is(
-  (select outcome from private.create_connection_in_tx(null, 'Member Webhook', 'agent', 'webhook', 'chatgpt', 'https://example.com/hook', 'example.com', 'full')),
+  (select outcome || ':' || owner_participant_id::text from private.create_connection_in_tx(null, 'Member Webhook', 'agent', 'webhook', 'chatgpt', 'https://example.com/hook', 'example.com', 'full')),
+  'ok:20000000-0000-4000-8000-00000000b022',
+  'active member creates owned agent webhook connection with owner_participant_id set'
+);
+select is(
+  (select outcome from private.create_connection_in_tx('20000000-0000-4000-8000-00000000b024', null, null, 'webhook', 'chatgpt', 'https://example.com/hook', 'example.com', 'full')),
   'forbidden',
-  'member cannot create webhook connection'
+  'member cannot create webhook connection for another humans agent'
 );
 select is(
   (select outcome from private.revoke_oauth_family_for_credential_in_tx('87000000-0000-4000-8000-00000000b024', null)),
@@ -8516,6 +8521,501 @@ select is(
   0,
   'cross-workspace probe writes zero oversight_read_receipts'
 );
+
+savepoint b02_mobile_agents_controls;
+grant usage on schema extensions to nech_oversight_reader;
+
+select is(
+  (select p.proacl::text from pg_proc p
+    where p.oid = 'private.enroll_owned_agent_channels_in_tx(uuid,boolean,uuid[])'::regprocedure
+      and p.prosecdef and pg_get_userbyid(p.proowner) = 'nech_connect_writer'),
+  '{nech_connect_writer=X/nech_connect_writer,nech_tenant=X/nech_connect_writer}',
+  '[control:b02-sql-isolation] enroll_owned_agent_channels_in_tx is owned by nech_connect_writer with execute for nech_tenant only'
+);
+select is(
+  (select p.proacl::text from pg_proc p
+    where p.oid = 'private.can_member_access_credential_target(uuid,uuid,uuid)'::regprocedure
+      and p.prosecdef and pg_get_userbyid(p.proowner) = 'nech_connection_writer'),
+  '{nech_connection_writer=X/nech_connection_writer,nech_oauth_writer=X/nech_connection_writer}',
+  'can_member_access_credential_target is owned by nech_connection_writer with execute for nech_oauth_writer only'
+);
+set local role nech_tenant;
+select throws_ok(
+  $$select private.can_member_access_credential_target(gen_random_uuid(), gen_random_uuid(), gen_random_uuid())$$,
+  '42501',
+  null,
+  'nech_tenant cannot execute can_member_access_credential_target'
+);
+reset role;
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where grantee = 'nech_connection_writer'
+      and (table_schema, table_name) not in (
+        ('public', 'participants'),
+        ('public', 'connections'),
+        ('private', 'credentials'),
+        ('private', 'connection_secrets')
+      )
+  ),
+  0,
+  'Migration 22 preserves nech_connection_writer 4-table pin'
+);
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where grantee = 'nech_delivery_writer'
+      and (table_schema, table_name) not in (
+        ('public', 'outbox_events'),
+        ('public', 'deliveries'),
+        ('private', 'delivery_attempts'),
+        ('private', 'held_wakes'),
+        ('public', 'connections'),
+        ('public', 'participants'),
+        ('public', 'conversation_members'),
+        ('public', 'messages'),
+        ('public', 'message_mentions'),
+        ('public', 'conversations'),
+        ('public', 'channels')
+      )
+  ),
+  0,
+  'Migration 22 preserves nech_delivery_writer 11-table pin'
+);
+select is(
+  has_table_privilege('nech_oversight_reader', 'public.connections', 'SELECT')
+  or has_column_privilege('nech_oversight_reader', 'public.connections', 'destination_url', 'SELECT'),
+  false,
+  '[control:b02-oversight-privacy] nech_oversight_reader lacks table-wide SELECT and destination_url SELECT on public.connections'
+);
+
+insert into public.workspaces (id, slug, name) values
+  ('10000000-0000-4000-8000-00000000c021', 'pgtap-m22-a', 'M22 Workspace A');
+
+insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+  ('20000000-0000-4000-8000-00000000c021', '10000000-0000-4000-8000-00000000c021', 'human', 'owner', '30000000-0000-4000-8000-00000000c021', 'M22 Owner'),
+  ('20000000-0000-4000-8000-00000000c022', '10000000-0000-4000-8000-00000000c021', 'human', 'member', '30000000-0000-4000-8000-00000000c022', 'M22 Member'),
+  ('20000000-0000-4000-8000-00000000c023', '10000000-0000-4000-8000-00000000c021', 'agent', 'member', null, 'M22 Owned Agent'),
+  ('20000000-0000-4000-8000-00000000c024', '10000000-0000-4000-8000-00000000c021', 'agent', 'member', null, 'M22 Foreign Agent');
+
+update public.participants
+   set owner_participant_id = '20000000-0000-4000-8000-00000000c022'
+ where id = '20000000-0000-4000-8000-00000000c023';
+update public.participants
+   set owner_participant_id = '20000000-0000-4000-8000-00000000c021'
+ where id = '20000000-0000-4000-8000-00000000c024';
+
+insert into public.conversations (id, workspace_id, kind, dm_pair_key, archived_at) values
+  ('70000000-0000-4000-8000-00000000c021', '10000000-0000-4000-8000-00000000c021', 'public_channel', null, null),
+  ('70000000-0000-4000-8000-00000000c022', '10000000-0000-4000-8000-00000000c021', 'public_channel', null, null),
+  ('70000000-0000-4000-8000-00000000c023', '10000000-0000-4000-8000-00000000c021', 'private_channel', null, null),
+  ('70000000-0000-4000-8000-00000000c024', '10000000-0000-4000-8000-00000000c021', 'private_channel', null, null),
+  ('70000000-0000-4000-8000-00000000c025', '10000000-0000-4000-8000-00000000c021', 'public_channel', null, now()),
+  ('70000000-0000-4000-8000-00000000c026', '10000000-0000-4000-8000-00000000c021', 'dm', '20000000-0000-4000-8000-00000000c022:20000000-0000-4000-8000-00000000c023', null),
+  ('70000000-0000-4000-8000-00000000c027', '10000000-0000-4000-8000-00000000c021', 'dm', '20000000-0000-4000-8000-00000000c023:20000000-0000-4000-8000-00000000c024', null);
+
+insert into public.channels (conversation_id, workspace_id, slug, name) values
+  ('70000000-0000-4000-8000-00000000c021', '10000000-0000-4000-8000-00000000c021', 'general', 'General'),
+  ('70000000-0000-4000-8000-00000000c022', '10000000-0000-4000-8000-00000000c021', 'engineering', 'Engineering'),
+  ('70000000-0000-4000-8000-00000000c023', '10000000-0000-4000-8000-00000000c021', 'member-priv', 'Member Private'),
+  ('70000000-0000-4000-8000-00000000c024', '10000000-0000-4000-8000-00000000c021', 'owner-priv', 'Owner Private'),
+  ('70000000-0000-4000-8000-00000000c025', '10000000-0000-4000-8000-00000000c021', 'old-room', 'Archived');
+
+insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+  ('10000000-0000-4000-8000-00000000c021', '70000000-0000-4000-8000-00000000c021', '20000000-0000-4000-8000-00000000c021', 'owner'),
+  ('10000000-0000-4000-8000-00000000c021', '70000000-0000-4000-8000-00000000c021', '20000000-0000-4000-8000-00000000c022', 'member'),
+  ('10000000-0000-4000-8000-00000000c021', '70000000-0000-4000-8000-00000000c022', '20000000-0000-4000-8000-00000000c021', 'owner'),
+  ('10000000-0000-4000-8000-00000000c021', '70000000-0000-4000-8000-00000000c022', '20000000-0000-4000-8000-00000000c022', 'member'),
+  ('10000000-0000-4000-8000-00000000c021', '70000000-0000-4000-8000-00000000c023', '20000000-0000-4000-8000-00000000c022', 'owner'),
+  ('10000000-0000-4000-8000-00000000c021', '70000000-0000-4000-8000-00000000c024', '20000000-0000-4000-8000-00000000c021', 'owner'),
+  ('10000000-0000-4000-8000-00000000c021', '70000000-0000-4000-8000-00000000c025', '20000000-0000-4000-8000-00000000c022', 'member'),
+  ('10000000-0000-4000-8000-00000000c021', '70000000-0000-4000-8000-00000000c026', '20000000-0000-4000-8000-00000000c022', 'member'),
+  ('10000000-0000-4000-8000-00000000c021', '70000000-0000-4000-8000-00000000c026', '20000000-0000-4000-8000-00000000c023', 'member'),
+  ('10000000-0000-4000-8000-00000000c021', '70000000-0000-4000-8000-00000000c027', '20000000-0000-4000-8000-00000000c023', 'member'),
+  ('10000000-0000-4000-8000-00000000c021', '70000000-0000-4000-8000-00000000c027', '20000000-0000-4000-8000-00000000c024', 'member');
+
+insert into public.connections (id, workspace_id, participant_id, transport, provider, status, destination_url, delivery_payload_mode, created_at, revoked_at) values
+  ('40000000-0000-4000-8000-00000000c021', '10000000-0000-4000-8000-00000000c021', '20000000-0000-4000-8000-00000000c023', 'webhook', 'claude', 'active', 'https://secret-member.example.test/hook', 'full', now() - interval '2 hours', null),
+  ('40000000-0000-4000-8000-00000000c022', '10000000-0000-4000-8000-00000000c021', '20000000-0000-4000-8000-00000000c023', 'mcp', 'claude-code', 'active', 'https://mcp-pointer.example.test/hook', 'pointer', now() - interval '1 hour', null),
+  ('40000000-0000-4000-8000-00000000c023', '10000000-0000-4000-8000-00000000c021', '20000000-0000-4000-8000-00000000c023', 'rest', 'codex', 'revoked', null, 'full', now() - interval '10 minutes', now() - interval '5 minutes'),
+  ('40000000-0000-4000-8000-00000000c024', '10000000-0000-4000-8000-00000000c021', '20000000-0000-4000-8000-00000000c024', 'webhook', 'muse', 'active', 'https://foreign.example.test/hook', 'full', now() - interval '1 hour', null);
+
+insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, search_vector, search_vector_overflow, thread_root_message_id) values
+  ('80000000-0000-4000-8000-00000000c021', '10000000-0000-4000-8000-00000000c021', '70000000-0000-4000-8000-00000000c027', '20000000-0000-4000-8000-00000000c023', 1, 'm22-m1', repeat('1', 64), '[{"type":"text","text":"agent root"}]'::jsonb, to_tsvector('english', 'agent root'), '{}'::tsvector[], null),
+  ('80000000-0000-4000-8000-00000000c022', '10000000-0000-4000-8000-00000000c021', '70000000-0000-4000-8000-00000000c027', '20000000-0000-4000-8000-00000000c021', 2, 'm22-m2', repeat('2', 64), '[{"type":"text","text":"human reply"}]'::jsonb, to_tsvector('english', 'human reply'), '{}'::tsvector[], '80000000-0000-4000-8000-00000000c021');
+
+insert into public.outbox_events (id, workspace_id, conversation_id, message_id, event_type, status) values
+  ('90000000-0000-4000-8000-00000000c021', '10000000-0000-4000-8000-00000000c021', '70000000-0000-4000-8000-00000000c027', '80000000-0000-4000-8000-00000000c021', 'message.appended', 'pending');
+
+insert into public.deliveries (id, workspace_id, outbox_id, message_id, recipient_participant_id, connection_id, status, attempt, next_attempt_at, expires_at, last_failure_code, dead_letter_reason) values
+  ('95000000-0000-4000-8000-00000000c021', '10000000-0000-4000-8000-00000000c021', '90000000-0000-4000-8000-00000000c021', '80000000-0000-4000-8000-00000000c021', '20000000-0000-4000-8000-00000000c023', '40000000-0000-4000-8000-00000000c021', 'dead_letter', 1, now(), now() + interval '24 hours', 'TARGET_REVOKED', 'TARGET_REVOKED'),
+  ('95000000-0000-4000-8000-00000000c022', '10000000-0000-4000-8000-00000000c021', '90000000-0000-4000-8000-00000000c021', '80000000-0000-4000-8000-00000000c021', '20000000-0000-4000-8000-00000000c024', '40000000-0000-4000-8000-00000000c024', 'sent', 1, now(), now() + interval '24 hours', null, null);
+
+insert into private.held_wakes (id, workspace_id, connection_id, conversation_id, latest_message_id, latest_sequence, held_count, hold_reason, first_held_at, last_held_at) values
+  ('96000000-0000-4000-8000-00000000c021', '10000000-0000-4000-8000-00000000c021', '40000000-0000-4000-8000-00000000c021', '70000000-0000-4000-8000-00000000c027', '80000000-0000-4000-8000-00000000c021', 1, 1, 'paused', now(), now()),
+  ('96000000-0000-4000-8000-00000000c022', '10000000-0000-4000-8000-00000000c021', '40000000-0000-4000-8000-00000000c024', '70000000-0000-4000-8000-00000000c027', '80000000-0000-4000-8000-00000000c021', 1, 1, 'paused', now(), now());
+
+insert into private.oauth_clients (id, client_name, redirect_uris, scopes) values
+  ('86100000-0000-4000-8000-00000000c021', 'M22 Cursor Client', array['cursor://anysphere.cursor-mcp/oauth/callback'], array['messages:read']);
+insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, usage, token_prefix, token_hint, token_hash, oauth_resource, scopes) values
+  ('87000000-0000-4000-8000-00000000c021', '10000000-0000-4000-8000-00000000c021', '20000000-0000-4000-8000-00000000c024', '40000000-0000-4000-8000-00000000c024', 'machine', 'bearer', 'nech_pat_', 'fpat', repeat('9', 64), null, array['messages:read']),
+  ('87000000-0000-4000-8000-00000000c022', '10000000-0000-4000-8000-00000000c021', '20000000-0000-4000-8000-00000000c023', '40000000-0000-4000-8000-00000000c022', 'machine', 'bearer', 'nech_mcp_', 'omcp', repeat('a', 64), 'https://api.nech.ai/mcp', array['messages:read']);
+insert into private.oauth_refresh_tokens (id, token_hash, family_id, client_id, workspace_id, connection_id, access_credential_id, resource, scopes, expires_at) values
+  ('88000000-0000-4000-8000-00000000c022', repeat('b', 64), '89000000-0000-4000-8000-00000000c022', '86100000-0000-4000-8000-00000000c021', '10000000-0000-4000-8000-00000000c021', '40000000-0000-4000-8000-00000000c022', '87000000-0000-4000-8000-00000000c022', 'https://api.nech.ai/mcp', array['messages:read'], now() + interval '7 days');
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-00000000c021', true);
+select set_config('nech.principal_kind', 'oversight-reader', true);
+set local role nech_oversight_reader;
+select throws_ok(
+  $$select destination_url from public.connections$$,
+  '42501',
+  null,
+  'nech_oversight_reader direct SELECT on destination_url fails with 42501'
+);
+select is(
+  (select count(*)::integer from public.connections where workspace_id = '10000000-0000-4000-8000-00000000c021'),
+  4,
+  'nech_oversight_reader reads non-secret connection columns under oversight-reader context'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-00000000c021', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000c022', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-00000000c022', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
+set local role nech_tenant;
+
+select is(
+  (select (payload -> 'messages' -> 0 ->> 'senderKind') || ':' || coalesce(payload -> 'messages' -> 0 ->> 'senderPrimaryProvider', 'null')
+     from private.oversight_list_messages_in_tx('70000000-0000-4000-8000-00000000c027', null, 10)),
+  'agent:claude-code',
+  'oversight_list_messages_in_tx projects senderKind and newest active senderPrimaryProvider'
+);
+select is(
+  (select (payload -> 'root' ->> 'senderKind') || ':' || coalesce(payload -> 'root' ->> 'senderPrimaryProvider', 'null')
+       || '|' || (payload -> 'replies' -> 0 ->> 'senderKind') || ':' || coalesce(payload -> 'replies' -> 0 ->> 'senderPrimaryProvider', 'null')
+     from private.oversight_list_thread_in_tx('70000000-0000-4000-8000-00000000c027', '80000000-0000-4000-8000-00000000c021', null, 10)),
+  'agent:claude-code|human:null',
+  'oversight_list_thread_in_tx projects senderKind and senderPrimaryProvider on root and null for human reply'
+);
+
+select is(
+  (select outcome from private.create_connection_in_tx(null, 'Member REST Bot', 'agent', 'rest', 'codex', null, null, 'full')),
+  'ok',
+  'active JWT member creates owned agent REST connection'
+);
+select is(
+  (select outcome from private.create_connection_in_tx(null, 'Member A2A Bot', 'agent', 'a2a', 'muse', 'https://a2a.example.test/agent', 'a2a.example.test', 'pointer')),
+  'ok',
+  'active JWT member creates owned agent A2A connection with destination and pointer mode'
+);
+select is(
+  (select outcome from private.update_connection_destination_in_tx('40000000-0000-4000-8000-00000000c021', 'https://updated.example.test/hook', 'updated.example.test')),
+  'ok',
+  'active JWT member updates destination on owned webhook agent'
+);
+select is(
+  (select outcome from private.set_connection_payload_mode_in_tx('40000000-0000-4000-8000-00000000c021', 'pointer')),
+  'updated',
+  'active JWT member updates delivery payload mode on owned webhook agent'
+);
+select set_config(
+  'pgtap.m22_owned_pat',
+  (select credential_id::text from private.issue_credential_in_tx('40000000-0000-4000-8000-00000000c021', repeat('c', 64), 'm22p', array['messages:read', 'messages:send'], null) where outcome = 'ok'),
+  true
+);
+select is(
+  current_setting('pgtap.m22_owned_pat', true) is not null and length(current_setting('pgtap.m22_owned_pat', true)) = 36,
+  true,
+  'active JWT member issues nech_pat_ credential on owned webhook agent'
+);
+select set_config(
+  'pgtap.m22_rotated_pat',
+  (select new_credential_id::text from private.rotate_credential_in_tx(current_setting('pgtap.m22_owned_pat')::uuid, repeat('d', 64), 'm22r', 300) where outcome = 'ok'),
+  true
+);
+select is(
+  current_setting('pgtap.m22_rotated_pat', true) is not null and length(current_setting('pgtap.m22_rotated_pat', true)) = 36,
+  true,
+  'active JWT member rotates nech_pat_ credential on owned webhook agent'
+);
+select is(
+  (select outcome from private.set_connection_secret_in_tx('40000000-0000-4000-8000-00000000c021', 'outbound_sign', '55000000-0000-4000-8000-00000000c021', 'k1', decode('000102030405060708090a0b', 'hex'), decode('000102030405060708090a0b0c0d0e0f', 'hex'), decode('000102030405060708090a0b0c0d0e0f', 'hex'), 0, null)),
+  'ok',
+  'active JWT member sets outbound signing secret on owned webhook agent'
+);
+select is(
+  (select active_outbound_secret_count from private.get_workspace_connection('40000000-0000-4000-8000-00000000c021')),
+  1,
+  'member reads real active_outbound_secret_count on owned agent connection'
+);
+select is(
+  (select count(*)::integer from private.list_connection_signing_secrets('40000000-0000-4000-8000-00000000c021')),
+  1,
+  'member lists signing secret metadata on owned agent connection'
+);
+select is(
+  (select count(*)::integer from private.list_connection_credentials('40000000-0000-4000-8000-00000000c021') where token_prefix = 'nech_pat_'),
+  2,
+  'member lists nech_pat_ credentials on owned webhook agent'
+);
+select is(
+  (select outcome from private.revoke_connection_secret_in_tx('55000000-0000-4000-8000-00000000c021')),
+  'ok',
+  'active JWT member revokes signing secret on owned agent'
+);
+
+select set_config('nech.auth_mode', 'adapter', true);
+select is(
+  (select outcome from private.enroll_owned_agent_channels_in_tx('20000000-0000-4000-8000-00000000c023', true, '{}'::uuid[])),
+  'forbidden',
+  'adapter auth_mode is rejected on enroll_owned_agent_channels_in_tx'
+);
+select is(
+  (select outcome from private.update_connection_destination_in_tx('40000000-0000-4000-8000-00000000c021', null, null)),
+  'forbidden',
+  'adapter auth_mode is rejected on update_connection_destination_in_tx'
+);
+select is(
+  (select outcome from private.issue_credential_in_tx('40000000-0000-4000-8000-00000000c021', repeat('e', 64), 'adpt', array['messages:read'], null)),
+  'forbidden',
+  'adapter auth_mode is rejected on issue_credential_in_tx'
+);
+select is(
+  (select outcome from private.list_deliveries_in_tx(null, '40000000-0000-4000-8000-00000000c021', null, 10)),
+  'forbidden',
+  'adapter auth_mode is rejected on list_deliveries_in_tx'
+);
+select is(
+  (select outcome from private.list_held_wakes_in_tx('40000000-0000-4000-8000-00000000c021', null, 10)),
+  'forbidden',
+  'adapter auth_mode is rejected on list_held_wakes_in_tx'
+);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
+
+select is(
+  (select outcome || ':' || pg_catalog.cardinality(enrolled_channel_ids)::text
+     from private.enroll_owned_agent_channels_in_tx(
+       '20000000-0000-4000-8000-00000000c023',
+       true,
+       array['70000000-0000-4000-8000-00000000c022', '70000000-0000-4000-8000-00000000c023']::uuid[]
+     )),
+  'ok:3',
+  'enroll_owned_agent_channels_in_tx enrolls owned agent into #general, member public channel, and owned private channel'
+);
+select is(
+  (select outcome || ':' || pg_catalog.cardinality(enrolled_channel_ids)::text
+     from private.enroll_owned_agent_channels_in_tx(
+       '20000000-0000-4000-8000-00000000c023',
+       true,
+       array['70000000-0000-4000-8000-00000000c022']::uuid[]
+     )),
+  'ok:0',
+  'enroll_owned_agent_channels_in_tx treats already-active memberships as no-ops'
+);
+select is(
+  (select outcome from private.enroll_owned_agent_channels_in_tx(
+    '20000000-0000-4000-8000-00000000c023',
+    false,
+    array['70000000-0000-4000-8000-00000000c024']::uuid[]
+  )),
+  'forbidden',
+  'enroll_owned_agent_channels_in_tx rejects unowned private channel'
+);
+select is(
+  (select outcome from private.enroll_owned_agent_channels_in_tx(
+    '20000000-0000-4000-8000-00000000c023',
+    false,
+    array['70000000-0000-4000-8000-00000000c025']::uuid[]
+  )),
+  'channel_archived',
+  'enroll_owned_agent_channels_in_tx rejects archived channel'
+);
+select is(
+  (select outcome from private.enroll_owned_agent_channels_in_tx(
+    '20000000-0000-4000-8000-00000000c023',
+    false,
+    array['70000000-0000-4000-8000-00000000c026']::uuid[]
+  )),
+  'not_a_channel',
+  'enroll_owned_agent_channels_in_tx rejects DM conversation'
+);
+select is(
+  (select outcome from private.enroll_owned_agent_channels_in_tx(
+    '20000000-0000-4000-8000-00000000c023',
+    false,
+    array(select gen_random_uuid() from generate_series(1, 26))
+  )),
+  'invalid_input',
+  'enroll_owned_agent_channels_in_tx rejects more than 25 channel IDs'
+);
+
+reset role;
+update public.conversation_members
+   set revoked_at = now(),
+       removal_reason = 'admin_removed'
+ where workspace_id = '10000000-0000-4000-8000-00000000c021'
+   and conversation_id = '70000000-0000-4000-8000-00000000c022'
+   and participant_id = '20000000-0000-4000-8000-00000000c023';
+set local role nech_tenant;
+
+select is(
+  (select outcome from private.enroll_owned_agent_channels_in_tx(
+    '20000000-0000-4000-8000-00000000c023',
+    false,
+    array['70000000-0000-4000-8000-00000000c022']::uuid[]
+  )),
+  'admin_removed',
+  'enroll_owned_agent_channels_in_tx denies admin_removed re-entry for non-manager member'
+);
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000c021', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-00000000c021', true);
+select is(
+  (select outcome from private.enroll_owned_agent_channels_in_tx(
+    '20000000-0000-4000-8000-00000000c023',
+    false,
+    array['70000000-0000-4000-8000-00000000c022']::uuid[]
+  )),
+  'ok',
+  'workspace owner reinstates admin_removed agent via enroll_owned_agent_channels_in_tx'
+);
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000c022', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-00000000c022', true);
+
+select is(
+  (select outcome from private.revoke_oauth_family_for_credential_in_tx('87000000-0000-4000-8000-00000000c021', null)),
+  'forbidden',
+  'dual-gate revoke_oauth_family_for_credential_in_tx returns forbidden on foreign nech_pat_'
+);
+select is(
+  (select count(*)::integer from pg_locks where pid = pg_backend_pid() and locktype = 'advisory' and classid = 9091),
+  0,
+  'foreign nech_pat_ probe acquires zero 9091 advisory locks'
+);
+select is(
+  (select outcome from private.revoke_oauth_family_for_credential_in_tx(current_setting('pgtap.m22_rotated_pat')::uuid, null)),
+  'not_oauth',
+  'dual-gate revoke_oauth_family_for_credential_in_tx returns not_oauth on owned nech_pat_'
+);
+select is(
+  (select outcome from private.revoke_credential_in_tx(current_setting('pgtap.m22_rotated_pat')::uuid, 'rotated cleanup')),
+  'ok',
+  'member revokes owned nech_pat_ via revoke_credential_in_tx'
+);
+select is(
+  (select outcome from private.revoke_oauth_family_for_credential_in_tx('87000000-0000-4000-8000-00000000c022', 'member revoke pointer mcp')),
+  'revoked',
+  'dual-gate revoke_oauth_family_for_credential_in_tx returns revoked on owned pointer-mode nech_mcp_'
+);
+
+select is(
+  (select outcome from private.list_deliveries_in_tx(null, '40000000-0000-4000-8000-00000000c024', null, 10)),
+  'forbidden',
+  'list_deliveries_in_tx returns forbidden for member filtering by foreign connection_id'
+);
+select is(
+  (select outcome from private.list_deliveries_in_tx(null, null, '95000000-0000-4000-8000-00000000c022', 10)),
+  'not_found',
+  'list_deliveries_in_tx returns not_found for member passing foreign p_before_id cursor'
+);
+select is(
+  (select outcome from private.list_deliveries_in_tx(null, '40000000-0000-4000-8000-00000000c021', null, 10)),
+  'ok',
+  'list_deliveries_in_tx returns ok for member on owned agent connection'
+);
+select is(
+  (select outcome from private.redrive_deliveries_in_tx('95000000-0000-4000-8000-00000000c022', null, null)),
+  'forbidden',
+  'redrive_deliveries_in_tx returns forbidden on foreign sent delivery before status check'
+);
+select is(
+  (select outcome from private.redrive_deliveries_in_tx(null, '40000000-0000-4000-8000-00000000c024', 10)),
+  'forbidden',
+  'redrive_deliveries_in_tx returns forbidden on foreign batch connection_id'
+);
+select is(
+  (select outcome from private.list_held_wakes_in_tx('40000000-0000-4000-8000-00000000c024', null, 10)),
+  'forbidden',
+  'list_held_wakes_in_tx returns forbidden on foreign connection_id'
+);
+select is(
+  (select outcome from private.list_held_wakes_in_tx('40000000-0000-4000-8000-00000000c021', null, 10)),
+  'ok',
+  'list_held_wakes_in_tx returns ok on owned connection_id'
+);
+select is(
+  (select outcome from private.release_held_wake_admin_in_tx('40000000-0000-4000-8000-00000000c024', '70000000-0000-4000-8000-00000000c027')),
+  'forbidden',
+  'release_held_wake_admin_in_tx returns forbidden on foreign connection_id'
+);
+
+reset role;
+set local role nech_runtime;
+select is(
+  (select outcome from private.register_oauth_client('Cursor Native', array['cursor://anysphere.cursor-mcp/oauth/callback'], array['authorization_code', 'refresh_token'], array['code'], array['messages:read'])),
+  'ok',
+  'register_oauth_client accepts exact raw Cursor callback'
+);
+select is(
+  (select outcome from private.register_oauth_client('Cursor Smuggled Query', array['cursor://anysphere.cursor-mcp/oauth/callback?x=1'], array['authorization_code'], array['code'], array['messages:read'])),
+  'invalid_input',
+  'register_oauth_client rejects Cursor callback with query string'
+);
+select is(
+  (select outcome from private.register_oauth_client('Cursor Uppercase', array['CURSOR://anysphere.cursor-mcp/oauth/callback'], array['authorization_code'], array['code'], array['messages:read'])),
+  'invalid_input',
+  'register_oauth_client rejects uppercase Cursor callback scheme'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-00000000c021', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000c022', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-00000000c022', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.issue_oauth_authorization_code_in_tx(
+    repeat('f', 64),
+    '86100000-0000-4000-8000-00000000c021',
+    '40000000-0000-4000-8000-00000000c022',
+    'cursor://anysphere.cursor-mcp/oauth/callback',
+    'https://api.nech.ai/mcp',
+    repeat('B', 43),
+    array['messages:read']
+  )),
+  'ok',
+  'issue_oauth_authorization_code_in_tx accepts exact Cursor callback on owned pointer MCP connection with destination_url'
+);
+select is(
+  (select outcome from private.issue_oauth_authorization_code_in_tx(
+    repeat('1', 64),
+    '86100000-0000-4000-8000-00000000c021',
+    '40000000-0000-4000-8000-00000000c021',
+    'cursor://anysphere.cursor-mcp/oauth/callback',
+    'https://api.nech.ai/mcp',
+    repeat('B', 43),
+    array['messages:read']
+  )),
+  'forbidden',
+  'issue_oauth_authorization_code_in_tx keeps webhook connections non-OAuth for members'
+);
+reset role;
+
+select throws_ok(
+  $$insert into private.oauth_authorization_codes (code_hash, client_id, workspace_id, connection_id, approved_by_participant_id, redirect_uri, resource, code_challenge, code_challenge_method, scopes, expires_at)
+    values (repeat('2', 64), '86100000-0000-4000-8000-00000000c021', '10000000-0000-4000-8000-00000000c021', '40000000-0000-4000-8000-00000000c022', '20000000-0000-4000-8000-00000000c022', 'cursor://anysphere.cursor-mcp/oauth/callback?a=1', 'https://api.nech.ai/mcp', repeat('B', 43), 'S256', array['messages:read'], now() + interval '60 seconds')$$,
+  '23514',
+  null,
+  'oauth_authorization_codes_redirect_uri_check rejects smuggled Cursor callback query'
+);
+
+rollback to savepoint b02_mobile_agents_controls;
 
 update public.workspaces
    set deletion_scheduled_at = date_trunc('second', now()) - interval '10 days',
