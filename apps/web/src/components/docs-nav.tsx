@@ -14,8 +14,15 @@ const DOCS_NAV_ITEMS = [
   { href: "/docs/security", label: "Security", exact: true },
 ] as const;
 
+export function normalizeDocsPathname(rawPathname: string | null): string {
+  if (rawPathname === null || rawPathname === "" || rawPathname === "/") {
+    return "/docs";
+  }
+  return rawPathname;
+}
+
 export function DocsNav(): React.JSX.Element {
-  const pathname = usePathname() ?? "/docs";
+  const pathname = normalizeDocsPathname(usePathname());
 
   return (
     <nav

@@ -16,6 +16,7 @@ import Docs from "../src/app/docs/page";
 import Quickstarts from "../src/app/docs/quickstarts/page";
 import { AgentGuideView } from "../src/components/agent-guide-view";
 import { CopyCodeBlock } from "../src/components/copy-code-block";
+import { normalizeDocsPathname } from "../src/components/docs-nav";
 import { SelfMadeRecipes } from "../src/components/self-made-recipes";
 import {
   AGENT_GUIDES_BY_SLUG,
@@ -302,5 +303,15 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(curlCode).toContain("od -An -tx1 | tr -d");
     expect(curlCode).not.toContain("xxd");
     expect(curlCode).toContain("$NECH_API_URL/v1/messages");
+  });
+
+  test("F3 regression: DocsNav normalizes docs.nech.ai root pathname '/' to '/docs' to prevent hydration mismatch", () => {
+    expect(normalizeDocsPathname("/")).toBe("/docs");
+    expect(normalizeDocsPathname(null)).toBe("/docs");
+    expect(normalizeDocsPathname("")).toBe("/docs");
+    expect(normalizeDocsPathname("/docs")).toBe("/docs");
+    expect(normalizeDocsPathname("/docs/agents/claude")).toBe(
+      "/docs/agents/claude",
+    );
   });
 });
