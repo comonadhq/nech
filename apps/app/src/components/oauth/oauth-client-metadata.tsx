@@ -113,32 +113,36 @@ export function OAuthClientMetadata({
   return (
     <section
       aria-label="Client-declared details"
-      className="space-y-2.5 rounded-lg border border-edge bg-surface-subtle p-3 text-xs"
+      className="min-w-0 space-y-2.5 rounded-lg border border-edge bg-surface-subtle p-3 text-xs"
     >
       <div className="space-y-0.5">
         <p className="font-semibold text-ink">Client-declared details</p>
-        <p className="text-ink-muted">
+        <p className="break-words text-ink-muted">
           Provided by {summary.clientName} during registration and not verified
           by Nech.
         </p>
       </div>
 
       {safeLogo !== null ? (
-        <div className="space-y-1.5">
+        <div className="min-w-0 space-y-1.5">
           {activeLogoStatus === "idle" ? (
             <Button
               type="button"
               variant="secondary"
               size="sm"
+              className="h-auto min-h-8 max-w-full justify-start whitespace-normal py-1.5 text-left"
               onClick={() =>
                 setLogoState({ uri: safeLogo.uri, status: "requested" })
               }
             >
-              <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Preview client logo ({safeLogo.hostname})</span>
+              <ImageIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 break-words">
+                Preview client logo (
+                <span className="break-all">{safeLogo.hostname}</span>)
+              </span>
             </Button>
           ) : activeLogoStatus === "requested" ? (
-            <div className="flex items-center gap-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
               <img
                 src={safeLogo.uri}
                 alt={`${summary.clientName} logo`}
@@ -156,23 +160,25 @@ export function OAuthClientMetadata({
               </span>
             </div>
           ) : (
-            <p className="text-ink-muted">
-              Client logo could not be loaded from {safeLogo.hostname}.
+            <p className="break-words text-ink-muted">
+              Client logo could not be loaded from{" "}
+              <span className="break-all">{safeLogo.hostname}</span>.
             </p>
           )}
           {logoMismatchHost !== null ? (
-            <p className="text-warning">
-              Logo host ({safeLogo.hostname}) differs from redirect URI host (
-              {logoMismatchHost}).
+            <p className="break-words text-warning">
+              Logo host (<span className="break-all">{safeLogo.hostname}</span>)
+              differs from redirect URI host (
+              <span className="break-all">{logoMismatchHost}</span>).
             </p>
           ) : null}
         </div>
       ) : null}
 
       {links.length > 0 ? (
-        <ul className="space-y-1.5">
+        <ul className="min-w-0 space-y-1.5">
           {links.map((item) => (
-            <li key={item.field} className="space-y-0.5">
+            <li key={item.field} className="min-w-0 space-y-0.5">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <a
                   href={item.uri}
@@ -189,8 +195,9 @@ export function OAuthClientMetadata({
                 </span>
               </div>
               {item.mismatchHost !== null ? (
-                <p className="text-warning">
-                  Host differs from redirect URI ({item.mismatchHost}).
+                <p className="break-words text-warning">
+                  Host differs from redirect URI (
+                  <span className="break-all">{item.mismatchHost}</span>).
                 </p>
               ) : null}
             </li>

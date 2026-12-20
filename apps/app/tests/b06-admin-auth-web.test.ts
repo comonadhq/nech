@@ -6376,6 +6376,104 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       ]);
       await hostileMounted.unmount();
 
+      const longLogoHost = `${"a".repeat(63)}.cdn.partner.com`;
+      const longRedirectHost = `${"b".repeat(63)}.app.partner.com`;
+      const longPolicyHost = `${"c".repeat(63)}.legal.partner.com`;
+      const longHostMounted = await dom.mount(
+        wrapProviders(
+          React.createElement(OAuthConsentClient, {
+            state: {
+              kind: "ready",
+              source: "inline",
+              rawParams,
+              workspaces,
+              summary: {
+                ...baseSummary,
+                redirectUri: `https://${longRedirectHost}/oauth/callback`,
+                logoUri: `https://${longLogoHost}/logo.png`,
+                clientUri: undefined,
+                policyUri: `https://${longPolicyHost}/privacy`,
+                tosUri: undefined,
+              },
+            },
+          }),
+        ),
+      );
+      const longPreviewBtn = findButtonByText(
+        longHostMounted.container,
+        `Preview client logo (${longLogoHost})`,
+      );
+      expect(longPreviewBtn).toBeDefined();
+      if (longPreviewBtn === undefined) {
+        throw new Error("expected long-host preview button");
+      }
+      const longBtnClasses = (longPreviewBtn.getAttribute("class") ?? "")
+        .split(/\s+/)
+        .filter(Boolean);
+      expect(longBtnClasses).toContain("h-auto");
+      expect(longBtnClasses).toContain("max-w-full");
+      expect(longBtnClasses).toContain("whitespace-normal");
+      expect(longBtnClasses).not.toContain("h-8");
+      const longBtnHostSpan = walkNodes(longPreviewBtn).find(
+        (node) => node.tagName === "SPAN" && node.textContent === longLogoHost,
+      );
+      expect(longBtnHostSpan?.getAttribute("class") ?? "").toContain(
+        "break-all",
+      );
+
+      const warningParagraphs = walkNodes(longHostMounted.container).filter(
+        (node) =>
+          node.tagName === "P" &&
+          (node.getAttribute("class") ?? "").includes("text-warning"),
+      );
+      expect(warningParagraphs).toHaveLength(2);
+      for (const warning of warningParagraphs) {
+        expect(warning.getAttribute("class") ?? "").toContain("break-words");
+        const breakAllHosts = walkNodes(warning)
+          .filter(
+            (node) =>
+              node.tagName === "SPAN" &&
+              (node.getAttribute("class") ?? "").includes("break-all"),
+          )
+          .map((node) => node.textContent);
+        expect(breakAllHosts).toContain(longRedirectHost);
+      }
+
+      await clickNode(longPreviewBtn);
+      await flushDom();
+      const longLogoImg = walkNodes(longHostMounted.container).find(
+        (node) =>
+          node.tagName === "IMG" &&
+          node.getAttribute("src") === `https://${longLogoHost}/logo.png`,
+      );
+      expect(longLogoImg).toBeDefined();
+      await React.act(async () => {
+        longLogoImg?.dispatchEvent(new FakeDomEvent("error"));
+        await Promise.resolve();
+      });
+      await flushDom();
+      const longErrorParagraph = walkNodes(longHostMounted.container).find(
+        (node) =>
+          node.tagName === "P" &&
+          node.textContent.includes(
+            `Client logo could not be loaded from ${longLogoHost}.`,
+          ),
+      );
+      expect(longErrorParagraph).toBeDefined();
+      if (longErrorParagraph === undefined) {
+        throw new Error("expected long-host error paragraph");
+      }
+      expect(longErrorParagraph.getAttribute("class") ?? "").toContain(
+        "break-words",
+      );
+      const longErrorHostSpan = walkNodes(longErrorParagraph).find(
+        (node) => node.tagName === "SPAN" && node.textContent === longLogoHost,
+      );
+      expect(longErrorHostSpan?.getAttribute("class") ?? "").toContain(
+        "break-all",
+      );
+      await longHostMounted.unmount();
+
       dom.setFetch(async () =>
         Response.json(
           {
