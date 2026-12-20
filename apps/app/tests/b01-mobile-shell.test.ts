@@ -666,4 +666,22 @@ describe("B01 mobile shell model and chrome", () => {
     expect(shellBarSource).toContain('desktopRenderMode === "unmounted"');
     expect(shellBarSource).toContain('? "collapsed"');
   });
+
+  test("F7 regression: SidebarRail includes unread counts in channel aria-label", () => {
+    const railHtml = renderWithAppContext(
+      React.createElement(SidebarRail, {
+        workspaceSlug: "acme",
+        view: SAMPLE_VIEW,
+        hasOwnedAgents: false,
+        agentDms: [],
+        realtimeStatus: "connected",
+        signingOut: false,
+        onOpenQuickSwitch: () => {},
+        onExpandSidebar: () => {},
+        onCollapseSidebar: () => {},
+        onSignOut: async () => {},
+      }),
+    );
+    expect(railHtml).toContain('aria-label="#general, 2 unread"');
+  });
 });

@@ -145,16 +145,49 @@ export function WorkspaceSidebarContent({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-between gap-2 border-b border-sidebar-border px-4 py-3.5">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-sidebar-ink">
-            {view.workspace.name}
-          </p>
-          <p className="truncate font-mono text-xs text-sidebar-muted">
-            /{view.workspace.slug}
-          </p>
+      <div className="space-y-2 border-b border-sidebar-border px-4 py-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-sidebar-ink">
+              {view.workspace.name}
+            </p>
+            <p className="truncate font-mono text-xs text-sidebar-muted">
+              /{view.workspace.slug}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            {onMinimizeSidebar !== undefined ? (
+              <Button
+                type="button"
+                variant="sidebar"
+                size="icon"
+                aria-label="Minimize sidebar"
+                title="Minimize sidebar to icon rail"
+                data-testid="sidebar-minimize-button"
+                onClick={onMinimizeSidebar}
+                className="h-7 w-7 shrink-0 justify-center text-sidebar-muted hover:text-sidebar-ink"
+              >
+                <ChevronsLeft className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            ) : null}
+            {onCollapseSidebar !== undefined ? (
+              <Button
+                type="button"
+                variant="sidebar"
+                size="icon"
+                aria-label="Collapse sidebar"
+                title="Collapse sidebar"
+                data-testid="sidebar-collapse-button"
+                onClick={onCollapseSidebar}
+                className="h-7 w-7 shrink-0 justify-center text-sidebar-muted hover:text-sidebar-ink"
+              >
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            ) : null}
+            {headerAction ?? null}
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex items-center gap-1">
           {view.viewer.canManageWorkspace ? (
             <WorkspaceInvitesDialog view={view} />
           ) : null}
@@ -206,35 +239,6 @@ export function WorkspaceSidebarContent({
               </div>
             </DialogContent>
           </Dialog>
-          {onMinimizeSidebar !== undefined ? (
-            <Button
-              type="button"
-              variant="sidebar"
-              size="icon"
-              aria-label="Minimize sidebar"
-              title="Minimize sidebar to icon rail"
-              data-testid="sidebar-minimize-button"
-              onClick={onMinimizeSidebar}
-              className="h-8 w-8 shrink-0 justify-center text-sidebar-muted hover:text-sidebar-ink"
-            >
-              <ChevronsLeft className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          ) : null}
-          {onCollapseSidebar !== undefined ? (
-            <Button
-              type="button"
-              variant="sidebar"
-              size="icon"
-              aria-label="Collapse sidebar"
-              title="Collapse sidebar"
-              data-testid="sidebar-collapse-button"
-              onClick={onCollapseSidebar}
-              className="h-8 w-8 shrink-0 justify-center text-sidebar-muted hover:text-sidebar-ink"
-            >
-              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          ) : null}
-          {headerAction ?? null}
         </div>
       </div>
 

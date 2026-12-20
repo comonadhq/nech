@@ -129,10 +129,14 @@ export function SidebarRail({
         {railChannels.map((channel) => {
           const href = `/w/${encodedSlug}/channels/${encodeURIComponent(channel.slug)}`;
           const isActive = pathname === base + "/channels/" + channel.slug;
+          const channelLabel =
+            channel.unreadCount > 0
+              ? `#${channel.slug}, ${channel.unreadCount} unread`
+              : `#${channel.slug}`;
           return (
             <Tooltip key={channel.conversationId}>
               <TooltipTrigger
-                aria-label={`#${channel.slug}`}
+                aria-label={channelLabel}
                 data-active={isActive ? "true" : "false"}
                 aria-current={isActive ? "page" : undefined}
                 render={<Link href={href} className={RAIL_ICON_BUTTON_CLASS} />}
@@ -144,22 +148,14 @@ export function SidebarRail({
                 )}
                 {channel.unreadCount > 0 ? (
                   <span
+                    aria-hidden="true"
                     data-testid="unread-badge"
                     data-conversation-id={channel.conversationId}
                     className="absolute top-1 right-1 h-2 w-2 rounded-full bg-accent"
-                  >
-                    <span className="sr-only">
-                      {channel.unreadCount} unread
-                    </span>
-                  </span>
+                  />
                 ) : null}
               </TooltipTrigger>
-              <TooltipContent side="right">
-                #{channel.slug}
-                {channel.unreadCount > 0
-                  ? ` (${channel.unreadCount} unread)`
-                  : ""}
-              </TooltipContent>
+              <TooltipContent side="right">{channelLabel}</TooltipContent>
             </Tooltip>
           );
         })}
