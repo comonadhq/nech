@@ -374,9 +374,9 @@ function parseNonNegativeSeconds(raw: string | null): number | null {
   }
   const parsed = Number.parseInt(raw, 10);
   if (!Number.isSafeInteger(parsed) || parsed < 0) {
-    return CIMD_MAX_CACHE_TTL_SECONDS;
+    return Number.MAX_SAFE_INTEGER;
   }
-  return Math.min(parsed, CIMD_MAX_CACHE_TTL_SECONDS);
+  return parsed;
 }
 
 function parseCacheControlDirectives(
@@ -532,12 +532,8 @@ export function computeCimdCacheExpiry(
   }
 
   const rawAge = readHeaderCaseInsensitive(input.headers, "age")?.trim();
-  const parsedAge =
-    rawAge !== undefined && NON_NEGATIVE_INT_PATTERN.test(rawAge)
-      ? Math.min(Number.parseInt(rawAge, 10), CIMD_MAX_CACHE_TTL_SECONDS)
-      : 0;
   const ageSeconds =
-    Number.isSafeInteger(parsedAge) && parsedAge >= 0 ? parsedAge : 0;
+    rawAge !== undefined ? (parseNonNegativeSeconds(rawAge) ?? 0) : 0;
 
   let rawLifetimeSeconds: number;
   if (cc.hasSMaxAge) {
@@ -556,11 +552,8 @@ export function computeCimdCacheExpiry(
     }
   }
 
-  const boundedLifetime = Math.min(
-    Math.max(0, rawLifetimeSeconds),
-    CIMD_MAX_CACHE_TTL_SECONDS,
-  );
-  const ttlSeconds = Math.max(0, boundedLifetime - ageSeconds);
+  const remainingSeconds = Math.max(0, rawLifetimeSeconds - ageSeconds);
+  const ttlSeconds = Math.min(remainingSeconds, CIMD_MAX_CACHE_TTL_SECONDS);
   const mode: CimdCacheMode = ttlSeconds === 0 ? "revalidate" : "cacheable";
   const expiresAt = new Date(input.nowMs + ttlSeconds * 1000);
 

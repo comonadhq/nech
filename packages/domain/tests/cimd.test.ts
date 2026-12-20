@@ -220,6 +220,26 @@ describe("OAuth CIMD domain rules", () => {
     expect(clampedMax.mode).toBe("cacheable");
     expect(clampedMax.ttlSeconds).toBe(CIMD_MAX_CACHE_TTL_SECONDS);
 
+    const ageSubtractedBeforeCap = computeCimdCacheExpiry({
+      nowMs,
+      headers: {
+        "cache-control": "max-age=172800",
+        age: "43200",
+      },
+    });
+    expect(ageSubtractedBeforeCap.mode).toBe("cacheable");
+    expect(ageSubtractedBeforeCap.ttlSeconds).toBe(CIMD_MAX_CACHE_TTL_SECONDS);
+
+    const hugeAgeExpires = computeCimdCacheExpiry({
+      nowMs,
+      headers: {
+        "cache-control": "max-age=172800",
+        age: "200000",
+      },
+    });
+    expect(hugeAgeExpires.mode).toBe("revalidate");
+    expect(hugeAgeExpires.ttlSeconds).toBe(0);
+
     const malformedMaxAge = computeCimdCacheExpiry({
       nowMs,
       headers: { "cache-control": "max-age=abc" },
