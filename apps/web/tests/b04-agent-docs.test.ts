@@ -407,4 +407,20 @@ describe("B04 agent onboarding documentation catalog", () => {
       .join("\n");
     expect(customTroubleshooting).toContain("proposed");
   });
+
+  test("F12 regression: SelfMadeRecipes labels nested TabsLists and non-custom callout uses h2 heading", () => {
+    const recipesHtml = renderToStaticMarkup(
+      React.createElement(SelfMadeRecipes),
+    );
+    expect(recipesHtml).toContain('aria-label="Self-made agent transports"');
+    expect(recipesHtml).toContain('aria-label="REST API code language"');
+
+    const claudeHtml = renderToStaticMarkup(
+      React.createElement(AgentGuideView, {
+        guide: AGENT_GUIDES_BY_SLUG.claude,
+      }),
+    );
+    expect(claudeHtml).toContain('id="custom-recipes-callout"');
+    expect(claudeHtml).toContain("<h2 ");
+  });
 });

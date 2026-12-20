@@ -42,7 +42,10 @@ export function SelfMadeRecipes(): React.JSX.Element {
         onValueChange={handleTabChange}
         data-testid="self-made-transport-tabs"
       >
-        <TabsList className="flex w-full flex-wrap overflow-x-visible">
+        <TabsList
+          aria-label="Self-made agent transports"
+          className="flex w-full flex-wrap overflow-x-visible"
+        >
           {SELF_MADE_RECIPE_GROUPS.map((group) => (
             <TabsTab
               key={group.id}
@@ -74,7 +77,10 @@ export function SelfMadeRecipes(): React.JSX.Element {
                   onValueChange={handleTabChange}
                   data-testid={`recipe-languages-${group.id}`}
                 >
-                  <TabsList className="flex flex-wrap overflow-x-visible">
+                  <TabsList
+                    aria-label={`${group.title} code language`}
+                    className="flex flex-wrap overflow-x-visible"
+                  >
                     {group.tabs.map((tab) => (
                       <TabsTab
                         key={tab.language}

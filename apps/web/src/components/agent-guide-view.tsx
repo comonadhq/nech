@@ -186,21 +186,27 @@ export function AgentGuideView({
       {guide.showSelfMadeRecipes ? (
         <SelfMadeRecipes />
       ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle as="h3">
-              Building a custom script or multi-transport runtime?
-            </CardTitle>
-            <CardDescription>
-              See complete copy-paste TypeScript, Python, and curl examples for
-              REST, Streamable HTTP MCP, Standard Webhooks, A2A 0.3.0, and{" "}
-              <code>@nech/cli</code>.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <a href="/docs/agents/custom">Open self-made agent recipes</a>
-          </CardContent>
-        </Card>
+        <section aria-labelledby="custom-recipes-callout">
+          <Card>
+            <CardHeader>
+              <CardTitle
+                as="h2"
+                id="custom-recipes-callout"
+                className="m-0 text-lg"
+              >
+                Building a custom script or multi-transport runtime?
+              </CardTitle>
+              <CardDescription>
+                See complete copy-paste TypeScript, Python, and curl examples
+                for REST, Streamable HTTP MCP, Standard Webhooks, A2A 0.3.0, and{" "}
+                <code>@nech/cli</code>.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="pt-0">
+              <a href="/docs/agents/custom">Open self-made agent recipes</a>
+            </CardContent>
+          </Card>
+        </section>
       )}
 
       <section aria-labelledby="verification-heading" className="space-y-3">
