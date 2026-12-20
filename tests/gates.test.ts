@@ -203,7 +203,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] B01/S1 spec-links matrix, ChangeProof, and formal/B01MobileShell reference existing files, all 7 criteria, 4 invariants, 6 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] B01/S1 spec-links matrix, ChangeProof, and formal/B01MobileShell reference existing files, all 7 criteria, 4 invariants, 7 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/mobile-agents-docs/B01.md";
     const linksPath = ".astack/mobile-agents-docs-b01-s1-links.json";
     const proofPath = ".astack/proof/mobile-agents-docs-b01-s1.json";
@@ -320,7 +320,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(6);
+    expect(negatives).toHaveLength(7);
     const defects = new Set<string>();
     for (const [index, item] of negatives.entries()) {
       expect(item.file).toBe(model.module);
@@ -368,7 +368,7 @@ describe("PR CI workflow security and pin invariants", () => {
     checkExport(record(domain.aggregate));
 
     const relation = rows(record(proof.abstraction).relation);
-    expect(relation).toHaveLength(6);
+    expect(relation).toHaveLength(7);
     for (const row of relation) {
       const concrete = record(row.concrete);
       checkExport(concrete);

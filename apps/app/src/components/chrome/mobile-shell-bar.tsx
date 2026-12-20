@@ -99,6 +99,7 @@ export interface MobileNavDrawerProps {
   readonly onOpenQuickSwitch: () => void;
   readonly onNavigate: () => void;
   readonly onChannelJoinResult: (outcome: "succeeded" | "failed") => void;
+  readonly onDrawerExited: () => void;
   readonly onSignOut: () => Promise<void>;
 }
 
@@ -114,6 +115,7 @@ export function MobileNavDrawer({
   onOpenQuickSwitch,
   onNavigate,
   onChannelJoinResult,
+  onDrawerExited,
   onSignOut,
 }: MobileNavDrawerProps): React.JSX.Element {
   const drawerLayerRef = React.useRef<HTMLDivElement | null>(null);
@@ -123,7 +125,15 @@ export function MobileNavDrawer({
   });
 
   return (
-    <Drawer open={open} side="left" modal onOpenChange={onOpenChange}>
+    <Drawer
+      open={open}
+      side="left"
+      modal
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={(nextOpen) => {
+        if (!nextOpen) onDrawerExited();
+      }}
+    >
       <DrawerBackdrop />
       <DrawerContent
         side="left"
@@ -245,6 +255,7 @@ export function WorkspaceChromeShell({
                 : "channel_join_failed",
           })
         }
+        onDrawerExited={() => dispatchNav({ type: "drawer_exited" })}
         onSignOut={onSignOut}
       />
       <QuickSwitcher

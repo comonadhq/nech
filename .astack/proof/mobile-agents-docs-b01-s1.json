@@ -138,6 +138,13 @@
       },
       {
         "concrete": {
+          "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+          "symbol": "MobileNavDrawer"
+        },
+        "modelAction": "FinishDrawerExit"
+      },
+      {
+        "concrete": {
           "path": "packages/ui/src/components/drawer.tsx",
           "symbol": "resolveDrawerContentClass"
         },
@@ -197,7 +204,7 @@
     {
       "file": "formal/B01MobileShell.tla",
       "action": "ApplyDrawerAction",
-      "original": "drSidebar == ~drDrawer",
+      "original": "drSidebar == (~drDrawer /\\ ~drMounted)",
       "replacement": "drSidebar == TRUE",
       "defect": "N03: keeping desktop ShellSidebar mounted while drawerOpen is true violates NavigationAndLandmarkBounds",
       "expect": { "kind": "invariant", "name": "NavigationAndLandmarkBounds" }
@@ -230,6 +237,17 @@
       "expect": {
         "kind": "invariant",
         "name": "DrawerEdgeAndMobileWidthBounds"
+      }
+    },
+    {
+      "file": "formal/B01MobileShell.tla",
+      "action": "ApplyViewportChange",
+      "original": "vpSidebar == (~vpDrawer /\\ ~vpMounted)",
+      "replacement": "vpSidebar == ~vpDrawer",
+      "defect": "N07: remounting desktop ShellSidebar before drawer exit settles violates NavigationAndLandmarkBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "NavigationAndLandmarkBounds"
       }
     }
   ],

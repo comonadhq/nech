@@ -181,6 +181,10 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     await expect(drawer).toBeVisible();
 
     await page.setViewportSize({ width: 1280, height: 800 });
+    const navCountDuringExit = await page
+      .locator('nav[aria-label="Workspace navigation"]')
+      .count();
+    expect(navCountDuringExit).toBeLessThanOrEqual(1);
     await expect(drawer).not.toBeVisible();
     await expect(page.locator('[data-slot="drawer-backdrop"]')).toHaveCount(0);
     await expect(

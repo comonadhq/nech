@@ -3,6 +3,7 @@
 VARIABLES
   viewport,
   drawerOpen,
+  drawerMounted,
   quickOpen,
   desktopSidebarMounted,
   backdropCleared,
@@ -14,6 +15,7 @@ VARIABLES
 vars == <<
   viewport,
   drawerOpen,
+  drawerMounted,
   quickOpen,
   desktopSidebarMounted,
   backdropCleared,
@@ -32,6 +34,7 @@ Events == {
   "viewport_desktop",
   "drawer_open",
   "drawer_close",
+  "drawer_exited",
   "quick_open",
   "quick_close",
   "route_changed",
@@ -44,6 +47,7 @@ CloseNavEvents == {"route_changed", "nav_link_tapped", "channel_join_succeeded"}
 TypeOK ==
   /\ viewport \in Viewports
   /\ drawerOpen \in BOOLEAN
+  /\ drawerMounted \in BOOLEAN
   /\ quickOpen \in BOOLEAN
   /\ desktopSidebarMounted \in BOOLEAN
   /\ backdropCleared \in BOOLEAN
@@ -54,11 +58,12 @@ TypeOK ==
 
 DesktopDrawerAndExclusionBounds ==
   /\ (viewport = "desktop") => ~drawerOpen
-  /\ (viewport = "desktop") => backdropCleared
+  /\ (~drawerOpen /\ ~drawerMounted) => backdropCleared
   /\ ~(drawerOpen /\ quickOpen)
 
 NavigationAndLandmarkBounds ==
-  /\ desktopSidebarMounted = ~drawerOpen
+  /\ desktopSidebarMounted = (~drawerOpen /\ ~drawerMounted)
+  /\ drawerOpen => drawerMounted
   /\ (lastEvent \in CloseNavEvents) => ~drawerOpen
 
 DrawerEdgeAndMobileWidthBounds ==
@@ -71,6 +76,7 @@ DrawerEdgeAndMobileWidthBounds ==
 Init ==
   /\ viewport = "desktop"
   /\ drawerOpen = FALSE
+  /\ drawerMounted = FALSE
   /\ quickOpen = FALSE
   /\ desktopSidebarMounted = TRUE
   /\ backdropCleared = TRUE
@@ -82,11 +88,13 @@ Init ==
 ApplyViewportChange ==
   \E nextVp \in Viewports :
     LET vpDrawer == IF nextVp = "desktop" THEN FALSE ELSE drawerOpen
-        vpBackdrop == IF nextVp = "desktop" THEN TRUE ELSE ~vpDrawer
-        vpSidebar == ~vpDrawer
+        vpMounted == drawerMounted
+        vpBackdrop == ~vpMounted
+        vpSidebar == (~vpDrawer /\ ~vpMounted)
     IN
       /\ viewport' = nextVp
       /\ drawerOpen' = vpDrawer
+      /\ drawerMounted' = vpMounted
       /\ quickOpen' = quickOpen
       /\ desktopSidebarMounted' = vpSidebar
       /\ backdropCleared' = vpBackdrop
@@ -96,11 +104,13 @@ ApplyViewportChange ==
 ApplyDrawerAction ==
   \E nextReq \in BOOLEAN :
     LET drDrawer == IF viewport = "mobile" THEN nextReq ELSE FALSE
+        drMounted == IF drDrawer THEN TRUE ELSE drawerMounted
         drQuick == IF drDrawer THEN FALSE ELSE quickOpen
-        drSidebar == ~drDrawer
-        drBackdrop == ~drDrawer
+        drSidebar == (~drDrawer /\ ~drMounted)
+        drBackdrop == ~drMounted
     IN
       /\ drawerOpen' = drDrawer
+      /\ drawerMounted' = drMounted
       /\ quickOpen' = drQuick
       /\ desktopSidebarMounted' = drSidebar
       /\ backdropCleared' = drBackdrop
@@ -111,11 +121,13 @@ ApplyQuickSwitchAction ==
   \E nextReq \in BOOLEAN :
     LET qsQuick == nextReq
         qsDrawer == IF qsQuick THEN FALSE ELSE drawerOpen
-        qsSidebar == ~qsDrawer
-        qsBackdrop == ~qsDrawer
+        qsMounted == drawerMounted
+        qsSidebar == (~qsDrawer /\ ~qsMounted)
+        qsBackdrop == ~qsMounted
     IN
       /\ quickOpen' = qsQuick
       /\ drawerOpen' = qsDrawer
+      /\ drawerMounted' = qsMounted
       /\ desktopSidebarMounted' = qsSidebar
       /\ backdropCleared' = qsBackdrop
       /\ lastEvent' = IF nextReq THEN "quick_open" ELSE "quick_close"
@@ -124,14 +136,25 @@ ApplyQuickSwitchAction ==
 ApplyNavigationEvent ==
   \E ev \in {"route_changed", "nav_link_tapped", "channel_join_succeeded", "channel_join_failed"} :
     LET navDrawer == IF ev \in CloseNavEvents THEN FALSE ELSE drawerOpen
-        navSidebar == ~navDrawer
-        navBackdrop == ~navDrawer
+        navMounted == drawerMounted
+        navSidebar == (~navDrawer /\ ~navMounted)
+        navBackdrop == ~navMounted
     IN
       /\ drawerOpen' = navDrawer
+      /\ drawerMounted' = navMounted
       /\ desktopSidebarMounted' = navSidebar
       /\ backdropCleared' = navBackdrop
       /\ lastEvent' = ev
       /\ UNCHANGED <<viewport, quickOpen, drawerSide, edgeClass, mobileWidthBounded>>
+
+FinishDrawerExit ==
+  /\ ~drawerOpen
+  /\ drawerMounted
+  /\ drawerMounted' = FALSE
+  /\ desktopSidebarMounted' = TRUE
+  /\ backdropCleared' = TRUE
+  /\ lastEvent' = "drawer_exited"
+  /\ UNCHANGED <<viewport, drawerOpen, quickOpen, drawerSide, edgeClass, mobileWidthBounded>>
 
 ResolveDrawerSurface ==
   \E side \in DrawerSides :
@@ -145,13 +168,14 @@ ResolveDrawerSurface ==
       /\ drawerSide' = side
       /\ edgeClass' = resolvedEdge
       /\ mobileWidthBounded' = boundedWidth
-      /\ UNCHANGED <<viewport, drawerOpen, quickOpen, desktopSidebarMounted, backdropCleared, lastEvent>>
+      /\ UNCHANGED <<viewport, drawerOpen, drawerMounted, quickOpen, desktopSidebarMounted, backdropCleared, lastEvent>>
 
 Next ==
   \/ ApplyViewportChange
   \/ ApplyDrawerAction
   \/ ApplyQuickSwitchAction
   \/ ApplyNavigationEvent
+  \/ FinishDrawerExit
   \/ ResolveDrawerSurface
 
 Spec ==

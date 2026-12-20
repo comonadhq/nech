@@ -25,6 +25,7 @@ export type ViewportBand = "mobile" | "desktop";
 export interface MobileNavState {
   readonly viewport: ViewportBand;
   readonly drawerOpen: boolean;
+  readonly drawerMounted: boolean;
   readonly quickOpen: boolean;
 }
 
@@ -32,6 +33,7 @@ export type MobileNavEvent =
   | { readonly type: "viewport_changed"; readonly viewport: ViewportBand }
   | { readonly type: "drawer_set"; readonly open: boolean }
   | { readonly type: "drawer_toggled" }
+  | { readonly type: "drawer_exited" }
   | { readonly type: "quick_set"; readonly open: boolean }
   | { readonly type: "quick_toggled" }
   | { readonly type: "route_changed" }
@@ -42,6 +44,7 @@ export type MobileNavEvent =
 export const INITIAL_MOBILE_NAV_STATE: MobileNavState = {
   viewport: "desktop",
   drawerOpen: false,
+  drawerMounted: false,
   quickOpen: false,
 };
 
@@ -55,12 +58,14 @@ export function reduceMobileNavState(
         return {
           viewport: "desktop",
           drawerOpen: false,
+          drawerMounted: state.drawerMounted,
           quickOpen: state.quickOpen,
         };
       }
       return {
         viewport: "mobile",
         drawerOpen: state.drawerOpen,
+        drawerMounted: state.drawerMounted,
         quickOpen: state.quickOpen,
       };
     case "drawer_set":
@@ -73,6 +78,7 @@ export function reduceMobileNavState(
       return {
         viewport: "mobile",
         drawerOpen: true,
+        drawerMounted: true,
         quickOpen: false,
       };
     case "drawer_toggled":
@@ -85,7 +91,16 @@ export function reduceMobileNavState(
       return {
         viewport: "mobile",
         drawerOpen: true,
+        drawerMounted: true,
         quickOpen: false,
+      };
+    case "drawer_exited":
+      if (state.drawerOpen || !state.drawerMounted) {
+        return state;
+      }
+      return {
+        ...state,
+        drawerMounted: false,
       };
     case "quick_set":
       if (!event.open) {
@@ -119,7 +134,7 @@ export function reduceMobileNavState(
 }
 
 export function shouldMountDesktopSidebar(state: MobileNavState): boolean {
-  return !state.drawerOpen;
+  return !state.drawerOpen && !state.drawerMounted;
 }
 
 const WORKSPACE_VIEW_LABELS: Readonly<Record<string, string>> = {

@@ -209,6 +209,7 @@ const ALL_EVENTS: readonly MobileNavEvent[] = [
   { type: "nav_link_tapped" },
   { type: "channel_join_succeeded" },
   { type: "channel_join_failed" },
+  { type: "drawer_exited" },
 ];
 
 function nextPrng(seed: number): number {
@@ -221,6 +222,7 @@ describe("B01 mobile shell model and chrome", () => {
     expect(INITIAL_MOBILE_NAV_STATE).toEqual({
       viewport: "desktop",
       drawerOpen: false,
+      drawerMounted: false,
       quickOpen: false,
     });
 
@@ -238,8 +240,13 @@ describe("B01 mobile shell model and chrome", () => {
       if (state.viewport === "desktop") {
         expect(state.drawerOpen).toBe(false);
       }
+      if (state.drawerOpen) {
+        expect(state.drawerMounted).toBe(true);
+      }
       expect(state.drawerOpen && state.quickOpen).toBe(false);
-      expect(shouldMountDesktopSidebar(state)).toBe(!state.drawerOpen);
+      expect(shouldMountDesktopSidebar(state)).toBe(
+        !state.drawerOpen && !state.drawerMounted,
+      );
 
       if (
         event.type === "route_changed" ||
@@ -263,6 +270,7 @@ describe("B01 mobile shell model and chrome", () => {
     expect(mobileOpen).toEqual({
       viewport: "mobile",
       drawerOpen: true,
+      drawerMounted: true,
       quickOpen: false,
     });
     expect(shouldMountDesktopSidebar(mobileOpen)).toBe(false);
@@ -273,15 +281,30 @@ describe("B01 mobile shell model and chrome", () => {
     expect(switchedToQuick).toEqual({
       viewport: "mobile",
       drawerOpen: false,
+      drawerMounted: true,
       quickOpen: true,
     });
-    const resizedWithQuick = reduceMobileNavState(switchedToQuick, {
+    expect(shouldMountDesktopSidebar(switchedToQuick)).toBe(false);
+
+    const quickAfterExit = reduceMobileNavState(switchedToQuick, {
+      type: "drawer_exited",
+    });
+    expect(quickAfterExit).toEqual({
+      viewport: "mobile",
+      drawerOpen: false,
+      drawerMounted: false,
+      quickOpen: true,
+    });
+    expect(shouldMountDesktopSidebar(quickAfterExit)).toBe(true);
+
+    const resizedWithQuick = reduceMobileNavState(quickAfterExit, {
       type: "viewport_changed",
       viewport: "desktop",
     });
     expect(resizedWithQuick).toEqual({
       viewport: "desktop",
       drawerOpen: false,
+      drawerMounted: false,
       quickOpen: true,
     });
 
@@ -292,8 +315,26 @@ describe("B01 mobile shell model and chrome", () => {
     expect(resizedWithDrawer).toEqual({
       viewport: "desktop",
       drawerOpen: false,
+      drawerMounted: true,
       quickOpen: false,
     });
+    expect(shouldMountDesktopSidebar(resizedWithDrawer)).toBe(false);
+
+    const desktopAfterExit = reduceMobileNavState(resizedWithDrawer, {
+      type: "drawer_exited",
+    });
+    expect(desktopAfterExit).toEqual({
+      viewport: "desktop",
+      drawerOpen: false,
+      drawerMounted: false,
+      quickOpen: false,
+    });
+    expect(shouldMountDesktopSidebar(desktopAfterExit)).toBe(true);
+
+    const staleExitWhileOpen = reduceMobileNavState(mobileOpen, {
+      type: "drawer_exited",
+    });
+    expect(staleExitWhileOpen).toEqual(mobileOpen);
 
     const sameRouteTap = reduceMobileNavState(mobileOpen, {
       type: "nav_link_tapped",
@@ -359,6 +400,7 @@ describe("B01 mobile shell model and chrome", () => {
         onOpenQuickSwitch: () => {},
         onNavigate: () => {},
         onChannelJoinResult: () => {},
+        onDrawerExited: () => {},
         onSignOut: async () => {},
       }),
     );
@@ -377,6 +419,7 @@ describe("B01 mobile shell model and chrome", () => {
         onOpenQuickSwitch: () => {},
         onNavigate: () => {},
         onChannelJoinResult: () => {},
+        onDrawerExited: () => {},
         onSignOut: async () => {},
       }),
     );
