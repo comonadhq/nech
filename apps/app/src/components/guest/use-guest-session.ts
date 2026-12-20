@@ -78,6 +78,7 @@ export function useGuestSession() {
   const [activeThreadRootId, setActiveThreadRootId] = React.useState<
     string | null
   >(null);
+  const activeThreadRootIdRef = React.useRef<string | null>(null);
   const [loadingFeed, setLoadingFeed] = React.useState(false);
   const [sendingMessage, setSendingMessage] = React.useState(false);
   const [feedError, setFeedError] = React.useState<string | null>(null);
@@ -131,6 +132,8 @@ export function useGuestSession() {
       pendingPollAttemptRef.current = 0;
       pendingPollContactIdRef.current = null;
       knownBootHardExpiresAtRef.current = null;
+      activeThreadRootIdRef.current = null;
+      setActiveThreadRootId(null);
       threadCursorRef.current = null;
       feedLoadSeqRef.current += 1;
       feedAbortRef.current?.abort();
@@ -223,7 +226,7 @@ export function useGuestSession() {
         selectedThreadRootId:
           threadRootOverride !== undefined
             ? threadRootOverride
-            : activeThreadRootId,
+            : activeThreadRootIdRef.current,
       });
 
       if (effectiveThreadId !== null) {
@@ -289,7 +292,7 @@ export function useGuestSession() {
       setPinnedRoot(null);
       setMessages(res.data.messages);
     },
-    [activeThreadRootId, handleApiFailure],
+    [handleApiFailure],
   );
 
   const loadArtefacts = React.useCallback(
@@ -803,10 +806,15 @@ export function useGuestSession() {
         if (!handleApiFailure(res.status, res.code)) setFeedError(res.message);
         return false;
       }
-      await loadFeed(session, undefined, { incremental: true });
+      const liveSession = sessionRef.current;
+      if (liveSession !== null && liveSession.state === "active") {
+        await loadFeedRef.current(liveSession, undefined, {
+          incremental: true,
+        });
+      }
       return true;
     },
-    [handleApiFailure, loadFeed, session],
+    [handleApiFailure, session],
   );
 
   const uploadArtefact = React.useCallback(
@@ -832,10 +840,13 @@ export function useGuestSession() {
         }
         return false;
       }
-      await loadArtefacts(session);
+      const liveSession = sessionRef.current;
+      if (liveSession !== null && liveSession.state === "active") {
+        await loadArtefactsRef.current(liveSession);
+      }
       return true;
     },
-    [handleApiFailure, loadArtefacts, session],
+    [handleApiFailure, session],
   );
 
   const logout = React.useCallback(async () => {
@@ -868,22 +879,22 @@ export function useGuestSession() {
     session?.contactId,
   ]);
 
-  const selectThread = React.useCallback(
-    (threadId: string | null) => {
-      setActiveThreadRootId(threadId);
-      if (session !== null && session.state === "active") {
-        void loadFeed(session, threadId);
-      }
-    },
-    [loadFeed, session],
-  );
+  const selectThread = React.useCallback((threadId: string | null) => {
+    activeThreadRootIdRef.current = threadId;
+    setActiveThreadRootId(threadId);
+    const liveSession = sessionRef.current;
+    if (liveSession !== null && liveSession.state === "active") {
+      void loadFeedRef.current(liveSession, threadId);
+    }
+  }, []);
 
   const refresh = React.useCallback(() => {
-    if (session !== null && session.state === "active") {
-      void loadFeed(session);
-      void loadArtefacts(session);
+    const liveSession = sessionRef.current;
+    if (liveSession !== null && liveSession.state === "active") {
+      void loadFeedRef.current(liveSession);
+      void loadArtefactsRef.current(liveSession);
     }
-  }, [loadArtefacts, loadFeed, session]);
+  }, []);
 
   const retryBoot = React.useCallback(() => {
     setBootNotice(null);
