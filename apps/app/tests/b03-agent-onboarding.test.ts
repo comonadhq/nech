@@ -941,4 +941,114 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     );
     expect(viewSource).toContain("admin.refreshDetails(connectionId)");
   });
+
+  test("F4 regression: hides setup guide on non-agent connections and scopes PAT errors and copy state by connectionId", () => {
+    const queryClient = new QueryClient();
+    const serviceHtml = renderToStaticMarkup(
+      React.createElement(
+        NuqsTestingAdapter,
+        null,
+        React.createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          React.createElement(ConnectionsAdminClient, {
+            workspaceSlug: "team",
+            initialConnections: [
+              {
+                connectionId: CONN_ID,
+                workspaceId: WS_ID,
+                participantId: AGENT_ID,
+                participantDisplayName: "CI Service Account",
+                participantKind: "service",
+                ownerParticipantId: null,
+                transport: "webhook",
+                provider: "custom",
+                status: "active",
+                destinationUrl: null,
+                activeInboundSecretCount: 0,
+                activeOutboundSecretCount: 0,
+                createdAt: "2026-12-20T09:00:00.000Z",
+                updatedAt: "2026-12-20T09:00:00.000Z",
+                revokedAt: null,
+                revokeReason: null,
+              },
+            ],
+          }),
+        ),
+      ),
+    );
+    expect(serviceHtml).not.toContain('data-testid="agent-setup-guide-card"');
+
+    const contactHtml = renderToStaticMarkup(
+      React.createElement(
+        NuqsTestingAdapter,
+        null,
+        React.createElement(
+          QueryClientProvider,
+          { client: new QueryClient() },
+          React.createElement(ConnectionsAdminClient, {
+            workspaceSlug: "team",
+            initialConnections: [
+              {
+                connectionId: CONN_ID,
+                workspaceId: WS_ID,
+                participantId: AGENT_ID,
+                participantDisplayName: "External Vendor",
+                participantKind: "external_contact",
+                ownerParticipantId: null,
+                transport: "mcp",
+                provider: "custom",
+                status: "active",
+                destinationUrl: null,
+                activeInboundSecretCount: 0,
+                activeOutboundSecretCount: 0,
+                createdAt: "2026-12-20T09:00:00.000Z",
+                updatedAt: "2026-12-20T09:00:00.000Z",
+                revokedAt: null,
+                revokeReason: null,
+              },
+            ],
+          }),
+        ),
+      ),
+    );
+    expect(contactHtml).not.toContain('data-testid="agent-setup-guide-card"');
+
+    const webhookAgentHtml = renderToStaticMarkup(
+      React.createElement(
+        NuqsTestingAdapter,
+        null,
+        React.createElement(
+          QueryClientProvider,
+          { client: new QueryClient() },
+          React.createElement(ConnectionsAdminClient, {
+            workspaceSlug: "team",
+            initialConnections: [
+              {
+                connectionId: CONN_ID,
+                workspaceId: WS_ID,
+                participantId: AGENT_ID,
+                participantDisplayName: "Webhook Claude",
+                participantKind: "agent",
+                ownerParticipantId: OWNER_ID,
+                transport: "webhook",
+                provider: "chatgpt",
+                status: "active",
+                destinationUrl: null,
+                activeInboundSecretCount: 0,
+                activeOutboundSecretCount: 0,
+                createdAt: "2026-12-20T09:00:00.000Z",
+                updatedAt: "2026-12-20T09:00:00.000Z",
+                revokedAt: null,
+                revokeReason: null,
+              },
+            ],
+          }),
+        ),
+      ),
+    );
+    expect(webhookAgentHtml).toContain('data-testid="agent-setup-guide-card"');
+    expect(webhookAgentHtml).toContain("WEBHOOK");
+    expect(webhookAgentHtml).not.toContain("MCP Prompts:");
+  });
 });

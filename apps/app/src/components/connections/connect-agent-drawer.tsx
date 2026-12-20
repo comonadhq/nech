@@ -56,11 +56,18 @@ export function ConnectAgentDrawer({
     onCreated,
   });
 
+  const handleOpenChange = (nextOpen: boolean): void => {
+    if (!nextOpen) {
+      onboarding.resetGuideAndErrors();
+    }
+    onOpenChange(nextOpen);
+  };
+
   const encodedSlug = encodeURIComponent(workspaceSlug);
 
   return (
     <>
-      <Drawer open={open} side="right" modal onOpenChange={onOpenChange}>
+      <Drawer open={open} side="right" modal onOpenChange={handleOpenChange}>
         <DrawerBackdrop />
         <DrawerContent
           side="right"
@@ -115,9 +122,11 @@ export function ConnectAgentDrawer({
 
             {onboarding.createdGuide !== null ? (
               <AgentSetupGuideCard
+                key={onboarding.createdGuide.connectionId}
                 connectionId={onboarding.createdGuide.connectionId}
                 agentName={onboarding.createdGuide.participantDisplayName}
                 presetSlug={onboarding.createdGuide.presetSlug}
+                transport={onboarding.createdGuide.transport}
                 workspaceSlug={workspaceSlug}
                 apiOrigin={apiOrigin}
                 docsOrigin={docsOrigin}
@@ -125,7 +134,9 @@ export function ConnectAgentDrawer({
                   onboarding.createdGuide.enrolledChannelIds.length
                 }
                 mintingPat={onboarding.mintingPat}
-                mintPatError={onboarding.mintPatError}
+                mintPatError={onboarding.getMintPatError(
+                  onboarding.createdGuide.connectionId,
+                )}
                 onMintRecommendedPat={onboarding.handleMintRecommendedPat}
                 onDismiss={onboarding.dismissCreatedGuide}
               />

@@ -79,6 +79,11 @@ export function AgentSetupGuideCard({
   >(null);
   const [copyFailed, setCopyFailed] = React.useState(false);
 
+  React.useEffect(() => {
+    setCopiedTarget(null);
+    setCopyFailed(false);
+  }, [connectionId]);
+
   async function copyText(
     value: string,
     target: "snippet" | "prompt",

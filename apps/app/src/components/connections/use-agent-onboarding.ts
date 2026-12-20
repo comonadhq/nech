@@ -93,7 +93,10 @@ export function useAgentOnboarding({
     React.useState<CreatedAgentGuideState | null>(null);
   const [mintingPat, setMintingPat] = React.useState(false);
   const mintingPatRef = React.useRef(false);
-  const [mintPatError, setMintPatError] = React.useState<string | null>(null);
+  const [mintPatError, setMintPatError] = React.useState<{
+    readonly connectionId: string;
+    readonly message: string;
+  } | null>(null);
 
   const effectiveParticipantKind = resolveEffectiveParticipantKind(
     viewerRole,
@@ -171,16 +174,20 @@ export function useAgentOnboarding({
         setDisplayName("");
         setDestinationUrl("");
         setSelectedChannelIds([]);
-        const resolvedSlug = isAgentPresetSlug(outcome.data.provider)
-          ? outcome.data.provider
-          : presetSlug;
-        setCreatedGuide({
-          connectionId: outcome.data.connectionId,
-          participantDisplayName: outcome.data.participantDisplayName,
-          presetSlug: resolvedSlug,
-          transport: outcome.data.transport,
-          enrolledChannelIds: outcome.data.enrolledChannelIds ?? [],
-        });
+        if (outcome.data.participantKind === "agent") {
+          const resolvedSlug = isAgentPresetSlug(outcome.data.provider)
+            ? outcome.data.provider
+            : presetSlug;
+          setCreatedGuide({
+            connectionId: outcome.data.connectionId,
+            participantDisplayName: outcome.data.participantDisplayName,
+            presetSlug: resolvedSlug,
+            transport: outcome.data.transport,
+            enrolledChannelIds: outcome.data.enrolledChannelIds ?? [],
+          });
+        } else {
+          setCreatedGuide(null);
+        }
         await onCreated?.(outcome.data);
       } finally {
         setCreating(false);
@@ -224,7 +231,7 @@ export function useAgentOnboarding({
           });
           await onPatIssued?.(connectionId);
         },
-        onError: setMintPatError,
+        onError: (message) => setMintPatError({ connectionId, message }),
       });
     },
     [
@@ -235,6 +242,24 @@ export function useAgentOnboarding({
       workspaceSlug,
     ],
   );
+
+  const getMintPatError = React.useCallback(
+    (connectionId: string): string | null =>
+      mintPatError !== null && mintPatError.connectionId === connectionId
+        ? mintPatError.message
+        : null,
+    [mintPatError],
+  );
+
+  const clearMintPatError = React.useCallback(() => {
+    setMintPatError(null);
+  }, []);
+
+  const resetGuideAndErrors = React.useCallback(() => {
+    setCreatedGuide(null);
+    setCreateError(null);
+    setMintPatError(null);
+  }, []);
 
   return {
     enrollablePlan,
@@ -262,7 +287,10 @@ export function useAgentOnboarding({
     createdGuide,
     dismissCreatedGuide: () => setCreatedGuide(null),
     mintingPat,
-    mintPatError,
+    mintPatError: mintPatError?.message ?? null,
+    getMintPatError,
+    clearMintPatError,
+    resetGuideAndErrors,
     handleMintRecommendedPat,
   };
 }

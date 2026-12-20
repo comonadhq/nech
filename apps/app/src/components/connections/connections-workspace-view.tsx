@@ -20,7 +20,7 @@ import {
   TabsTab,
 } from "@nech/ui";
 import { RefreshCw } from "lucide-react";
-import type * as React from "react";
+import * as React from "react";
 import type { WorkspaceMemberRole } from "../../lib/agent-onboarding-model";
 import { DEFAULT_API_BASE_URL, DEFAULT_DOCS_ORIGIN } from "../../lib/env";
 import { AgentSetupGuideCard } from "./agent-setup-guide-card";
@@ -99,10 +99,33 @@ export function ConnectionsWorkspaceView({
 
   const selectedPresetSlug =
     admin.selectedConnection !== null &&
+    admin.selectedConnection.participantKind === "agent" &&
     admin.selectedConnection.status === "active" &&
     isAgentPresetSlug(admin.selectedConnection.provider)
       ? admin.selectedConnection.provider
       : null;
+
+  const { createdGuide, dismissCreatedGuide, clearMintPatError } = onboarding;
+  React.useEffect(() => {
+    if (createdGuide === null) return;
+    const match = admin.connections.find(
+      (item) => item.connectionId === createdGuide.connectionId,
+    );
+    if (match === undefined || match.status !== "active") {
+      dismissCreatedGuide();
+    }
+  }, [admin.connections, createdGuide, dismissCreatedGuide]);
+
+  const handleSelectConnection = React.useCallback(
+    (connectionId: string) => {
+      if (connectionId !== admin.selectedConnectionId) {
+        dismissCreatedGuide();
+        clearMintPatError();
+      }
+      admin.handleSelectConnection(connectionId);
+    },
+    [admin, clearMintPatError, dismissCreatedGuide],
+  );
 
   return (
     <div className="min-h-[calc(100dvh-3rem)] bg-canvas text-ink md:min-h-screen">
@@ -178,9 +201,11 @@ export function ConnectionsWorkspaceView({
 
             {onboarding.createdGuide !== null ? (
               <AgentSetupGuideCard
+                key={onboarding.createdGuide.connectionId}
                 connectionId={onboarding.createdGuide.connectionId}
                 agentName={onboarding.createdGuide.participantDisplayName}
                 presetSlug={onboarding.createdGuide.presetSlug}
+                transport={onboarding.createdGuide.transport}
                 workspaceSlug={workspaceSlug}
                 apiOrigin={apiOrigin}
                 docsOrigin={docsOrigin}
@@ -188,7 +213,9 @@ export function ConnectionsWorkspaceView({
                   onboarding.createdGuide.enrolledChannelIds.length
                 }
                 mintingPat={onboarding.mintingPat || admin.isSecretMintBusy}
-                mintPatError={onboarding.mintPatError}
+                mintPatError={onboarding.getMintPatError(
+                  onboarding.createdGuide.connectionId,
+                )}
                 onMintRecommendedPat={onboarding.handleMintRecommendedPat}
                 onDismiss={onboarding.dismissCreatedGuide}
               />
@@ -199,7 +226,7 @@ export function ConnectionsWorkspaceView({
                 heading={listHeading}
                 connections={admin.connections}
                 selectedConnectionId={admin.selectedConnectionId}
-                onSelect={admin.handleSelectConnection}
+                onSelect={handleSelectConnection}
               />
 
               <div className="space-y-6 lg:col-span-8">
@@ -215,18 +242,22 @@ export function ConnectionsWorkspaceView({
                     {onboarding.createdGuide === null &&
                     selectedPresetSlug !== null ? (
                       <AgentSetupGuideCard
+                        key={admin.selectedConnection.connectionId}
                         connectionId={admin.selectedConnection.connectionId}
                         agentName={
                           admin.selectedConnection.participantDisplayName
                         }
                         presetSlug={selectedPresetSlug}
+                        transport={admin.selectedConnection.transport}
                         workspaceSlug={workspaceSlug}
                         apiOrigin={apiOrigin}
                         docsOrigin={docsOrigin}
                         mintingPat={
                           onboarding.mintingPat || admin.isSecretMintBusy
                         }
-                        mintPatError={onboarding.mintPatError}
+                        mintPatError={onboarding.getMintPatError(
+                          admin.selectedConnection.connectionId,
+                        )}
                         onMintRecommendedPat={
                           onboarding.handleMintRecommendedPat
                         }
