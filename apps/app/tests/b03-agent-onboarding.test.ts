@@ -1099,6 +1099,19 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     expect(
       resolvePublicSnippetApiOrigin({
         NODE_ENV: "production",
+        NECH_API_URL: "https://nech-api.internal.example",
+      }),
+    ).toBe(PRODUCTION_API_ORIGIN);
+    expect(
+      resolvePublicSnippetApiOrigin({
+        NODE_ENV: "production",
+        NECH_WEB_ORIGIN: "http://localhost:3700",
+        NECH_API_URL: "https://nech-api.internal.example",
+      }),
+    ).toBe(PRODUCTION_API_ORIGIN);
+    expect(
+      resolvePublicSnippetApiOrigin({
+        NODE_ENV: "production",
         NECH_PUBLIC_API_URL: "https://api.example.test",
       }),
     ).toBe("https://api.example.test");

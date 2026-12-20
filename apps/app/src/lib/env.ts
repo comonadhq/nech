@@ -135,13 +135,31 @@ export function resolveDocsOrigin(
 export function resolvePublicSnippetApiOrigin(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): string {
+  if (env.NODE_ENV === "production") {
+    const publicOnly = resolvePublicApiUrl({
+      NODE_ENV: env.NODE_ENV,
+      NECH_PUBLIC_API_URL: env.NECH_PUBLIC_API_URL,
+      NECH_WEB_ORIGIN: env.NECH_WEB_ORIGIN,
+    });
+    if (publicOnly.ok) {
+      return publicOnly.origin;
+    }
+    if (
+      isExplicitLoopbackHttpOrigin(env.NECH_WEB_ORIGIN) &&
+      isExplicitLoopbackHttpOrigin(env.NECH_API_URL)
+    ) {
+      const loopbackResolved = resolvePublicApiUrl(env);
+      if (loopbackResolved.ok) {
+        return loopbackResolved.origin;
+      }
+    }
+    return PRODUCTION_API_ORIGIN;
+  }
   const resolved = resolvePublicApiUrl(env);
   if (resolved.ok) {
     return resolved.origin;
   }
-  return env.NODE_ENV === "production"
-    ? PRODUCTION_API_ORIGIN
-    : DEFAULT_API_BASE_URL;
+  return DEFAULT_API_BASE_URL;
 }
 
 export function buildRealtimeStreamUrl(
