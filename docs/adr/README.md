@@ -31,3 +31,4 @@
 | [0027](./0027-ui-sdk-hard-gate-and-beta-26-primitives.md)                              | UI SDK Gate enforces @ui-sdk/react 0.1.0-beta.26 across all web apps with zero exemptions                     | Accepted |
 | [0028](./0028-member-multi-transport-agents-general-enrollment-and-oauth-callbacks.md) | Members manage owned multi-transport agents with #general enrollment and Cursor and localhost OAuth callbacks | Accepted |
 | [0029](./0029-shareable-webmcp-links-and-thread-isolation.md)                          | Managers and opted-in agents share channels or pinned threads through time-limited WebMCP Share Links         | Accepted |
+| [0030](./0030-oauth-client-id-metadata-documents.md)                                   | MCP clients authorize through SSRF-hardened OAuth Client ID Metadata Documents                                | Accepted |
