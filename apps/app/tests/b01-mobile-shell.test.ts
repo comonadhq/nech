@@ -1,0 +1,426 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  AppRouterContext,
+  type AppRouterInstance,
+} from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  MobileNavDrawer,
+  MobileShellBar,
+} from "../src/components/chrome/mobile-shell-bar";
+import {
+  INITIAL_MOBILE_NAV_STATE,
+  MOBILE_MEDIA_QUERY,
+  reduceMobileNavState,
+  resolveMobileHeaderTitle,
+  shouldMountDesktopSidebar,
+  type MobileNavEvent,
+  type MobileNavState,
+} from "../src/components/chrome/mobile-shell-model";
+import { WorkspaceChrome } from "../src/components/workspace-chrome";
+import type { OversightConversationSummary } from "../src/lib/oversight-model";
+import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
+
+const APP_COMPONENTS_ROOT = resolve(import.meta.dir, "..", "src", "components");
+
+const TEST_ROUTER: AppRouterInstance = {
+  back: () => {},
+  forward: () => {},
+  refresh: () => {},
+  push: () => {},
+  replace: () => {},
+  prefetch: () => {},
+  bfcacheId: "test",
+};
+
+const WS_ID = "11111111-1111-4111-8111-111111111111";
+const VIEWER_ID = "22222222-2222-4222-8222-222222222222";
+const PEER_ID = "33333333-3333-4333-8333-333333333333";
+const AGENT_ID = "44444444-4444-4444-8444-444444444444";
+const GENERAL_CONV_ID = "55555555-5555-4555-8555-555555555555";
+const DM_CONV_ID = "66666666-6666-4666-8666-666666666666";
+const OVERSIGHT_CONV_ID = "77777777-7777-4777-8777-777777777777";
+
+const SAMPLE_CHANNEL = {
+  conversationId: GENERAL_CONV_ID,
+  slug: "general",
+  name: "General",
+  purpose: "Workspace updates",
+  kind: "public_channel" as const,
+  archivedAt: null,
+  lastSequence: "12",
+  lastReadSequence: "10",
+  unreadCount: 2,
+  unreadMentionCount: 1,
+  viewerRole: "member" as const,
+  instructionVersion: 1,
+};
+
+const SAMPLE_VIEW: WorkspaceShellView = {
+  workspace: {
+    id: WS_ID,
+    slug: "acme",
+    name: "Acme HQ",
+  },
+  viewer: {
+    participantId: VIEWER_ID,
+    displayName: "Alex Mercer",
+    handle: "alex",
+    kind: "human",
+    role: "member",
+    canCreateChannel: true,
+    canCreateDm: true,
+    canManageWorkspace: false,
+    canSend: true,
+    capabilities: [],
+    description: null,
+    knowledgeDomains: [],
+    profileRevision: 1,
+  },
+  memberships: [
+    {
+      workspaceId: WS_ID,
+      workspaceSlug: "acme",
+      workspaceName: "Acme HQ",
+      participantId: VIEWER_ID,
+      role: "member",
+    },
+  ],
+  channels: [SAMPLE_CHANNEL],
+  discoverableChannels: [],
+  directMessages: [
+    {
+      conversationId: DM_CONV_ID,
+      kind: "dm",
+      unreadCount: 1,
+      unreadMentionCount: 0,
+      lastSequence: "4",
+      lastReadSequence: "3",
+      participants: [
+        {
+          participantId: VIEWER_ID,
+          displayName: "Alex Mercer",
+          handle: "alex",
+          kind: "human",
+        },
+        {
+          participantId: PEER_ID,
+          displayName: "Sam Taylor",
+          handle: "sam",
+          kind: "human",
+        },
+      ],
+    },
+  ],
+  participants: [
+    {
+      participantId: VIEWER_ID,
+      displayName: "Alex Mercer",
+      handle: "alex",
+      kind: "human",
+      role: "member",
+    },
+    {
+      participantId: PEER_ID,
+      displayName: "Sam Taylor",
+      handle: "sam",
+      kind: "human",
+      role: "member",
+    },
+  ],
+  activeChannel: SAMPLE_CHANNEL,
+  activeConversation: null,
+  messages: [],
+  nextBeforeSequence: null,
+};
+
+const SAMPLE_AGENT_DM: OversightConversationSummary = {
+  conversationId: OVERSIGHT_CONV_ID,
+  workspaceId: WS_ID,
+  kind: "dm",
+  slug: null,
+  name: null,
+  purpose: null,
+  archivedAt: null,
+  lastSequence: "3",
+  lastMessageAt: "2026-12-19T12:00:00.000Z",
+  createdAt: "2026-12-18T00:00:00.000Z",
+  updatedAt: "2026-12-19T12:00:00.000Z",
+  accessScope: "agent_owner",
+  ownedAgentParticipantIds: [AGENT_ID],
+  members: [
+    {
+      participantId: AGENT_ID,
+      handle: "claude-ops",
+      displayName: "Claude Ops",
+      kind: "agent",
+      workspaceRole: "member",
+      conversationRole: "member",
+      active: true,
+      ownerParticipantId: VIEWER_ID,
+    },
+    {
+      participantId: PEER_ID,
+      handle: "sam",
+      displayName: "Sam Taylor",
+      kind: "human",
+      workspaceRole: "member",
+      conversationRole: "member",
+      active: true,
+      ownerParticipantId: null,
+    },
+  ],
+  latestMessagePreview: null,
+};
+
+function renderWithAppContext(
+  node: React.ReactElement,
+  pathname = "/w/acme/channels/general",
+): string {
+  const client = new QueryClient();
+  return renderToStaticMarkup(
+    React.createElement(
+      AppRouterContext.Provider,
+      { value: TEST_ROUTER },
+      React.createElement(
+        PathnameContext.Provider,
+        { value: pathname },
+        React.createElement(QueryClientProvider, { client }, node),
+      ),
+    ),
+  );
+}
+
+const ALL_EVENTS: readonly MobileNavEvent[] = [
+  { type: "viewport_changed", viewport: "mobile" },
+  { type: "viewport_changed", viewport: "desktop" },
+  { type: "drawer_set", open: true },
+  { type: "drawer_set", open: false },
+  { type: "drawer_toggled" },
+  { type: "quick_set", open: true },
+  { type: "quick_set", open: false },
+  { type: "quick_toggled" },
+  { type: "route_changed" },
+  { type: "nav_link_tapped" },
+  { type: "channel_join_succeeded" },
+  { type: "channel_join_failed" },
+];
+
+function nextPrng(seed: number): number {
+  return (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+}
+
+describe("B01 mobile shell model and chrome", () => {
+  test("[control:b01-mobile-nav-model] enforces MS1 and MS2 invariants across random MobileNavEvent sequences and race paths", () => {
+    expect(MOBILE_MEDIA_QUERY).toBe("(max-width: 767px)");
+    expect(INITIAL_MOBILE_NAV_STATE).toEqual({
+      viewport: "desktop",
+      drawerOpen: false,
+      quickOpen: false,
+    });
+
+    let seed = 0x51a7b01;
+    let state: MobileNavState = INITIAL_MOBILE_NAV_STATE;
+    for (let step = 0; step < 250; step += 1) {
+      seed = nextPrng(seed);
+      const event = ALL_EVENTS[seed % ALL_EVENTS.length];
+      expect(event).toBeDefined();
+      if (event === undefined) continue;
+
+      const prev = state;
+      state = reduceMobileNavState(prev, event);
+
+      if (state.viewport === "desktop") {
+        expect(state.drawerOpen).toBe(false);
+      }
+      expect(state.drawerOpen && state.quickOpen).toBe(false);
+      expect(shouldMountDesktopSidebar(state)).toBe(!state.drawerOpen);
+
+      if (
+        event.type === "route_changed" ||
+        event.type === "nav_link_tapped" ||
+        event.type === "channel_join_succeeded"
+      ) {
+        expect(state.drawerOpen).toBe(false);
+      }
+      if (event.type === "channel_join_failed") {
+        expect(state).toEqual(prev);
+      }
+    }
+
+    const mobileOpen = reduceMobileNavState(
+      reduceMobileNavState(INITIAL_MOBILE_NAV_STATE, {
+        type: "viewport_changed",
+        viewport: "mobile",
+      }),
+      { type: "drawer_set", open: true },
+    );
+    expect(mobileOpen).toEqual({
+      viewport: "mobile",
+      drawerOpen: true,
+      quickOpen: false,
+    });
+    expect(shouldMountDesktopSidebar(mobileOpen)).toBe(false);
+
+    const switchedToQuick = reduceMobileNavState(mobileOpen, {
+      type: "quick_toggled",
+    });
+    expect(switchedToQuick).toEqual({
+      viewport: "mobile",
+      drawerOpen: false,
+      quickOpen: true,
+    });
+    const resizedWithQuick = reduceMobileNavState(switchedToQuick, {
+      type: "viewport_changed",
+      viewport: "desktop",
+    });
+    expect(resizedWithQuick).toEqual({
+      viewport: "desktop",
+      drawerOpen: false,
+      quickOpen: true,
+    });
+
+    const resizedWithDrawer = reduceMobileNavState(mobileOpen, {
+      type: "viewport_changed",
+      viewport: "desktop",
+    });
+    expect(resizedWithDrawer).toEqual({
+      viewport: "desktop",
+      drawerOpen: false,
+      quickOpen: false,
+    });
+
+    const sameRouteTap = reduceMobileNavState(mobileOpen, {
+      type: "nav_link_tapped",
+    });
+    expect(sameRouteTap.drawerOpen).toBe(false);
+
+    const failedJoin = reduceMobileNavState(mobileOpen, {
+      type: "channel_join_failed",
+    });
+    expect(failedJoin.drawerOpen).toBe(true);
+
+    expect(
+      resolveMobileHeaderTitle("/w/acme/channels/general", SAMPLE_VIEW, [
+        SAMPLE_AGENT_DM,
+      ]),
+    ).toBe("#general");
+    expect(
+      resolveMobileHeaderTitle(`/w/acme/dm/${DM_CONV_ID}`, SAMPLE_VIEW, [
+        SAMPLE_AGENT_DM,
+      ]),
+    ).toBe("Sam Taylor");
+    expect(
+      resolveMobileHeaderTitle(
+        `/w/acme/communications/${OVERSIGHT_CONV_ID}`,
+        SAMPLE_VIEW,
+        [SAMPLE_AGENT_DM],
+      ),
+    ).toBe("Claude Ops, Sam Taylor");
+    expect(
+      resolveMobileHeaderTitle("/w/acme/connections", SAMPLE_VIEW, []),
+    ).toBe("Connections");
+    expect(resolveMobileHeaderTitle("/w/acme", SAMPLE_VIEW, [])).toBe(
+      "Acme HQ",
+    );
+  });
+
+  test("[control:b01-mobile-shell-ssr] renders single sidebar nav landmark, mobile top bar, and side-left navigation drawer", () => {
+    const barHtml = renderWithAppContext(
+      React.createElement(MobileShellBar, {
+        workspaceName: "Acme HQ",
+        title: "#general",
+        drawerOpen: false,
+        onOpenDrawer: () => {},
+        onOpenQuickSwitch: () => {},
+      }),
+    );
+    expect(barHtml).toContain("md:hidden");
+    expect(barHtml).toContain('data-testid="mobile-nav-trigger"');
+    expect(barHtml).toContain('data-testid="mobile-quick-switch-trigger"');
+    expect(barHtml).toContain('aria-expanded="false"');
+    expect(barHtml).toContain("#general");
+
+    const closedDrawerHtml = renderWithAppContext(
+      React.createElement(MobileNavDrawer, {
+        open: false,
+        onOpenChange: () => {},
+        workspaceSlug: "acme",
+        view: SAMPLE_VIEW,
+        hasOwnedAgents: true,
+        agentDms: [SAMPLE_AGENT_DM],
+        realtimeStatus: "connected",
+        signingOut: false,
+        onOpenQuickSwitch: () => {},
+        onNavigate: () => {},
+        onChannelJoinResult: () => {},
+        onSignOut: async () => {},
+      }),
+    );
+    expect(closedDrawerHtml).not.toContain('aria-label="Workspace navigation"');
+
+    const openDrawerHtml = renderWithAppContext(
+      React.createElement(MobileNavDrawer, {
+        open: true,
+        onOpenChange: () => {},
+        workspaceSlug: "acme",
+        view: SAMPLE_VIEW,
+        hasOwnedAgents: true,
+        agentDms: [SAMPLE_AGENT_DM],
+        realtimeStatus: "connected",
+        signingOut: false,
+        onOpenQuickSwitch: () => {},
+        onNavigate: () => {},
+        onChannelJoinResult: () => {},
+        onSignOut: async () => {},
+      }),
+    );
+    expect(openDrawerHtml).toContain('data-testid="mobile-nav-drawer"');
+    expect(openDrawerHtml).toContain("left-0");
+    expect(openDrawerHtml).toContain("border-r");
+    expect(openDrawerHtml).toContain('aria-label="Close navigation"');
+    expect(
+      openDrawerHtml.match(/<nav[^>]*aria-label="Workspace navigation"/g),
+    ).toHaveLength(1);
+
+    const chromeHtml = renderWithAppContext(
+      React.createElement(WorkspaceChrome, {
+        workspaceSlug: "acme",
+        initial: {
+          status: "ready",
+          sidebar: SAMPLE_VIEW,
+          viewerRole: "member",
+          initialOversight: {
+            hasOwnedAgents: true,
+            conversations: [SAMPLE_AGENT_DM],
+          },
+        },
+        children: React.createElement("main", null, "Channel body"),
+      }),
+    );
+    expect(chromeHtml).toContain('data-testid="mobile-nav-trigger"');
+    expect(chromeHtml).toContain("hidden md:flex");
+    expect(
+      chromeHtml.match(/<nav[^>]*aria-label="Workspace navigation"/g),
+    ).toHaveLength(1);
+    expect(chromeHtml.match(/data-testid="realtime-status"/g)).toHaveLength(1);
+    expect(chromeHtml.match(/data-testid="unread-badge"/g)).toHaveLength(2);
+  });
+
+  test("[control:b01-module-size] keeps mobile shell modules and workspace-chrome at or below 400 lines", () => {
+    const files = [
+      join(APP_COMPONENTS_ROOT, "chrome", "mobile-shell-model.ts"),
+      join(APP_COMPONENTS_ROOT, "chrome", "mobile-shell-bar.tsx"),
+      join(APP_COMPONENTS_ROOT, "workspace-chrome.tsx"),
+    ];
+    for (const file of files) {
+      const lines = readFileSync(file, "utf8").split("\n").length;
+      expect(lines, `${file} has ${lines} lines`).toBeLessThanOrEqual(400);
+    }
+  });
+});
