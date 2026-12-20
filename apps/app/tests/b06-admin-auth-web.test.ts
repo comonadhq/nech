@@ -1903,14 +1903,16 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         return Response.json({ credentials: [], secrets: [] }, { status: 200 });
       });
 
-      let latestAdmin: ReturnType<typeof useConnectionsAdmin> | null = null;
+      const latestAdminRef: {
+        current: ReturnType<typeof useConnectionsAdmin> | null;
+      } = { current: null };
       function PatScopeProbe() {
         const state = useConnectionsAdmin(
           "team",
           [SAMPLE_CONN, connB],
           "connections",
         );
-        latestAdmin = state;
+        latestAdminRef.current = state;
         return React.createElement(
           "div",
           null,
@@ -1922,51 +1924,67 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         wrapProviders(React.createElement(PatScopeProbe)),
       );
       await flushDom();
-      expect(latestAdmin?.selectedConnectionId).toBe(SAMPLE_CONN.connectionId);
-      expect(latestAdmin?.issueScopes).toEqual([
+      expect(latestAdminRef.current?.selectedConnectionId).toBe(
+        SAMPLE_CONN.connectionId,
+      );
+      expect(latestAdminRef.current?.issueScopes).toEqual([
         "messages:read",
         "messages:send",
       ]);
 
       await React.act(async () => {
-        latestAdmin?.setIssueScopes([
+        latestAdminRef.current?.setIssueScopes([
           "messages:read",
           "messages:send",
           "invitations:write",
         ]);
       });
-      expect(latestAdmin?.issueScopes).toContain("invitations:write");
+      expect(latestAdminRef.current?.issueScopes).toContain(
+        "invitations:write",
+      );
 
       await React.act(async () => {
-        latestAdmin?.handleSelectConnection(connB.connectionId);
+        latestAdminRef.current?.handleSelectConnection(connB.connectionId);
       });
       await flushDom();
-      expect(latestAdmin?.selectedConnectionId).toBe(connB.connectionId);
-      expect(latestAdmin?.issueScopes).toEqual([
+      expect(latestAdminRef.current?.selectedConnectionId).toBe(
+        connB.connectionId,
+      );
+      expect(latestAdminRef.current?.issueScopes).toEqual([
         "messages:read",
         "messages:send",
       ]);
-      expect(latestAdmin?.issueScopes).not.toContain("invitations:write");
+      expect(latestAdminRef.current?.issueScopes).not.toContain(
+        "invitations:write",
+      );
 
       await React.act(async () => {
-        latestAdmin?.setIssueScopes([
+        latestAdminRef.current?.setIssueScopes([
           "messages:read",
           "messages:send",
           "invitations:write",
         ]);
       });
-      expect(latestAdmin?.issueScopes).toContain("invitations:write");
+      expect(latestAdminRef.current?.issueScopes).toContain(
+        "invitations:write",
+      );
 
       await React.act(async () => {
-        await latestAdmin?.refreshConnections(SAMPLE_CONN.connectionId);
+        await latestAdminRef.current?.refreshConnections(
+          SAMPLE_CONN.connectionId,
+        );
       });
       await flushDom();
-      expect(latestAdmin?.selectedConnectionId).toBe(SAMPLE_CONN.connectionId);
-      expect(latestAdmin?.issueScopes).toEqual([
+      expect(latestAdminRef.current?.selectedConnectionId).toBe(
+        SAMPLE_CONN.connectionId,
+      );
+      expect(latestAdminRef.current?.issueScopes).toEqual([
         "messages:read",
         "messages:send",
       ]);
-      expect(latestAdmin?.issueScopes).not.toContain("invitations:write");
+      expect(latestAdminRef.current?.issueScopes).not.toContain(
+        "invitations:write",
+      );
       await mounted.unmount();
     });
   });
@@ -2035,10 +2053,12 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         return Response.json({ ok: true }, { status: 200 });
       });
 
-      let latestGuest: ReturnType<typeof useGuestSession> | null = null;
+      const latestGuestRef: {
+        current: ReturnType<typeof useGuestSession> | null;
+      } = { current: null };
       function GuestBootProbe() {
         const state = useGuestSession();
-        latestGuest = state;
+        latestGuestRef.current = state;
         return React.createElement(
           "div",
           null,
@@ -2053,9 +2073,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           await Promise.resolve();
         });
         expect(sessionCalls).toBe(1);
-        expect(latestGuest?.terminal).toBeNull();
-        expect(latestGuest?.loading).toBe(true);
-        expect(latestGuest?.bootNotice).toContain("Retrying in 12s");
+        expect(latestGuestRef.current?.terminal).toBeNull();
+        expect(latestGuestRef.current?.loading).toBe(true);
+        expect(latestGuestRef.current?.bootNotice).toContain("Retrying in 12s");
         expect(scheduled[0]?.ms).toBe(12_000);
 
         const retryCb = scheduled[0]?.fn;
@@ -2066,9 +2086,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           await Promise.resolve();
         });
         expect(sessionCalls).toBe(2);
-        expect(latestGuest?.loading).toBe(false);
-        expect(latestGuest?.terminal).toBeNull();
-        expect(latestGuest?.session?.state).toBe("pending_approval");
+        expect(latestGuestRef.current?.loading).toBe(false);
+        expect(latestGuestRef.current?.terminal).toBeNull();
+        expect(latestGuestRef.current?.session?.state).toBe("pending_approval");
         await mounted.unmount();
       } finally {
         window.setTimeout = origSetTimeout;

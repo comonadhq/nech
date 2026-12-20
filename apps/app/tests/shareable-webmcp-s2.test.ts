@@ -69,6 +69,7 @@ import {
   registerGuestWebMcpBridge,
   type WebMcpGuestHandlers,
 } from "../src/lib/webmcp-guest";
+import type { WebConversationMessage } from "../src/lib/workspace-shell-model";
 import { proxy } from "../src/proxy";
 import type {
   WebMcpModelContext,
@@ -785,12 +786,12 @@ describe("shareable-webmcp-links S2", () => {
       expect(expiredLogoutRes.status).toBe(200);
       expect(expiredLogoutRes.headers.get("set-cookie")).toContain("Max-Age=0");
 
-      let logoutHeaderSeen: string | null = null;
+      const logoutHeader: { current: string | null } = { current: null };
       nextHandlers = [() => Response.json({ ok: true }, { status: 200 })];
       const origSpy = globalThis.fetch;
       globalThis.fetch = Object.assign(
         async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-          logoutHeaderSeen = new Headers(init?.headers).get(
+          logoutHeader.current = new Headers(init?.headers).get(
             GUEST_CONTACT_HEADER,
           );
           return origSpy(input, init);
@@ -800,7 +801,7 @@ describe("shareable-webmcp-links S2", () => {
       const clientLogout = await logoutGuestSession(CONTACT_ID);
       globalThis.fetch = origSpy;
       expect(clientLogout).toEqual({ ok: true, data: { ok: true } });
-      expect(logoutHeaderSeen).toBe(CONTACT_ID);
+      expect(logoutHeader.current).toBe(CONTACT_ID);
 
       const downloadMismatch = await guestArtefactDownloadGet(
         new NextRequest(
@@ -945,7 +946,9 @@ describe("shareable-webmcp-links S2", () => {
       expect(calls).toHaveLength(0);
       assertSixPrivacyHeaders(foreignConvRes);
 
-      let forwardedConversationId: string | null = null;
+      const forwardedConversation: { current: string | null } = {
+        current: null,
+      };
       const noConvForm = new FormData();
       noConvForm.set(
         "file",
@@ -962,7 +965,8 @@ describe("shareable-webmcp-links S2", () => {
               headers: { "content-type": ct },
             }).formData();
             const conv = parsedForm.get("conversationId");
-            forwardedConversationId = typeof conv === "string" ? conv : null;
+            forwardedConversation.current =
+              typeof conv === "string" ? conv : null;
             return Response.json(
               {
                 replayed: false,
@@ -1024,7 +1028,7 @@ describe("shareable-webmcp-links S2", () => {
       );
       globalThis.fetch = origSpyUpload;
       expect(sessionConvRes.status).toBe(201);
-      expect(forwardedConversationId).toBe(CONVERSATION_ID);
+      expect(forwardedConversation.current).toBe(CONVERSATION_ID);
 
       const badKnowledgeGet = await guestKnowledgeGet(
         new NextRequest(
@@ -1101,14 +1105,14 @@ describe("shareable-webmcp-links S2", () => {
       "4h 0m remaining",
     );
 
-    const makeReply = (seq: number) => ({
-      status: "live" as const,
+    const makeReply = (seq: number): WebConversationMessage => ({
+      status: "live",
       id: `00000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
       conversationId: CONVERSATION_ID,
       senderParticipantId: PARTICIPANT_ID,
       senderDisplayName: "Partner Agent",
       senderHandle: "partner-agent",
-      senderKind: "external_contact" as const,
+      senderKind: "external_contact",
       senderPrimaryProvider: null,
       sequence: String(seq),
       postedAt: "2030-01-01T20:05:00.000Z",
@@ -1119,17 +1123,20 @@ describe("shareable-webmcp-links S2", () => {
       revisionCount: 0,
       editedAt: null,
       deletedAt: null,
-      kind: "message" as const,
+      kind: "message",
       requestId: null,
       handoffId: null,
       knowledgeRequestId: null,
       correlationId: null,
       causationId: null,
-      blocks: [{ type: "text" as const, text: `Reply #${seq}` }],
+      blocks: [{ type: "text", text: `Reply #${seq}` }],
       mentions: [],
       latestReply: null,
     });
-    const rootMsg = { ...makeReply(1), id: PINNED_ROOT_ID };
+    const rootMsg: WebConversationMessage = {
+      ...makeReply(1),
+      id: PINNED_ROOT_ID,
+    };
     const page1Replies = Array.from({ length: 100 }, (_, i) =>
       makeReply(i + 2),
     );
