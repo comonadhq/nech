@@ -4,6 +4,10 @@
   "base": "a5c22b014f0e1a2ab285161be6f8ca178bc57971",
   "scope": [
     {
+      "path": "bun.lock",
+      "obligation": "MCP-CLIENT-META-01"
+    },
+    {
       "path": "packages/contracts/package.json",
       "obligation": "MCP-ID-01"
     },
