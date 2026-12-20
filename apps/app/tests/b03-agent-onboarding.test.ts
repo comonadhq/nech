@@ -1110,4 +1110,15 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       }),
     ).toBe("http://127.0.0.1:3701");
   });
+
+  test("F9 regression: legacy createAdminConnection is removed and api-client shares parseCreateConnectionClientResponse", async () => {
+    const connectionsApi =
+      await import("../src/components/connections/connections-api");
+    expect("createAdminConnection" in connectionsApi).toBe(false);
+    const apiClientSource = readFileSync(
+      resolve(import.meta.dir, "..", "src", "lib", "api-client.ts"),
+      "utf8",
+    );
+    expect(apiClientSource).toContain("parseCreateConnectionClientResponse");
+  });
 });

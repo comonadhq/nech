@@ -155,8 +155,8 @@ import {
   type WorkspaceShellInputDto,
 } from "@nech/contracts";
 import {
-  isConnectionTransport,
   isSigningSecretPurpose,
+  parseCreateConnectionClientResponse,
   parseListConnectionsResponse,
   parseListCredentialsResponse,
   parseListDeliveriesResponse,
@@ -1148,63 +1148,6 @@ export async function submitShellMessage(
 
 export type { ParticipantScopeDto };
 
-function parseCreateConnectionResponse(
-  raw: unknown,
-): CreateConnectionResponseDto | undefined {
-  if (
-    !isRecord(raw) ||
-    typeof raw.connectionId !== "string" ||
-    typeof raw.workspaceId !== "string" ||
-    typeof raw.participantId !== "string" ||
-    typeof raw.participantDisplayName !== "string" ||
-    (raw.participantKind !== "agent" &&
-      raw.participantKind !== "service" &&
-      raw.participantKind !== "external_contact") ||
-    (raw.ownerParticipantId !== undefined &&
-      raw.ownerParticipantId !== null &&
-      typeof raw.ownerParticipantId !== "string") ||
-    (raw.contactId !== undefined &&
-      raw.contactId !== null &&
-      typeof raw.contactId !== "string") ||
-    (raw.payloadMode !== undefined &&
-      raw.payloadMode !== "pointer" &&
-      raw.payloadMode !== "full") ||
-    !isConnectionTransport(raw.transport) ||
-    typeof raw.provider !== "string" ||
-    (raw.status !== "active" && raw.status !== "revoked") ||
-    (raw.destinationUrl !== null && typeof raw.destinationUrl !== "string") ||
-    typeof raw.createdAt !== "string"
-  ) {
-    return undefined;
-  }
-  let enrolledChannelIds: readonly string[] | undefined;
-  if (raw.enrolledChannelIds !== undefined) {
-    if (
-      !Array.isArray(raw.enrolledChannelIds) ||
-      !raw.enrolledChannelIds.every((item) => typeof item === "string")
-    ) {
-      return undefined;
-    }
-    enrolledChannelIds = raw.enrolledChannelIds;
-  }
-  return {
-    connectionId: raw.connectionId,
-    workspaceId: raw.workspaceId,
-    participantId: raw.participantId,
-    participantDisplayName: raw.participantDisplayName,
-    participantKind: raw.participantKind,
-    ownerParticipantId: raw.ownerParticipantId ?? null,
-    ...(raw.contactId === undefined ? {} : { contactId: raw.contactId }),
-    ...(raw.payloadMode === undefined ? {} : { payloadMode: raw.payloadMode }),
-    ...(enrolledChannelIds === undefined ? {} : { enrolledChannelIds }),
-    transport: raw.transport,
-    provider: raw.provider,
-    status: raw.status,
-    destinationUrl: raw.destinationUrl,
-    createdAt: raw.createdAt,
-  };
-}
-
 function parseUpdateConnectionResponse(
   raw: unknown,
 ): UpdateConnectionResponseDto | undefined {
@@ -1541,7 +1484,7 @@ export async function createConnection(
     accessToken,
     workspaceId,
     body: input,
-    parse: parseCreateConnectionResponse,
+    parse: parseCreateConnectionClientResponse,
     malformedMessage: "malformed create connection response",
     signal: options?.signal,
   });
