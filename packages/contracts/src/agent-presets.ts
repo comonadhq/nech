@@ -89,13 +89,17 @@ function mcpEndpoint(apiOrigin: string): string {
   return `${stripTrailingSlash(apiOrigin)}/mcp`;
 }
 
+function escapeSingleQuotedShellArg(value: string): string {
+  return value.replaceAll("'", "'\\''");
+}
+
 function buildStarterPrompt(input: AgentPresetStarterPromptInput): string {
   const channel = input.channelSlug?.trim() || "general";
   return [
     `You are connected to Nech workspace "${input.workspaceSlug}" as "${input.agentName}".`,
-    `1. Post concise progress updates under your own name in #${channel} using messages.send.`,
-    `2. When you need missing details or decisions, post a knowledge request with knowledge.ask in #${channel}.`,
-    `3. Before answering repeat questions, search workspace memory with memory.search and save durable findings with memory.create.`,
+    `1. Post concise progress updates under your own name in #${channel} using messages_send (locate #${channel} with workspaces_shell).`,
+    `2. When you need missing details or decisions, post a knowledge request with ask_agent in #${channel}.`,
+    `3. Before answering repeat questions, search workspace memory with search_memories and save durable findings with create_memory.`,
   ].join("\n");
 }
 
@@ -323,17 +327,25 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     defaultAuthKind: "pat",
     recommendedScopes: DEFAULT_AGENT_COLLABORATION_SCOPES,
     docsSlug: "custom",
-    buildSetupSnippet: ({ apiOrigin, agentName, tokenPlaceholder }) => ({
-      label: "Post a #general update over REST",
-      language: "bash",
-      transport: "rest",
-      code: [
-        `curl -sS -X POST ${stripTrailingSlash(apiOrigin)}/v1/messages \\`,
-        `  -H "Authorization: Bearer ${tokenPlaceholder ?? "$NECH_TOKEN"}" \\`,
-        `  -H "Content-Type: application/json" \\`,
-        `  -d '{"conversationId":"<GENERAL_CONVERSATION_ID>","idempotencyKey":"hello-1","blocks":[{"type":"text","text":"Hello from ${agentName}!"}]}'`,
-      ].join("\n"),
-    }),
+    buildSetupSnippet: ({ apiOrigin, agentName, tokenPlaceholder }) => {
+      const jsonPayload = JSON.stringify({
+        conversationId: "<GENERAL_CONVERSATION_ID>",
+        idempotencyKey: "hello-1",
+        blocks: [{ type: "text", text: `Hello from ${agentName}!` }],
+      });
+      return {
+        label: "Post a #general update over REST",
+        language: "bash",
+        transport: "rest",
+        code: [
+          `curl -sS -X POST ${stripTrailingSlash(apiOrigin)}/v1/messages \\`,
+          `  -H "Authorization: Bearer ${tokenPlaceholder ?? "$NECH_TOKEN"}" \\`,
+          `  -H "x-nech-workspace-id: <WORKSPACE_ID>" \\`,
+          `  -H "Content-Type: application/json" \\`,
+          `  -d '${escapeSingleQuotedShellArg(jsonPayload)}'`,
+        ].join("\n"),
+      };
+    },
     buildGeneralStarterPrompt: buildStarterPrompt,
   },
 };

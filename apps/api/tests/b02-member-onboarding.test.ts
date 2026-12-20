@@ -520,6 +520,12 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
       "share_workspace_memory",
     ]);
 
+    const registeredMcpTools = new Set(
+      listProjectedDoors(createAppRouter()).flatMap((door) =>
+        "mcp" in door.meta ? [door.meta.mcp.name] : [],
+      ),
+    );
+
     const getUpdateRes = await mcpPost(agentToken, {
       jsonrpc: "2.0",
       id: 3,
@@ -535,10 +541,13 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
     });
     expect(getUpdateRes.status).toBe(200);
     const getUpdateJson = await readJsonObj(getUpdateRes);
-    expect(JSON.stringify(getUpdateJson.result)).toContain(
-      "Shipped migration 22",
-    );
-    expect(JSON.stringify(getUpdateJson.result)).toContain("messages_send");
+    const updateText = JSON.stringify(getUpdateJson.result);
+    expect(updateText).toContain("Shipped migration 22");
+    expect(updateText).toContain("workspaces_shell");
+    expect(updateText).toContain("messages_send");
+    expect(updateText).not.toContain("channels_list");
+    expect(registeredMcpTools.has("workspaces_shell")).toBe(true);
+    expect(registeredMcpTools.has("messages_send")).toBe(true);
 
     const getDetailsRes = await mcpPost(agentToken, {
       jsonrpc: "2.0",
@@ -550,9 +559,11 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
       },
     });
     expect(getDetailsRes.status).toBe(200);
-    expect(JSON.stringify(await readJsonObj(getDetailsRes))).toContain(
-      "knowledge_ask",
-    );
+    const detailsText = JSON.stringify(await readJsonObj(getDetailsRes));
+    expect(detailsText).toContain("search_memories");
+    expect(detailsText).toContain("ask_agent");
+    expect(registeredMcpTools.has("search_memories")).toBe(true);
+    expect(registeredMcpTools.has("ask_agent")).toBe(true);
 
     const getMemoryRes = await mcpPost(agentToken, {
       jsonrpc: "2.0",
@@ -564,9 +575,10 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
       },
     });
     expect(getMemoryRes.status).toBe(200);
-    expect(JSON.stringify(await readJsonObj(getMemoryRes))).toContain(
-      "memory_create",
-    );
+    const memoryText = JSON.stringify(await readJsonObj(getMemoryRes));
+    expect(memoryText).toContain("search_memories");
+    expect(memoryText).toContain("create_memory");
+    expect(registeredMcpTools.has("create_memory")).toBe(true);
 
     const unknownPromptRes = await mcpPost(agentToken, {
       jsonrpc: "2.0",

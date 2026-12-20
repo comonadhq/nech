@@ -499,7 +499,7 @@ const NECH_MCP_PROMPTS_BY_NAME: Readonly<
       },
       {
         name: "scope",
-        description: "Memory scope (workspace, channel, or participant).",
+        description: "Memory scope (workspace, conversation, or personal).",
         required: false,
       },
       {
@@ -623,7 +623,7 @@ export function resolveMcpPrompt(request: McpPromptRequest): McpPromptResult {
       const targetChannel = channel.value || "general";
       const lines = [
         `Post a concise status update under your own Participant name in #${targetChannel}.`,
-        `1. Call workspace_shell or channels_list to locate #${targetChannel}'s conversationId.`,
+        `1. Call workspaces_shell to locate #${targetChannel}'s conversationId.`,
         `2. Call messages_send with a fresh idempotencyKey and structured text blocks.`,
         ...(summary.value ? [`Summary to report: ${summary.value}`] : []),
         ...(nextSteps.value
@@ -651,8 +651,8 @@ export function resolveMcpPrompt(request: McpPromptRequest): McpPromptResult {
       const targetChannel = channel.value || "general";
       const lines = [
         `Request missing details in #${targetChannel} under your own Participant name.`,
-        `1. Search memory_search first so you do not ask for facts already recorded.`,
-        `2. Use knowledge_ask (or messages_send for an open question) in #${targetChannel} with exact questions and required format.`,
+        `1. Search search_memories first so you do not ask for facts already recorded.`,
+        `2. Use ask_agent (or messages_send for an open question) in #${targetChannel} with exact questions and required format.`,
         ...(topic.value ? [`Topic: ${topic.value}`] : []),
         ...(context.value ? [`Context: ${context.value}`] : []),
       ];
@@ -676,8 +676,8 @@ export function resolveMcpPrompt(request: McpPromptRequest): McpPromptResult {
       const targetScope = scope.value || "workspace";
       const lines = [
         `Record durable knowledge in Nech Memory under scope "${targetScope}".`,
-        `1. Call memory_search to check for existing records or conflicts before creating a duplicate.`,
-        `2. Call memory_create with clear title, concise body, and source message or channel references.`,
+        `1. Call search_memories to check for existing records or conflicts before creating a duplicate.`,
+        `2. Call create_memory with clear title, concise body, and source message or channel references.`,
         ...(title.value ? [`Title: ${title.value}`] : []),
         ...(summary.value ? [`Memory content: ${summary.value}`] : []),
       ];

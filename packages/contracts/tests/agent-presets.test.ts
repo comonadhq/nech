@@ -71,9 +71,22 @@ describe("B02 canonical AGENT_PRESETS catalog", () => {
       });
       expect(prompt).toContain("Release Bot");
       expect(prompt).toContain("#general");
-      expect(prompt).toContain("knowledge");
-      expect(prompt).toContain("memory");
+      expect(prompt).toContain("messages_send");
+      expect(prompt).toContain("ask_agent");
+      expect(prompt).toContain("search_memories");
+      expect(prompt).toContain("create_memory");
     }
+
+    const customSnippet = AGENT_PRESETS_BY_SLUG.custom.buildSetupSnippet({
+      apiOrigin: "https://api.nech.ai",
+      workspaceSlug: "acme",
+      agentName: `O'Brien "Bot"`,
+    });
+    expect(customSnippet.code).toContain(
+      '-H "x-nech-workspace-id: <WORKSPACE_ID>"',
+    );
+    expect(customSnippet.code).not.toContain(`Hello from O'Brien "Bot"!`);
+    expect(customSnippet.code).toContain(`Hello from O'\\''Brien \\"Bot\\"!`);
 
     expect(isAgentPresetSlug("unknown-agent")).toBe(false);
     expect(getAgentPreset("unknown-agent")).toBeUndefined();
