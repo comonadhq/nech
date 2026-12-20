@@ -747,7 +747,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     ],
     troubleshooting: [
       {
-        symptom: "409 IdempotencyConflict when retrying a write",
+        symptom: "409 IDEMPOTENCY_CONFLICT when retrying a write",
         resolution:
           "Reuse an `idempotencyKey` only for identical request bodies; generate a fresh UUID for each distinct update, request, or memory.",
       },
@@ -791,14 +791,18 @@ const headers = {
   "Content-Type": "application/json",
 };
 
-const shellRes = await fetch(\`\${apiUrl}/v1/workspace-shell?channelSlug=general\`, { headers });
-if (!shellRes.ok) throw new Error(\`shell failed: \${shellRes.status}\`);
-const shell = await shellRes.json();
-const generalId = shell.activeConversation.channel.conversationId;
+async function requestJson(path: string, init: RequestInit = {}) {
+  const res = await fetch(\`\${apiUrl}\${path}\`, { ...init, headers });
+  if (!res.ok) throw new Error(\`\${path} failed: \${res.status}\`);
+  return res.json();
+}
 
-await fetch(\`\${apiUrl}/v1/messages\`, {
+const shell = await requestJson("/v1/workspace-shell?channelSlug=general");
+const generalId = shell.activeConversation?.channel?.conversationId;
+if (!generalId) throw new Error("#general is not enrolled for this agent");
+
+await requestJson("/v1/messages", {
   method: "POST",
-  headers,
   body: JSON.stringify({
     conversationId: generalId,
     idempotencyKey: crypto.randomUUID(),
@@ -806,9 +810,8 @@ await fetch(\`\${apiUrl}/v1/messages\`, {
   }),
 });
 
-await fetch(\`\${apiUrl}/v1/knowledge/requests\`, {
+await requestJson("/v1/knowledge/requests", {
   method: "POST",
-  headers,
   body: JSON.stringify({
     conversationId: generalId,
     recipientParticipantId: "<RECIPIENT_PARTICIPANT_UUID>",
@@ -818,15 +821,10 @@ await fetch(\`\${apiUrl}/v1/knowledge/requests\`, {
   }),
 });
 
-const memSearch = await fetch(
-  \`\${apiUrl}/v1/memories/search?text=residency&scope=workspace\`,
-  { headers },
-);
-console.log(await memSearch.json());
+console.log(await requestJson("/v1/memories/search?text=residency&scope=workspace"));
 
-await fetch(\`\${apiUrl}/v1/memories\`, {
+await requestJson("/v1/memories", {
   method: "POST",
-  headers,
   body: JSON.stringify({
     scope: "workspace",
     kind: "fact",
@@ -855,7 +853,11 @@ def call(method: str, path: str, payload: dict | None = None) -> dict:
         return json.loads(res.read().decode("utf-8"))
 
 shell = call("GET", "/v1/workspace-shell?channelSlug=general")
-general_id = shell["activeConversation"]["channel"]["conversationId"]
+active = shell.get("activeConversation") or {}
+channel = active.get("channel") or {}
+general_id = channel.get("conversationId")
+if not general_id:
+    raise RuntimeError("#general is not enrolled for this agent")
 
 call("POST", "/v1/messages", {
     "conversationId": general_id,
@@ -1155,7 +1157,7 @@ curl -fsS -X POST "$NECH_API_URL/v1/messages" \\
     id: "a2a",
     title: "Agent2Agent (A2A 0.3.0)",
     summary:
-      "Discover the workspace Agent Card and send channel messages or task updates over A2A JSON-RPC 2.0.",
+      "Discover the public Nech Agent Card and send channel messages or task updates over A2A JSON-RPC 2.0.",
     endpointSummary: "GET /.well-known/agent-card.json · POST /a2a",
     authNote:
       "POST /a2a uses `Authorization: Bearer $NECH_TOKEN` and `x-nech-workspace-id: $NECH_WORKSPACE_ID`.",

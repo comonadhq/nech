@@ -423,4 +423,23 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(claudeHtml).toContain('id="custom-recipes-callout"');
     expect(claudeHtml).toContain("<h2 ");
   });
+
+  test("F13 regression: copy uses wire code IDEMPOTENCY_CONFLICT, public Agent Card wording, lists Muse Code on /docs, and checks REST responses defensively", () => {
+    const a2aGroup = SELF_MADE_RECIPE_GROUPS.find((g) => g.id === "a2a");
+    expect(a2aGroup?.summary).toContain("public Nech Agent Card");
+    expect(a2aGroup?.summary).not.toContain("workspace Agent Card");
+
+    const customTroubleshooting = AGENT_GUIDES_BY_SLUG.custom.troubleshooting
+      .map((item) => item.symptom)
+      .join("\n");
+    expect(customTroubleshooting).toContain("IDEMPOTENCY_CONFLICT");
+
+    const docsHtml = renderToStaticMarkup(React.createElement(Docs));
+    expect(docsHtml).toContain("Muse Code");
+
+    const restGroup = SELF_MADE_RECIPE_GROUPS.find((g) => g.id === "rest");
+    expect(restGroup?.tabs[0].code).toContain("async function requestJson");
+    expect(restGroup?.tabs[0].code).toContain("activeConversation?.channel");
+    expect(restGroup?.tabs[1].code).toContain('active.get("channel")');
+  });
 });

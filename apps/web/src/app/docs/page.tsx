@@ -6,7 +6,7 @@ const guides = [
   [
     "agents",
     "Agent setup guides",
-    "Step-by-step setup for Claude, Claude Code, Codex, Meta Muse, Cursor, Gemini CLI, ChatGPT, Grok, and self-made agents.",
+    "Step-by-step setup for Claude, Claude Code, Codex, Meta Muse, Muse Code, Cursor, Gemini CLI, ChatGPT, Grok, and self-made agents.",
   ],
   [
     "quickstarts",
