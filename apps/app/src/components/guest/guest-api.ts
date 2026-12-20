@@ -21,6 +21,7 @@ import {
 import {
   parseListThreadMessagesResponse,
   parseSendMessageResponse,
+  type WebConversationMessage,
   type WebListThreadMessagesResponse,
 } from "../../lib/workspace-shell-model";
 import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
@@ -173,6 +174,101 @@ export function fetchGuestThread(
     parseListThreadMessagesResponse,
     "Unable to load thread messages.",
   );
+}
+
+export const MAX_GUEST_THREAD_PAGES = 25;
+
+function compareSequences(a: string, b: string): number {
+  try {
+    const left = BigInt(a);
+    const right = BigInt(b);
+    return left < right ? -1 : left > right ? 1 : 0;
+  } catch {
+    return a.localeCompare(b);
+  }
+}
+
+export async function fetchGuestThreadPages(
+  contactId: string,
+  threadRootMessageId: string,
+  options?: {
+    readonly afterSequence?: string | undefined;
+    readonly existingReplies?: readonly WebConversationMessage[] | undefined;
+    readonly limit?: number | undefined;
+    readonly maxPages?: number | undefined;
+    readonly signal?: AbortSignal | undefined;
+    readonly fetchPage?: typeof fetchGuestThread | undefined;
+  },
+): Promise<
+  GuestApiResult<{
+    readonly root: WebConversationMessage;
+    readonly replies: readonly WebConversationMessage[];
+    readonly hasMore: boolean;
+    readonly nextAfterSequence: string | null;
+    readonly lastSequence: string | null;
+  }>
+> {
+  const fetchPage = options?.fetchPage ?? fetchGuestThread;
+  const maxPages = options?.maxPages ?? MAX_GUEST_THREAD_PAGES;
+  const byId = new Map<string, WebConversationMessage>();
+  for (const existing of options?.existingReplies ?? []) {
+    byId.set(existing.id, existing);
+  }
+
+  let cursor = options?.afterSequence;
+  let root: WebConversationMessage | null = null;
+  let hasMore = false;
+  let nextAfterSequence: string | null = null;
+
+  for (let page = 0; page < maxPages; page += 1) {
+    const res = await fetchPage(contactId, threadRootMessageId, {
+      limit: options?.limit ?? 100,
+      afterSequence: cursor,
+      signal: options?.signal,
+    });
+    if (!res.ok) return res;
+    root = res.data.root;
+    for (const reply of res.data.replies) {
+      byId.set(reply.id, reply);
+    }
+    hasMore = res.data.hasMore;
+    nextAfterSequence = res.data.nextAfterSequence;
+    if (
+      !hasMore ||
+      nextAfterSequence === null ||
+      nextAfterSequence === cursor
+    ) {
+      break;
+    }
+    cursor = nextAfterSequence;
+  }
+
+  if (root === null) {
+    return {
+      ok: false,
+      status: 500,
+      code: "EMPTY_THREAD_RESULT",
+      message: "Unable to load thread messages.",
+      retryAfterSeconds: null,
+    };
+  }
+
+  const replies = [...byId.values()].sort((a, b) =>
+    compareSequences(a.sequence, b.sequence),
+  );
+  const lastReply = replies[replies.length - 1];
+  const lastSequence =
+    lastReply !== undefined ? lastReply.sequence : nextAfterSequence;
+  return {
+    ok: true,
+    data: {
+      root,
+      replies,
+      hasMore,
+      nextAfterSequence,
+      lastSequence,
+    },
+  };
 }
 
 export function postGuestMessage(

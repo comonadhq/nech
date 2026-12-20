@@ -28,6 +28,7 @@ import {
   fetchGuestMessages,
   fetchGuestSession,
   fetchGuestThread,
+  fetchGuestThreadPages,
   logoutGuestSession,
   postGuestKnowledgeAction,
   postGuestMessage,
@@ -94,9 +95,15 @@ export function useGuestSession() {
   >([]);
 
   const boundContactIdRef = React.useRef<string | null>(null);
+  const threadCursorRef = React.useRef<{
+    readonly threadId: string;
+    readonly lastSequence: string | null;
+    readonly replies: readonly WebConversationMessage[];
+  } | null>(null);
 
   const enterTerminal = React.useCallback(
     (reason: GuestTerminalReason, purgeServerCookie = false) => {
+      threadCursorRef.current = null;
       setSession(null);
       setTerminal(reason);
       setStreamStatus("idle");
@@ -135,6 +142,7 @@ export function useGuestSession() {
     async (
       activeSession: GuestSessionPublicView,
       threadRootOverride?: string | null,
+      options?: { readonly incremental?: boolean | undefined },
     ) => {
       const contactId = boundContactIdRef.current ?? activeSession.contactId;
       setLoadingFeed(true);
@@ -147,7 +155,22 @@ export function useGuestSession() {
             : activeThreadRootId;
 
       if (effectiveThreadId !== null) {
-        const res = await fetchGuestThread(contactId, effectiveThreadId);
+        const cached = threadCursorRef.current;
+        const canIncremental =
+          options?.incremental === true &&
+          cached !== null &&
+          cached.threadId === effectiveThreadId &&
+          cached.lastSequence !== null;
+        const res = await fetchGuestThreadPages(
+          contactId,
+          effectiveThreadId,
+          canIncremental
+            ? {
+                afterSequence: cached.lastSequence ?? undefined,
+                existingReplies: cached.replies,
+              }
+            : undefined,
+        );
         setLoadingFeed(false);
         if (!res.ok) {
           if (!handleApiFailure(res.status, res.code)) {
@@ -155,11 +178,17 @@ export function useGuestSession() {
           }
           return;
         }
+        threadCursorRef.current = {
+          threadId: effectiveThreadId,
+          lastSequence: res.data.lastSequence,
+          replies: res.data.replies,
+        };
         setPinnedRoot(res.data.root);
         setMessages(res.data.replies);
         return;
       }
 
+      threadCursorRef.current = null;
       const res = await fetchGuestMessages(contactId);
       setLoadingFeed(false);
       if (!res.ok) {
@@ -360,9 +389,12 @@ export function useGuestSession() {
               enterTerminal("revoked", true);
               return;
             }
-            if (
+            if (parsed.type === "message.created") {
+              void loadFeedRef.current(activeSession, undefined, {
+                incremental: true,
+              });
+            } else if (
               parsed.type === "resync" ||
-              parsed.type === "message.created" ||
               parsed.type === "message.updated" ||
               parsed.type === "message.deleted"
             ) {
@@ -443,12 +475,14 @@ export function useGuestSession() {
               activeSession.pinnedThreadRootId,
               {
                 limit: input.limit,
+                afterSequence: input.afterSequence,
               },
             );
           }
           if (input.threadRootMessageId !== undefined) {
             return fetchGuestThread(contactId, input.threadRootMessageId, {
               limit: input.limit,
+              afterSequence: input.afterSequence,
             });
           }
           return fetchGuestMessages(contactId, {
@@ -458,8 +492,13 @@ export function useGuestSession() {
         },
         postMessage: async (input) => {
           const res = await postGuestMessage(contactId, input);
-          if (res.ok) void loadFeedRef.current(activeSession);
-          else handleApiFailure(res.status, res.code);
+          if (res.ok) {
+            void loadFeedRef.current(activeSession, undefined, {
+              incremental: true,
+            });
+          } else {
+            handleApiFailure(res.status, res.code);
+          }
           return res;
         },
         listArtefacts: async (input) => fetchGuestArtefacts(contactId, input),
@@ -511,7 +550,7 @@ export function useGuestSession() {
         if (!handleApiFailure(res.status, res.code)) setFeedError(res.message);
         return false;
       }
-      await loadFeed(session);
+      await loadFeed(session, undefined, { incremental: true });
       return true;
     },
     [handleApiFailure, loadFeed, session],

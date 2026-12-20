@@ -30,7 +30,10 @@ import {
   countActiveExternalAccess,
   createDefaultShareChannelForm,
 } from "../src/components/contacts/share-channel-model";
-import { logoutGuestSession } from "../src/components/guest/guest-api";
+import {
+  fetchGuestThreadPages,
+  logoutGuestSession,
+} from "../src/components/guest/guest-api";
 import { GuestArtefactsPanel } from "../src/components/guest/guest-artefacts-panel";
 import { GuestConfirmDialog } from "../src/components/guest/guest-confirm-dialog";
 import { GuestGuardrailsBanner } from "../src/components/guest/guest-guardrails-banner";
@@ -1032,14 +1035,114 @@ describe("shareable-webmcp-links S2", () => {
     expect(formatGuestExpiryCountdown(FUTURE_ISO, NOW_MS)).toBe(
       "4h 0m remaining",
     );
+
+    const makeReply = (seq: number) => ({
+      status: "live" as const,
+      id: `00000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
+      conversationId: CONVERSATION_ID,
+      senderParticipantId: PARTICIPANT_ID,
+      senderDisplayName: "Partner Agent",
+      senderHandle: "partner-agent",
+      senderKind: "external_contact" as const,
+      senderPrimaryProvider: null,
+      sequence: String(seq),
+      postedAt: "2030-01-01T20:05:00.000Z",
+      threadRootMessageId: seq === 1 ? null : PINNED_ROOT_ID,
+      broadcastToChannel: false,
+      replyCount: seq === 1 ? 102 : 0,
+      latestReplyAt: null,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      kind: "message" as const,
+      requestId: null,
+      handoffId: null,
+      knowledgeRequestId: null,
+      correlationId: null,
+      causationId: null,
+      blocks: [{ type: "text" as const, text: `Reply #${seq}` }],
+      mentions: [],
+      latestReply: null,
+    });
+    const rootMsg = { ...makeReply(1), id: PINNED_ROOT_ID };
+    const page1Replies = Array.from({ length: 100 }, (_, i) =>
+      makeReply(i + 2),
+    );
+    const reply101 = makeReply(102);
+    const reply102 = makeReply(103);
+    const seenAfterSequences: Array<string | undefined> = [];
+    const paged = await fetchGuestThreadPages(CONTACT_ID, PINNED_ROOT_ID, {
+      fetchPage: async (_cid, _rootId, opts) => {
+        seenAfterSequences.push(opts?.afterSequence);
+        if (opts?.afterSequence === undefined) {
+          return {
+            ok: true,
+            data: {
+              root: rootMsg,
+              replies: page1Replies,
+              hasMore: true,
+              nextAfterSequence: "101",
+            },
+          };
+        }
+        return {
+          ok: true,
+          data: {
+            root: rootMsg,
+            replies: [reply101],
+            hasMore: false,
+            nextAfterSequence: null,
+          },
+        };
+      },
+    });
+    expect(seenAfterSequences).toEqual([undefined, "101"]);
+    expect(paged.ok).toBe(true);
+    if (paged.ok) {
+      expect(paged.data.replies).toHaveLength(101);
+      expect(paged.data.replies[100]?.id).toBe(reply101.id);
+      expect(paged.data.lastSequence).toBe("102");
+
+      const liveCursors: Array<string | undefined> = [];
+      const incremental = await fetchGuestThreadPages(
+        CONTACT_ID,
+        PINNED_ROOT_ID,
+        {
+          afterSequence: paged.data.lastSequence ?? undefined,
+          existingReplies: paged.data.replies,
+          fetchPage: async (_cid, _rootId, opts) => {
+            liveCursors.push(opts?.afterSequence);
+            return {
+              ok: true,
+              data: {
+                root: rootMsg,
+                replies: [reply102],
+                hasMore: false,
+                nextAfterSequence: null,
+              },
+            };
+          },
+        },
+      );
+      expect(liveCursors).toEqual(["102"]);
+      expect(incremental.ok).toBe(true);
+      if (incremental.ok) {
+        expect(incremental.data.replies).toHaveLength(102);
+        expect(incremental.data.replies[101]?.id).toBe(reply102.id);
+      }
+    }
   });
 
   test("[control:sl-webmcp-bridge] registers scope-gated tools on document or navigator fallback and executes zero writes when confirmation is cancelled", async () => {
     let messageWrites = 0;
     let artefactWrites = 0;
+    const listMessageCalls: unknown[] = [];
     const handlers: WebMcpGuestHandlers = {
       getChannelContext: async () => ({ channel: "general" }),
-      listMessages: async () => ({ messages: [] }),
+      listMessages: async (input) => {
+        listMessageCalls.push(input);
+        return { messages: [] };
+      },
       postMessage: async (input) => {
         messageWrites += 1;
         return { ok: true, posted: input.text };
@@ -1080,6 +1183,16 @@ describe("shareable-webmcp-links S2", () => {
     for (const tool of tools) {
       expect(tool.annotations?.untrustedContentHint).toBe(true);
     }
+    const listTool = tools.find((t) => t.name === "nech_list_messages");
+    expect(listTool?.inputSchema.properties).toHaveProperty("afterSequence");
+    await listTool?.execute({ limit: 50, afterSequence: "100" });
+    expect(listMessageCalls[0]).toEqual({
+      limit: 50,
+      beforeSequence: undefined,
+      afterSequence: "100",
+      threadRootMessageId: PINNED_ROOT_ID,
+    });
+
     const postTool = tools.find((t) => t.name === "nech_post_message");
     const publishTool = tools.find((t) => t.name === "nech_publish_artefact");
     expect(postTool?.annotations?.consequentialHint).toBe(true);
