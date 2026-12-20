@@ -749,24 +749,30 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
 
     const leftDrawerHtml = renderToStaticMarkup(
       <Drawer defaultOpen side="left">
-        <DrawerContent side="left">
+        <DrawerContent className="w-[min(20rem,88vw)] max-w-none">
           <DrawerTitle>Navigation</DrawerTitle>
         </DrawerContent>
       </Drawer>,
     );
     expect(leftDrawerHtml).toContain("left-0");
     expect(leftDrawerHtml).toContain("border-r");
+    expect(leftDrawerHtml).toContain("w-[min(20rem,88vw)]");
+    expect(leftDrawerHtml).toContain("max-w-none");
+    expect(leftDrawerHtml).not.toContain("max-w-lg");
     expect(leftDrawerHtml).not.toMatch(/\sside="left"/);
 
     const defaultRightDrawerHtml = renderToStaticMarkup(
       <Drawer defaultOpen side="right">
-        <DrawerContent>
+        <DrawerContent className="max-w-2xl">
           <DrawerTitle>Thread</DrawerTitle>
         </DrawerContent>
       </Drawer>,
     );
     expect(defaultRightDrawerHtml).toContain('data-side="right"');
-    expect(defaultRightDrawerHtml).toContain("data-[side=right]:right-0");
+    expect(defaultRightDrawerHtml).toContain("right-0");
+    expect(defaultRightDrawerHtml).toContain("border-l");
+    expect(defaultRightDrawerHtml).toContain("max-w-2xl");
+    expect(defaultRightDrawerHtml).not.toContain("max-w-lg");
 
     const toastTokens = TOAST_REGION_CLASS.split(/\s+/);
     expect(toastTokens).toContain("w-[calc(100vw-2rem)]");

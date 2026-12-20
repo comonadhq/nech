@@ -12,17 +12,54 @@ import {
   DrawerShortcut as UiDrawerShortcut,
   DrawerTitle as UiDrawerTitle,
   DrawerTrigger as UiDrawerTrigger,
+  type DrawerProps as UiDrawerProps,
 } from "@ui-sdk/react/drawer";
-import type * as React from "react";
+import * as React from "react";
 import { cn } from "../lib/cn";
 
 export {
   createDrawerController,
-  UiDrawer as Drawer,
   UiDrawerOutlet as DrawerOutlet,
   UiDrawerShortcut as DrawerShortcut,
   UiDrawerTrigger as DrawerTrigger,
 };
+
+export const DRAWER_SIDES = ["left", "right", "top", "bottom"] as const;
+export type DrawerSide = (typeof DRAWER_SIDES)[number];
+export type DrawerSideInput = DrawerSide | undefined;
+
+const DrawerSideContext = React.createContext<DrawerSideInput>(undefined);
+
+function toPhysicalDrawerSide(side: UiDrawerProps["side"]): DrawerSideInput {
+  switch (side) {
+    case undefined:
+      return "bottom";
+    case "left":
+    case "right":
+    case "top":
+    case "bottom":
+      return side;
+    case "start":
+    case "end":
+    case "inline-start":
+    case "inline-end":
+      return undefined;
+    default: {
+      const unhandled: never = side;
+      return unhandled;
+    }
+  }
+}
+
+export type DrawerProps = UiDrawerProps;
+
+export function Drawer(props: DrawerProps): React.JSX.Element {
+  return (
+    <DrawerSideContext.Provider value={toPhysicalDrawerSide(props.side)}>
+      <UiDrawer {...props} />
+    </DrawerSideContext.Provider>
+  );
+}
 
 type UiDrawerBackdropProps = React.ComponentProps<typeof UiDrawerBackdrop>;
 export interface DrawerBackdropProps extends Omit<
@@ -46,10 +83,6 @@ export function DrawerBackdrop({
     />
   );
 }
-
-export const DRAWER_SIDES = ["left", "right", "top", "bottom"] as const;
-export type DrawerSide = (typeof DRAWER_SIDES)[number];
-export type DrawerSideInput = DrawerSide | undefined;
 
 const DRAWER_CONTENT_BASE_CLASS =
   "fixed z-50 flex flex-col border-edge bg-surface text-ink shadow-dialog outline-none";
@@ -91,9 +124,13 @@ export function DrawerContent({
   side,
   ...props
 }: DrawerContentProps): React.JSX.Element | null {
+  const inheritedSide = React.useContext(DrawerSideContext);
   return (
     <UiDrawerContent
-      className={cn(resolveDrawerContentClass(side), className)}
+      className={cn(
+        resolveDrawerContentClass(side ?? inheritedSide),
+        className,
+      )}
       {...props}
     />
   );
