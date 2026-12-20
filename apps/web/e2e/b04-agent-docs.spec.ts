@@ -22,7 +22,7 @@ const EXPECTED_PRESETS = [
     heading: "Meta Muse",
     snippetToken: "https://api.nech.ai/mcp",
   },
-  { slug: "muse-code", heading: "Muse Code", snippetToken: "mcpServers" },
+  { slug: "muse-code", heading: "Muse Code", snippetToken: "mcp_servers" },
   { slug: "cursor", heading: "Cursor", snippetToken: "mcpServers" },
   {
     slug: "gemini-cli",

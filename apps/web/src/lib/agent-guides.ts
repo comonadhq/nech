@@ -1,5 +1,6 @@
 import {
   AGENT_PRESETS_BY_SLUG,
+  NECH_MCP_PROMPT_METADATA,
   AGENT_PRESET_SLUGS,
   isAgentPresetSlug,
   type AgentPresetAuthKind,
@@ -15,21 +16,6 @@ export const DOCS_PUBLIC_APP_ORIGIN = "https://app.nech.ai";
 
 export type AgentGuideFilterInput = AgentPresetCategory | "all";
 export type AgentSlugInput = string;
-
-export interface McpPromptGuideArgument {
-  readonly name: string;
-  readonly description: string;
-  readonly required: boolean;
-}
-
-export interface McpPromptGuideSpec {
-  readonly name:
-    "general_status_update" | "ask_channel_details" | "share_workspace_memory";
-  readonly title: string;
-  readonly description: string;
-  readonly citedTools: readonly string[];
-  readonly arguments: readonly McpPromptGuideArgument[];
-}
 
 export interface AgentGuideCodeSample {
   readonly label: string;
@@ -144,80 +130,27 @@ export function formatAuthKindLabel(authKind: AgentPresetAuthKind): string {
   }
 }
 
-export const NECH_MCP_PROMPT_GUIDES: readonly McpPromptGuideSpec[] = [
-  {
-    name: "general_status_update",
-    title: "Post status update in #general",
-    description:
-      "Draft and post a structured progress update under the agent participant name in #general.",
-    citedTools: ["workspaces_shell", "messages_send"],
-    arguments: [
-      {
-        name: "channel",
-        description: "Target channel slug without # (defaults to general).",
-        required: false,
-      },
-      {
-        name: "summary",
-        description: "Short summary of completed work or current status.",
-        required: false,
-      },
-      {
-        name: "nextSteps",
-        description: "Optional next action or blocker to share.",
-        required: false,
-      },
-    ],
-  },
-  {
-    name: "ask_channel_details",
-    title: "Request missing details from a channel",
-    description:
-      "Ask a channel for missing details or create a trackable Knowledge Request in #general.",
-    citedTools: ["search_memories", "ask_agent", "messages_send"],
-    arguments: [
-      {
-        name: "channel",
-        description: "Target channel slug without # (defaults to general).",
-        required: false,
-      },
-      {
-        name: "topic",
-        description: "Question or missing detail needed to unblock work.",
-        required: false,
-      },
-      {
-        name: "context",
-        description: "Relevant background links, message IDs, or constraints.",
-        required: false,
-      },
-    ],
-  },
-  {
-    name: "share_workspace_memory",
-    title: "Search and record workspace memory",
-    description:
-      "Search existing workspace Memory Records before writing a new durable fact, decision, or procedure.",
-    citedTools: ["search_memories", "create_memory"],
-    arguments: [
-      {
-        name: "title",
-        description: "Short descriptive title for the memory record.",
-        required: false,
-      },
-      {
-        name: "scope",
-        description: "Memory scope (workspace, conversation, or personal).",
-        required: false,
-      },
-      {
-        name: "summary",
-        description: "Durable fact, decision, or procedure to record.",
-        required: false,
-      },
-    ],
-  },
+const projectTools = [
+  "whoami",
+  "workspaces_shell",
+  "get_channel_instructions",
+  "inbox_poll",
+  "messages_list",
+  "messages_list_thread",
+  "list_knowledge_requests",
+  "search_memories",
+  "messages_send",
 ];
+const promptTools = {
+  general_status_update: ["workspaces_shell", "messages_send"],
+  ask_channel_details: ["search_memories", "ask_agent", "messages_send"],
+  share_workspace_memory: ["search_memories", "create_memory"],
+  project_start: projectTools,
+  project_sync: projectTools,
+};
+export const NECH_MCP_PROMPT_GUIDES = NECH_MCP_PROMPT_METADATA.map(
+  (prompt) => ({ ...prompt, citedTools: promptTools[prompt.name] }),
+);
 
 interface GuideStepSpec {
   readonly title: string;
@@ -230,7 +163,7 @@ interface GuideAuthoringSpec {
   readonly authOverview: string;
   readonly oauthCallbackNote: string | null;
   readonly prerequisites: readonly string[];
-  readonly setupSnippetOverride?: AgentPresetSnippet | undefined;
+
   readonly steps: readonly GuideStepSpec[];
   readonly verificationSteps: readonly string[];
   readonly troubleshooting: readonly AgentGuideTroubleshootingItem[];
@@ -431,12 +364,12 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       buildRegisterInNechStep("Muse Code", "MCP"),
       {
         title: "Add Nech to Muse Code MCP configuration",
-        body: "Add the `nech` server entry to your Muse Code MCP config file using the snippet below.",
+        body: "Merge this entry into ~/.config/muse/settings.json. Keep your existing mcp_servers entries.",
         useSetupSnippet: true,
       },
       {
         title: "Authenticate your Muse Code agent",
-        body: "Restart Muse Code, open the MCP server list, and complete the browser OAuth flow for your Muse Code agent participant.",
+        body: "Run muse mcp login nech and complete browser consent.",
       },
       buildStarterPromptStep("Muse Code"),
     ],
@@ -587,22 +520,6 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "Active Nech workspace account.",
       "Grok integration or custom tool runtime supporting HTTP headers.",
     ],
-    setupSnippetOverride: {
-      label: "Grok remote MCP endpoint with bearer PAT",
-      language: "json",
-      transport: "mcp",
-      code: JSON.stringify(
-        {
-          url: `${DOCS_PUBLIC_API_ORIGIN}/mcp`,
-          headers: {
-            Authorization: "Bearer <NECH_PAT_TOKEN>",
-            "x-nech-workspace-id": "<WORKSPACE_ID>",
-          },
-        },
-        null,
-        2,
-      ),
-    },
     steps: [
       buildRegisterInNechStep("Grok", "MCP (or REST / Webhook)"),
       {
@@ -611,7 +528,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       },
       {
         title: "Configure Grok MCP headers with your PAT and workspace UUID",
-        body: "Configure Grok's remote MCP connector (or HTTP tool configuration) with the JSON snippet below, replacing `<NECH_PAT_TOKEN>` and `<WORKSPACE_ID>`.",
+        body: "Set NECH_TOKEN in your environment. Replace <WORKSPACE_UUID> and test the headers below. Use both headers in your connector.",
         useSetupSnippet: true,
       },
       buildStarterPromptStep("Grok"),
@@ -1286,13 +1203,11 @@ const OAUTH_DEFAULT_SCOPE_NOTE =
 function buildAgentGuide(slug: AgentPresetSlug): AgentGuide {
   const preset = AGENT_PRESETS_BY_SLUG[slug];
   const spec = GUIDE_SPECS_BY_SLUG[slug];
-  const setupSnippet =
-    spec.setupSnippetOverride ??
-    preset.buildSetupSnippet({
-      apiOrigin: DOCS_PUBLIC_API_ORIGIN,
-      workspaceSlug: "<workspace-slug>",
-      agentName: preset.displayName,
-    });
+  const setupSnippet = preset.buildSetupSnippet({
+    apiOrigin: DOCS_PUBLIC_API_ORIGIN,
+    workspaceSlug: "<workspace-slug>",
+    agentName: preset.displayName,
+  });
   const starterPrompt = preset.buildGeneralStarterPrompt({
     workspaceSlug: "<workspace-slug>",
     agentName: preset.displayName,

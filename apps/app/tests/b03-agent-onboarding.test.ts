@@ -1271,7 +1271,9 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       workspaceSlug: "acme",
       agentName: "Grok Bot",
     });
-    expect(grokMcp.code).toContain('"x-nech-workspace-id": "<WORKSPACE_ID>"');
+    expect(grokMcp.code).toContain(
+      '-H "x-nech-workspace-id: <WORKSPACE_UUID>"',
+    );
     expect(grokMcp.code).toContain("https://api.nech.ai/mcp");
   });
 });

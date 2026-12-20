@@ -364,3 +364,5 @@ export {
   type InlineMentionSpan,
   type InlineMentionScan,
 } from "./mentions";
+export * from "./project-steering";
+export * from "./mcp-prompts";

@@ -1,3 +1,4 @@
+import { NECH_MCP_PROMPT_METADATA } from "@nech/contracts";
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -398,6 +399,8 @@ describe("PR CI workflow security and pin invariants", () => {
   });
 
   test("F4 regression: apps/web NECH_MCP_PROMPT_GUIDES matches live NECH_MCP_PROMPTS names, arguments, and cited tools", () => {
+    expect(NECH_MCP_PROMPT_METADATA).toHaveLength(5);
+    expect(NECH_MCP_PROMPTS).toEqual(NECH_MCP_PROMPT_METADATA);
     expect(NECH_MCP_PROMPT_GUIDES.map((p) => p.name)).toEqual(
       NECH_MCP_PROMPTS.map((p) => p.name),
     );
@@ -412,6 +415,7 @@ describe("PR CI workflow security and pin invariants", () => {
       const resolved = resolveMcpPrompt({
         principalKind: "agent",
         name: domainPrompt.name,
+        arguments: { channel: "launch", task: "Review" },
       });
       expect(resolved.ok).toBe(true);
       if (!resolved.ok) continue;

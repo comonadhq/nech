@@ -532,13 +532,19 @@ describe("B02 pure member multi-transport onboarding, enrollment, OAuth, and MCP
       "general_status_update",
       "ask_channel_details",
       "share_workspace_memory",
+      "project_start",
+      "project_sync",
     ]);
 
     for (const promptDef of NECH_MCP_PROMPTS) {
       const internal = resolveMcpPrompt({
         principalKind: "agent",
         name: promptDef.name,
-        arguments: { channel: "general", topic: "Release readiness" },
+        arguments: {
+          channel: "general",
+          task: "Launch",
+          topic: "Release readiness",
+        },
       });
       expect(internal.ok).toBe(true);
       if (internal.ok) {

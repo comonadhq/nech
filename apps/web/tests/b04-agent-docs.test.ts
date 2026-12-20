@@ -90,6 +90,8 @@ describe("B04 agent onboarding documentation catalog", () => {
       "general_status_update",
       "ask_channel_details",
       "share_workspace_memory",
+      "project_start",
+      "project_sync",
     ]);
 
     expect(SELF_MADE_RECIPE_GROUPS.map((group) => group.id)).toEqual([
