@@ -261,9 +261,7 @@ export function WorkspaceChromeShell({
   const mobileTitle = resolveMobileHeaderTitle(pathname, view, agentDms);
   const desktopRenderMode = resolveDesktopSidebarRenderMode(navState);
   const frameSidebarMode =
-    desktopRenderMode === "unmounted"
-      ? navState.desktopSidebarMode
-      : desktopRenderMode;
+    desktopRenderMode === "unmounted" ? "collapsed" : desktopRenderMode;
   const handleOpenQuickSwitch = () =>
     dispatchNav({ type: "quick_set", open: true });
 

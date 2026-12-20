@@ -657,4 +657,13 @@ describe("B01 mobile shell model and chrome", () => {
     expect(shellBarSource).toContain("allowInInput: false");
     expect(shellBarSource).toContain('viewportRef.current === "desktop"');
   });
+
+  test("F5 regression: ShellFrame uses collapsed grid mode while desktop sidebar is unmounted during drawer exit", () => {
+    const shellBarSource = readFileSync(
+      join(APP_COMPONENTS_ROOT, "chrome", "mobile-shell-bar.tsx"),
+      "utf8",
+    );
+    expect(shellBarSource).toContain('desktopRenderMode === "unmounted"');
+    expect(shellBarSource).toContain('? "collapsed"');
+  });
 });
