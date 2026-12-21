@@ -327,10 +327,12 @@ ApproveCimdGrant(docClass, cacheClass, authzAllowed) ==
          ELSE IF ~authzAllowed
            THEN /\ cimdRowStored' = cimdRowStored
                 /\ storedCacheMode' = storedCacheMode
+                /\ cacheFresh' = cacheFresh
+                /\ storedHasValidators' = storedHasValidators
                 /\ noStoreAnchorGrant' = noStoreAnchorGrant
                 /\ UNCHANGED <<
-                     cacheFresh, storedHasValidators, storedDocValid,
-                     errorCached, issuedGrants, lastApprovalDocClass
+                     storedDocValid, errorCached, issuedGrants,
+                     lastApprovalDocClass
                    >>
            ELSE /\ cimdRowStored' = TRUE
                 /\ storedCacheMode' = cacheClass
