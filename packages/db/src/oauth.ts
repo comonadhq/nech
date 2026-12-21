@@ -79,6 +79,7 @@ export interface CimdOAuthClientRecord extends OAuthClientRecord {
   readonly metadataLastModified: string | null;
   readonly metadataCachedAt: Date;
   readonly metadataExpiresAt: Date;
+  readonly metadataRowVersion: string;
 }
 
 export interface UpsertCimdOAuthClientInput {
@@ -98,10 +99,12 @@ export interface UpsertCimdOAuthClientInput {
   readonly metadataLastModified?: string | null | undefined;
   readonly metadataCachedAt: Date;
   readonly metadataExpiresAt: Date;
+  readonly expectedRowVersion?: string | undefined;
 }
 
 export type UpsertCimdOAuthClientOutcome =
   | { readonly _tag: "Upserted"; readonly client: CimdOAuthClientRecord }
+  | { readonly _tag: "Conflict"; readonly reason: string }
   | { readonly _tag: "Revoked"; readonly reason: string }
   | { readonly _tag: "InvalidClientMetadata"; readonly reason: string };
 
@@ -113,10 +116,12 @@ export interface TouchCimdOAuthClientCacheInput {
   readonly metadataLastModified?: string | null | undefined;
   readonly metadataCachedAt: Date;
   readonly metadataExpiresAt: Date;
+  readonly expectedRowVersion?: string | undefined;
 }
 
 export type TouchCimdOAuthClientCacheOutcome =
   | { readonly _tag: "Updated"; readonly client: CimdOAuthClientRecord }
+  | { readonly _tag: "Conflict"; readonly reason: string }
   | { readonly _tag: "NotFound"; readonly reason: string }
   | { readonly _tag: "Revoked"; readonly reason: string }
   | { readonly _tag: "InvalidInput"; readonly reason: string };
@@ -562,6 +567,11 @@ function parseCimdClientRow(
   );
   const cachedAt = parseOptionalDate(row.metadata_cached_at);
   const expiresAt = parseOptionalDate(row.metadata_expires_at);
+  const rowVersion =
+    typeof row.metadata_row_version === "string" &&
+    /^[0-9a-f]{64}$/.test(row.metadata_row_version)
+      ? row.metadata_row_version
+      : undefined;
   if (
     !uriCheck.ok ||
     cacheMode === undefined ||
@@ -571,7 +581,8 @@ function parseCimdClientRow(
     !cachedAt.ok ||
     cachedAt.value === null ||
     !expiresAt.ok ||
-    expiresAt.value === null
+    expiresAt.value === null ||
+    rowVersion === undefined
   ) {
     return storageError("corrupt cimd oauth client row metadata");
   }
@@ -586,6 +597,7 @@ function parseCimdClientRow(
       metadataLastModified: lastModified.value,
       metadataCachedAt: cachedAt.value,
       metadataExpiresAt: expiresAt.value,
+      metadataRowVersion: rowVersion,
     },
   };
 }
@@ -632,7 +644,8 @@ export async function lookupOAuthClientByUri(
           metadata_etag,
           metadata_last_modified,
           metadata_cached_at,
-          metadata_expires_at
+          metadata_expires_at,
+          metadata_row_version
         from private.lookup_oauth_client_by_uri(${clientIdUri}::text)`;
     });
     const row = rows[0];
@@ -682,7 +695,8 @@ export async function upsertCimdOAuthClient(
           metadata_etag,
           metadata_last_modified,
           metadata_cached_at,
-          metadata_expires_at
+          metadata_expires_at,
+          metadata_row_version
         from private.upsert_cimd_oauth_client(
           ${input.clientIdUri}::text,
           ${input.clientName}::text,
@@ -699,7 +713,8 @@ export async function upsertCimdOAuthClient(
           ${input.metadataLastModified ?? null}::text,
           ${input.metadataCachedAt.toISOString()}::timestamptz,
           ${input.metadataExpiresAt.toISOString()}::timestamptz,
-          ${input.metadataCacheMaxAgeSeconds ?? null}::integer
+          ${input.metadataCacheMaxAgeSeconds ?? null}::integer,
+          ${input.expectedRowVersion ?? null}::text
         )`;
     });
     const row = rows[0];
@@ -712,6 +727,15 @@ export async function upsertCimdOAuthClient(
         value: {
           _tag: "InvalidClientMetadata",
           reason: "invalid CIMD OAuth client metadata",
+        },
+      };
+    }
+    if (row.outcome === "conflict") {
+      return {
+        ok: true,
+        value: {
+          _tag: "Conflict",
+          reason: "client metadata changed during authorization; retry request",
         },
       };
     }
@@ -771,7 +795,8 @@ export async function touchCimdOAuthClientCache(
           metadata_etag,
           metadata_last_modified,
           metadata_cached_at,
-          metadata_expires_at
+          metadata_expires_at,
+          metadata_row_version
         from private.touch_cimd_oauth_client_cache(
           ${input.clientIdUri}::text,
           ${input.metadataCacheMode}::text,
@@ -779,7 +804,8 @@ export async function touchCimdOAuthClientCache(
           ${input.metadataLastModified ?? null}::text,
           ${input.metadataCachedAt.toISOString()}::timestamptz,
           ${input.metadataExpiresAt.toISOString()}::timestamptz,
-          ${input.metadataCacheMaxAgeSeconds ?? null}::integer
+          ${input.metadataCacheMaxAgeSeconds ?? null}::integer,
+          ${input.expectedRowVersion ?? null}::text
         )`;
     });
     const row = rows[0];
@@ -794,6 +820,15 @@ export async function touchCimdOAuthClientCache(
         value: {
           _tag: "InvalidInput",
           reason: "invalid CIMD cache metadata update",
+        },
+      };
+    }
+    if (row.outcome === "conflict") {
+      return {
+        ok: true,
+        value: {
+          _tag: "Conflict",
+          reason: "client metadata changed during authorization; retry request",
         },
       };
     }

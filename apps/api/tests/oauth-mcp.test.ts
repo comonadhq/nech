@@ -3265,4 +3265,244 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
 
     await r23Runtime.dispose();
   });
+
+  test("regression (R3-1/S3): delayed validation 304 and 200 cannot restore validators after concurrent no-store transition", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const uri304 = `https://r3-1-304-${suffix}.acme.dev/oauth/client.json`;
+    const uri200 = `https://r3-1-200-${suffix}.acme.dev/oauth/client.json`;
+    const redirectUri = `https://r3-1-${suffix}.acme.dev/callback`;
+    const pkce = makePkcePair();
+    let clockMs = Date.parse("2026-12-20T23:00:00.000Z");
+
+    let stage304:
+      "seed" | "pause_304" | "serve_no_store" | "verify_no_validators" = "seed";
+    let release304: (() => void) | undefined;
+    let started304: (() => void) | undefined;
+    const paused304 = new Promise<void>((resolve) => {
+      started304 = resolve;
+    });
+    const observedAfter304: Array<{
+      allowNotModified: boolean;
+      ifNoneMatch: string | null;
+      ifModifiedSince: string | null;
+    }> = [];
+
+    let stage200: "seed" | "pause_200" | "serve_no_store" = "seed";
+    let release200: (() => void) | undefined;
+    let started200: (() => void) | undefined;
+    const paused200 = new Promise<void>((resolve) => {
+      started200 = resolve;
+    });
+
+    const r31Runtime = createProcessRuntime(
+      createRlsProcessLayer(runtimeDb, {
+        now: () => new Date(clockMs),
+        cimdMetadataLayer: makeCimdMetadataFake(
+          async (req) => {
+            if (req.clientIdUri === uri304) {
+              if (stage304 === "seed") {
+                return {
+                  kind: "document",
+                  headers: {
+                    "cache-control": "public, max-age=60",
+                    etag: '"v1-304"',
+                  },
+                  document: {
+                    client_id: uri304,
+                    client_name: "R3-1 304 Client V1",
+                    redirect_uris: [redirectUri],
+                    token_endpoint_auth_method: "none",
+                    scope: "messages:read",
+                  },
+                };
+              }
+              if (stage304 === "pause_304") {
+                stage304 = "serve_no_store";
+                started304?.();
+                await new Promise<void>((resolve) => {
+                  release304 = resolve;
+                });
+                return {
+                  kind: "not_modified",
+                  headers: {
+                    "cache-control": "public, max-age=600",
+                    etag: '"v1-304"',
+                  },
+                };
+              }
+              if (stage304 === "verify_no_validators") {
+                observedAfter304.push({
+                  allowNotModified: req.allowNotModified,
+                  ifNoneMatch: req.ifNoneMatch,
+                  ifModifiedSince: req.ifModifiedSince,
+                });
+              }
+              return {
+                kind: "document",
+                headers: { "cache-control": "no-store" },
+                document: {
+                  client_id: uri304,
+                  client_name: "R3-1 304 Client NoStore",
+                  redirect_uris: [redirectUri],
+                  token_endpoint_auth_method: "none",
+                  scope: "messages:read",
+                },
+              };
+            }
+
+            if (stage200 === "seed") {
+              return {
+                kind: "document",
+                headers: {
+                  "cache-control": "public, max-age=60",
+                  etag: '"v1-200"',
+                },
+                document: {
+                  client_id: uri200,
+                  client_name: "R3-1 200 Client V1",
+                  redirect_uris: [redirectUri],
+                  token_endpoint_auth_method: "none",
+                  scope: "messages:read",
+                },
+              };
+            }
+            if (stage200 === "pause_200") {
+              stage200 = "serve_no_store";
+              started200?.();
+              await new Promise<void>((resolve) => {
+                release200 = resolve;
+              });
+              return {
+                kind: "document",
+                headers: {
+                  "cache-control": "public, max-age=600",
+                  etag: '"v1-200-late"',
+                },
+                document: {
+                  client_id: uri200,
+                  client_name: "R3-1 200 Client Late V1",
+                  redirect_uris: [redirectUri],
+                  token_endpoint_auth_method: "none",
+                  scope: "messages:read",
+                },
+              };
+            }
+            return {
+              kind: "document",
+              headers: { "cache-control": "no-store" },
+              document: {
+                client_id: uri200,
+                client_name: "R3-1 200 Client NoStore",
+                redirect_uris: [redirectUri],
+                token_endpoint_auth_method: "none",
+                scope: "messages:read",
+              },
+            };
+          },
+          { now: () => new Date(clockMs) },
+        ),
+      }),
+    );
+
+    const r31App = createApiApp({
+      runtime: r31Runtime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+      webOrigin: WEB_ORIGIN,
+      trustProxy: true,
+      now: () => new Date(clockMs),
+    });
+
+    const validate = (uri: string, ip: string) =>
+      r31App.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "fly-client-ip": ip,
+          },
+          body: JSON.stringify({
+            client_id: uri,
+            redirect_uri: redirectUri,
+            response_type: "code",
+            code_challenge: pkce.challenge,
+            code_challenge_method: "S256",
+            scope: "messages:read",
+            resource: CANONICAL_RESOURCE,
+          }),
+        }),
+      );
+
+    expect(
+      (await readJsonObj(await validate(uri304, "198.51.100.240"))).valid,
+    ).toBe(true);
+    clockMs += 61_000;
+    stage304 = "pause_304";
+    const delayed304Promise = validate(uri304, "198.51.100.241");
+    await paused304;
+
+    clockMs += 5_000;
+    const noStore304Body = await readJsonObj(
+      await validate(uri304, "198.51.100.242"),
+    );
+    expect(noStore304Body.valid).toBe(true);
+
+    clockMs += 5_000;
+    release304?.();
+    const delayed304Body = await readJsonObj(await delayed304Promise);
+    expect(delayed304Body.valid).toBe(false);
+    expect(delayed304Body.error).toBe("invalid_client");
+
+    const [row304] = await admin`
+      select metadata_cache_mode, metadata_cache_max_age_seconds, metadata_etag, metadata_last_modified
+      from private.oauth_clients
+      where client_id_uri = ${uri304}
+    `;
+    expect(row304?.metadata_cache_mode).toBe("no_store");
+    expect(row304?.metadata_cache_max_age_seconds).toBeNull();
+    expect(row304?.metadata_etag).toBeNull();
+    expect(row304?.metadata_last_modified).toBeNull();
+
+    stage304 = "verify_no_validators";
+    const followUp304Body = await readJsonObj(
+      await validate(uri304, "198.51.100.243"),
+    );
+    expect(followUp304Body.valid).toBe(true);
+    expect(observedAfter304).toEqual([
+      { allowNotModified: false, ifNoneMatch: null, ifModifiedSince: null },
+    ]);
+
+    expect(
+      (await readJsonObj(await validate(uri200, "198.51.100.244"))).valid,
+    ).toBe(true);
+    clockMs += 61_000;
+    stage200 = "pause_200";
+    const delayed200Promise = validate(uri200, "198.51.100.245");
+    await paused200;
+
+    clockMs += 5_000;
+    const noStore200Body = await readJsonObj(
+      await validate(uri200, "198.51.100.246"),
+    );
+    expect(noStore200Body.valid).toBe(true);
+
+    clockMs += 5_000;
+    release200?.();
+    const delayed200Body = await readJsonObj(await delayed200Promise);
+    expect(delayed200Body.valid).toBe(false);
+    expect(delayed200Body.error).toBe("invalid_client");
+
+    const [row200] = await admin`
+      select metadata_cache_mode, metadata_cache_max_age_seconds, metadata_etag, metadata_last_modified
+      from private.oauth_clients
+      where client_id_uri = ${uri200}
+    `;
+    expect(row200?.metadata_cache_mode).toBe("no_store");
+    expect(row200?.metadata_cache_max_age_seconds).toBeNull();
+    expect(row200?.metadata_etag).toBeNull();
+    expect(row200?.metadata_last_modified).toBeNull();
+
+    await r31Runtime.dispose();
+  });
 });

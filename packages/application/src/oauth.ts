@@ -69,6 +69,7 @@ export interface CimdClientSnapshot extends OAuthClientSnapshot {
   readonly metadataLastModified: string | null;
   readonly metadataCachedAt: Date;
   readonly metadataExpiresAt: Date;
+  readonly metadataRowVersion: string;
 }
 
 export interface CimdFetchRequest {
@@ -240,8 +241,10 @@ export interface OAuthStoreService {
     readonly metadataLastModified?: string | null | undefined;
     readonly metadataCachedAt: Date;
     readonly metadataExpiresAt: Date;
+    readonly expectedRowVersion?: string | undefined;
   }) => Effect.Effect<
     | { readonly _tag: "Upserted"; readonly client: CimdClientSnapshot }
+    | { readonly _tag: "Conflict"; readonly reason: string }
     | { readonly _tag: "Revoked"; readonly reason: string }
     | { readonly _tag: "InvalidClientMetadata"; readonly reason: string },
     StorageUnavailable
@@ -254,8 +257,10 @@ export interface OAuthStoreService {
     readonly metadataLastModified?: string | null | undefined;
     readonly metadataCachedAt: Date;
     readonly metadataExpiresAt: Date;
+    readonly expectedRowVersion?: string | undefined;
   }) => Effect.Effect<
     | { readonly _tag: "Updated"; readonly client: CimdClientSnapshot }
+    | { readonly _tag: "Conflict"; readonly reason: string }
     | { readonly _tag: "NotFound"; readonly reason: string }
     | { readonly _tag: "Revoked"; readonly reason: string }
     | { readonly _tag: "InvalidInput"; readonly reason: string },
@@ -546,14 +551,32 @@ export const OAuthServiceLive: Layer.Layer<
             metadataLastModified: expiry.lastModified,
             metadataCachedAt: expiry.cachedAt,
             metadataExpiresAt: expiry.expiresAt,
+            expectedRowVersion: cached.metadataRowVersion,
           });
-          if (touched._tag !== "Updated") {
-            return {
-              ok: false as const,
-              errorDescription: "unknown or revoked OAuth client",
-            };
+          switch (touched._tag) {
+            case "Updated":
+              return { ok: true as const, client: touched.client };
+            case "Conflict":
+              return {
+                ok: false as const,
+                errorDescription: touched.reason,
+              };
+            case "NotFound":
+            case "Revoked":
+              return {
+                ok: false as const,
+                errorDescription: "unknown or revoked OAuth client",
+              };
+            case "InvalidInput":
+              return {
+                ok: false as const,
+                errorDescription: touched.reason,
+              };
+            default: {
+              const unhandled: never = touched;
+              return unhandled;
+            }
           }
-          return { ok: true as const, client: touched.client };
         }
 
         const validated = validateCimdMetadataDocument({
@@ -582,12 +605,32 @@ export const OAuthServiceLive: Layer.Layer<
               metadataLastModified: null,
               metadataCachedAt: expiry.cachedAt,
               metadataExpiresAt: expiry.expiresAt,
+              expectedRowVersion: cached.metadataRowVersion,
             });
-            if (stripped._tag === "Revoked") {
-              return {
-                ok: false as const,
-                errorDescription: "unknown or revoked OAuth client",
-              };
+            switch (stripped._tag) {
+              case "Updated":
+                break;
+              case "Revoked":
+                return {
+                  ok: false as const,
+                  errorDescription: "unknown or revoked OAuth client",
+                };
+              case "Conflict":
+              case "NotFound":
+                return {
+                  ok: false as const,
+                  errorDescription:
+                    "client metadata changed during authorization; retry request",
+                };
+              case "InvalidInput":
+                return {
+                  ok: false as const,
+                  errorDescription: stripped.reason,
+                };
+              default: {
+                const unhandled: never = stripped;
+                return unhandled;
+              }
             }
           }
           return { ok: true as const, client: validated.value };
@@ -610,17 +653,28 @@ export const OAuthServiceLive: Layer.Layer<
           metadataLastModified: expiry.lastModified,
           metadataCachedAt: expiry.cachedAt,
           metadataExpiresAt: expiry.expiresAt,
+          expectedRowVersion:
+            cached === undefined ? "absent" : cached.metadataRowVersion,
         });
-        if (upserted._tag !== "Upserted") {
-          return {
-            ok: false as const,
-            errorDescription:
-              upserted._tag === "Revoked"
-                ? "unknown or revoked OAuth client"
-                : upserted.reason,
-          };
+        switch (upserted._tag) {
+          case "Upserted":
+            return { ok: true as const, client: upserted.client };
+          case "Revoked":
+            return {
+              ok: false as const,
+              errorDescription: "unknown or revoked OAuth client",
+            };
+          case "Conflict":
+          case "InvalidClientMetadata":
+            return {
+              ok: false as const,
+              errorDescription: upserted.reason,
+            };
+          default: {
+            const unhandled: never = upserted;
+            return unhandled;
+          }
         }
-        return { ok: true as const, client: upserted.client };
       });
 
     return {

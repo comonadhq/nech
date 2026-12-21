@@ -1,6 +1,6 @@
 begin;
 
-select plan(1036);
+select plan(1037);
 
 select is(
   (
@@ -9624,21 +9624,24 @@ select is(
 
 select is(
   (select count(*)::integer from pg_proc p
-    where p.oid = 'private.is_valid_cimd_client_id_uri(text)'::regprocedure
+    where p.oid in (
+      'private.is_valid_cimd_client_id_uri(text)'::regprocedure,
+      'private.cimd_oauth_client_row_version(private.oauth_clients)'::regprocedure
+    )
       and not p.prosecdef
       and pg_get_userbyid(p.proowner) = 'nech_oauth_writer'
       and p.proconfig && array['search_path=', 'search_path=""']
       and p.proacl::text = '{nech_oauth_writer=X/nech_oauth_writer}'),
-  1,
-  '[control:cimd-sql-cache-and-isolation] is_valid_cimd_client_id_uri is security invoker owned by nech_oauth_writer with empty search_path'
+  2,
+  '[control:cimd-sql-cache-and-isolation] is_valid_cimd_client_id_uri and cimd_oauth_client_row_version are security invoker owned by nech_oauth_writer with empty search_path'
 );
 
 select is(
   (select count(*)::integer from pg_proc p
     where p.oid in (
       'private.lookup_oauth_client_by_uri(text)'::regprocedure,
-      'private.upsert_cimd_oauth_client(text,text,text[],text[],text[],text[],text,text,text,text,text,text,text,timestamp with time zone,timestamp with time zone,integer)'::regprocedure,
-      'private.touch_cimd_oauth_client_cache(text,text,text,text,timestamp with time zone,timestamp with time zone,integer)'::regprocedure,
+      'private.upsert_cimd_oauth_client(text,text,text[],text[],text[],text[],text,text,text,text,text,text,text,timestamp with time zone,timestamp with time zone,integer,text)'::regprocedure,
+      'private.touch_cimd_oauth_client_cache(text,text,text,text,timestamp with time zone,timestamp with time zone,integer,text)'::regprocedure,
       'private.exchange_oauth_code_in_tx(text,uuid,text,text,text,text,text,text,text)'::regprocedure,
       'private.refresh_oauth_token_in_tx(text,uuid,text,text[],text,text,text,text)'::regprocedure,
       'private.revoke_oauth_token_in_tx(text,uuid,text)'::regprocedure
@@ -9688,6 +9691,13 @@ select throws_ok(
   '42501',
   null,
   '[control:cimd-sql-cache-and-isolation] nech_runtime cannot invoke private.is_valid_cimd_client_id_uri directly'
+);
+
+select throws_ok(
+  $$select private.cimd_oauth_client_row_version(null::private.oauth_clients)$$,
+  '42501',
+  null,
+  '[control:cimd-sql-cache-and-isolation] nech_runtime cannot invoke private.cimd_oauth_client_row_version directly'
 );
 
 select throws_ok(
