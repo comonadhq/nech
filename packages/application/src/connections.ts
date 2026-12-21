@@ -81,6 +81,7 @@ export class DestinationResolver extends Context.Service<
 export type CimdAnchorTxInput =
   | {
       readonly kind: "upsert";
+      readonly expectedRowVersion: string;
       readonly clientName: string;
       readonly redirectUris: readonly string[];
       readonly grantTypes: readonly ("authorization_code" | "refresh_token")[];
@@ -99,9 +100,7 @@ export type CimdAnchorTxInput =
     }
   | {
       readonly kind: "touch";
-      readonly expectedMetadataCachedAt: Date;
-      readonly expectedMetadataEtag: string | null;
-      readonly expectedMetadataLastModified: string | null;
+      readonly expectedRowVersion: string;
       readonly metadataCacheMode: CimdCacheMode;
       readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
       readonly metadataEtag?: string | null | undefined;

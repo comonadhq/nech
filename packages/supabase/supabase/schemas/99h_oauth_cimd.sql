@@ -869,9 +869,7 @@ declare
   v_anchor_last_modified text;
   v_anchor_cached_at timestamptz;
   v_anchor_expires_at timestamptz;
-  v_expected_cached_at timestamptz;
-  v_expected_etag text;
-  v_expected_last_modified text;
+  v_expected_row_version text;
   v_uri text;
   v_grant text;
   v_effective_client_scopes text[];
@@ -920,6 +918,7 @@ begin
 
   if p_cimd_anchor is not null then
     if pg_catalog.jsonb_typeof(p_cimd_anchor->'kind') is distinct from 'string'
+       or pg_catalog.jsonb_typeof(p_cimd_anchor->'expectedRowVersion') is distinct from 'string'
        or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataCacheMode') is distinct from 'string'
        or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataCachedAt') is distinct from 'string'
        or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataExpiresAt') is distinct from 'string'
@@ -931,7 +930,10 @@ begin
     end if;
 
     v_anchor_kind := p_cimd_anchor->>'kind';
-    if v_anchor_kind is null or v_anchor_kind not in ('upsert', 'touch') then
+    v_expected_row_version := p_cimd_anchor->>'expectedRowVersion';
+    if v_anchor_kind is null
+       or v_anchor_kind not in ('upsert', 'touch')
+       or v_expected_row_version is null then
       return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
       return;
     end if;
@@ -973,27 +975,13 @@ begin
     end if;
 
     if v_anchor_kind = 'touch' then
-      if pg_catalog.jsonb_typeof(p_cimd_anchor->'expectedMetadataCachedAt') is distinct from 'string'
-         or (p_cimd_anchor ? 'expectedMetadataEtag' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'expectedMetadataEtag'), '') not in ('null', 'string'))
-         or (p_cimd_anchor ? 'expectedMetadataLastModified' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'expectedMetadataLastModified'), '') not in ('null', 'string')) then
+      if v_expected_row_version !~ '^[0-9a-f]{64}$' then
         return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
         return;
       end if;
-
-      begin
-        v_expected_cached_at := (p_cimd_anchor->>'expectedMetadataCachedAt')::timestamptz;
-      exception when others then
-        return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
-        return;
-      end;
-      if v_expected_cached_at is null then
-        return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
-        return;
-      end if;
-      v_expected_etag := p_cimd_anchor->>'expectedMetadataEtag';
-      v_expected_last_modified := p_cimd_anchor->>'expectedMetadataLastModified';
     else
-      if pg_catalog.jsonb_typeof(p_cimd_anchor->'clientName') is distinct from 'string'
+      if (v_expected_row_version <> 'absent' and v_expected_row_version !~ '^[0-9a-f]{64}$')
+         or pg_catalog.jsonb_typeof(p_cimd_anchor->'clientName') is distinct from 'string'
          or pg_catalog.jsonb_typeof(p_cimd_anchor->'redirectUris') is distinct from 'array'
          or pg_catalog.jsonb_typeof(p_cimd_anchor->'grantTypes') is distinct from 'array'
          or pg_catalog.jsonb_typeof(p_cimd_anchor->'responseTypes') is distinct from 'array'
@@ -1087,8 +1075,7 @@ begin
     select *
       into v_client
       from private.oauth_clients oc
-     where oc.client_id_uri = p_client_id_uri
-       for update;
+     where oc.client_id_uri = p_client_id_uri;
   elsif p_client_id_uri is not null then
     select *
       into v_client
@@ -1146,9 +1133,7 @@ begin
         return query select 'invalid_client'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
         return;
       end if;
-      if v_client.metadata_cached_at is distinct from v_expected_cached_at
-         or v_client.metadata_etag is distinct from v_expected_etag
-         or v_client.metadata_last_modified is distinct from v_expected_last_modified then
+      if private.cimd_oauth_client_row_version(v_client) is distinct from v_expected_row_version then
         return query select 'conflict'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
         return;
       end if;
@@ -1158,9 +1143,13 @@ begin
         return query select 'invalid_client'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
         return;
       end if;
-      if v_client.id is not null
-         and v_client.metadata_cached_at is not null
-         and v_client.metadata_cached_at > v_anchor_cached_at then
+      if v_expected_row_version = 'absent' then
+        if v_client.id is not null then
+          return query select 'conflict'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+          return;
+        end if;
+      elsif v_client.id is null
+            or private.cimd_oauth_client_row_version(v_client) is distinct from v_expected_row_version then
         return query select 'conflict'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
         return;
       end if;

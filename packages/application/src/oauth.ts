@@ -1175,9 +1175,7 @@ export const OAuthServiceLive: Layer.Layer<
                 );
                 cimdAnchorForTx = {
                   kind: "touch",
-                  expectedMetadataCachedAt: cached.metadataCachedAt,
-                  expectedMetadataEtag: cached.metadataEtag,
-                  expectedMetadataLastModified: cached.metadataLastModified,
+                  expectedRowVersion: cached.metadataRowVersion,
                   metadataCacheMode: expiry.mode,
                   metadataCacheMaxAgeSeconds: expiry.reusableMaxAgeSeconds,
                   metadataEtag: expiry.etag,
@@ -1208,6 +1206,8 @@ export const OAuthServiceLive: Layer.Layer<
                 );
                 cimdAnchorForTx = {
                   kind: "upsert",
+                  expectedRowVersion:
+                    cached === undefined ? "absent" : cached.metadataRowVersion,
                   clientName: validated.value.clientName,
                   redirectUris: validated.value.redirectUris,
                   grantTypes: validated.value.grantTypes,

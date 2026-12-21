@@ -145,12 +145,11 @@ export type RegisterOAuthClientOutcome =
 export type CimdAnchorIssueInput =
   | ({
       readonly kind: "upsert";
-    } & Omit<UpsertCimdOAuthClientInput, "clientIdUri">)
+      readonly expectedRowVersion: string;
+    } & Omit<UpsertCimdOAuthClientInput, "clientIdUri" | "expectedRowVersion">)
   | {
       readonly kind: "touch";
-      readonly expectedMetadataCachedAt: Date;
-      readonly expectedMetadataEtag: string | null;
-      readonly expectedMetadataLastModified: string | null;
+      readonly expectedRowVersion: string;
       readonly metadataCacheMode: CimdMetadataCacheMode;
       readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
       readonly metadataEtag?: string | null | undefined;
@@ -945,11 +944,7 @@ export async function issueOAuthAuthorizationCodeInTx(
       : input.cimdAnchor.kind === "touch"
         ? JSON.stringify({
             kind: "touch",
-            expectedMetadataCachedAt:
-              input.cimdAnchor.expectedMetadataCachedAt.toISOString(),
-            expectedMetadataEtag: input.cimdAnchor.expectedMetadataEtag,
-            expectedMetadataLastModified:
-              input.cimdAnchor.expectedMetadataLastModified,
+            expectedRowVersion: input.cimdAnchor.expectedRowVersion,
             metadataCacheMode: input.cimdAnchor.metadataCacheMode,
             metadataCacheMaxAgeSeconds:
               input.cimdAnchor.metadataCacheMaxAgeSeconds ?? null,
@@ -960,6 +955,7 @@ export async function issueOAuthAuthorizationCodeInTx(
           })
         : JSON.stringify({
             kind: "upsert",
+            expectedRowVersion: input.cimdAnchor.expectedRowVersion,
             clientName: input.cimdAnchor.clientName,
             redirectUris: [...input.cimdAnchor.redirectUris],
             grantTypes: [...input.cimdAnchor.grantTypes],

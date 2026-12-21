@@ -3505,4 +3505,266 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
 
     await r31Runtime.dispose();
   });
+
+  test("regression (R3-2/S4): delayed 200 approval cannot overwrite newer concurrent CIMD metadata from cached or uncached start", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const cachedUri = `https://r3-2-cached-${suffix}.acme.dev/oauth/client.json`;
+    const absentUri = `https://r3-2-absent-${suffix}.acme.dev/oauth/client.json`;
+    const cbV1 = `https://r3-2-${suffix}.acme.dev/callback-v1`;
+    const cbV2 = `https://r3-2-${suffix}.acme.dev/callback-v2`;
+    const pkce = makePkcePair();
+    let clockMs = Date.parse("2026-12-20T23:30:00.000Z");
+
+    let cachedStage: "seed_v1" | "pause_200_v1" | "serve_v2" | "serve_v3" =
+      "seed_v1";
+    let releaseCachedApproval: (() => void) | undefined;
+    let startedCachedApproval: (() => void) | undefined;
+    const pausedCachedApproval = new Promise<void>((resolve) => {
+      startedCachedApproval = resolve;
+    });
+
+    let absentStage: "pause_200_v1" | "serve_v2" = "pause_200_v1";
+    let releaseAbsentApproval: (() => void) | undefined;
+    let startedAbsentApproval: (() => void) | undefined;
+    const pausedAbsentApproval = new Promise<void>((resolve) => {
+      startedAbsentApproval = resolve;
+    });
+
+    const r32Runtime = createProcessRuntime(
+      createRlsProcessLayer(runtimeDb, {
+        now: () => new Date(clockMs),
+        cimdMetadataLayer: makeCimdMetadataFake(
+          async (req) => {
+            if (req.clientIdUri === cachedUri) {
+              if (cachedStage === "seed_v1") {
+                return {
+                  kind: "document",
+                  headers: {
+                    "cache-control": "public, max-age=60",
+                    etag: '"r3-2-v1"',
+                  },
+                  document: {
+                    client_id: cachedUri,
+                    client_name: "V1 Original",
+                    redirect_uris: [cbV1],
+                    token_endpoint_auth_method: "none",
+                    scope: "messages:read",
+                  },
+                };
+              }
+              if (cachedStage === "pause_200_v1") {
+                cachedStage = "serve_v2";
+                startedCachedApproval?.();
+                await new Promise<void>((resolve) => {
+                  releaseCachedApproval = resolve;
+                });
+                return {
+                  kind: "document",
+                  headers: {
+                    "cache-control": "public, max-age=600",
+                    etag: '"r3-2-v1-late"',
+                  },
+                  document: {
+                    client_id: cachedUri,
+                    client_name: "V1 Delayed 200",
+                    redirect_uris: [cbV1],
+                    token_endpoint_auth_method: "none",
+                    scope: "messages:read",
+                  },
+                };
+              }
+              if (cachedStage === "serve_v3") {
+                return {
+                  kind: "document",
+                  headers: {
+                    "cache-control": "public, max-age=600",
+                    etag: '"r3-2-v3"',
+                  },
+                  document: {
+                    client_id: cachedUri,
+                    client_name: "V3 Clean",
+                    redirect_uris: [cbV2],
+                    token_endpoint_auth_method: "none",
+                    scope: "messages:read",
+                  },
+                };
+              }
+              return {
+                kind: "document",
+                headers: {
+                  "cache-control": "public, max-age=600",
+                  etag: '"r3-2-v2"',
+                },
+                document: {
+                  client_id: cachedUri,
+                  client_name: "V2 Updated",
+                  redirect_uris: [cbV2],
+                  token_endpoint_auth_method: "none",
+                  scope: "messages:read",
+                },
+              };
+            }
+
+            if (absentStage === "pause_200_v1") {
+              absentStage = "serve_v2";
+              startedAbsentApproval?.();
+              await new Promise<void>((resolve) => {
+                releaseAbsentApproval = resolve;
+              });
+              return {
+                kind: "document",
+                headers: {
+                  "cache-control": "public, max-age=600",
+                  etag: '"r3-2-absent-v1"',
+                },
+                document: {
+                  client_id: absentUri,
+                  client_name: "V1 Late Uncached",
+                  redirect_uris: [cbV1],
+                  token_endpoint_auth_method: "none",
+                  scope: "messages:read",
+                },
+              };
+            }
+            return {
+              kind: "document",
+              headers: {
+                "cache-control": "public, max-age=600",
+                etag: '"r3-2-absent-v2"',
+              },
+              document: {
+                client_id: absentUri,
+                client_name: "V2 First Writer",
+                redirect_uris: [cbV2],
+                token_endpoint_auth_method: "none",
+                scope: "messages:read",
+              },
+            };
+          },
+          { now: () => new Date(clockMs) },
+        ),
+      }),
+    );
+
+    const r32App = createApiApp({
+      runtime: r32Runtime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+      webOrigin: WEB_ORIGIN,
+      trustProxy: true,
+      now: () => new Date(clockMs),
+    });
+
+    const validate = (uri: string, redirectUri: string, ip: string) =>
+      r32App.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "fly-client-ip": ip,
+          },
+          body: JSON.stringify({
+            client_id: uri,
+            redirect_uri: redirectUri,
+            response_type: "code",
+            code_challenge: pkce.challenge,
+            code_challenge_method: "S256",
+            scope: "messages:read",
+            resource: CANONICAL_RESOURCE,
+          }),
+        }),
+      );
+
+    const approve = (uri: string, redirectUri: string, ip: string) =>
+      r32App.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/v1/oauth/approve`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${ownerAJwt}`,
+            "x-nech-workspace-id": wsAId,
+            "fly-client-ip": ip,
+          },
+          body: JSON.stringify({
+            clientId: uri,
+            redirectUri,
+            resource: CANONICAL_RESOURCE,
+            codeChallenge: pkce.challenge,
+            codeChallengeMethod: "S256",
+            scopes: ["messages:read"],
+            target: { mode: "existing", connectionId: connMcpAId },
+          }),
+        }),
+      );
+
+    expect(
+      (await readJsonObj(await validate(cachedUri, cbV1, "198.51.100.250")))
+        .valid,
+    ).toBe(true);
+
+    clockMs += 61_000;
+    cachedStage = "pause_200_v1";
+    const delayedCachedApprove = approve(cachedUri, cbV1, "198.51.100.251");
+    await pausedCachedApproval;
+
+    clockMs += 5_000;
+    const v2Validate = await readJsonObj(
+      await validate(cachedUri, cbV2, "198.51.100.252"),
+    );
+    expect(v2Validate.valid).toBe(true);
+    expect(v2Validate.clientName).toBe("V2 Updated");
+
+    clockMs += 5_000;
+    releaseCachedApproval?.();
+    const delayedCachedRes = await delayedCachedApprove;
+    expect(delayedCachedRes.status).toBe(409);
+
+    const [storedCached] = await admin`
+      select client_name, redirect_uris, metadata_etag
+      from private.oauth_clients
+      where client_id_uri = ${cachedUri}
+    `;
+    expect(storedCached?.client_name).toBe("V2 Updated");
+    expect(storedCached?.redirect_uris).toEqual([cbV2]);
+    expect(storedCached?.metadata_etag).toBe('"r3-2-v2"');
+
+    const delayedAbsentApprove = approve(absentUri, cbV1, "198.51.100.253");
+    await pausedAbsentApproval;
+
+    clockMs += 5_000;
+    const absentV2Validate = await readJsonObj(
+      await validate(absentUri, cbV2, "198.51.100.254"),
+    );
+    expect(absentV2Validate.valid).toBe(true);
+    expect(absentV2Validate.clientName).toBe("V2 First Writer");
+
+    clockMs += 5_000;
+    releaseAbsentApproval?.();
+    const delayedAbsentRes = await delayedAbsentApprove;
+    expect(delayedAbsentRes.status).toBe(409);
+
+    const [storedAbsent] = await admin`
+      select client_name, redirect_uris, metadata_etag
+      from private.oauth_clients
+      where client_id_uri = ${absentUri}
+    `;
+    expect(storedAbsent?.client_name).toBe("V2 First Writer");
+    expect(storedAbsent?.redirect_uris).toEqual([cbV2]);
+    expect(storedAbsent?.metadata_etag).toBe('"r3-2-absent-v2"');
+
+    clockMs += 601_000;
+    cachedStage = "serve_v3";
+    const cleanV3Approve = await approve(cachedUri, cbV2, "198.51.100.255");
+    expect(cleanV3Approve.status).toBe(201);
+    const [storedV3] = await admin`
+      select client_name, metadata_etag
+      from private.oauth_clients
+      where client_id_uri = ${cachedUri}
+    `;
+    expect(storedV3?.client_name).toBe("V3 Clean");
+    expect(storedV3?.metadata_etag).toBe('"r3-2-v3"');
+
+    await r32Runtime.dispose();
+  });
 });
