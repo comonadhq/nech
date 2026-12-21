@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { validateOAuthAuthorize } from "../../../../lib/api-client";
+import { extractOriginalClientIp } from "../../../../lib/client-ip-attestation";
 import {
   buildPendingOAuthCookieOptions,
   encodePendingOAuthCookie,
@@ -82,6 +83,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   }
 
+  const clientIp = extractOriginalClientIp(request.headers);
   const validated = await validateOAuthAuthorize(
     {
       client_id: clientId,
@@ -93,7 +95,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       ...(resource.value !== undefined ? { resource: resource.value } : {}),
       ...(state.value !== undefined ? { state: state.value } : {}),
     },
-    { signal: request.signal },
+    {
+      signal: request.signal,
+      ...(clientIp !== undefined ? { clientIp } : {}),
+    },
   );
   if (!validated.ok) {
     return jsonError(

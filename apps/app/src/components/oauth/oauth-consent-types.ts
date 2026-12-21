@@ -4,6 +4,8 @@ import type { OAuthWorkspaceOption } from "../../lib/oauth-workspaces";
 
 export interface VerifiedOAuthSummary {
   readonly clientId: string;
+  readonly clientIdKind?: "dcr" | "cimd" | undefined;
+  readonly clientIdHost?: string | undefined;
   readonly clientName: string;
   readonly redirectUri: string;
   readonly resource: string;

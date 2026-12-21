@@ -272,6 +272,50 @@ describe("B10 pure OAuth 2.1 domain rules", () => {
       }),
     );
     expect(parsedApprove.target.mode).toBe("create");
+    expect(parsedApprove.clientIdentifier.kind).toBe("dcr");
+
+    const parsedCimdApprove = await Effect.runPromise(
+      parseApproveOAuthCommand({
+        clientId: "https://agent.acme.dev/oauth/client.json",
+        redirectUri: "https://agent.acme.dev/callback",
+        codeChallenge: "A".repeat(43),
+        codeChallengeMethod: "S256",
+        scopes: ["messages:read"],
+        target: {
+          mode: "create",
+          displayName: "Acme CIMD",
+          participantKind: "agent",
+        },
+      }),
+    );
+    expect(parsedCimdApprove.clientIdentifier).toEqual({
+      kind: "cimd",
+      clientIdUri: "https://agent.acme.dev/oauth/client.json",
+      hostname: "agent.acme.dev",
+    });
+
+    for (const badClientId of [
+      "https://agent.acme.dev/",
+      "https://agent.acme.dev/client.json?x=1",
+      "https://service.local/client.json",
+      "not-a-uuid-or-url",
+    ]) {
+      const badExit = await Effect.runPromiseExit(
+        parseApproveOAuthCommand({
+          clientId: badClientId,
+          redirectUri: "http://127.0.0.1:8787/callback",
+          codeChallenge: "A".repeat(43),
+          codeChallengeMethod: "S256",
+          scopes: ["messages:read"],
+          target: {
+            mode: "create",
+            displayName: "Bad CIMD",
+            participantKind: "agent",
+          },
+        }),
+      );
+      expect(Exit.isFailure(badExit)).toBe(true);
+    }
 
     const nulProviderCreate = Schema.decodeUnknownExit(ApproveOAuthInputSchema)(
       {

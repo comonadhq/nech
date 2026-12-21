@@ -781,6 +781,7 @@ export class InviteUnavailable extends Data.TaggedError("InviteUnavailable")<{
 
 export class RateLimited extends Data.TaggedError("RateLimited")<{
   readonly reason: string;
+  readonly retryAfterSeconds?: number | undefined;
 }> {}
 
 export class StorageUnavailable extends Data.TaggedError("StorageUnavailable")<{

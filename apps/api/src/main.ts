@@ -36,7 +36,11 @@ import {
   routeMcpSession,
   mintMcpSessionId,
 } from "./mcp-session-id";
-import { routeLimit, resolveClientIp } from "./ip-limit";
+import {
+  routeLimit,
+  resolveClientIp,
+  resolveTrustedClientIp,
+} from "./ip-limit";
 import { mountComplianceDownload } from "./compliance";
 import {
   parseBillingConfig,
@@ -118,6 +122,7 @@ import {
   type McpSessionManager,
 } from "./mcp-sessions";
 import {
+  DEFAULT_OAUTH_CIMD_FETCH_RATE_LIMIT,
   DEFAULT_WEB_ORIGIN,
   mountOAuthRoutes,
   parseApiOriginConfig,
@@ -211,7 +216,9 @@ export interface ApiAppDeps extends AdapterRouteDeps {
   readonly connectRedeemRateLimit?: ConnectRateLimit | undefined;
   readonly webOrigin?: string | undefined;
   readonly trustProxy?: boolean | undefined;
+  readonly internalClientIpSecret?: string | undefined;
   readonly oauthRegisterRateLimit?: OAuthRegisterRateLimitConfig | undefined;
+  readonly oauthCimdFetchRateLimit?: OAuthRegisterRateLimitConfig | undefined;
 }
 
 async function resolveApiContext(
@@ -219,6 +226,7 @@ async function resolveApiContext(
   deps: ApiAppDeps,
   canonicalMcpResource: string,
   authenticate: typeof authenticateMcpHttpRequest = authenticateHttpRequest,
+  checkUncachedCimdFetchRateLimit?: (() => Promise<number>) | undefined,
 ): Promise<ApiContext> {
   const auth = await authenticate(
     request.headers,
@@ -233,6 +241,9 @@ async function resolveApiContext(
     runtime: deps.runtime,
     signal: request.signal,
     canonicalMcpResource,
+    ...(checkUncachedCimdFetchRateLimit !== undefined
+      ? { checkUncachedCimdFetchRateLimit }
+      : {}),
   };
   if (!auth.ok) {
     return {
@@ -523,17 +534,36 @@ export function createApiApp(deps: ApiAppDeps): Hono {
 
   app.get("/openapi.json", (c) => c.json(openApiDoc));
 
+  const oauthSharedLimiter = deps.oauthRegisterRateLimit?.maxEntries
+    ? deps.sharedLimiter
+    : sharedLimiter;
+  const cimdFetchLimiter = routeLimit(
+    oauthSharedLimiter,
+    "oauth-cimd-fetch",
+    deps.oauthCimdFetchRateLimit ?? DEFAULT_OAUTH_CIMD_FETCH_RATE_LIMIT,
+  );
+  const makeCimdFetchCheck = (c: Context) => () => {
+    const nowMs = (deps.now ?? (() => new Date()))().getTime();
+    const clientIp = resolveTrustedClientIp(c, {
+      trustProxy: deps.trustProxy ?? false,
+      internalClientIpSecret: deps.internalClientIpSecret,
+      nowMs,
+    });
+    return cimdFetchLimiter(clientIp, nowMs);
+  };
+
   mountOAuthRoutes(app, {
     runtime: deps.runtime,
     publicApiOrigin,
     webOrigin,
     canonicalMcpResource,
     trustProxy: deps.trustProxy ?? false,
+    internalClientIpSecret: deps.internalClientIpSecret,
     now: deps.now,
     registerRateLimit: deps.oauthRegisterRateLimit,
-    sharedLimiter: deps.oauthRegisterRateLimit?.maxEntries
-      ? deps.sharedLimiter
-      : sharedLimiter,
+    cimdFetchRateLimit: deps.oauthCimdFetchRateLimit,
+    cimdFetchLimiter,
+    sharedLimiter: oauthSharedLimiter,
   });
 
   mountA2aRoutes(app, { ...deps, sharedLimiter, publicApiOrigin });
@@ -903,7 +933,13 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     const hasSecretProcedure = trpcPath.some((part) =>
       secretProcedurePaths.has(part),
     );
-    const ctx = await resolveApiContext(c.req.raw, deps, canonicalMcpResource);
+    const ctx = await resolveApiContext(
+      c.req.raw,
+      deps,
+      canonicalMcpResource,
+      authenticateHttpRequest,
+      makeCimdFetchCheck(c),
+    );
     if (!ctx.auth.authenticated) {
       c.header("Cache-Control", "no-store");
       if (hasSecretProcedure) {
@@ -985,6 +1021,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         c.req.raw,
         deps,
         canonicalMcpResource,
+        authenticateHttpRequest,
+        makeCimdFetchCheck(c),
       );
       if (!ctx.auth.authenticated) {
         return jsonApiError(c, ctx.auth.error);
@@ -1814,6 +1852,7 @@ export function createApiServerFromEnv(
     publicApiOrigin: originConfig.publicApiOrigin,
     webOrigin: originConfig.webOrigin,
     trustProxy: originConfig.trustProxy,
+    internalClientIpSecret: originConfig.internalClientIpSecret,
   });
 
   return {

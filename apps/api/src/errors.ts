@@ -439,6 +439,9 @@ export function mapDomainFailureToApiError(
         message: redactSecrets(error.reason),
         httpStatus: 429,
         trpcCode: "TOO_MANY_REQUESTS",
+        ...(error.retryAfterSeconds !== undefined
+          ? { retryAfterSeconds: error.retryAfterSeconds }
+          : {}),
       };
     case "OutputEncodingFailure":
       return {

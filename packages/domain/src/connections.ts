@@ -41,6 +41,7 @@ import {
   InvalidInput,
   IsoUtcTimestampSchema,
   OutputEncodingFailure,
+  RateLimited,
   StorageUnavailable,
   Unauthenticated,
   UuidStringSchema,
@@ -665,6 +666,7 @@ export type ConnectionAdminDomainFailure =
   | CredentialUnavailable
   | SecretUnavailable
   | Conflict
+  | RateLimited
   | StorageUnavailable
   | OutputEncodingFailure;
 

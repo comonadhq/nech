@@ -112,27 +112,38 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
     expect(prmRes.status).toBe(200);
     const prmJson: unknown = await prmRes.json();
     expect(isRecord(prmJson)).toBe(true);
-    if (!isRecord(prmJson) || !Array.isArray(prmJson.authorization_servers)) {
-      return;
+    if (!isRecord(prmJson)) {
+      throw new Error("expected protected resource metadata object");
+    }
+    expect(Array.isArray(prmJson.authorization_servers)).toBe(true);
+    if (
+      !Array.isArray(prmJson.authorization_servers) ||
+      typeof prmJson.authorization_servers[0] !== "string"
+    ) {
+      throw new Error("expected non-empty authorization_servers array");
     }
     expect(prmJson.resource_name).toBe("Nech MCP");
     expect(prmJson.resource_documentation).toBe("https://nech.ai/docs/mcp");
 
     const asRes = await fetch(
-      `${String(prmJson.authorization_servers[0])}/.well-known/oauth-authorization-server`,
+      `${prmJson.authorization_servers[0]}/.well-known/oauth-authorization-server`,
     );
     expect(asRes.status).toBe(200);
     const asJson: unknown = await asRes.json();
     expect(isRecord(asJson)).toBe(true);
-    if (!isRecord(asJson)) return;
+    if (!isRecord(asJson)) {
+      throw new Error("expected authorization server metadata object");
+    }
     expect(asJson.authorization_endpoint).toBe(`${WEB_ORIGIN}/oauth/authorize`);
     expect(asJson.service_documentation).toBe("https://nech.ai/docs/mcp");
+    expect(asJson.client_id_metadata_document_supported).toBe(true);
 
     const oidcRes = await fetch(
-      `${String(prmJson.authorization_servers[0])}/.well-known/openid-configuration`,
+      `${prmJson.authorization_servers[0]}/.well-known/openid-configuration`,
     );
     expect(oidcRes.status).toBe(200);
-    expect(await oidcRes.json()).toEqual(asJson);
+    const oidcJson: unknown = await oidcRes.json();
+    expect(oidcJson).toEqual(asJson);
 
     const dcrRes = await fetch(String(asJson.registration_endpoint), {
       method: "POST",
@@ -869,6 +880,219 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       }
     } finally {
       await ownerContext.close();
+    }
+  });
+
+  test("[control:cimd-consent-e2e] CIMD consent displays verified metadata host, warns on HTTPS redirect host mismatch, round-trips pending cookie without metadata URLs, and finishes token/MCP/revoke flow", async ({
+    browser,
+  }) => {
+    const cimdSuffix = randomUUID().slice(0, 8);
+    const cimdHost = `cimd-${cimdSuffix}.acme.dev`;
+    const cimdClientId = `https://${cimdHost}/oauth/client.json`;
+    const mismatchRedirect = "https://redirect.other-partner.dev/callback";
+    const callbackUrl = `http://127.0.0.1:${callbackPort}/callback`;
+    const [seededCimd] = await admin<{ readonly id: string }[]>`
+      insert into private.oauth_clients (
+        client_id_uri,
+        client_name,
+        redirect_uris,
+        grant_types,
+        response_types,
+        token_endpoint_auth_method,
+        scopes,
+        logo_uri,
+        metadata_cache_mode,
+        metadata_cache_freshness_source,
+        metadata_etag,
+        metadata_cached_at,
+        metadata_expires_at
+      ) values (
+        ${cimdClientId},
+        'Playwright CIMD Client',
+        ${[callbackUrl, mismatchRedirect]}::text[],
+        array['authorization_code', 'refresh_token']::text[],
+        array['code']::text[],
+        'none',
+        array['messages:read', 'messages:send']::text[],
+        'https://cdn.acme.dev/cimd-logo.png',
+        'cacheable',
+        'expires',
+        '"e2e-cimd-v1"',
+        now(),
+        now() + interval '1 hour'
+      )
+      returning id
+    `;
+    const cimdRowId = seededCimd?.id;
+    if (cimdRowId === undefined) {
+      throw new Error("failed to seed cached CIMD row for Playwright E2E");
+    }
+
+    const mismatchCtx = await browser.newContext();
+    const mismatchPage = await mismatchCtx.newPage();
+    try {
+      const pkceMismatch = makePkce();
+      const mismatchUrl = new URL(`${WEB_ORIGIN}/oauth/authorize`);
+      mismatchUrl.searchParams.set("client_id", cimdClientId);
+      mismatchUrl.searchParams.set("redirect_uri", mismatchRedirect);
+      mismatchUrl.searchParams.set("response_type", "code");
+      mismatchUrl.searchParams.set("code_challenge", pkceMismatch.challenge);
+      mismatchUrl.searchParams.set("code_challenge_method", "S256");
+      mismatchUrl.searchParams.set("scope", "messages:read");
+      mismatchUrl.searchParams.set("state", "cimd-mismatch-state");
+
+      await mismatchPage.goto(mismatchUrl.toString());
+      await expect(mismatchPage.getByTestId("cimd-metadata-host")).toHaveText(
+        cimdHost,
+      );
+      await expect(
+        mismatchPage.getByTestId("cimd-redirect-host-mismatch"),
+      ).toContainText(
+        `Redirect URI host (redirect.other-partner.dev) differs from client metadata host (${cimdHost}).`,
+      );
+      await assertZeroAxeViolations(mismatchPage, "oauth-cimd-mismatch");
+    } finally {
+      await mismatchCtx.close();
+    }
+
+    const cimdCtx = await browser.newContext();
+    const cimdPage = await cimdCtx.newPage();
+    try {
+      const pkce = makePkce();
+      const stateVal = `cimd-approve-${cimdSuffix}`;
+      const authUrl = new URL(`${WEB_ORIGIN}/oauth/authorize`);
+      authUrl.searchParams.set("client_id", cimdClientId);
+      authUrl.searchParams.set("redirect_uri", callbackUrl);
+      authUrl.searchParams.set("response_type", "code");
+      authUrl.searchParams.set("code_challenge", pkce.challenge);
+      authUrl.searchParams.set("code_challenge_method", "S256");
+      authUrl.searchParams.set("scope", "messages:read");
+      authUrl.searchParams.set("state", stateVal);
+
+      await cimdPage.goto(authUrl.toString());
+      await expect(cimdPage.getByTestId("cimd-metadata-host")).toHaveText(
+        cimdHost,
+      );
+      await expect(
+        cimdPage.getByTestId("cimd-redirect-host-mismatch"),
+      ).toHaveCount(0);
+      await cimdPage
+        .getByRole("button", { name: "Sign in to continue" })
+        .click();
+      await cimdPage.waitForURL("**/login?next=%2Foauth%2Fcontinue");
+
+      const cookies = await cimdCtx.cookies();
+      const pendingCookie = cookies.find(
+        (c) =>
+          c.name === "nech_pending_oauth" ||
+          c.name === "__Host-nech_pending_oauth",
+      );
+      expect(pendingCookie).toBeDefined();
+      if (pendingCookie === undefined) {
+        throw new Error("expected CIMD pending OAuth cookie");
+      }
+      const payloadSeg = pendingCookie.value.split(".")[0];
+      if (payloadSeg === undefined) {
+        throw new Error("expected payload segment in CIMD pending cookie");
+      }
+      const decodedStr = Buffer.from(payloadSeg, "base64url").toString("utf8");
+      const decodedObj: unknown = JSON.parse(decodedStr);
+      expect(isRecord(decodedObj)).toBe(true);
+      if (isRecord(decodedObj)) {
+        expect(decodedObj.client_id).toBe(cimdClientId);
+      }
+      expect(decodedStr).not.toContain("cdn.acme.dev");
+      expect(decodedStr).not.toContain("cimd-logo.png");
+
+      await signInForm(cimdPage, ownerEmail, ownerPassword);
+      await cimdPage.waitForURL("**/oauth/continue");
+      await expect(cimdPage.getByTestId("cimd-metadata-host")).toHaveText(
+        cimdHost,
+      );
+      await assertZeroAxeViolations(cimdPage, "oauth-cimd-continue");
+
+      await cimdPage
+        .getByLabel("Agent nickname")
+        .fill(`CIMD Bot ${cimdSuffix}`);
+      await cimdPage.getByRole("button", { name: "Approve" }).click();
+      await cimdPage.waitForURL((url) =>
+        url.toString().startsWith(callbackUrl),
+      );
+      const cbParams = new URL(cimdPage.url()).searchParams;
+      const code = cbParams.get("code");
+      expect(code).not.toBeNull();
+      expect(cbParams.get("state")).toBe(stateVal);
+      if (code === null) {
+        throw new Error("expected authorization code on CIMD callback");
+      }
+
+      const tokenRes = await fetch(`${API_ORIGIN}/oauth/token`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          client_id: cimdClientId,
+          code,
+          redirect_uri: callbackUrl,
+          code_verifier: pkce.verifier,
+        }).toString(),
+      });
+      expect(tokenRes.status).toBe(200);
+      const tokenJson: unknown = await tokenRes.json();
+      expect(isRecord(tokenJson)).toBe(true);
+      if (!isRecord(tokenJson)) {
+        throw new Error("expected JSON token response");
+      }
+      const accessToken = String(tokenJson.access_token);
+      const refreshToken = String(tokenJson.refresh_token);
+
+      const mcpRes = await fetch(`${API_ORIGIN}/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "workspaces_shell", arguments: {} },
+        }),
+      });
+      expect(mcpRes.status).toBe(200);
+      expect(await mcpRes.text()).toContain(wsId);
+
+      const revokeRes = await fetch(`${API_ORIGIN}/oauth/revoke`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: cimdClientId,
+          token: refreshToken,
+        }).toString(),
+      });
+      expect(revokeRes.status).toBe(200);
+
+      const postRevokeMcp = await fetch(`${API_ORIGIN}/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/list",
+          params: {},
+        }),
+      });
+      expect(postRevokeMcp.status).toBe(401);
+    } finally {
+      await cimdCtx.close();
+      await admin`delete from private.oauth_authorization_codes where client_id = ${cimdRowId}::uuid`;
+      await admin`delete from private.oauth_refresh_tokens where client_id = ${cimdRowId}::uuid`;
+      await admin`delete from private.oauth_clients where id = ${cimdRowId}::uuid`;
     }
   });
 });

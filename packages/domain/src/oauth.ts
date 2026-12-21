@@ -1,16 +1,15 @@
 import {
   PARTICIPANT_SCOPES,
   parseConnectionId,
-  parseOAuthClientId,
   parseParticipantId,
   parseScopes,
   type ConnectionId,
-  type OAuthClientId,
   type ParticipantId,
   type ParticipantScope,
   type Result,
 } from "@nech/auth";
 import { Effect, Schema } from "effect";
+import { parseOAuthClientIdentifier, type OAuthClientIdentifier } from "./cimd";
 import {
   ConnectionParticipantKindSchema,
   ParticipantScopeSchema,
@@ -575,7 +574,10 @@ export const ApproveOAuthTargetSchema = Schema.Union([
 ]);
 
 export const ApproveOAuthInputSchema = Schema.Struct({
-  clientId: UuidStringSchema,
+  clientId: Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(OAUTH_MAX_URI_LENGTH),
+  ),
   redirectUri: Schema.String.check(
     Schema.isMinLength(1),
     Schema.isMaxLength(OAUTH_MAX_URI_LENGTH),
@@ -633,7 +635,7 @@ export type ApproveOAuthCommandTarget =
     };
 
 export interface ApproveOAuthCommand {
-  readonly clientId: OAuthClientId;
+  readonly clientIdentifier: OAuthClientIdentifier;
   readonly redirectUri: string;
   readonly resource: string | undefined;
   readonly codeChallenge: string;
@@ -646,10 +648,13 @@ export function parseApproveOAuthCommand(
   value: ApproveOAuthInput,
 ): Effect.Effect<ApproveOAuthCommand, InvalidInput> {
   return Effect.suspend(() => {
-    const clientId = parseOAuthClientId(value.clientId);
-    if (!clientId.ok) {
+    const clientIdentifier = parseOAuthClientIdentifier(value.clientId);
+    if (!clientIdentifier.ok) {
       return Effect.fail(
-        new InvalidInput({ reason: clientId.error, issues: [clientId.error] }),
+        new InvalidInput({
+          reason: clientIdentifier.reason,
+          issues: [clientIdentifier.reason],
+        }),
       );
     }
     const redirectCheck = validateOAuthRedirectUri(value.redirectUri);
@@ -740,7 +745,7 @@ export function parseApproveOAuthCommand(
     }
 
     return Effect.succeed({
-      clientId: clientId.value,
+      clientIdentifier: clientIdentifier.value,
       redirectUri: value.redirectUri,
       resource: value.resource,
       codeChallenge: value.codeChallenge,

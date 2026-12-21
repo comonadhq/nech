@@ -4,6 +4,7 @@ import {
   randomBytes,
   timingSafeEqual,
 } from "node:crypto";
+import { MAX_CIMD_CLIENT_ID_LENGTH } from "@nech/contracts";
 import { getCanonicalWebOrigin, NO_STORE_HEADERS } from "./origin";
 import { isRecord } from "./shared";
 
@@ -225,7 +226,10 @@ export function decodePendingOAuthCookie(
   if (!isRecord(parsed)) {
     return { ok: false, reason: "malformed" };
   }
-  const clientId = readRequiredBoundedString(parsed.client_id, 128);
+  const clientId = readRequiredBoundedString(
+    parsed.client_id,
+    MAX_CIMD_CLIENT_ID_LENGTH,
+  );
   const redirectUri = readRequiredBoundedString(parsed.redirect_uri, 2048);
   const responseType = readRequiredBoundedString(parsed.response_type, 64);
   const codeChallenge = readRequiredBoundedString(parsed.code_challenge, 256);

@@ -423,6 +423,12 @@ export {
   UNEXPECTED_EXCESS_PROPERTY_MESSAGE,
 } from "./redaction";
 export {
+  makeCimdMetadataFake,
+  makeCimdMetadataLayer,
+  type CimdMetadataLayerOptions,
+  type CimdMetadataLoopbackOptions,
+} from "./cimd-fetcher";
+export {
   makeAgentConnectStoreLayer,
   makeArtefactObjectStoreLayer,
   makeArtefactObjectStoreService,

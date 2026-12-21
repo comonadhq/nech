@@ -1,14 +1,23 @@
-import { routeLimit, resolveClientIp } from "./ip-limit";
+import {
+  routeLimit,
+  resolveClientIp,
+  resolveTrustedClientIp,
+} from "./ip-limit";
 import type { SharedRateLimitPort } from "@nech/runtime";
 import type { OAuthTokenExchangeOutcome } from "@nech/application";
-import { parseOAuthClientId, PARTICIPANT_SCOPES } from "@nech/auth";
+import { PARTICIPANT_SCOPES } from "@nech/auth";
 import {
   buildOAuthAuthorizationServerMetadata,
   buildOAuthProtectedResourceMetadata,
   CLIENT_METADATA_URI_FIELDS,
   type ClientMetadataUriField,
 } from "@nech/contracts";
-import { parseCanonicalPublicOrigin } from "@nech/domain";
+import {
+  CIMD_RATE_LIMIT_MAX_REQUESTS,
+  CIMD_RATE_LIMIT_WINDOW_MS,
+  parseCanonicalPublicOrigin,
+  parseOAuthClientIdentifier,
+} from "@nech/domain";
 import {
   isRecord,
   redactSecrets,
@@ -31,11 +40,18 @@ const DEFAULT_OAUTH_REGISTER_RATE_LIMIT = {
   maxEntries: 4096,
 } as const;
 
+export const DEFAULT_OAUTH_CIMD_FETCH_RATE_LIMIT = {
+  maxRequests: CIMD_RATE_LIMIT_MAX_REQUESTS,
+  windowMs: CIMD_RATE_LIMIT_WINDOW_MS,
+  maxEntries: 4096,
+} as const;
+
 export interface ApiOriginConfig {
   readonly publicApiOrigin: string;
   readonly webOrigin: string;
   readonly canonicalMcpResource: string;
   readonly trustProxy: boolean;
+  readonly internalClientIpSecret?: string | undefined;
 }
 
 export function resolvePublicConnectOrigin(
@@ -100,11 +116,25 @@ export function parseApiOriginConfig(
     throw new Error('NECH_TRUST_PROXY must be "0" or "1" when set');
   }
 
+  const rawClientIpSecret = env.NECH_INTERNAL_CLIENT_IP_SECRET?.trim();
+  if (
+    rawClientIpSecret !== undefined &&
+    rawClientIpSecret !== "" &&
+    rawClientIpSecret.length < 32
+  ) {
+    throw new Error(
+      "NECH_INTERNAL_CLIENT_IP_SECRET must be at least 32 characters when set",
+    );
+  }
+
   return {
     publicApiOrigin,
     webOrigin,
     canonicalMcpResource: `${publicApiOrigin}/mcp`,
     trustProxy: rawTrustProxy === "1",
+    ...(rawClientIpSecret !== undefined && rawClientIpSecret !== ""
+      ? { internalClientIpSecret: rawClientIpSecret }
+      : {}),
   };
 }
 
@@ -319,9 +349,12 @@ export interface OAuthRouteDeps {
   readonly webOrigin: string;
   readonly canonicalMcpResource: string;
   readonly trustProxy: boolean;
+  readonly internalClientIpSecret?: string | undefined;
   readonly now?: (() => Date) | undefined;
   readonly sharedLimiter?: SharedRateLimitPort | undefined;
   readonly registerRateLimit?: OAuthRegisterRateLimitConfig | undefined;
+  readonly cimdFetchRateLimit?: OAuthRegisterRateLimitConfig | undefined;
+  readonly cimdFetchLimiter?: ReturnType<typeof routeLimit> | undefined;
 }
 
 export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
@@ -330,6 +363,13 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
     "oauth-register",
     deps.registerRateLimit ?? DEFAULT_OAUTH_REGISTER_RATE_LIMIT,
   );
+  const cimdFetchLimiter =
+    deps.cimdFetchLimiter ??
+    routeLimit(
+      deps.sharedLimiter,
+      "oauth-cimd-fetch",
+      deps.cimdFetchRateLimit ?? DEFAULT_OAUTH_CIMD_FETCH_RATE_LIMIT,
+    );
   const protectedResourceDoc = buildOAuthProtectedResourceMetadata({
     resource: deps.canonicalMcpResource,
     authorizationServers: [deps.publicApiOrigin],
@@ -375,7 +415,11 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
   );
   app.post("/oauth/register", async (c) => {
     const nowMs = (deps.now ?? (() => new Date()))().getTime();
-    const clientIp = resolveClientIp(c, deps.trustProxy);
+    const clientIp = resolveTrustedClientIp(c, {
+      trustProxy: deps.trustProxy,
+      internalClientIpSecret: deps.internalClientIpSecret,
+      nowMs,
+    });
     const rateCheck = await registerLimiter(clientIp, nowMs);
     if (rateCheck) {
       return oauthJsonResponse(
@@ -643,15 +687,23 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
     const rawClientId =
       typeof rawJson.client_id === "string" ? rawJson.client_id : undefined;
     const parsedClient =
-      rawClientId !== undefined ? parseOAuthClientId(rawClientId) : undefined;
+      rawClientId !== undefined
+        ? parseOAuthClientIdentifier(rawClientId)
+        : undefined;
     const readOptionalString = (key: string): string | undefined => {
       const value = rawJson[key];
       return typeof value === "string" ? value : undefined;
     };
+    const nowMs = (deps.now ?? (() => new Date()))().getTime();
+    const clientIp = resolveTrustedClientIp(c, {
+      trustProxy: deps.trustProxy,
+      internalClientIpSecret: deps.internalClientIpSecret,
+      nowMs,
+    });
 
     const validated = await deps.runtime.runOAuthValidateAuthorize(
       {
-        clientId: parsedClient?.ok ? parsedClient.value : null,
+        clientIdentifier: parsedClient?.ok ? parsedClient.value : null,
         redirectUri: readOptionalString("redirect_uri"),
         responseType: readOptionalString("response_type"),
         codeChallenge: readOptionalString("code_challenge"),
@@ -660,6 +712,8 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
         resource: readOptionalString("resource"),
         state: readOptionalString("state"),
         canonicalResource: deps.canonicalMcpResource,
+        checkUncachedCimdFetchRateLimit: () =>
+          cimdFetchLimiter(clientIp, nowMs),
       },
       { signal: c.req.raw.signal },
     );
@@ -671,6 +725,25 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
           error_description: "storage temporarily unavailable",
         },
         { referrerPolicy: "no-referrer" },
+      );
+    }
+    if (
+      !validated.value.valid &&
+      !validated.value.redirectAllowed &&
+      validated.value.retryAfterSeconds !== undefined
+    ) {
+      return oauthJsonResponse(
+        429,
+        {
+          valid: false,
+          redirectAllowed: false,
+          error: validated.value.error,
+          errorDescription: validated.value.errorDescription,
+        },
+        {
+          referrerPolicy: "no-referrer",
+          retryAfter: String(validated.value.retryAfterSeconds),
+        },
       );
     }
     return oauthJsonResponse(200, validated.value, {
@@ -782,7 +855,7 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
         tokenCors,
       );
     }
-    const parsedClient = parseOAuthClientId(rawClientId);
+    const parsedClient = parseOAuthClientIdentifier(rawClientId);
     if (!parsedClient.ok) {
       return oauthJsonResponse(
         400,
@@ -831,7 +904,7 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
       const exchanged = await deps.runtime.runOAuthExchangeCode(
         {
           code,
-          clientId: parsedClient.value,
+          clientIdentifier: parsedClient.value,
           redirectUri,
           resource: fields.get("resource"),
           canonicalResource: deps.canonicalMcpResource,
@@ -872,7 +945,7 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
       const refreshed = await deps.runtime.runOAuthRefreshToken(
         {
           refreshToken,
-          clientId: parsedClient.value,
+          clientIdentifier: parsedClient.value,
           resource: fields.get("resource"),
           canonicalResource: deps.canonicalMcpResource,
           scope: fields.get("scope"),
@@ -1011,7 +1084,7 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
         revokeCors,
       );
     }
-    const parsedClient = parseOAuthClientId(rawClientId);
+    const parsedClient = parseOAuthClientIdentifier(rawClientId);
     if (!parsedClient.ok) {
       return oauthJsonResponse(
         400,
@@ -1038,7 +1111,7 @@ export function mountOAuthRoutes(app: Hono, deps: OAuthRouteDeps): void {
     const revoked = await deps.runtime.runOAuthRevokeToken(
       {
         token,
-        clientId: parsedClient.value,
+        clientIdentifier: parsedClient.value,
       },
       { signal: c.req.raw.signal },
     );

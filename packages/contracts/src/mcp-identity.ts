@@ -22,6 +22,7 @@ export const NECH_ICON_PNG_URL = `${NECH_WEBSITE_URL}${NECH_ICON_PNG_PATH}`;
 export const NECH_ICON_SVG_URL = `${NECH_WEBSITE_URL}${NECH_ICON_SVG_PATH}`;
 
 export const MAX_CLIENT_METADATA_URI_LENGTH = 2048;
+export const MAX_CIMD_CLIENT_ID_LENGTH = 2048;
 export const MAX_INLINE_ICON_BYTES = 10_240;
 export const MAX_SERVER_INFO_JSON_CHARS = 16_000;
 
@@ -86,6 +87,7 @@ export interface OAuthAuthorizationServerMetadata {
   readonly code_challenge_methods_supported: readonly ["S256"];
   readonly token_endpoint_auth_methods_supported: readonly ["none"];
   readonly revocation_endpoint_auth_methods_supported: readonly ["none"];
+  readonly client_id_metadata_document_supported: true;
   readonly scopes_supported: readonly string[];
   readonly service_documentation?: string | undefined;
   readonly op_policy_uri?: string | undefined;
@@ -128,6 +130,17 @@ export type ClientMetadataUriResult =
       readonly reason: string;
     };
 
+export type CimdClientIdUriResult =
+  | {
+      readonly ok: true;
+      readonly uri: string;
+      readonly hostname: string;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: string;
+    };
+
 export type ClientMetadataHostRelation =
   | { readonly kind: "same_host"; readonly metadataHost: string }
   | {
@@ -152,6 +165,8 @@ const STRICT_PORT_PATTERN = /^[1-9]\d{0,4}$/;
 const UNSAFE_URI_CHARS_PATTERN = /["<>`{}|^\\*]/;
 const NUMERIC_OR_HEX_IPV4_PATTERN =
   /^(?:0x[0-9a-f]+|\d+)(?:\.(?:0x[0-9a-f]+|\d+)){0,3}$/;
+const FORBIDDEN_CIMD_ENCODED_PATTERN = /%(?:00|2e|2f|5c)/i;
+const INVALID_PERCENT_ESCAPE_PATTERN = /%(?![0-9a-fA-F]{2})/;
 
 const RESERVED_PUBLIC_HOST_SUFFIXES: readonly string[] = [
   "localhost",
@@ -280,6 +295,105 @@ export function validateClientMetadataUri(
   return { ok: true, uri: raw, hostname: host };
 }
 
+export function validateCimdClientIdUri(raw: string): CimdClientIdUriResult {
+  const reject = (reason: string): CimdClientIdUriResult => ({
+    ok: false,
+    reason,
+  });
+
+  if (raw.length < 12 || raw.length > MAX_CIMD_CLIENT_ID_LENGTH) {
+    return reject("client_id URL length out of range");
+  }
+  if (hasNonPrintableAscii(raw)) {
+    return reject("client_id URL must contain printable ASCII characters only");
+  }
+  if (UNSAFE_URI_CHARS_PATTERN.test(raw)) {
+    return reject("client_id URL contains disallowed URI characters");
+  }
+  if (raw.includes("?") || raw.includes("#")) {
+    return reject("client_id URL must not contain query or fragment");
+  }
+  if (!raw.startsWith("https://")) {
+    return reject("client_id URL must use lowercase https://");
+  }
+
+  const afterScheme = raw.slice(8);
+  const slashIdx = afterScheme.indexOf("/");
+  if (slashIdx <= 0) {
+    return reject("client_id URL must contain a host and non-root path");
+  }
+
+  const authority = afterScheme.slice(0, slashIdx);
+  if (
+    authority.length === 0 ||
+    authority.includes("@") ||
+    authority.includes(":") ||
+    authority.includes("[") ||
+    authority.includes("]")
+  ) {
+    return reject(
+      "client_id URL must use a bare public hostname on default port 443 without userinfo",
+    );
+  }
+  if (authority !== authority.toLowerCase()) {
+    return reject("client_id URL hostname must already be lowercase ASCII");
+  }
+  if (
+    authority.length > MAX_HOSTNAME_LENGTH ||
+    authority.startsWith(".") ||
+    authority.endsWith(".") ||
+    authority.includes("..") ||
+    NUMERIC_OR_HEX_IPV4_PATTERN.test(authority)
+  ) {
+    return reject("client_id URL hostname is invalid");
+  }
+
+  const labels = authority.split(".");
+  if (labels.length < 2) {
+    return reject("client_id URL must use a multi-label public hostname");
+  }
+  for (const label of labels) {
+    if (!DNS_LABEL_PATTERN.test(label)) {
+      return reject("client_id URL hostname label is invalid");
+    }
+  }
+  const tld = labels[labels.length - 1];
+  if (tld === undefined || ALL_DIGITS_PATTERN.test(tld)) {
+    return reject("client_id URL must not use a numeric TLD");
+  }
+  if (isReservedPublicHost(authority)) {
+    return reject("client_id URL must not use a reserved or private suffix");
+  }
+
+  const path = afterScheme.slice(slashIdx);
+  if (path.length < 2 || path.includes("//")) {
+    return reject("client_id URL must contain a normalized non-root path");
+  }
+  if (
+    INVALID_PERCENT_ESCAPE_PATTERN.test(path) ||
+    FORBIDDEN_CIMD_ENCODED_PATTERN.test(path)
+  ) {
+    return reject(
+      "client_id URL path contains invalid or forbidden percent-encoding",
+    );
+  }
+  const segments = path.slice(1).split("/");
+  let hasNonEmptySegment = false;
+  for (const segment of segments) {
+    if (segment === "." || segment === "..") {
+      return reject("client_id URL path must not contain dot segments");
+    }
+    if (segment.length > 0) {
+      hasNonEmptySegment = true;
+    }
+  }
+  if (!hasNonEmptySegment) {
+    return reject("client_id URL path must contain a non-empty segment");
+  }
+
+  return { ok: true, uri: raw, hostname: authority };
+}
+
 export function classifyClientMetadataHostRelation(
   metadataHost: string,
   redirectUri: string,
@@ -385,6 +499,7 @@ export function buildOAuthAuthorizationServerMetadata(input: {
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none"],
     revocation_endpoint_auth_methods_supported: ["none"],
+    client_id_metadata_document_supported: true,
     scopes_supported: [...input.scopesSupported],
     ...(docsUri !== undefined ? { service_documentation: docsUri } : {}),
     ...(policyUri !== undefined ? { op_policy_uri: policyUri } : {}),

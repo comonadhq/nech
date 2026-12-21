@@ -1,6 +1,5 @@
 import type {
   ConnectionId,
-  OAuthClientId,
   ParticipantPrincipal,
   ParticipantScope,
   WorkspaceId,
@@ -26,6 +25,9 @@ import {
   type ListDeliveriesQuery,
   type ListDeliveriesSnapshot,
   type ListSigningSecretsCommand,
+  type CimdCacheFreshnessSource,
+  type CimdCacheMode,
+  type OAuthClientIdentifier,
   type RedriveDeliveriesCommand,
   type RedriveDeliveriesSnapshot,
   type RevokeConnectionCommand,
@@ -77,13 +79,51 @@ export class DestinationResolver extends Context.Service<
   DestinationResolverService
 >()("@nech/application/DestinationResolver") {}
 
+export type CimdAnchorTxInput =
+  | {
+      readonly kind: "verify";
+      readonly expectedRowVersion: string;
+    }
+  | {
+      readonly kind: "upsert";
+      readonly expectedRowVersion: string;
+      readonly clientName: string;
+      readonly redirectUris: readonly string[];
+      readonly grantTypes: readonly ("authorization_code" | "refresh_token")[];
+      readonly responseTypes: readonly ["code"];
+      readonly scopes: readonly ParticipantScope[];
+      readonly logoUri?: string | null | undefined;
+      readonly clientUri?: string | null | undefined;
+      readonly policyUri?: string | null | undefined;
+      readonly tosUri?: string | null | undefined;
+      readonly metadataCacheMode: CimdCacheMode;
+      readonly metadataCacheFreshnessSource: CimdCacheFreshnessSource;
+      readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
+      readonly metadataEtag?: string | null | undefined;
+      readonly metadataLastModified?: string | null | undefined;
+      readonly metadataCachedAt: Date;
+      readonly metadataExpiresAt: Date;
+    }
+  | {
+      readonly kind: "touch";
+      readonly expectedRowVersion: string;
+      readonly metadataCacheMode: CimdCacheMode;
+      readonly metadataCacheFreshnessSource: CimdCacheFreshnessSource;
+      readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
+      readonly metadataEtag?: string | null | undefined;
+      readonly metadataLastModified?: string | null | undefined;
+      readonly metadataCachedAt: Date;
+      readonly metadataExpiresAt: Date;
+    };
+
 export interface IssueOAuthCodeTxCommand {
-  readonly clientId: OAuthClientId;
+  readonly clientIdentifier: OAuthClientIdentifier;
   readonly connectionId: ConnectionId;
   readonly redirectUri: string;
   readonly resource: string;
   readonly codeChallenge: string;
   readonly scopes: readonly ParticipantScope[];
+  readonly cimdAnchor?: CimdAnchorTxInput | undefined;
 }
 
 export interface IssuedOAuthCodeSnapshot {
@@ -146,6 +186,10 @@ export interface ConnectionAdminScope {
     readonly SigningSecretMetadataSnapshot[],
     ConnectionScopeFailure
   >;
+  readonly lockCimdClient: (input: {
+    readonly clientIdUri: string;
+    readonly forUpdate: boolean;
+  }) => Effect.Effect<void, ConnectionScopeFailure>;
   readonly issueOAuthCode: (
     command: IssueOAuthCodeTxCommand,
   ) => Effect.Effect<IssuedOAuthCodeSnapshot, ConnectionScopeFailure>;

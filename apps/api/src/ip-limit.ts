@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import type { Context } from "hono";
 import {
@@ -126,6 +127,73 @@ export function normalizeClientIp(raw: string): string {
     }
   }
   return trimmed;
+}
+
+export const INTERNAL_CLIENT_IP_HEADER = "x-nech-client-ip";
+export const INTERNAL_CLIENT_IP_SIG_HEADER = "x-nech-client-ip-sig";
+const MIN_INTERNAL_CLIENT_IP_SECRET_LENGTH = 32;
+const CLIENT_IP_SIG_MAX_SKEW_SECONDS = 60;
+const CLIENT_IP_SIG_PATTERN = /^v1\.(\d{1,12})\.([A-Za-z0-9_-]{43})$/;
+
+export function verifyClientIpAttestation(
+  headers: Headers,
+  secret: string | undefined,
+  nowMs: number,
+): string | undefined {
+  const trimmedSecret = secret?.trim() ?? "";
+  if (trimmedSecret.length < MIN_INTERNAL_CLIENT_IP_SECRET_LENGTH) {
+    return undefined;
+  }
+  const rawIp = headers.get(INTERNAL_CLIENT_IP_HEADER);
+  const rawSig = headers.get(INTERNAL_CLIENT_IP_SIG_HEADER);
+  if (rawIp === null || rawSig === null) {
+    return undefined;
+  }
+  if (rawIp !== rawIp.trim() || isIP(rawIp) === 0) {
+    return undefined;
+  }
+  const match = CLIENT_IP_SIG_PATTERN.exec(rawSig);
+  if (match === null) {
+    return undefined;
+  }
+  const tsSec = Number.parseInt(match[1] ?? "", 10);
+  const providedMac = match[2] ?? "";
+  const nowSec = Math.floor(nowMs / 1000);
+  if (
+    !Number.isSafeInteger(tsSec) ||
+    Math.abs(nowSec - tsSec) > CLIENT_IP_SIG_MAX_SKEW_SECONDS
+  ) {
+    return undefined;
+  }
+  const expectedMac = createHmac("sha256", trimmedSecret)
+    .update(`nech-client-ip:v1:${tsSec}:${rawIp}`, "utf8")
+    .digest("base64url");
+  const providedBuf = Buffer.from(providedMac, "utf8");
+  const expectedBuf = Buffer.from(expectedMac, "utf8");
+  if (
+    providedBuf.length !== expectedBuf.length ||
+    !timingSafeEqual(providedBuf, expectedBuf)
+  ) {
+    return undefined;
+  }
+  return normalizeClientIp(rawIp);
+}
+
+export function resolveTrustedClientIp(
+  c: Context,
+  options: {
+    readonly trustProxy: boolean;
+    readonly internalClientIpSecret?: string | undefined;
+    readonly nowMs: number;
+  },
+): string {
+  return (
+    verifyClientIpAttestation(
+      c.req.raw.headers,
+      options.internalClientIpSecret,
+      options.nowMs,
+    ) ?? resolveClientIp(c, options.trustProxy)
+  );
 }
 
 export function resolveClientIp(c: Context, trustProxy: boolean) {

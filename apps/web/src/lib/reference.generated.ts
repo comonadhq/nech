@@ -26945,8 +26945,8 @@ export const REFERENCE = {
                   "properties": {
                     "clientId": {
                       "type": "string",
-                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-                      "format": "uuid"
+                      "minLength": 1,
+                      "maxLength": 2048
                     },
                     "redirectUri": {
                       "type": "string",

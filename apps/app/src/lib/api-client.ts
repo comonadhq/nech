@@ -22,6 +22,7 @@ import {
   parseRotation,
   parseVerification,
 } from "./contacts-model";
+import { buildClientIpAttestationHeaders } from "./client-ip-attestation";
 import {
   CONNECT_RESPONSE_HEADERS,
   CONNECT_TOKEN_PATTERN,
@@ -257,6 +258,7 @@ async function callApi<T>(params: {
   readonly parse: (raw: unknown) => T | undefined;
   readonly malformedMessage: string;
   readonly signal?: AbortSignal | undefined;
+  readonly clientIp?: string | undefined;
 }): Promise<ApiCallResult<T>> {
   try {
     const url = new URL(params.path, getApiBaseUrl());
@@ -275,6 +277,9 @@ async function callApi<T>(params: {
     }
     if (params.workspaceId !== undefined) {
       headers["x-nech-workspace-id"] = params.workspaceId;
+    }
+    if (params.clientIp !== undefined) {
+      Object.assign(headers, buildClientIpAttestationHeaders(params.clientIp));
     }
     const hasBody =
       params.method !== "GET" &&
@@ -1327,6 +1332,8 @@ export type OAuthAuthorizeValidationDto =
   | {
       readonly valid: true;
       readonly clientId: string;
+      readonly clientIdKind?: "dcr" | "cimd" | undefined;
+      readonly clientIdHost?: string | undefined;
       readonly clientName: string;
       readonly redirectUri: string;
       readonly resource: string;
@@ -1384,9 +1391,23 @@ function parseOAuthAuthorizeValidation(
       "policy_uri",
     );
     const tosUri = parseOptionalClientMetadataUri(raw.tosUri, "tos_uri");
+    const clientIdKind =
+      raw.clientIdKind === undefined
+        ? undefined
+        : raw.clientIdKind === "dcr" || raw.clientIdKind === "cimd"
+          ? raw.clientIdKind
+          : null;
+    const clientIdHost =
+      raw.clientIdHost === undefined
+        ? undefined
+        : typeof raw.clientIdHost === "string" && raw.clientIdHost.length > 0
+          ? raw.clientIdHost
+          : null;
     if (
       scopes === undefined ||
       typeof raw.clientId !== "string" ||
+      clientIdKind === null ||
+      clientIdHost === null ||
       typeof raw.clientName !== "string" ||
       typeof raw.redirectUri !== "string" ||
       typeof raw.resource !== "string" ||
@@ -1402,6 +1423,8 @@ function parseOAuthAuthorizeValidation(
     return {
       valid: true,
       clientId: raw.clientId,
+      ...(clientIdKind !== undefined ? { clientIdKind } : {}),
+      ...(clientIdHost !== undefined ? { clientIdHost } : {}),
       clientName: raw.clientName,
       redirectUri: raw.redirectUri,
       resource: raw.resource,
@@ -1473,7 +1496,10 @@ export async function validateOAuthAuthorize(
     readonly resource?: string | undefined;
     readonly state?: string | undefined;
   },
-  options?: { readonly signal?: AbortSignal | undefined },
+  options?: {
+    readonly signal?: AbortSignal | undefined;
+    readonly clientIp?: string | undefined;
+  },
 ): Promise<ApiCallResult<OAuthAuthorizeValidationDto>> {
   return callApi({
     method: "POST",
@@ -1482,6 +1508,7 @@ export async function validateOAuthAuthorize(
     parse: parseOAuthAuthorizeValidation,
     malformedMessage: "malformed OAuth validation response",
     signal: options?.signal,
+    clientIp: options?.clientIp,
   });
 }
 
@@ -1489,7 +1516,10 @@ export async function approveOAuthAuthorization(
   accessToken: string,
   workspaceId: string,
   input: ApproveOAuthInputDto,
-  options?: { readonly signal?: AbortSignal | undefined },
+  options?: {
+    readonly signal?: AbortSignal | undefined;
+    readonly clientIp?: string | undefined;
+  },
 ): Promise<ApiCallResult<ApproveOAuthResponseDto>> {
   return callApi({
     method: "POST",
@@ -1500,6 +1530,7 @@ export async function approveOAuthAuthorization(
     parse: parseApproveOAuthResponse,
     malformedMessage: "malformed OAuth approval response",
     signal: options?.signal,
+    clientIp: options?.clientIp,
   });
 }
 

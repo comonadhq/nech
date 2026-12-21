@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] mcp-connection-metadata spec-links matrix, ChangeProof, and formal/McpConnectionMetadata reference existing files, all 6 criteria, 6 invariants, 9 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/mcp-connection-metadata.md";
-    const linksPath = ".astack/mcp-connection-metadata-links.json";
-    const proofPath = ".astack/proof/mcp-connection-metadata.json";
+  test("[control:spec-trace-valid] oauth-cimd spec-links matrix, ChangeProof, and formal/OAuthCimd reference existing files, all 7 criteria, 6 invariants, 11 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/oauth-cimd.md";
+    const linksPath = ".astack/oauth-cimd-links.json";
+    const proofPath = ".astack/proof/oauth-cimd.json";
     for (const path of [
       planPath,
       linksPath,
@@ -219,11 +219,12 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/agent-identity.json",
       ".astack/archive/thread-drawer-refresh-race.json",
       ".astack/archive/mutation-cache-secrets.json",
+      ".astack/archive/mcp-connection-metadata.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
     expect(
-      existsSync(join(REPO_ROOT, ".astack/proof/mutation-cache-secrets.json")),
+      existsSync(join(REPO_ROOT, ".astack/proof/mcp-connection-metadata.json")),
     ).toBe(false);
 
     const flyToml = read("infrastructure/fly/fly.toml");
@@ -233,10 +234,10 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(flyToml).toMatch(/memory\s*=\s*"1gb"/);
 
     const plan = read(planPath);
-    const criteria = [...plan.matchAll(/\[criterion:(MCP-[A-Z0-9-]+)\]/g)]
+    const criteria = [...plan.matchAll(/\[criterion:(CIMD-[A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
-    expect(criteria).toHaveLength(6);
+    expect(criteria).toHaveLength(7);
     expect(new Set(criteria).size).toBe(criteria.length);
 
     const matrix = record(JSON.parse(read(linksPath)));
@@ -268,15 +269,15 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "mcp-server-info",
-      "mcp-oauth-discovery",
-      "mcp-client-metadata-sql",
-      "mcp-consent-branding",
+      "cimd-ssrf-and-url",
+      "cimd-sql-cache-and-isolation",
+      "cimd-document-and-cache",
+      "cimd-oauth-lifecycle",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
-    expect(exemptions).toHaveLength(32);
+    expect(exemptions).toHaveLength(42);
     const exempt = exemptions.map((entry) => {
       const id = textValue(entry.control);
       expect(entry.kind).toBe("regression");
@@ -292,36 +293,36 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("mcp-connection-metadata");
-    expect(proof.base).toBe("a5c22b014f0e1a2ab285161be6f8ca178bc57971");
+    expect(proof.change).toBe("oauth-cimd");
+    expect(proof.base).toBe("7d644e816292173ba31207897a19dcaad07dea30");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Communication");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "packages/contracts/src/mcp-identity.ts",
-      symbol: "McpIdentityState",
+      path: "packages/domain/src/cimd.ts",
+      symbol: "CimdClientState",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/McpConnectionMetadata.tla");
-    expect(model.config).toBe("formal/McpConnectionMetadata.cfg");
+    expect(model.module).toBe("formal/OAuthCimd.tla");
+    expect(model.config).toBe("formal/OAuthCimd.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
     expect(invariants).toHaveLength(6);
     expect(invariants[0]).toBe("TypeOK");
-    expect(invariants.at(-1)).toBe("McpMetadataSafety");
+    expect(invariants.at(-1)).toBe("OAuthCimdSafety");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
       (match) => textValue(match[1]),
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter(
-      (id) => id !== "TypeOK" && id !== "McpMetadataSafety",
+      (id) => id !== "TypeOK" && id !== "OAuthCimdSafety",
     );
     expect(safety).toHaveLength(4);
     expect(
@@ -336,17 +337,19 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(9);
+    expect(negatives).toHaveLength(11);
     for (const requiredAction of [
-      "InitializeServer",
-      "LaunchLegalPages",
-      "PublishDiscoveryDocs",
-      "RegisterClient",
-      "ValidateAuthorize",
-      "RevokeClient",
-      "RenderConsent",
-      "ClickLogoPreview",
-      "LogoLoadError",
+      "ParseAndValidateUrl",
+      "FetchCimdDocument",
+      "ValidateAuthorizeCimd",
+      "TouchCimdCache304",
+      "LookupDcrClient",
+      "RenderCimdConsent",
+      "ApproveCimdGrant",
+      "ExchangeAndRefreshOffline",
+      "RevokeTokenOffline",
+      "RevokeCimdClient",
+      "AdvanceClock",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -411,34 +414,74 @@ describe("PR CI workflow security and pin invariants", () => {
       }),
     ).toEqual([
       {
-        modelAction: "InitializeServer",
+        modelAction: "ParseAndValidateUrl",
         path: "packages/contracts/src/mcp-identity.ts",
-        symbol: "buildMcpServerInfo",
+        symbol: "validateCimdClientIdUri",
       },
       {
-        modelAction: "PublishDiscoveryDocs",
-        path: "packages/contracts/src/mcp-identity.ts",
-        symbol: "buildOAuthProtectedResourceMetadata",
+        modelAction: "ParseAndValidateUrl",
+        path: "packages/domain/src/cimd.ts",
+        symbol: "parseOAuthClientIdentifier",
       },
       {
-        modelAction: "PublishDiscoveryDocs",
-        path: "packages/contracts/src/mcp-identity.ts",
-        symbol: "buildOAuthAuthorizationServerMetadata",
+        modelAction: "FetchCimdDocument",
+        path: "packages/runtime/src/cimd-fetcher.ts",
+        symbol: "makeCimdMetadataLayer",
       },
       {
-        modelAction: "RegisterClient",
-        path: "packages/contracts/src/mcp-identity.ts",
-        symbol: "validateClientMetadataUri",
-      },
-      {
-        modelAction: "ValidateAuthorize",
+        modelAction: "ValidateAuthorizeCimd",
         path: "packages/application/src/oauth.ts",
         symbol: "OAuthServiceLive",
       },
       {
-        modelAction: "RenderConsent",
-        path: "packages/contracts/src/mcp-identity.ts",
-        symbol: "classifyClientMetadataHostRelation",
+        modelAction: "ValidateAuthorizeCimd",
+        path: "packages/db/src/oauth.ts",
+        symbol: "upsertCimdOAuthClient",
+      },
+      {
+        modelAction: "TouchCimdCache304",
+        path: "packages/db/src/oauth.ts",
+        symbol: "touchCimdOAuthClientCache",
+      },
+      {
+        modelAction: "LookupDcrClient",
+        path: "packages/db/src/oauth.ts",
+        symbol: "lookupOAuthClient",
+      },
+      {
+        modelAction: "ApproveCimdGrant",
+        path: "packages/application/src/oauth.ts",
+        symbol: "OAuthServiceLive",
+      },
+      {
+        modelAction: "ApproveCimdGrant",
+        path: "packages/db/src/oauth.ts",
+        symbol: "lockCimdOAuthClientInTx",
+      },
+      {
+        modelAction: "ApproveCimdGrant",
+        path: "packages/db/src/oauth.ts",
+        symbol: "issueOAuthAuthorizationCodeInTx",
+      },
+      {
+        modelAction: "ExchangeAndRefreshOffline",
+        path: "packages/db/src/oauth.ts",
+        symbol: "exchangeCode",
+      },
+      {
+        modelAction: "ExchangeAndRefreshOffline",
+        path: "packages/db/src/oauth.ts",
+        symbol: "refreshToken",
+      },
+      {
+        modelAction: "RevokeTokenOffline",
+        path: "packages/db/src/oauth.ts",
+        symbol: "revokeToken",
+      },
+      {
+        modelAction: "RenderCimdConsent",
+        path: "apps/app/src/components/oauth/oauth-client-metadata.tsx",
+        symbol: "OAuthClientMetadata",
       },
     ]);
 

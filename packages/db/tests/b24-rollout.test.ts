@@ -28,17 +28,22 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(26);
-    const addMetadata = files.at(-2);
-    const validateMetadata = files.at(-1);
+    expect(files).toHaveLength(28);
+    const addMetadata = files.at(-4);
+    const validateMetadata = files.at(-3);
+    const addCimd = files.at(-2);
+    const validateCimd = files.at(-1);
     if (
       addMetadata !== "20261226000100_mcp_connection_metadata.sql" ||
-      validateMetadata !== "20261226000200_mcp_connection_metadata_validate.sql"
+      validateMetadata !==
+        "20261226000200_mcp_connection_metadata_validate.sql" ||
+      addCimd !== "20261227000100_oauth_cimd.sql" ||
+      validateCimd !== "20261227000200_oauth_cimd_validate.sql"
     )
       throw new Error(
-        "expected MCP Connection Metadata add and validate migrations as 25 and 26",
+        "expected metadata (25, 26) and CIMD (27, 28) add and validate migrations",
       );
-    for (const file of files.slice(0, -2)) await apply(file);
+    for (const file of files.slice(0, -4)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
     const legacyClientId = crypto.randomUUID();
@@ -71,11 +76,39 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
         convalidated: true,
       })),
     );
+    await apply(addCimd);
+    const cimdConstraintNames = [
+      "oauth_clients_client_id_uri_check",
+      "oauth_clients_metadata_cache_mode_check",
+      "oauth_clients_metadata_freshness_source_check",
+      "oauth_clients_metadata_max_age_check",
+      "oauth_clients_metadata_timestamps_check",
+      "oauth_clients_metadata_validators_check",
+    ];
+    const afterM27 = await db<
+      { readonly conname: string; readonly convalidated: boolean }[]
+    >`select conname, convalidated from pg_constraint where conrelid = 'private.oauth_clients'::regclass and conname in ${db(cimdConstraintNames)} order by conname`;
+    expect([...afterM27]).toEqual(
+      cimdConstraintNames.map((conname) => ({
+        conname,
+        convalidated: false,
+      })),
+    );
+    await apply(validateCimd);
+    const afterM28 = await db<
+      { readonly conname: string; readonly convalidated: boolean }[]
+    >`select conname, convalidated from pg_constraint where conrelid = 'private.oauth_clients'::regclass and conname in ${db(cimdConstraintNames)} order by conname`;
+    expect([...afterM28]).toEqual(
+      cimdConstraintNames.map((conname) => ({
+        conname,
+        convalidated: true,
+      })),
+    );
     expect([
       ...(await db`select id,display_name from public.participants where workspace_id=${workspaceId}`),
     ]).toEqual([{ id: owner, display_name: "Owner" }]);
     expect([
-      ...(await db`select id,logo_uri,client_uri,policy_uri,tos_uri from private.oauth_clients where id=${legacyClientId}`),
+      ...(await db`select id,logo_uri,client_uri,policy_uri,tos_uri,client_id_uri,metadata_cache_mode,metadata_cache_freshness_source,metadata_cache_max_age_seconds,metadata_etag,metadata_last_modified,metadata_cached_at,metadata_expires_at from private.oauth_clients where id=${legacyClientId}`),
     ]).toEqual([
       {
         id: legacyClientId,
@@ -83,6 +116,14 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
         client_uri: null,
         policy_uri: null,
         tos_uri: null,
+        client_id_uri: null,
+        metadata_cache_mode: null,
+        metadata_cache_freshness_source: null,
+        metadata_cache_max_age_seconds: null,
+        metadata_etag: null,
+        metadata_last_modified: null,
+        metadata_cached_at: null,
+        metadata_expires_at: null,
       },
     ]);
     const live = postgres(ADMIN_URL, { max: 1 });
@@ -93,10 +134,16 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
       expect(actual.columns).toEqual(expected.columns);
       expect(actual.functions).toEqual(expected.functions);
       expect(actual.policies).toEqual(expected.policies);
+      const allConstraints = [
+        ...metadataConstraintNames,
+        ...cimdConstraintNames,
+      ].sort();
       const liveConstraints = await live<
         { readonly conname: string; readonly convalidated: boolean }[]
-      >`select conname, convalidated from pg_constraint where conrelid = 'private.oauth_clients'::regclass and conname in ${live(metadataConstraintNames)} order by conname`;
-      expect([...liveConstraints]).toEqual([...afterM26]);
+      >`select conname, convalidated from pg_constraint where conrelid = 'private.oauth_clients'::regclass and conname in ${live(allConstraints)} order by conname`;
+      expect([...liveConstraints]).toEqual(
+        allConstraints.map((conname) => ({ conname, convalidated: true })),
+      );
     } finally {
       await live.end();
     }

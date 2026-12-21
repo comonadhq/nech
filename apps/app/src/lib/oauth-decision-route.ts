@@ -6,6 +6,7 @@ import {
   validateOAuthAuthorize,
   type ParticipantScopeDto,
 } from "./api-client";
+import { extractOriginalClientIp } from "./client-ip-attestation";
 import { isParticipantScopeDto } from "./connections-model";
 import {
   buildClearPendingOAuthCookieOptions,
@@ -265,9 +266,16 @@ export async function handleOAuthDecisionPost(
   const maybeClearOAuthCookie = (response: NextResponse): NextResponse =>
     source === "cookie" ? withClearedOAuthCookie(response) : response;
 
-  const validated = await deps.validateOAuthAuthorize(oauthParams, {
+  const clientIp = extractOriginalClientIp(request.headers);
+  const requestOptions = {
     signal: request.signal,
-  });
+    ...(clientIp !== undefined ? { clientIp } : {}),
+  };
+
+  const validated = await deps.validateOAuthAuthorize(
+    oauthParams,
+    requestOptions,
+  );
   if (!validated.ok) {
     return jsonError(
       validated.status,
@@ -384,7 +392,7 @@ export async function handleOAuthDecisionPost(
         : {}),
       target,
     },
-    { signal: request.signal },
+    requestOptions,
   );
   if (!approved.ok) {
     return jsonError(
