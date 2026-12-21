@@ -902,6 +902,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         scopes,
         logo_uri,
         metadata_cache_mode,
+        metadata_cache_freshness_source,
         metadata_etag,
         metadata_cached_at,
         metadata_expires_at
@@ -915,6 +916,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         array['messages:read', 'messages:send']::text[],
         'https://cdn.acme.dev/cimd-logo.png',
         'cacheable',
+        'expires',
         '"e2e-cimd-v1"',
         now(),
         now() + interval '1 hour'
