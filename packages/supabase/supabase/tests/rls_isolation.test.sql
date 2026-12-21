@@ -1,6 +1,6 @@
 begin;
 
-select plan(1041);
+select plan(1042);
 
 select is(
   (
@@ -9912,18 +9912,26 @@ select throws_ok(
 
 select throws_ok(
   $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cache_freshness_source, metadata_cache_max_age_seconds, metadata_cached_at, metadata_expires_at)
+    values (null, 'DCR MaxAge Bad', array['http://127.0.0.1/cb'], array['messages:read'], null, null, 60, null, null)$$,
+  '23514',
+  'new row for relation "oauth_clients" violates check constraint "oauth_clients_metadata_max_age_check"',
+  '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_max_age_check blocks metadata_cache_max_age_seconds on DCR rows'
+);
+
+select throws_ok(
+  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cache_freshness_source, metadata_cache_max_age_seconds, metadata_cached_at, metadata_expires_at)
     values ('https://agent.acme.dev/nostore-maxage.json', 'NoStore MaxAge Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'no_store', 'no_store', 60, now(), now())$$,
   '23514',
-  null,
-  '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_max_age_check blocks metadata_cache_max_age_seconds on no_store CIMD rows'
+  'new row for relation "oauth_clients" violates check constraint "oauth_clients_metadata_freshness_source_check"',
+  '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_freshness_source_check blocks metadata_cache_max_age_seconds on no_store CIMD rows'
 );
 
 select throws_ok(
   $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cache_freshness_source, metadata_cache_max_age_seconds, metadata_cached_at, metadata_expires_at)
     values ('https://agent.acme.dev/cacheable-zero-maxage.json', 'Cacheable Zero MaxAge Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'cacheable', 'revalidate_directive', 0, now(), now() + interval '5 minutes')$$,
   '23514',
-  null,
-  '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_max_age_check blocks zero metadata_cache_max_age_seconds on cacheable CIMD rows'
+  'new row for relation "oauth_clients" violates check constraint "oauth_clients_metadata_freshness_source_check"',
+  '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_freshness_source_check blocks zero metadata_cache_max_age_seconds on cacheable CIMD rows'
 );
 
 select throws_ok(
