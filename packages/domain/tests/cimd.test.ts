@@ -460,6 +460,73 @@ describe("OAuth CIMD domain rules", () => {
       300,
     );
 
+    const t1230 = Date.UTC(2026, 11, 20, 12, 30, 0);
+    const t1200 = Date.UTC(2026, 11, 20, 12, 0, 0);
+    const t1300 = Date.UTC(2026, 11, 20, 13, 0, 0);
+
+    const expiresWithDateAndAge = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        date: new Date(t1200).toUTCString(),
+        expires: new Date(t1300).toUTCString(),
+        age: "1800",
+      },
+    });
+    expect(expiresWithDateAndAge.mode).toBe("cacheable");
+    expect(expiresWithDateAndAge.freshnessSource).toBe("expires");
+    expect(expiresWithDateAndAge.ttlSeconds).toBe(1800);
+
+    const expiresWithHigherProxyAge = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        date: new Date(t1200).toUTCString(),
+        expires: new Date(t1300).toUTCString(),
+        age: "2400",
+      },
+    });
+    expect(expiresWithHigherProxyAge.mode).toBe("cacheable");
+    expect(expiresWithHigherProxyAge.ttlSeconds).toBe(1200);
+
+    const expiresWithoutDateAndAge = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        expires: new Date(t1300).toUTCString(),
+        age: "1800",
+      },
+    });
+    expect(expiresWithoutDateAndAge.mode).toBe("cacheable");
+    expect(expiresWithoutDateAndAge.ttlSeconds).toBe(1800);
+
+    const storedExpires304WithAge = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: { age: "1800" },
+      previousPolicy: {
+        kind: "expires",
+        expiresAt: new Date(t1300),
+        etag: '"exp-age"',
+        lastModified: null,
+      },
+    });
+    expect(storedExpires304WithAge.mode).toBe("cacheable");
+    expect(storedExpires304WithAge.ttlSeconds).toBe(1800);
+
+    const default304WithExpiresDateAge = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        date: new Date(t1200).toUTCString(),
+        expires: new Date(t1300).toUTCString(),
+        age: "1800",
+      },
+      previousPolicy: {
+        kind: "default",
+        etag: '"def-age"',
+        lastModified: null,
+      },
+    });
+    expect(default304WithExpiresDateAge.mode).toBe("cacheable");
+    expect(default304WithExpiresDateAge.freshnessSource).toBe("expires");
+    expect(default304WithExpiresDateAge.ttlSeconds).toBe(1800);
+
     expect(decideCimdLookupAction(undefined, nowMs)).toEqual({
       kind: "fetch",
       allowNotModified: false,

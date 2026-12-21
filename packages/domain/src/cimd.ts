@@ -526,6 +526,33 @@ function readHeaderCaseInsensitive(
   return undefined;
 }
 
+function computeExpiresRemainingSeconds(
+  rawExpires: string,
+  headers: Readonly<Record<string, string>>,
+  nowMs: number,
+  ageSeconds: number,
+): number {
+  const parsedExpiresMs = Date.parse(rawExpires);
+  if (Number.isNaN(parsedExpiresMs)) {
+    return 0;
+  }
+  const rawDate = readHeaderCaseInsensitive(headers, "date");
+  const parsedDateMs = rawDate !== undefined ? Date.parse(rawDate) : Number.NaN;
+  if (!Number.isNaN(parsedDateMs)) {
+    const freshnessLifetimeSeconds = Math.max(
+      0,
+      Math.floor((parsedExpiresMs - parsedDateMs) / 1000),
+    );
+    const apparentAgeSeconds = Math.max(
+      0,
+      Math.floor((nowMs - parsedDateMs) / 1000),
+    );
+    const currentAgeSeconds = Math.max(apparentAgeSeconds, ageSeconds);
+    return Math.max(0, freshnessLifetimeSeconds - currentAgeSeconds);
+  }
+  return Math.max(0, Math.floor((parsedExpiresMs - nowMs) / 1000));
+}
+
 export function computeCimdCacheExpiry(
   input: CimdCacheHeaderInput,
 ): CimdCacheExpiry {
@@ -589,11 +616,12 @@ export function computeCimdCacheExpiry(
   const ageSeconds =
     rawAge !== undefined ? (parseNonNegativeSeconds(rawAge) ?? 0) : 0;
 
-  let rawLifetimeSeconds: number;
+  let remainingSeconds: number;
   let reusableMaxAgeSeconds: number | null;
   let freshnessSource: CimdCacheFreshnessSource;
   if (cc.hasSMaxAge) {
-    rawLifetimeSeconds = cc.sMaxAge ?? 0;
+    const rawLifetimeSeconds = cc.sMaxAge ?? 0;
+    remainingSeconds = Math.max(0, rawLifetimeSeconds - ageSeconds);
     if (rawLifetimeSeconds === 0) {
       freshnessSource = "revalidate_directive";
       reusableMaxAgeSeconds = 0;
@@ -605,7 +633,8 @@ export function computeCimdCacheExpiry(
       );
     }
   } else if (cc.hasMaxAge) {
-    rawLifetimeSeconds = cc.maxAge ?? 0;
+    const rawLifetimeSeconds = cc.maxAge ?? 0;
+    remainingSeconds = Math.max(0, rawLifetimeSeconds - ageSeconds);
     if (rawLifetimeSeconds === 0) {
       freshnessSource = "revalidate_directive";
       reusableMaxAgeSeconds = 0;
@@ -640,8 +669,12 @@ export function computeCimdCacheExpiry(
           etag,
           lastModified,
         };
-      case "max_age":
-        rawLifetimeSeconds = Math.max(0, input.previousPolicy.maxAgeSeconds);
+      case "max_age": {
+        const rawLifetimeSeconds = Math.max(
+          0,
+          input.previousPolicy.maxAgeSeconds,
+        );
+        remainingSeconds = Math.max(0, rawLifetimeSeconds - ageSeconds);
         if (rawLifetimeSeconds === 0) {
           freshnessSource = "revalidate_directive";
           reusableMaxAgeSeconds = 0;
@@ -653,15 +686,18 @@ export function computeCimdCacheExpiry(
           );
         }
         break;
+      }
       case "expires": {
         const rawExpires = readHeaderCaseInsensitive(input.headers, "expires");
         if (rawExpires !== undefined) {
-          const parsedExpiresMs = Date.parse(rawExpires);
-          rawLifetimeSeconds = Number.isNaN(parsedExpiresMs)
-            ? 0
-            : Math.max(0, Math.floor((parsedExpiresMs - input.nowMs) / 1000));
+          remainingSeconds = computeExpiresRemainingSeconds(
+            rawExpires,
+            input.headers,
+            input.nowMs,
+            ageSeconds,
+          );
         } else {
-          rawLifetimeSeconds = Math.max(
+          remainingSeconds = Math.max(
             0,
             Math.floor(
               (input.previousPolicy.expiresAt.getTime() - input.nowMs) / 1000,
@@ -675,13 +711,18 @@ export function computeCimdCacheExpiry(
       case "default": {
         const rawExpires = readHeaderCaseInsensitive(input.headers, "expires");
         if (rawExpires !== undefined) {
-          const parsedExpiresMs = Date.parse(rawExpires);
-          rawLifetimeSeconds = Number.isNaN(parsedExpiresMs)
-            ? 0
-            : Math.max(0, Math.floor((parsedExpiresMs - input.nowMs) / 1000));
+          remainingSeconds = computeExpiresRemainingSeconds(
+            rawExpires,
+            input.headers,
+            input.nowMs,
+            ageSeconds,
+          );
           freshnessSource = "expires";
         } else {
-          rawLifetimeSeconds = CIMD_DEFAULT_CACHE_TTL_SECONDS;
+          remainingSeconds = Math.max(
+            0,
+            CIMD_DEFAULT_CACHE_TTL_SECONDS - ageSeconds,
+          );
           freshnessSource = "default";
         }
         reusableMaxAgeSeconds = null;
@@ -695,17 +736,19 @@ export function computeCimdCacheExpiry(
   } else {
     const rawExpires = readHeaderCaseInsensitive(input.headers, "expires");
     if (rawExpires !== undefined) {
-      const parsedExpiresMs = Date.parse(rawExpires);
-      rawLifetimeSeconds = Number.isNaN(parsedExpiresMs)
-        ? 0
-        : Math.max(0, Math.floor((parsedExpiresMs - input.nowMs) / 1000));
+      remainingSeconds = computeExpiresRemainingSeconds(
+        rawExpires,
+        input.headers,
+        input.nowMs,
+        ageSeconds,
+      );
       freshnessSource = "expires";
       reusableMaxAgeSeconds = null;
     } else if (
       input.previousPolicy !== undefined &&
       input.previousPolicy.kind === "expires"
     ) {
-      rawLifetimeSeconds = Math.max(
+      remainingSeconds = Math.max(
         0,
         Math.floor(
           (input.previousPolicy.expiresAt.getTime() - input.nowMs) / 1000,
@@ -714,13 +757,15 @@ export function computeCimdCacheExpiry(
       freshnessSource = "expires";
       reusableMaxAgeSeconds = null;
     } else {
-      rawLifetimeSeconds = CIMD_DEFAULT_CACHE_TTL_SECONDS;
+      remainingSeconds = Math.max(
+        0,
+        CIMD_DEFAULT_CACHE_TTL_SECONDS - ageSeconds,
+      );
       freshnessSource = "default";
       reusableMaxAgeSeconds = null;
     }
   }
 
-  const remainingSeconds = Math.max(0, rawLifetimeSeconds - ageSeconds);
   const ttlSeconds = Math.min(remainingSeconds, CIMD_MAX_CACHE_TTL_SECONDS);
   const mode: CimdCacheMode = ttlSeconds === 0 ? "revalidate" : "cacheable";
   const expiresAt = new Date(input.nowMs + ttlSeconds * 1000);
