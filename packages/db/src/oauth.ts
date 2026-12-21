@@ -150,6 +150,10 @@ export type RegisterOAuthClientOutcome =
   | { readonly _tag: "InvalidClientMetadata"; readonly reason: string };
 
 export type CimdAnchorIssueInput =
+  | {
+      readonly kind: "verify";
+      readonly expectedRowVersion: string;
+    }
   | ({
       readonly kind: "upsert";
       readonly expectedRowVersion: string;
@@ -1008,45 +1012,56 @@ export async function issueOAuthAuthorizationCodeInTx(
   }
   const generatedCode = generateOAuthToken(OAUTH_CODE_PREFIX);
   const clientRef = resolveClientRefParams(input);
+  const serializeCimdAnchor = (anchor: CimdAnchorIssueInput): string => {
+    switch (anchor.kind) {
+      case "verify":
+        return JSON.stringify({
+          kind: "verify",
+          expectedRowVersion: anchor.expectedRowVersion,
+        });
+      case "touch":
+        return JSON.stringify({
+          kind: "touch",
+          expectedRowVersion: anchor.expectedRowVersion,
+          metadataCacheMode: anchor.metadataCacheMode,
+          metadataCacheFreshnessSource: anchor.metadataCacheFreshnessSource,
+          metadataCacheMaxAgeSeconds: anchor.metadataCacheMaxAgeSeconds ?? null,
+          metadataEtag: anchor.metadataEtag ?? null,
+          metadataLastModified: anchor.metadataLastModified ?? null,
+          metadataCachedAt: anchor.metadataCachedAt.toISOString(),
+          metadataExpiresAt: anchor.metadataExpiresAt.toISOString(),
+        });
+      case "upsert":
+        return JSON.stringify({
+          kind: "upsert",
+          expectedRowVersion: anchor.expectedRowVersion,
+          clientName: anchor.clientName,
+          redirectUris: [...anchor.redirectUris],
+          grantTypes: [...anchor.grantTypes],
+          responseTypes: [...anchor.responseTypes],
+          scopes: [...anchor.scopes],
+          logoUri: anchor.logoUri ?? null,
+          clientUri: anchor.clientUri ?? null,
+          policyUri: anchor.policyUri ?? null,
+          tosUri: anchor.tosUri ?? null,
+          metadataCacheMode: anchor.metadataCacheMode,
+          metadataCacheFreshnessSource: anchor.metadataCacheFreshnessSource,
+          metadataCacheMaxAgeSeconds: anchor.metadataCacheMaxAgeSeconds ?? null,
+          metadataEtag: anchor.metadataEtag ?? null,
+          metadataLastModified: anchor.metadataLastModified ?? null,
+          metadataCachedAt: anchor.metadataCachedAt.toISOString(),
+          metadataExpiresAt: anchor.metadataExpiresAt.toISOString(),
+        });
+      default: {
+        const unhandled: never = anchor;
+        return unhandled;
+      }
+    }
+  };
   const cimdAnchorPayload =
     input.cimdAnchor === undefined
       ? null
-      : input.cimdAnchor.kind === "touch"
-        ? JSON.stringify({
-            kind: "touch",
-            expectedRowVersion: input.cimdAnchor.expectedRowVersion,
-            metadataCacheMode: input.cimdAnchor.metadataCacheMode,
-            metadataCacheFreshnessSource:
-              input.cimdAnchor.metadataCacheFreshnessSource,
-            metadataCacheMaxAgeSeconds:
-              input.cimdAnchor.metadataCacheMaxAgeSeconds ?? null,
-            metadataEtag: input.cimdAnchor.metadataEtag ?? null,
-            metadataLastModified: input.cimdAnchor.metadataLastModified ?? null,
-            metadataCachedAt: input.cimdAnchor.metadataCachedAt.toISOString(),
-            metadataExpiresAt: input.cimdAnchor.metadataExpiresAt.toISOString(),
-          })
-        : JSON.stringify({
-            kind: "upsert",
-            expectedRowVersion: input.cimdAnchor.expectedRowVersion,
-            clientName: input.cimdAnchor.clientName,
-            redirectUris: [...input.cimdAnchor.redirectUris],
-            grantTypes: [...input.cimdAnchor.grantTypes],
-            responseTypes: [...input.cimdAnchor.responseTypes],
-            scopes: [...input.cimdAnchor.scopes],
-            logoUri: input.cimdAnchor.logoUri ?? null,
-            clientUri: input.cimdAnchor.clientUri ?? null,
-            policyUri: input.cimdAnchor.policyUri ?? null,
-            tosUri: input.cimdAnchor.tosUri ?? null,
-            metadataCacheMode: input.cimdAnchor.metadataCacheMode,
-            metadataCacheFreshnessSource:
-              input.cimdAnchor.metadataCacheFreshnessSource,
-            metadataCacheMaxAgeSeconds:
-              input.cimdAnchor.metadataCacheMaxAgeSeconds ?? null,
-            metadataEtag: input.cimdAnchor.metadataEtag ?? null,
-            metadataLastModified: input.cimdAnchor.metadataLastModified ?? null,
-            metadataCachedAt: input.cimdAnchor.metadataCachedAt.toISOString(),
-            metadataExpiresAt: input.cimdAnchor.metadataExpiresAt.toISOString(),
-          });
+      : serializeCimdAnchor(input.cimdAnchor);
   const rows = await tx.execute(
     sql`select
       outcome,

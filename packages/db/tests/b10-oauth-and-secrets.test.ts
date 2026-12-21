@@ -1417,6 +1417,8 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
       { ...baseAnchor, redirectUris: 123 },
       { ...baseAnchor, metadataCachedAt: undefined },
       { ...baseAnchor, metadataExpiresAt: undefined },
+      { kind: "verify" },
+      { kind: "verify", expectedRowVersion: "absent" },
     ];
 
     for (const payload of missingKeyPayloads) {
@@ -1543,6 +1545,141 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
     expect(badAnchor.ok).toBe(false);
     if (!badAnchor.ok) {
       expect(badAnchor.error._tag).toBe("InvalidInput");
+    }
+  });
+
+  test("regression (PR58-P2): verify anchor rejects stale fresh-cache row version after redirect removal and succeeds on current version without writing", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const cimdUri = `https://pr58-p2-${suffix}.acme.dev/oauth/client.json`;
+    const cbV1 = `https://pr58-p2-${suffix}.acme.dev/callback-v1`;
+    const cbV2 = `https://pr58-p2-${suffix}.acme.dev/callback-v2`;
+    const t0 = new Date("2026-12-20T14:00:00.000Z");
+    const t1 = new Date("2026-12-20T14:01:05.000Z");
+
+    const v1 = await upsertCimdOAuthClient(rlsDb, {
+      clientIdUri: cimdUri,
+      clientName: "PR58-P2 V1",
+      redirectUris: [cbV1],
+      grantTypes: ["authorization_code"],
+      responseTypes: ["code"],
+      scopes: ["messages:read"],
+      metadataCacheMode: "cacheable",
+      metadataCacheFreshnessSource: "max_age",
+      metadataCacheMaxAgeSeconds: 60,
+      metadataEtag: '"v1"',
+      metadataCachedAt: t0,
+      metadataExpiresAt: new Date(t0.getTime() + 60_000),
+    });
+    expect(v1.ok).toBe(true);
+    if (!v1.ok || v1.value._tag !== "Upserted") {
+      throw new Error("expected V1 row");
+    }
+    const v1Version = v1.value.client.metadataRowVersion;
+
+    const v2 = await upsertCimdOAuthClient(rlsDb, {
+      clientIdUri: cimdUri,
+      clientName: "PR58-P2 V2",
+      redirectUris: [cbV2],
+      grantTypes: ["authorization_code"],
+      responseTypes: ["code"],
+      scopes: ["messages:read"],
+      metadataCacheMode: "cacheable",
+      metadataCacheFreshnessSource: "max_age",
+      metadataCacheMaxAgeSeconds: 300,
+      metadataEtag: '"v2"',
+      metadataCachedAt: t1,
+      metadataExpiresAt: new Date(t1.getTime() + 300_000),
+      expectedRowVersion: v1Version,
+    });
+    expect(v2.ok).toBe(true);
+    if (!v2.ok || v2.value._tag !== "Upserted") {
+      throw new Error("expected V2 row");
+    }
+    const v2Version = v2.value.client.metadataRowVersion;
+    expect(v2Version).not.toBe(v1Version);
+
+    const conn = await createConnection(rlsDb, ownerB, {
+      participant: {
+        mode: "create",
+        displayName: `PR58-P2 Agent ${suffix}`,
+        participantKind: "agent",
+      },
+      transport: "mcp",
+      provider: "custom",
+      destinationUrl: null,
+      destinationHost: null,
+    });
+    expect(conn.ok).toBe(true);
+    if (!conn.ok) {
+      throw new Error("expected connection");
+    }
+
+    const pkce = makeVerifier();
+    const staleVerify = await issueCode(rlsDb, ownerB, {
+      clientIdUri: cimdUri,
+      connectionId: conn.value.connectionId,
+      redirectUri: cbV1,
+      resource: MCP_RESOURCE,
+      codeChallenge: pkce.challenge,
+      scopes: ["messages:read"],
+      cimdAnchor: {
+        kind: "verify",
+        expectedRowVersion: v1Version,
+      },
+    });
+    expect(staleVerify.ok).toBe(false);
+    if (!staleVerify.ok) {
+      expect(staleVerify.error._tag).toBe("Conflict");
+    }
+
+    const [codesAfterConflict] = await admin`
+      select count(*)::int as cnt
+      from private.oauth_authorization_codes
+      where client_id = ${v2.value.client.clientId}::uuid
+        and redirect_uri = ${cbV1}
+    `;
+    expect(codesAfterConflict?.cnt).toBe(0);
+
+    const freshVerify = await issueCode(rlsDb, ownerB, {
+      clientIdUri: cimdUri,
+      connectionId: conn.value.connectionId,
+      redirectUri: cbV2,
+      resource: MCP_RESOURCE,
+      codeChallenge: pkce.challenge,
+      scopes: ["messages:read"],
+      cimdAnchor: {
+        kind: "verify",
+        expectedRowVersion: v2Version,
+      },
+    });
+    expect(freshVerify.ok).toBe(true);
+
+    const afterVerify = await lookupOAuthClientByUri(rlsDb, cimdUri);
+    expect(afterVerify.ok).toBe(true);
+    if (afterVerify.ok) {
+      expect(afterVerify.value?.metadataRowVersion).toBe(v2Version);
+    }
+
+    await admin`
+      update private.oauth_clients
+      set revoked_at = now()
+      where id = ${v2.value.client.clientId}::uuid
+    `;
+    const revokedVerify = await issueCode(rlsDb, ownerB, {
+      clientIdUri: cimdUri,
+      connectionId: conn.value.connectionId,
+      redirectUri: cbV2,
+      resource: MCP_RESOURCE,
+      codeChallenge: pkce.challenge,
+      scopes: ["messages:read"],
+      cimdAnchor: {
+        kind: "verify",
+        expectedRowVersion: v2Version,
+      },
+    });
+    expect(revokedVerify.ok).toBe(false);
+    if (!revokedVerify.ok) {
+      expect(revokedVerify.error._tag).toBe("InvalidClient");
     }
   });
 });

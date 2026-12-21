@@ -81,6 +81,10 @@ export class DestinationResolver extends Context.Service<
 
 export type CimdAnchorTxInput =
   | {
+      readonly kind: "verify";
+      readonly expectedRowVersion: string;
+    }
+  | {
       readonly kind: "upsert";
       readonly expectedRowVersion: string;
       readonly clientName: string;

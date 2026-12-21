@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   authenticateHumanJwt,
   parseConnectionId,
+  parseOAuthClientId,
   parseParticipantId,
   parseUserId,
   parseWorkspaceId,
@@ -434,5 +435,123 @@ describe("B02 ConnectionService pre-DNS authorization guards", () => {
         "issueOAuthCode",
       ]);
     }
+  });
+
+  test("regression (PR58-P2): fresh-cache CIMD approval locks for share and passes verify row-version anchor into issueOAuthCode", async () => {
+    const principal = await makeVerifiedHumanPrincipal();
+    const connId = parseConnectionId("01950000-0000-7000-8000-000000000042");
+    const oauthClientId = parseOAuthClientId(
+      "01950000-0000-7000-8000-000000000043",
+    );
+    if (!connId.ok || !oauthClientId.ok) {
+      throw new Error("fixture ids must parse");
+    }
+    const now = new Date("2026-12-20T12:00:00.000Z");
+    const cimdUri = "https://fresh-verify.acme.dev/oauth/client.json";
+    const redirectUri = "https://fresh-verify.acme.dev/callback";
+    const rowVersion = "a".repeat(64);
+    const events: string[] = [];
+    let capturedAnchor: unknown = "not-called";
+
+    const scope = makeStubScope({
+      lockCimdClient: ({ forUpdate }) =>
+        Effect.sync(() => {
+          events.push(`lockCimdClient:${String(forUpdate)}`);
+        }),
+      issueOAuthCode: (cmd) =>
+        Effect.sync(() => {
+          events.push("issueOAuthCode");
+          capturedAnchor = cmd.cimdAnchor;
+          return {
+            code: "nech_oc_fresh_verify",
+            workspaceId: principal.workspaceId,
+            connectionId: connId.value,
+            scopes: ["messages:read"] as const,
+            expiresAt: new Date(now.getTime() + 60_000),
+          };
+        }),
+    });
+
+    const unexpectedStore = () =>
+      Effect.die(new Error("unexpected OAuthStore call"));
+    const layer = Layer.mergeAll(
+      Layer.provide(
+        OAuthServiceLive,
+        Layer.mergeAll(
+          Layer.succeed(OAuthStore, {
+            registerClient: unexpectedStore,
+            lookupClient: unexpectedStore,
+            lookupClientByUri: () =>
+              Effect.succeed({
+                clientId: oauthClientId.value,
+                clientIdUri: cimdUri,
+                clientName: "Fresh Verify Client",
+                redirectUris: [redirectUri],
+                grantTypes: ["authorization_code"],
+                responseTypes: ["code"],
+                tokenEndpointAuthMethod: "none",
+                scopes: ["messages:read"],
+                createdAt: now,
+                revokedAt: null,
+                logoUri: null,
+                clientUri: null,
+                policyUri: null,
+                tosUri: null,
+                metadataCacheMode: "cacheable",
+                metadataCacheFreshnessSource: "max_age",
+                metadataCacheMaxAgeSeconds: 300,
+                metadataEtag: '"v1"',
+                metadataLastModified: null,
+                metadataCachedAt: now,
+                metadataExpiresAt: new Date(now.getTime() + 300_000),
+                metadataRowVersion: rowVersion,
+              }),
+            upsertCimdClient: unexpectedStore,
+            touchCimdClientCache: unexpectedStore,
+            exchangeCode: unexpectedStore,
+            refreshToken: unexpectedStore,
+            revokeToken: unexpectedStore,
+          }),
+          Layer.succeed(ConnectionUnitOfWork, {
+            transaction: (_principal, run) => run(scope),
+          }),
+          Layer.succeed(CimdMetadataPort, {
+            now: () => now,
+            fetchDocument: () =>
+              Effect.die(new Error("fresh cache must not fetch")),
+          }),
+        ),
+      ),
+      Layer.succeed(ParticipantInvocation, {
+        currentPrincipal: Effect.succeed(principal),
+      }),
+    );
+
+    await Effect.runPromise(
+      Effect.flatMap(OAuthService, (svc) =>
+        svc.approveAuthorization(
+          {
+            clientIdentifier: {
+              kind: "cimd",
+              clientIdUri: cimdUri,
+              hostname: "fresh-verify.acme.dev",
+            },
+            redirectUri,
+            resource: "https://api.nech.ai/mcp",
+            codeChallenge: "a".repeat(43),
+            scopes: ["messages:read"],
+            state: undefined,
+            target: { mode: "existing", connectionId: connId.value },
+          },
+          "https://api.nech.ai/mcp",
+        ),
+      ).pipe(Effect.provide(layer)),
+    );
+
+    expect(events).toEqual(["lockCimdClient:false", "issueOAuthCode"]);
+    expect(capturedAnchor).toEqual({
+      kind: "verify",
+      expectedRowVersion: rowVersion,
+    });
   });
 });

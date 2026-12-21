@@ -1131,6 +1131,10 @@ export const OAuthServiceLive: Layer.Layer<
                 cached.redirectUris,
                 cached.scopes,
               );
+              cimdAnchorForTx = {
+                kind: "verify",
+                expectedRowVersion: cached.metadataRowVersion,
+              };
             } else {
               const checkRateLimit = options?.checkUncachedCimdFetchRateLimit;
               if (checkRateLimit !== undefined) {
@@ -1252,7 +1256,9 @@ export const OAuthServiceLive: Layer.Layer<
               if (command.clientIdentifier.kind === "cimd") {
                 yield* scope.lockCimdClient({
                   clientIdUri: command.clientIdentifier.clientIdUri,
-                  forUpdate: cimdAnchorForTx !== undefined,
+                  forUpdate:
+                    cimdAnchorForTx !== undefined &&
+                    cimdAnchorForTx.kind !== "verify",
                 });
               }
               let connectionId: ConnectionId;
