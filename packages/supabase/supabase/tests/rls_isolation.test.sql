@@ -9879,40 +9879,40 @@ select is(
 reset role;
 
 select throws_ok(
-  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cached_at, metadata_expires_at)
-    values ('https://agent.acme.dev/', 'Root Path Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'cacheable', now(), now())$$,
+  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cache_freshness_source, metadata_cached_at, metadata_expires_at)
+    values ('https://agent.acme.dev/', 'Root Path Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'cacheable', 'default', now(), now())$$,
   '23514',
-  null,
+  'new row for relation "oauth_clients" violates check constraint "oauth_clients_client_id_uri_check"',
   '[control:cimd-sql-cache-and-isolation] oauth_clients_client_id_uri_check blocks root-path CIMD URL on direct insert'
 );
 
 select throws_ok(
-  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cached_at, metadata_expires_at)
-    values ('https://agent.acme.dev/nullmode.json', 'Null Mode Bad', array['http://127.0.0.1/cb'], array['messages:read'], null, now(), now())$$,
+  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cache_freshness_source, metadata_cached_at, metadata_expires_at)
+    values ('https://agent.acme.dev/nullmode.json', 'Null Mode Bad', array['http://127.0.0.1/cb'], array['messages:read'], null, 'default', now(), now())$$,
   '23514',
-  null,
+  'new row for relation "oauth_clients" violates check constraint "oauth_clients_metadata_cache_mode_check"',
   '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_cache_mode_check rejects null metadata_cache_mode on CIMD rows'
 );
 
 select throws_ok(
-  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_etag, metadata_cached_at, metadata_expires_at)
-    values ('https://agent.acme.dev/nostore.json', 'NoStore Validator Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'no_store', '"etag"', now(), now())$$,
+  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cache_freshness_source, metadata_etag, metadata_cached_at, metadata_expires_at)
+    values ('https://agent.acme.dev/nostore.json', 'NoStore Validator Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'no_store', 'no_store', '"etag"', now(), now())$$,
   '23514',
-  null,
+  'new row for relation "oauth_clients" violates check constraint "oauth_clients_metadata_validators_check"',
   '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_validators_check blocks validators on no_store CIMD rows'
 );
 
 select throws_ok(
-  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cached_at, metadata_expires_at)
-    values ('https://agent.acme.dev/reval.json', 'Reval Future Expiry Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'revalidate', now(), now() + interval '5 minutes')$$,
+  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cache_freshness_source, metadata_cached_at, metadata_expires_at)
+    values ('https://agent.acme.dev/reval.json', 'Reval Future Expiry Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'revalidate', 'default', now(), now() + interval '5 minutes')$$,
   '23514',
-  null,
+  'new row for relation "oauth_clients" violates check constraint "oauth_clients_metadata_timestamps_check"',
   '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_timestamps_check blocks future metadata_expires_at on revalidate rows'
 );
 
 select throws_ok(
-  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cache_max_age_seconds, metadata_cached_at, metadata_expires_at)
-    values ('https://agent.acme.dev/nostore-maxage.json', 'NoStore MaxAge Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'no_store', 60, now(), now())$$,
+  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cache_freshness_source, metadata_cache_max_age_seconds, metadata_cached_at, metadata_expires_at)
+    values ('https://agent.acme.dev/nostore-maxage.json', 'NoStore MaxAge Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'no_store', 'no_store', 60, now(), now())$$,
   '23514',
   null,
   '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_max_age_check blocks metadata_cache_max_age_seconds on no_store CIMD rows'
@@ -9930,7 +9930,7 @@ select throws_ok(
   $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cache_freshness_source, metadata_cache_max_age_seconds, metadata_cached_at, metadata_expires_at)
     values ('https://agent.acme.dev/default-with-maxage.json', 'Default With MaxAge Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'cacheable', 'default', 300, now(), now() + interval '5 minutes')$$,
   '23514',
-  null,
+  'new row for relation "oauth_clients" violates check constraint "oauth_clients_metadata_freshness_source_check"',
   '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_freshness_source_check blocks non-null max_age on default freshness source'
 );
 
@@ -9938,7 +9938,7 @@ select throws_ok(
   $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cache_freshness_source, metadata_cache_max_age_seconds, metadata_cached_at, metadata_expires_at)
     values ('https://agent.acme.dev/null-freshness-source.json', 'Null Freshness Source Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'cacheable', null, null, now(), now() + interval '5 minutes')$$,
   '23514',
-  null,
+  'new row for relation "oauth_clients" violates check constraint "oauth_clients_metadata_freshness_source_check"',
   '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_freshness_source_check blocks null freshness source on CIMD rows'
 );
 
@@ -9946,7 +9946,7 @@ select throws_ok(
   $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cache_freshness_source, metadata_cache_max_age_seconds, metadata_cached_at, metadata_expires_at)
     values ('https://agent.acme.dev/revalidate-dir-null-maxage.json', 'Revalidate Directive Null MaxAge Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'revalidate', 'revalidate_directive', null, now(), now())$$,
   '23514',
-  null,
+  'new row for relation "oauth_clients" violates check constraint "oauth_clients_metadata_freshness_source_check"',
   '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_freshness_source_check blocks null max_age on revalidate_directive rows'
 );
 
