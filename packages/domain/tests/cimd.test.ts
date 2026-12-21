@@ -576,11 +576,22 @@ describe("OAuth CIMD domain rules", () => {
     const invalidCalendarExpires = computeCimdCacheExpiry({
       nowMs: t1230,
       headers: {
-        expires: "Sun, 31 Feb 2026 13:00:00 GMT",
+        expires: "Wed, 31 Feb 2027 13:00:00 GMT",
       },
     });
     expect(invalidCalendarExpires.mode).toBe("revalidate");
     expect(invalidCalendarExpires.ttlSeconds).toBe(0);
+
+    const validCalendarExpiresControl = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        expires: "Wed, 03 Mar 2027 13:00:00 GMT",
+      },
+    });
+    expect(validCalendarExpiresControl.mode).toBe("cacheable");
+    expect(validCalendarExpiresControl.ttlSeconds).toBe(
+      CIMD_MAX_CACHE_TTL_SECONDS,
+    );
 
     const rfc850PastCenturyRollover = computeCimdCacheExpiry({
       nowMs: t1230,
