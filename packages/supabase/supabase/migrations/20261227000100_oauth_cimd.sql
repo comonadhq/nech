@@ -722,7 +722,7 @@ begin
      or p_code_hash !~ '^[0-9a-f]{64}$'
      or (p_client_id is null) = (p_client_id_uri is null)
      or (p_client_id_uri is not null and not private.is_valid_cimd_client_id_uri(p_client_id_uri))
-     or (p_cimd_anchor is not null and (p_client_id_uri is null or pg_catalog.jsonb_typeof(p_cimd_anchor) <> 'object'))
+     or (p_cimd_anchor is not null and (p_client_id_uri is null or pg_catalog.jsonb_typeof(p_cimd_anchor) is distinct from 'object'))
      or p_connection_id is null
      or p_redirect_uri is null
      or pg_catalog.char_length(p_redirect_uri) < 1
@@ -752,24 +752,28 @@ begin
   end loop;
 
   if p_cimd_anchor is not null then
-    if pg_catalog.jsonb_typeof(p_cimd_anchor->'clientName') <> 'string'
-       or pg_catalog.jsonb_typeof(p_cimd_anchor->'redirectUris') <> 'array'
-       or pg_catalog.jsonb_typeof(p_cimd_anchor->'grantTypes') <> 'array'
-       or pg_catalog.jsonb_typeof(p_cimd_anchor->'responseTypes') <> 'array'
-       or pg_catalog.jsonb_typeof(p_cimd_anchor->'scopes') <> 'array'
-       or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataCacheMode') <> 'string'
-       or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataCachedAt') <> 'string'
-       or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataExpiresAt') <> 'string'
-       or (p_cimd_anchor ? 'logoUri' and pg_catalog.jsonb_typeof(p_cimd_anchor->'logoUri') not in ('null', 'string'))
-       or (p_cimd_anchor ? 'clientUri' and pg_catalog.jsonb_typeof(p_cimd_anchor->'clientUri') not in ('null', 'string'))
-       or (p_cimd_anchor ? 'policyUri' and pg_catalog.jsonb_typeof(p_cimd_anchor->'policyUri') not in ('null', 'string'))
-       or (p_cimd_anchor ? 'tosUri' and pg_catalog.jsonb_typeof(p_cimd_anchor->'tosUri') not in ('null', 'string'))
-       or (p_cimd_anchor ? 'metadataEtag' and pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataEtag') not in ('null', 'string'))
-       or (p_cimd_anchor ? 'metadataLastModified' and pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataLastModified') not in ('null', 'string'))
-       or exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'redirectUris') el where pg_catalog.jsonb_typeof(el) <> 'string')
-       or exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'grantTypes') el where pg_catalog.jsonb_typeof(el) <> 'string')
-       or exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'responseTypes') el where pg_catalog.jsonb_typeof(el) <> 'string')
-       or exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'scopes') el where pg_catalog.jsonb_typeof(el) <> 'string') then
+    if pg_catalog.jsonb_typeof(p_cimd_anchor->'clientName') is distinct from 'string'
+       or pg_catalog.jsonb_typeof(p_cimd_anchor->'redirectUris') is distinct from 'array'
+       or pg_catalog.jsonb_typeof(p_cimd_anchor->'grantTypes') is distinct from 'array'
+       or pg_catalog.jsonb_typeof(p_cimd_anchor->'responseTypes') is distinct from 'array'
+       or pg_catalog.jsonb_typeof(p_cimd_anchor->'scopes') is distinct from 'array'
+       or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataCacheMode') is distinct from 'string'
+       or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataCachedAt') is distinct from 'string'
+       or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataExpiresAt') is distinct from 'string'
+       or (p_cimd_anchor ? 'logoUri' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'logoUri'), '') not in ('null', 'string'))
+       or (p_cimd_anchor ? 'clientUri' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'clientUri'), '') not in ('null', 'string'))
+       or (p_cimd_anchor ? 'policyUri' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'policyUri'), '') not in ('null', 'string'))
+       or (p_cimd_anchor ? 'tosUri' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'tosUri'), '') not in ('null', 'string'))
+       or (p_cimd_anchor ? 'metadataEtag' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataEtag'), '') not in ('null', 'string'))
+       or (p_cimd_anchor ? 'metadataLastModified' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataLastModified'), '') not in ('null', 'string')) then
+      return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+      return;
+    end if;
+
+    if exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'redirectUris') el where pg_catalog.jsonb_typeof(el) is distinct from 'string')
+       or exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'grantTypes') el where pg_catalog.jsonb_typeof(el) is distinct from 'string')
+       or exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'responseTypes') el where pg_catalog.jsonb_typeof(el) is distinct from 'string')
+       or exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'scopes') el where pg_catalog.jsonb_typeof(el) is distinct from 'string') then
       return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
       return;
     end if;
@@ -811,6 +815,7 @@ begin
        or (v_anchor_client_uri is not null and not private.is_valid_public_https_uri(v_anchor_client_uri, true))
        or (v_anchor_policy_uri is not null and not private.is_valid_public_https_uri(v_anchor_policy_uri, true))
        or (v_anchor_tos_uri is not null and not private.is_valid_public_https_uri(v_anchor_tos_uri, true))
+       or v_anchor_cache_mode is null
        or v_anchor_cache_mode not in ('cacheable', 'revalidate', 'no_store')
        or v_anchor_cached_at is null
        or v_anchor_expires_at is null

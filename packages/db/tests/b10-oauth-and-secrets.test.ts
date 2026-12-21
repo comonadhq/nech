@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   authenticateBearerToken,
   authenticateHumanJwt,
@@ -15,6 +15,7 @@ import {
   type HumanPrincipal,
   type SecretCipher,
 } from "@nech/auth";
+import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import {
   appendMessage,
@@ -35,6 +36,7 @@ import {
   setConnectionSecret,
   touchCimdOAuthClientCache,
   upsertCimdOAuthClient,
+  withRlsTransaction,
   type RlsDb,
 } from "../src";
 import {
@@ -1368,6 +1370,80 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
     expect(genuineRefresh.ok).toBe(true);
     if (genuineRefresh.ok) {
       expect(genuineRefresh.value._tag).toBe("Issued");
+    }
+  });
+
+  test("regression (R2-1): issue_oauth_authorization_code_in_tx returns invalid_input when p_cimd_anchor omits required JSON keys", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const cimdUri = `https://r2-1-${suffix}.acme.dev/oauth/client.json`;
+    const conn = await createConnection(rlsDb, ownerB, {
+      participant: {
+        mode: "create",
+        displayName: `R2-1 Agent ${suffix}`,
+        participantKind: "agent",
+      },
+      transport: "mcp",
+      provider: "custom",
+      destinationUrl: null,
+      destinationHost: null,
+    });
+    expect(conn.ok).toBe(true);
+    if (!conn.ok) {
+      throw new Error("expected connection");
+    }
+    const pkce = makeVerifier();
+    const baseAnchor = {
+      clientName: "R2-1 Client",
+      redirectUris: [REDIRECT_URI],
+      grantTypes: ["authorization_code"],
+      responseTypes: ["code"],
+      scopes: ["messages:read"],
+      metadataCacheMode: "cacheable",
+      metadataCachedAt: "2026-12-20T12:00:00.000Z",
+      metadataExpiresAt: "2026-12-20T12:05:00.000Z",
+    };
+    const missingKeyPayloads: readonly Record<string, unknown>[] = [
+      { ...baseAnchor, metadataCacheMode: undefined },
+      { ...baseAnchor, clientName: undefined },
+      { ...baseAnchor, redirectUris: undefined },
+      { ...baseAnchor, redirectUris: 123 },
+      { ...baseAnchor, metadataCachedAt: undefined },
+      { ...baseAnchor, metadataExpiresAt: undefined },
+    ];
+
+    for (const payload of missingKeyPayloads) {
+      const cleaned = Object.fromEntries(
+        Object.entries(payload).filter(([, value]) => value !== undefined),
+      );
+      const codeHash = createHash("sha256")
+        .update(`r2-1-${randomUUID()}`)
+        .digest("hex");
+      const res = await withRlsTransaction(rlsDb, ownerB, async (tx) => {
+        const rows = await tx.execute(
+          sql`select outcome
+          from private.issue_oauth_authorization_code_in_tx(
+            ${codeHash},
+            null::uuid,
+            ${conn.value.connectionId}::uuid,
+            ${REDIRECT_URI},
+            ${MCP_RESOURCE},
+            ${pkce.challenge},
+            array['messages:read']::text[],
+            ${cimdUri},
+            ${JSON.stringify(cleaned)}::jsonb
+          )`,
+        );
+        const row = rows[0];
+        const outcome =
+          typeof row === "object" && row !== null && "outcome" in row
+            ? String(row.outcome)
+            : "missing";
+        return { ok: true as const, value: outcome };
+      });
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.value).toBe("invalid_input");
+      }
     }
   });
 });
