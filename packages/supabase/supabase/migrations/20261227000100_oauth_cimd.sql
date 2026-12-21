@@ -729,6 +729,7 @@ declare
   v_scope text;
   v_clean_scopes text[] := '{}'::text[];
   v_allowed_scopes text[] := private.participant_scopes();
+  v_anchor_kind text;
   v_anchor_name text;
   v_anchor_raw_uris text[];
   v_anchor_clean_uris text[] := '{}'::text[];
@@ -747,6 +748,9 @@ declare
   v_anchor_last_modified text;
   v_anchor_cached_at timestamptz;
   v_anchor_expires_at timestamptz;
+  v_expected_cached_at timestamptz;
+  v_expected_etag text;
+  v_expected_last_modified text;
   v_uri text;
   v_grant text;
   v_effective_client_scopes text[];
@@ -794,18 +798,10 @@ begin
   end loop;
 
   if p_cimd_anchor is not null then
-    if pg_catalog.jsonb_typeof(p_cimd_anchor->'clientName') is distinct from 'string'
-       or pg_catalog.jsonb_typeof(p_cimd_anchor->'redirectUris') is distinct from 'array'
-       or pg_catalog.jsonb_typeof(p_cimd_anchor->'grantTypes') is distinct from 'array'
-       or pg_catalog.jsonb_typeof(p_cimd_anchor->'responseTypes') is distinct from 'array'
-       or pg_catalog.jsonb_typeof(p_cimd_anchor->'scopes') is distinct from 'array'
+    if pg_catalog.jsonb_typeof(p_cimd_anchor->'kind') is distinct from 'string'
        or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataCacheMode') is distinct from 'string'
        or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataCachedAt') is distinct from 'string'
        or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataExpiresAt') is distinct from 'string'
-       or (p_cimd_anchor ? 'logoUri' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'logoUri'), '') not in ('null', 'string'))
-       or (p_cimd_anchor ? 'clientUri' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'clientUri'), '') not in ('null', 'string'))
-       or (p_cimd_anchor ? 'policyUri' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'policyUri'), '') not in ('null', 'string'))
-       or (p_cimd_anchor ? 'tosUri' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'tosUri'), '') not in ('null', 'string'))
        or (p_cimd_anchor ? 'metadataEtag' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataEtag'), '') not in ('null', 'string'))
        or (p_cimd_anchor ? 'metadataLastModified' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataLastModified'), '') not in ('null', 'string'))
        or (p_cimd_anchor ? 'metadataCacheMaxAgeSeconds' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataCacheMaxAgeSeconds'), '') not in ('null', 'number')) then
@@ -813,23 +809,12 @@ begin
       return;
     end if;
 
-    if exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'redirectUris') el where pg_catalog.jsonb_typeof(el) is distinct from 'string')
-       or exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'grantTypes') el where pg_catalog.jsonb_typeof(el) is distinct from 'string')
-       or exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'responseTypes') el where pg_catalog.jsonb_typeof(el) is distinct from 'string')
-       or exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'scopes') el where pg_catalog.jsonb_typeof(el) is distinct from 'string') then
+    v_anchor_kind := p_cimd_anchor->>'kind';
+    if v_anchor_kind is null or v_anchor_kind not in ('upsert', 'touch') then
       return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
       return;
     end if;
 
-    v_anchor_name := pg_catalog.btrim(p_cimd_anchor->>'clientName');
-    select pg_catalog.array_agg(el) into v_anchor_raw_uris from pg_catalog.jsonb_array_elements_text(p_cimd_anchor->'redirectUris') el;
-    select pg_catalog.array_agg(el) into v_anchor_raw_grants from pg_catalog.jsonb_array_elements_text(p_cimd_anchor->'grantTypes') el;
-    select pg_catalog.array_agg(el) into v_anchor_raw_responses from pg_catalog.jsonb_array_elements_text(p_cimd_anchor->'responseTypes') el;
-    select pg_catalog.array_agg(el) into v_anchor_raw_scopes from pg_catalog.jsonb_array_elements_text(p_cimd_anchor->'scopes') el;
-    v_anchor_logo_uri := p_cimd_anchor->>'logoUri';
-    v_anchor_client_uri := p_cimd_anchor->>'clientUri';
-    v_anchor_policy_uri := p_cimd_anchor->>'policyUri';
-    v_anchor_tos_uri := p_cimd_anchor->>'tosUri';
     v_anchor_cache_mode := p_cimd_anchor->>'metadataCacheMode';
     v_anchor_etag := case when v_anchor_cache_mode = 'no_store' then null else p_cimd_anchor->>'metadataEtag' end;
     v_anchor_last_modified := case when v_anchor_cache_mode = 'no_store' then null else p_cimd_anchor->>'metadataLastModified' end;
@@ -853,23 +838,7 @@ begin
       return;
     end;
 
-    if v_anchor_name is null
-       or pg_catalog.char_length(v_anchor_name) < 1
-       or pg_catalog.char_length(v_anchor_name) > 120
-       or v_anchor_raw_uris is null
-       or pg_catalog.cardinality(v_anchor_raw_uris) < 1
-       or pg_catalog.cardinality(v_anchor_raw_uris) > 10
-       or v_anchor_raw_grants is null
-       or pg_catalog.cardinality(v_anchor_raw_grants) < 1
-       or v_anchor_raw_responses is distinct from array['code']::text[]
-       or v_anchor_raw_scopes is null
-       or pg_catalog.cardinality(v_anchor_raw_scopes) < 1
-       or pg_catalog.cardinality(v_anchor_raw_scopes) > pg_catalog.cardinality(v_allowed_scopes)
-       or (v_anchor_logo_uri is not null and not private.is_valid_public_https_uri(v_anchor_logo_uri, false))
-       or (v_anchor_client_uri is not null and not private.is_valid_public_https_uri(v_anchor_client_uri, true))
-       or (v_anchor_policy_uri is not null and not private.is_valid_public_https_uri(v_anchor_policy_uri, true))
-       or (v_anchor_tos_uri is not null and not private.is_valid_public_https_uri(v_anchor_tos_uri, true))
-       or v_anchor_cache_mode is null
+    if v_anchor_cache_mode is null
        or v_anchor_cache_mode not in ('cacheable', 'revalidate', 'no_store')
        or (v_anchor_max_age_seconds is not null and (v_anchor_max_age_seconds < 1 or v_anchor_max_age_seconds > 2147483647))
        or v_anchor_cached_at is null
@@ -882,42 +851,115 @@ begin
       return;
     end if;
 
-    foreach v_uri in array v_anchor_raw_uris loop
-      if v_uri is null
-         or pg_catalog.char_length(v_uri) < 1
-         or pg_catalog.char_length(v_uri) > 2048
-         or (v_uri !~ '^https?://' and v_uri <> 'cursor://anysphere.cursor-mcp/oauth/callback')
-         or v_uri = any(v_anchor_clean_uris) then
+    if v_anchor_kind = 'touch' then
+      if pg_catalog.jsonb_typeof(p_cimd_anchor->'expectedMetadataCachedAt') is distinct from 'string'
+         or (p_cimd_anchor ? 'expectedMetadataEtag' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'expectedMetadataEtag'), '') not in ('null', 'string'))
+         or (p_cimd_anchor ? 'expectedMetadataLastModified' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'expectedMetadataLastModified'), '') not in ('null', 'string')) then
         return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
         return;
       end if;
-      v_anchor_clean_uris := pg_catalog.array_append(v_anchor_clean_uris, v_uri);
-    end loop;
 
-    foreach v_grant in array v_anchor_raw_grants loop
-      if v_grant is null
-         or v_grant not in ('authorization_code', 'refresh_token')
-         or v_grant = any(v_anchor_clean_grants) then
+      begin
+        v_expected_cached_at := (p_cimd_anchor->>'expectedMetadataCachedAt')::timestamptz;
+      exception when others then
+        return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+        return;
+      end;
+      if v_expected_cached_at is null then
         return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
         return;
       end if;
-      v_anchor_clean_grants := pg_catalog.array_append(v_anchor_clean_grants, v_grant);
-    end loop;
+      v_expected_etag := p_cimd_anchor->>'expectedMetadataEtag';
+      v_expected_last_modified := p_cimd_anchor->>'expectedMetadataLastModified';
+    else
+      if pg_catalog.jsonb_typeof(p_cimd_anchor->'clientName') is distinct from 'string'
+         or pg_catalog.jsonb_typeof(p_cimd_anchor->'redirectUris') is distinct from 'array'
+         or pg_catalog.jsonb_typeof(p_cimd_anchor->'grantTypes') is distinct from 'array'
+         or pg_catalog.jsonb_typeof(p_cimd_anchor->'responseTypes') is distinct from 'array'
+         or pg_catalog.jsonb_typeof(p_cimd_anchor->'scopes') is distinct from 'array'
+         or (p_cimd_anchor ? 'logoUri' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'logoUri'), '') not in ('null', 'string'))
+         or (p_cimd_anchor ? 'clientUri' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'clientUri'), '') not in ('null', 'string'))
+         or (p_cimd_anchor ? 'policyUri' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'policyUri'), '') not in ('null', 'string'))
+         or (p_cimd_anchor ? 'tosUri' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'tosUri'), '') not in ('null', 'string')) then
+        return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+        return;
+      end if;
 
-    if not ('authorization_code' = any(v_anchor_clean_grants)) then
-      return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
-      return;
+      if exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'redirectUris') el where pg_catalog.jsonb_typeof(el) is distinct from 'string')
+         or exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'grantTypes') el where pg_catalog.jsonb_typeof(el) is distinct from 'string')
+         or exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'responseTypes') el where pg_catalog.jsonb_typeof(el) is distinct from 'string')
+         or exists (select 1 from pg_catalog.jsonb_array_elements(p_cimd_anchor->'scopes') el where pg_catalog.jsonb_typeof(el) is distinct from 'string') then
+        return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+        return;
+      end if;
+
+      v_anchor_name := pg_catalog.btrim(p_cimd_anchor->>'clientName');
+      select pg_catalog.array_agg(el) into v_anchor_raw_uris from pg_catalog.jsonb_array_elements_text(p_cimd_anchor->'redirectUris') el;
+      select pg_catalog.array_agg(el) into v_anchor_raw_grants from pg_catalog.jsonb_array_elements_text(p_cimd_anchor->'grantTypes') el;
+      select pg_catalog.array_agg(el) into v_anchor_raw_responses from pg_catalog.jsonb_array_elements_text(p_cimd_anchor->'responseTypes') el;
+      select pg_catalog.array_agg(el) into v_anchor_raw_scopes from pg_catalog.jsonb_array_elements_text(p_cimd_anchor->'scopes') el;
+      v_anchor_logo_uri := p_cimd_anchor->>'logoUri';
+      v_anchor_client_uri := p_cimd_anchor->>'clientUri';
+      v_anchor_policy_uri := p_cimd_anchor->>'policyUri';
+      v_anchor_tos_uri := p_cimd_anchor->>'tosUri';
+
+      if v_anchor_name is null
+         or pg_catalog.char_length(v_anchor_name) < 1
+         or pg_catalog.char_length(v_anchor_name) > 120
+         or v_anchor_raw_uris is null
+         or pg_catalog.cardinality(v_anchor_raw_uris) < 1
+         or pg_catalog.cardinality(v_anchor_raw_uris) > 10
+         or v_anchor_raw_grants is null
+         or pg_catalog.cardinality(v_anchor_raw_grants) < 1
+         or v_anchor_raw_responses is distinct from array['code']::text[]
+         or v_anchor_raw_scopes is null
+         or pg_catalog.cardinality(v_anchor_raw_scopes) < 1
+         or pg_catalog.cardinality(v_anchor_raw_scopes) > pg_catalog.cardinality(v_allowed_scopes)
+         or (v_anchor_logo_uri is not null and not private.is_valid_public_https_uri(v_anchor_logo_uri, false))
+         or (v_anchor_client_uri is not null and not private.is_valid_public_https_uri(v_anchor_client_uri, true))
+         or (v_anchor_policy_uri is not null and not private.is_valid_public_https_uri(v_anchor_policy_uri, true))
+         or (v_anchor_tos_uri is not null and not private.is_valid_public_https_uri(v_anchor_tos_uri, true)) then
+        return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+        return;
+      end if;
+
+      foreach v_uri in array v_anchor_raw_uris loop
+        if v_uri is null
+           or pg_catalog.char_length(v_uri) < 1
+           or pg_catalog.char_length(v_uri) > 2048
+           or (v_uri !~ '^https?://' and v_uri <> 'cursor://anysphere.cursor-mcp/oauth/callback')
+           or v_uri = any(v_anchor_clean_uris) then
+          return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+          return;
+        end if;
+        v_anchor_clean_uris := pg_catalog.array_append(v_anchor_clean_uris, v_uri);
+      end loop;
+
+      foreach v_grant in array v_anchor_raw_grants loop
+        if v_grant is null
+           or v_grant not in ('authorization_code', 'refresh_token')
+           or v_grant = any(v_anchor_clean_grants) then
+          return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+          return;
+        end if;
+        v_anchor_clean_grants := pg_catalog.array_append(v_anchor_clean_grants, v_grant);
+      end loop;
+
+      if not ('authorization_code' = any(v_anchor_clean_grants)) then
+        return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+        return;
+      end if;
+
+      foreach v_scope in array v_anchor_raw_scopes loop
+        if v_scope is null
+           or not (v_scope = any(v_allowed_scopes))
+           or v_scope = any(v_anchor_clean_scopes) then
+          return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+          return;
+        end if;
+        v_anchor_clean_scopes := pg_catalog.array_append(v_anchor_clean_scopes, v_scope);
+      end loop;
     end if;
-
-    foreach v_scope in array v_anchor_raw_scopes loop
-      if v_scope is null
-         or not (v_scope = any(v_allowed_scopes))
-         or v_scope = any(v_anchor_clean_scopes) then
-        return query select 'invalid_input'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
-        return;
-      end if;
-      v_anchor_clean_scopes := pg_catalog.array_append(v_anchor_clean_scopes, v_scope);
-    end loop;
 
     perform pg_catalog.pg_advisory_xact_lock(9093, pg_catalog.hashtext(p_client_id_uri));
 
@@ -978,11 +1020,31 @@ begin
   end if;
 
   if p_cimd_anchor is not null then
-    if v_client.id is not null and v_client.revoked_at is not null then
-      return query select 'invalid_client'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
-      return;
+    if v_anchor_kind = 'touch' then
+      if v_client.id is null or v_client.revoked_at is not null then
+        return query select 'invalid_client'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+        return;
+      end if;
+      if v_client.metadata_cached_at is distinct from v_expected_cached_at
+         or v_client.metadata_etag is distinct from v_expected_etag
+         or v_client.metadata_last_modified is distinct from v_expected_last_modified then
+        return query select 'conflict'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+        return;
+      end if;
+      v_effective_client_scopes := v_client.scopes;
+    else
+      if v_client.id is not null and v_client.revoked_at is not null then
+        return query select 'invalid_client'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+        return;
+      end if;
+      if v_client.id is not null
+         and v_client.metadata_cached_at is not null
+         and v_client.metadata_cached_at > v_anchor_cached_at then
+        return query select 'conflict'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+        return;
+      end if;
+      v_effective_client_scopes := v_anchor_clean_scopes;
     end if;
-    v_effective_client_scopes := v_anchor_clean_scopes;
   else
     if v_client.id is null or v_client.revoked_at is not null then
       return query select 'invalid_client'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
@@ -1030,7 +1092,23 @@ begin
   end if;
 
   if p_cimd_anchor is not null then
-    if v_client.id is not null then
+    if v_anchor_kind = 'touch' then
+      update private.oauth_clients oc
+         set metadata_cache_mode = v_anchor_cache_mode,
+             metadata_cache_max_age_seconds = v_anchor_max_age_seconds,
+             metadata_etag = v_anchor_etag,
+             metadata_last_modified = v_anchor_last_modified,
+             metadata_cached_at = v_anchor_cached_at,
+             metadata_expires_at = v_anchor_expires_at
+       where oc.id = v_client.id
+         and oc.revoked_at is null
+       returning * into v_client;
+
+      if not found then
+        return query select 'invalid_client'::text, null::uuid, null::uuid, null::text[], null::timestamptz;
+        return;
+      end if;
+    elsif v_client.id is not null then
       update private.oauth_clients oc
          set client_name = v_anchor_name,
              redirect_uris = v_anchor_clean_uris,

@@ -137,14 +137,30 @@ export type RegisterOAuthClientOutcome =
   | { readonly _tag: "Registered"; readonly client: OAuthClientRecord }
   | { readonly _tag: "InvalidClientMetadata"; readonly reason: string };
 
+export type CimdAnchorIssueInput =
+  | ({
+      readonly kind: "upsert";
+    } & Omit<UpsertCimdOAuthClientInput, "clientIdUri">)
+  | {
+      readonly kind: "touch";
+      readonly expectedMetadataCachedAt: Date;
+      readonly expectedMetadataEtag: string | null;
+      readonly expectedMetadataLastModified: string | null;
+      readonly metadataCacheMode: CimdMetadataCacheMode;
+      readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
+      readonly metadataEtag?: string | null | undefined;
+      readonly metadataLastModified?: string | null | undefined;
+      readonly metadataCachedAt: Date;
+      readonly metadataExpiresAt: Date;
+    };
+
 export type IssueOAuthCodeInput = OAuthClientIdRef & {
   readonly connectionId: ConnectionId;
   readonly redirectUri: string;
   readonly resource: string;
   readonly codeChallenge: string;
   readonly scopes: readonly ParticipantScope[];
-  readonly cimdAnchor?:
-    Omit<UpsertCimdOAuthClientInput, "clientIdUri"> | undefined;
+  readonly cimdAnchor?: CimdAnchorIssueInput | undefined;
 };
 
 export interface IssuedOAuthCode {
@@ -160,6 +176,7 @@ export type IssueOAuthCodeFailure =
   | { readonly _tag: "InvalidInput"; readonly reason: string }
   | { readonly _tag: "InvalidClient"; readonly reason: string }
   | { readonly _tag: "InvalidScope"; readonly reason: string }
+  | { readonly _tag: "Conflict"; readonly reason: string }
   | { readonly _tag: "ConnectionUnavailable"; readonly reason: string };
 
 export type ExchangeOAuthCodeInput = OAuthClientIdRef & {
@@ -829,26 +846,43 @@ export async function issueOAuthAuthorizationCodeInTx(
   const generatedCode = generateOAuthToken(OAUTH_CODE_PREFIX);
   const clientRef = resolveClientRefParams(input);
   const cimdAnchorPayload =
-    input.cimdAnchor !== undefined
-      ? JSON.stringify({
-          clientName: input.cimdAnchor.clientName,
-          redirectUris: [...input.cimdAnchor.redirectUris],
-          grantTypes: [...input.cimdAnchor.grantTypes],
-          responseTypes: [...input.cimdAnchor.responseTypes],
-          scopes: [...input.cimdAnchor.scopes],
-          logoUri: input.cimdAnchor.logoUri ?? null,
-          clientUri: input.cimdAnchor.clientUri ?? null,
-          policyUri: input.cimdAnchor.policyUri ?? null,
-          tosUri: input.cimdAnchor.tosUri ?? null,
-          metadataCacheMode: input.cimdAnchor.metadataCacheMode,
-          metadataCacheMaxAgeSeconds:
-            input.cimdAnchor.metadataCacheMaxAgeSeconds ?? null,
-          metadataEtag: input.cimdAnchor.metadataEtag ?? null,
-          metadataLastModified: input.cimdAnchor.metadataLastModified ?? null,
-          metadataCachedAt: input.cimdAnchor.metadataCachedAt.toISOString(),
-          metadataExpiresAt: input.cimdAnchor.metadataExpiresAt.toISOString(),
-        })
-      : null;
+    input.cimdAnchor === undefined
+      ? null
+      : input.cimdAnchor.kind === "touch"
+        ? JSON.stringify({
+            kind: "touch",
+            expectedMetadataCachedAt:
+              input.cimdAnchor.expectedMetadataCachedAt.toISOString(),
+            expectedMetadataEtag: input.cimdAnchor.expectedMetadataEtag,
+            expectedMetadataLastModified:
+              input.cimdAnchor.expectedMetadataLastModified,
+            metadataCacheMode: input.cimdAnchor.metadataCacheMode,
+            metadataCacheMaxAgeSeconds:
+              input.cimdAnchor.metadataCacheMaxAgeSeconds ?? null,
+            metadataEtag: input.cimdAnchor.metadataEtag ?? null,
+            metadataLastModified: input.cimdAnchor.metadataLastModified ?? null,
+            metadataCachedAt: input.cimdAnchor.metadataCachedAt.toISOString(),
+            metadataExpiresAt: input.cimdAnchor.metadataExpiresAt.toISOString(),
+          })
+        : JSON.stringify({
+            kind: "upsert",
+            clientName: input.cimdAnchor.clientName,
+            redirectUris: [...input.cimdAnchor.redirectUris],
+            grantTypes: [...input.cimdAnchor.grantTypes],
+            responseTypes: [...input.cimdAnchor.responseTypes],
+            scopes: [...input.cimdAnchor.scopes],
+            logoUri: input.cimdAnchor.logoUri ?? null,
+            clientUri: input.cimdAnchor.clientUri ?? null,
+            policyUri: input.cimdAnchor.policyUri ?? null,
+            tosUri: input.cimdAnchor.tosUri ?? null,
+            metadataCacheMode: input.cimdAnchor.metadataCacheMode,
+            metadataCacheMaxAgeSeconds:
+              input.cimdAnchor.metadataCacheMaxAgeSeconds ?? null,
+            metadataEtag: input.cimdAnchor.metadataEtag ?? null,
+            metadataLastModified: input.cimdAnchor.metadataLastModified ?? null,
+            metadataCachedAt: input.cimdAnchor.metadataCachedAt.toISOString(),
+            metadataExpiresAt: input.cimdAnchor.metadataExpiresAt.toISOString(),
+          });
   const rows = await tx.execute(
     sql`select
       outcome,
@@ -909,6 +943,15 @@ export async function issueOAuthAuthorizationCodeInTx(
         error: {
           _tag: "InvalidScope",
           reason: "requested scopes are outside allowed client scopes",
+        },
+      };
+    case "conflict":
+      return {
+        ok: false,
+        error: {
+          _tag: "Conflict",
+          reason:
+            "client metadata changed during authorization; retry approval",
         },
       };
     case "connection_unavailable":

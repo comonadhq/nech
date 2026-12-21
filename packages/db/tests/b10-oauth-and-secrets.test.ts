@@ -1393,6 +1393,7 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
     }
     const pkce = makeVerifier();
     const baseAnchor = {
+      kind: "upsert",
       clientName: "R2-1 Client",
       redirectUris: [REDIRECT_URI],
       grantTypes: ["authorization_code"],
@@ -1403,6 +1404,7 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
       metadataExpiresAt: "2026-12-20T12:05:00.000Z",
     };
     const missingKeyPayloads: readonly Record<string, unknown>[] = [
+      { ...baseAnchor, kind: undefined },
       { ...baseAnchor, metadataCacheMode: undefined },
       { ...baseAnchor, clientName: undefined },
       { ...baseAnchor, redirectUris: undefined },

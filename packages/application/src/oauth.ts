@@ -1120,15 +1120,10 @@ export const OAuthServiceLive: Layer.Layer<
                   cached.scopes,
                 );
                 cimdAnchorForTx = {
-                  clientName: cached.clientName,
-                  redirectUris: cached.redirectUris,
-                  grantTypes: cached.grantTypes,
-                  responseTypes: ["code"],
-                  scopes: cached.scopes,
-                  logoUri: cached.logoUri,
-                  clientUri: cached.clientUri,
-                  policyUri: cached.policyUri,
-                  tosUri: cached.tosUri,
+                  kind: "touch",
+                  expectedMetadataCachedAt: cached.metadataCachedAt,
+                  expectedMetadataEtag: cached.metadataEtag,
+                  expectedMetadataLastModified: cached.metadataLastModified,
                   metadataCacheMode: expiry.mode,
                   metadataCacheMaxAgeSeconds: expiry.reusableMaxAgeSeconds,
                   metadataEtag: expiry.etag,
@@ -1158,6 +1153,7 @@ export const OAuthServiceLive: Layer.Layer<
                   validated.value.scopes,
                 );
                 cimdAnchorForTx = {
+                  kind: "upsert",
                   clientName: validated.value.clientName,
                   redirectUris: validated.value.redirectUris,
                   grantTypes: validated.value.grantTypes,

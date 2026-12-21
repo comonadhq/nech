@@ -78,23 +78,37 @@ export class DestinationResolver extends Context.Service<
   DestinationResolverService
 >()("@nech/application/DestinationResolver") {}
 
-export interface CimdAnchorTxInput {
-  readonly clientName: string;
-  readonly redirectUris: readonly string[];
-  readonly grantTypes: readonly ("authorization_code" | "refresh_token")[];
-  readonly responseTypes: readonly ["code"];
-  readonly scopes: readonly ParticipantScope[];
-  readonly logoUri?: string | null | undefined;
-  readonly clientUri?: string | null | undefined;
-  readonly policyUri?: string | null | undefined;
-  readonly tosUri?: string | null | undefined;
-  readonly metadataCacheMode: CimdCacheMode;
-  readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
-  readonly metadataEtag?: string | null | undefined;
-  readonly metadataLastModified?: string | null | undefined;
-  readonly metadataCachedAt: Date;
-  readonly metadataExpiresAt: Date;
-}
+export type CimdAnchorTxInput =
+  | {
+      readonly kind: "upsert";
+      readonly clientName: string;
+      readonly redirectUris: readonly string[];
+      readonly grantTypes: readonly ("authorization_code" | "refresh_token")[];
+      readonly responseTypes: readonly ["code"];
+      readonly scopes: readonly ParticipantScope[];
+      readonly logoUri?: string | null | undefined;
+      readonly clientUri?: string | null | undefined;
+      readonly policyUri?: string | null | undefined;
+      readonly tosUri?: string | null | undefined;
+      readonly metadataCacheMode: CimdCacheMode;
+      readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
+      readonly metadataEtag?: string | null | undefined;
+      readonly metadataLastModified?: string | null | undefined;
+      readonly metadataCachedAt: Date;
+      readonly metadataExpiresAt: Date;
+    }
+  | {
+      readonly kind: "touch";
+      readonly expectedMetadataCachedAt: Date;
+      readonly expectedMetadataEtag: string | null;
+      readonly expectedMetadataLastModified: string | null;
+      readonly metadataCacheMode: CimdCacheMode;
+      readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
+      readonly metadataEtag?: string | null | undefined;
+      readonly metadataLastModified?: string | null | undefined;
+      readonly metadataCachedAt: Date;
+      readonly metadataExpiresAt: Date;
+    };
 
 export interface IssueOAuthCodeTxCommand {
   readonly clientIdentifier: OAuthClientIdentifier;

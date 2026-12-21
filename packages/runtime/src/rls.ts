@@ -1269,6 +1269,8 @@ function mapIssueOAuthCodeFailure(
     case "InvalidClient":
     case "InvalidScope":
       return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Conflict":
+      return new Conflict({ reason: error.reason });
     case "ConnectionUnavailable":
       return new ConnectionUnavailable({ reason: error.reason });
     case "QuotaExceeded":

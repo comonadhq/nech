@@ -2947,4 +2947,199 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
 
     await r25Runtime.dispose();
   });
+
+  test("regression (R2-2/S4): delayed 304 approval cannot overwrite newer concurrent CIMD metadata", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const uri = `https://r2-2-${suffix}.acme.dev/oauth/client.json`;
+    const redirectUriV1 = `https://r2-2-${suffix}.acme.dev/callback-v1`;
+    const redirectUriV2 = `https://r2-2-${suffix}.acme.dev/callback-v2`;
+    const pkce = makePkcePair();
+    let clockMs = Date.parse("2026-12-20T22:00:00.000Z");
+
+    let mode: "seed_v1" | "pause_304" | "serve_v2" | "plain_304" = "seed_v1";
+    let releaseApprovalFetch: (() => void) | undefined;
+    let approvalFetchStarted: (() => void) | undefined;
+    const approvalFetchPaused = new Promise<void>((resolve) => {
+      approvalFetchStarted = resolve;
+    });
+
+    const r22Runtime = createProcessRuntime(
+      createRlsProcessLayer(runtimeDb, {
+        now: () => new Date(clockMs),
+        cimdMetadataLayer: makeCimdMetadataFake(
+          async () => {
+            if (mode === "seed_v1") {
+              return {
+                kind: "document",
+                headers: {
+                  "cache-control": "public, max-age=60",
+                  etag: '"v1"',
+                },
+                document: {
+                  client_id: uri,
+                  client_name: "V1 Original",
+                  redirect_uris: [redirectUriV1],
+                  token_endpoint_auth_method: "none",
+                  scope: "messages:read",
+                },
+              };
+            }
+            if (mode === "pause_304") {
+              mode = "serve_v2";
+              approvalFetchStarted?.();
+              await new Promise<void>((resolve) => {
+                releaseApprovalFetch = resolve;
+              });
+              return {
+                kind: "not_modified",
+                headers: {},
+              };
+            }
+            if (mode === "plain_304") {
+              return {
+                kind: "not_modified",
+                headers: {},
+              };
+            }
+            return {
+              kind: "document",
+              headers: { "cache-control": "public, max-age=600", etag: '"v2"' },
+              document: {
+                client_id: uri,
+                client_name: "V2 Updated",
+                redirect_uris: [redirectUriV2],
+                token_endpoint_auth_method: "none",
+                scope: "messages:read",
+              },
+            };
+          },
+          { now: () => new Date(clockMs) },
+        ),
+      }),
+    );
+
+    const r22App = createApiApp({
+      runtime: r22Runtime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+      webOrigin: WEB_ORIGIN,
+      trustProxy: true,
+      now: () => new Date(clockMs),
+    });
+
+    const seedRes = await r22App.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "fly-client-ip": "198.51.100.220",
+        },
+        body: JSON.stringify({
+          client_id: uri,
+          redirect_uri: redirectUriV1,
+          response_type: "code",
+          code_challenge: pkce.challenge,
+          code_challenge_method: "S256",
+          scope: "messages:read",
+          resource: CANONICAL_RESOURCE,
+        }),
+      }),
+    );
+    expect(seedRes.status).toBe(200);
+
+    clockMs += 61_000;
+    mode = "pause_304";
+    const approvePromise = r22App.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/oauth/approve`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${ownerAJwt}`,
+          "x-nech-workspace-id": wsAId,
+          "fly-client-ip": "198.51.100.221",
+        },
+        body: JSON.stringify({
+          clientId: uri,
+          redirectUri: redirectUriV1,
+          resource: CANONICAL_RESOURCE,
+          codeChallenge: pkce.challenge,
+          codeChallengeMethod: "S256",
+          scopes: ["messages:read"],
+          target: { mode: "existing", connectionId: connMcpAId },
+        }),
+      }),
+    );
+
+    await approvalFetchPaused;
+
+    clockMs += 5_000;
+    const v2Validate = await r22App.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "fly-client-ip": "198.51.100.222",
+        },
+        body: JSON.stringify({
+          client_id: uri,
+          redirect_uri: redirectUriV2,
+          response_type: "code",
+          code_challenge: pkce.challenge,
+          code_challenge_method: "S256",
+          scope: "messages:read",
+          resource: CANONICAL_RESOURCE,
+        }),
+      }),
+    );
+    expect(v2Validate.status).toBe(200);
+    expect((await readJsonObj(v2Validate)).clientName).toBe("V2 Updated");
+
+    releaseApprovalFetch?.();
+    const approveRes = await approvePromise;
+    expect(approveRes.status).toBe(409);
+
+    const [stored] = await admin`
+      select client_name, redirect_uris, metadata_etag
+      from private.oauth_clients
+      where client_id_uri = ${uri}
+    `;
+    expect(stored?.client_name).toBe("V2 Updated");
+    expect(stored?.redirect_uris).toEqual([redirectUriV2]);
+    expect(stored?.metadata_etag).toBe('"v2"');
+
+    clockMs += 601_000;
+    mode = "plain_304";
+    const freshApproveV2 = await r22App.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/oauth/approve`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${ownerAJwt}`,
+          "x-nech-workspace-id": wsAId,
+          "fly-client-ip": "198.51.100.223",
+        },
+        body: JSON.stringify({
+          clientId: uri,
+          redirectUri: redirectUriV2,
+          resource: CANONICAL_RESOURCE,
+          codeChallenge: pkce.challenge,
+          codeChallengeMethod: "S256",
+          scopes: ["messages:read"],
+          target: { mode: "existing", connectionId: connMcpAId },
+        }),
+      }),
+    );
+    expect(freshApproveV2.status).toBe(201);
+    const [afterTouch] = await admin`
+      select client_name, redirect_uris, metadata_etag
+      from private.oauth_clients
+      where client_id_uri = ${uri}
+    `;
+    expect(afterTouch?.client_name).toBe("V2 Updated");
+    expect(afterTouch?.redirect_uris).toEqual([redirectUriV2]);
+    expect(afterTouch?.metadata_etag).toBe('"v2"');
+
+    await r22Runtime.dispose();
+  });
 });
