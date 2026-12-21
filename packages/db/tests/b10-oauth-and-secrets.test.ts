@@ -1645,7 +1645,10 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
       from private.oauth_clients
       where id = ${v2.value.client.clientId}::uuid
     `;
-    expect(beforeVerifyRow?.row_xmin).toBeDefined();
+    if (beforeVerifyRow === undefined) {
+      throw new Error("expected oauth_clients row before verify approval");
+    }
+    expect(beforeVerifyRow.row_xmin).toMatch(/^\d+$/);
 
     const freshVerify = await issueCode(rlsDb, ownerB, {
       clientIdUri: cimdUri,
@@ -1666,7 +1669,10 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
       from private.oauth_clients
       where id = ${v2.value.client.clientId}::uuid
     `;
-    expect(afterVerifyRow?.row_xmin).toBe(beforeVerifyRow?.row_xmin);
+    if (afterVerifyRow === undefined) {
+      throw new Error("expected oauth_clients row after verify approval");
+    }
+    expect(afterVerifyRow.row_xmin).toBe(beforeVerifyRow.row_xmin);
 
     const afterVerify = await lookupOAuthClientByUri(rlsDb, cimdUri);
     expect(afterVerify.ok).toBe(true);
@@ -1686,9 +1692,13 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
       from private.oauth_clients
       where id = ${v2.value.client.clientId}::uuid
     `;
-    expect(afterSameValueUpdateRow?.row_xmin).not.toBe(
-      beforeVerifyRow?.row_xmin,
-    );
+    if (afterSameValueUpdateRow === undefined) {
+      throw new Error(
+        "expected oauth_clients row after positive-control update",
+      );
+    }
+    expect(afterSameValueUpdateRow.row_xmin).toMatch(/^\d+$/);
+    expect(afterSameValueUpdateRow.row_xmin).not.toBe(beforeVerifyRow.row_xmin);
 
     await admin`
       update private.oauth_clients
