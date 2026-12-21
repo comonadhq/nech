@@ -521,9 +521,13 @@ export function computeCimdCacheExpiry(
   input: CimdCacheHeaderInput,
 ): CimdCacheExpiry {
   const cachedAt = new Date(input.nowMs);
-  const cc = parseCacheControlDirectives(
-    readHeaderCaseInsensitive(input.headers, "cache-control"),
+  const rawCacheControl = readHeaderCaseInsensitive(
+    input.headers,
+    "cache-control",
   );
+  const hasCacheControlHeader =
+    rawCacheControl !== undefined && rawCacheControl.trim() !== "";
+  const cc = parseCacheControlDirectives(rawCacheControl);
 
   if (cc.noStore) {
     return {
@@ -562,7 +566,7 @@ export function computeCimdCacheExpiry(
     return {
       mode: "revalidate",
       ttlSeconds: 0,
-      reusableMaxAgeSeconds: null,
+      reusableMaxAgeSeconds: 0,
       cachedAt,
       expiresAt: cachedAt,
       etag,
@@ -578,16 +582,68 @@ export function computeCimdCacheExpiry(
   let reusableMaxAgeSeconds: number | null;
   if (cc.hasSMaxAge) {
     rawLifetimeSeconds = cc.sMaxAge ?? 0;
-    reusableMaxAgeSeconds =
-      rawLifetimeSeconds >= 1
-        ? Math.min(rawLifetimeSeconds, CIMD_MAX_REUSABLE_MAX_AGE_SECONDS)
-        : null;
+    reusableMaxAgeSeconds = Math.min(
+      rawLifetimeSeconds,
+      CIMD_MAX_REUSABLE_MAX_AGE_SECONDS,
+    );
   } else if (cc.hasMaxAge) {
     rawLifetimeSeconds = cc.maxAge ?? 0;
-    reusableMaxAgeSeconds =
-      rawLifetimeSeconds >= 1
-        ? Math.min(rawLifetimeSeconds, CIMD_MAX_REUSABLE_MAX_AGE_SECONDS)
-        : null;
+    reusableMaxAgeSeconds = Math.min(
+      rawLifetimeSeconds,
+      CIMD_MAX_REUSABLE_MAX_AGE_SECONDS,
+    );
+  } else if (!hasCacheControlHeader && input.previousPolicy !== undefined) {
+    switch (input.previousPolicy.kind) {
+      case "no_store":
+        return {
+          mode: "no_store",
+          ttlSeconds: 0,
+          reusableMaxAgeSeconds: null,
+          cachedAt,
+          expiresAt: cachedAt,
+          etag: null,
+          lastModified: null,
+        };
+      case "revalidate":
+        return {
+          mode: "revalidate",
+          ttlSeconds: 0,
+          reusableMaxAgeSeconds: 0,
+          cachedAt,
+          expiresAt: cachedAt,
+          etag,
+          lastModified,
+        };
+      case "max_age":
+        rawLifetimeSeconds = Math.max(0, input.previousPolicy.maxAgeSeconds);
+        reusableMaxAgeSeconds = Math.min(
+          rawLifetimeSeconds,
+          CIMD_MAX_REUSABLE_MAX_AGE_SECONDS,
+        );
+        break;
+      case "expires": {
+        const rawExpires = readHeaderCaseInsensitive(input.headers, "expires");
+        if (rawExpires !== undefined) {
+          const parsedExpiresMs = Date.parse(rawExpires);
+          rawLifetimeSeconds = Number.isNaN(parsedExpiresMs)
+            ? 0
+            : Math.max(0, Math.floor((parsedExpiresMs - input.nowMs) / 1000));
+        } else {
+          rawLifetimeSeconds = Math.max(
+            0,
+            Math.floor(
+              (input.previousPolicy.expiresAt.getTime() - input.nowMs) / 1000,
+            ),
+          );
+        }
+        reusableMaxAgeSeconds = null;
+        break;
+      }
+      default: {
+        const unhandled: never = input.previousPolicy;
+        return unhandled;
+      }
+    }
   } else {
     const rawExpires = readHeaderCaseInsensitive(input.headers, "expires");
     if (rawExpires !== undefined) {
@@ -596,49 +652,17 @@ export function computeCimdCacheExpiry(
         ? 0
         : Math.max(0, Math.floor((parsedExpiresMs - input.nowMs) / 1000));
       reusableMaxAgeSeconds = null;
-    } else if (input.previousPolicy !== undefined) {
-      switch (input.previousPolicy.kind) {
-        case "no_store":
-          return {
-            mode: "no_store",
-            ttlSeconds: 0,
-            reusableMaxAgeSeconds: null,
-            cachedAt,
-            expiresAt: cachedAt,
-            etag: null,
-            lastModified: null,
-          };
-        case "revalidate":
-          return {
-            mode: "revalidate",
-            ttlSeconds: 0,
-            reusableMaxAgeSeconds: null,
-            cachedAt,
-            expiresAt: cachedAt,
-            etag,
-            lastModified,
-          };
-        case "max_age":
-          rawLifetimeSeconds = Math.max(0, input.previousPolicy.maxAgeSeconds);
-          reusableMaxAgeSeconds =
-            rawLifetimeSeconds >= 1
-              ? Math.min(rawLifetimeSeconds, CIMD_MAX_REUSABLE_MAX_AGE_SECONDS)
-              : null;
-          break;
-        case "expires":
-          rawLifetimeSeconds = Math.max(
-            0,
-            Math.floor(
-              (input.previousPolicy.expiresAt.getTime() - input.nowMs) / 1000,
-            ),
-          );
-          reusableMaxAgeSeconds = null;
-          break;
-        default: {
-          const unhandled: never = input.previousPolicy;
-          return unhandled;
-        }
-      }
+    } else if (
+      input.previousPolicy !== undefined &&
+      input.previousPolicy.kind === "expires"
+    ) {
+      rawLifetimeSeconds = Math.max(
+        0,
+        Math.floor(
+          (input.previousPolicy.expiresAt.getTime() - input.nowMs) / 1000,
+        ),
+      );
+      reusableMaxAgeSeconds = null;
     } else {
       rawLifetimeSeconds = CIMD_DEFAULT_CACHE_TTL_SECONDS;
       reusableMaxAgeSeconds = CIMD_DEFAULT_CACHE_TTL_SECONDS;

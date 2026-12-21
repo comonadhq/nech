@@ -196,7 +196,7 @@ describe("OAuth CIMD domain rules", () => {
     expect(noCache).toEqual({
       mode: "revalidate",
       ttlSeconds: 0,
-      reusableMaxAgeSeconds: null,
+      reusableMaxAgeSeconds: 0,
       cachedAt: new Date(nowMs),
       expiresAt: new Date(nowMs),
       etag: 'W/"abc"',
@@ -284,7 +284,7 @@ describe("OAuth CIMD domain rules", () => {
     expect(preservedRevalidate).toEqual({
       mode: "revalidate",
       ttlSeconds: 0,
-      reusableMaxAgeSeconds: null,
+      reusableMaxAgeSeconds: 0,
       cachedAt: new Date(nowMs),
       expiresAt: new Date(nowMs),
       etag: '"nc-1"',
@@ -338,6 +338,61 @@ describe("OAuth CIMD domain rules", () => {
     expect(preservedFutureAbsolute.expiresAt).toEqual(
       new Date(nowMs + 900_000),
     );
+
+    const noCacheBeats304Expires = computeCimdCacheExpiry({
+      nowMs,
+      headers: { expires: new Date(nowMs + 3_600_000).toUTCString() },
+      previousPolicy: {
+        kind: "revalidate",
+        etag: '"nc-1"',
+        lastModified: null,
+      },
+    });
+    expect(noCacheBeats304Expires.mode).toBe("revalidate");
+    expect(noCacheBeats304Expires.ttlSeconds).toBe(0);
+
+    const maxAgeBeats304Expires = computeCimdCacheExpiry({
+      nowMs,
+      headers: { expires: new Date(nowMs + 3_600_000).toUTCString() },
+      previousPolicy: {
+        kind: "max_age",
+        maxAgeSeconds: 60,
+        etag: '"ma-1"',
+        lastModified: null,
+      },
+    });
+    expect(maxAgeBeats304Expires.mode).toBe("cacheable");
+    expect(maxAgeBeats304Expires.ttlSeconds).toBe(60);
+
+    const replacedCcAllows304Expires = computeCimdCacheExpiry({
+      nowMs,
+      headers: {
+        "cache-control": "public",
+        expires: new Date(nowMs + 600_000).toUTCString(),
+      },
+      previousPolicy: {
+        kind: "revalidate",
+        etag: '"nc-1"',
+        lastModified: null,
+      },
+    });
+    expect(replacedCcAllows304Expires.mode).toBe("cacheable");
+    expect(replacedCcAllows304Expires.ttlSeconds).toBe(600);
+    expect(replacedCcAllows304Expires.reusableMaxAgeSeconds).toBeNull();
+
+    const storedExpiresUpdatedBy304Expires = computeCimdCacheExpiry({
+      nowMs,
+      headers: { expires: new Date(nowMs + 600_000).toUTCString() },
+      previousPolicy: {
+        kind: "expires",
+        expiresAt: new Date(nowMs - 60_000),
+        etag: '"exp-1"',
+        lastModified: null,
+      },
+    });
+    expect(storedExpiresUpdatedBy304Expires.mode).toBe("cacheable");
+    expect(storedExpiresUpdatedBy304Expires.ttlSeconds).toBe(600);
+    expect(storedExpiresUpdatedBy304Expires.reusableMaxAgeSeconds).toBeNull();
 
     expect(decideCimdLookupAction(undefined, nowMs)).toEqual({
       kind: "fetch",

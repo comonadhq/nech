@@ -426,6 +426,13 @@ function buildPreviousCachePolicy(
   if (cached.metadataCacheMode === "no_store") {
     return { kind: "no_store" };
   }
+  if (cached.metadataCacheMaxAgeSeconds === 0) {
+    return {
+      kind: "revalidate",
+      etag: cached.metadataEtag,
+      lastModified: cached.metadataLastModified,
+    };
+  }
   if (cached.metadataCacheMaxAgeSeconds !== null) {
     return {
       kind: "max_age",
@@ -434,16 +441,9 @@ function buildPreviousCachePolicy(
       lastModified: cached.metadataLastModified,
     };
   }
-  if (cached.metadataCacheMode === "cacheable") {
-    return {
-      kind: "expires",
-      expiresAt: cached.metadataExpiresAt,
-      etag: cached.metadataEtag,
-      lastModified: cached.metadataLastModified,
-    };
-  }
   return {
-    kind: "revalidate",
+    kind: "expires",
+    expiresAt: cached.metadataExpiresAt,
     etag: cached.metadataEtag,
     lastModified: cached.metadataLastModified,
   };
