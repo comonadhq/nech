@@ -1,6 +1,6 @@
 begin;
 
-select plan(1039);
+select plan(1041);
 
 select is(
   (
@@ -9932,6 +9932,22 @@ select throws_ok(
   '23514',
   null,
   '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_freshness_source_check blocks non-null max_age on default freshness source'
+);
+
+select throws_ok(
+  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cache_freshness_source, metadata_cache_max_age_seconds, metadata_cached_at, metadata_expires_at)
+    values ('https://agent.acme.dev/null-freshness-source.json', 'Null Freshness Source Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'cacheable', null, null, now(), now() + interval '5 minutes')$$,
+  '23514',
+  null,
+  '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_freshness_source_check blocks null freshness source on CIMD rows'
+);
+
+select throws_ok(
+  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cache_freshness_source, metadata_cache_max_age_seconds, metadata_cached_at, metadata_expires_at)
+    values ('https://agent.acme.dev/revalidate-dir-null-maxage.json', 'Revalidate Directive Null MaxAge Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'revalidate', 'revalidate_directive', null, now(), now())$$,
+  '23514',
+  null,
+  '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_freshness_source_check blocks null max_age on revalidate_directive rows'
 );
 
 set local role nech_oauth_writer;

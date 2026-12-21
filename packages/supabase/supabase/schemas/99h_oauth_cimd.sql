@@ -189,6 +189,7 @@ alter table private.oauth_clients
     metadata_cache_max_age_seconds is null
     or (
       client_id_uri is not null
+      and metadata_cache_mode is not null
       and (
         (
           metadata_cache_mode = 'cacheable'
@@ -212,6 +213,8 @@ alter table private.oauth_clients
     (client_id_uri is null and metadata_cache_freshness_source is null)
     or (
       client_id_uri is not null
+      and metadata_cache_mode is not null
+      and metadata_cache_freshness_source is not null
       and metadata_cache_freshness_source in ('max_age', 'revalidate_directive', 'expires', 'default', 'no_store')
       and (
         (
@@ -222,7 +225,7 @@ alter table private.oauth_clients
         or (
           metadata_cache_freshness_source = 'revalidate_directive'
           and metadata_cache_mode = 'revalidate'
-          and metadata_cache_max_age_seconds = 0
+          and metadata_cache_max_age_seconds is not distinct from 0
         )
         or (
           metadata_cache_freshness_source = 'max_age'
