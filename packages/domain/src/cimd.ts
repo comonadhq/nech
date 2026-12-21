@@ -584,6 +584,50 @@ function buildValidatedUtcMs(
   return ms;
 }
 
+function isTimestampAfterUtcCutoff(
+  year: number,
+  monthIndex: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second: number,
+  referenceNowMs: number,
+): boolean {
+  const ref = new Date(referenceNowMs);
+  const cutoffYear = ref.getUTCFullYear() + 50;
+  const cutoffMonth = ref.getUTCMonth();
+  const maxDayInCutoffMonth = new Date(
+    Date.UTC(cutoffYear, cutoffMonth + 1, 0),
+  ).getUTCDate();
+  const cutoffDay = Math.min(ref.getUTCDate(), maxDayInCutoffMonth);
+  const cutoffTuple = [
+    cutoffYear,
+    cutoffMonth,
+    cutoffDay,
+    ref.getUTCHours(),
+    ref.getUTCMinutes(),
+    ref.getUTCSeconds(),
+    ref.getUTCMilliseconds(),
+  ] as const;
+  const candidateTuple = [
+    year,
+    monthIndex,
+    day,
+    hour,
+    minute,
+    second,
+    0,
+  ] as const;
+  for (let i = 0; i < cutoffTuple.length; i += 1) {
+    const cand = candidateTuple[i] ?? 0;
+    const cut = cutoffTuple[i] ?? 0;
+    if (cand !== cut) {
+      return cand > cut;
+    }
+  }
+  return false;
+}
+
 function parseHttpDateMs(raw: string, referenceNowMs: number): number | null {
   const trimmed = raw.trim();
   const imf = IMF_FIXDATE_PATTERN.exec(trimmed);
@@ -599,22 +643,34 @@ function parseHttpDateMs(raw: string, referenceNowMs: number): number | null {
   }
   const rfc850 = RFC850_DATE_PATTERN.exec(trimmed);
   if (rfc850 !== null) {
-    const currentYear = new Date(referenceNowMs).getUTCFullYear();
-    const century = Math.floor(currentYear / 100) * 100;
-    let year = century + Number(rfc850[3]);
-    if (year - currentYear > 50) {
-      year -= 100;
-    } else if (currentYear - year > 50) {
-      year += 100;
+    const monthIndex =
+      rfc850[2] !== undefined ? HTTP_DATE_MONTHS[rfc850[2]] : undefined;
+    if (monthIndex === undefined) {
+      return null;
     }
-    return buildValidatedUtcMs(
-      year,
-      rfc850[2],
-      Number(rfc850[1]),
-      Number(rfc850[4]),
-      Number(rfc850[5]),
-      Number(rfc850[6]),
-    );
+    const day = Number(rfc850[1]);
+    const hour = Number(rfc850[4]);
+    const minute = Number(rfc850[5]);
+    const second = Number(rfc850[6]);
+    const maxFutureYear = new Date(referenceNowMs).getUTCFullYear() + 50;
+    let year = Math.floor(maxFutureYear / 100) * 100 + Number(rfc850[3]);
+    if (year > maxFutureYear) {
+      year -= 100;
+    }
+    if (
+      isTimestampAfterUtcCutoff(
+        year,
+        monthIndex,
+        day,
+        hour,
+        minute,
+        second,
+        referenceNowMs,
+      )
+    ) {
+      year -= 100;
+    }
+    return buildValidatedUtcMs(year, rfc850[2], day, hour, minute, second);
   }
   const asctime = ASCTIME_DATE_PATTERN.exec(trimmed);
   if (asctime !== null) {

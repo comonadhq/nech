@@ -591,6 +591,26 @@ describe("OAuth CIMD domain rules", () => {
     expect(rfc850PastCenturyRollover.mode).toBe("revalidate");
     expect(rfc850PastCenturyRollover.ttlSeconds).toBe(0);
 
+    const rfc850BoundaryOneSecondOver50Years = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        expires: "Monday, 20-Dec-76 12:30:01 GMT",
+      },
+    });
+    expect(rfc850BoundaryOneSecondOver50Years.mode).toBe("revalidate");
+    expect(rfc850BoundaryOneSecondOver50Years.ttlSeconds).toBe(0);
+
+    const rfc850BoundaryExact50Years = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        expires: "Sunday, 20-Dec-76 12:30:00 GMT",
+      },
+    });
+    expect(rfc850BoundaryExact50Years.mode).toBe("cacheable");
+    expect(rfc850BoundaryExact50Years.ttlSeconds).toBe(
+      CIMD_MAX_CACHE_TTL_SECONDS,
+    );
+
     const storedExpires304WithAge = computeCimdCacheExpiry({
       nowMs: t1230,
       headers: { age: "1800" },
