@@ -602,6 +602,7 @@ export {
   validateCimdMetadataDocument,
   type CimdCacheExpiry,
   type CimdCacheHeaderInput,
+  type CimdCacheFreshnessSource,
   type CimdCacheMode,
   type CimdClientState,
   type CimdDocumentValidationInput,

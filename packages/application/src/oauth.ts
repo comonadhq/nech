@@ -28,6 +28,7 @@ import {
   validateOAuthRedirectUri,
   type ApproveOAuthCommand,
   type ApproveOAuthResponse,
+  type CimdCacheFreshnessSource,
   type CimdCacheMode,
   type CimdPreviousCachePolicy,
   type OAuthClientIdentifier,
@@ -64,6 +65,7 @@ export interface OAuthClientSnapshot {
 export interface CimdClientSnapshot extends OAuthClientSnapshot {
   readonly clientIdUri: string;
   readonly metadataCacheMode: CimdCacheMode;
+  readonly metadataCacheFreshnessSource: CimdCacheFreshnessSource;
   readonly metadataCacheMaxAgeSeconds: number | null;
   readonly metadataEtag: string | null;
   readonly metadataLastModified: string | null;
@@ -236,6 +238,7 @@ export interface OAuthStoreService {
     readonly policyUri?: string | null | undefined;
     readonly tosUri?: string | null | undefined;
     readonly metadataCacheMode: CimdCacheMode;
+    readonly metadataCacheFreshnessSource: CimdCacheFreshnessSource;
     readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
     readonly metadataEtag?: string | null | undefined;
     readonly metadataLastModified?: string | null | undefined;
@@ -252,6 +255,7 @@ export interface OAuthStoreService {
   readonly touchCimdClientCache: (input: {
     readonly clientIdUri: string;
     readonly metadataCacheMode: CimdCacheMode;
+    readonly metadataCacheFreshnessSource: CimdCacheFreshnessSource;
     readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
     readonly metadataEtag?: string | null | undefined;
     readonly metadataLastModified?: string | null | undefined;
@@ -428,30 +432,40 @@ function readSafeStoredMetadataUri(
 function buildPreviousCachePolicy(
   cached: CimdClientSnapshot,
 ): CimdPreviousCachePolicy {
-  if (cached.metadataCacheMode === "no_store") {
-    return { kind: "no_store" };
+  switch (cached.metadataCacheFreshnessSource) {
+    case "no_store":
+      return { kind: "no_store" };
+    case "revalidate_directive":
+      return {
+        kind: "revalidate",
+        etag: cached.metadataEtag,
+        lastModified: cached.metadataLastModified,
+      };
+    case "max_age":
+      return {
+        kind: "max_age",
+        maxAgeSeconds: cached.metadataCacheMaxAgeSeconds ?? 0,
+        etag: cached.metadataEtag,
+        lastModified: cached.metadataLastModified,
+      };
+    case "expires":
+      return {
+        kind: "expires",
+        expiresAt: cached.metadataExpiresAt,
+        etag: cached.metadataEtag,
+        lastModified: cached.metadataLastModified,
+      };
+    case "default":
+      return {
+        kind: "default",
+        etag: cached.metadataEtag,
+        lastModified: cached.metadataLastModified,
+      };
+    default: {
+      const unhandled: never = cached.metadataCacheFreshnessSource;
+      return unhandled;
+    }
   }
-  if (cached.metadataCacheMaxAgeSeconds === 0) {
-    return {
-      kind: "revalidate",
-      etag: cached.metadataEtag,
-      lastModified: cached.metadataLastModified,
-    };
-  }
-  if (cached.metadataCacheMaxAgeSeconds !== null) {
-    return {
-      kind: "max_age",
-      maxAgeSeconds: cached.metadataCacheMaxAgeSeconds,
-      etag: cached.metadataEtag,
-      lastModified: cached.metadataLastModified,
-    };
-  }
-  return {
-    kind: "expires",
-    expiresAt: cached.metadataExpiresAt,
-    etag: cached.metadataEtag,
-    lastModified: cached.metadataLastModified,
-  };
 }
 
 export const OAuthServiceLive: Layer.Layer<
@@ -546,6 +560,7 @@ export const OAuthServiceLive: Layer.Layer<
           const touched = yield* store.touchCimdClientCache({
             clientIdUri,
             metadataCacheMode: expiry.mode,
+            metadataCacheFreshnessSource: expiry.freshnessSource,
             metadataCacheMaxAgeSeconds: expiry.reusableMaxAgeSeconds,
             metadataEtag: expiry.etag,
             metadataLastModified: expiry.lastModified,
@@ -600,6 +615,7 @@ export const OAuthServiceLive: Layer.Layer<
             const stripped = yield* store.touchCimdClientCache({
               clientIdUri,
               metadataCacheMode: "no_store",
+              metadataCacheFreshnessSource: "no_store",
               metadataCacheMaxAgeSeconds: null,
               metadataEtag: null,
               metadataLastModified: null,
@@ -648,6 +664,7 @@ export const OAuthServiceLive: Layer.Layer<
           policyUri: validated.value.policyUri,
           tosUri: validated.value.tosUri,
           metadataCacheMode: expiry.mode,
+          metadataCacheFreshnessSource: expiry.freshnessSource,
           metadataCacheMaxAgeSeconds: expiry.reusableMaxAgeSeconds,
           metadataEtag: expiry.etag,
           metadataLastModified: expiry.lastModified,
@@ -1177,6 +1194,7 @@ export const OAuthServiceLive: Layer.Layer<
                   kind: "touch",
                   expectedRowVersion: cached.metadataRowVersion,
                   metadataCacheMode: expiry.mode,
+                  metadataCacheFreshnessSource: expiry.freshnessSource,
                   metadataCacheMaxAgeSeconds: expiry.reusableMaxAgeSeconds,
                   metadataEtag: expiry.etag,
                   metadataLastModified: expiry.lastModified,
@@ -1218,6 +1236,7 @@ export const OAuthServiceLive: Layer.Layer<
                   policyUri: validated.value.policyUri,
                   tosUri: validated.value.tosUri,
                   metadataCacheMode: expiry.mode,
+                  metadataCacheFreshnessSource: expiry.freshnessSource,
                   metadataCacheMaxAgeSeconds: expiry.reusableMaxAgeSeconds,
                   metadataEtag: expiry.etag,
                   metadataLastModified: expiry.lastModified,

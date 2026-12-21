@@ -178,6 +178,7 @@ describe("OAuth CIMD domain rules", () => {
     });
     expect(noStore).toEqual({
       mode: "no_store",
+      freshnessSource: "no_store",
       ttlSeconds: 0,
       reusableMaxAgeSeconds: null,
       cachedAt: new Date(nowMs),
@@ -195,6 +196,7 @@ describe("OAuth CIMD domain rules", () => {
     });
     expect(noCache).toEqual({
       mode: "revalidate",
+      freshnessSource: "revalidate_directive",
       ttlSeconds: 0,
       reusableMaxAgeSeconds: 0,
       cachedAt: new Date(nowMs),
@@ -267,10 +269,9 @@ describe("OAuth CIMD domain rules", () => {
 
     const defaultTtl = computeCimdCacheExpiry({ nowMs, headers: {} });
     expect(defaultTtl.mode).toBe("cacheable");
+    expect(defaultTtl.freshnessSource).toBe("default");
     expect(defaultTtl.ttlSeconds).toBe(CIMD_DEFAULT_CACHE_TTL_SECONDS);
-    expect(defaultTtl.reusableMaxAgeSeconds).toBe(
-      CIMD_DEFAULT_CACHE_TTL_SECONDS,
-    );
+    expect(defaultTtl.reusableMaxAgeSeconds).toBeNull();
 
     const preservedRevalidate = computeCimdCacheExpiry({
       nowMs,
@@ -283,6 +284,7 @@ describe("OAuth CIMD domain rules", () => {
     });
     expect(preservedRevalidate).toEqual({
       mode: "revalidate",
+      freshnessSource: "revalidate_directive",
       ttlSeconds: 0,
       reusableMaxAgeSeconds: 0,
       cachedAt: new Date(nowMs),
@@ -391,8 +393,72 @@ describe("OAuth CIMD domain rules", () => {
       },
     });
     expect(storedExpiresUpdatedBy304Expires.mode).toBe("cacheable");
+    expect(storedExpiresUpdatedBy304Expires.freshnessSource).toBe("expires");
     expect(storedExpiresUpdatedBy304Expires.ttlSeconds).toBe(600);
     expect(storedExpiresUpdatedBy304Expires.reusableMaxAgeSeconds).toBeNull();
+
+    const defaultYieldsToExpired304Expires = computeCimdCacheExpiry({
+      nowMs,
+      headers: { expires: new Date(nowMs - 60_000).toUTCString() },
+      previousPolicy: {
+        kind: "default",
+        etag: '"def-1"',
+        lastModified: null,
+      },
+    });
+    expect(defaultYieldsToExpired304Expires.mode).toBe("revalidate");
+    expect(defaultYieldsToExpired304Expires.freshnessSource).toBe("expires");
+    expect(defaultYieldsToExpired304Expires.ttlSeconds).toBe(0);
+    expect(defaultYieldsToExpired304Expires.reusableMaxAgeSeconds).toBeNull();
+
+    const defaultYieldsToFuture304Expires = computeCimdCacheExpiry({
+      nowMs,
+      headers: { expires: new Date(nowMs + 60_000).toUTCString() },
+      previousPolicy: {
+        kind: "default",
+        etag: '"def-1"',
+        lastModified: null,
+      },
+    });
+    expect(defaultYieldsToFuture304Expires.mode).toBe("cacheable");
+    expect(defaultYieldsToFuture304Expires.freshnessSource).toBe("expires");
+    expect(defaultYieldsToFuture304Expires.ttlSeconds).toBe(60);
+    expect(defaultYieldsToFuture304Expires.reusableMaxAgeSeconds).toBeNull();
+
+    const defaultRenewsOnHeaderless304 = computeCimdCacheExpiry({
+      nowMs,
+      headers: {},
+      previousPolicy: {
+        kind: "default",
+        etag: '"def-1"',
+        lastModified: null,
+      },
+    });
+    expect(defaultRenewsOnHeaderless304.mode).toBe("cacheable");
+    expect(defaultRenewsOnHeaderless304.freshnessSource).toBe("default");
+    expect(defaultRenewsOnHeaderless304.ttlSeconds).toBe(
+      CIMD_DEFAULT_CACHE_TTL_SECONDS,
+    );
+    expect(defaultRenewsOnHeaderless304.reusableMaxAgeSeconds).toBeNull();
+
+    const explicitMaxAgeBeatsExpired304Expires = computeCimdCacheExpiry({
+      nowMs,
+      headers: { expires: new Date(nowMs - 60_000).toUTCString() },
+      previousPolicy: {
+        kind: "max_age",
+        maxAgeSeconds: 300,
+        etag: '"ma-300"',
+        lastModified: null,
+      },
+    });
+    expect(explicitMaxAgeBeatsExpired304Expires.mode).toBe("cacheable");
+    expect(explicitMaxAgeBeatsExpired304Expires.freshnessSource).toBe(
+      "max_age",
+    );
+    expect(explicitMaxAgeBeatsExpired304Expires.ttlSeconds).toBe(300);
+    expect(explicitMaxAgeBeatsExpired304Expires.reusableMaxAgeSeconds).toBe(
+      300,
+    );
 
     expect(decideCimdLookupAction(undefined, nowMs)).toEqual({
       kind: "fetch",

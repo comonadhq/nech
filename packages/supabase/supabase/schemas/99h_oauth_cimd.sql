@@ -107,6 +107,7 @@ $$;
 alter table private.oauth_clients
   add column if not exists client_id_uri text null,
   add column if not exists metadata_cache_mode text null,
+  add column if not exists metadata_cache_freshness_source text null,
   add column if not exists metadata_cache_max_age_seconds integer null,
   add column if not exists metadata_etag text null,
   add column if not exists metadata_last_modified text null,
@@ -203,6 +204,41 @@ alter table private.oauth_clients
     )
   ) not valid;
 
+alter table private.oauth_clients
+  drop constraint if exists oauth_clients_metadata_freshness_source_check;
+alter table private.oauth_clients
+  add constraint oauth_clients_metadata_freshness_source_check
+  check (
+    (client_id_uri is null and metadata_cache_freshness_source is null)
+    or (
+      client_id_uri is not null
+      and metadata_cache_freshness_source in ('max_age', 'revalidate_directive', 'expires', 'default', 'no_store')
+      and (
+        (
+          metadata_cache_freshness_source = 'no_store'
+          and metadata_cache_mode = 'no_store'
+          and metadata_cache_max_age_seconds is null
+        )
+        or (
+          metadata_cache_freshness_source = 'revalidate_directive'
+          and metadata_cache_mode = 'revalidate'
+          and metadata_cache_max_age_seconds = 0
+        )
+        or (
+          metadata_cache_freshness_source = 'max_age'
+          and metadata_cache_mode in ('cacheable', 'revalidate')
+          and metadata_cache_max_age_seconds is not null
+          and metadata_cache_max_age_seconds >= 1
+        )
+        or (
+          metadata_cache_freshness_source in ('expires', 'default')
+          and metadata_cache_mode in ('cacheable', 'revalidate')
+          and metadata_cache_max_age_seconds is null
+        )
+      )
+    )
+  ) not valid;
+
 drop policy if exists oauth_clients_update_lock_oauth_writer on private.oauth_clients;
 create policy oauth_clients_update_lock_oauth_writer on private.oauth_clients
   for update to nech_oauth_writer
@@ -231,6 +267,7 @@ grant update (
   policy_uri,
   tos_uri,
   metadata_cache_mode,
+  metadata_cache_freshness_source,
   metadata_cache_max_age_seconds,
   metadata_etag,
   metadata_last_modified,
@@ -304,6 +341,7 @@ as $$
           p_client.policy_uri,
           p_client.tos_uri,
           p_client.metadata_cache_mode,
+          p_client.metadata_cache_freshness_source,
           p_client.metadata_cache_max_age_seconds,
           p_client.metadata_etag,
           p_client.metadata_last_modified,
@@ -344,6 +382,7 @@ returns table (
   policy_uri text,
   tos_uri text,
   metadata_cache_mode text,
+  metadata_cache_freshness_source text,
   metadata_cache_max_age_seconds integer,
   metadata_etag text,
   metadata_last_modified text,
@@ -372,6 +411,7 @@ as $$
     c.policy_uri,
     c.tos_uri,
     c.metadata_cache_mode,
+    c.metadata_cache_freshness_source,
     c.metadata_cache_max_age_seconds,
     c.metadata_etag,
     c.metadata_last_modified,
@@ -386,6 +426,7 @@ $$;
 drop function if exists private.upsert_cimd_oauth_client(text, text, text[], text[], text[], text[], text, text, text, text, text, text, text, timestamptz, timestamptz);
 drop function if exists private.upsert_cimd_oauth_client(text, text, text[], text[], text[], text[], text, text, text, text, text, text, text, timestamptz, timestamptz, integer);
 drop function if exists private.upsert_cimd_oauth_client(text, text, text[], text[], text[], text[], text, text, text, text, text, text, text, timestamptz, timestamptz, integer, text);
+drop function if exists private.upsert_cimd_oauth_client(text, text, text[], text[], text[], text[], text, text, text, text, text, text, text, timestamptz, timestamptz, integer, text, text);
 
 create or replace function private.upsert_cimd_oauth_client(
   p_client_id_uri text,
@@ -404,7 +445,8 @@ create or replace function private.upsert_cimd_oauth_client(
   p_metadata_cached_at timestamptz,
   p_metadata_expires_at timestamptz,
   p_metadata_cache_max_age_seconds integer default null,
-  p_expected_row_version text default null
+  p_expected_row_version text default null,
+  p_metadata_cache_freshness_source text default null
 )
 returns table (
   outcome text,
@@ -423,6 +465,7 @@ returns table (
   policy_uri text,
   tos_uri text,
   metadata_cache_mode text,
+  metadata_cache_freshness_source text,
   metadata_cache_max_age_seconds integer,
   metadata_etag text,
   metadata_last_modified text,
@@ -445,6 +488,15 @@ declare
   v_clean_scopes text[] := '{}'::text[];
   v_allowed_scopes text[] := private.participant_scopes();
   v_max_age integer := case when p_metadata_cache_mode = 'no_store' then null else p_metadata_cache_max_age_seconds end;
+  v_freshness_source text := coalesce(
+    p_metadata_cache_freshness_source,
+    case
+      when p_metadata_cache_mode = 'no_store' then 'no_store'
+      when p_metadata_cache_max_age_seconds = 0 then 'revalidate_directive'
+      when p_metadata_cache_max_age_seconds is not null then 'max_age'
+      else 'default'
+    end
+  );
   v_etag text := case when p_metadata_cache_mode = 'no_store' then null else p_metadata_etag end;
   v_last_modified text := case when p_metadata_cache_mode = 'no_store' then null else p_metadata_last_modified end;
   v_existing private.oauth_clients%rowtype;
@@ -478,6 +530,12 @@ begin
          or (p_metadata_cache_mode = 'cacheable' and v_max_age < 1)
        )
      )
+     or v_freshness_source is null
+     or v_freshness_source not in ('max_age', 'revalidate_directive', 'expires', 'default', 'no_store')
+     or (v_freshness_source = 'no_store' and (p_metadata_cache_mode <> 'no_store' or v_max_age is not null))
+     or (v_freshness_source = 'revalidate_directive' and (p_metadata_cache_mode <> 'revalidate' or v_max_age is distinct from 0))
+     or (v_freshness_source = 'max_age' and (p_metadata_cache_mode not in ('cacheable', 'revalidate') or v_max_age is null or v_max_age < 1))
+     or (v_freshness_source in ('expires', 'default') and (p_metadata_cache_mode not in ('cacheable', 'revalidate') or v_max_age is not null))
      or p_metadata_cached_at is null
      or p_metadata_expires_at is null
      or p_metadata_expires_at < p_metadata_cached_at
@@ -485,7 +543,7 @@ begin
      or (v_etag is not null and (pg_catalog.char_length(v_etag) < 1 or pg_catalog.char_length(v_etag) > 512))
      or (v_last_modified is not null and (pg_catalog.char_length(v_last_modified) < 1 or pg_catalog.char_length(v_last_modified) > 128))
      or (p_expected_row_version is not null and p_expected_row_version <> 'absent' and p_expected_row_version !~ '^[0-9a-f]{64}$') then
-    return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
+    return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
     return;
   end if;
 
@@ -495,7 +553,7 @@ begin
        or pg_catalog.char_length(v_uri) > 2048
        or (v_uri !~ '^https?://' and v_uri <> 'cursor://anysphere.cursor-mcp/oauth/callback')
        or v_uri = any(v_clean_uris) then
-      return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
+      return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
       return;
     end if;
     v_clean_uris := pg_catalog.array_append(v_clean_uris, v_uri);
@@ -505,14 +563,14 @@ begin
     if v_grant is null
        or v_grant not in ('authorization_code', 'refresh_token')
        or v_grant = any(v_clean_grants) then
-      return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
+      return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
       return;
     end if;
     v_clean_grants := pg_catalog.array_append(v_clean_grants, v_grant);
   end loop;
 
   if not ('authorization_code' = any(v_clean_grants)) then
-    return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
+    return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
     return;
   end if;
 
@@ -520,7 +578,7 @@ begin
     if v_scope is null
        or not (v_scope = any(v_allowed_scopes))
        or v_scope = any(v_clean_scopes) then
-      return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
+      return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
       return;
     end if;
     v_clean_scopes := pg_catalog.array_append(v_clean_scopes, v_scope);
@@ -535,7 +593,7 @@ begin
 
   if found then
     if v_existing.revoked_at is not null then
-      return query select 'revoked'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
+      return query select 'revoked'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
       return;
     end if;
 
@@ -544,7 +602,7 @@ begin
          p_expected_row_version = 'absent'
          or private.cimd_oauth_client_row_version(v_existing) is distinct from p_expected_row_version
        ) then
-      return query select 'conflict'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
+      return query select 'conflict'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
       return;
     end if;
 
@@ -559,6 +617,7 @@ begin
            policy_uri = p_policy_uri,
            tos_uri = p_tos_uri,
            metadata_cache_mode = p_metadata_cache_mode,
+           metadata_cache_freshness_source = v_freshness_source,
            metadata_cache_max_age_seconds = v_max_age,
            metadata_etag = v_etag,
            metadata_last_modified = v_last_modified,
@@ -569,12 +628,12 @@ begin
      returning * into v_client;
 
     if not found then
-      return query select 'revoked'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
+      return query select 'revoked'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
       return;
     end if;
   else
     if p_expected_row_version is not null and p_expected_row_version <> 'absent' then
-      return query select 'conflict'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
+      return query select 'conflict'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
       return;
     end if;
 
@@ -591,6 +650,7 @@ begin
       policy_uri,
       tos_uri,
       metadata_cache_mode,
+      metadata_cache_freshness_source,
       metadata_cache_max_age_seconds,
       metadata_etag,
       metadata_last_modified,
@@ -609,6 +669,7 @@ begin
       p_policy_uri,
       p_tos_uri,
       p_metadata_cache_mode,
+      v_freshness_source,
       v_max_age,
       v_etag,
       v_last_modified,
@@ -636,6 +697,7 @@ begin
       v_client.policy_uri,
       v_client.tos_uri,
       v_client.metadata_cache_mode,
+      v_client.metadata_cache_freshness_source,
       v_client.metadata_cache_max_age_seconds,
       v_client.metadata_etag,
       v_client.metadata_last_modified,
@@ -648,6 +710,7 @@ $$;
 drop function if exists private.touch_cimd_oauth_client_cache(text, text, text, text, timestamptz, timestamptz);
 drop function if exists private.touch_cimd_oauth_client_cache(text, text, text, text, timestamptz, timestamptz, integer);
 drop function if exists private.touch_cimd_oauth_client_cache(text, text, text, text, timestamptz, timestamptz, integer, text);
+drop function if exists private.touch_cimd_oauth_client_cache(text, text, text, text, timestamptz, timestamptz, integer, text, text);
 
 create or replace function private.touch_cimd_oauth_client_cache(
   p_client_id_uri text,
@@ -657,7 +720,8 @@ create or replace function private.touch_cimd_oauth_client_cache(
   p_metadata_cached_at timestamptz,
   p_metadata_expires_at timestamptz,
   p_metadata_cache_max_age_seconds integer default null,
-  p_expected_row_version text default null
+  p_expected_row_version text default null,
+  p_metadata_cache_freshness_source text default null
 )
 returns table (
   outcome text,
@@ -676,6 +740,7 @@ returns table (
   policy_uri text,
   tos_uri text,
   metadata_cache_mode text,
+  metadata_cache_freshness_source text,
   metadata_cache_max_age_seconds integer,
   metadata_etag text,
   metadata_last_modified text,
@@ -690,6 +755,15 @@ set search_path = ''
 as $$
 declare
   v_max_age integer := case when p_metadata_cache_mode = 'no_store' then null else p_metadata_cache_max_age_seconds end;
+  v_freshness_source text := coalesce(
+    p_metadata_cache_freshness_source,
+    case
+      when p_metadata_cache_mode = 'no_store' then 'no_store'
+      when p_metadata_cache_max_age_seconds = 0 then 'revalidate_directive'
+      when p_metadata_cache_max_age_seconds is not null then 'max_age'
+      else 'default'
+    end
+  );
   v_etag text := case when p_metadata_cache_mode = 'no_store' then null else p_metadata_etag end;
   v_last_modified text := case when p_metadata_cache_mode = 'no_store' then null else p_metadata_last_modified end;
   v_existing private.oauth_clients%rowtype;
@@ -707,6 +781,12 @@ begin
          or (p_metadata_cache_mode = 'cacheable' and v_max_age < 1)
        )
      )
+     or v_freshness_source is null
+     or v_freshness_source not in ('max_age', 'revalidate_directive', 'expires', 'default', 'no_store')
+     or (v_freshness_source = 'no_store' and (p_metadata_cache_mode <> 'no_store' or v_max_age is not null))
+     or (v_freshness_source = 'revalidate_directive' and (p_metadata_cache_mode <> 'revalidate' or v_max_age is distinct from 0))
+     or (v_freshness_source = 'max_age' and (p_metadata_cache_mode not in ('cacheable', 'revalidate') or v_max_age is null or v_max_age < 1))
+     or (v_freshness_source in ('expires', 'default') and (p_metadata_cache_mode not in ('cacheable', 'revalidate') or v_max_age is not null))
      or p_metadata_cached_at is null
      or p_metadata_expires_at is null
      or p_metadata_expires_at < p_metadata_cached_at
@@ -714,7 +794,7 @@ begin
      or (v_etag is not null and (pg_catalog.char_length(v_etag) < 1 or pg_catalog.char_length(v_etag) > 512))
      or (v_last_modified is not null and (pg_catalog.char_length(v_last_modified) < 1 or pg_catalog.char_length(v_last_modified) > 128))
      or (p_expected_row_version is not null and p_expected_row_version !~ '^[0-9a-f]{64}$') then
-    return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
+    return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
     return;
   end if;
 
@@ -726,23 +806,24 @@ begin
    where oc.client_id_uri = p_client_id_uri;
 
   if not found then
-    return query select 'not_found'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
+    return query select 'not_found'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
     return;
   end if;
 
   if v_existing.revoked_at is not null then
-    return query select 'revoked'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
+    return query select 'revoked'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
     return;
   end if;
 
   if p_expected_row_version is not null
      and private.cimd_oauth_client_row_version(v_existing) is distinct from p_expected_row_version then
-    return query select 'conflict'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
+    return query select 'conflict'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
     return;
   end if;
 
   update private.oauth_clients oc
      set metadata_cache_mode = p_metadata_cache_mode,
+         metadata_cache_freshness_source = v_freshness_source,
          metadata_cache_max_age_seconds = v_max_age,
          metadata_etag = v_etag,
          metadata_last_modified = v_last_modified,
@@ -753,7 +834,7 @@ begin
    returning * into v_client;
 
   if not found then
-    return query select 'revoked'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
+    return query select 'revoked'::text, null::uuid, null::text, null::text, null::text[], null::text[], null::text[], null::text, null::text[], null::timestamptz, null::timestamptz, null::text, null::text, null::text, null::text, null::text, null::text, null::integer, null::text, null::text, null::timestamptz, null::timestamptz, null::text;
     return;
   end if;
 
@@ -775,6 +856,7 @@ begin
       v_client.policy_uri,
       v_client.tos_uri,
       v_client.metadata_cache_mode,
+      v_client.metadata_cache_freshness_source,
       v_client.metadata_cache_max_age_seconds,
       v_client.metadata_etag,
       v_client.metadata_last_modified,
@@ -886,6 +968,7 @@ declare
   v_anchor_policy_uri text;
   v_anchor_tos_uri text;
   v_anchor_cache_mode text;
+  v_anchor_freshness_source text;
   v_anchor_max_age_seconds integer;
   v_anchor_etag text;
   v_anchor_last_modified text;
@@ -942,6 +1025,7 @@ begin
     if pg_catalog.jsonb_typeof(p_cimd_anchor->'kind') is distinct from 'string'
        or pg_catalog.jsonb_typeof(p_cimd_anchor->'expectedRowVersion') is distinct from 'string'
        or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataCacheMode') is distinct from 'string'
+       or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataCacheFreshnessSource') is distinct from 'string'
        or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataCachedAt') is distinct from 'string'
        or pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataExpiresAt') is distinct from 'string'
        or (p_cimd_anchor ? 'metadataEtag' and coalesce(pg_catalog.jsonb_typeof(p_cimd_anchor->'metadataEtag'), '') not in ('null', 'string'))
@@ -961,6 +1045,7 @@ begin
     end if;
 
     v_anchor_cache_mode := p_cimd_anchor->>'metadataCacheMode';
+    v_anchor_freshness_source := p_cimd_anchor->>'metadataCacheFreshnessSource';
     v_anchor_etag := case when v_anchor_cache_mode = 'no_store' then null else p_cimd_anchor->>'metadataEtag' end;
     v_anchor_last_modified := case when v_anchor_cache_mode = 'no_store' then null else p_cimd_anchor->>'metadataLastModified' end;
 
@@ -993,6 +1078,12 @@ begin
            or (v_anchor_cache_mode = 'cacheable' and v_anchor_max_age_seconds < 1)
          )
        )
+       or v_anchor_freshness_source is null
+       or v_anchor_freshness_source not in ('max_age', 'revalidate_directive', 'expires', 'default', 'no_store')
+       or (v_anchor_freshness_source = 'no_store' and (v_anchor_cache_mode <> 'no_store' or v_anchor_max_age_seconds is not null))
+       or (v_anchor_freshness_source = 'revalidate_directive' and (v_anchor_cache_mode <> 'revalidate' or v_anchor_max_age_seconds is distinct from 0))
+       or (v_anchor_freshness_source = 'max_age' and (v_anchor_cache_mode not in ('cacheable', 'revalidate') or v_anchor_max_age_seconds is null or v_anchor_max_age_seconds < 1))
+       or (v_anchor_freshness_source in ('expires', 'default') and (v_anchor_cache_mode not in ('cacheable', 'revalidate') or v_anchor_max_age_seconds is not null))
        or v_anchor_cached_at is null
        or v_anchor_expires_at is null
        or v_anchor_expires_at < v_anchor_cached_at
@@ -1234,6 +1325,7 @@ begin
     if v_anchor_kind = 'touch' then
       update private.oauth_clients oc
          set metadata_cache_mode = v_anchor_cache_mode,
+             metadata_cache_freshness_source = v_anchor_freshness_source,
              metadata_cache_max_age_seconds = v_anchor_max_age_seconds,
              metadata_etag = v_anchor_etag,
              metadata_last_modified = v_anchor_last_modified,
@@ -1259,6 +1351,7 @@ begin
              policy_uri = v_anchor_policy_uri,
              tos_uri = v_anchor_tos_uri,
              metadata_cache_mode = v_anchor_cache_mode,
+             metadata_cache_freshness_source = v_anchor_freshness_source,
              metadata_cache_max_age_seconds = v_anchor_max_age_seconds,
              metadata_etag = v_anchor_etag,
              metadata_last_modified = v_anchor_last_modified,
@@ -1286,6 +1379,7 @@ begin
         policy_uri,
         tos_uri,
         metadata_cache_mode,
+        metadata_cache_freshness_source,
         metadata_cache_max_age_seconds,
         metadata_etag,
         metadata_last_modified,
@@ -1304,6 +1398,7 @@ begin
         v_anchor_policy_uri,
         v_anchor_tos_uri,
         v_anchor_cache_mode,
+        v_anchor_freshness_source,
         v_anchor_max_age_seconds,
         v_anchor_etag,
         v_anchor_last_modified,
@@ -2224,8 +2319,8 @@ alter function private.is_valid_cimd_client_id_uri(text) owner to nech_oauth_wri
 alter function private.cimd_oauth_client_row_version(private.oauth_clients) owner to nech_oauth_writer;
 alter function private.lookup_oauth_client(uuid) owner to nech_oauth_writer;
 alter function private.lookup_oauth_client_by_uri(text) owner to nech_oauth_writer;
-alter function private.upsert_cimd_oauth_client(text, text, text[], text[], text[], text[], text, text, text, text, text, text, text, timestamptz, timestamptz, integer, text) owner to nech_oauth_writer;
-alter function private.touch_cimd_oauth_client_cache(text, text, text, text, timestamptz, timestamptz, integer, text) owner to nech_oauth_writer;
+alter function private.upsert_cimd_oauth_client(text, text, text[], text[], text[], text[], text, text, text, text, text, text, text, timestamptz, timestamptz, integer, text, text) owner to nech_oauth_writer;
+alter function private.touch_cimd_oauth_client_cache(text, text, text, text, timestamptz, timestamptz, integer, text, text) owner to nech_oauth_writer;
 alter function private.lock_cimd_oauth_client_in_tx(text, boolean) owner to nech_oauth_writer;
 alter function private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[], text, jsonb) owner to nech_oauth_writer;
 alter function private.exchange_oauth_code_in_tx(text, uuid, text, text, text, text, text, text, text) owner to nech_oauth_writer;
@@ -2238,8 +2333,8 @@ revoke all on function private.is_valid_cimd_client_id_uri(text) from public, an
 revoke all on function private.cimd_oauth_client_row_version(private.oauth_clients) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.lookup_oauth_client(uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.lookup_oauth_client_by_uri(text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
-revoke all on function private.upsert_cimd_oauth_client(text, text, text[], text[], text[], text[], text, text, text, text, text, text, text, timestamptz, timestamptz, integer, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
-revoke all on function private.touch_cimd_oauth_client_cache(text, text, text, text, timestamptz, timestamptz, integer, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
+revoke all on function private.upsert_cimd_oauth_client(text, text, text[], text[], text[], text[], text, text, text, text, text, text, text, timestamptz, timestamptz, integer, text, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
+revoke all on function private.touch_cimd_oauth_client_cache(text, text, text, text, timestamptz, timestamptz, integer, text, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.lock_cimd_oauth_client_in_tx(text, boolean) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[], text, jsonb) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.exchange_oauth_code_in_tx(text, uuid, text, text, text, text, text, text, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
@@ -2248,8 +2343,8 @@ revoke all on function private.revoke_oauth_token_in_tx(text, uuid, text) from p
 
 grant execute on function private.lookup_oauth_client(uuid) to nech_runtime;
 grant execute on function private.lookup_oauth_client_by_uri(text) to nech_runtime;
-grant execute on function private.upsert_cimd_oauth_client(text, text, text[], text[], text[], text[], text, text, text, text, text, text, text, timestamptz, timestamptz, integer, text) to nech_runtime;
-grant execute on function private.touch_cimd_oauth_client_cache(text, text, text, text, timestamptz, timestamptz, integer, text) to nech_runtime;
+grant execute on function private.upsert_cimd_oauth_client(text, text, text[], text[], text[], text[], text, text, text, text, text, text, text, timestamptz, timestamptz, integer, text, text) to nech_runtime;
+grant execute on function private.touch_cimd_oauth_client_cache(text, text, text, text, timestamptz, timestamptz, integer, text, text) to nech_runtime;
 grant execute on function private.lock_cimd_oauth_client_in_tx(text, boolean) to nech_tenant;
 grant execute on function private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[], text, jsonb) to nech_tenant;
 grant execute on function private.exchange_oauth_code_in_tx(text, uuid, text, text, text, text, text, text, text) to nech_runtime;

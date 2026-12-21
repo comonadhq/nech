@@ -29,6 +29,9 @@ export const CIMD_MAX_LAST_MODIFIED_LENGTH = 128;
 
 export type CimdCacheMode = "cacheable" | "revalidate" | "no_store";
 
+export type CimdCacheFreshnessSource =
+  "max_age" | "revalidate_directive" | "expires" | "default" | "no_store";
+
 export interface CimdClientState {
   readonly clientIdKind: "dcr" | "cimd";
   readonly cacheMode: CimdCacheMode | null;
@@ -86,6 +89,11 @@ export type CimdPreviousCachePolicy =
       readonly lastModified: string | null;
     }
   | {
+      readonly kind: "default";
+      readonly etag: string | null;
+      readonly lastModified: string | null;
+    }
+  | {
       readonly kind: "revalidate";
       readonly etag: string | null;
       readonly lastModified: string | null;
@@ -102,6 +110,7 @@ export interface CimdCacheHeaderInput {
 
 export interface CimdCacheExpiry {
   readonly mode: CimdCacheMode;
+  readonly freshnessSource: CimdCacheFreshnessSource;
   readonly ttlSeconds: number;
   readonly reusableMaxAgeSeconds: number | null;
   readonly cachedAt: Date;
@@ -532,6 +541,7 @@ export function computeCimdCacheExpiry(
   if (cc.noStore) {
     return {
       mode: "no_store",
+      freshnessSource: "no_store",
       ttlSeconds: 0,
       reusableMaxAgeSeconds: null,
       cachedAt,
@@ -565,6 +575,7 @@ export function computeCimdCacheExpiry(
   if (cc.noCache) {
     return {
       mode: "revalidate",
+      freshnessSource: "revalidate_directive",
       ttlSeconds: 0,
       reusableMaxAgeSeconds: 0,
       cachedAt,
@@ -580,23 +591,37 @@ export function computeCimdCacheExpiry(
 
   let rawLifetimeSeconds: number;
   let reusableMaxAgeSeconds: number | null;
+  let freshnessSource: CimdCacheFreshnessSource;
   if (cc.hasSMaxAge) {
     rawLifetimeSeconds = cc.sMaxAge ?? 0;
-    reusableMaxAgeSeconds = Math.min(
-      rawLifetimeSeconds,
-      CIMD_MAX_REUSABLE_MAX_AGE_SECONDS,
-    );
+    if (rawLifetimeSeconds === 0) {
+      freshnessSource = "revalidate_directive";
+      reusableMaxAgeSeconds = 0;
+    } else {
+      freshnessSource = "max_age";
+      reusableMaxAgeSeconds = Math.min(
+        rawLifetimeSeconds,
+        CIMD_MAX_REUSABLE_MAX_AGE_SECONDS,
+      );
+    }
   } else if (cc.hasMaxAge) {
     rawLifetimeSeconds = cc.maxAge ?? 0;
-    reusableMaxAgeSeconds = Math.min(
-      rawLifetimeSeconds,
-      CIMD_MAX_REUSABLE_MAX_AGE_SECONDS,
-    );
+    if (rawLifetimeSeconds === 0) {
+      freshnessSource = "revalidate_directive";
+      reusableMaxAgeSeconds = 0;
+    } else {
+      freshnessSource = "max_age";
+      reusableMaxAgeSeconds = Math.min(
+        rawLifetimeSeconds,
+        CIMD_MAX_REUSABLE_MAX_AGE_SECONDS,
+      );
+    }
   } else if (!hasCacheControlHeader && input.previousPolicy !== undefined) {
     switch (input.previousPolicy.kind) {
       case "no_store":
         return {
           mode: "no_store",
+          freshnessSource: "no_store",
           ttlSeconds: 0,
           reusableMaxAgeSeconds: null,
           cachedAt,
@@ -607,6 +632,7 @@ export function computeCimdCacheExpiry(
       case "revalidate":
         return {
           mode: "revalidate",
+          freshnessSource: "revalidate_directive",
           ttlSeconds: 0,
           reusableMaxAgeSeconds: 0,
           cachedAt,
@@ -616,10 +642,16 @@ export function computeCimdCacheExpiry(
         };
       case "max_age":
         rawLifetimeSeconds = Math.max(0, input.previousPolicy.maxAgeSeconds);
-        reusableMaxAgeSeconds = Math.min(
-          rawLifetimeSeconds,
-          CIMD_MAX_REUSABLE_MAX_AGE_SECONDS,
-        );
+        if (rawLifetimeSeconds === 0) {
+          freshnessSource = "revalidate_directive";
+          reusableMaxAgeSeconds = 0;
+        } else {
+          freshnessSource = "max_age";
+          reusableMaxAgeSeconds = Math.min(
+            rawLifetimeSeconds,
+            CIMD_MAX_REUSABLE_MAX_AGE_SECONDS,
+          );
+        }
         break;
       case "expires": {
         const rawExpires = readHeaderCaseInsensitive(input.headers, "expires");
@@ -636,6 +668,22 @@ export function computeCimdCacheExpiry(
             ),
           );
         }
+        freshnessSource = "expires";
+        reusableMaxAgeSeconds = null;
+        break;
+      }
+      case "default": {
+        const rawExpires = readHeaderCaseInsensitive(input.headers, "expires");
+        if (rawExpires !== undefined) {
+          const parsedExpiresMs = Date.parse(rawExpires);
+          rawLifetimeSeconds = Number.isNaN(parsedExpiresMs)
+            ? 0
+            : Math.max(0, Math.floor((parsedExpiresMs - input.nowMs) / 1000));
+          freshnessSource = "expires";
+        } else {
+          rawLifetimeSeconds = CIMD_DEFAULT_CACHE_TTL_SECONDS;
+          freshnessSource = "default";
+        }
         reusableMaxAgeSeconds = null;
         break;
       }
@@ -651,6 +699,7 @@ export function computeCimdCacheExpiry(
       rawLifetimeSeconds = Number.isNaN(parsedExpiresMs)
         ? 0
         : Math.max(0, Math.floor((parsedExpiresMs - input.nowMs) / 1000));
+      freshnessSource = "expires";
       reusableMaxAgeSeconds = null;
     } else if (
       input.previousPolicy !== undefined &&
@@ -662,10 +711,12 @@ export function computeCimdCacheExpiry(
           (input.previousPolicy.expiresAt.getTime() - input.nowMs) / 1000,
         ),
       );
+      freshnessSource = "expires";
       reusableMaxAgeSeconds = null;
     } else {
       rawLifetimeSeconds = CIMD_DEFAULT_CACHE_TTL_SECONDS;
-      reusableMaxAgeSeconds = CIMD_DEFAULT_CACHE_TTL_SECONDS;
+      freshnessSource = "default";
+      reusableMaxAgeSeconds = null;
     }
   }
 
@@ -676,6 +727,7 @@ export function computeCimdCacheExpiry(
 
   return {
     mode,
+    freshnessSource,
     ttlSeconds,
     reusableMaxAgeSeconds,
     cachedAt,

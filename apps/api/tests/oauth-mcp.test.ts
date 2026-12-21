@@ -3767,4 +3767,119 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
 
     await r32Runtime.dispose();
   });
+
+  test("regression (R4-1/S5): default 300s lifetime yields to an expired Expires header on 304 while renewing on headerless 304", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const expired304Uri = `https://r4-1-exp-${suffix}.acme.dev/oauth/client.json`;
+    const headerless304Uri = `https://r4-1-hdr-${suffix}.acme.dev/oauth/client.json`;
+    const redirectUri = `https://r4-1-${suffix}.acme.dev/callback`;
+    const pkce = makePkcePair();
+    let clockMs = Date.parse("2026-12-20T23:45:00.000Z");
+    const fetchCounts = new Map<string, number>();
+
+    const r41Runtime = createProcessRuntime(
+      createRlsProcessLayer(runtimeDb, {
+        now: () => new Date(clockMs),
+        cimdMetadataLayer: makeCimdMetadataFake(
+          (req) => {
+            const count = (fetchCounts.get(req.clientIdUri) ?? 0) + 1;
+            fetchCounts.set(req.clientIdUri, count);
+            if (count === 1) {
+              return {
+                kind: "document",
+                headers: { etag: `"default-${suffix}"` },
+                document: {
+                  client_id: req.clientIdUri,
+                  client_name: "R4-1 Default TTL Client",
+                  redirect_uris: [redirectUri],
+                  token_endpoint_auth_method: "none",
+                  scope: "messages:read",
+                },
+              };
+            }
+            if (req.clientIdUri === expired304Uri) {
+              return {
+                kind: "not_modified",
+                headers: {
+                  expires: new Date(clockMs - 60_000).toUTCString(),
+                },
+              };
+            }
+            return {
+              kind: "not_modified",
+              headers: {},
+            };
+          },
+          { now: () => new Date(clockMs) },
+        ),
+      }),
+    );
+
+    const r41App = createApiApp({
+      runtime: r41Runtime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+      webOrigin: WEB_ORIGIN,
+      trustProxy: true,
+      now: () => new Date(clockMs),
+    });
+
+    const validate = (uri: string, ip: string) =>
+      r41App.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "fly-client-ip": ip,
+          },
+          body: JSON.stringify({
+            client_id: uri,
+            redirect_uri: redirectUri,
+            response_type: "code",
+            code_challenge: pkce.challenge,
+            code_challenge_method: "S256",
+            scope: "messages:read",
+            resource: CANONICAL_RESOURCE,
+          }),
+        }),
+      );
+
+    expect(
+      (await readJsonObj(await validate(expired304Uri, "198.51.100.140")))
+        .valid,
+    ).toBe(true);
+    expect(
+      (await readJsonObj(await validate(headerless304Uri, "198.51.100.141")))
+        .valid,
+    ).toBe(true);
+    expect(fetchCounts.get(expired304Uri)).toBe(1);
+    expect(fetchCounts.get(headerless304Uri)).toBe(1);
+
+    clockMs += 301_000;
+    expect(
+      (await readJsonObj(await validate(expired304Uri, "198.51.100.142")))
+        .valid,
+    ).toBe(true);
+    expect(
+      (await readJsonObj(await validate(headerless304Uri, "198.51.100.143")))
+        .valid,
+    ).toBe(true);
+    expect(fetchCounts.get(expired304Uri)).toBe(2);
+    expect(fetchCounts.get(headerless304Uri)).toBe(2);
+
+    clockMs += 1_000;
+    expect(
+      (await readJsonObj(await validate(expired304Uri, "198.51.100.144")))
+        .valid,
+    ).toBe(true);
+    expect(
+      (await readJsonObj(await validate(headerless304Uri, "198.51.100.145")))
+        .valid,
+    ).toBe(true);
+    expect(fetchCounts.get(expired304Uri)).toBe(3);
+    expect(fetchCounts.get(headerless304Uri)).toBe(2);
+
+    await r41Runtime.dispose();
+  });
 });

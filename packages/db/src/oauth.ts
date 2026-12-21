@@ -44,6 +44,8 @@ export type OAuthGrantType = "authorization_code" | "refresh_token";
 export type OAuthResponseType = "code";
 export type OAuthAuthMethod = "none";
 export type CimdMetadataCacheMode = "cacheable" | "revalidate" | "no_store";
+export type CimdMetadataCacheFreshnessSource =
+  "max_age" | "revalidate_directive" | "expires" | "default" | "no_store";
 
 export type OAuthClientIdRef =
   | {
@@ -74,6 +76,7 @@ export interface OAuthClientRecord {
 export interface CimdOAuthClientRecord extends OAuthClientRecord {
   readonly clientIdUri: string;
   readonly metadataCacheMode: CimdMetadataCacheMode;
+  readonly metadataCacheFreshnessSource: CimdMetadataCacheFreshnessSource;
   readonly metadataCacheMaxAgeSeconds: number | null;
   readonly metadataEtag: string | null;
   readonly metadataLastModified: string | null;
@@ -94,6 +97,8 @@ export interface UpsertCimdOAuthClientInput {
   readonly policyUri?: string | null | undefined;
   readonly tosUri?: string | null | undefined;
   readonly metadataCacheMode: CimdMetadataCacheMode;
+  readonly metadataCacheFreshnessSource?:
+    CimdMetadataCacheFreshnessSource | undefined;
   readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
   readonly metadataEtag?: string | null | undefined;
   readonly metadataLastModified?: string | null | undefined;
@@ -111,6 +116,8 @@ export type UpsertCimdOAuthClientOutcome =
 export interface TouchCimdOAuthClientCacheInput {
   readonly clientIdUri: string;
   readonly metadataCacheMode: CimdMetadataCacheMode;
+  readonly metadataCacheFreshnessSource?:
+    CimdMetadataCacheFreshnessSource | undefined;
   readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
   readonly metadataEtag?: string | null | undefined;
   readonly metadataLastModified?: string | null | undefined;
@@ -146,11 +153,16 @@ export type CimdAnchorIssueInput =
   | ({
       readonly kind: "upsert";
       readonly expectedRowVersion: string;
-    } & Omit<UpsertCimdOAuthClientInput, "clientIdUri" | "expectedRowVersion">)
+      readonly metadataCacheFreshnessSource: CimdMetadataCacheFreshnessSource;
+    } & Omit<
+      UpsertCimdOAuthClientInput,
+      "clientIdUri" | "expectedRowVersion" | "metadataCacheFreshnessSource"
+    >)
   | {
       readonly kind: "touch";
       readonly expectedRowVersion: string;
       readonly metadataCacheMode: CimdMetadataCacheMode;
+      readonly metadataCacheFreshnessSource: CimdMetadataCacheFreshnessSource;
       readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
       readonly metadataEtag?: string | null | undefined;
       readonly metadataLastModified?: string | null | undefined;
@@ -513,6 +525,47 @@ function parseCimdCacheMode(raw: unknown): CimdMetadataCacheMode | undefined {
   return undefined;
 }
 
+function parseCimdCacheFreshnessSource(
+  raw: unknown,
+): CimdMetadataCacheFreshnessSource | undefined {
+  if (
+    raw === "max_age" ||
+    raw === "revalidate_directive" ||
+    raw === "expires" ||
+    raw === "default" ||
+    raw === "no_store"
+  ) {
+    return raw;
+  }
+  return undefined;
+}
+
+function isConsistentCimdFreshness(
+  mode: CimdMetadataCacheMode,
+  source: CimdMetadataCacheFreshnessSource,
+  maxAge: number | null,
+): boolean {
+  switch (source) {
+    case "no_store":
+      return mode === "no_store" && maxAge === null;
+    case "revalidate_directive":
+      return mode === "revalidate" && maxAge === 0;
+    case "max_age":
+      return (
+        (mode === "cacheable" || mode === "revalidate") &&
+        maxAge !== null &&
+        maxAge >= 1
+      );
+    case "expires":
+    case "default":
+      return (mode === "cacheable" || mode === "revalidate") && maxAge === null;
+    default: {
+      const unhandled: never = source;
+      return unhandled;
+    }
+  }
+}
+
 function parseOptionalBoundedText(
   raw: unknown,
   maxLength: number,
@@ -540,6 +593,9 @@ function parseCimdClientRow(
   }
   const uriCheck = validateCimdClientIdUri(row.client_id_uri);
   const cacheMode = parseCimdCacheMode(row.metadata_cache_mode);
+  const freshnessSource = parseCimdCacheFreshnessSource(
+    row.metadata_cache_freshness_source,
+  );
   const rawMaxAge = row.metadata_cache_max_age_seconds;
   let cacheMaxAgeSeconds: number | null | undefined;
   if (rawMaxAge === null || rawMaxAge === undefined) {
@@ -576,7 +632,13 @@ function parseCimdClientRow(
   if (
     !uriCheck.ok ||
     cacheMode === undefined ||
+    freshnessSource === undefined ||
     cacheMaxAgeSeconds === undefined ||
+    !isConsistentCimdFreshness(
+      cacheMode,
+      freshnessSource,
+      cacheMaxAgeSeconds,
+    ) ||
     !etag.ok ||
     !lastModified.ok ||
     !cachedAt.ok ||
@@ -593,6 +655,7 @@ function parseCimdClientRow(
       ...base.value,
       clientIdUri: uriCheck.uri,
       metadataCacheMode: cacheMode,
+      metadataCacheFreshnessSource: freshnessSource,
       metadataCacheMaxAgeSeconds: cacheMaxAgeSeconds,
       metadataEtag: etag.value,
       metadataLastModified: lastModified.value,
@@ -641,6 +704,7 @@ export async function lookupOAuthClientByUri(
           policy_uri,
           tos_uri,
           metadata_cache_mode,
+          metadata_cache_freshness_source,
           metadata_cache_max_age_seconds,
           metadata_etag,
           metadata_last_modified,
@@ -692,6 +756,7 @@ export async function upsertCimdOAuthClient(
           policy_uri,
           tos_uri,
           metadata_cache_mode,
+          metadata_cache_freshness_source,
           metadata_cache_max_age_seconds,
           metadata_etag,
           metadata_last_modified,
@@ -715,7 +780,8 @@ export async function upsertCimdOAuthClient(
           ${input.metadataCachedAt.toISOString()}::timestamptz,
           ${input.metadataExpiresAt.toISOString()}::timestamptz,
           ${input.metadataCacheMaxAgeSeconds ?? null}::integer,
-          ${input.expectedRowVersion ?? null}::text
+          ${input.expectedRowVersion ?? null}::text,
+          ${input.metadataCacheFreshnessSource ?? null}::text
         )`;
     });
     const row = rows[0];
@@ -792,6 +858,7 @@ export async function touchCimdOAuthClientCache(
           policy_uri,
           tos_uri,
           metadata_cache_mode,
+          metadata_cache_freshness_source,
           metadata_cache_max_age_seconds,
           metadata_etag,
           metadata_last_modified,
@@ -806,7 +873,8 @@ export async function touchCimdOAuthClientCache(
           ${input.metadataCachedAt.toISOString()}::timestamptz,
           ${input.metadataExpiresAt.toISOString()}::timestamptz,
           ${input.metadataCacheMaxAgeSeconds ?? null}::integer,
-          ${input.expectedRowVersion ?? null}::text
+          ${input.expectedRowVersion ?? null}::text,
+          ${input.metadataCacheFreshnessSource ?? null}::text
         )`;
     });
     const row = rows[0];
@@ -948,6 +1016,8 @@ export async function issueOAuthAuthorizationCodeInTx(
             kind: "touch",
             expectedRowVersion: input.cimdAnchor.expectedRowVersion,
             metadataCacheMode: input.cimdAnchor.metadataCacheMode,
+            metadataCacheFreshnessSource:
+              input.cimdAnchor.metadataCacheFreshnessSource,
             metadataCacheMaxAgeSeconds:
               input.cimdAnchor.metadataCacheMaxAgeSeconds ?? null,
             metadataEtag: input.cimdAnchor.metadataEtag ?? null,
@@ -968,6 +1038,8 @@ export async function issueOAuthAuthorizationCodeInTx(
             policyUri: input.cimdAnchor.policyUri ?? null,
             tosUri: input.cimdAnchor.tosUri ?? null,
             metadataCacheMode: input.cimdAnchor.metadataCacheMode,
+            metadataCacheFreshnessSource:
+              input.cimdAnchor.metadataCacheFreshnessSource,
             metadataCacheMaxAgeSeconds:
               input.cimdAnchor.metadataCacheMaxAgeSeconds ?? null,
             metadataEtag: input.cimdAnchor.metadataEtag ?? null,

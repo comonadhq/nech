@@ -25,6 +25,7 @@ import {
   type ListDeliveriesQuery,
   type ListDeliveriesSnapshot,
   type ListSigningSecretsCommand,
+  type CimdCacheFreshnessSource,
   type CimdCacheMode,
   type OAuthClientIdentifier,
   type RedriveDeliveriesCommand,
@@ -92,6 +93,7 @@ export type CimdAnchorTxInput =
       readonly policyUri?: string | null | undefined;
       readonly tosUri?: string | null | undefined;
       readonly metadataCacheMode: CimdCacheMode;
+      readonly metadataCacheFreshnessSource: CimdCacheFreshnessSource;
       readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
       readonly metadataEtag?: string | null | undefined;
       readonly metadataLastModified?: string | null | undefined;
@@ -102,6 +104,7 @@ export type CimdAnchorTxInput =
       readonly kind: "touch";
       readonly expectedRowVersion: string;
       readonly metadataCacheMode: CimdCacheMode;
+      readonly metadataCacheFreshnessSource: CimdCacheFreshnessSource;
       readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
       readonly metadataEtag?: string | null | undefined;
       readonly metadataLastModified?: string | null | undefined;

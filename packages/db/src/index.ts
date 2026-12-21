@@ -337,6 +337,7 @@ export {
   revokeToken,
   touchCimdOAuthClientCache,
   upsertCimdOAuthClient,
+  type CimdMetadataCacheFreshnessSource,
   type CimdMetadataCacheMode,
   type CimdOAuthClientRecord,
   type ExchangeOAuthCodeInput,
