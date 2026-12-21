@@ -607,6 +607,7 @@ export {
   type CimdDocumentValidationInput,
   type CimdDocumentValidationResult,
   type CimdLookupAction,
+  type CimdPreviousCachePolicy,
   type CimdStoredCacheSnapshot,
   type OAuthClientIdentifier,
   type OAuthClientIdentifierResult,

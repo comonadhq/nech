@@ -1,6 +1,6 @@
 begin;
 
-select plan(1034);
+select plan(1035);
 
 select is(
   (
@@ -9613,12 +9613,13 @@ select is(
       and conname in (
         'oauth_clients_client_id_uri_check',
         'oauth_clients_metadata_cache_mode_check',
+        'oauth_clients_metadata_max_age_check',
         'oauth_clients_metadata_timestamps_check',
         'oauth_clients_metadata_validators_check'
       )
       and convalidated = true),
-  4,
-  '[control:cimd-sql-cache-and-isolation] all 4 CIMD check constraints on private.oauth_clients are validated'
+  5,
+  '[control:cimd-sql-cache-and-isolation] all 5 CIMD check constraints on private.oauth_clients are validated'
 );
 
 select is(
@@ -9636,8 +9637,8 @@ select is(
   (select count(*)::integer from pg_proc p
     where p.oid in (
       'private.lookup_oauth_client_by_uri(text)'::regprocedure,
-      'private.upsert_cimd_oauth_client(text,text,text[],text[],text[],text[],text,text,text,text,text,text,text,timestamp with time zone,timestamp with time zone)'::regprocedure,
-      'private.touch_cimd_oauth_client_cache(text,text,text,text,timestamp with time zone,timestamp with time zone)'::regprocedure,
+      'private.upsert_cimd_oauth_client(text,text,text[],text[],text[],text[],text,text,text,text,text,text,text,timestamp with time zone,timestamp with time zone,integer)'::regprocedure,
+      'private.touch_cimd_oauth_client_cache(text,text,text,text,timestamp with time zone,timestamp with time zone,integer)'::regprocedure,
       'private.exchange_oauth_code_in_tx(text,uuid,text,text,text,text,text,text,text)'::regprocedure,
       'private.refresh_oauth_token_in_tx(text,uuid,text,text[],text,text,text,text)'::regprocedure,
       'private.revoke_oauth_token_in_tx(text,uuid,text)'::regprocedure
@@ -9886,6 +9887,14 @@ select throws_ok(
   '23514',
   null,
   '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_timestamps_check blocks future metadata_expires_at on revalidate rows'
+);
+
+select throws_ok(
+  $$insert into private.oauth_clients (client_id_uri, client_name, redirect_uris, scopes, metadata_cache_mode, metadata_cache_max_age_seconds, metadata_cached_at, metadata_expires_at)
+    values ('https://agent.acme.dev/nostore-maxage.json', 'NoStore MaxAge Bad', array['http://127.0.0.1/cb'], array['messages:read'], 'no_store', 60, now(), now())$$,
+  '23514',
+  null,
+  '[control:cimd-sql-cache-and-isolation] oauth_clients_metadata_max_age_check blocks metadata_cache_max_age_seconds on no_store CIMD rows'
 );
 
 set local role nech_oauth_writer;

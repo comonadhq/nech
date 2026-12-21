@@ -29,6 +29,7 @@ import {
   type ApproveOAuthCommand,
   type ApproveOAuthResponse,
   type CimdCacheMode,
+  type CimdPreviousCachePolicy,
   type OAuthClientIdentifier,
   StorageUnavailable,
   type Unauthenticated,
@@ -63,6 +64,7 @@ export interface OAuthClientSnapshot {
 export interface CimdClientSnapshot extends OAuthClientSnapshot {
   readonly clientIdUri: string;
   readonly metadataCacheMode: CimdCacheMode;
+  readonly metadataCacheMaxAgeSeconds: number | null;
   readonly metadataEtag: string | null;
   readonly metadataLastModified: string | null;
   readonly metadataCachedAt: Date;
@@ -233,6 +235,7 @@ export interface OAuthStoreService {
     readonly policyUri?: string | null | undefined;
     readonly tosUri?: string | null | undefined;
     readonly metadataCacheMode: CimdCacheMode;
+    readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
     readonly metadataEtag?: string | null | undefined;
     readonly metadataLastModified?: string | null | undefined;
     readonly metadataCachedAt: Date;
@@ -246,6 +249,7 @@ export interface OAuthStoreService {
   readonly touchCimdClientCache: (input: {
     readonly clientIdUri: string;
     readonly metadataCacheMode: CimdCacheMode;
+    readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
     readonly metadataEtag?: string | null | undefined;
     readonly metadataLastModified?: string | null | undefined;
     readonly metadataCachedAt: Date;
@@ -416,17 +420,30 @@ function readSafeStoredMetadataUri(
   return checked.ok ? checked.uri : undefined;
 }
 
-function buildPreviousCachePolicy(cached: CimdClientSnapshot) {
+function buildPreviousCachePolicy(
+  cached: CimdClientSnapshot,
+): CimdPreviousCachePolicy {
+  if (cached.metadataCacheMode === "no_store") {
+    return { kind: "no_store" };
+  }
+  if (cached.metadataCacheMaxAgeSeconds !== null) {
+    return {
+      kind: "max_age",
+      maxAgeSeconds: cached.metadataCacheMaxAgeSeconds,
+      etag: cached.metadataEtag,
+      lastModified: cached.metadataLastModified,
+    };
+  }
+  if (cached.metadataCacheMode === "cacheable") {
+    return {
+      kind: "expires",
+      expiresAt: cached.metadataExpiresAt,
+      etag: cached.metadataEtag,
+      lastModified: cached.metadataLastModified,
+    };
+  }
   return {
-    mode: cached.metadataCacheMode,
-    ttlSeconds: Math.max(
-      0,
-      Math.floor(
-        (cached.metadataExpiresAt.getTime() -
-          cached.metadataCachedAt.getTime()) /
-          1000,
-      ),
-    ),
+    kind: "revalidate",
     etag: cached.metadataEtag,
     lastModified: cached.metadataLastModified,
   };
@@ -521,6 +538,7 @@ export const OAuthServiceLive: Layer.Layer<
           const touched = yield* store.touchCimdClientCache({
             clientIdUri,
             metadataCacheMode: expiry.mode,
+            metadataCacheMaxAgeSeconds: expiry.reusableMaxAgeSeconds,
             metadataEtag: expiry.etag,
             metadataLastModified: expiry.lastModified,
             metadataCachedAt: expiry.cachedAt,
@@ -567,6 +585,7 @@ export const OAuthServiceLive: Layer.Layer<
           policyUri: validated.value.policyUri,
           tosUri: validated.value.tosUri,
           metadataCacheMode: expiry.mode,
+          metadataCacheMaxAgeSeconds: expiry.reusableMaxAgeSeconds,
           metadataEtag: expiry.etag,
           metadataLastModified: expiry.lastModified,
           metadataCachedAt: expiry.cachedAt,
@@ -1091,6 +1110,7 @@ export const OAuthServiceLive: Layer.Layer<
                   policyUri: cached.policyUri,
                   tosUri: cached.tosUri,
                   metadataCacheMode: expiry.mode,
+                  metadataCacheMaxAgeSeconds: expiry.reusableMaxAgeSeconds,
                   metadataEtag: expiry.etag,
                   metadataLastModified: expiry.lastModified,
                   metadataCachedAt: expiry.cachedAt,
@@ -1128,6 +1148,7 @@ export const OAuthServiceLive: Layer.Layer<
                   policyUri: validated.value.policyUri,
                   tosUri: validated.value.tosUri,
                   metadataCacheMode: expiry.mode,
+                  metadataCacheMaxAgeSeconds: expiry.reusableMaxAgeSeconds,
                   metadataEtag: expiry.etag,
                   metadataLastModified: expiry.lastModified,
                   metadataCachedAt: expiry.cachedAt,

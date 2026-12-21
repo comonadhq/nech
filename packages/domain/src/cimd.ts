@@ -18,6 +18,7 @@ import {
 
 export const CIMD_DEFAULT_CACHE_TTL_SECONDS = 300;
 export const CIMD_MAX_CACHE_TTL_SECONDS = 86_400;
+export const CIMD_MAX_REUSABLE_MAX_AGE_SECONDS = 2_147_483_647;
 export const CIMD_MAX_RESPONSE_BYTES = 16_384;
 export const CIMD_FETCH_TIMEOUT_MS = 5_000;
 export const CIMD_DNS_TIMEOUT_MS = 2_000;
@@ -71,12 +72,27 @@ export type CimdDocumentValidationResult =
   | { readonly ok: true; readonly value: ValidatedCimdMetadata }
   | { readonly ok: false; readonly reason: string };
 
-export interface CimdPreviousCachePolicy {
-  readonly mode: CimdCacheMode;
-  readonly ttlSeconds: number;
-  readonly etag: string | null;
-  readonly lastModified: string | null;
-}
+export type CimdPreviousCachePolicy =
+  | {
+      readonly kind: "max_age";
+      readonly maxAgeSeconds: number;
+      readonly etag: string | null;
+      readonly lastModified: string | null;
+    }
+  | {
+      readonly kind: "expires";
+      readonly expiresAt: Date;
+      readonly etag: string | null;
+      readonly lastModified: string | null;
+    }
+  | {
+      readonly kind: "revalidate";
+      readonly etag: string | null;
+      readonly lastModified: string | null;
+    }
+  | {
+      readonly kind: "no_store";
+    };
 
 export interface CimdCacheHeaderInput {
   readonly headers: Readonly<Record<string, string>>;
@@ -87,6 +103,7 @@ export interface CimdCacheHeaderInput {
 export interface CimdCacheExpiry {
   readonly mode: CimdCacheMode;
   readonly ttlSeconds: number;
+  readonly reusableMaxAgeSeconds: number | null;
   readonly cachedAt: Date;
   readonly expiresAt: Date;
   readonly etag: string | null;
@@ -512,6 +529,7 @@ export function computeCimdCacheExpiry(
     return {
       mode: "no_store",
       ttlSeconds: 0,
+      reusableMaxAgeSeconds: null,
       cachedAt,
       expiresAt: cachedAt,
       etag: null,
@@ -527,14 +545,24 @@ export function computeCimdCacheExpiry(
     readHeaderCaseInsensitive(input.headers, "last-modified"),
     CIMD_MAX_LAST_MODIFIED_LENGTH,
   );
-  const etag = parsedEtag ?? input.previousPolicy?.etag ?? null;
-  const lastModified =
-    parsedLastModified ?? input.previousPolicy?.lastModified ?? null;
+  const previousEtag =
+    input.previousPolicy !== undefined &&
+    input.previousPolicy.kind !== "no_store"
+      ? input.previousPolicy.etag
+      : null;
+  const previousLastModified =
+    input.previousPolicy !== undefined &&
+    input.previousPolicy.kind !== "no_store"
+      ? input.previousPolicy.lastModified
+      : null;
+  const etag = parsedEtag ?? previousEtag;
+  const lastModified = parsedLastModified ?? previousLastModified;
 
   if (cc.noCache) {
     return {
       mode: "revalidate",
       ttlSeconds: 0,
+      reusableMaxAgeSeconds: null,
       cachedAt,
       expiresAt: cachedAt,
       etag,
@@ -547,10 +575,19 @@ export function computeCimdCacheExpiry(
     rawAge !== undefined ? (parseNonNegativeSeconds(rawAge) ?? 0) : 0;
 
   let rawLifetimeSeconds: number;
+  let reusableMaxAgeSeconds: number | null;
   if (cc.hasSMaxAge) {
     rawLifetimeSeconds = cc.sMaxAge ?? 0;
+    reusableMaxAgeSeconds =
+      rawLifetimeSeconds >= 1
+        ? Math.min(rawLifetimeSeconds, CIMD_MAX_REUSABLE_MAX_AGE_SECONDS)
+        : null;
   } else if (cc.hasMaxAge) {
     rawLifetimeSeconds = cc.maxAge ?? 0;
+    reusableMaxAgeSeconds =
+      rawLifetimeSeconds >= 1
+        ? Math.min(rawLifetimeSeconds, CIMD_MAX_REUSABLE_MAX_AGE_SECONDS)
+        : null;
   } else {
     const rawExpires = readHeaderCaseInsensitive(input.headers, "expires");
     if (rawExpires !== undefined) {
@@ -558,20 +595,53 @@ export function computeCimdCacheExpiry(
       rawLifetimeSeconds = Number.isNaN(parsedExpiresMs)
         ? 0
         : Math.max(0, Math.floor((parsedExpiresMs - input.nowMs) / 1000));
+      reusableMaxAgeSeconds = null;
     } else if (input.previousPolicy !== undefined) {
-      if (input.previousPolicy.mode !== "cacheable") {
-        return {
-          mode: "revalidate",
-          ttlSeconds: 0,
-          cachedAt,
-          expiresAt: cachedAt,
-          etag,
-          lastModified,
-        };
+      switch (input.previousPolicy.kind) {
+        case "no_store":
+          return {
+            mode: "no_store",
+            ttlSeconds: 0,
+            reusableMaxAgeSeconds: null,
+            cachedAt,
+            expiresAt: cachedAt,
+            etag: null,
+            lastModified: null,
+          };
+        case "revalidate":
+          return {
+            mode: "revalidate",
+            ttlSeconds: 0,
+            reusableMaxAgeSeconds: null,
+            cachedAt,
+            expiresAt: cachedAt,
+            etag,
+            lastModified,
+          };
+        case "max_age":
+          rawLifetimeSeconds = Math.max(0, input.previousPolicy.maxAgeSeconds);
+          reusableMaxAgeSeconds =
+            rawLifetimeSeconds >= 1
+              ? Math.min(rawLifetimeSeconds, CIMD_MAX_REUSABLE_MAX_AGE_SECONDS)
+              : null;
+          break;
+        case "expires":
+          rawLifetimeSeconds = Math.max(
+            0,
+            Math.floor(
+              (input.previousPolicy.expiresAt.getTime() - input.nowMs) / 1000,
+            ),
+          );
+          reusableMaxAgeSeconds = null;
+          break;
+        default: {
+          const unhandled: never = input.previousPolicy;
+          return unhandled;
+        }
       }
-      rawLifetimeSeconds = Math.max(0, input.previousPolicy.ttlSeconds);
     } else {
       rawLifetimeSeconds = CIMD_DEFAULT_CACHE_TTL_SECONDS;
+      reusableMaxAgeSeconds = CIMD_DEFAULT_CACHE_TTL_SECONDS;
     }
   }
 
@@ -583,6 +653,7 @@ export function computeCimdCacheExpiry(
   return {
     mode,
     ttlSeconds,
+    reusableMaxAgeSeconds,
     cachedAt,
     expiresAt,
     etag,

@@ -89,6 +89,7 @@ export interface CimdAnchorTxInput {
   readonly policyUri?: string | null | undefined;
   readonly tosUri?: string | null | undefined;
   readonly metadataCacheMode: CimdCacheMode;
+  readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
   readonly metadataEtag?: string | null | undefined;
   readonly metadataLastModified?: string | null | undefined;
   readonly metadataCachedAt: Date;

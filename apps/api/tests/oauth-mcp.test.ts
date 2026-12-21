@@ -2813,4 +2813,103 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
 
     await s7Runtime.dispose();
   });
+
+  test("regression (R2-5/S5): headerless 304 does not extend an expired absolute Expires deadline while preserving reusable max-age", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const expiresUri = `https://r2-5-exp-${suffix}.acme.dev/oauth/client.json`;
+    const maxAgeUri = `https://r2-5-ma-${suffix}.acme.dev/oauth/client.json`;
+    const redirectUri = `https://r2-5-${suffix}.acme.dev/callback`;
+    const pkce = makePkcePair();
+    let clockMs = Date.parse("2026-12-20T21:00:00.000Z");
+    const expiresHeader = new Date(clockMs + 60_000).toUTCString();
+    const fetchCounts = new Map<string, number>();
+
+    const r25Runtime = createProcessRuntime(
+      createRlsProcessLayer(runtimeDb, {
+        now: () => new Date(clockMs),
+        cimdMetadataLayer: makeCimdMetadataFake(
+          (req) => {
+            const count = (fetchCounts.get(req.clientIdUri) ?? 0) + 1;
+            fetchCounts.set(req.clientIdUri, count);
+            if (count === 1) {
+              return {
+                kind: "document",
+                headers:
+                  req.clientIdUri === expiresUri
+                    ? {
+                        expires: expiresHeader,
+                        etag: '"exp-v1"',
+                      }
+                    : {
+                        "cache-control": "public, max-age=60",
+                        etag: '"ma-v1"',
+                      },
+                document: {
+                  client_id: req.clientIdUri,
+                  client_name: "R2-5 Client",
+                  redirect_uris: [redirectUri],
+                  token_endpoint_auth_method: "none",
+                  scope: "messages:read",
+                },
+              };
+            }
+            return {
+              kind: "not_modified",
+              headers: {},
+            };
+          },
+          { now: () => new Date(clockMs) },
+        ),
+      }),
+    );
+
+    const r25App = createApiApp({
+      runtime: r25Runtime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+      webOrigin: WEB_ORIGIN,
+      trustProxy: true,
+      now: () => new Date(clockMs),
+    });
+
+    const validate = (uri: string) =>
+      r25App.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "fly-client-ip": "198.51.100.125",
+          },
+          body: JSON.stringify({
+            client_id: uri,
+            redirect_uri: redirectUri,
+            response_type: "code",
+            code_challenge: pkce.challenge,
+            code_challenge_method: "S256",
+            scope: "messages:read",
+            resource: CANONICAL_RESOURCE,
+          }),
+        }),
+      );
+
+    expect((await validate(expiresUri)).status).toBe(200);
+    expect((await validate(maxAgeUri)).status).toBe(200);
+    expect(fetchCounts.get(expiresUri)).toBe(1);
+    expect(fetchCounts.get(maxAgeUri)).toBe(1);
+
+    clockMs += 120_000;
+    expect((await validate(expiresUri)).status).toBe(200);
+    expect((await validate(maxAgeUri)).status).toBe(200);
+    expect(fetchCounts.get(expiresUri)).toBe(2);
+    expect(fetchCounts.get(maxAgeUri)).toBe(2);
+
+    clockMs += 1_000;
+    expect((await validate(expiresUri)).status).toBe(200);
+    expect((await validate(maxAgeUri)).status).toBe(200);
+    expect(fetchCounts.get(expiresUri)).toBe(3);
+    expect(fetchCounts.get(maxAgeUri)).toBe(2);
+
+    await r25Runtime.dispose();
+  });
 });

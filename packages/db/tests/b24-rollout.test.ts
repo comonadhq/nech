@@ -80,6 +80,7 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
     const cimdConstraintNames = [
       "oauth_clients_client_id_uri_check",
       "oauth_clients_metadata_cache_mode_check",
+      "oauth_clients_metadata_max_age_check",
       "oauth_clients_metadata_timestamps_check",
       "oauth_clients_metadata_validators_check",
     ];
@@ -106,7 +107,7 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
       ...(await db`select id,display_name from public.participants where workspace_id=${workspaceId}`),
     ]).toEqual([{ id: owner, display_name: "Owner" }]);
     expect([
-      ...(await db`select id,logo_uri,client_uri,policy_uri,tos_uri,client_id_uri,metadata_cache_mode,metadata_etag,metadata_last_modified,metadata_cached_at,metadata_expires_at from private.oauth_clients where id=${legacyClientId}`),
+      ...(await db`select id,logo_uri,client_uri,policy_uri,tos_uri,client_id_uri,metadata_cache_mode,metadata_cache_max_age_seconds,metadata_etag,metadata_last_modified,metadata_cached_at,metadata_expires_at from private.oauth_clients where id=${legacyClientId}`),
     ]).toEqual([
       {
         id: legacyClientId,
@@ -116,6 +117,7 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
         tos_uri: null,
         client_id_uri: null,
         metadata_cache_mode: null,
+        metadata_cache_max_age_seconds: null,
         metadata_etag: null,
         metadata_last_modified: null,
         metadata_cached_at: null,

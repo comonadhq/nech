@@ -179,6 +179,7 @@ describe("OAuth CIMD domain rules", () => {
     expect(noStore).toEqual({
       mode: "no_store",
       ttlSeconds: 0,
+      reusableMaxAgeSeconds: null,
       cachedAt: new Date(nowMs),
       expiresAt: new Date(nowMs),
       etag: null,
@@ -195,6 +196,7 @@ describe("OAuth CIMD domain rules", () => {
     expect(noCache).toEqual({
       mode: "revalidate",
       ttlSeconds: 0,
+      reusableMaxAgeSeconds: null,
       cachedAt: new Date(nowMs),
       expiresAt: new Date(nowMs),
       etag: 'W/"abc"',
@@ -253,6 +255,7 @@ describe("OAuth CIMD domain rules", () => {
     });
     expect(expiresFuture.mode).toBe("cacheable");
     expect(expiresFuture.ttlSeconds).toBe(900);
+    expect(expiresFuture.reusableMaxAgeSeconds).toBeNull();
 
     const expiresZero = computeCimdCacheExpiry({
       nowMs,
@@ -260,17 +263,20 @@ describe("OAuth CIMD domain rules", () => {
     });
     expect(expiresZero.mode).toBe("revalidate");
     expect(expiresZero.ttlSeconds).toBe(0);
+    expect(expiresZero.reusableMaxAgeSeconds).toBeNull();
 
     const defaultTtl = computeCimdCacheExpiry({ nowMs, headers: {} });
     expect(defaultTtl.mode).toBe("cacheable");
     expect(defaultTtl.ttlSeconds).toBe(CIMD_DEFAULT_CACHE_TTL_SECONDS);
+    expect(defaultTtl.reusableMaxAgeSeconds).toBe(
+      CIMD_DEFAULT_CACHE_TTL_SECONDS,
+    );
 
     const preservedRevalidate = computeCimdCacheExpiry({
       nowMs,
       headers: {},
       previousPolicy: {
-        mode: "revalidate",
-        ttlSeconds: 0,
+        kind: "revalidate",
         etag: '"nc-1"',
         lastModified: null,
       },
@@ -278,27 +284,59 @@ describe("OAuth CIMD domain rules", () => {
     expect(preservedRevalidate).toEqual({
       mode: "revalidate",
       ttlSeconds: 0,
+      reusableMaxAgeSeconds: null,
       cachedAt: new Date(nowMs),
       expiresAt: new Date(nowMs),
       etag: '"nc-1"',
       lastModified: null,
     });
 
-    const preservedCacheable = computeCimdCacheExpiry({
+    const preservedMaxAge = computeCimdCacheExpiry({
       nowMs,
       headers: { age: "60" },
       previousPolicy: {
-        mode: "cacheable",
-        ttlSeconds: 900,
+        kind: "max_age",
+        maxAgeSeconds: 900,
         etag: '"v1"',
         lastModified: "Sun, 20 Dec 2026 11:00:00 GMT",
       },
     });
-    expect(preservedCacheable.mode).toBe("cacheable");
-    expect(preservedCacheable.ttlSeconds).toBe(840);
-    expect(preservedCacheable.etag).toBe('"v1"');
-    expect(preservedCacheable.lastModified).toBe(
-      "Sun, 20 Dec 2026 11:00:00 GMT",
+    expect(preservedMaxAge.mode).toBe("cacheable");
+    expect(preservedMaxAge.ttlSeconds).toBe(840);
+    expect(preservedMaxAge.reusableMaxAgeSeconds).toBe(900);
+    expect(preservedMaxAge.etag).toBe('"v1"');
+    expect(preservedMaxAge.lastModified).toBe("Sun, 20 Dec 2026 11:00:00 GMT");
+
+    const preservedExpiredAbsolute = computeCimdCacheExpiry({
+      nowMs: nowMs + 1_200_000,
+      headers: {},
+      previousPolicy: {
+        kind: "expires",
+        expiresAt: new Date(nowMs + 900_000),
+        etag: '"exp-1"',
+        lastModified: null,
+      },
+    });
+    expect(preservedExpiredAbsolute.mode).toBe("revalidate");
+    expect(preservedExpiredAbsolute.ttlSeconds).toBe(0);
+    expect(preservedExpiredAbsolute.reusableMaxAgeSeconds).toBeNull();
+    expect(preservedExpiredAbsolute.etag).toBe('"exp-1"');
+
+    const preservedFutureAbsolute = computeCimdCacheExpiry({
+      nowMs: nowMs + 300_000,
+      headers: {},
+      previousPolicy: {
+        kind: "expires",
+        expiresAt: new Date(nowMs + 900_000),
+        etag: '"exp-1"',
+        lastModified: null,
+      },
+    });
+    expect(preservedFutureAbsolute.mode).toBe("cacheable");
+    expect(preservedFutureAbsolute.ttlSeconds).toBe(600);
+    expect(preservedFutureAbsolute.reusableMaxAgeSeconds).toBeNull();
+    expect(preservedFutureAbsolute.expiresAt).toEqual(
+      new Date(nowMs + 900_000),
     );
 
     expect(decideCimdLookupAction(undefined, nowMs)).toEqual({

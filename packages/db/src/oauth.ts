@@ -74,6 +74,7 @@ export interface OAuthClientRecord {
 export interface CimdOAuthClientRecord extends OAuthClientRecord {
   readonly clientIdUri: string;
   readonly metadataCacheMode: CimdMetadataCacheMode;
+  readonly metadataCacheMaxAgeSeconds: number | null;
   readonly metadataEtag: string | null;
   readonly metadataLastModified: string | null;
   readonly metadataCachedAt: Date;
@@ -92,6 +93,7 @@ export interface UpsertCimdOAuthClientInput {
   readonly policyUri?: string | null | undefined;
   readonly tosUri?: string | null | undefined;
   readonly metadataCacheMode: CimdMetadataCacheMode;
+  readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
   readonly metadataEtag?: string | null | undefined;
   readonly metadataLastModified?: string | null | undefined;
   readonly metadataCachedAt: Date;
@@ -106,6 +108,7 @@ export type UpsertCimdOAuthClientOutcome =
 export interface TouchCimdOAuthClientCacheInput {
   readonly clientIdUri: string;
   readonly metadataCacheMode: CimdMetadataCacheMode;
+  readonly metadataCacheMaxAgeSeconds?: number | null | undefined;
   readonly metadataEtag?: string | null | undefined;
   readonly metadataLastModified?: string | null | undefined;
   readonly metadataCachedAt: Date;
@@ -516,6 +519,20 @@ function parseCimdClientRow(
   }
   const uriCheck = validateCimdClientIdUri(row.client_id_uri);
   const cacheMode = parseCimdCacheMode(row.metadata_cache_mode);
+  const rawMaxAge = row.metadata_cache_max_age_seconds;
+  let cacheMaxAgeSeconds: number | null | undefined;
+  if (rawMaxAge === null || rawMaxAge === undefined) {
+    cacheMaxAgeSeconds = null;
+  } else if (
+    typeof rawMaxAge === "number" &&
+    Number.isInteger(rawMaxAge) &&
+    rawMaxAge >= 1 &&
+    rawMaxAge <= 2_147_483_647
+  ) {
+    cacheMaxAgeSeconds = rawMaxAge;
+  } else {
+    cacheMaxAgeSeconds = undefined;
+  }
   const etag = parseOptionalBoundedText(
     row.metadata_etag,
     512,
@@ -531,6 +548,7 @@ function parseCimdClientRow(
   if (
     !uriCheck.ok ||
     cacheMode === undefined ||
+    cacheMaxAgeSeconds === undefined ||
     !etag.ok ||
     !lastModified.ok ||
     !cachedAt.ok ||
@@ -546,6 +564,7 @@ function parseCimdClientRow(
       ...base.value,
       clientIdUri: uriCheck.uri,
       metadataCacheMode: cacheMode,
+      metadataCacheMaxAgeSeconds: cacheMaxAgeSeconds,
       metadataEtag: etag.value,
       metadataLastModified: lastModified.value,
       metadataCachedAt: cachedAt.value,
@@ -592,6 +611,7 @@ export async function lookupOAuthClientByUri(
           policy_uri,
           tos_uri,
           metadata_cache_mode,
+          metadata_cache_max_age_seconds,
           metadata_etag,
           metadata_last_modified,
           metadata_cached_at,
@@ -641,6 +661,7 @@ export async function upsertCimdOAuthClient(
           policy_uri,
           tos_uri,
           metadata_cache_mode,
+          metadata_cache_max_age_seconds,
           metadata_etag,
           metadata_last_modified,
           metadata_cached_at,
@@ -660,7 +681,8 @@ export async function upsertCimdOAuthClient(
           ${input.metadataEtag ?? null}::text,
           ${input.metadataLastModified ?? null}::text,
           ${input.metadataCachedAt.toISOString()}::timestamptz,
-          ${input.metadataExpiresAt.toISOString()}::timestamptz
+          ${input.metadataExpiresAt.toISOString()}::timestamptz,
+          ${input.metadataCacheMaxAgeSeconds ?? null}::integer
         )`;
     });
     const row = rows[0];
@@ -728,6 +750,7 @@ export async function touchCimdOAuthClientCache(
           policy_uri,
           tos_uri,
           metadata_cache_mode,
+          metadata_cache_max_age_seconds,
           metadata_etag,
           metadata_last_modified,
           metadata_cached_at,
@@ -738,7 +761,8 @@ export async function touchCimdOAuthClientCache(
           ${input.metadataEtag ?? null}::text,
           ${input.metadataLastModified ?? null}::text,
           ${input.metadataCachedAt.toISOString()}::timestamptz,
-          ${input.metadataExpiresAt.toISOString()}::timestamptz
+          ${input.metadataExpiresAt.toISOString()}::timestamptz,
+          ${input.metadataCacheMaxAgeSeconds ?? null}::integer
         )`;
     });
     const row = rows[0];
@@ -817,6 +841,8 @@ export async function issueOAuthAuthorizationCodeInTx(
           policyUri: input.cimdAnchor.policyUri ?? null,
           tosUri: input.cimdAnchor.tosUri ?? null,
           metadataCacheMode: input.cimdAnchor.metadataCacheMode,
+          metadataCacheMaxAgeSeconds:
+            input.cimdAnchor.metadataCacheMaxAgeSeconds ?? null,
           metadataEtag: input.cimdAnchor.metadataEtag ?? null,
           metadataLastModified: input.cimdAnchor.metadataLastModified ?? null,
           metadataCachedAt: input.cimdAnchor.metadataCachedAt.toISOString(),
