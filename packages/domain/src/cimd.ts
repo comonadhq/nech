@@ -542,14 +542,32 @@ const HTTP_DATE_MONTHS: Readonly<Record<string, number>> = {
   Dec: 11,
 };
 
+const HTTP_DATE_WEEKDAYS: Readonly<Record<string, number>> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+  Sunday: 0,
+  Monday: 1,
+  Tuesday: 2,
+  Wednesday: 3,
+  Thursday: 4,
+  Friday: 5,
+  Saturday: 6,
+};
+
 const IMF_FIXDATE_PATTERN =
-  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\d{2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$/;
+  /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\d{2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$/;
 const RFC850_DATE_PATTERN =
-  /^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\d{2})-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-(\d{2}) (\d{2}):(\d{2}):(\d{2}) GMT$/;
+  /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\d{2})-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-(\d{2}) (\d{2}):(\d{2}):(\d{2}) GMT$/;
 const ASCTIME_DATE_PATTERN =
-  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ( \d|\d{2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/;
+  /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ( \d|\d{2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/;
 
 function buildValidatedUtcMs(
+  weekdayName: string | undefined,
   year: number,
   monthName: string | undefined,
   day: number,
@@ -557,9 +575,11 @@ function buildValidatedUtcMs(
   minute: number,
   second: number,
 ): number | null {
-  if (monthName === undefined) return null;
+  if (weekdayName === undefined || monthName === undefined) return null;
+  const expectedWeekday = HTTP_DATE_WEEKDAYS[weekdayName];
   const monthIndex = HTTP_DATE_MONTHS[monthName];
   if (
+    expectedWeekday === undefined ||
     monthIndex === undefined ||
     day < 1 ||
     day > 31 ||
@@ -577,7 +597,8 @@ function buildValidatedUtcMs(
   if (
     check.getUTCFullYear() !== year ||
     check.getUTCMonth() !== monthIndex ||
-    check.getUTCDate() !== day
+    check.getUTCDate() !== day ||
+    check.getUTCDay() !== expectedWeekday
   ) {
     return null;
   }
@@ -633,27 +654,28 @@ function parseHttpDateMs(raw: string, referenceNowMs: number): number | null {
   const imf = IMF_FIXDATE_PATTERN.exec(trimmed);
   if (imf !== null) {
     return buildValidatedUtcMs(
-      Number(imf[3]),
-      imf[2],
-      Number(imf[1]),
+      imf[1],
       Number(imf[4]),
+      imf[3],
+      Number(imf[2]),
       Number(imf[5]),
       Number(imf[6]),
+      Number(imf[7]),
     );
   }
   const rfc850 = RFC850_DATE_PATTERN.exec(trimmed);
   if (rfc850 !== null) {
     const monthIndex =
-      rfc850[2] !== undefined ? HTTP_DATE_MONTHS[rfc850[2]] : undefined;
+      rfc850[3] !== undefined ? HTTP_DATE_MONTHS[rfc850[3]] : undefined;
     if (monthIndex === undefined) {
       return null;
     }
-    const day = Number(rfc850[1]);
-    const hour = Number(rfc850[4]);
-    const minute = Number(rfc850[5]);
-    const second = Number(rfc850[6]);
+    const day = Number(rfc850[2]);
+    const hour = Number(rfc850[5]);
+    const minute = Number(rfc850[6]);
+    const second = Number(rfc850[7]);
     const maxFutureYear = new Date(referenceNowMs).getUTCFullYear() + 50;
-    let year = Math.floor(maxFutureYear / 100) * 100 + Number(rfc850[3]);
+    let year = Math.floor(maxFutureYear / 100) * 100 + Number(rfc850[4]);
     if (year > maxFutureYear) {
       year -= 100;
     }
@@ -670,17 +692,26 @@ function parseHttpDateMs(raw: string, referenceNowMs: number): number | null {
     ) {
       year -= 100;
     }
-    return buildValidatedUtcMs(year, rfc850[2], day, hour, minute, second);
+    return buildValidatedUtcMs(
+      rfc850[1],
+      year,
+      rfc850[3],
+      day,
+      hour,
+      minute,
+      second,
+    );
   }
   const asctime = ASCTIME_DATE_PATTERN.exec(trimmed);
   if (asctime !== null) {
     return buildValidatedUtcMs(
-      Number(asctime[6]),
       asctime[1],
-      Number((asctime[2] ?? "").trim()),
-      Number(asctime[3]),
+      Number(asctime[7]),
+      asctime[2],
+      Number((asctime[3] ?? "").trim()),
       Number(asctime[4]),
       Number(asctime[5]),
+      Number(asctime[6]),
     );
   }
   return null;

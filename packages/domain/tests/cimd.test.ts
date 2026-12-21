@@ -611,6 +611,42 @@ describe("OAuth CIMD domain rules", () => {
       CIMD_MAX_CACHE_TTL_SECONDS,
     );
 
+    const mismatchedWeekdayImf = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        expires: "Mon, 20 Dec 2026 13:00:00 GMT",
+      },
+    });
+    expect(mismatchedWeekdayImf.mode).toBe("revalidate");
+    expect(mismatchedWeekdayImf.ttlSeconds).toBe(0);
+
+    const matchingWeekdayImfControl = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        expires: "Sun, 20 Dec 2026 13:00:00 GMT",
+      },
+    });
+    expect(matchingWeekdayImfControl.mode).toBe("cacheable");
+    expect(matchingWeekdayImfControl.ttlSeconds).toBe(1800);
+
+    const mismatchedWeekdayRfc850 = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        expires: "Monday, 20-Dec-26 13:00:00 GMT",
+      },
+    });
+    expect(mismatchedWeekdayRfc850.mode).toBe("revalidate");
+    expect(mismatchedWeekdayRfc850.ttlSeconds).toBe(0);
+
+    const mismatchedWeekdayAsctime = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        expires: "Mon Dec 20 13:00:00 2026",
+      },
+    });
+    expect(mismatchedWeekdayAsctime.mode).toBe("revalidate");
+    expect(mismatchedWeekdayAsctime.ttlSeconds).toBe(0);
+
     const storedExpires304WithAge = computeCimdCacheExpiry({
       nowMs: t1230,
       headers: { age: "1800" },
