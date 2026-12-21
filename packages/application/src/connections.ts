@@ -180,6 +180,10 @@ export interface ConnectionAdminScope {
     readonly SigningSecretMetadataSnapshot[],
     ConnectionScopeFailure
   >;
+  readonly lockCimdClient: (input: {
+    readonly clientIdUri: string;
+    readonly forUpdate: boolean;
+  }) => Effect.Effect<void, ConnectionScopeFailure>;
   readonly issueOAuthCode: (
     command: IssueOAuthCodeTxCommand,
   ) => Effect.Effect<IssuedOAuthCodeSnapshot, ConnectionScopeFailure>;

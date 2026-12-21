@@ -828,6 +828,65 @@ export async function touchCimdOAuthClientCache(
   }
 }
 
+export type LockCimdOAuthClientFailure =
+  | { readonly _tag: "Forbidden"; readonly reason: string }
+  | { readonly _tag: "InvalidInput"; readonly reason: string };
+
+export async function lockCimdOAuthClientInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: {
+    readonly clientIdUri: string;
+    readonly forUpdate: boolean;
+  },
+): Promise<Result<void, LockCimdOAuthClientFailure | StorageFailure>> {
+  if (principal.kind !== "human") {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason:
+          "active human principal required to authorize MCP OAuth clients",
+      },
+    };
+  }
+  const rows = await tx.execute(
+    sql`select private.lock_cimd_oauth_client_in_tx(
+      ${input.clientIdUri}::text,
+      ${input.forUpdate}::boolean
+    ) as outcome`,
+  );
+  const row = rows[0];
+  if (!isRecord(row) || typeof row.outcome !== "string") {
+    return storageError("lock_cimd_oauth_client_in_tx returned empty result");
+  }
+  switch (row.outcome) {
+    case "forbidden":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason:
+            "active human principal required to authorize MCP OAuth clients",
+        },
+      };
+    case "invalid_input":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "invalid CIMD client_id URI",
+        },
+      };
+    case "ok":
+      return { ok: true, value: undefined };
+    default:
+      return storageError(
+        `unexpected lock_cimd_oauth_client_in_tx outcome "${row.outcome}"`,
+      );
+  }
+}
+
 export async function issueOAuthAuthorizationCodeInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,

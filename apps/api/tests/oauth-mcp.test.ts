@@ -3142,4 +3142,127 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
 
     await r22Runtime.dispose();
   });
+
+  test("regression (R2-3/S4): concurrent CIMD create and existing-participant approvals serialize cleanly with zero deadlocks", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const uri = `https://r2-3-${suffix}.acme.dev/oauth/client.json`;
+    const redirectUri = `https://r2-3-${suffix}.acme.dev/callback`;
+    const pkce = makePkcePair();
+    const clockMs = Date.parse("2026-12-20T22:30:00.000Z");
+
+    const r23Runtime = createProcessRuntime(
+      createRlsProcessLayer(runtimeDb, {
+        now: () => new Date(clockMs),
+        cimdMetadataLayer: makeCimdMetadataFake(
+          () => ({
+            kind: "document",
+            headers: { "cache-control": "no-store" },
+            document: {
+              client_id: uri,
+              client_name: "R2-3 Lock Order Client",
+              redirect_uris: [redirectUri],
+              token_endpoint_auth_method: "none",
+              scope: "messages:read",
+            },
+          }),
+          { now: () => new Date(clockMs) },
+        ),
+      }),
+    );
+
+    const r23App = createApiApp({
+      runtime: r23Runtime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+      webOrigin: WEB_ORIGIN,
+      trustProxy: true,
+      now: () => new Date(clockMs),
+    });
+
+    const createTargetRes = await r23App.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/oauth/approve`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${ownerAJwt}`,
+          "x-nech-workspace-id": wsAId,
+          "fly-client-ip": "198.51.100.230",
+        },
+        body: JSON.stringify({
+          clientId: uri,
+          redirectUri,
+          resource: CANONICAL_RESOURCE,
+          codeChallenge: pkce.challenge,
+          codeChallengeMethod: "S256",
+          scopes: ["messages:read"],
+          target: {
+            mode: "create",
+            displayName: `R2-3 Agent ${suffix}`,
+            participantKind: "agent",
+          },
+        }),
+      }),
+    );
+    expect(createTargetRes.status).toBe(201);
+
+    const [createdAgent] = await admin`
+      select id
+      from public.participants
+      where workspace_id = ${wsAId}::uuid
+        and display_name = ${`R2-3 Agent ${suffix}`}
+    `;
+    expect(typeof createdAgent?.id).toBe("string");
+
+    const [existingParticipantRes, existingConnRes] = await Promise.all([
+      r23App.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/v1/oauth/approve`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${ownerAJwt}`,
+            "x-nech-workspace-id": wsAId,
+            "fly-client-ip": "198.51.100.231",
+          },
+          body: JSON.stringify({
+            clientId: uri,
+            redirectUri,
+            resource: CANONICAL_RESOURCE,
+            codeChallenge: pkce.challenge,
+            codeChallengeMethod: "S256",
+            scopes: ["messages:read"],
+            target: {
+              mode: "existing-participant",
+              participantId: String(createdAgent?.id),
+            },
+          }),
+        }),
+      ),
+      r23App.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/v1/oauth/approve`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${ownerAJwt}`,
+            "x-nech-workspace-id": wsAId,
+            "fly-client-ip": "198.51.100.232",
+          },
+          body: JSON.stringify({
+            clientId: uri,
+            redirectUri,
+            resource: CANONICAL_RESOURCE,
+            codeChallenge: pkce.challenge,
+            codeChallengeMethod: "S256",
+            scopes: ["messages:read"],
+            target: { mode: "existing", connectionId: connMcpAId },
+          }),
+        }),
+      ),
+    ]);
+
+    expect(existingParticipantRes.status).toBe(201);
+    expect(existingConnRes.status).toBe(201);
+
+    await r23Runtime.dispose();
+  });
 });

@@ -1176,6 +1176,12 @@ export const OAuthServiceLive: Layer.Layer<
 
           const issued = yield* connectionUow.transaction(principal, (scope) =>
             Effect.gen(function* () {
+              if (command.clientIdentifier.kind === "cimd") {
+                yield* scope.lockCimdClient({
+                  clientIdUri: command.clientIdentifier.clientIdUri,
+                  forUpdate: cimdAnchorForTx !== undefined,
+                });
+              }
               let connectionId: ConnectionId;
               switch (command.target.mode) {
                 case "existing":

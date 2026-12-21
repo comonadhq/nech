@@ -688,6 +688,53 @@ begin
 end;
 $$;
 
+drop function if exists private.lock_cimd_oauth_client_in_tx(text, boolean);
+
+create or replace function private.lock_cimd_oauth_client_in_tx(
+  p_client_id_uri text,
+  p_for_update boolean default false
+)
+returns text
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_caller_id uuid := private.current_participant_id();
+begin
+  if private.current_principal_kind() is distinct from 'human'
+     or private.current_auth_mode() is distinct from 'jwt'
+     or not private.is_active_principal()
+     or v_workspace_id is null
+     or v_caller_id is null then
+    return 'forbidden';
+  end if;
+
+  if p_client_id_uri is null
+     or not private.is_valid_cimd_client_id_uri(p_client_id_uri) then
+    return 'invalid_input';
+  end if;
+
+  if coalesce(p_for_update, false) then
+    perform pg_catalog.pg_advisory_xact_lock(9093, pg_catalog.hashtext(p_client_id_uri));
+
+    perform 1
+      from private.oauth_clients oc
+     where oc.client_id_uri = p_client_id_uri
+       for update;
+  else
+    perform 1
+      from private.oauth_clients oc
+     where oc.client_id_uri = p_client_id_uri
+       for share;
+  end if;
+
+  return 'ok';
+end;
+$$;
+
 drop function if exists private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[]);
 drop function if exists private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[], text);
 drop function if exists private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[], text, jsonb);
@@ -2086,6 +2133,7 @@ alter function private.lookup_oauth_client(uuid) owner to nech_oauth_writer;
 alter function private.lookup_oauth_client_by_uri(text) owner to nech_oauth_writer;
 alter function private.upsert_cimd_oauth_client(text, text, text[], text[], text[], text[], text, text, text, text, text, text, text, timestamptz, timestamptz, integer) owner to nech_oauth_writer;
 alter function private.touch_cimd_oauth_client_cache(text, text, text, text, timestamptz, timestamptz, integer) owner to nech_oauth_writer;
+alter function private.lock_cimd_oauth_client_in_tx(text, boolean) owner to nech_oauth_writer;
 alter function private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[], text, jsonb) owner to nech_oauth_writer;
 alter function private.exchange_oauth_code_in_tx(text, uuid, text, text, text, text, text, text, text) owner to nech_oauth_writer;
 alter function private.refresh_oauth_token_in_tx(text, uuid, text, text[], text, text, text, text) owner to nech_oauth_writer;
@@ -2098,6 +2146,7 @@ revoke all on function private.lookup_oauth_client(uuid) from public, anon, auth
 revoke all on function private.lookup_oauth_client_by_uri(text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.upsert_cimd_oauth_client(text, text, text[], text[], text[], text[], text, text, text, text, text, text, text, timestamptz, timestamptz, integer) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.touch_cimd_oauth_client_cache(text, text, text, text, timestamptz, timestamptz, integer) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
+revoke all on function private.lock_cimd_oauth_client_in_tx(text, boolean) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[], text, jsonb) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.exchange_oauth_code_in_tx(text, uuid, text, text, text, text, text, text, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.refresh_oauth_token_in_tx(text, uuid, text, text[], text, text, text, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
@@ -2107,6 +2156,7 @@ grant execute on function private.lookup_oauth_client(uuid) to nech_runtime;
 grant execute on function private.lookup_oauth_client_by_uri(text) to nech_runtime;
 grant execute on function private.upsert_cimd_oauth_client(text, text, text[], text[], text[], text[], text, text, text, text, text, text, text, timestamptz, timestamptz, integer) to nech_runtime;
 grant execute on function private.touch_cimd_oauth_client_cache(text, text, text, text, timestamptz, timestamptz, integer) to nech_runtime;
+grant execute on function private.lock_cimd_oauth_client_in_tx(text, boolean) to nech_tenant;
 grant execute on function private.issue_oauth_authorization_code_in_tx(text, uuid, uuid, text, text, text, text[], text, jsonb) to nech_tenant;
 grant execute on function private.exchange_oauth_code_in_tx(text, uuid, text, text, text, text, text, text, text) to nech_runtime;
 grant execute on function private.refresh_oauth_token_in_tx(text, uuid, text, text[], text, text, text, text) to nech_runtime;

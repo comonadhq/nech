@@ -19,10 +19,14 @@ import {
 } from "@nech/domain";
 import { Cause, Effect, Exit, Layer } from "effect";
 import {
+  CimdMetadataPort,
   ConnectionService,
   ConnectionServiceLive,
   ConnectionUnitOfWork,
   DestinationResolver,
+  OAuthService,
+  OAuthServiceLive,
+  OAuthStore,
   ParticipantInvocation,
   type ConnectionAdminScope,
 } from "../src";
@@ -108,7 +112,8 @@ function makeStubScope(
     setSigningSecret: unexpected,
     revokeSigningSecret: unexpected,
     listSigningSecrets: unexpected,
-    issueOAuthCode: unexpected,
+    lockCimdClient: overrides.lockCimdClient ?? unexpected,
+    issueOAuthCode: overrides.issueOAuthCode ?? unexpected,
     listDeliveries: unexpected,
     redriveDeliveries: unexpected,
   };
@@ -299,5 +304,135 @@ describe("B02 ConnectionService pre-DNS authorization guards", () => {
     expect(created.connectionId).toBe(connId.value);
     expect(allowedDnsCalls).toBe(2);
     expect(createCalls).toBe(1);
+  });
+
+  test("regression (R2-3/S4): approveAuthorization acquires CIMD lock before createConnection for create and existing-participant targets", async () => {
+    const principal = await makeVerifiedHumanPrincipal();
+    const connId = parseConnectionId(randomUUID());
+    const participantId = parseParticipantId(randomUUID());
+    if (!connId.ok || !participantId.ok) throw new Error("invalid fixture ids");
+    const cimdUri = "https://lock-order.acme.dev/oauth/client.json";
+    const redirectUri = "https://lock-order.acme.dev/callback";
+    const now = new Date("2026-12-20T22:00:00.000Z");
+
+    for (const target of [
+      {
+        mode: "create" as const,
+        displayName: "Lock Order Agent",
+        participantKind: "agent" as const,
+        provider: "custom",
+      },
+      {
+        mode: "existing-participant" as const,
+        participantId: participantId.value,
+        provider: "custom",
+      },
+    ]) {
+      const events: string[] = [];
+      const scope = makeStubScope({
+        lockCimdClient: (input) =>
+          Effect.sync(() => {
+            events.push(`lockCimdClient:${input.forUpdate}`);
+          }),
+        createConnection: () =>
+          Effect.sync(() => {
+            events.push("createConnection");
+            return {
+              workspaceId: principal.workspaceId,
+              connectionId: connId.value,
+              participantId: participantId.value,
+              participantDisplayName: "Lock Order Agent",
+              participantKind: "agent",
+              ownerParticipantId: principal.participantId,
+              contactId: null,
+              transport: "mcp",
+              provider: "custom",
+              status: "active",
+              destinationUrl: null,
+              payloadMode: "full",
+              createdAt: now,
+            };
+          }),
+        issueOAuthCode: () =>
+          Effect.sync(() => {
+            events.push("issueOAuthCode");
+            return {
+              code: "nech_oc_lock_order",
+              workspaceId: principal.workspaceId,
+              connectionId: connId.value,
+              scopes: ["messages:read"] as const,
+              expiresAt: new Date(now.getTime() + 60_000),
+            };
+          }),
+      });
+
+      const unexpectedStore = () =>
+        Effect.die(new Error("unexpected OAuthStore call"));
+      const layer = Layer.mergeAll(
+        Layer.provide(
+          OAuthServiceLive,
+          Layer.mergeAll(
+            Layer.succeed(OAuthStore, {
+              registerClient: unexpectedStore,
+              lookupClient: unexpectedStore,
+              lookupClientByUri: () => Effect.succeed(undefined),
+              upsertCimdClient: unexpectedStore,
+              touchCimdClientCache: unexpectedStore,
+              exchangeCode: unexpectedStore,
+              refreshToken: unexpectedStore,
+              revokeToken: unexpectedStore,
+            }),
+            Layer.succeed(ConnectionUnitOfWork, {
+              transaction: (_principal, run) => run(scope),
+            }),
+            Layer.succeed(CimdMetadataPort, {
+              now: () => now,
+              fetchDocument: () =>
+                Effect.succeed({
+                  kind: "document" as const,
+                  headers: { "cache-control": "no-store" },
+                  document: {
+                    client_id: cimdUri,
+                    client_name: "Lock Order Client",
+                    redirect_uris: [redirectUri],
+                    token_endpoint_auth_method: "none",
+                    scope: "messages:read",
+                  },
+                }),
+            }),
+          ),
+        ),
+        Layer.succeed(ParticipantInvocation, {
+          currentPrincipal: Effect.succeed(principal),
+        }),
+      );
+
+      await Effect.runPromise(
+        Effect.flatMap(OAuthService, (svc) =>
+          svc.approveAuthorization(
+            {
+              clientIdentifier: {
+                kind: "cimd",
+                clientIdUri: cimdUri,
+                hostname: "lock-order.acme.dev",
+              },
+              redirectUri,
+              resource: "https://api.nech.ai/mcp",
+              codeChallenge: "a".repeat(43),
+              scopes: ["messages:read"],
+              state: undefined,
+              target,
+            },
+            "https://api.nech.ai/mcp",
+          ),
+        ).pipe(Effect.provide(layer)),
+      );
+
+      expect(events).toEqual([
+        "lockCimdClient:true",
+        "createConnection",
+        "issueOAuthCode",
+      ]);
+    }
   });
 });

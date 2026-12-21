@@ -207,6 +207,7 @@ import {
   getRequestStatusInTx,
   issueCredentialInTx,
   issueOAuthAuthorizationCodeInTx,
+  lockCimdOAuthClientInTx,
   issueStreamTicketInTx,
   issueWorkspaceInviteInTx,
   joinPublicChannelInTx,
@@ -1462,6 +1463,12 @@ function createConnectionAdminScope(
             command.connectionId,
           ),
         mapConnectionAdminFailure,
+      ),
+
+    lockCimdClient: (input) =>
+      runDbCall(
+        () => lockCimdOAuthClientInTx(rlsTx, principal, input),
+        mapIssueOAuthCodeFailure,
       ),
 
     issueOAuthCode: (command) =>

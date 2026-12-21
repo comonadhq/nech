@@ -1,6 +1,6 @@
 begin;
 
-select plan(1035);
+select plan(1036);
 
 select is(
   (
@@ -9653,13 +9653,16 @@ select is(
 
 select is(
   (select count(*)::integer from pg_proc p
-    where p.oid = 'private.issue_oauth_authorization_code_in_tx(text,uuid,uuid,text,text,text,text[],text,jsonb)'::regprocedure
+    where p.oid in (
+      'private.issue_oauth_authorization_code_in_tx(text,uuid,uuid,text,text,text,text[],text,jsonb)'::regprocedure,
+      'private.lock_cimd_oauth_client_in_tx(text,boolean)'::regprocedure
+    )
       and p.prosecdef
       and pg_get_userbyid(p.proowner) = 'nech_oauth_writer'
       and p.proconfig && array['search_path=', 'search_path=""']
       and p.proacl::text = '{nech_oauth_writer=X/nech_oauth_writer,nech_tenant=X/nech_oauth_writer}'),
-  1,
-  '[control:cimd-sql-cache-and-isolation] issue_oauth_authorization_code_in_tx preserves nech_oauth_writer owner, empty search_path, and nech_tenant execute ACL'
+  2,
+  '[control:cimd-sql-cache-and-isolation] issue_oauth_authorization_code_in_tx and lock_cimd_oauth_client_in_tx preserve nech_oauth_writer owner, empty search_path, and nech_tenant execute ACL'
 );
 
 select is(
@@ -9685,6 +9688,13 @@ select throws_ok(
   '42501',
   null,
   '[control:cimd-sql-cache-and-isolation] nech_runtime cannot invoke private.is_valid_cimd_client_id_uri directly'
+);
+
+select throws_ok(
+  $$select private.lock_cimd_oauth_client_in_tx('https://agent.acme.dev/client.json', true)$$,
+  '42501',
+  null,
+  '[control:cimd-sql-cache-and-isolation] nech_runtime cannot invoke private.lock_cimd_oauth_client_in_tx directly'
 );
 reset role;
 

@@ -329,6 +329,7 @@ export {
   exchangeCode,
   issueCode,
   issueOAuthAuthorizationCodeInTx,
+  lockCimdOAuthClientInTx,
   lookupOAuthClient,
   lookupOAuthClientByUri,
   refreshToken,
