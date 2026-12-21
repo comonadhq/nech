@@ -487,15 +487,109 @@ describe("OAuth CIMD domain rules", () => {
     expect(expiresWithHigherProxyAge.mode).toBe("cacheable");
     expect(expiresWithHigherProxyAge.ttlSeconds).toBe(1200);
 
-    const expiresWithoutDateAndAge = computeCimdCacheExpiry({
+    const expiresWithoutDateAndFullAge = computeCimdCacheExpiry({
       nowMs: t1230,
       headers: {
         expires: new Date(t1300).toUTCString(),
         age: "1800",
       },
     });
-    expect(expiresWithoutDateAndAge.mode).toBe("cacheable");
-    expect(expiresWithoutDateAndAge.ttlSeconds).toBe(1800);
+    expect(expiresWithoutDateAndFullAge.mode).toBe("revalidate");
+    expect(expiresWithoutDateAndFullAge.freshnessSource).toBe("expires");
+    expect(expiresWithoutDateAndFullAge.ttlSeconds).toBe(0);
+
+    const expiresWithoutDateAndPartialAge = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        expires: new Date(t1300).toUTCString(),
+        age: "600",
+      },
+    });
+    expect(expiresWithoutDateAndPartialAge.mode).toBe("cacheable");
+    expect(expiresWithoutDateAndPartialAge.ttlSeconds).toBe(1200);
+
+    const expiresWithInvalidDateAndAge = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        date: "2026-12-20T12:00:00Z",
+        expires: new Date(t1300).toUTCString(),
+        age: "1800",
+      },
+    });
+    expect(expiresWithInvalidDateAndAge.mode).toBe("revalidate");
+    expect(expiresWithInvalidDateAndAge.ttlSeconds).toBe(0);
+
+    const expiresWithIsoFormatRejected = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        expires: "2099-01-01T00:00:00Z",
+      },
+    });
+    expect(expiresWithIsoFormatRejected.mode).toBe("revalidate");
+    expect(expiresWithIsoFormatRejected.freshnessSource).toBe("expires");
+    expect(expiresWithIsoFormatRejected.ttlSeconds).toBe(0);
+
+    const expiresWithFractionalApparentAge = computeCimdCacheExpiry({
+      nowMs: t1200 + 500,
+      headers: {
+        date: new Date(t1200).toUTCString(),
+        expires: new Date(t1200 + 10_000).toUTCString(),
+      },
+    });
+    expect(expiresWithFractionalApparentAge.mode).toBe("cacheable");
+    expect(expiresWithFractionalApparentAge.ttlSeconds).toBe(9);
+
+    const expiresRfc850AndAsctime = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        date: "Sunday, 20-Dec-26 12:00:00 GMT",
+        expires: "Sun Dec 20 13:00:00 2026",
+        age: "1800",
+      },
+    });
+    expect(expiresRfc850AndAsctime.mode).toBe("cacheable");
+    expect(expiresRfc850AndAsctime.ttlSeconds).toBe(1800);
+
+    const expiresWithResponseDelay = computeCimdCacheExpiry({
+      requestTimeMs: t1200,
+      nowMs: t1200 + 2000,
+      headers: {
+        date: new Date(t1200).toUTCString(),
+        expires: new Date(t1200 + 10_000).toUTCString(),
+        age: "9",
+      },
+    });
+    expect(expiresWithResponseDelay.mode).toBe("revalidate");
+    expect(expiresWithResponseDelay.ttlSeconds).toBe(0);
+
+    const maxAgeWithResponseDelay = computeCimdCacheExpiry({
+      requestTimeMs: t1200,
+      nowMs: t1200 + 2000,
+      headers: {
+        "cache-control": "max-age=10",
+        age: "9",
+      },
+    });
+    expect(maxAgeWithResponseDelay.mode).toBe("revalidate");
+    expect(maxAgeWithResponseDelay.ttlSeconds).toBe(0);
+
+    const invalidCalendarExpires = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        expires: "Sun, 31 Feb 2026 13:00:00 GMT",
+      },
+    });
+    expect(invalidCalendarExpires.mode).toBe("revalidate");
+    expect(invalidCalendarExpires.ttlSeconds).toBe(0);
+
+    const rfc850PastCenturyRollover = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        expires: "Sunday, 06-Nov-94 08:49:37 GMT",
+      },
+    });
+    expect(rfc850PastCenturyRollover.mode).toBe("revalidate");
+    expect(rfc850PastCenturyRollover.ttlSeconds).toBe(0);
 
     const storedExpires304WithAge = computeCimdCacheExpiry({
       nowMs: t1230,

@@ -105,6 +105,7 @@ export type CimdPreviousCachePolicy =
 export interface CimdCacheHeaderInput {
   readonly headers: Readonly<Record<string, string>>;
   readonly nowMs: number;
+  readonly requestTimeMs?: number | undefined;
   readonly previousPolicy?: CimdPreviousCachePolicy | undefined;
 }
 
@@ -526,31 +527,124 @@ function readHeaderCaseInsensitive(
   return undefined;
 }
 
+const HTTP_DATE_MONTHS: Readonly<Record<string, number>> = {
+  Jan: 0,
+  Feb: 1,
+  Mar: 2,
+  Apr: 3,
+  May: 4,
+  Jun: 5,
+  Jul: 6,
+  Aug: 7,
+  Sep: 8,
+  Oct: 9,
+  Nov: 10,
+  Dec: 11,
+};
+
+const IMF_FIXDATE_PATTERN =
+  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\d{2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$/;
+const RFC850_DATE_PATTERN =
+  /^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\d{2})-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-(\d{2}) (\d{2}):(\d{2}):(\d{2}) GMT$/;
+const ASCTIME_DATE_PATTERN =
+  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ( \d|\d{2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/;
+
+function buildValidatedUtcMs(
+  year: number,
+  monthName: string | undefined,
+  day: number,
+  hour: number,
+  minute: number,
+  second: number,
+): number | null {
+  if (monthName === undefined) return null;
+  const monthIndex = HTTP_DATE_MONTHS[monthName];
+  if (
+    monthIndex === undefined ||
+    day < 1 ||
+    day > 31 ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59 ||
+    second < 0 ||
+    second > 59
+  ) {
+    return null;
+  }
+  const ms = Date.UTC(year, monthIndex, day, hour, minute, second);
+  const check = new Date(ms);
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== monthIndex ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return ms;
+}
+
+function parseHttpDateMs(raw: string, referenceNowMs: number): number | null {
+  const trimmed = raw.trim();
+  const imf = IMF_FIXDATE_PATTERN.exec(trimmed);
+  if (imf !== null) {
+    return buildValidatedUtcMs(
+      Number(imf[3]),
+      imf[2],
+      Number(imf[1]),
+      Number(imf[4]),
+      Number(imf[5]),
+      Number(imf[6]),
+    );
+  }
+  const rfc850 = RFC850_DATE_PATTERN.exec(trimmed);
+  if (rfc850 !== null) {
+    const currentYear = new Date(referenceNowMs).getUTCFullYear();
+    const century = Math.floor(currentYear / 100) * 100;
+    let year = century + Number(rfc850[3]);
+    if (year - currentYear > 50) {
+      year -= 100;
+    } else if (currentYear - year > 50) {
+      year += 100;
+    }
+    return buildValidatedUtcMs(
+      year,
+      rfc850[2],
+      Number(rfc850[1]),
+      Number(rfc850[4]),
+      Number(rfc850[5]),
+      Number(rfc850[6]),
+    );
+  }
+  const asctime = ASCTIME_DATE_PATTERN.exec(trimmed);
+  if (asctime !== null) {
+    return buildValidatedUtcMs(
+      Number(asctime[6]),
+      asctime[1],
+      Number((asctime[2] ?? "").trim()),
+      Number(asctime[3]),
+      Number(asctime[4]),
+      Number(asctime[5]),
+    );
+  }
+  return null;
+}
+
 function computeExpiresRemainingSeconds(
   rawExpires: string,
-  headers: Readonly<Record<string, string>>,
+  dateValueMs: number,
   nowMs: number,
-  ageSeconds: number,
+  initialAgeSeconds: number,
 ): number {
-  const parsedExpiresMs = Date.parse(rawExpires);
-  if (Number.isNaN(parsedExpiresMs)) {
+  const parsedExpiresMs = parseHttpDateMs(rawExpires, nowMs);
+  if (parsedExpiresMs === null) {
     return 0;
   }
-  const rawDate = readHeaderCaseInsensitive(headers, "date");
-  const parsedDateMs = rawDate !== undefined ? Date.parse(rawDate) : Number.NaN;
-  if (!Number.isNaN(parsedDateMs)) {
-    const freshnessLifetimeSeconds = Math.max(
-      0,
-      Math.floor((parsedExpiresMs - parsedDateMs) / 1000),
-    );
-    const apparentAgeSeconds = Math.max(
-      0,
-      Math.floor((nowMs - parsedDateMs) / 1000),
-    );
-    const currentAgeSeconds = Math.max(apparentAgeSeconds, ageSeconds);
-    return Math.max(0, freshnessLifetimeSeconds - currentAgeSeconds);
-  }
-  return Math.max(0, Math.floor((parsedExpiresMs - nowMs) / 1000));
+  const freshnessLifetimeSeconds = Math.max(
+    0,
+    Math.floor((parsedExpiresMs - dateValueMs) / 1000),
+  );
+  return Math.max(0, freshnessLifetimeSeconds - initialAgeSeconds);
 }
 
 export function computeCimdCacheExpiry(
@@ -615,13 +709,29 @@ export function computeCimdCacheExpiry(
   const rawAge = readHeaderCaseInsensitive(input.headers, "age")?.trim();
   const ageSeconds =
     rawAge !== undefined ? (parseNonNegativeSeconds(rawAge) ?? 0) : 0;
+  const rawDate = readHeaderCaseInsensitive(input.headers, "date");
+  const parsedDateMs =
+    rawDate !== undefined ? parseHttpDateMs(rawDate, input.nowMs) : null;
+  const dateValueMs = parsedDateMs ?? input.nowMs;
+  const responseDelaySeconds =
+    input.requestTimeMs !== undefined
+      ? Math.ceil(Math.max(0, input.nowMs - input.requestTimeMs) / 1000)
+      : 0;
+  const apparentAgeSeconds = Math.max(
+    0,
+    Math.ceil((input.nowMs - dateValueMs) / 1000),
+  );
+  const initialAgeSeconds = Math.max(
+    apparentAgeSeconds,
+    ageSeconds + responseDelaySeconds,
+  );
 
   let remainingSeconds: number;
   let reusableMaxAgeSeconds: number | null;
   let freshnessSource: CimdCacheFreshnessSource;
   if (cc.hasSMaxAge) {
     const rawLifetimeSeconds = cc.sMaxAge ?? 0;
-    remainingSeconds = Math.max(0, rawLifetimeSeconds - ageSeconds);
+    remainingSeconds = Math.max(0, rawLifetimeSeconds - initialAgeSeconds);
     if (rawLifetimeSeconds === 0) {
       freshnessSource = "revalidate_directive";
       reusableMaxAgeSeconds = 0;
@@ -634,7 +744,7 @@ export function computeCimdCacheExpiry(
     }
   } else if (cc.hasMaxAge) {
     const rawLifetimeSeconds = cc.maxAge ?? 0;
-    remainingSeconds = Math.max(0, rawLifetimeSeconds - ageSeconds);
+    remainingSeconds = Math.max(0, rawLifetimeSeconds - initialAgeSeconds);
     if (rawLifetimeSeconds === 0) {
       freshnessSource = "revalidate_directive";
       reusableMaxAgeSeconds = 0;
@@ -674,7 +784,7 @@ export function computeCimdCacheExpiry(
           0,
           input.previousPolicy.maxAgeSeconds,
         );
-        remainingSeconds = Math.max(0, rawLifetimeSeconds - ageSeconds);
+        remainingSeconds = Math.max(0, rawLifetimeSeconds - initialAgeSeconds);
         if (rawLifetimeSeconds === 0) {
           freshnessSource = "revalidate_directive";
           reusableMaxAgeSeconds = 0;
@@ -692,9 +802,9 @@ export function computeCimdCacheExpiry(
         if (rawExpires !== undefined) {
           remainingSeconds = computeExpiresRemainingSeconds(
             rawExpires,
-            input.headers,
+            dateValueMs,
             input.nowMs,
-            ageSeconds,
+            initialAgeSeconds,
           );
         } else {
           remainingSeconds = Math.max(
@@ -713,15 +823,15 @@ export function computeCimdCacheExpiry(
         if (rawExpires !== undefined) {
           remainingSeconds = computeExpiresRemainingSeconds(
             rawExpires,
-            input.headers,
+            dateValueMs,
             input.nowMs,
-            ageSeconds,
+            initialAgeSeconds,
           );
           freshnessSource = "expires";
         } else {
           remainingSeconds = Math.max(
             0,
-            CIMD_DEFAULT_CACHE_TTL_SECONDS - ageSeconds,
+            CIMD_DEFAULT_CACHE_TTL_SECONDS - initialAgeSeconds,
           );
           freshnessSource = "default";
         }
@@ -738,9 +848,9 @@ export function computeCimdCacheExpiry(
     if (rawExpires !== undefined) {
       remainingSeconds = computeExpiresRemainingSeconds(
         rawExpires,
-        input.headers,
+        dateValueMs,
         input.nowMs,
-        ageSeconds,
+        initialAgeSeconds,
       );
       freshnessSource = "expires";
       reusableMaxAgeSeconds = null;
@@ -759,7 +869,7 @@ export function computeCimdCacheExpiry(
     } else {
       remainingSeconds = Math.max(
         0,
-        CIMD_DEFAULT_CACHE_TTL_SECONDS - ageSeconds,
+        CIMD_DEFAULT_CACHE_TTL_SECONDS - initialAgeSeconds,
       );
       freshnessSource = "default";
       reusableMaxAgeSeconds = null;

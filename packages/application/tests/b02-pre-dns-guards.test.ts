@@ -554,4 +554,117 @@ describe("B02 ConnectionService pre-DNS authorization guards", () => {
       expectedRowVersion: rowVersion,
     });
   });
+
+  test("regression (R9): validateAuthorize counts fetch response delay when computing CIMD freshness", async () => {
+    const oauthClientId = parseOAuthClientId(
+      "22222222-2222-4222-8222-222222222223",
+    );
+    if (!oauthClientId.ok) {
+      throw new Error("fixture id must parse");
+    }
+    let clockMs = Date.UTC(2026, 11, 20, 12, 0, 0);
+    const cimdUri = "https://delay-check.acme.dev/oauth/client.json";
+    const redirectUri = "https://delay-check.acme.dev/callback";
+    let capturedCacheMode: string | undefined;
+
+    const unexpectedStore = () =>
+      Effect.die(new Error("unexpected OAuthStore call"));
+    const layer = Layer.provide(
+      OAuthServiceLive,
+      Layer.mergeAll(
+        Layer.succeed(OAuthStore, {
+          registerClient: unexpectedStore,
+          lookupClient: unexpectedStore,
+          lookupClientByUri: () => Effect.succeed(undefined),
+          upsertCimdClient: (input) => {
+            capturedCacheMode = input.metadataCacheMode;
+            return Effect.succeed({
+              _tag: "Upserted" as const,
+              client: {
+                clientId: oauthClientId.value,
+                clientIdUri: cimdUri,
+                clientName: input.clientName,
+                redirectUris: input.redirectUris,
+                grantTypes: input.grantTypes,
+                responseTypes: input.responseTypes,
+                tokenEndpointAuthMethod: "none" as const,
+                scopes: input.scopes,
+                createdAt: new Date(clockMs),
+                revokedAt: null,
+                logoUri: input.logoUri ?? null,
+                clientUri: input.clientUri ?? null,
+                policyUri: input.policyUri ?? null,
+                tosUri: input.tosUri ?? null,
+                metadataCacheMode: input.metadataCacheMode,
+                metadataCacheFreshnessSource:
+                  input.metadataCacheFreshnessSource,
+                metadataCacheMaxAgeSeconds:
+                  input.metadataCacheMaxAgeSeconds ?? null,
+                metadataEtag: input.metadataEtag ?? null,
+                metadataLastModified: input.metadataLastModified ?? null,
+                metadataCachedAt: input.metadataCachedAt,
+                metadataExpiresAt: input.metadataExpiresAt,
+                metadataRowVersion: "b".repeat(64),
+              },
+            });
+          },
+          touchCimdClientCache: unexpectedStore,
+          exchangeCode: unexpectedStore,
+          refreshToken: unexpectedStore,
+          revokeToken: unexpectedStore,
+        }),
+        Layer.succeed(ConnectionUnitOfWork, {
+          transaction: () => Effect.die(new Error("unexpected UoW call")),
+        }),
+        Layer.succeed(CimdMetadataPort, {
+          now: () => new Date(clockMs),
+          fetchDocument: () =>
+            Effect.sync(() => {
+              const requestMs = clockMs;
+              clockMs += 2000;
+              return {
+                kind: "document" as const,
+                headers: {
+                  date: new Date(requestMs).toUTCString(),
+                  expires: new Date(requestMs + 10_000).toUTCString(),
+                  age: "9",
+                },
+                document: {
+                  client_id: cimdUri,
+                  client_name: "Delay Check Client",
+                  redirect_uris: [redirectUri],
+                  grant_types: ["authorization_code"],
+                  response_types: ["code"],
+                  token_endpoint_auth_method: "none",
+                  scope: "messages:read",
+                },
+              };
+            }),
+        }),
+      ),
+    );
+
+    const result = await Effect.runPromise(
+      Effect.flatMap(OAuthService, (svc) =>
+        svc.validateAuthorize({
+          clientIdentifier: {
+            kind: "cimd",
+            clientIdUri: cimdUri,
+            hostname: "delay-check.acme.dev",
+          },
+          redirectUri,
+          responseType: "code",
+          codeChallenge: "a".repeat(43),
+          codeChallengeMethod: "S256",
+          scope: "messages:read",
+          resource: "https://api.nech.ai/mcp",
+          state: undefined,
+          canonicalResource: "https://api.nech.ai/mcp",
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+
+    expect(result.valid).toBe(true);
+    expect(capturedCacheMode).toBe("revalidate");
+  });
 });

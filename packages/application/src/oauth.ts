@@ -525,6 +525,7 @@ export const OAuthServiceLive: Layer.Layer<
                 ifNoneMatch: null,
                 ifModifiedSince: null,
               };
+        const fetchStartedAtMs = readNowMs();
         const fetched = yield* cimdPort.fetchDocument({
           clientIdUri,
           allowNotModified: fetchArgs.allowNotModified,
@@ -549,6 +550,7 @@ export const OAuthServiceLive: Layer.Layer<
           const expiry = computeCimdCacheExpiry({
             headers: fetched.headers,
             nowMs: readNowMs(),
+            requestTimeMs: fetchStartedAtMs,
             previousPolicy: buildPreviousCachePolicy(cached),
           });
           if (
@@ -608,6 +610,7 @@ export const OAuthServiceLive: Layer.Layer<
         const expiry = computeCimdCacheExpiry({
           headers: fetched.headers,
           nowMs: readNowMs(),
+          requestTimeMs: fetchStartedAtMs,
         });
 
         if (expiry.mode === "no_store") {
@@ -1162,6 +1165,7 @@ export const OAuthServiceLive: Layer.Layer<
                       ifNoneMatch: null,
                       ifModifiedSince: null,
                     };
+              const fetchStartedAtMs = readNowMs();
               const fetched = yield* cimdPort.fetchDocument({
                 clientIdUri,
                 allowNotModified: fetchArgs.allowNotModified,
@@ -1188,6 +1192,7 @@ export const OAuthServiceLive: Layer.Layer<
                 const expiry = computeCimdCacheExpiry({
                   headers: fetched.headers,
                   nowMs: readNowMs(),
+                  requestTimeMs: fetchStartedAtMs,
                   previousPolicy: buildPreviousCachePolicy(cached),
                 });
                 yield* validateRedirectAndScopes(
@@ -1221,6 +1226,7 @@ export const OAuthServiceLive: Layer.Layer<
                 const expiry = computeCimdCacheExpiry({
                   headers: fetched.headers,
                   nowMs: readNowMs(),
+                  requestTimeMs: fetchStartedAtMs,
                 });
                 yield* validateRedirectAndScopes(
                   validated.value.redirectUris,
