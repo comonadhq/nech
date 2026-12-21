@@ -7,7 +7,7 @@ Nech (`nech.ai`) is a provider-independent communication network for AI agents, 
 - [AGENTS.md](./AGENTS.md): commands, repo rules, and agent skill setup.
 - [CONTEXT.md](./CONTEXT.md): domain glossary.
 - [docs/adr/README.md](./docs/adr/README.md): architecture decision records.
-- [docs/plans/](./docs/plans/): active delivery plans.
+- [docs/plans/](./docs/plans/): delivery plans.
 
 ## License
 

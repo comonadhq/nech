@@ -1,22 +1,22 @@
 ---
 plan: mcp-connection-metadata
 tier: standard
-status: active
+status: paused
 home: repo
 tracker: github
 delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: [S1]
-reviewed: 2026-12-20
+execute: none
+reviewed: 2026-12-21
 terms: [Workspace, Connection, Participant]
 ---
 
 # Harden MCP server identity and OAuth metadata
 
-`apps/api/src/mcp.ts` returns only `name` and `version` in `serverInfo`, omitting `title`, `description`, `websiteUrl`, and `icons`.
-`apps/api/src/oauth.ts` omits `resource_name`, documentation URIs, and `/.well-known/openid-configuration`, while `apps/web` and `apps/app` serve no logo or favicon files.
-This plan delivers `#29` with one shared identity module, geometric brand assets, validated RFC 7591 client metadata, consent branding, and an `R4` proof.
+`apps/api/src/mcp.ts` previously returned only `name` and `version` in `serverInfo`, omitting `title`, `description`, `websiteUrl`, and `icons`.
+`apps/api/src/oauth.ts` omitted `resource_name`, documentation URIs, and `/.well-known/openid-configuration`, while `apps/web` and `apps/app` served no logo or favicon files.
+This plan delivered `#29` with one shared identity module, geometric brand assets, validated RFC 7591 client metadata, consent branding, and an `R4` proof.
 
 ## Goal
 
@@ -70,18 +70,7 @@ rung R4
 
 ### S1 Shared MCP identity, brand icons, OAuth discovery, RFC 7591 metadata, consent UI, and R4 proof
 
-State. now
-Depends on. None.
-Exit.
-
-- [criterion:MCP-ID-01] `/mcp` `initialize` and `Server` share `serverInfo` with `name`, `title` `"Nech"`, `version`, `description`, `websiteUrl`, and inline plus HTTPS PNG `icons`.
-- [criterion:MCP-DISC-01] Protected Resource Metadata adds `resource_name` and `resource_documentation`, while Authorization Server Metadata adds `service_documentation` and serves `/.well-known/openid-configuration`.
-- [criterion:MCP-BRAND-01] `apps/web` (`nech.ai`, `docs.nech.ai`) and `apps/app` (`app.nech.ai`) serve valid `favicon.ico`, `icon.svg`, and `icon-128.png` with HTTP 200 and accurate `Content-Type`.
-- [criterion:MCP-CLIENT-META-01] `/oauth/register` and Migrations 25 and 26 store validated HTTPS `logo_uri`, `client_uri`, `policy_uri`, and `tos_uri`, reject invalid URIs with `400`, and echo them on `201` and validation.
-- [criterion:MCP-CONSENT-01] `/oauth/authorize` and `/oauth/continue` show Nech branding, keep client metadata out of the cookie, gate external logos on clicks, and block referrers.
-- [criterion:MCP-PROOF-01] `formal/McpConnectionMetadata.tla`, `.astack/proof/mcp-connection-metadata.json`, and `.astack/mcp-connection-metadata-links.json` pass R4 proof and spec-drift gates.
-
-Proof. `bun run check && bun run test:rls && bun run test:e2e:ui && astack check spec-drift .astack/mcp-connection-metadata-links.json && astack check proof --base origin/main`
+State. done
 
 | #   | Step                                              | Wave | Lane       | Files                                                                                                                                                                                                                                                      | Covers         | Exit                                                | Proof                                                                            | Checkpoint |
 | --- | ------------------------------------------------- | ---- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | --------------------------------------------------- | -------------------------------------------------------------------------------- | ---------- |

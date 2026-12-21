@@ -1,22 +1,22 @@
 ---
 plan: mutation-cache-secrets
 tier: standard
-status: active
+status: paused
 home: repo
 tracker: none
 delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: [S1]
-reviewed: 2026-12-20
+execute: none
+reviewed: 2026-12-21
 terms: [Workspace, Workspace Invite, Channel, Message, Thread, Memory Record]
 ---
 
 # Keep invite URLs and idempotency keys out of React Query MutationCache in pre-B06 dialogs and views
 
-`WorkspaceInvitesDialog` returns the raw invite URL from `useMutation`, so React Query stores the secret in `MutationCache` `state.data`.
-`WorkspaceShellClient`, `ThreadDrawer`, and `MemoryEditor` pass `idempotencyKey` inside mutation variables without calling `reset()` on settlement.
-This plan implements issue `#44` through a pure ref-handoff state machine, session-scoped invite state, and an `R4` proof.
+`WorkspaceInvitesDialog` previously returned the raw invite URL from `useMutation`, so React Query stored the secret in `MutationCache` `state.data`.
+`WorkspaceShellClient`, `ThreadDrawer`, and `MemoryEditor` passed `idempotencyKey` inside mutation variables without calling `reset()` on settlement.
+This plan implemented issue `#44` through a pure ref-handoff state machine, session-scoped invite state, and an `R4` proof.
 
 ## Goal
 
@@ -63,16 +63,7 @@ rung R4
 
 ### S1 Ref-backed ephemeral mutations, invite dialog secret isolation, regression tests, and R4 proof
 
-State. now
-Depends on. None.
-Exit.
-
-- [criterion:MC-INVITE-01] `WorkspaceInvitesDialog` keeps invite URLs out of `MutationCache`, calls `reset()` on settlement, clears `issuedLink` on close, and drops late tokens.
-- [criterion:MC-IDEM-01] `WorkspaceShellClient`, `ThreadDrawer`, and `MemoryEditor` pass idempotency keys through local refs, use `gcTime: 0`, and call `reset()` on settlement.
-- [criterion:MC-REGRESSION-01] Mounted regression tests fail if any of the four components writes an invite token or idempotency key into `MutationCache`.
-- [criterion:MC-PROOF-01] The `mutation-cache-secrets` R4 ChangeProof, spec-links matrix, and `formal/EphemeralMutationCache.tla` verify all invariants and negative controls.
-
-Proof. `bun run check && bun run test:e2e:ui && astack check spec-drift .astack/mutation-cache-secrets-links.json && astack check proof --base origin/main`
+State. done
 
 | #   | Step                                       | Wave | Lane       | Files                                                                                                                                                                                                                                                                               | Covers     | Exit                                     | Proof                                                | Checkpoint |
 | --- | ------------------------------------------ | ---- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ---------------------------------------- | ---------------------------------------------------- | ---------- |
