@@ -548,7 +548,9 @@ function parseCimdClientRow(
     typeof rawMaxAge === "number" &&
     Number.isInteger(rawMaxAge) &&
     rawMaxAge >= 0 &&
-    rawMaxAge <= 2_147_483_647
+    rawMaxAge <= 2_147_483_647 &&
+    cacheMode !== "no_store" &&
+    (cacheMode !== "cacheable" || rawMaxAge >= 1)
   ) {
     cacheMaxAgeSeconds = rawMaxAge;
   } else {

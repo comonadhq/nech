@@ -1451,4 +1451,94 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
       }
     }
   });
+
+  test("regression (R4-2): CIMD write functions reject cacheable mode with zero metadata_cache_max_age_seconds", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const cimdUri = `https://r4-2-${suffix}.acme.dev/oauth/client.json`;
+    const now = new Date("2026-12-20T13:00:00.000Z");
+    const later = new Date(now.getTime() + 5 * 60 * 1000);
+
+    const badUpsert = await upsertCimdOAuthClient(rlsDb, {
+      clientIdUri: cimdUri,
+      clientName: "R4-2 Bad Zero MaxAge",
+      redirectUris: [REDIRECT_URI],
+      grantTypes: ["authorization_code"],
+      responseTypes: ["code"],
+      scopes: ["messages:read"],
+      metadataCacheMode: "cacheable",
+      metadataCacheMaxAgeSeconds: 0,
+      metadataCachedAt: now,
+      metadataExpiresAt: later,
+    });
+    expect(badUpsert.ok).toBe(true);
+    if (badUpsert.ok) {
+      expect(badUpsert.value._tag).toBe("InvalidClientMetadata");
+    }
+
+    const seeded = await upsertCimdOAuthClient(rlsDb, {
+      clientIdUri: cimdUri,
+      clientName: "R4-2 Seeded",
+      redirectUris: [REDIRECT_URI],
+      grantTypes: ["authorization_code"],
+      responseTypes: ["code"],
+      scopes: ["messages:read"],
+      metadataCacheMode: "revalidate",
+      metadataCacheMaxAgeSeconds: 0,
+      metadataCachedAt: now,
+      metadataExpiresAt: now,
+    });
+    expect(seeded.ok).toBe(true);
+    if (!seeded.ok || seeded.value._tag !== "Upserted") {
+      throw new Error("expected seeded revalidate row with max_age 0");
+    }
+
+    const badTouch = await touchCimdOAuthClientCache(rlsDb, {
+      clientIdUri: cimdUri,
+      metadataCacheMode: "cacheable",
+      metadataCacheMaxAgeSeconds: 0,
+      metadataCachedAt: now,
+      metadataExpiresAt: later,
+    });
+    expect(badTouch.ok).toBe(true);
+    if (badTouch.ok) {
+      expect(badTouch.value._tag).toBe("InvalidInput");
+    }
+
+    const conn = await createConnection(rlsDb, ownerB, {
+      participant: {
+        mode: "create",
+        displayName: `R4-2 Agent ${suffix}`,
+        participantKind: "agent",
+      },
+      transport: "mcp",
+      provider: "custom",
+      destinationUrl: null,
+      destinationHost: null,
+    });
+    expect(conn.ok).toBe(true);
+    if (!conn.ok) {
+      throw new Error("expected connection");
+    }
+    const pkce = makeVerifier();
+    const badAnchor = await issueCode(rlsDb, ownerB, {
+      clientIdUri: cimdUri,
+      connectionId: conn.value.connectionId,
+      redirectUri: REDIRECT_URI,
+      resource: MCP_RESOURCE,
+      codeChallenge: pkce.challenge,
+      scopes: ["messages:read"],
+      cimdAnchor: {
+        kind: "touch",
+        expectedRowVersion: seeded.value.client.metadataRowVersion,
+        metadataCacheMode: "cacheable",
+        metadataCacheMaxAgeSeconds: 0,
+        metadataCachedAt: now,
+        metadataExpiresAt: later,
+      },
+    });
+    expect(badAnchor.ok).toBe(false);
+    if (!badAnchor.ok) {
+      expect(badAnchor.error._tag).toBe("InvalidInput");
+    }
+  });
 });

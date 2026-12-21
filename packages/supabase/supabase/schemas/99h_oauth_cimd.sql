@@ -188,10 +188,18 @@ alter table private.oauth_clients
     metadata_cache_max_age_seconds is null
     or (
       client_id_uri is not null
-      and metadata_cache_mode is not null
-      and metadata_cache_mode in ('cacheable', 'revalidate')
-      and metadata_cache_max_age_seconds >= 0
-      and metadata_cache_max_age_seconds <= 2147483647
+      and (
+        (
+          metadata_cache_mode = 'cacheable'
+          and metadata_cache_max_age_seconds >= 1
+          and metadata_cache_max_age_seconds <= 2147483647
+        )
+        or (
+          metadata_cache_mode = 'revalidate'
+          and metadata_cache_max_age_seconds >= 0
+          and metadata_cache_max_age_seconds <= 2147483647
+        )
+      )
     )
   ) not valid;
 
@@ -462,7 +470,14 @@ begin
      or (p_tos_uri is not null and not private.is_valid_public_https_uri(p_tos_uri, true))
      or p_metadata_cache_mode is null
      or p_metadata_cache_mode not in ('cacheable', 'revalidate', 'no_store')
-     or (v_max_age is not null and (v_max_age < 0 or v_max_age > 2147483647))
+     or (
+       v_max_age is not null
+       and (
+         v_max_age < 0
+         or v_max_age > 2147483647
+         or (p_metadata_cache_mode = 'cacheable' and v_max_age < 1)
+       )
+     )
      or p_metadata_cached_at is null
      or p_metadata_expires_at is null
      or p_metadata_expires_at < p_metadata_cached_at
@@ -684,7 +699,14 @@ begin
      or not private.is_valid_cimd_client_id_uri(p_client_id_uri)
      or p_metadata_cache_mode is null
      or p_metadata_cache_mode not in ('cacheable', 'revalidate', 'no_store')
-     or (v_max_age is not null and (v_max_age < 0 or v_max_age > 2147483647))
+     or (
+       v_max_age is not null
+       and (
+         v_max_age < 0
+         or v_max_age > 2147483647
+         or (p_metadata_cache_mode = 'cacheable' and v_max_age < 1)
+       )
+     )
      or p_metadata_cached_at is null
      or p_metadata_expires_at is null
      or p_metadata_expires_at < p_metadata_cached_at
@@ -963,7 +985,14 @@ begin
 
     if v_anchor_cache_mode is null
        or v_anchor_cache_mode not in ('cacheable', 'revalidate', 'no_store')
-       or (v_anchor_max_age_seconds is not null and (v_anchor_max_age_seconds < 0 or v_anchor_max_age_seconds > 2147483647))
+       or (
+         v_anchor_max_age_seconds is not null
+         and (
+           v_anchor_max_age_seconds < 0
+           or v_anchor_max_age_seconds > 2147483647
+           or (v_anchor_cache_mode = 'cacheable' and v_anchor_max_age_seconds < 1)
+         )
+       )
        or v_anchor_cached_at is null
        or v_anchor_expires_at is null
        or v_anchor_expires_at < v_anchor_cached_at
