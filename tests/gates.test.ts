@@ -206,7 +206,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] oauth-cimd spec-links matrix, ChangeProof, and formal/OAuthCimd reference existing files, all 7 criteria, 6 invariants, 10 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] oauth-cimd spec-links matrix, ChangeProof, and formal/OAuthCimd reference existing files, all 7 criteria, 6 invariants, 11 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/oauth-cimd.md";
     const linksPath = ".astack/oauth-cimd-links.json";
     const proofPath = ".astack/proof/oauth-cimd.json";
@@ -337,7 +337,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(10);
+    expect(negatives).toHaveLength(11);
     for (const requiredAction of [
       "ParseAndValidateUrl",
       "FetchCimdDocument",
@@ -452,6 +452,11 @@ describe("PR CI workflow security and pin invariants", () => {
         modelAction: "ApproveCimdGrant",
         path: "packages/application/src/oauth.ts",
         symbol: "OAuthServiceLive",
+      },
+      {
+        modelAction: "ApproveCimdGrant",
+        path: "packages/db/src/oauth.ts",
+        symbol: "lockCimdOAuthClientInTx",
       },
       {
         modelAction: "ApproveCimdGrant",

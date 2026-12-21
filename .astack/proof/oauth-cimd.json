@@ -116,6 +116,10 @@
       "obligation": "CIMD-CACHE-01"
     },
     {
+      "path": "packages/application/tests/b02-pre-dns-guards.test.ts",
+      "obligation": "CIMD-CACHE-01"
+    },
+    {
       "path": "packages/runtime/src/egress.ts",
       "obligation": "CIMD-FETCH-01"
     },
@@ -368,6 +372,13 @@
       {
         "concrete": {
           "path": "packages/db/src/oauth.ts",
+          "symbol": "lockCimdOAuthClientInTx"
+        },
+        "modelAction": "ApproveCimdGrant"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/oauth.ts",
           "symbol": "issueOAuthAuthorizationCodeInTx"
         },
         "modelAction": "ApproveCimdGrant"
@@ -482,8 +493,8 @@
     {
       "file": "formal/OAuthCimd.tla",
       "action": "ValidateAuthorizeCimd",
-      "original": "                /\\ authorizeMode' = \"none\"\n                /\\ errorCached' = FALSE",
-      "replacement": "                /\\ authorizeMode' = \"none\"\n                /\\ errorCached' = TRUE",
+      "original": "                /\\ authorizeMode' = \"none\"\n                /\\ pendingGrant' = 0\n                /\\ errorCached' = FALSE",
+      "replacement": "                /\\ authorizeMode' = \"none\"\n                /\\ pendingGrant' = 0\n                /\\ errorCached' = TRUE",
       "defect": "N06: Caching a mismatched or invalid CIMD document during ValidateAuthorizeCimd violates CacheAndDocumentSafe",
       "expect": {
         "kind": "invariant",
@@ -515,8 +526,8 @@
     {
       "file": "formal/OAuthCimd.tla",
       "action": "ApproveCimdGrant",
-      "original": "       ELSE IF docClass = \"mismatch_or_bad\"\n         THEN /\\ codeIssued' = codeIssued\n              /\\ lastApprovalDocClass' = lastApprovalDocClass",
-      "replacement": "       ELSE IF docClass = \"mismatch_or_bad\"\n         THEN /\\ codeIssued' = TRUE\n              /\\ lastApprovalDocClass' = docClass",
+      "original": "       ELSE IF docClass = \"mismatch_or_bad\"\n         THEN /\\ issuedGrants' = issuedGrants\n              /\\ lastApprovalDocClass' = lastApprovalDocClass",
+      "replacement": "       ELSE IF docClass = \"mismatch_or_bad\"\n         THEN /\\ issuedGrants' = issuedGrants \\cup {pendingGrant}\n              /\\ lastApprovalDocClass' = docClass",
       "defect": "N09: Issuing a code on stale or uncached metadata when revalidation fails in ApproveCimdGrant violates CacheAndDocumentSafe",
       "expect": {
         "kind": "invariant",
@@ -526,9 +537,20 @@
     {
       "file": "formal/OAuthCimd.tla",
       "action": "ApproveCimdGrant",
-      "original": "         ELSE IF ~authzAllowed\n           THEN /\\ cimdRowStored' = cimdRowStored\n                /\\ storedCacheMode' = storedCacheMode",
-      "replacement": "         ELSE IF ~authzAllowed\n           THEN /\\ cimdRowStored' = TRUE\n                /\\ storedCacheMode' = cacheClass",
-      "defect": "N10: Persisting a CIMD anchor row when authorization fails in ApproveCimdGrant violates CacheAndDocumentSafe",
+      "original": "         ELSE IF ~authzAllowed\n           THEN /\\ cimdRowStored' = cimdRowStored\n                /\\ storedCacheMode' = storedCacheMode\n                /\\ noStoreAnchorGrant' = noStoreAnchorGrant",
+      "replacement": "         ELSE IF ~authzAllowed\n           THEN /\\ cimdRowStored' = TRUE\n                /\\ storedCacheMode' = cacheClass\n                /\\ noStoreAnchorGrant' = IF cacheClass = \"no_store\" THEN pendingGrant ELSE noStoreAnchorGrant",
+      "defect": "N10: Persisting a no_store CIMD anchor row when initial authorization fails in ApproveCimdGrant violates CacheAndDocumentSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "CacheAndDocumentSafe"
+      }
+    },
+    {
+      "file": "formal/OAuthCimd.tla",
+      "action": "ApproveCimdGrant",
+      "original": "           THEN /\\ cimdRowStored' = cimdRowStored\n                /\\ storedCacheMode' = storedCacheMode\n                /\\ noStoreAnchorGrant' = noStoreAnchorGrant\n                /\\ UNCHANGED <<\n                     cacheFresh, storedHasValidators, storedDocValid,\n                     errorCached, issuedGrants, lastApprovalDocClass\n                   >>",
+      "replacement": "           THEN /\\ cimdRowStored' = IF issuedGrants # {} /\\ pendingGrant \\notin issuedGrants THEN TRUE ELSE cimdRowStored\n                /\\ storedCacheMode' = IF issuedGrants # {} /\\ pendingGrant \\notin issuedGrants THEN cacheClass ELSE storedCacheMode\n                /\\ noStoreAnchorGrant' = IF issuedGrants # {} /\\ pendingGrant \\notin issuedGrants /\\ cacheClass = \"no_store\" THEN pendingGrant ELSE noStoreAnchorGrant\n                /\\ UNCHANGED <<\n                     cacheFresh, storedHasValidators, storedDocValid,\n                     errorCached, issuedGrants, lastApprovalDocClass\n                   >>",
+      "defect": "N11: Persisting a no_store CIMD anchor row on a later failed approval after an earlier approval succeeded violates CacheAndDocumentSafe",
       "expect": {
         "kind": "invariant",
         "name": "CacheAndDocumentSafe"
