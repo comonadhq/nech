@@ -1640,6 +1640,13 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
     `;
     expect(codesAfterConflict?.cnt).toBe(0);
 
+    const [beforeVerifyRow] = await admin<{ readonly row_xmin: string }[]>`
+      select xmin::text as row_xmin
+      from private.oauth_clients
+      where id = ${v2.value.client.clientId}::uuid
+    `;
+    expect(beforeVerifyRow?.row_xmin).toBeDefined();
+
     const freshVerify = await issueCode(rlsDb, ownerB, {
       clientIdUri: cimdUri,
       connectionId: conn.value.connectionId,
@@ -1654,11 +1661,34 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
     });
     expect(freshVerify.ok).toBe(true);
 
+    const [afterVerifyRow] = await admin<{ readonly row_xmin: string }[]>`
+      select xmin::text as row_xmin
+      from private.oauth_clients
+      where id = ${v2.value.client.clientId}::uuid
+    `;
+    expect(afterVerifyRow?.row_xmin).toBe(beforeVerifyRow?.row_xmin);
+
     const afterVerify = await lookupOAuthClientByUri(rlsDb, cimdUri);
     expect(afterVerify.ok).toBe(true);
     if (afterVerify.ok) {
       expect(afterVerify.value?.metadataRowVersion).toBe(v2Version);
     }
+
+    await admin`
+      update private.oauth_clients
+      set client_name = client_name
+      where id = ${v2.value.client.clientId}::uuid
+    `;
+    const [afterSameValueUpdateRow] = await admin<
+      { readonly row_xmin: string }[]
+    >`
+      select xmin::text as row_xmin
+      from private.oauth_clients
+      where id = ${v2.value.client.clientId}::uuid
+    `;
+    expect(afterSameValueUpdateRow?.row_xmin).not.toBe(
+      beforeVerifyRow?.row_xmin,
+    );
 
     await admin`
       update private.oauth_clients
