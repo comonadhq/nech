@@ -578,6 +578,9 @@ function buildValidatedUtcMs(
   if (weekdayName === undefined || monthName === undefined) return null;
   const expectedWeekday = HTTP_DATE_WEEKDAYS[weekdayName];
   const monthIndex = HTTP_DATE_MONTHS[monthName];
+  const isValidSecond =
+    (second >= 0 && second <= 59) ||
+    (hour === 23 && minute === 59 && second === 60);
   if (
     expectedWeekday === undefined ||
     monthIndex === undefined ||
@@ -587,12 +590,12 @@ function buildValidatedUtcMs(
     hour > 23 ||
     minute < 0 ||
     minute > 59 ||
-    second < 0 ||
-    second > 59
+    !isValidSecond
   ) {
     return null;
   }
-  const ms = Date.UTC(year, monthIndex, day, hour, minute, second);
+  const clampedSecond = Math.min(second, 59);
+  const ms = Date.UTC(year, monthIndex, day, hour, minute, clampedSecond);
   const check = new Date(ms);
   if (
     check.getUTCFullYear() !== year ||

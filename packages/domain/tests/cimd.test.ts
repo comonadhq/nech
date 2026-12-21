@@ -647,6 +647,34 @@ describe("OAuth CIMD domain rules", () => {
     expect(mismatchedWeekdayAsctime.mode).toBe("revalidate");
     expect(mismatchedWeekdayAsctime.ttlSeconds).toBe(0);
 
+    const leapSecondStaleDate = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        date: "Sat, 31 Dec 2016 23:59:60 GMT",
+        "cache-control": "max-age=300",
+      },
+    });
+    expect(leapSecondStaleDate.mode).toBe("revalidate");
+    expect(leapSecondStaleDate.ttlSeconds).toBe(0);
+
+    const leapSecondFutureExpires = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        expires: "Thu, 31 Dec 2026 23:59:60 GMT",
+      },
+    });
+    expect(leapSecondFutureExpires.mode).toBe("cacheable");
+    expect(leapSecondFutureExpires.ttlSeconds).toBe(CIMD_MAX_CACHE_TTL_SECONDS);
+
+    const invalidNonLeapSecond = computeCimdCacheExpiry({
+      nowMs: t1230,
+      headers: {
+        expires: "Sun, 20 Dec 2026 13:00:60 GMT",
+      },
+    });
+    expect(invalidNonLeapSecond.mode).toBe("revalidate");
+    expect(invalidNonLeapSecond.ttlSeconds).toBe(0);
+
     const storedExpires304WithAge = computeCimdCacheExpiry({
       nowMs: t1230,
       headers: { age: "1800" },
