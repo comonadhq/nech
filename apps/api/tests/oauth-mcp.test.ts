@@ -2195,20 +2195,23 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
     await s5Runtime.dispose();
   });
 
-  test("regression (S3): validateAuthorize performs zero DB writes when 200 or 304 responses carry Cache-Control: no-store", async () => {
+  test("regression (S3): validateAuthorize strips stale validators on no-store transitions without storing response payloads and writes zero rows for uncached no-store clients", async () => {
     const suffix = randomUUID().slice(0, 8);
+    const uriFreshNoStore = `https://nostore-fresh-s3-${suffix}.acme.dev/oauth/client.json`;
     const uri200 = `https://nostore200-s3-${suffix}.acme.dev/oauth/client.json`;
     const uri304 = `https://nostore304-s3-${suffix}.acme.dev/oauth/client.json`;
     const redirectUri = `https://nostore-s3-${suffix}.acme.dev/callback`;
     const pkce = makePkcePair();
     let clockMs = Date.parse("2026-12-20T14:00:00.000Z");
 
+    const seenReqs: CimdFetchRequest[] = [];
     let phase: "seed" | "no_store_200" | "no_store_304" = "seed";
     const s3Runtime = createProcessRuntime(
       createRlsProcessLayer(runtimeDb, {
         now: () => new Date(clockMs),
         cimdMetadataLayer: makeCimdMetadataFake(
           (req) => {
+            seenReqs.push(req);
             if (phase === "seed") {
               return {
                 kind: "document",
@@ -2275,19 +2278,18 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
         }),
       );
 
+    phase = "no_store_200";
+    expect((await runValidate(uriFreshNoStore)).status).toBe(200);
+    const freshRows = await admin`
+      select count(*)::integer as count
+      from private.oauth_clients
+      where client_id_uri = ${uriFreshNoStore}
+    `;
+    expect(Number(freshRows[0]?.count ?? -1)).toBe(0);
+
+    phase = "seed";
     expect((await runValidate(uri200)).status).toBe(200);
     expect((await runValidate(uri304)).status).toBe(200);
-
-    const [before200] = await admin`
-      select metadata_cache_mode, metadata_etag, metadata_cached_at, metadata_expires_at
-      from private.oauth_clients
-      where client_id_uri = ${uri200}
-    `;
-    const [before304] = await admin`
-      select metadata_cache_mode, metadata_etag, metadata_cached_at, metadata_expires_at
-      from private.oauth_clients
-      where client_id_uri = ${uri304}
-    `;
 
     clockMs += 61_000;
     phase = "no_store_200";
@@ -2303,18 +2305,51 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
     expect((await readJsonObj(res304)).valid).toBe(true);
 
     const [after200] = await admin`
-      select metadata_cache_mode, metadata_etag, metadata_cached_at, metadata_expires_at
+      select client_name, metadata_cache_mode, metadata_cache_max_age_seconds, metadata_etag, metadata_last_modified, metadata_cached_at, metadata_expires_at
       from private.oauth_clients
       where client_id_uri = ${uri200}
     `;
     const [after304] = await admin`
-      select metadata_cache_mode, metadata_etag, metadata_cached_at, metadata_expires_at
+      select client_name, metadata_cache_mode, metadata_cache_max_age_seconds, metadata_etag, metadata_last_modified, metadata_cached_at, metadata_expires_at
       from private.oauth_clients
       where client_id_uri = ${uri304}
     `;
 
-    expect(after200).toEqual(before200);
-    expect(after304).toEqual(before304);
+    expect(after200?.client_name).toBe("Seeded S3 Client");
+    expect(after200?.metadata_cache_mode).toBe("no_store");
+    expect(after200?.metadata_cache_max_age_seconds).toBeNull();
+    expect(after200?.metadata_etag).toBeNull();
+    expect(after200?.metadata_last_modified).toBeNull();
+    expect(after200?.metadata_expires_at).toEqual(after200?.metadata_cached_at);
+
+    expect(after304?.client_name).toBe("Seeded S3 Client");
+    expect(after304?.metadata_cache_mode).toBe("no_store");
+    expect(after304?.metadata_cache_max_age_seconds).toBeNull();
+    expect(after304?.metadata_etag).toBeNull();
+    expect(after304?.metadata_last_modified).toBeNull();
+    expect(after304?.metadata_expires_at).toEqual(after304?.metadata_cached_at);
+
+    clockMs += 5_000;
+    phase = "no_store_200";
+    seenReqs.length = 0;
+    expect((await runValidate(uri200)).status).toBe(200);
+    expect((await runValidate(uri304)).status).toBe(200);
+    expect(seenReqs).toHaveLength(2);
+    expect(seenReqs[0]?.allowNotModified).toBe(false);
+    expect(seenReqs[0]?.ifNoneMatch).toBeNull();
+    expect(seenReqs[0]?.ifModifiedSince).toBeNull();
+    expect(seenReqs[1]?.allowNotModified).toBe(false);
+    expect(seenReqs[1]?.ifNoneMatch).toBeNull();
+    expect(seenReqs[1]?.ifModifiedSince).toBeNull();
+
+    const [afterSecond200] = await admin`
+      select client_name, metadata_cache_mode, metadata_etag, metadata_cached_at, metadata_expires_at
+      from private.oauth_clients
+      where client_id_uri = ${uri200}
+    `;
+    expect(afterSecond200?.metadata_cached_at).toEqual(
+      after200?.metadata_cached_at,
+    );
 
     await s3Runtime.dispose();
   });
