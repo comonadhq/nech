@@ -470,12 +470,17 @@ export function shortenUrlLabel(url: string): string {
       ? ""
       : `${parsed.pathname}${parsed.search}${parsed.hash}`;
   const full = `${origin}${tail}`;
+  if (full.length <= RICH_TEXT_LIMITS.bareUrlLabel) {
+    return full;
+  }
+  if (origin.length >= RICH_TEXT_LIMITS.bareUrlLabel) {
+    return tail === "" ? origin : `${origin}/…`;
+  }
   const fullPoints = Array.from(full);
   if (fullPoints.length <= RICH_TEXT_LIMITS.bareUrlLabel) {
     return full;
   }
-  const originPoints = Array.from(origin);
-  const remaining = RICH_TEXT_LIMITS.bareUrlLabel - originPoints.length;
+  const remaining = RICH_TEXT_LIMITS.bareUrlLabel - origin.length;
   if (remaining <= 4) {
     return tail === "" ? origin : `${origin}/…`;
   }
@@ -677,11 +682,12 @@ export function trimBareUrl(raw: string): string {
   let end = raw.length;
   let extraParens = 0;
   let extraBrackets = 0;
-  for (const ch of raw) {
-    if (ch === ")") extraParens += 1;
-    else if (ch === "(") extraParens -= 1;
-    else if (ch === "]") extraBrackets += 1;
-    else if (ch === "[") extraBrackets -= 1;
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code === 41) extraParens += 1;
+    else if (code === 40) extraParens -= 1;
+    else if (code === 93) extraBrackets += 1;
+    else if (code === 91) extraBrackets -= 1;
   }
   while (end > 0) {
     const ch = raw[end - 1] ?? "";

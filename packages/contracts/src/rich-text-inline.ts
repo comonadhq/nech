@@ -1059,7 +1059,7 @@ export function parseInlineLines(
 
     plain += ch;
     i += 1;
-    if (!SPACE.test(ch)) state.leading = false;
+    if (state.leading && !SPACE.test(ch)) state.leading = false;
   }
 
   flushPlain();
