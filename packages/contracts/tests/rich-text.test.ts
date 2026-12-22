@@ -837,21 +837,64 @@ describe("rich text parser and link policy", () => {
     });
 
     const backtickInLinkTitle = parseRichText({
-      text: '[format](https://guide.example/ "Use `") then `https://docs.example #general`',
+      text: [
+        '[format](https://guide.example/ "Use `") then `https://docs.example #general`',
+        "[parens](https://guide.example/ (Use `)) then `https://docs.example #general`",
+        '[multiline](https://guide.example/ "Line 1\nUse `") then `https://docs.example #general`',
+        "[wrapped](https://guide.example/\n'Use `') then `https://docs.example #general`",
+      ].join("\n\n"),
       policy,
     });
-    expect(backtickInLinkTitle.blocks[0]).toEqual({
-      kind: "paragraph",
-      children: [
-        {
-          kind: "external_link",
-          href: "https://guide.example/",
-          children: [{ kind: "text", text: "format" }],
-        },
-        { kind: "text", text: " (Use `) then " },
-        { kind: "code", text: "https://docs.example #general" },
-      ],
-    });
+    expect(backtickInLinkTitle.blocks).toEqual([
+      {
+        kind: "paragraph",
+        children: [
+          {
+            kind: "external_link",
+            href: "https://guide.example/",
+            children: [{ kind: "text", text: "format" }],
+          },
+          { kind: "text", text: " (Use `) then " },
+          { kind: "code", text: "https://docs.example #general" },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [
+          {
+            kind: "external_link",
+            href: "https://guide.example/",
+            children: [{ kind: "text", text: "parens" }],
+          },
+          { kind: "text", text: " (Use `) then " },
+          { kind: "code", text: "https://docs.example #general" },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [
+          {
+            kind: "external_link",
+            href: "https://guide.example/",
+            children: [{ kind: "text", text: "multiline" }],
+          },
+          { kind: "text", text: " (Line 1\nUse `) then " },
+          { kind: "code", text: "https://docs.example #general" },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [
+          {
+            kind: "external_link",
+            href: "https://guide.example/",
+            children: [{ kind: "text", text: "wrapped" }],
+          },
+          { kind: "text", text: " (Use `) then " },
+          { kind: "code", text: "https://docs.example #general" },
+        ],
+      },
+    ]);
   });
 
   test("[control:rich-text-guest-isolation] fails closed on workspace origins in guest mode, allows Wikipedia /w/index.php, and neutralizes raw mention UUIDs in Guest View and Revisions", () => {

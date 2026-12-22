@@ -289,15 +289,32 @@ function readLinkDestination(
 } | null {
   const limit = Math.min(text.length, at + RICH_TEXT_LIMITS.destinationLength);
   let i = at;
-  while (i < limit && text[i] === " ") i += 1;
+  const skipWs = (): void => {
+    let sawNewline = false;
+    while (i < limit) {
+      const ch = text[i] ?? "";
+      if (ch === " " || ch === "\t") {
+        i += 1;
+      } else if (ch === "\n" && !sawNewline) {
+        sawNewline = true;
+        i += 1;
+      } else {
+        break;
+      }
+    }
+  };
+  skipWs();
   const angle = text[i] === "<";
   if (angle) i += 1;
   const from = i;
   let depth = 0;
   for (; i < limit; i += 1) {
     const ch = text[i] ?? "";
-    if (ch === "\n") return null;
-    if (angle ? ch === ">" : ch === " ") break;
+    if (ch === "\n") {
+      if (angle) return null;
+      break;
+    }
+    if (angle ? ch === ">" : ch === " " || ch === "\t") break;
     if (!angle && ch === "(") {
       depth += 1;
       if (depth > RICH_TEXT_LIMITS.destinationParens) return null;
@@ -313,16 +330,30 @@ function readLinkDestination(
     i += 1;
   }
   const beforeSpace = i;
-  while (i < limit && text[i] === " ") i += 1;
+  skipWs();
   let title: string | undefined;
-  if (i > beforeSpace && (text[i] === '"' || text[i] === "'")) {
-    const quote = text[i];
+  const opener = text[i];
+  if (i > beforeSpace && (opener === '"' || opener === "'" || opener === "(")) {
+    const closer = opener === "(" ? ")" : opener;
     i += 1;
     let buf = "";
     let closed = false;
+    let sawBlankLine = false;
     while (i < limit) {
       const ch = text[i] ?? "";
-      if (ch === "\n") return null;
+      if (ch === "\n") {
+        let probe = i + 1;
+        while (probe < limit && (text[probe] === " " || text[probe] === "\t")) {
+          probe += 1;
+        }
+        if (text[probe] === "\n") {
+          sawBlankLine = true;
+          break;
+        }
+        buf += "\n";
+        i += 1;
+        continue;
+      }
       if (
         ch === "\\" &&
         i + 1 < limit &&
@@ -332,7 +363,10 @@ function readLinkDestination(
         i += 2;
         continue;
       }
-      if (ch === quote) {
+      if (opener === "(" && ch === "(") {
+        break;
+      }
+      if (ch === closer) {
         closed = true;
         i += 1;
         break;
@@ -340,9 +374,9 @@ function readLinkDestination(
       buf += ch;
       i += 1;
     }
-    if (!closed) return null;
+    if (!closed || sawBlankLine) return null;
     title = buf;
-    while (i < limit && text[i] === " ") i += 1;
+    skipWs();
   }
   if (text[i] !== ")") return null;
   return title !== undefined ? { raw, end: i + 1, title } : { raw, end: i + 1 };
