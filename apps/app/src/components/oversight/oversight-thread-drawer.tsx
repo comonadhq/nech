@@ -27,6 +27,7 @@ import { OversightMessageCard } from "./oversight-message-blocks";
 
 interface OversightThreadDrawerProps {
   readonly workspaceSlug: string;
+  readonly accessibleChannelSlugs?: readonly string[] | undefined;
   readonly conversationId: string;
   readonly threadRootMessageId: string;
   readonly targetMessageId: string | null;
@@ -54,6 +55,7 @@ export function isOversightThreadAccessLoss(
 
 export function OversightThreadDrawer({
   workspaceSlug,
+  accessibleChannelSlugs = [],
   conversationId,
   threadRootMessageId,
   targetMessageId,
@@ -232,6 +234,8 @@ export function OversightThreadDrawer({
           <div className="space-y-4">
             <ol aria-label="Oversight thread root" className="space-y-2">
               <OversightMessageCard
+                workspaceSlug={workspaceSlug}
+                accessibleChannelSlugs={accessibleChannelSlugs}
                 message={root}
                 inThreadView
                 isHighlighted={targetMessageId === root.id}
@@ -252,6 +256,8 @@ export function OversightThreadDrawer({
                   {replies.map((reply) => (
                     <OversightMessageCard
                       key={reply.id}
+                      workspaceSlug={workspaceSlug}
+                      accessibleChannelSlugs={accessibleChannelSlugs}
                       message={reply}
                       inThreadView
                       isHighlighted={targetMessageId === reply.id}

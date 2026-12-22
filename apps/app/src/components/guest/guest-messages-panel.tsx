@@ -1,6 +1,6 @@
 "use client";
 
-import type { ArtefactListItemDto } from "@nech/contracts";
+import type { ArtefactListItemDto, RichTextDocument } from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -26,12 +26,15 @@ import {
   type GuestSessionPublicView,
 } from "../../lib/guest-session-model";
 import { formatByteSize } from "../../lib/m4-client-model";
+import { buildRichMessageView } from "../../lib/rich-message";
 import { formatUtcDateTime } from "../../lib/shared";
 import type {
   WebConversationMessage,
   WebStoredBlock,
 } from "../../lib/workspace-shell-model";
 import { SenderBadge } from "../feed/sender-badge";
+import { RichTextView } from "../rich-message/rich-text-view";
+import { useWorkspaceOrigins } from "../rich-message/use-workspace-origins";
 
 export interface GuestMessagesPanelProps {
   readonly session: GuestSessionPublicView;
@@ -54,16 +57,26 @@ function renderGuestBlock(
   block: WebStoredBlock,
   contactId: string,
   index: number,
+  document: RichTextDocument | null,
 ): React.JSX.Element {
   switch (block.type) {
     case "text":
       return (
-        <p
+        <RichTextView
           key={index}
-          className="whitespace-pre-wrap break-words text-sm text-ink"
-        >
-          {block.text}
-        </p>
+          document={
+            document ?? {
+              mode: "plain",
+              blocks: [
+                {
+                  kind: "paragraph",
+                  children: [{ kind: "text", text: block.text }],
+                },
+              ],
+            }
+          }
+          className="text-sm text-ink"
+        />
       );
     case "artefact_ref":
       return (
@@ -142,6 +155,7 @@ export function GuestMessagesPanel({
   onSelectThread,
   onSendMessage,
 }: GuestMessagesPanelProps): React.JSX.Element {
+  const workspaceOrigins = useWorkspaceOrigins();
   const [draft, setDraft] = React.useState("");
   const [selectedVersionIds, setSelectedVersionIds] = React.useState<
     readonly string[]
@@ -234,6 +248,18 @@ export function GuestMessagesPanel({
             {displayedMessages.map((msg) => {
               const isRoot =
                 isThreadOnly && msg.id === session.pinnedThreadRootId;
+              const guestRich =
+                msg.status !== "deleted"
+                  ? buildRichMessageView({
+                      cacheId: `guest:${msg.id}:${msg.revisionCount}`,
+                      blocks: msg.blocks,
+                      mentions: msg.mentions,
+                      surface: {
+                        kind: "guest",
+                        workspaceOrigins,
+                      },
+                    })
+                  : { documents: [], unlinkedChips: [] };
               return (
                 <li
                   key={msg.id}
@@ -267,7 +293,12 @@ export function GuestMessagesPanel({
                       </p>
                     ) : (
                       msg.blocks.map((block, index) =>
-                        renderGuestBlock(block, session.contactId, index),
+                        renderGuestBlock(
+                          block,
+                          session.contactId,
+                          index,
+                          guestRich.documents[index] ?? null,
+                        ),
                       )
                     )}
                   </div>

@@ -62,6 +62,7 @@ import { OversightThreadDrawer } from "./oversight-thread-drawer";
 
 interface OversightConversationClientProps {
   readonly workspaceSlug: string;
+  readonly accessibleChannelSlugs?: readonly string[] | undefined;
   readonly initialDetail: OversightGetConversationResponseDto;
   readonly initialMessages: WebOversightListMessagesResponse;
 }
@@ -107,6 +108,7 @@ export function purgeOversightConversationCache(
 
 export function OversightConversationClient({
   workspaceSlug,
+  accessibleChannelSlugs = [],
   initialDetail,
   initialMessages,
 }: OversightConversationClientProps): React.JSX.Element {
@@ -474,6 +476,8 @@ export function OversightConversationClient({
           {messages.map((message) => (
             <OversightMessageCard
               key={message.id}
+              workspaceSlug={workspaceSlug}
+              accessibleChannelSlugs={accessibleChannelSlugs}
               message={message}
               isActiveThread={activeThreadRootId === message.id}
               onOpenThread={(rootId) =>
@@ -567,6 +571,7 @@ export function OversightConversationClient({
               {activeThreadRootId !== null ? (
                 <OversightThreadDrawer
                   workspaceSlug={workspaceSlug}
+                  accessibleChannelSlugs={accessibleChannelSlugs}
                   conversationId={conversationId}
                   threadRootMessageId={activeThreadRootId}
                   targetMessageId={activeTargetMessageId}
@@ -598,6 +603,7 @@ export function OversightConversationClient({
                   >
                     <OversightThreadDrawer
                       workspaceSlug={workspaceSlug}
+                      accessibleChannelSlugs={accessibleChannelSlugs}
                       conversationId={conversationId}
                       threadRootMessageId={activeThreadRootId}
                       targetMessageId={activeTargetMessageId}
@@ -717,6 +723,7 @@ export function OversightConversationClient({
 
       <MessageRevisionsDialog
         workspaceSlug={workspaceSlug}
+        accessibleChannelSlugs={accessibleChannelSlugs}
         conversationId={conversationId}
         messageId={revisionsMessageId}
         refreshTick={revisionsTick}

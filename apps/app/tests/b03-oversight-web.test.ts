@@ -17,7 +17,11 @@ import { OAuthConsentClient } from "../src/components/oauth-consent-client";
 import { MemberConnectionsClient } from "../src/components/member-connections-client";
 import { workspaceViews } from "../src/components/quick-switcher";
 import { SearchDialog } from "../src/components/search-dialog";
-import { MessageRevisionsDialog } from "../src/components/message-revisions-dialog";
+import { DEFAULT_WORKSPACE_ORIGINS } from "@nech/contracts";
+import {
+  MessageRevisionsDialog,
+  RevisionBlocksView,
+} from "../src/components/message-revisions-dialog";
 import {
   resolveDisplayedThread,
   ThreadDrawer,
@@ -2087,5 +2091,92 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
         threadKey,
       }),
     ).toEqual(loadedThread);
+  });
+
+  test("[control:rich-message-surfaces] Oversight links joined channels and stored mentions read-only while Revisions renders rich blocks with plain mentions and no raw UUIDs", () => {
+    const oversightHtml = renderToStaticMarkup(
+      React.createElement(
+        "ol",
+        null,
+        React.createElement(OversightMessageCard, {
+          workspaceSlug: "team",
+          accessibleChannelSlugs: ["general"],
+          message: {
+            id: MSG_ID,
+            conversationId: CONV_ID,
+            senderParticipantId: AGENT_ID,
+            senderDisplayName: "Scout Bot",
+            senderHandle: "scout",
+            sequence: "1",
+            postedAt: "2026-12-19T00:00:00.000Z",
+            threadRootMessageId: null,
+            broadcastToChannel: false,
+            replyCount: 0,
+            latestReplyAt: null,
+            latestReply: null,
+            revisionCount: 0,
+            editedAt: null,
+            deletedAt: null,
+            status: "live",
+            kind: "message",
+            requestId: null,
+            handoffId: null,
+            knowledgeRequestId: null,
+            correlationId: null,
+            causationId: null,
+            blocks: [
+              {
+                type: "text",
+                text: "[REVIEW] See **#general**, #unjoined, and @scout",
+              },
+            ],
+            mentions: [
+              {
+                participantId: AGENT_ID,
+                displayName: "Scout Bot",
+                handle: "scout",
+                source: "inline",
+              },
+              {
+                participantId: ARTEFACT_ID,
+                displayName: "Reviewer",
+                handle: "reviewer",
+                source: "explicit",
+              },
+            ],
+          },
+        }),
+      ),
+    );
+    expect(oversightHtml).toContain('data-testid="status-tag"');
+    expect(oversightHtml).toContain('href="/w/team/channels/general"');
+    expect(oversightHtml).not.toContain('href="/w/team/channels/unjoined"');
+    expect(oversightHtml).toContain(
+      `href="/w/team/agents?participantId=${AGENT_ID}"`,
+    );
+    expect(oversightHtml).toContain('data-testid="mention-chip"');
+    expect(oversightHtml).toContain("@reviewer");
+    expect(oversightHtml).not.toContain("Delete");
+    expect(oversightHtml).not.toContain("Send message");
+
+    const revisionHtml = renderToStaticMarkup(
+      React.createElement(RevisionBlocksView, {
+        workspaceSlug: "team",
+        accessibleChannelSlugs: ["general"],
+        workspaceOrigins: DEFAULT_WORKSPACE_ORIGINS,
+        blocks: [
+          {
+            type: "text",
+            text: `Updated @[nech:p:${AGENT_ID}] in #general with [docs](https://example.com)`,
+          },
+        ],
+        keyPrefix: "rev-test",
+      }),
+    );
+    expect(revisionHtml).toContain('href="/w/team/channels/general"');
+    expect(revisionHtml).toContain('href="https://example.com/"');
+    expect(revisionHtml).toContain("@Participant");
+    expect(revisionHtml).not.toContain(AGENT_ID);
+    expect(revisionHtml).not.toContain('data-testid="mention-link"');
   });
 });
