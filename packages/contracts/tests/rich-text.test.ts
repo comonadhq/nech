@@ -957,6 +957,15 @@ describe("rich text parser and link policy", () => {
       0,
     );
     expect(totalBracketCodeNodes).toBeLessThanOrEqual(RICH_TEXT_LIMITS.nodes);
+
+    const memberPlainFallback = parseRichText({
+      text: `${"*x* ".repeat(1350)}\n\`\`\`\nnech:p:${ALICE_ID}\n\`\`\`\n@[nech:p:${BOB_ID}]`,
+      policy: workspacePolicy(),
+    });
+    expect(memberPlainFallback.mode).toBe("plain");
+    expect(visibleTextOf(memberPlainFallback)).toContain(`nech:p:${ALICE_ID}`);
+    expect(visibleTextOf(memberPlainFallback)).toContain("@Participant");
+    expect(visibleTextOf(memberPlainFallback)).not.toContain(BOB_ID);
     expect(RICH_TEXT_LIMITS.nodes).toBe(4000);
   });
 });

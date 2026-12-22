@@ -373,6 +373,8 @@ function previousCodePoint(text: string, index: number): string {
 const BARE_URL_PATTERN = /(?:https?:\/\/|mailto:)[^\s<>"`]+/iy;
 const RAW_ID_MENTION_PATTERN =
   /@\[nech:p:([0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})\]/y;
+const RAW_ID_MENTION_GLOBAL =
+  /@\[nech:p:([0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})\]/g;
 const RAW_MENTION_TOKEN_GLOBAL =
   /(?:(?:\\?@|%40)?(?:\\?\[|%5[bB]))?(?:n|%6[eE])(?:e|%65)(?:c|%63)(?:h|%68)(?:\\?:|%3[aA])(?:p|%70)(?:\\?:|%3[aA])([0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})(?:\\?\]|%5[dD])?/g;
 
@@ -380,10 +382,20 @@ export function sanitizePlainMentionIds(
   text: string,
   policy: RichTextPolicy,
 ): string {
+  const labels = policy.plainMentionLabels;
+  if (!shouldHideRawMentionIds(policy)) {
+    if (!text.includes("@[nech:p:")) {
+      return text;
+    }
+    return text.replace(
+      RAW_ID_MENTION_GLOBAL,
+      (_full: string, id: string) =>
+        labels?.get(id.toLowerCase()) ?? "@Participant",
+    );
+  }
   if (!text.includes("nech") && !text.includes("%")) {
     return text;
   }
-  const labels = policy.plainMentionLabels;
   return text.replace(RAW_MENTION_TOKEN_GLOBAL, (full: string, id: string) => {
     const label = labels?.get(id.toLowerCase()) ?? "@Participant";
     if (
