@@ -3,7 +3,6 @@
 import type {
   RichAlign,
   RichBlock,
-  RichCell,
   RichInline,
   RichTextDocument,
 } from "@nech/contracts";
@@ -62,10 +61,6 @@ function hasVisibleInline(nodes: readonly RichInline[]): boolean {
     }
   }
   return false;
-}
-
-function isCellEmpty(cell: RichCell): boolean {
-  return !hasVisibleInline(cell);
 }
 
 function renderRichBlocks(
@@ -157,7 +152,7 @@ function renderRichBlocks(
                     const alignClass = tableAlignClass(
                       block.align[colIndex] ?? null,
                     );
-                    if (isCellEmpty(cell)) {
+                    if (!hasVisibleInline(cell)) {
                       return (
                         <td
                           key={`${key}-h-${colIndex}`}
