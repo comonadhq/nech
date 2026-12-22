@@ -209,11 +209,12 @@ describe("PR CI workflow security and pin invariants", () => {
   test("[control:spec-trace-valid] workspace-urls-and-switching spec-links matrix, ChangeProof, and formal/WorkspaceIdentity reference existing files, all 7 criteria, 6 invariants, 8 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/workspace-urls-and-switching.md";
     const linksPath = ".astack/workspace-urls-and-switching-links.json";
-    const proofPath = ".astack/proof/workspace-urls-and-switching.json";
+    const proofPath = ".astack/archive/workspace-urls-and-switching.json";
     for (const path of [
       planPath,
       linksPath,
       proofPath,
+      ".astack/proof/nech-project-channel-agents-md.json",
       ".astack/archive/shareable-webmcp-links-s1.json",
       ".astack/archive/shareable-webmcp-links-s2.json",
       ".astack/archive/agent-identity.json",
@@ -224,9 +225,16 @@ describe("PR CI workflow security and pin invariants", () => {
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
-    expect(existsSync(join(REPO_ROOT, ".astack/proof/oauth-cimd.json"))).toBe(
-      false,
-    );
+    expect(
+      existsSync(
+        join(REPO_ROOT, ".astack/proof/workspace-urls-and-switching.json"),
+      ),
+    ).toBe(false);
+    expect(existsSync(join(REPO_ROOT, "CLAUDE.md"))).toBe(false);
+    const agentsMd = read("AGENTS.md");
+    expect(agentsMd).toContain("## Nech project channel");
+    expect(agentsMd).toContain("e94530b5-97c4-45e5-a347-5f0ef97ee280");
+    expect(agentsMd).toContain("6b56fe1f-e4ea-4f24-9730-41afd8e958fe");
 
     const flyToml = read("infrastructure/fly/fly.toml");
     expect(flyToml).toMatch(/\[\[vm\]\]/);
