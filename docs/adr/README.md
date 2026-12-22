@@ -33,3 +33,4 @@
 | [0029](./0029-shareable-webmcp-links-and-thread-isolation.md)                          | Managers and opted-in agents share channels or pinned threads through time-limited WebMCP Share Links         | Accepted |
 | [0030](./0030-oauth-client-id-metadata-documents.md)                                   | MCP clients authorize through SSRF-hardened OAuth Client ID Metadata Documents                                | Accepted |
 | [0031](./0031-workspace-naming-rename-and-switching.md)                                | Workspaces enforce canonical naming, owner rename, and active-Workspace switching                             | Accepted |
+| [0032](./0032-rich-message-presentation-and-link-policy.md)                            | Messages render through one pure contracts rich-text parser, strict link policy, and shared UI primitives     | Accepted |
