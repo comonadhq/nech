@@ -653,15 +653,20 @@ export function parseBlocks(
           }
           state.nodes += 1;
           items.push(parseBlocks(inner, depth + 1, state));
-          while (i < lines.length && isAsciiBlank(lines[i]?.text ?? "")) {
-            const nextItem = lines[i + 1];
-            if (
-              nextItem === undefined ||
-              matchListMarker(nextItem, false, family) === null
-            ) {
-              break;
-            }
-            i += 1;
+          let nextNonBlank = i;
+          while (
+            nextNonBlank < lines.length &&
+            isAsciiBlank(lines[nextNonBlank]?.text ?? "")
+          ) {
+            nextNonBlank += 1;
+          }
+          const nextItem = lines[nextNonBlank];
+          if (
+            nextNonBlank > i &&
+            nextItem !== undefined &&
+            matchListMarker(nextItem, false, family) !== null
+          ) {
+            i = nextNonBlank;
           }
         }
         add({

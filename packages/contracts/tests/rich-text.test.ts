@@ -1418,6 +1418,50 @@ describe("rich text parser and link policy", () => {
       },
     ]);
 
+    const multiBlankList = parseRichText({
+      text: [
+        "1. a",
+        "",
+        "",
+        "1. b",
+        "",
+        "",
+        "- c",
+        "",
+        "",
+        "1. ",
+        "",
+        "",
+        "2. d",
+      ].join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(multiBlankList.blocks).toEqual([
+      {
+        kind: "list",
+        start: 1,
+        items: [
+          [{ kind: "paragraph", children: [{ kind: "text", text: "a" }] }],
+          [{ kind: "paragraph", children: [{ kind: "text", text: "b" }] }],
+        ],
+      },
+      {
+        kind: "list",
+        start: null,
+        items: [
+          [{ kind: "paragraph", children: [{ kind: "text", text: "c" }] }],
+        ],
+      },
+      {
+        kind: "list",
+        start: 1,
+        items: [
+          [],
+          [{ kind: "paragraph", children: [{ kind: "text", text: "d" }] }],
+        ],
+      },
+    ]);
+
     const tabDedentMentionText = "- first\n\n\t@bob";
     const tabMentionStart = tabDedentMentionText.indexOf("@bob");
     const tabDedentMention = parseRichText({
