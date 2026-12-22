@@ -63,7 +63,6 @@ function stripQuotePrefix(line: BlockLine): BlockLine | null {
     text: line.text.slice(afterPos),
     start: line.start + afterPos,
     col: afterCol,
-    ...(line.lazy === true ? { lazy: true } : {}),
   };
   const next = rest.text[0];
   if (next === " " || next === "\t") {
