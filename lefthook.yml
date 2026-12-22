@@ -4,7 +4,6 @@ pre-commit:
     - name: format
       glob: "*.{ts,tsx,js,jsx,mts,cts,mjs,cjs,json,jsonc,css,md,yml,yaml,toml}"
       exclude:
-        - "CLAUDE.md"
         - "LICENSE"
         - "docs/plans/**"
         - "**/*.generated.ts"

@@ -1,0 +1,178 @@
+{
+  "version": 1,
+  "change": "nech-project-channel-agents-md",
+  "base": "f35d4ee5656efbc2867a2e267456bea45d69ed11",
+  "scope": [
+    {
+      "path": "AGENTS.md",
+      "obligation": "ID-PROJECT-01"
+    },
+    {
+      "path": "CLAUDE.md",
+      "obligation": "ID-PROJECT-01"
+    },
+    {
+      "path": ".formatignore",
+      "obligation": "ID-PROJECT-01"
+    },
+    {
+      "path": "lefthook.yml",
+      "obligation": "ID-PROJECT-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "ID-PROJECT-01"
+    },
+    {
+      "path": ".astack/**",
+      "obligation": "ID-PROJECT-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/agent-identity.md",
+    "aggregate": {
+      "path": "packages/domain/src/participant-profiles.ts",
+      "symbol": "RenameAgentCommand"
+    },
+    "terms": [
+      "Participant",
+      "Agent Owner",
+      "Connection",
+      "Channel",
+      "Agent Preset",
+      "MCP Prompt"
+    ],
+    "invariants": [
+      {
+        "name": "Only an active human with authority can change a distinct nickname at the expected revision",
+        "modelRef": "AuthorizedChange"
+      },
+      {
+        "name": "Each material rename increments the profile revision and audit count together",
+        "modelRef": "OneAuditPerRevision"
+      },
+      {
+        "name": "External contacts cannot read project prompts",
+        "modelRef": "InternalPrompts"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/agent-identity-links.json",
+      "criteria": ["ID-AUTH-01", "ID-CAS-01", "ID-PROJECT-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0028-member-multi-transport-agents-general-enrollment-and-oauth-callbacks.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Repository agent coordination instructions live in one root AGENTS.md file pointing to the alex #nech project channel, with CLAUDE.md removed.",
+    "callersKnow": [
+      "Agents read AGENTS.md for repository rules and the Nech #nech project channel coordination workflow.",
+      "Format and pre-commit rules no longer reference removed CLAUDE.md."
+    ],
+    "deletionTest": "Removing the Nech project channel section from AGENTS.md leaves coding agents without the Workspace ID, Conversation ID, and steering rules for #nech.",
+    "alternatives": [
+      {
+        "name": "Keep CLAUDE.md forwarding to AGENTS.md",
+        "rejectedBecause": "The owner asked to remove CLAUDE.md and keep AGENTS.md as the single root instruction file."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/contracts/src/project-steering.ts",
+          "symbol": "buildProjectInstructions"
+        },
+        "modelAction": "GetPrompt"
+      }
+    ],
+    "omitted": [
+      "Static format, lint, license, import, UI SDK, and unit test gates verify AGENTS.md, lefthook.yml, and .formatignore."
+    ]
+  },
+  "model": {
+    "module": "formal/AgentIdentity.tla",
+    "config": "formal/AgentIdentity.cfg",
+    "invariants": [
+      "TypeOK",
+      "AuthorizedChange",
+      "OneAuditPerRevision",
+      "InternalPrompts"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Six actor classes, five targets, two names, two commits and a revocation."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/AgentIdentity.tla",
+      "action": "Rename",
+      "original": "/\\ CanRename",
+      "replacement": "/\\ TRUE",
+      "defect": "N01: A caller can write after revocation",
+      "expect": {
+        "kind": "invariant",
+        "name": "AuthorizedChange"
+      }
+    },
+    {
+      "file": "formal/AgentIdentity.tla",
+      "action": "Rename",
+      "original": "/\\ expected = revision",
+      "replacement": "/\\ TRUE",
+      "defect": "N02: A stale draft can overwrite a concurrent rename",
+      "expect": {
+        "kind": "invariant",
+        "name": "AuthorizedChange"
+      }
+    },
+    {
+      "file": "formal/AgentIdentity.tla",
+      "action": "Rename",
+      "original": "/\\ requested # name",
+      "replacement": "/\\ TRUE",
+      "defect": "N03: An identical retry can increment the revision",
+      "expect": {
+        "kind": "invariant",
+        "name": "AuthorizedChange"
+      }
+    },
+    {
+      "file": "formal/AgentIdentity.tla",
+      "action": "Rename",
+      "original": "/\\ audits' = audits + 1",
+      "replacement": "/\\ audits' = audits",
+      "defect": "N04: A rename can lose its audit event",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneAuditPerRevision"
+      }
+    },
+    {
+      "file": "formal/AgentIdentity.tla",
+      "action": "GetPrompt",
+      "original": "/\\ actor # \"contact\"",
+      "replacement": "/\\ TRUE",
+      "defect": "N05: A contact can read a project prompt",
+      "expect": {
+        "kind": "invariant",
+        "name": "InternalPrompts"
+      }
+    }
+  ],
+  "limits": [
+    "The instruction file guides external coding agents; the finite model checks only internal Nech prompt access and rename bounds."
+  ]
+}

@@ -222,6 +222,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/mcp-connection-metadata.json",
       ".astack/archive/oauth-cimd.json",
       ".astack/archive/workspace-urls-and-switching.json",
+      ".astack/archive/nech-project-channel-agents-md.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -230,6 +231,16 @@ describe("PR CI workflow security and pin invariants", () => {
         join(REPO_ROOT, ".astack/proof/workspace-urls-and-switching.json"),
       ),
     ).toBe(false);
+    expect(
+      existsSync(
+        join(REPO_ROOT, ".astack/proof/nech-project-channel-agents-md.json"),
+      ),
+    ).toBe(false);
+    expect(existsSync(join(REPO_ROOT, "CLAUDE.md"))).toBe(false);
+    const agentsMd = read("AGENTS.md");
+    expect(agentsMd).toContain("## Nech project channel");
+    expect(agentsMd).toContain("e94530b5-97c4-45e5-a347-5f0ef97ee280");
+    expect(agentsMd).toContain("6b56fe1f-e4ea-4f24-9730-41afd8e958fe");
 
     const flyToml = read("infrastructure/fly/fly.toml");
     expect(flyToml).toMatch(/\[\[vm\]\]/);
@@ -298,7 +309,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
     expect(proof.change).toBe("rich-message-presentation");
-    expect(proof.base).toBe("f35d4ee5656efbc2867a2e267456bea45d69ed11");
+    expect(proof.base).toBe("8d5d6f7e0f205ba36767d84494fcaa2aea15b541");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Communication");
     expect(domain.glossary).toBe("CONTEXT.md");
