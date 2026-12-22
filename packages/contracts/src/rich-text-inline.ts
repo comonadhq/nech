@@ -306,7 +306,7 @@ function readLinkDestination(
   skipWs();
   const angle = text[i] === "<";
   if (angle) i += 1;
-  const from = i;
+  let raw = "";
   let depth = 0;
   for (; i < limit; i += 1) {
     const ch = text[i] ?? "";
@@ -314,6 +314,16 @@ function readLinkDestination(
       if (angle) return null;
       break;
     }
+    if (
+      ch === "\\" &&
+      i + 1 < limit &&
+      ASCII_PUNCTUATION.test(text[i + 1] ?? "")
+    ) {
+      raw += text[i + 1] ?? "";
+      i += 1;
+      continue;
+    }
+    if (angle && ch === "<") return null;
     if (angle ? ch === ">" : ch === " " || ch === "\t") break;
     if (!angle && ch === "(") {
       depth += 1;
@@ -323,8 +333,8 @@ function readLinkDestination(
       if (depth === 0) break;
       depth -= 1;
     }
+    raw += ch;
   }
-  const raw = text.slice(from, i);
   if (angle) {
     if (text[i] !== ">") return null;
     i += 1;

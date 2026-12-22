@@ -954,6 +954,32 @@ describe("rich text parser and link policy", () => {
         ],
       },
     ]);
+
+    const escapedDestinations = parseRichText({
+      text: [
+        "[docs](https://example.com/a\\(b\\))",
+        "[angle](<https://example.com/a\\>b>)",
+        "[bad1](https://evil.example\\path)",
+        "[bad2](https://evil.example\\\\path)",
+        "[bad3](/w/alex/\\.\\./other)",
+      ].join("\n"),
+      policy,
+    });
+    const escapedDestLinks = collectInlines(escapedDestinations.blocks).filter(
+      (n) => n.kind === "external_link" || n.kind === "workspace_link",
+    );
+    expect(escapedDestLinks).toEqual([
+      {
+        kind: "external_link",
+        href: "https://example.com/a(b)",
+        children: [{ kind: "text", text: "docs" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://example.com/a%3Eb",
+        children: [{ kind: "text", text: "angle" }],
+      },
+    ]);
   });
 
   test("[control:rich-text-guest-isolation] fails closed on workspace origins in guest mode, allows Wikipedia /w/index.php, and neutralizes raw mention UUIDs in Guest View and Revisions", () => {
