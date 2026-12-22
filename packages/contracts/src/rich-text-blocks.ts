@@ -29,17 +29,25 @@ function indentOf(
   return { width, length };
 }
 
-function dedent(line: SourceLine, columns: number): SourceLine {
+function dedent(
+  line: SourceLine,
+  columns: number,
+  startColumn = 0,
+): SourceLine {
   let width = 0;
   let length = 0;
   while (
     width < columns &&
     (line.text[length] === " " || line.text[length] === "\t")
   ) {
-    width += line.text[length] === "\t" ? 4 - (width % 4) : 1;
+    width += line.text[length] === "\t" ? 4 - ((startColumn + width) % 4) : 1;
     length += 1;
   }
-  return { text: line.text.slice(length), start: line.start + length };
+  const remainder = width > columns ? " ".repeat(width - columns) : "";
+  return {
+    text: remainder + line.text.slice(length),
+    start: line.start + length - remainder.length,
+  };
 }
 
 const LIST_PATTERN = /^([-+*]|[0-9]{1,9}[.)])(?:[ \t]+|$)/;
@@ -295,28 +303,25 @@ function advanceInnerParagraphState(
       ? LIST_PATTERN.exec(body)?.[1]
       : undefined;
     if (listMarker !== undefined) {
-      const gap = indentOf(
-        body.slice(listMarker.length),
-        indent.width + listMarker.length,
-      );
+      const markerEndColumn = indent.width + listMarker.length;
+      const gap = indentOf(body.slice(listMarker.length), markerEndColumn);
       const pad =
         gap.width >= 1 &&
         gap.width <= 4 &&
         body.length > listMarker.length + gap.length
           ? gap.width
           : 1;
-      const minIndent = indent.width + listMarker.length + pad;
-      const skip = Math.min(
-        effective.text.length,
-        indent.length +
-          listMarker.length +
-          (pad === gap.width ? gap.length : 1),
-      );
+      const minIndent = markerEndColumn + pad;
+      const markerEndLength = indent.length + listMarker.length;
       tracker.frames.push({ kind: "list", minIndent });
-      effective = {
-        text: effective.text.slice(skip),
-        start: effective.start + skip,
-      };
+      effective = dedent(
+        {
+          text: effective.text.slice(markerEndLength),
+          start: effective.start + markerEndLength,
+        },
+        pad,
+        markerEndColumn,
+      );
       indent = indentOf(effective.text);
       body = effective.text.slice(indent.length);
       tracker.inTable = false;
@@ -551,22 +556,24 @@ export function parseBlocks(
               ? LIST_PATTERN.exec(rest)?.[1]
               : undefined;
           if (own === undefined || own.at(-1) !== family) break;
-          const gap = indentOf(rest.slice(own.length), lead.width + own.length);
+          const markerEndColumn = lead.width + own.length;
+          const gap = indentOf(rest.slice(own.length), markerEndColumn);
           const pad =
             gap.width >= 1 &&
             gap.width <= 4 &&
             rest.length > own.length + gap.length
               ? gap.width
               : 1;
-          const column = lead.width + own.length + pad;
-          const skip = Math.min(
-            first.text.length,
-            lead.length + own.length + (pad === gap.width ? gap.length : 1),
+          const column = markerEndColumn + pad;
+          const markerEndLength = lead.length + own.length;
+          const firstInner = dedent(
+            {
+              text: first.text.slice(markerEndLength),
+              start: first.start + markerEndLength,
+            },
+            pad,
+            markerEndColumn,
           );
-          const firstInner: SourceLine = {
-            text: first.text.slice(skip),
-            start: first.start + skip,
-          };
           const inner: SourceLine[] = [firstInner];
           const tracker = createInnerParagraphState();
           advanceInnerParagraphState(tracker, firstInner, innerDepth);

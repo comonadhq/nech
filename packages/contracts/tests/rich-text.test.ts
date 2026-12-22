@@ -892,6 +892,70 @@ describe("rich text parser and link policy", () => {
         ],
       },
     ]);
+
+    const residualTabDedent = parseRichText({
+      text: [
+        "  ```py",
+        "\tdef f():",
+        "  ```",
+        "",
+        "- ```py",
+        "\tdef g():",
+        "  ```",
+      ].join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(residualTabDedent.blocks).toEqual([
+      {
+        kind: "code_block",
+        language: "py",
+        info: "py",
+        text: "  def f():",
+      },
+      {
+        kind: "list",
+        start: null,
+        items: [
+          [
+            {
+              kind: "code_block",
+              language: "py",
+              info: "py",
+              text: "  def g():",
+            },
+          ],
+        ],
+      },
+    ]);
+
+    const tabDedentMentionText = "- first\n\n\t@bob";
+    const tabMentionStart = tabDedentMentionText.indexOf("@bob");
+    const tabDedentMention = parseRichText({
+      text: tabDedentMentionText,
+      policy: workspacePolicy({
+        mentions: [
+          {
+            start: tabMentionStart,
+            end: tabMentionStart + 4,
+            label: "@bob",
+            participantId: BOB_ID,
+          },
+        ],
+      }),
+    });
+    expect(
+      collectInlines(tabDedentMention.blocks).filter(
+        (node) => node.kind === "mention",
+      ),
+    ).toEqual([
+      {
+        kind: "mention",
+        href: `/w/alex/agents?participantId=${BOB_ID}`,
+        participantId: BOB_ID,
+        text: "@bob",
+        label: "@bob",
+      },
+    ]);
   });
 
   test("[control:rich-text-link-policy] enforces safe schemes, rejects dot segments and userinfo, guards deceptive and IDN hosts, strips bidi, fills blank labels, and never links inside code", () => {
