@@ -1083,6 +1083,27 @@ describe("rich text parser and link policy", () => {
       },
     ]);
 
+    const whitespaceOnlyFenceLines = parseRichText({
+      text: ["- ~~~js", "  abc", "      ", "   ", "  xyz", "  ~~~"].join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(whitespaceOnlyFenceLines.blocks).toEqual([
+      {
+        kind: "list",
+        start: null,
+        items: [
+          [
+            {
+              kind: "code_block",
+              language: "js",
+              info: "js",
+              text: "abc\n    \n \nxyz",
+            },
+          ],
+        ],
+      },
+    ]);
+
     const tabDedentMentionText = "- first\n\n\t@bob";
     const tabMentionStart = tabDedentMentionText.indexOf("@bob");
     const tabDedentMention = parseRichText({

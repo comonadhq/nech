@@ -623,13 +623,9 @@ export function parseBlocks(
               for (; i < probe; i += 1) {
                 const blankLine = lines[i];
                 if (blankLine === undefined) break;
-                const emptyLine: BlockLine = {
-                  text: "",
-                  start: blankLine.start,
-                  col: blankLine.col,
-                };
-                inner.push(emptyLine);
-                advanceInnerParagraphState(tracker, emptyLine, innerDepth);
+                const dedentedBlank = dedent(blankLine, column);
+                inner.push(dedentedBlank);
+                advanceInnerParagraphState(tracker, dedentedBlank, innerDepth);
               }
               i -= 1;
               continue;
