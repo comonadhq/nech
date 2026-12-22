@@ -2,7 +2,8 @@
 EXTENDS Naturals
 
 Surfaces == {"feed", "thread", "oversight", "guest", "revisions"}
-MemberSurfaces == Surfaces \ {"guest"}
+ChannelSurfaces == Surfaces \ {"guest"}
+MentionSurfaces == {"feed", "thread", "oversight"}
 Tokens == {
   "prose", "script_url", "https_url", "workspace_url",
   "channel", "code_channel", "mention", "code_mention"
@@ -65,7 +66,8 @@ Init ==
   /\ toggle = FALSE
   /\ expanded = FALSE
 
-AllowsWorkspace == surface \in MemberSurfaces
+AllowsWorkspace == surface \in ChannelSurfaces
+AllowsMentions == surface \in MentionSurfaces
 
 ParseRichText ==
   /\ phase = "stale"
@@ -77,11 +79,11 @@ ParseRichText ==
          [] token = "channel" ->
               IF AllowsWorkspace /\ joined THEN "channel" ELSE "text"
          [] token = "mention" ->
-              IF AllowsWorkspace /\ stored THEN "mention" ELSE "text"
+              IF AllowsMentions /\ stored THEN "mention" ELSE "text"
          [] OTHER -> "text"
   /\ policyJoined' = joined
   /\ policyStored' = stored
-  /\ chip' = (AllowsWorkspace /\ stored /\ outcome' # "mention")
+  /\ chip' = (AllowsMentions /\ stored /\ outcome' # "mention")
   /\ UNCHANGED <<source, rights, layout>>
 
 MeasureBody ==
@@ -134,19 +136,21 @@ GuestIsolated ==
 
 ReferencesAuthorized ==
   Fresh =>
-    /\ (outcome = "channel" => (joined /\ token = "channel"))
-    /\ (outcome = "mention" => (stored /\ token = "mention"))
+    /\ (outcome = "channel" => (AllowsWorkspace /\ joined /\ token = "channel"))
+    /\ (outcome = "mention" => (AllowsMentions /\ stored /\ token = "mention"))
+    /\ (surface = "revisions" => (outcome # "mention" /\ ~chip))
     /\ policyJoined = joined
     /\ policyStored = stored
 
 MentionNeverLost ==
-  (Fresh /\ surface # "guest" /\ stored) => (chip \/ outcome = "mention")
+  (Fresh /\ AllowsMentions /\ stored) => (chip \/ outcome = "mention")
 
 LongBodyReachable ==
   phase = "measured" =>
     /\ (clipped => (toggle /\ surface = "feed" /\ height = "long"))
     /\ (toggle => (surface = "feed" /\ height = "long"))
     /\ ((toggle /\ ~expanded) => clipped)
+    /\ (expanded => ~clipped)
 
 RichMessagePresentationSafety ==
   /\ LinkTargetsSafe

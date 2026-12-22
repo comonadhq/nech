@@ -120,6 +120,10 @@
       "obligation": "RM-UI-01"
     },
     {
+      "path": "apps/app/tests/b03-agent-onboarding.test.ts",
+      "obligation": "RM-UI-01"
+    },
+    {
       "path": "apps/app/tests/shareable-webmcp-s2.test.ts",
       "obligation": "RM-GUEST-01"
     },
@@ -381,8 +385,8 @@
     {
       "file": "formal/RichMessagePresentation.tla",
       "action": "ParseRichText",
-      "original": "  /\\ chip' = (AllowsWorkspace /\\ stored /\\ outcome' # \"mention\")",
-      "replacement": "  /\\ chip' = (AllowsWorkspace /\\ stored /\\ mentionSource = \"explicit\" /\\ outcome' # \"mention\")",
+      "original": "  /\\ chip' = (AllowsMentions /\\ stored /\\ outcome' # \"mention\")",
+      "replacement": "  /\\ chip' = (AllowsMentions /\\ stored /\\ mentionSource = \"explicit\" /\\ outcome' # \"mention\")",
       "defect": "N06: Restricting fallback chips to explicit mentions only drops unlinked inline mentions in ParseRichText and violates MentionNeverLost",
       "expect": {
         "kind": "invariant",
