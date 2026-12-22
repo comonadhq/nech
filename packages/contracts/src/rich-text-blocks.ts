@@ -71,6 +71,10 @@ function stripQuotePrefix(line: BlockLine): BlockLine | null {
 const LIST_PATTERN = /^([-+*]|[0-9]{1,9}[.)])(?:[ \t]+|$)/;
 const RULE_PATTERN = /^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
 
+function isAsciiBlank(text: string): boolean {
+  return /^[ \t]*$/.test(text);
+}
+
 interface MatchedListMarker {
   readonly marker: string;
   readonly family: string;
@@ -93,7 +97,7 @@ function matchListMarker(
   if (expectedFamily !== undefined && family !== expectedFamily) return null;
   if (
     interruptingParagraph &&
-    (rest.slice(marker.length).trim() === "" ||
+    (isAsciiBlank(rest.slice(marker.length)) ||
       (/^[0-9]/.test(marker) && !/^1[.)]$/.test(marker)))
   ) {
     return null;
@@ -186,7 +190,7 @@ function parseTableAlign(
 }
 
 function startsNonTableBlock(line: BlockLine, nests: boolean): boolean {
-  if (line.text.trim() === "") return true;
+  if (isAsciiBlank(line.text)) return true;
   const indent = indentOf(line.text, line.col);
   if (indent.width > 3) return false;
   const body = line.text.slice(indent.length);
@@ -244,7 +248,7 @@ function mergeOverflowCells(
 function isClosingFence(line: BlockLine, fenceMark: string): boolean {
   const indent = indentOf(line.text, line.col);
   if (indent.width > 3) return false;
-  const trimmed = line.text.slice(indent.length).trimEnd();
+  const trimmed = line.text.slice(indent.length).replace(/[ \t]+$/, "");
   return (
     trimmed.startsWith(fenceMark) &&
     trimmed.replaceAll(fenceMark[0] ?? "", "") === ""
@@ -289,7 +293,7 @@ function advanceInnerParagraphState(
       effective = stripped;
       continue;
     }
-    if (effective.text.trim() === "") {
+    if (isAsciiBlank(effective.text)) {
       continue;
     }
     if (indentOf(effective.text, effective.col).width < frame.minIndent) {
@@ -314,7 +318,7 @@ function advanceInnerParagraphState(
     tracker.inTable = false;
     tracker.previousLine = null;
   } else if (matched < tracker.frames.length) {
-    if (effective.text.trim() === "") {
+    if (isAsciiBlank(effective.text)) {
       tracker.frames.length = matched;
       tracker.inParagraph = false;
       tracker.inTable = false;
@@ -594,7 +598,7 @@ export function parseBlocks(
           for (i += 1; i < lines.length; i += 1) {
             const next = lines[i];
             if (next === undefined) break;
-            const blank = next.text.trim() === "";
+            const blank = isAsciiBlank(next.text);
             if (!blank && indentOf(next.text, next.col).width >= column) {
               const dedented = dedent(next, column);
               inner.push(dedented);
@@ -602,11 +606,14 @@ export function parseBlocks(
               continue;
             }
             if (blank) {
-              if (inner.length === 1 && firstInner.text.trim() === "") {
+              if (inner.length === 1 && isAsciiBlank(firstInner.text)) {
                 break;
               }
               let probe = i + 1;
-              while (probe < lines.length && lines[probe]?.text.trim() === "") {
+              while (
+                probe < lines.length &&
+                isAsciiBlank(lines[probe]?.text ?? "")
+              ) {
                 probe += 1;
               }
               const following = lines[probe];
@@ -640,7 +647,7 @@ export function parseBlocks(
           }
           state.nodes += 1;
           items.push(parseBlocks(inner, depth + 1, state));
-          while (lines[i]?.text.trim() === "") {
+          while (i < lines.length && isAsciiBlank(lines[i]?.text ?? "")) {
             const nextItem = lines[i + 1];
             if (
               nextItem === undefined ||

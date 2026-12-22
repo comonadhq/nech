@@ -1227,6 +1227,67 @@ describe("rich text parser and link policy", () => {
       ),
     ).toEqual([]);
 
+    const fenceClosingWhitespace = parseRichText({
+      text: [
+        "~~~js",
+        "~~~\u00a0",
+        "https://example.com #general",
+        "~~~",
+        "",
+        "> ~~~js",
+        "> abc",
+        "> ~~~\u00a0",
+        "> https://example.com #general",
+        "> ~~~",
+        "",
+        "~~~js",
+        "~~~\t  ",
+        "https://example.com #general",
+      ].join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(fenceClosingWhitespace.blocks).toEqual([
+      {
+        kind: "code_block",
+        language: "js",
+        info: "js",
+        text: "~~~\u00a0\nhttps://example.com #general",
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "code_block",
+            language: "js",
+            info: "js",
+            text: "abc\n~~~\u00a0\nhttps://example.com #general",
+          },
+        ],
+      },
+      {
+        kind: "code_block",
+        language: "js",
+        info: "js",
+        text: "",
+      },
+      {
+        kind: "paragraph",
+        children: [
+          {
+            kind: "external_link",
+            href: "https://example.com/",
+            children: [{ kind: "text", text: "https://example.com" }],
+          },
+          { kind: "text", text: " " },
+          {
+            kind: "channel_link",
+            href: "/w/alex/channels/general",
+            text: "#general",
+          },
+        ],
+      },
+    ]);
+
     const whitespaceOnlyFenceLines = parseRichText({
       text: ["- ~~~js", "  abc", "      ", "   ", "  xyz", "  ~~~"].join("\n"),
       policy: workspacePolicy(),
