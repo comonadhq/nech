@@ -42,10 +42,30 @@ export interface RichMessageView {
 
 interface CachedRichMessageEntry {
   readonly signature: string;
+  readonly weight: number;
   readonly view: RichMessageView;
 }
 
-const MAX_CACHE_ENTRIES = 500;
+const MAX_CACHE_ENTRIES = 250;
+const MAX_CACHE_WEIGHT = 2_000_000;
+
+export function richTextDocumentAt(
+  documents: readonly (RichTextDocument | null)[],
+  index: number,
+  fallbackText: string,
+): RichTextDocument {
+  return (
+    documents[index] ?? {
+      mode: "plain",
+      blocks: [
+        {
+          kind: "paragraph",
+          children: [{ kind: "text", text: fallbackText }],
+        },
+      ],
+    }
+  );
+}
 
 function extractTextBlock(block: unknown): string | null {
   if (
@@ -211,6 +231,7 @@ export function createRichMessageBuilder(
   parseBlocks: typeof parseRichMessageBlocks = parseRichMessageBlocks,
 ): (input: BuildRichMessageInput) => RichMessageView {
   const cache = new Map<string, CachedRichMessageEntry>();
+  let totalWeight = 0;
 
   return (input: BuildRichMessageInput): RichMessageView => {
     if (input.cacheId === undefined) {
@@ -228,13 +249,25 @@ export function createRichMessageBuilder(
       return cached.view;
     }
     const view = computeRichMessageView(input, parseBlocks);
-    if (cache.size >= MAX_CACHE_ENTRIES) {
-      const oldestKey = cache.keys().next().value;
-      if (oldestKey !== undefined) {
+    if (cached !== undefined) {
+      totalWeight -= cached.weight;
+      cache.delete(input.cacheId);
+    }
+    const weight = signature.length;
+    if (weight <= MAX_CACHE_WEIGHT) {
+      while (
+        cache.size >= MAX_CACHE_ENTRIES ||
+        totalWeight + weight > MAX_CACHE_WEIGHT
+      ) {
+        const oldestKey = cache.keys().next().value;
+        if (oldestKey === undefined) break;
+        const oldest = cache.get(oldestKey);
+        if (oldest !== undefined) totalWeight -= oldest.weight;
         cache.delete(oldestKey);
       }
+      cache.set(input.cacheId, { signature, weight, view });
+      totalWeight += weight;
     }
-    cache.set(input.cacheId, { signature, view });
     return view;
   };
 }

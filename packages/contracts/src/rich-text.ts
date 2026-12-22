@@ -6,10 +6,8 @@ import {
 } from "./rich-text-inline";
 import {
   DEFAULT_WORKSPACE_ORIGINS,
-  isWorkflowStatusTag,
   resolveRichLink,
   RICH_TEXT_LIMITS,
-  sanitizeLinkLabelText,
   shortenUrlLabel,
   WORKFLOW_STATUS_TAGS,
   type ExternalHref,
@@ -31,10 +29,8 @@ import {
 
 export {
   DEFAULT_WORKSPACE_ORIGINS,
-  isWorkflowStatusTag,
   resolveRichLink,
   RICH_TEXT_LIMITS,
-  sanitizeLinkLabelText,
   shortenUrlLabel,
   WORKFLOW_STATUS_TAGS,
   type ExternalHref,

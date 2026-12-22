@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@nech/ui";
+import { Button, cn } from "@nech/ui";
 import * as React from "react";
 
 export const COLLAPSE_MAX_HEIGHT_PX = 320;
@@ -32,12 +32,16 @@ export function computeCollapseDisplay(input: {
 export interface CollapsibleMessageBodyProps {
   readonly enabled: boolean;
   readonly contentSignature: string;
+  readonly bodyTestId?: string | undefined;
+  readonly bodyClassName?: string | undefined;
   readonly children: React.ReactNode;
 }
 
 export function CollapsibleMessageBody({
   enabled,
   contentSignature,
+  bodyTestId,
+  bodyClassName,
   children,
 }: CollapsibleMessageBodyProps): React.JSX.Element {
   const regionId = React.useId();
@@ -81,24 +85,33 @@ export function CollapsibleMessageBody({
   });
 
   if (!enabled) {
-    return <div className="space-y-2">{children}</div>;
+    return (
+      <div data-testid={bodyTestId} className={cn("space-y-2", bodyClassName)}>
+        {children}
+      </div>
+    );
   }
 
   return (
     <div data-testid="collapsible-message-run">
       <div
         id={regionId}
+        data-testid={bodyTestId}
         data-clipped={clipped ? "true" : "false"}
+        style={
+          clipped ? { maxHeight: `${COLLAPSE_MAX_HEIGHT_PX}px` } : undefined
+        }
         onFocusCapture={() => {
           if (clipped) {
             setExpanded(true);
           }
         }}
-        className={
+        className={cn(
+          bodyClassName,
           clipped
-            ? "max-h-80 overflow-hidden [mask-image:linear-gradient(to_bottom,black_72%,transparent)]"
-            : undefined
-        }
+            ? "overflow-hidden [mask-image:linear-gradient(to_bottom,black_72%,transparent)]"
+            : undefined,
+        )}
       >
         <div ref={contentRef} className="space-y-2">
           {children}

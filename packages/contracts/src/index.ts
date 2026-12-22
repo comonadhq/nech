@@ -396,12 +396,10 @@ export { AGENT_WAKE_GUIDANCE } from "./agent-presets";
 export {
   collectRenderedMentionIds,
   DEFAULT_WORKSPACE_ORIGINS,
-  isWorkflowStatusTag,
   parseRichMessageBlocks,
   parseRichText,
   resolveRichLink,
   RICH_TEXT_LIMITS,
-  sanitizeLinkLabelText,
   shortenUrlLabel,
   WORKFLOW_STATUS_TAGS,
   type ExternalHref,

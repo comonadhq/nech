@@ -5,7 +5,7 @@ import { cn } from "../lib/cn";
 
 export interface ScrollRegionProps extends Omit<
   React.HTMLAttributes<HTMLDivElement>,
-  "tabIndex" | "role"
+  "tabIndex" | "role" | "aria-label"
 > {
   readonly label: string;
   readonly className?: string | undefined;

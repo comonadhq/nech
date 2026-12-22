@@ -1483,6 +1483,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
         "ol",
         null,
         React.createElement(OversightMessageCard, {
+          workspaceSlug: "team",
           message: {
             id: MSG_ID,
             conversationId: CONV_ID,

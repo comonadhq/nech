@@ -26,7 +26,10 @@ import {
   type GuestSessionPublicView,
 } from "../../lib/guest-session-model";
 import { formatByteSize } from "../../lib/m4-client-model";
-import { buildRichMessageView } from "../../lib/rich-message";
+import {
+  buildRichMessageView,
+  richTextDocumentAt,
+} from "../../lib/rich-message";
 import { formatUtcDateTime } from "../../lib/shared";
 import type {
   WebConversationMessage,
@@ -57,24 +60,14 @@ function renderGuestBlock(
   block: WebStoredBlock,
   contactId: string,
   index: number,
-  document: RichTextDocument | null,
+  documents: readonly (RichTextDocument | null)[],
 ): React.JSX.Element {
   switch (block.type) {
     case "text":
       return (
         <RichTextView
           key={index}
-          document={
-            document ?? {
-              mode: "plain",
-              blocks: [
-                {
-                  kind: "paragraph",
-                  children: [{ kind: "text", text: block.text }],
-                },
-              ],
-            }
-          }
+          document={richTextDocumentAt(documents, index, block.text)}
           className="text-sm text-ink"
         />
       );
@@ -299,7 +292,7 @@ export function GuestMessagesPanel({
                           block,
                           session.contactId,
                           index,
-                          guestRich.documents[index] ?? null,
+                          guestRich.documents,
                         ),
                       )
                     )}

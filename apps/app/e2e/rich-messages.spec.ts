@@ -84,6 +84,11 @@ test.describe("Rich message presentation E2E", () => {
     const run = longCard.getByTestId("collapsible-message-run");
     const clippedRegion = run.locator("[data-clipped]");
     const toggle = longCard.getByTestId("message-collapse-toggle");
+    await expect(
+      longCard
+        .getByTestId("message-body")
+        .getByTestId("message-collapse-toggle"),
+    ).toHaveCount(0);
     await expect(clippedRegion).toHaveAttribute("data-clipped", "true");
     await expect(toggle).toHaveText("Show more");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");

@@ -4,6 +4,7 @@ import {
   parseRichMessageBlocks,
   type MessageMentionDto,
 } from "@nech/contracts";
+import * as contractsIndex from "@nech/contracts";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
@@ -159,10 +160,14 @@ describe("rich message view builder and renderer", () => {
     expect(html).toContain("(xn--pple-43d.com)");
     expect(html).toContain('role="region"');
     expect(html).toContain('tabindex="0"');
-    expect(html).toContain("<td");
+    expect(html).toContain(
+      '<thead><tr class="border-b border-edge bg-surface-subtle"><td class="px-2.5 py-1.5 font-semibold text-ink text-left"></td><th scope="col" class="px-2.5 py-1.5 font-semibold text-ink text-right">Name</th></tr></thead>',
+    );
     expect(html).toContain('colSpan="1"');
     expect(html).toContain("ts extra=visible");
     expect(html).toContain('aria-label="Copy ts extra=visible"');
+    expect("isWorkflowStatusTag" in contractsIndex).toBe(false);
+    expect("sanitizeLinkLabelText" in contractsIndex).toBe(false);
   });
 
   test("[control:rich-message-collapse] never clips on SSR or without ResizeObserver, keeps short bodies exact, and always pairs clipping with a toggle", () => {
@@ -207,12 +212,14 @@ describe("rich message view builder and renderer", () => {
     const ssrHtml = renderToStaticMarkup(
       React.createElement(CollapsibleMessageBody, {
         enabled: true,
+        bodyTestId: "message-body",
         contentSignature: "long",
         children: React.createElement("p", null, "Long content ".repeat(100)),
       }),
     );
+    expect(ssrHtml).toContain('data-testid="message-body"');
     expect(ssrHtml).toContain('data-clipped="false"');
-    expect(ssrHtml).not.toContain("max-h-80");
+    expect(ssrHtml).not.toContain("max-height");
     expect(ssrHtml).not.toContain("message-collapse-toggle");
   });
 });

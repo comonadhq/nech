@@ -18,7 +18,7 @@ import {
 } from "@nech/ui";
 import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
-import { buildRichMessageView } from "../lib/rich-message";
+import { buildRichMessageView, richTextDocumentAt } from "../lib/rich-message";
 import { formatUtcDateTime, readApiError, readJsonSafe } from "../lib/shared";
 import { fetchWorkspaceApi } from "../lib/workspace-fetch";
 import { parseListMessageRevisionsResponse } from "../lib/workspace-shell-model";
@@ -27,6 +27,7 @@ import { RichTextView } from "./rich-message/rich-text-view";
 import { useWorkspaceOrigins } from "./rich-message/use-workspace-origins";
 
 export interface RevisionBlocksViewProps {
+  readonly cacheId?: string | undefined;
   readonly workspaceSlug: string;
   readonly accessibleChannelSlugs?: readonly string[] | undefined;
   readonly workspaceOrigins: readonly string[];
@@ -36,6 +37,7 @@ export interface RevisionBlocksViewProps {
 }
 
 export function RevisionBlocksView({
+  cacheId,
   workspaceSlug,
   accessibleChannelSlugs = [],
   workspaceOrigins,
@@ -44,6 +46,7 @@ export function RevisionBlocksView({
   className,
 }: RevisionBlocksViewProps): React.JSX.Element {
   const richView = buildRichMessageView({
+    cacheId,
     blocks,
     mentions: [],
     surface: {
@@ -59,21 +62,14 @@ export function RevisionBlocksView({
     <div className={className}>
       {blocks.map((block, index) => {
         if (block.type === "text") {
-          const doc = richView.documents[index];
           return (
             <RichTextView
               key={`${keyPrefix}-${index}`}
-              document={
-                doc ?? {
-                  mode: "plain",
-                  blocks: [
-                    {
-                      kind: "paragraph",
-                      children: [{ kind: "text", text: block.text }],
-                    },
-                  ],
-                }
-              }
+              document={richTextDocumentAt(
+                richView.documents,
+                index,
+                block.text,
+              )}
             />
           );
         }
@@ -221,6 +217,7 @@ export function MessageRevisionsDialog({
                     ) : null}
                   </div>
                   <RevisionBlocksView
+                    cacheId={`rev-cur:${messageId ?? ""}:${data.revisionCount}`}
                     workspaceSlug={workspaceSlug}
                     accessibleChannelSlugs={accessibleChannelSlugs}
                     workspaceOrigins={workspaceOrigins}
@@ -258,6 +255,7 @@ export function MessageRevisionsDialog({
                           </time>
                         </div>
                         <RevisionBlocksView
+                          cacheId={`rev-hist:${rev.id}`}
                           workspaceSlug={workspaceSlug}
                           accessibleChannelSlugs={accessibleChannelSlugs}
                           workspaceOrigins={workspaceOrigins}

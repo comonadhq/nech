@@ -13,6 +13,7 @@ import {
 import {
   buildRichMessageView,
   groupMessageBlockRuns,
+  richTextDocumentAt,
 } from "../../lib/rich-message";
 import type {
   WebConversationMessage,
@@ -60,18 +61,13 @@ export function renderMessageBlock(
   switch (block.type) {
     case "redacted":
       return <p key={index}>Content redacted</p>;
-    case "text": {
-      const document: RichTextDocument = documents[index] ?? {
-        mode: "plain",
-        blocks: [
-          {
-            kind: "paragraph",
-            children: [{ kind: "text", text: block.text }],
-          },
-        ],
-      };
-      return <RichTextView key={index} document={document} />;
-    }
+    case "text":
+      return (
+        <RichTextView
+          key={index}
+          document={richTextDocumentAt(documents, index, block.text)}
+        />
+      );
     case "request_ref":
       return (
         <div
@@ -262,73 +258,101 @@ export function MessageCardBody({
   const isApproval =
     message.kind === "approval_request" || message.kind === "approval_response";
   const runs = groupMessageBlockRuns(message.blocks);
+  const singleFeedTextRun =
+    !isRedacted &&
+    !isApproval &&
+    !inThreadView &&
+    runs.length === 1 &&
+    runs[0]?.kind === "text_run"
+      ? runs[0]
+      : null;
 
   return (
     <>
-      <div
-        data-testid={inThreadView ? "thread-message-body" : "message-body"}
-        className={
-          inThreadView
-            ? "mt-1 space-y-2 text-sm text-ink-secondary"
-            : "mt-1 space-y-2 text-sm text-ink"
-        }
-      >
-        {isRedacted ? (
-          <p>Content redacted</p>
-        ) : isApproval ? (
-          <div className="space-y-2">
-            {message.kind === "approval_response"
-              ? message.blocks.map((block, index) =>
-                  renderMessageBlock(
-                    workspaceSlug,
-                    message.id,
-                    block,
-                    index,
-                    documents,
-                  ),
-                )
-              : null}
-            {message.approvalId ? (
-              <ApprovalCard
-                key={message.approvalId}
-                approvalId={message.approvalId}
-                workspaceSlug={workspaceSlug}
-                viewer={viewerParticipantId}
-              />
-            ) : (
-              <p>Approval details are not available.</p>
-            )}
-          </div>
-        ) : (
-          runs.map((run) =>
-            run.kind === "text_run" ? (
-              <CollapsibleMessageBody
-                key={`${message.id}-text-${run.startIndex}`}
-                enabled={!inThreadView}
-                contentSignature={run.signature}
-              >
-                {run.entries.map(({ block, index }) =>
-                  renderMessageBlock(
-                    workspaceSlug,
-                    message.id,
-                    block,
-                    index,
-                    documents,
-                  ),
-                )}
-              </CollapsibleMessageBody>
-            ) : (
-              renderMessageBlock(
-                workspaceSlug,
-                message.id,
-                run.block,
-                run.index,
-                documents,
-              )
+      {singleFeedTextRun !== null ? (
+        <CollapsibleMessageBody
+          key={`${message.id}-text-${singleFeedTextRun.startIndex}`}
+          enabled
+          bodyTestId="message-body"
+          bodyClassName="mt-1 space-y-2 text-sm text-ink"
+          contentSignature={singleFeedTextRun.signature}
+        >
+          {singleFeedTextRun.entries.map(({ block, index }) =>
+            renderMessageBlock(
+              workspaceSlug,
+              message.id,
+              block,
+              index,
+              documents,
             ),
-          )
-        )}
-      </div>
+          )}
+        </CollapsibleMessageBody>
+      ) : (
+        <div
+          data-testid={inThreadView ? "thread-message-body" : "message-body"}
+          className={
+            inThreadView
+              ? "mt-1 space-y-2 text-sm text-ink-secondary"
+              : "mt-1 space-y-2 text-sm text-ink"
+          }
+        >
+          {isRedacted ? (
+            <p>Content redacted</p>
+          ) : isApproval ? (
+            <div className="space-y-2">
+              {message.kind === "approval_response"
+                ? message.blocks.map((block, index) =>
+                    renderMessageBlock(
+                      workspaceSlug,
+                      message.id,
+                      block,
+                      index,
+                      documents,
+                    ),
+                  )
+                : null}
+              {message.approvalId ? (
+                <ApprovalCard
+                  key={message.approvalId}
+                  approvalId={message.approvalId}
+                  workspaceSlug={workspaceSlug}
+                  viewer={viewerParticipantId}
+                />
+              ) : (
+                <p>Approval details are not available.</p>
+              )}
+            </div>
+          ) : (
+            runs.map((run) =>
+              run.kind === "text_run" ? (
+                <CollapsibleMessageBody
+                  key={`${message.id}-text-${run.startIndex}`}
+                  enabled={!inThreadView}
+                  contentSignature={run.signature}
+                >
+                  {run.entries.map(({ block, index }) =>
+                    renderMessageBlock(
+                      workspaceSlug,
+                      message.id,
+                      block,
+                      index,
+                      documents,
+                    ),
+                  )}
+                </CollapsibleMessageBody>
+              ) : (
+                renderMessageBlock(
+                  workspaceSlug,
+                  message.id,
+                  run.block,
+                  run.index,
+                  documents,
+                )
+              ),
+            )
+          )}
+        </div>
+      )}
       {unlinkedChips.length > 0 ? (
         <div
           className="mt-2 flex flex-wrap gap-1.5"
