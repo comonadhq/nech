@@ -439,7 +439,32 @@ export function shortenUrlLabel(url: string): string {
 }
 
 const LABEL_TOKEN_LEADING_PUNCT = /^[([{<"'`«“‘]+/;
-const LABEL_TOKEN_TRAILING_PUNCT = /[)\]}>"'`»”’.,;:!?。，、]+$/;
+const LABEL_TOKEN_TRAILING_PUNCT = /[}>"'`»”’.,;:!?。，、]/;
+
+function trimLabelToken(token: string): string {
+  const withoutLead = token.replace(LABEL_TOKEN_LEADING_PUNCT, "");
+  let end = withoutLead.length;
+  let extraParens = 0;
+  let extraBrackets = 0;
+  for (const ch of withoutLead) {
+    if (ch === ")") extraParens += 1;
+    else if (ch === "(") extraParens -= 1;
+    else if (ch === "]") extraBrackets += 1;
+    else if (ch === "[") extraBrackets -= 1;
+  }
+  while (end > 0) {
+    const ch = withoutLead[end - 1] ?? "";
+    if (ch === ")" && extraParens > 0) {
+      extraParens -= 1;
+    } else if (ch === "]" && extraBrackets > 0) {
+      extraBrackets -= 1;
+    } else if (!LABEL_TOKEN_TRAILING_PUNCT.test(ch)) {
+      break;
+    }
+    end -= 1;
+  }
+  return withoutLead.slice(0, end);
+}
 
 function matchLabelHost(candidate: string): string | undefined {
   return (
@@ -449,9 +474,7 @@ function matchLabelHost(candidate: string): string | undefined {
 }
 
 function extractLabelHosts(token: string): string[] {
-  const trimmed = token
-    .replace(LABEL_TOKEN_LEADING_PUNCT, "")
-    .replace(LABEL_TOKEN_TRAILING_PUNCT, "");
+  const trimmed = trimLabelToken(token);
   if (trimmed === "") return [];
   const hosts: string[] = [];
   const direct = matchLabelHost(trimmed);
@@ -462,9 +485,7 @@ function extractLabelHosts(token: string): string[] {
     return hosts;
   }
   for (const part of trimmed.split(/[,;]+/)) {
-    const cleanPart = part
-      .replace(LABEL_TOKEN_LEADING_PUNCT, "")
-      .replace(LABEL_TOKEN_TRAILING_PUNCT, "");
+    const cleanPart = trimLabelToken(part);
     const match = matchLabelHost(cleanPart);
     if (match !== undefined) {
       hosts.push(normalizeHost(match));
