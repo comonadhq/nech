@@ -6,6 +6,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  CopyCodeBlock,
   Tabs,
   TabsList,
   TabsPanel,
@@ -13,7 +14,6 @@ import {
 } from "@nech/ui";
 import * as React from "react";
 import { SELF_MADE_RECIPE_GROUPS } from "../lib/agent-guides";
-import { CopyCodeBlock } from "./copy-code-block";
 
 export function SelfMadeRecipes(): React.JSX.Element {
   const [copyResetKey, setCopyResetKey] = React.useState(0);

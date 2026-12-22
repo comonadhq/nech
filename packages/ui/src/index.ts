@@ -54,7 +54,15 @@ export {
   type InputProps,
 } from "./components/input";
 export { Label, type LabelProps } from "./components/label";
+export {
+  CopyCodeBlock,
+  type CopyCodeBlockProps,
+} from "./components/copy-code-block";
 export { ScrollArea, type ScrollAreaProps } from "./components/scroll-area";
+export {
+  ScrollRegion,
+  type ScrollRegionProps,
+} from "./components/scroll-region";
 export {
   Select,
   SelectContent,

@@ -6,6 +6,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  CopyCodeBlock,
   Separator,
 } from "@nech/ui";
 import type * as React from "react";
@@ -14,7 +15,6 @@ import {
   formatAuthKindLabel,
   type AgentGuide,
 } from "../lib/agent-guides";
-import { CopyCodeBlock } from "./copy-code-block";
 import { SelfMadeRecipes } from "./self-made-recipes";
 
 export interface AgentGuideViewProps {

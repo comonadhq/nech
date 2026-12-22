@@ -5,7 +5,7 @@ import {
   buildProjectInstructions,
   type AgentPresetSlug,
 } from "@nech/contracts";
-import { CopyCodeBlock } from "./copy-code-block";
+import { CopyCodeBlock } from "@nech/ui";
 
 export function ProjectGuide({ slug }: { readonly slug: AgentPresetSlug }) {
   const preset = AGENT_PRESETS_BY_SLUG[slug];

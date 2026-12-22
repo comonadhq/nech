@@ -1,7 +1,8 @@
 "use client";
 
-import { Button } from "@nech/ui";
 import * as React from "react";
+import { cn } from "../lib/cn";
+import { Button } from "./button";
 
 export interface CopyCodeBlockProps {
   readonly label: string;
@@ -9,6 +10,7 @@ export interface CopyCodeBlockProps {
   readonly language?: string | undefined;
   readonly testId?: string | undefined;
   readonly resetKey?: number | undefined;
+  readonly className?: string | undefined;
 }
 
 export function CopyCodeBlock({
@@ -17,6 +19,7 @@ export function CopyCodeBlock({
   language,
   testId,
   resetKey = 0,
+  className,
 }: CopyCodeBlockProps): React.JSX.Element {
   const [status, setStatus] = React.useState<"idle" | "copied" | "failed">(
     "idle",
@@ -87,7 +90,10 @@ export function CopyCodeBlock({
   return (
     <div
       data-testid={testId}
-      className="my-4 max-w-full overflow-hidden rounded-lg border border-edge bg-surface"
+      className={cn(
+        "my-4 max-w-full overflow-hidden rounded-lg border border-edge bg-surface",
+        className,
+      )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge bg-surface-subtle px-3 py-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">

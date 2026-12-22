@@ -15,7 +15,7 @@ import DocsLayout from "../src/app/docs/layout";
 import Docs from "../src/app/docs/page";
 import Quickstarts from "../src/app/docs/quickstarts/page";
 import { AgentGuideView } from "../src/components/agent-guide-view";
-import { CopyCodeBlock } from "../src/components/copy-code-block";
+import { CopyCodeBlock } from "@nech/ui";
 import { normalizeDocsPathname } from "../src/components/docs-nav";
 import { SelfMadeRecipes } from "../src/components/self-made-recipes";
 import {

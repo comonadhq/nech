@@ -54,6 +54,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CopyCodeBlock,
   createOverlays,
   createToaster,
   Dialog,
@@ -112,6 +113,7 @@ import {
   ResizablePanel,
   resolveDrawerContentClass,
   ScrollArea,
+  ScrollRegion,
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
@@ -845,5 +847,43 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     expect(collapsedHtml).not.toContain(
       "md:grid-cols-[var(--nech-space-sidebar-width)_minmax(0,1fr)]",
     );
+  });
+
+  test("[control:ui-scroll-region] ScrollRegion renders a keyboard-focusable horizontal scroll landmark", () => {
+    const html = renderToStaticMarkup(
+      <ScrollRegion label="Wide table" data-testid="table-scroll">
+        <table>
+          <tbody>
+            <tr>
+              <td>Cell</td>
+            </tr>
+          </tbody>
+        </table>
+      </ScrollRegion>,
+    );
+    expect(html).toContain('role="region"');
+    expect(html).toContain('aria-label="Wide table"');
+    expect(html).toContain('tabindex="0"');
+    expect(html).toContain("overflow-x-auto");
+    expect(html).toContain("max-w-full");
+    expect(html).toContain("Cell");
+  });
+
+  test("[control:ui-copy-code-block] CopyCodeBlock renders label, language badge, copy button, code body, and polite live status", () => {
+    const html = renderToStaticMarkup(
+      <CopyCodeBlock
+        label="Example snippet"
+        language="ts"
+        code="const ok = true;"
+        testId="snippet"
+      />,
+    );
+    expect(html).toContain("Example snippet");
+    expect(html).toContain(">ts<");
+    expect(html).toContain("const ok = true;");
+    expect(html).toContain('aria-label="Copy Example snippet"');
+    expect(html).toContain('data-testid="snippet-copy"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain('data-testid="snippet-status"');
   });
 });
