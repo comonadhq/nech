@@ -47,7 +47,7 @@ None. `docs/plans/rich-message-presentation.md` holds the executable domain bloc
 ## Consequences
 
 - Human and agent messages render readable Markdown, copyable fenced code blocks, wide tables, clickable links, `#channel` links, `@mentions`, and workflow badges across all five web surfaces without changing database, API, MCP, or CLI wire contracts.
-- Guest Web View and Agent Oversight inherit the same XSS-free parser while keeping strict type-level isolation against workspace `/w/` links and raw participant UUIDs.
+- All five surfaces share the same XSS-free parser. Guest Web View isolates workspace `/w/` links, and both Guest Web View and Message Revisions hide raw participant UUIDs.
 - Centralizing `CopyCodeBlock` and `ScrollRegion` in `@nech/ui` removes duplication between `apps/web` and `apps/app` while preserving zero-exemption `tooling/ui-sdk.ts` enforcement.
 - Secondary one-line snippets (`latestReply`, Search, QuickSwitcher, Communications list) stay plain text until a dedicated follow-up strips Markdown syntax there.
 
