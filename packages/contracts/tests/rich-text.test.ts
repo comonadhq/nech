@@ -629,6 +629,42 @@ describe("rich text parser and link policy", () => {
     expect(Array.from(renderedIds)).toEqual([ALICE_ID]);
     expect(renderedIds.has(BOB_ID)).toBe(false);
 
+    const overflowTable = "| a | b |\n| --- | --- |\n| a | x |@bob hi|";
+    const overflowScan = scanInlineMentions([
+      { type: "text", text: overflowTable },
+    ]);
+    const overflowAtoms: RichMentionAtom[] = overflowScan.spans.map((span) => ({
+      start: span.start,
+      end: span.end,
+      label: "@bob",
+      participantId: BOB_ID,
+    }));
+    const overflowDoc = parseRichText({
+      text: overflowTable,
+      policy: workspacePolicy({ mentions: overflowAtoms }),
+    });
+    expect(overflowDoc.blocks[0]).toEqual({
+      kind: "table",
+      align: [null, null],
+      header: [[{ kind: "text", text: "a" }], [{ kind: "text", text: "b" }]],
+      rows: [
+        [
+          [{ kind: "text", text: "a" }],
+          [
+            { kind: "text", text: "x |" },
+            {
+              kind: "mention",
+              href: `/w/alex/agents?participantId=${BOB_ID}`,
+              participantId: BOB_ID,
+              text: "@bob",
+              label: "@bob",
+            },
+            { kind: "text", text: " hi" },
+          ],
+        ],
+      ],
+    });
+
     const fragments = [
       "@alice ",
       "@bob ",
@@ -638,6 +674,7 @@ describe("rich text parser and link policy", () => {
       "> @bob\n",
       "- @alice\n",
       "| @alice | @bob |\n| --- | --- |\n| @bob | @alice |\n",
+      "| c1 | c2 |\n| --- | --- |\n| x | y |@bob tail|\n",
       "```\n@alice\n```\n",
       "#nech ",
       "https://example.com/@alice ",
@@ -677,6 +714,11 @@ describe("rich text parser and link policy", () => {
       const linked = collectRenderedMentionIds([parsed]);
       for (const id of linked) {
         expect(allowedIds.has(id)).toBe(true);
+      }
+      for (const node of collectInlines(parsed.blocks)) {
+        if (node.kind === "mention") {
+          expect(node.text).toBe(node.label);
+        }
       }
     }
   });

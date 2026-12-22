@@ -130,6 +130,7 @@ function tableAt(
 }
 
 function mergeOverflowCells(
+  line: SourceLine,
   rowCells: readonly SourceLine[],
   columnCount: number,
 ): SourceLine[] {
@@ -137,11 +138,14 @@ function mergeOverflowCells(
     return [...rowCells];
   }
   const merged = rowCells.slice(0, columnCount - 1);
-  const overflow = rowCells.slice(columnCount - 1);
-  const firstOverflow = overflow[0];
-  if (firstOverflow !== undefined) {
+  const firstOverflow = rowCells[columnCount - 1];
+  const lastOverflow = rowCells.at(-1);
+  if (firstOverflow !== undefined && lastOverflow !== undefined) {
+    const startOffset = firstOverflow.start - line.start;
+    const endOffset =
+      lastOverflow.start - line.start + lastOverflow.text.length;
     merged.push({
-      text: overflow.map((cell) => cell.text).join(" | "),
+      text: line.text.slice(startOffset, endOffset),
       start: firstOverflow.start,
     });
   }
@@ -358,7 +362,7 @@ export function parseBlocks(
           if (state.nodes > RICH_TEXT_LIMITS.nodes) break;
           const row = lines[i];
           if (row === undefined || !row.text.includes("|")) break;
-          const cells = mergeOverflowCells(splitRow(row), header.length);
+          const cells = mergeOverflowCells(row, splitRow(row), header.length);
           rows.push(
             cells.map((cell) => {
               state.nodes += 1;
