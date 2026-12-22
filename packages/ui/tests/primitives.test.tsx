@@ -867,6 +867,24 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     expect(html).toContain("overflow-x-auto");
     expect(html).toContain("max-w-full");
     expect(html).toContain("Cell");
+
+    const overrideProps = {
+      label: "Wide table",
+      role: "group",
+      "aria-label": "Other",
+      tabIndex: -1,
+    };
+    const hardenedHtml = renderToStaticMarkup(
+      <ScrollRegion {...overrideProps}>
+        <div>Content</div>
+      </ScrollRegion>,
+    );
+    expect(hardenedHtml).toContain('role="region"');
+    expect(hardenedHtml).toContain('aria-label="Wide table"');
+    expect(hardenedHtml).toContain('tabindex="0"');
+    expect(hardenedHtml).not.toContain('role="group"');
+    expect(hardenedHtml).not.toContain('aria-label="Other"');
+    expect(hardenedHtml).not.toContain('tabindex="-1"');
   });
 
   test("[control:ui-copy-code-block] CopyCodeBlock renders label, language badge, copy button, code body, and polite live status", () => {

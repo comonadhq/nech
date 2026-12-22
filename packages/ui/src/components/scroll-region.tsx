@@ -19,6 +19,7 @@ export function ScrollRegion({
 }: ScrollRegionProps): React.JSX.Element {
   return (
     <div
+      {...props}
       role="region"
       aria-label={label}
       tabIndex={0}
@@ -26,7 +27,6 @@ export function ScrollRegion({
         "max-w-full overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
         className,
       )}
-      {...props}
     >
       {children}
     </div>
