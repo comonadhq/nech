@@ -55,7 +55,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       tables: 71,
       roles: 25,
       owners: 21,
-      migrations: 28,
+      migrations: 29,
     });
     expect(Object.keys(publicSchema)).toHaveLength(44);
     const actions = Object.fromEntries(
@@ -82,7 +82,14 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(28);
+    ).toHaveLength(29);
+    expect(
+      readFileSync(join(root, "schemas/99j_workspace_identity.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20261228000100_workspace_identity.sql"),
+      ),
+    );
     expect(
       readFileSync(join(root, "schemas/99i_oauth_cimd_validate.sql")),
     ).toEqual(

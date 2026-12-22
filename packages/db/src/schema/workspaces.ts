@@ -49,6 +49,8 @@ export const workspaces = pgTable(
     name: text("name").notNull(),
     createdByUserId: uuid("created_by_user_id"),
     creationIdempotencyKey: text("creation_idempotency_key"),
+    createdSlug: text("created_slug"),
+    createdName: text("created_name"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
