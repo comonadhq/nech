@@ -68,7 +68,23 @@
       "obligation": "WS-RACE-01"
     },
     {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
       "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
       "obligation": "WS-DOORS-01"
     },
     {
@@ -77,6 +93,10 @@
     },
     {
       "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
       "obligation": "WS-DOORS-01"
     },
     {

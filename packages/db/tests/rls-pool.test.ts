@@ -1269,6 +1269,8 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         join(migrationsDir, "20261227000100_oauth_cimd.sql"),
         join(migrationsDir, "20261227000200_oauth_cimd_validate.sql"),
         join(migrationsDir, "20261227000200_oauth_cimd_validate.sql"),
+        join(migrationsDir, "20261228000100_workspace_identity.sql"),
+        join(migrationsDir, "20261228000100_workspace_identity.sql"),
       ];
       const reapply = Bun.spawnSync(
         [
