@@ -868,6 +868,8 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     expect(html).toContain('role="region"');
     expect(html).toContain('aria-label="Wide table"');
     expect(html).toContain('tabindex="0"');
+    expect(html).toContain("focus-visible:outline-offset-[-2px]");
+    expect(html).not.toContain("focus-visible:outline-offset-2");
     expect(html).toContain("overflow-x-auto");
     expect(html).toContain("max-w-full");
     expect(html).toContain("Cell");

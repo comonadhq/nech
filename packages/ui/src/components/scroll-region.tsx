@@ -41,7 +41,7 @@ export function ScrollRegion({
         role="region"
         aria-label={label}
         tabIndex={0}
-        className="w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        className="w-full max-w-full overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
       >
         <UiScrollAreaContent>{children}</UiScrollAreaContent>
       </UiScrollAreaViewport>
