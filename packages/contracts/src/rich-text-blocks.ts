@@ -252,6 +252,16 @@ export function parseBlocks(
         continue;
       }
 
+      if (paragraph.length > 0 && /^(?:=+|-+)[ \t]*$/.test(body)) {
+        add({
+          kind: "heading",
+          level: body.startsWith("=") ? 1 : 2,
+          children: parseInlineLines(paragraph.splice(0), state),
+        });
+        i += 1;
+        continue;
+      }
+
       if (RULE_PATTERN.test(body)) {
         flushParagraph();
         add({ kind: "rule" });

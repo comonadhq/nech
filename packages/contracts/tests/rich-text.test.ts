@@ -444,6 +444,30 @@ describe("rich text parser and link policy", () => {
         ],
       },
     ]);
+
+    const setextHeadings = parseRichText({
+      text: ["Release", "===", "", "Notes", "---", "", "Body", "", "---"].join(
+        "\n",
+      ),
+      policy: workspacePolicy(),
+    });
+    expect(setextHeadings.blocks).toEqual([
+      {
+        kind: "heading",
+        level: 1,
+        children: [{ kind: "text", text: "Release" }],
+      },
+      {
+        kind: "heading",
+        level: 2,
+        children: [{ kind: "text", text: "Notes" }],
+      },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "Body" }],
+      },
+      { kind: "rule" },
+    ]);
   });
 
   test("[control:rich-text-link-policy] enforces safe schemes, rejects dot segments and userinfo, guards deceptive and IDN hosts, strips bidi, fills blank labels, and never links inside code", () => {
