@@ -506,6 +506,7 @@ export function parseInlineLines(
     decision: RichLinkDecision,
     rawChildren: readonly RichPhrase[],
     isBare: boolean,
+    rawDestination: string,
   ): boolean => {
     const cleanChildren = sanitizePhrases(rawChildren, policy);
     const visibleLabel = phrasesPlainText(cleanChildren);
@@ -545,7 +546,14 @@ export function parseInlineLines(
         return true;
       }
       case "withheld":
-        for (const child of cleanChildren) emitNode(child);
+        if (visibleLabel.trim() === "") {
+          emitNode({
+            kind: "text",
+            text: sanitizeLinkLabelText(rawDestination),
+          });
+        } else {
+          for (const child of cleanChildren) emitNode(child);
+        }
         return true;
       case "refused":
         return false;
@@ -664,7 +672,9 @@ export function parseInlineLines(
               : decision.kind === "workspace"
                 ? shortenUrlLabel(trimmed)
                 : trimmed;
-          if (!emitLink(decision, [{ kind: "text", text: label }], true)) {
+          if (
+            !emitLink(decision, [{ kind: "text", text: label }], true, trimmed)
+          ) {
             plain += trimmed;
             state.leading = false;
           }
@@ -729,7 +739,7 @@ export function parseInlineLines(
           const children = toPhrases(
             resolveMarks(tokens.splice(opener).slice(1)),
           );
-          if (emitLink(decision, children, false)) {
+          if (emitLink(decision, children, false, target.raw)) {
             if (target.title !== undefined && target.title.trim() !== "") {
               const cleanTitle = sanitizeLinkLabelText(
                 shouldHideRawMentionIds(policy)

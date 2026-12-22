@@ -952,6 +952,22 @@ describe("rich text parser and link policy", () => {
     expect(JSON.stringify(guestDoc)).not.toContain(ALICE_ID);
     expect(JSON.stringify(guestDoc)).not.toContain(BOB_ID);
 
+    const guestBlankWithheld = parseRichText({
+      text: "See [](/w/alex) and [   ](https://app.nech.ai/w/alex) now",
+      policy: guestPolicy({ workspaceOrigins: [] }),
+    });
+    expect(
+      collectInlines(guestBlankWithheld.blocks).filter(
+        (n) =>
+          n.kind === "external_link" ||
+          n.kind === "workspace_link" ||
+          n.kind === "channel_link",
+      ),
+    ).toEqual([]);
+    expect(visibleTextOf(guestBlankWithheld)).toBe(
+      "See /w/alex and https://app.nech.ai/w/alex now",
+    );
+
     const revisionDoc = parseRichText({
       text: [
         `Updated @[nech:p:${ALICE_ID}] and @\\[nech:p:${BOB_ID}] in #nech`,
