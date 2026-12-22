@@ -601,9 +601,14 @@ describe("rich text parser and link policy", () => {
     });
 
     const guestMessage = [
-      `Ping @[nech:p:${ALICE_ID}] and @[nech:p:${BOB_ID}] and \\@[nech:p:${BOB_ID}] in #nech`,
+      `Ping @[nech:p:${ALICE_ID}] and @[nech:p:${BOB_ID}] and \\@[nech:p:${BOB_ID}] and @\\[nech:p:${ALICE_ID}] and @[nech\\:p:${BOB_ID}] and **@**[nech:p:${ALICE_ID}] in #nech`,
       "[Secret](https://app.nech.ai/w/alex/channels/nech)",
       "https://app.nech.ai/w/alex/channels/nech",
+      `[RawHref](https://example.com/?q=@[nech:p:${ALICE_ID}])`,
+      `[EncHref](https://example.com/%40%5Bnech%3Ap%3A${ALICE_ID}%5D)`,
+      `[HexHref](https://example.com/%6Eech%3Ap%3A${ALICE_ID})`,
+      `[@\\[nech:p:${ALICE_ID}\\]](https://en.wikipedia.org/w/index.php?title=Nech)`,
+      `https://example.com/?u=@[nech:p:${BOB_ID}]`,
       `\`@[nech:p:${ALICE_ID}]\``,
       `\`\`\`@[nech:p:${BOB_ID}]`,
       `@[nech:p:${ALICE_ID}]`,
@@ -632,6 +637,11 @@ describe("rich text parser and link policy", () => {
       {
         kind: "external_link",
         href: "https://en.wikipedia.org/w/index.php?title=Nech",
+        children: [{ kind: "text", text: "@Alice" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://en.wikipedia.org/w/index.php?title=Nech",
         children: [{ kind: "text", text: "Docs" }],
       },
     ]);
@@ -640,11 +650,18 @@ describe("rich text parser and link policy", () => {
     expect(renderedGuestText).toContain("@Participant");
     expect(renderedGuestText).not.toContain(ALICE_ID);
     expect(renderedGuestText).not.toContain(BOB_ID);
+    expect(JSON.stringify(guestDoc)).not.toContain(ALICE_ID);
+    expect(JSON.stringify(guestDoc)).not.toContain(BOB_ID);
 
     const revisionDoc = parseRichText({
-      text: `Updated @[nech:p:${ALICE_ID}] in #nech`,
+      text: [
+        `Updated @[nech:p:${ALICE_ID}] and @\\[nech:p:${BOB_ID}] in #nech`,
+        `[Profile](https://example.com/?q=@[nech:p:${ALICE_ID}])`,
+        `[Internal](/w/alex?q=@[nech:p:${BOB_ID}])`,
+      ].join("\n"),
       policy: workspacePolicy({
         mentions: [],
+        hideRawMentionIds: true,
         plainMentionLabels: new Map([[ALICE_ID, "@Alice"]]),
       }),
     });
@@ -657,7 +674,11 @@ describe("rich text parser and link policy", () => {
         text: "#nech",
       },
     ]);
-    expect(visibleTextOf(revisionDoc)).toBe("Updated @Alice in #nech");
+    expect(visibleTextOf(revisionDoc)).toContain(
+      "Updated @Alice and @Participant in #nech",
+    );
+    expect(JSON.stringify(revisionDoc)).not.toContain(ALICE_ID);
+    expect(JSON.stringify(revisionDoc)).not.toContain(BOB_ID);
   });
 
   test("[control:rich-text-mention-parity] links mentions only as a subset of scanInlineMentions spans and enforces Unicode boundaries on joined #channels", () => {

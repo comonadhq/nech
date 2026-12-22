@@ -5,6 +5,7 @@ import {
   RICH_TEXT_LIMITS,
   sanitizeLinkLabelText,
   shortenUrlLabel,
+  shouldHideRawMentionIds,
   trimBareUrl,
   WORKFLOW_STATUS_TAGS,
   type RichInline,
@@ -13,6 +14,8 @@ import {
   type RichPhrase,
   type RichTextPolicy,
 } from "./rich-text-links";
+
+export { shouldHideRawMentionIds };
 
 export interface SourceLine {
   readonly text: string;
@@ -44,17 +47,32 @@ function appendInline(out: RichInline[], nodes: readonly RichInline[]): void {
   }
 }
 
-function sanitizePhrases(nodes: readonly RichPhrase[]): RichPhrase[] {
+function sanitizePhrases(
+  nodes: readonly RichPhrase[],
+  policy: RichTextPolicy,
+): RichPhrase[] {
+  const hideIds = shouldHideRawMentionIds(policy);
   return nodes.map((node) => {
     switch (node.kind) {
-      case "text":
-        return { kind: "text", text: sanitizeLinkLabelText(node.text) };
-      case "code":
-        return { kind: "code", text: sanitizeLinkLabelText(node.text) };
+      case "text": {
+        const text = hideIds
+          ? sanitizePlainMentionIds(node.text, policy)
+          : node.text;
+        return { kind: "text", text: sanitizeLinkLabelText(text) };
+      }
+      case "code": {
+        const text = hideIds
+          ? sanitizePlainMentionIds(node.text, policy)
+          : node.text;
+        return { kind: "code", text: sanitizeLinkLabelText(text) };
+      }
       case "strong":
       case "emphasis":
       case "strikethrough":
-        return { kind: node.kind, children: sanitizePhrases(node.children) };
+        return {
+          kind: node.kind,
+          children: sanitizePhrases(node.children, policy),
+        };
       default: {
         const unhandled: never = node;
         return unhandled;
@@ -349,25 +367,65 @@ function previousCodePoint(text: string, index: number): string {
 const BARE_URL_PATTERN = /(?:https?:\/\/|mailto:)[^\s<>"`]+/iy;
 const RAW_ID_MENTION_PATTERN =
   /@\[nech:p:([0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})\]/y;
-
-export function shouldHideRawMentionIds(policy: RichTextPolicy): boolean {
-  return (
-    !policy.allowInternalWorkspaceLinks || policy.hideRawMentionIds === true
-  );
-}
+const RAW_MENTION_TOKEN_GLOBAL =
+  /(?:(?:\\?@|%40)?(?:\\?\[|%5[bB]))?(?:n|%6[eE])(?:e|%65)(?:c|%63)(?:h|%68)(?:\\?:|%3[aA])(?:p|%70)(?:\\?:|%3[aA])([0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})(?:\\?\]|%5[dD])?/g;
 
 export function sanitizePlainMentionIds(
   text: string,
   policy: RichTextPolicy,
 ): string {
-  if (!text.includes("@[nech:p:")) {
+  if (!text.includes("nech") && !text.includes("%")) {
     return text;
   }
   const labels = policy.plainMentionLabels;
-  return text.replace(
-    /@\[nech:p:([0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})\]/g,
-    (_full, id: string) => labels?.get(id.toLowerCase()) ?? "@Participant",
-  );
+  return text.replace(RAW_MENTION_TOKEN_GLOBAL, (full: string, id: string) => {
+    const label = labels?.get(id.toLowerCase()) ?? "@Participant";
+    if (
+      full.startsWith("@") ||
+      full.startsWith("\\@") ||
+      full.startsWith("%40")
+    ) {
+      return label;
+    }
+    return label.replace(/^@/, "");
+  });
+}
+
+function sanitizeInlineMentionIds(
+  nodes: readonly RichInline[],
+  policy: RichTextPolicy,
+): RichInline[] {
+  return nodes.map((node) => {
+    switch (node.kind) {
+      case "text":
+        return {
+          kind: "text",
+          text: sanitizePlainMentionIds(node.text, policy),
+        };
+      case "code":
+        return {
+          kind: "code",
+          text: sanitizePlainMentionIds(node.text, policy),
+        };
+      case "strong":
+      case "emphasis":
+      case "strikethrough":
+        return {
+          kind: node.kind,
+          children: sanitizeInlineMentionIds(node.children, policy),
+        };
+      case "external_link":
+      case "workspace_link":
+      case "channel_link":
+      case "mention":
+      case "status":
+        return node;
+      default: {
+        const unhandled: never = node;
+        return unhandled;
+      }
+    }
+  });
 }
 
 export function parseInlineLines(
@@ -420,7 +478,7 @@ export function parseInlineLines(
     rawChildren: readonly RichPhrase[],
     isBare: boolean,
   ): boolean => {
-    const cleanChildren = sanitizePhrases(rawChildren);
+    const cleanChildren = sanitizePhrases(rawChildren, policy);
     const visibleLabel = phrasesPlainText(cleanChildren);
     switch (decision.kind) {
       case "external": {
@@ -530,17 +588,6 @@ export function parseInlineLines(
     }
 
     if (ch === "\\" && /[!-/:-@[-`{-~]/.test(text[i + 1] ?? "")) {
-      if (text[i + 1] === "@" && shouldHideRawMentionIds(policy)) {
-        RAW_ID_MENTION_PATTERN.lastIndex = i + 1;
-        const escapedMention = RAW_ID_MENTION_PATTERN.exec(text);
-        if (escapedMention !== null) {
-          const uuid = (escapedMention[1] ?? "").toLowerCase();
-          plain += policy.plainMentionLabels?.get(uuid) ?? "@Participant";
-          i += 1 + escapedMention[0].length;
-          state.leading = false;
-          continue;
-        }
-      }
       plain += text[i + 1] ?? "";
       i += 2;
       state.leading = false;
@@ -701,5 +748,8 @@ export function parseInlineLines(
   }
 
   flushPlain();
-  return resolveMarks(tokens);
+  const resolved = resolveMarks(tokens);
+  return shouldHideRawMentionIds(policy)
+    ? sanitizeInlineMentionIds(resolved, policy)
+    : resolved;
 }

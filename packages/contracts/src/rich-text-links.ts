@@ -164,6 +164,8 @@ function hasUnsafeRawChars(raw: string): boolean {
 }
 const WORKSPACE_SLUG_SEGMENT = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const STRICT_GUEST_WORKSPACE_SLUG = /^[a-z0-9][a-z0-9-]{1,62}$/;
+const RAW_MENTION_IN_URL_PATTERN =
+  /nech(?:\\?:|%3[aA])p(?:\\?:|%3[aA])[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}/;
 const URL_LIKE_LABEL =
   /^(?:https?:\/\/)?([a-z0-9\u00A0-\uFFFF](?:[a-z0-9\u00A0-\uFFFF-]{0,61}[a-z0-9\u00A0-\uFFFF])?(?:\.[a-z0-9\u00A0-\uFFFF](?:[a-z0-9\u00A0-\uFFFF-]{0,61}[a-z0-9\u00A0-\uFFFF])?)+)\.?(?::\d{1,5})?(?:[/?#].*)?$/i;
 
@@ -296,6 +298,18 @@ function workspaceDecision(
   return { kind: "workspace", href: `/w/${tail}${url.search}${url.hash}` };
 }
 
+export function shouldHideRawMentionIds(policy: RichTextPolicy): boolean {
+  return (
+    !policy.allowInternalWorkspaceLinks || policy.hideRawMentionIds === true
+  );
+}
+
+function hasRawMentionToken(raw: string): boolean {
+  if (RAW_MENTION_IN_URL_PATTERN.test(raw)) return true;
+  const decoded = safeDecodeSegment(raw);
+  return decoded !== null && RAW_MENTION_IN_URL_PATTERN.test(decoded);
+}
+
 export function sanitizeLinkLabelText(raw: string): string {
   return raw.replace(BIDI_OR_INVISIBLE_REPLACE, "");
 }
@@ -308,7 +322,8 @@ export function resolveRichLink(
     raw === "" ||
     raw.length > RICH_TEXT_LIMITS.destinationLength ||
     hasUnsafeRawChars(raw) ||
-    BIDI_OR_INVISIBLE_TEST.test(raw)
+    BIDI_OR_INVISIBLE_TEST.test(raw) ||
+    (shouldHideRawMentionIds(policy) && hasRawMentionToken(raw))
   ) {
     return REFUSED;
   }
