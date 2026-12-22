@@ -189,7 +189,7 @@ function parseTableAlign(
   return align;
 }
 
-function startsNonTableBlock(line: BlockLine, nests: boolean): boolean {
+function startsNonTableBlock(line: BlockLine): boolean {
   if (isAsciiBlank(line.text)) return true;
   const indent = indentOf(line.text, line.col);
   if (indent.width > 3) return false;
@@ -198,8 +198,8 @@ function startsNonTableBlock(line: BlockLine, nests: boolean): boolean {
     readFence(body) !== null ||
     RULE_PATTERN.test(body) ||
     /^(#{1,6})(?:[ \t]+|$)/.test(body) ||
-    (nests && body.startsWith(">")) ||
-    (nests && matchListMarker(line, false) !== null)
+    body.startsWith(">") ||
+    matchListMarker(line, false) !== null
   );
 }
 
@@ -327,7 +327,7 @@ function advanceInnerParagraphState(
     }
     if (
       tracker.inParagraph &&
-      !startsNonTableBlock(effective, true) &&
+      !startsNonTableBlock(effective) &&
       !/^ {0,3}=+[ \t]*$/.test(effective.text)
     ) {
       tracker.previousLine = effective;
@@ -454,7 +454,7 @@ export function parseBlocks(
   };
 
   for (let i = 0; i < lines.length;) {
-    if (state.nodes > RICH_TEXT_LIMITS.nodes) break;
+    if (state.nodes > RICH_TEXT_LIMITS.nodes || state.depthExceeded) break;
     const line = lines[i];
     if (line === undefined) break;
     const indent = indentOf(line.text, line.col);
@@ -540,7 +540,11 @@ export function parseBlocks(
         continue;
       }
 
-      if (nests && body.startsWith(">")) {
+      if (body.startsWith(">")) {
+        if (!nests) {
+          state.depthExceeded = true;
+          break;
+        }
         flushParagraph();
         const inner: BlockLine[] = [];
         const innerDepth = Math.max(
@@ -559,7 +563,7 @@ export function parseBlocks(
           }
           if (
             tracker.inParagraph &&
-            !startsNonTableBlock(quoted, true) &&
+            !startsNonTableBlock(quoted) &&
             tableAt(lines, i) === null &&
             !/^ {0,3}=+[ \t]*$/.test(quoted.text)
           ) {
@@ -573,10 +577,12 @@ export function parseBlocks(
         continue;
       }
 
-      const initialList = nests
-        ? matchListMarker(line, paragraph.length > 0)
-        : null;
+      const initialList = matchListMarker(line, paragraph.length > 0);
       if (initialList !== null) {
+        if (!nests) {
+          state.depthExceeded = true;
+          break;
+        }
         flushParagraph();
         const { marker, family } = initialList;
         const items: RichBlock[][] = [];
@@ -585,7 +591,9 @@ export function parseBlocks(
           RICH_TEXT_LIMITS.blockDepth - (depth + 1),
         );
         while (i < lines.length) {
-          if (state.nodes > RICH_TEXT_LIMITS.nodes) break;
+          if (state.nodes > RICH_TEXT_LIMITS.nodes || state.depthExceeded) {
+            break;
+          }
           const first = lines[i];
           if (first === undefined) break;
           const matchedItem = matchListMarker(first, false, family);
@@ -641,7 +649,7 @@ export function parseBlocks(
             }
             if (
               tracker.inParagraph &&
-              !startsNonTableBlock(next, true) &&
+              !startsNonTableBlock(next) &&
               tableAt(lines, i) === null &&
               !/^ {0,3}=+[ \t]*$/.test(next.text)
             ) {
@@ -686,9 +694,11 @@ export function parseBlocks(
         });
         const rows: RichCell[][] = [];
         for (i += 2; i < lines.length; i += 1) {
-          if (state.nodes > RICH_TEXT_LIMITS.nodes) break;
+          if (state.nodes > RICH_TEXT_LIMITS.nodes || state.depthExceeded) {
+            break;
+          }
           const row = lines[i];
-          if (row === undefined || startsNonTableBlock(row, nests)) break;
+          if (row === undefined || startsNonTableBlock(row)) break;
           state.nodes += 1;
           const cells = mergeOverflowCells(row, splitRow(row), header.length);
           if (cells.length < header.length) {
@@ -710,6 +720,8 @@ export function parseBlocks(
     i += 1;
   }
 
-  flushParagraph();
+  if (!state.depthExceeded) {
+    flushParagraph();
+  }
   return out;
 }

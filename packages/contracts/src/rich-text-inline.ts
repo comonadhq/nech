@@ -24,6 +24,7 @@ export interface SourceLine {
 
 export interface ParseBudgetState {
   nodes: number;
+  depthExceeded: boolean;
   atom: number;
   leading: boolean;
   readonly atoms: readonly RichMentionAtom[];

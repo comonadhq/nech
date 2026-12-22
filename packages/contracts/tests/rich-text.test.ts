@@ -2483,5 +2483,79 @@ describe("rich text parser and link policy", () => {
     expect(visibleTextOf(memberPlainFallback)).toContain(`nech:p:${ALICE_ID}`);
     expect(visibleTextOf(memberPlainFallback)).toContain("@Participant");
     expect(visibleTextOf(memberPlainFallback)).not.toContain(BOB_ID);
+
+    const depthEightFence = parseRichText({
+      text: ["~~~js", "https://example.com #general", "~~~"]
+        .map((line) => `${"> ".repeat(8)}${line}`)
+        .join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(depthEightFence.mode).toBe("rich");
+    expect(
+      collectInlines(depthEightFence.blocks).filter(
+        (node) => node.kind === "external_link" || node.kind === "channel_link",
+      ),
+    ).toEqual([]);
+
+    const depthNineQuoteFence = parseRichText({
+      text: ["~~~js", "https://example.com #general", "~~~"]
+        .map((line) => `${"> ".repeat(9)}${line}`)
+        .join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(depthNineQuoteFence.mode).toBe("plain");
+    expect(
+      collectInlines(depthNineQuoteFence.blocks).filter(
+        (node) => node.kind === "external_link" || node.kind === "channel_link",
+      ),
+    ).toEqual([]);
+
+    const depthNineListFence = parseRichText({
+      text: [
+        `${"- ".repeat(9)}~~~js`,
+        `${"  ".repeat(9)}https://example.com #general`,
+        `${"  ".repeat(9)}~~~`,
+      ].join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(depthNineListFence.mode).toBe("plain");
+    expect(
+      collectInlines(depthNineListFence.blocks).filter(
+        (node) => node.kind === "external_link" || node.kind === "channel_link",
+      ),
+    ).toEqual([]);
+
+    const depthEightTableThenNineQuote = parseRichText({
+      text: [
+        `${"> ".repeat(8)}| a |`,
+        `${"> ".repeat(8)}| - |`,
+        `${"> ".repeat(9)}~~~js`,
+        `${"> ".repeat(9)}https://example.com #general`,
+        `${"> ".repeat(9)}~~~`,
+      ].join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(depthEightTableThenNineQuote.mode).toBe("plain");
+    expect(
+      collectInlines(depthEightTableThenNineQuote.blocks).filter(
+        (node) => node.kind === "external_link" || node.kind === "channel_link",
+      ),
+    ).toEqual([]);
+
+    const depthNineGuest = parseRichText({
+      text: `${"> ".repeat(9)}@[nech:p:${ALICE_ID}] https://app.nech.ai/w/alex`,
+      policy: guestPolicy({
+        plainMentionLabels: new Map([[ALICE_ID, "@Alice"]]),
+      }),
+    });
+    expect(depthNineGuest.mode).toBe("plain");
+    expect(visibleTextOf(depthNineGuest)).toContain("@Alice");
+    expect(visibleTextOf(depthNineGuest)).not.toContain(ALICE_ID);
+    expect(
+      collectInlines(depthNineGuest.blocks).filter(
+        (node) =>
+          node.kind === "external_link" || node.kind === "workspace_link",
+      ),
+    ).toEqual([]);
   });
 });

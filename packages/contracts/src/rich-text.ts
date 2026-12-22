@@ -94,6 +94,7 @@ function parseRichTextWithBudget(
   }
   const state: ParseBudgetState = {
     nodes: budgetUsed.nodes,
+    depthExceeded: false,
     atom: 0,
     leading: allowLeadingStatus,
     atoms,
@@ -101,7 +102,7 @@ function parseRichTextWithBudget(
   };
   const blocks = parseBlocks(splitSourceLines(input.text), 0, state);
   budgetUsed.nodes = state.nodes;
-  if (state.nodes > RICH_TEXT_LIMITS.nodes) {
+  if (state.nodes > RICH_TEXT_LIMITS.nodes || state.depthExceeded) {
     return plainDocument(input.text, atoms, input.policy);
   }
   return { mode: "rich", blocks };
