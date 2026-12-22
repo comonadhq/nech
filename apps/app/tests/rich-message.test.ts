@@ -337,5 +337,38 @@ describe("rich message view builder and renderer", () => {
       Array.from(mixedFeedHtml.matchAll(/data-testid="message-body"/g)),
     ).toHaveLength(2);
     expect(mixedFeedHtml).toContain("spec.pdf");
+
+    const mentionChipHtml = renderToStaticMarkup(
+      React.createElement(MessageCardBody, {
+        workspaceSlug: "alex",
+        accessibleChannelSlugs: ["general"],
+        viewerParticipantId: ALICE_ID,
+        message: {
+          ...mixedMessage,
+          id: "88888888-8888-4888-8888-888888888888",
+          blocks: [{ type: "text", text: "See [@bob](https://example.com)" }],
+          mentions: [
+            {
+              participantId: BOB_ID,
+              displayName:
+                "Cloud Infrastructure Operations and Incident Response",
+              handle: "bob",
+              source: "inline",
+            },
+          ],
+        },
+        inThreadView: false,
+        isRedacted: false,
+      }),
+    );
+    expect(mentionChipHtml).toContain(
+      "@Cloud Infrastructure Operations and Incident Response",
+    );
+    expect(mentionChipHtml).toMatch(
+      /class="[^"]*\bmax-w-full\b[^"]*\bwhitespace-normal\b[^"]*\bbreak-words\b[^"]*"[^>]*data-testid="mention-chip"/,
+    );
+    expect(mentionChipHtml).not.toMatch(
+      /class="[^"]*\b(?:whitespace-nowrap|shrink-0)\b[^"]*"[^>]*data-testid="mention-chip"/,
+    );
   });
 });

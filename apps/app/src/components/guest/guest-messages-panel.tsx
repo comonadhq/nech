@@ -107,19 +107,31 @@ function renderGuestBlock(
       );
     case "request_ref":
       return (
-        <Badge key={index} tone="neutral">
+        <Badge
+          key={index}
+          tone="neutral"
+          className="inline-block max-w-full shrink whitespace-normal break-words"
+        >
           Request {block.action} ({block.status})
         </Badge>
       );
     case "handoff_ref":
       return (
-        <Badge key={index} tone="neutral">
+        <Badge
+          key={index}
+          tone="neutral"
+          className="inline-block max-w-full shrink whitespace-normal break-words"
+        >
           Handoff {block.action} ({block.status})
         </Badge>
       );
     case "knowledge_ref":
       return (
-        <Badge key={index} tone="neutral">
+        <Badge
+          key={index}
+          tone="neutral"
+          className="inline-block max-w-full shrink whitespace-normal break-words"
+        >
           Knowledge {block.action} ({block.status})
         </Badge>
       );

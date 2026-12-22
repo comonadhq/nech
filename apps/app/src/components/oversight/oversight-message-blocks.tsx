@@ -195,11 +195,12 @@ export function OversightMessageCard({
       </div>
 
       {message.status !== "deleted" && mentionChips.length > 0 ? (
-        <div className="mt-2 flex flex-wrap gap-1.5">
+        <div className="mt-2 flex min-w-0 flex-wrap gap-1.5">
           {mentionChips.map((mention) => (
             <Badge
               key={mention.participantId}
               tone="neutral"
+              className="inline-block max-w-full shrink whitespace-normal break-words"
               data-testid="mention-chip"
             >
               @{mention.handle ?? mention.displayName}

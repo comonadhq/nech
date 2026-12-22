@@ -192,7 +192,7 @@ export function renderMessageBlock(
         <Link
           key={index}
           data-testid="knowledge-card"
-          className="mt-2 flex w-fit gap-3 rounded-lg border border-edge bg-surface-subtle p-3 text-sm text-accent"
+          className="mt-2 flex w-fit max-w-full gap-3 rounded-lg border border-edge bg-surface-subtle p-3 text-sm text-accent"
           href={
             "/w/" +
             workspaceSlug +
@@ -348,7 +348,7 @@ export function MessageCardBody({
       </div>
       {unlinkedChips.length > 0 ? (
         <div
-          className="mt-2 flex flex-wrap gap-1.5"
+          className="mt-2 flex min-w-0 flex-wrap gap-1.5"
           aria-label="Mentioned participants"
         >
           {unlinkedChips.map((mention) => (
@@ -359,6 +359,7 @@ export function MessageCardBody({
                   ? "accent"
                   : "neutral"
               }
+              className="inline-block max-w-full shrink whitespace-normal break-words"
               data-testid="mention-chip"
             >
               @{mention.displayName}

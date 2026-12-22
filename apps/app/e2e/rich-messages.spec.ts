@@ -62,16 +62,20 @@ test.describe("Rich message presentation E2E", () => {
     const { alice, bob, slug } = board;
     const longChannelId = randomUUID();
     const longChannelSlug = "w".repeat(63);
+    const longOpsId = randomUUID();
+    const longOpsName = "Cloud Infrastructure Operations and Incident Response";
     await board.sql`insert into public.conversations(id,workspace_id,kind) values (${longChannelId},${board.id},'public_channel')`;
     await board.sql`insert into public.channels(conversation_id,workspace_id,slug,name) values (${longChannelId},${board.id},${longChannelSlug},'Long Channel')`;
     await board.sql`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values (${board.id},${longChannelId},${alice.id},'owner')`;
+    await board.sql`insert into public.participants(id,workspace_id,kind,role,user_id,display_name,handle) values (${longOpsId},${board.id},'agent','member',null,${longOpsName},'ops')`;
+    await board.sql`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values (${board.id},${board.general},${longOpsId},'member')`;
 
     const richMarkdown = [
       `[START] Release update for #vault, #${longChannelSlug}, and #unjoined`,
       "",
       "# Section headline",
       "",
-      "Check **bold**, *italic*, ~~old~~, `inline #vault`, and @bob.",
+      "Check **bold**, *italic*, ~~old~~, `inline #vault`, @bob, and See [@ops](https://example.com).",
       "Compare [https://a.com/login](https://b.com/phish) and https://example.com/docs.",
       "",
       "| Service | Region | Latency | Status | Owner |",
@@ -125,6 +129,9 @@ test.describe("Rich message presentation E2E", () => {
     await expect(richCard.getByTestId("mention-link")).toHaveAttribute(
       "href",
       `/w/${slug}/agents?participantId=${bob.id}`,
+    );
+    await expect(richCard.getByTestId("mention-chip")).toHaveText(
+      `@${longOpsName}`,
     );
     await expect(richCard.getByTestId("link-host-hint")).toHaveText("(b.com)");
     const deceptiveLink = richCard
