@@ -58,11 +58,4 @@ export function resolveSafeRedirectAndIdempotency(
   };
 }
 
-export function slugifyWorkspaceName(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 63);
-}
+export { slugifyWorkspaceName } from "@nech/contracts";

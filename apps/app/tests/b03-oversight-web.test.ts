@@ -1,5 +1,9 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  AppRouterContext,
+  type AppRouterInstance,
+} from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { NextRequest, NextResponse } from "next/server";
 import { isRecord } from "../src/lib/shared";
@@ -19,12 +23,12 @@ import {
   ThreadDrawer,
 } from "../src/components/thread-drawer";
 import type { WebListThreadMessagesResponse } from "../src/lib/workspace-shell-model";
+import { WorkspaceMenu } from "../src/components/chrome/workspace-menu";
 import {
   ChannelSettingsDialog,
   CreateChannelDialog,
   NewDirectMessageDialog,
   WorkspaceInvitesDialog,
-  WorkspaceSwitcherDialog,
 } from "../src/components/workspace-dialogs";
 import { ConversationHeader } from "../src/components/shell/conversation-header";
 import { ConversationComposerFooter } from "../src/components/shell/conversation-composer-footer";
@@ -1878,7 +1882,10 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       React.createElement(
         "div",
         null,
-        React.createElement(WorkspaceSwitcherDialog, { view: shellView }),
+        React.createElement(WorkspaceMenu, {
+          view: shellView,
+          variant: "header",
+        }),
         React.createElement(WorkspaceInvitesDialog, { view: shellView }),
         React.createElement(CreateChannelDialog, {
           view: shellView,
@@ -1987,11 +1994,25 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       ),
     );
 
+    const testRouter: AppRouterInstance = {
+      back: () => {},
+      forward: () => {},
+      refresh: () => {},
+      push: () => {},
+      replace: () => {},
+      prefetch: () => {},
+      bfcacheId: "test",
+    };
+
     const markup = renderToStaticMarkup(
-      React.createElement(NuqsTestingAdapter, {
-        searchParams: { thread: MSG_ID },
-        children: inner,
-      }),
+      React.createElement(
+        AppRouterContext.Provider,
+        { value: testRouter },
+        React.createElement(NuqsTestingAdapter, {
+          searchParams: { thread: MSG_ID },
+          children: inner,
+        }),
+      ),
     );
 
     expect(markup).toContain('data-testid="open-search-button"');

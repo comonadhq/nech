@@ -596,7 +596,10 @@ export function shouldStopRealtimeReconnect(
   switch (reason.kind) {
     case "ticket_http":
       return (
-        reason.status === 401 || reason.status === 403 || reason.status === 404
+        reason.status === 401 ||
+        reason.status === 403 ||
+        reason.status === 404 ||
+        reason.status === 409
       );
     case "stream_http":
       return reason.status === 401 || reason.status === 403;
@@ -622,6 +625,7 @@ export type RealtimeFetch = (
 
 export interface RealtimeStreamLoopOptions {
   readonly ticketUrl: string;
+  readonly expectedWorkspaceId?: string | undefined;
   readonly includeOversight?: boolean | undefined;
   readonly fetchImpl?: RealtimeFetch | undefined;
   readonly onEvent: (event: RealtimeEvent) => void;
@@ -701,6 +705,9 @@ export function startRealtimeStreamLoop(
         headers: {
           "content-type": "application/json",
           accept: "application/json",
+          ...(options.expectedWorkspaceId !== undefined
+            ? { "x-nech-expected-workspace-id": options.expectedWorkspaceId }
+            : {}),
         },
         body: options.includeOversight
           ? JSON.stringify({ includeOversight: true })
@@ -748,6 +755,16 @@ export function startRealtimeStreamLoop(
     const ticketPayload = parseBrowserRealtimeTicketPayload(ticketRaw);
     if (ticketPayload === undefined) {
       scheduleReconnect(null);
+      return;
+    }
+    if (
+      options.expectedWorkspaceId !== undefined &&
+      ticketPayload.workspaceId.toLowerCase() !==
+        options.expectedWorkspaceId.toLowerCase()
+    ) {
+      stopped = true;
+      options.onStatusChange?.("revoked");
+      options.onRevoked?.();
       return;
     }
 

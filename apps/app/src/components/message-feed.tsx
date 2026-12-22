@@ -2,6 +2,7 @@
 
 import { Alert, Button } from "@nech/ui";
 import * as React from "react";
+import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
 import {
   createFeedHistoryController,
   emptyFeedHistory,
@@ -82,7 +83,10 @@ export function MessageFeed({
               beforeSequence,
               limit: "50",
             }),
-          { signal },
+          {
+            signal,
+            headers: { [EXPECTED_WORKSPACE_ID_HEADER]: view.workspace.id },
+          },
         );
         const raw = await readJsonSafe(response);
         const page = parseListMessagesResponse(raw);
@@ -101,7 +105,7 @@ export function MessageFeed({
         return { ok: false, error: "Unable to load older threads." };
       }
     },
-    [workspaceSlug],
+    [workspaceSlug, view.workspace.id],
   );
   const fetchHistoryPageRef = React.useRef(fetchHistoryPage);
   fetchHistoryPageRef.current = fetchHistoryPage;

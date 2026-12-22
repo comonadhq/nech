@@ -9,6 +9,7 @@ import {
   WORKSPACE_SLUG_PATTERN,
 } from "./return-url";
 
+export const EXPECTED_WORKSPACE_ID_HEADER = "x-nech-expected-workspace-id";
 export const ACTIVE_WORKSPACE_COOKIE_HTTPS = "__Host-nech_active_workspace";
 export const ACTIVE_WORKSPACE_COOKIE_HTTP = "nech_active_workspace";
 export const ACTIVE_WORKSPACE_COOKIE_VERSION = "v1";
@@ -183,10 +184,12 @@ export function formatBrowserActiveWorkspaceCookie(
 }
 
 export function readCookieValueFromHeader(
-  cookieHeader: string,
+  cookieHeader: string | null | undefined,
   cookieName: string,
 ): string | undefined {
-  if (cookieHeader.trim() === "") return undefined;
+  if (typeof cookieHeader !== "string" || cookieHeader.trim() === "") {
+    return undefined;
+  }
   const pairs = cookieHeader.split(";");
   for (const pair of pairs) {
     const eqIndex = pair.indexOf("=");
@@ -204,7 +207,12 @@ export function writeBrowserActiveWorkspaceCookie(input: {
   readonly conversationId?: string | null | undefined;
   readonly preserveConversationWhenNull?: boolean | undefined;
 }): void {
-  if (typeof document === "undefined" || typeof window === "undefined") {
+  if (
+    typeof document === "undefined" ||
+    typeof window === "undefined" ||
+    typeof document.cookie !== "string" ||
+    typeof window.location?.protocol !== "string"
+  ) {
     return;
   }
   const protocol = window.location.protocol;

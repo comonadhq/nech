@@ -35,6 +35,16 @@ const PendingSendContext = React.createContext<PendingSendContextValue>({
   clearAll: () => undefined,
 });
 
+const WorkspaceIdentityContext = React.createContext<string | undefined>(
+  undefined,
+);
+
+export const WorkspaceIdentityProvider = WorkspaceIdentityContext.Provider;
+
+export function useOptionalWorkspaceId(): string | undefined {
+  return React.useContext(WorkspaceIdentityContext);
+}
+
 export function usePendingSend(workspaceSlug: string): {
   readonly pendingSend: PendingSubmission | null;
   readonly setPendingSend: (pending: PendingSubmission | null) => void;

@@ -11,7 +11,7 @@ export default async function WorkspaceLayout({
   const result = await loadWorkspaceChrome(workspaceSlug);
   return (
     <WorkspaceChrome
-      key={workspaceSlug}
+      key={result.kind === "ok" ? result.view.workspace.id : workspaceSlug}
       workspaceSlug={workspaceSlug}
       initial={
         result.kind === "ok"

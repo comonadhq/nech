@@ -1,6 +1,14 @@
 "use client";
 
 import {
+  countCodePoints,
+  describeWorkspaceNamingRejection,
+  formatWorkspaceUrl,
+  MAX_WORKSPACE_NAME_CODE_POINTS,
+  parseWorkspaceNaming,
+  slugifyWorkspaceName,
+} from "@nech/contracts";
+import {
   Alert,
   AlertDescription,
   AlertTitle,
@@ -15,10 +23,7 @@ import { Plus } from "lucide-react";
 import * as React from "react";
 import { useOptionalQueryClient } from "../providers";
 import { createWorkspaceRequest } from "./auth-api";
-import {
-  resolveWorkspaceAttemptKey,
-  slugifyWorkspaceName,
-} from "./auth-view-model";
+import { resolveWorkspaceAttemptKey } from "./auth-view-model";
 
 export interface CreateWorkspaceFormProps {
   readonly idPrefix?: string | undefined;
@@ -79,6 +84,19 @@ export function CreateWorkspaceForm({
       setErrorMessage("Workspace name and URL slug are required.");
       return;
     }
+    if (countCodePoints(trimmedName) > MAX_WORKSPACE_NAME_CODE_POINTS) {
+      setErrorMessage(
+        `Workspace name must be 1 to ${MAX_WORKSPACE_NAME_CODE_POINTS} characters.`,
+      );
+      return;
+    }
+    const checkedNaming = parseWorkspaceNaming({ name, slug });
+    if (!checkedNaming.ok) {
+      setErrorMessage(
+        describeWorkspaceNamingRejection(checkedNaming.rejection),
+      );
+      return;
+    }
 
     const fingerprint = `${normalizedSlug}|${trimmedName}|${trimmedDisplay}`;
     const activeKey = resolveWorkspaceAttemptKey({
@@ -127,6 +145,23 @@ export function CreateWorkspaceForm({
   }
 
   const submitting = createMutation.isPending;
+  const trimmedSlug = slug.trim().toLowerCase();
+  const liveNamingWarning = React.useMemo(() => {
+    if (name.trim() === "" && trimmedSlug === "") return null;
+    if (
+      name.trim() !== "" &&
+      countCodePoints(name.trim()) > MAX_WORKSPACE_NAME_CODE_POINTS
+    ) {
+      return `Workspace name must be 1 to ${MAX_WORKSPACE_NAME_CODE_POINTS} characters.`;
+    }
+    const checked = parseWorkspaceNaming({
+      ...(name.trim() !== "" ? { name } : {}),
+      ...(trimmedSlug !== "" ? { slug } : {}),
+    });
+    return checked.ok
+      ? null
+      : describeWorkspaceNamingRejection(checked.rejection);
+  }, [name, slug, trimmedSlug]);
 
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
@@ -143,12 +178,12 @@ export function CreateWorkspaceForm({
           id={`${idPrefix}-name`}
           name="name"
           required
-          maxLength={120}
           placeholder="Acme Robotics"
           value={name}
           onChange={(e) => {
             const nextVal = e.target.value;
             setName(nextVal);
+            setErrorMessage(null);
             if (!slugEdited) {
               setSlug(slugifyWorkspaceName(nextVal));
             }
@@ -169,13 +204,21 @@ export function CreateWorkspaceForm({
           onChange={(e) => {
             setSlugEdited(true);
             setSlug(e.target.value);
+            setErrorMessage(null);
           }}
           disabled={submitting}
         />
         <FieldDescription>
-          Lowercase letters, numbers, and hyphens (2 to 63 characters).
+          URL preview:{" "}
+          <span className="font-mono text-ink">
+            {formatWorkspaceUrl(trimmedSlug || "acme-robotics")}
+          </span>
         </FieldDescription>
       </Field>
+
+      {liveNamingWarning !== null && errorMessage === null ? (
+        <p className="text-xs text-danger">{liveNamingWarning}</p>
+      ) : null}
 
       <Field name={`${idPrefix}-display-name`}>
         <FieldLabel htmlFor={`${idPrefix}-display-name`}>

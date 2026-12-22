@@ -1,0 +1,286 @@
+import { describe, expect, test } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  AppRouterContext,
+  type AppRouterInstance,
+} from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
+import { NextRequest } from "next/server";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CreateWorkspaceForm } from "../src/components/auth/create-workspace-form";
+import { OnboardingView } from "../src/components/auth/onboarding-view";
+import { WorkspaceMenu } from "../src/components/chrome/workspace-menu";
+import { QuickSwitcher } from "../src/components/quick-switcher";
+import { EXPECTED_WORKSPACE_ID_HEADER } from "../src/lib/active-workspace";
+import { shouldStopRealtimeReconnect } from "../src/lib/realtime-client";
+import { handleRenameWorkspacePatch } from "../src/lib/workspace-rename-route";
+import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
+
+const TEST_ROUTER: AppRouterInstance = {
+  back: () => {},
+  forward: () => {},
+  refresh: () => {},
+  push: () => {},
+  replace: () => {},
+  prefetch: () => {},
+  bfcacheId: "test",
+};
+
+const WS_A = "11111111-1111-4111-8111-111111111111";
+const WS_B = "22222222-2222-4222-8222-222222222222";
+const VIEWER_ID = "33333333-3333-4333-8333-333333333333";
+const CONV_ID = "44444444-4444-4444-8444-444444444444";
+
+function makeView(role: "owner" | "admin" | "member"): WorkspaceShellView {
+  return {
+    workspace: { id: WS_A, slug: "make-test", name: "Make Test" },
+    viewer: {
+      participantId: VIEWER_ID,
+      displayName: "Alex Mercer",
+      handle: "alex",
+      kind: "human",
+      role,
+      canCreateChannel: true,
+      canCreateDm: true,
+      canManageWorkspace: role !== "member",
+      canSend: true,
+      capabilities: [],
+      description: null,
+      knowledgeDomains: [],
+      profileRevision: 1,
+    },
+    memberships: [
+      {
+        workspaceId: WS_A,
+        workspaceSlug: "make-test",
+        workspaceName: "Make Test",
+        participantId: VIEWER_ID,
+        role,
+      },
+      {
+        workspaceId: WS_B,
+        workspaceSlug: "ops-lab",
+        workspaceName: "Ops Lab",
+        participantId: VIEWER_ID,
+        role: "member",
+      },
+    ],
+    channels: [
+      {
+        conversationId: CONV_ID,
+        slug: "general",
+        name: "General",
+        purpose: "Main channel",
+        kind: "public_channel",
+        archivedAt: null,
+        lastSequence: "1",
+        lastReadSequence: "1",
+        unreadCount: 0,
+        unreadMentionCount: 0,
+        viewerRole: role === "owner" ? "owner" : "member",
+        instructionVersion: 0,
+      },
+    ],
+    discoverableChannels: [],
+    directMessages: [],
+    participants: [],
+    activeChannel: null,
+    activeConversation: null,
+    messages: [],
+    nextBeforeSequence: null,
+  };
+}
+
+function renderWithAppContext(element: React.ReactElement): string {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return renderToStaticMarkup(
+    React.createElement(
+      AppRouterContext.Provider,
+      { value: TEST_ROUTER },
+      React.createElement(
+        PathnameContext.Provider,
+        { value: "/w/make-test/channels/general" },
+        React.createElement(QueryClientProvider, { client }, element),
+      ),
+    ),
+  );
+}
+
+describe("WorkspaceMenu, QuickSwitcher Workspaces, forms, and rename BFF route", () => {
+  test("[control:workspace-menu-and-previews] renders app.nech.ai/w/<slug> previews, removes UTF-16 maxLength on name, and lists Workspaces in QuickSwitcher", () => {
+    const headerHtml = renderWithAppContext(
+      React.createElement(WorkspaceMenu, {
+        view: makeView("owner"),
+        variant: "header",
+      }),
+    );
+    expect(headerHtml).toContain('data-testid="workspace-menu-trigger"');
+    expect(headerHtml).toContain("Make Test");
+    expect(headerHtml).toContain("app.nech.ai/w/make-test");
+
+    const railHtml = renderWithAppContext(
+      React.createElement(WorkspaceMenu, {
+        view: makeView("member"),
+        variant: "rail",
+      }),
+    );
+    expect(railHtml).toContain('data-testid="rail-workspace-menu-trigger"');
+
+    const createHtml = renderWithAppContext(
+      React.createElement(CreateWorkspaceForm, { idPrefix: "test-ws" }),
+    );
+    expect(createHtml).toContain("app.nech.ai/w/acme-robotics");
+    expect(createHtml).not.toContain(
+      'id="test-ws-name" name="name" required="" maxLength="120"',
+    );
+    expect(createHtml).not.toContain('name="name" maxLength="120"');
+
+    const onboardingHtml = renderWithAppContext(
+      React.createElement(OnboardingView, {
+        email: "alex@nech.ai",
+        workspaces: makeView("owner").memberships,
+        discoveryError: null,
+      }),
+    );
+    expect(onboardingHtml).toContain("app.nech.ai/w/make-test");
+    expect(onboardingHtml).toContain("app.nech.ai/w/ops-lab");
+
+    const quickHtml = renderWithAppContext(
+      React.createElement(QuickSwitcher, {
+        open: true,
+        onOpenChange: () => {},
+        view: makeView("owner"),
+      }),
+    );
+    expect(quickHtml).toContain("Workspaces");
+    expect(quickHtml).toContain("Make Test (/w/make-test)");
+    expect(quickHtml).toContain("Ops Lab (/w/ops-lab)");
+
+    expect(
+      shouldStopRealtimeReconnect({ kind: "ticket_http", status: 409 }),
+    ).toBe(true);
+  });
+
+  test("[control:workspace-rename-bff] enforces same-origin, owner-only access, expectedWorkspaceId conflict, and clean API relay", async () => {
+    const crossOrigin = await handleRenameWorkspacePatch(
+      new NextRequest("http://localhost:3700/api/workspaces/make-test", {
+        method: "PATCH",
+        headers: { origin: "https://evil.example" },
+        body: JSON.stringify({ slug: "alex", name: "Alex" }),
+      }),
+      "make-test",
+    );
+    expect(crossOrigin.status).toBe(403);
+
+    const emptyBody = await handleRenameWorkspacePatch(
+      new NextRequest("http://localhost:3700/api/workspaces/make-test", {
+        method: "PATCH",
+        headers: { origin: "http://localhost:3700" },
+        body: JSON.stringify({}),
+      }),
+      "make-test",
+    );
+    expect(emptyBody.status).toBe(400);
+
+    const excessField = await handleRenameWorkspacePatch(
+      new NextRequest("http://localhost:3700/api/workspaces/make-test", {
+        method: "PATCH",
+        headers: { origin: "http://localhost:3700" },
+        body: JSON.stringify({ slug: "alex", extra: true }),
+      }),
+      "make-test",
+    );
+    expect(excessField.status).toBe(400);
+
+    let renameCalls = 0;
+    const adminDenied = await handleRenameWorkspacePatch(
+      new NextRequest("http://localhost:3700/api/workspaces/make-test", {
+        method: "PATCH",
+        headers: {
+          origin: "http://localhost:3700",
+          [EXPECTED_WORKSPACE_ID_HEADER]: WS_A,
+        },
+        body: JSON.stringify({ slug: "alex", name: "Alex" }),
+      }),
+      "make-test",
+      {
+        resolveContext: async () => ({
+          ok: true,
+          accessToken: "jwt",
+          workspaceId: WS_A,
+          participantId: VIEWER_ID,
+          role: "admin",
+          canManageWorkspace: true,
+        }),
+        rename: async () => {
+          renameCalls += 1;
+          return {
+            ok: true,
+            status: 200,
+            data: {
+              workspaceId: WS_A,
+              workspaceSlug: "alex",
+              workspaceName: "Alex",
+              unchanged: false,
+            },
+          };
+        },
+      },
+    );
+    expect(adminDenied.status).toBe(403);
+    expect(renameCalls).toBe(0);
+
+    let receivedExpected: string | null | undefined;
+    const ownerSuccess = await handleRenameWorkspacePatch(
+      new NextRequest("http://localhost:3700/api/workspaces/make-test", {
+        method: "PATCH",
+        headers: {
+          origin: "http://localhost:3700",
+          [EXPECTED_WORKSPACE_ID_HEADER]: WS_A,
+        },
+        body: JSON.stringify({ slug: "alex", name: "Alex" }),
+      }),
+      "make-test",
+      {
+        resolveContext: async (_slug, _signal, _extra, expected) => {
+          receivedExpected = expected;
+          return {
+            ok: true,
+            accessToken: "jwt",
+            workspaceId: WS_A,
+            participantId: VIEWER_ID,
+            role: "owner",
+            canManageWorkspace: true,
+          };
+        },
+        rename: async (_token, workspaceId, input) => {
+          renameCalls += 1;
+          expect(workspaceId).toBe(WS_A);
+          expect(input).toEqual({ slug: "alex", name: "Alex" });
+          return {
+            ok: true,
+            status: 200,
+            data: {
+              workspaceId: WS_A,
+              workspaceSlug: "alex",
+              workspaceName: "Alex",
+              unchanged: false,
+            },
+          };
+        },
+      },
+    );
+    expect(receivedExpected).toBe(WS_A);
+    expect(ownerSuccess.status).toBe(200);
+    expect(renameCalls).toBe(1);
+    expect(await ownerSuccess.json()).toEqual({
+      workspaceId: WS_A,
+      workspaceSlug: "alex",
+      workspaceName: "Alex",
+      unchanged: false,
+    });
+  });
+});

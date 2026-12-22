@@ -882,7 +882,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         createdWorkspaceIds.push(createdWsRow.id);
       }
 
-      await ownerPage.getByRole("button", { name: "Invite members" }).click();
+      await ownerPage.getByTestId("workspace-menu-trigger").click();
+      await ownerPage.getByTestId("workspace-menu-invite").click();
       await ownerPage
         .getByRole("button", { name: "Create invite link" })
         .click();
@@ -3644,6 +3645,282 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     } finally {
       await aliceContext.close();
       await bobContext.close();
+    }
+  });
+
+  test("[control:workspace-e2e-switching-and-rename] Slack-like root entry, last-conversation restore, WorkspaceMenu, SidebarRail, QuickSwitcher, 390x844 drawer, blocked names, and owner rename", async ({
+    browser,
+  }) => {
+    const ownerContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const memberContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const ownerPage = await ownerContext.newPage();
+    const memberPage = await memberContext.newPage();
+    const suffix = randomUUID().slice(0, 8);
+    const email = `ws-owner-${suffix}@nech.test`;
+    const password = `WsOwnerPass!${suffix}`;
+    const memberEmail = `ws-member-${suffix}@nech.test`;
+    const memberPassword = `WsMemberPass!${suffix}`;
+    const [ownerId, memberId] = await Promise.all([
+      createSupabaseUser(email, password),
+      createSupabaseUser(memberEmail, memberPassword),
+    ]);
+    createdUserIds.push(ownerId, memberId);
+
+    const makeTestSlug = `make-test-${suffix}`;
+    const alexSlug = `alex-${suffix}`;
+    const opsLabSlug = `ops-lab-${suffix}`;
+
+    try {
+      await signInAs(ownerPage, email, password);
+      await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/onboarding`);
+      await ownerPage.waitForLoadState("load");
+      await expect(
+        ownerPage.getByRole("heading", { name: "No active workspaces yet" }),
+      ).toBeVisible();
+
+      await ownerPage.getByLabel("Workspace name").fill("Slack");
+      await ownerPage.getByLabel("Workspace URL slug").fill("slack");
+      await expect(
+        ownerPage.getByRole("button", { name: "Create workspace" }),
+      ).toBeEnabled();
+      await ownerPage.getByRole("button", { name: "Create workspace" }).click();
+      await expect(
+        ownerPage.getByText(/Could not create workspace/i),
+      ).toBeVisible();
+
+      await ownerPage.getByLabel("Workspace name").fill("Make Test");
+      await ownerPage.getByLabel("Workspace URL slug").fill(makeTestSlug);
+      await expect(
+        ownerPage.getByText(`app.nech.ai/w/${makeTestSlug}`),
+      ).toBeVisible();
+      await ownerPage.getByRole("button", { name: "Create workspace" }).click();
+      await expect(ownerPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${makeTestSlug}/channels/general`,
+      );
+      await expect(
+        ownerPage.getByTestId("workspace-menu-trigger"),
+      ).toContainText(`app.nech.ai/w/${makeTestSlug}`);
+
+      const [ws1Row] = await admin<{ id: string }[]>`
+        select id::text as id from public.workspaces where slug = ${makeTestSlug} limit 1`;
+      if (ws1Row !== undefined) createdWorkspaceIds.push(ws1Row.id);
+
+      await ownerPage.getByRole("button", { name: "Create channel" }).click();
+      await ownerPage.getByLabel("Channel name").fill("Operations");
+      await ownerPage.getByLabel("Channel slug").fill("ops");
+      await ownerPage
+        .getByRole("button", { name: "Create channel" })
+        .last()
+        .click();
+      await expect(ownerPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${makeTestSlug}/channels/ops`,
+      );
+
+      await ownerPage.getByTestId("workspace-menu-trigger").click();
+      await ownerPage.getByTestId("workspace-menu-create").click();
+      await ownerPage.locator("#menu-ws-header-name").fill("Ops Lab");
+      await ownerPage.locator("#menu-ws-header-slug").fill(opsLabSlug);
+      await ownerPage
+        .locator('form:has(#menu-ws-header-slug) button[type="submit"]')
+        .click();
+      await expect(ownerPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${opsLabSlug}/channels/general`,
+      );
+      const [ws2Row] = await admin<{ id: string }[]>`
+        select id::text as id from public.workspaces where slug = ${opsLabSlug} limit 1`;
+      if (ws2Row !== undefined) createdWorkspaceIds.push(ws2Row.id);
+
+      await ownerPage.getByTestId("workspace-menu-trigger").click();
+      await ownerPage
+        .getByTestId(`workspace-switch-item-${makeTestSlug}`)
+        .click();
+      await expect(ownerPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${makeTestSlug}/channels/ops`,
+      );
+
+      await ownerPage.goto("/");
+      await expect(ownerPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${makeTestSlug}/channels/ops`,
+      );
+
+      await ownerPage.getByTestId("sidebar-minimize-button").click();
+      await ownerPage.getByTestId("rail-workspace-menu-trigger").click();
+      await ownerPage
+        .getByTestId(`workspace-switch-item-${opsLabSlug}`)
+        .click();
+      await expect(ownerPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${opsLabSlug}/channels/general`,
+      );
+      await ownerPage.getByTestId("sidebar-expand-button").click();
+
+      await ownerPage.getByRole("button", { name: /Quick switch/i }).click();
+      await ownerPage
+        .getByRole("dialog")
+        .locator(`[data-key="workspace:${ws1Row?.id ?? ""}"]`)
+        .click();
+      await expect(ownerPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${makeTestSlug}/channels/ops`,
+      );
+
+      await ownerPage.setViewportSize({ width: 390, height: 844 });
+      await ownerPage.getByTestId("mobile-nav-trigger").click();
+      const drawer = ownerPage.getByTestId("mobile-nav-drawer");
+      await expect(drawer.getByTestId("workspace-menu-trigger")).toBeVisible();
+      await assertZeroSevereAxeViolations(
+        ownerPage,
+        "workspace menu mobile drawer 390x844",
+      );
+      const overflowPx = await ownerPage.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      );
+      expect(overflowPx).toBeLessThanOrEqual(0);
+      await ownerPage.getByTestId("mobile-nav-close").click();
+      await ownerPage.setViewportSize({ width: 1280, height: 800 });
+
+      await ownerPage.getByTestId("workspace-menu-trigger").click();
+      await ownerPage.getByTestId("workspace-menu-rename").click();
+      const renameDialog = ownerPage.getByTestId("rename-workspace-dialog");
+      await expect(renameDialog).toBeVisible();
+      await renameDialog.getByLabel("Workspace URL slug").fill("slack");
+      await renameDialog.getByRole("button", { name: "Save changes" }).click();
+      await expect(
+        renameDialog.getByText(/reserved|not allowed|cannot use/i),
+      ).toBeVisible();
+
+      await renameDialog.getByLabel("Workspace name").fill("Alex");
+      await renameDialog.getByLabel("Workspace URL slug").fill(alexSlug);
+      await expect(
+        renameDialog.getByText(`app.nech.ai/w/${alexSlug}`),
+      ).toBeVisible();
+      await renameDialog.getByRole("button", { name: "Save changes" }).click();
+      await expect(ownerPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${alexSlug}/channels/ops`,
+      );
+      await expect(
+        ownerPage.getByTestId("workspace-menu-trigger"),
+      ).toContainText("Alex");
+      await expect(
+        ownerPage.getByTestId("workspace-menu-trigger"),
+      ).toContainText(`app.nech.ai/w/${alexSlug}`);
+
+      const oldSlugRes = await ownerPage.goto(`/w/${makeTestSlug}`);
+      expect(oldSlugRes?.status()).toBe(404);
+      await expect(
+        ownerPage.getByRole("link", { name: "Return to your workspaces" }),
+      ).toHaveAttribute("href", "/");
+      await ownerPage
+        .getByRole("link", { name: "Return to your workspaces" })
+        .click();
+      await expect(ownerPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${alexSlug}/channels/ops`,
+      );
+
+      if (ws1Row !== undefined) {
+        await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name)
+          values (${randomUUID()}::uuid, ${ws1Row.id}::uuid, 'human', 'member', ${memberId}::uuid, 'Member Viewer')`;
+        const [genConv] = await admin<{ id: string }[]>`
+          select conversation_id::text as id from public.channels where workspace_id = ${ws1Row.id}::uuid and slug = 'general' limit 1`;
+        if (genConv !== undefined) {
+          const [memberPart] = await admin<{ id: string }[]>`
+            select id::text as id from public.participants where workspace_id = ${ws1Row.id}::uuid and user_id = ${memberId}::uuid limit 1`;
+          if (memberPart !== undefined) {
+            await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence)
+              values (${ws1Row.id}::uuid, ${genConv.id}::uuid, ${memberPart.id}::uuid, 'member', 'authorised', 0)`;
+          }
+        }
+      }
+
+      await signInAs(memberPage, memberEmail, memberPassword);
+      await expect(memberPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${alexSlug}/channels/general`,
+      );
+      await memberPage.getByTestId("workspace-menu-trigger").click();
+      await expect(memberPage.getByTestId("workspace-menu-rename")).toHaveCount(
+        0,
+      );
+    } finally {
+      await ownerContext.close();
+      await memberContext.close();
+    }
+  });
+
+  test("[control:workspace-e2e-slug-reuse-isolation] stale tab cannot write across immediate slug reuse because BFF enforces expectedWorkspaceId", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const tab1 = await context.newPage();
+    const tab2 = await context.newPage();
+    const suffix = randomUUID().slice(0, 8);
+    const email = `ws-reuse-${suffix}@nech.test`;
+    const password = `WsReusePass!${suffix}`;
+    const userId = await createSupabaseUser(email, password);
+    createdUserIds.push(userId);
+
+    const sharedSlug = `reuse-${suffix}`;
+    const movedSlug = `moved-${suffix}`;
+    const staleBody = `STALE_CROSS_TENANT_BLOCKED_${suffix}`;
+
+    try {
+      await signInAs(tab1, email, password);
+      await expect(tab1).toHaveURL(`${WEB_ORIGIN}/onboarding`);
+      await tab1.waitForLoadState("load");
+      await tab1.getByLabel("Workspace name").fill("First Tenant");
+      await tab1.getByLabel("Workspace URL slug").fill(sharedSlug);
+      await tab1.getByRole("button", { name: "Create workspace" }).click();
+      await expect(tab1).toHaveURL(
+        `${WEB_ORIGIN}/w/${sharedSlug}/channels/general`,
+      );
+      const [ws1] = await admin<{ id: string }[]>`
+        select id::text as id from public.workspaces where slug = ${sharedSlug} limit 1`;
+      expect(ws1).toBeDefined();
+      if (ws1 !== undefined) createdWorkspaceIds.push(ws1.id);
+
+      await tab2.goto(`/w/${sharedSlug}/channels/general`);
+      await expect(tab2.getByTestId("workspace-menu-trigger")).toBeVisible();
+      await tab2.getByTestId("workspace-menu-trigger").click();
+      await tab2.getByTestId("workspace-menu-rename").click();
+      const renameDialog = tab2.getByTestId("rename-workspace-dialog");
+      await renameDialog.getByLabel("Workspace URL slug").fill(movedSlug);
+      await renameDialog.getByRole("button", { name: "Save changes" }).click();
+      await expect(tab2).toHaveURL(
+        `${WEB_ORIGIN}/w/${movedSlug}/channels/general`,
+      );
+
+      await tab2.goto("/onboarding");
+      await tab2.getByLabel("Workspace name").fill("Second Tenant");
+      await tab2.getByLabel("Workspace URL slug").fill(sharedSlug);
+      await tab2.getByRole("button", { name: "Create workspace" }).click();
+      await expect(tab2).toHaveURL(
+        `${WEB_ORIGIN}/w/${sharedSlug}/channels/general`,
+      );
+      const [ws2] = await admin<{ id: string }[]>`
+        select id::text as id from public.workspaces where slug = ${sharedSlug} limit 1`;
+      expect(ws2).toBeDefined();
+      if (ws2 !== undefined) {
+        createdWorkspaceIds.push(ws2.id);
+        expect(ws2.id).not.toBe(ws1?.id);
+      }
+
+      const staleResponsePromise = tab1.waitForResponse(
+        (res) =>
+          res.request().method() === "POST" &&
+          new URL(res.url()).pathname ===
+            `/api/workspaces/${sharedSlug}/messages`,
+      );
+      await tab1.getByLabel("Message #general").fill(staleBody);
+      await tab1.getByRole("button", { name: "Send message" }).click();
+      const staleResponse = await staleResponsePromise;
+      expect(staleResponse.status()).toBe(409);
+
+      if (ws2 !== undefined) {
+        const ws2Messages = await admin<{ id: string }[]>`
+          select id::text as id from public.messages where workspace_id = ${ws2.id}::uuid`;
+        expect(ws2Messages).toHaveLength(0);
+      }
+    } finally {
+      await context.close();
     }
   });
 });

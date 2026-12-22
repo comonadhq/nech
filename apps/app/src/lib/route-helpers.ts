@@ -1,12 +1,13 @@
 import type { ApiErrorCode, ApiErrorDetailsDto } from "@nech/contracts";
 import { headers } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
+import { EXPECTED_WORKSPACE_ID_HEADER } from "./active-workspace";
 import { listWorkspaces, type ApiCallResult } from "./api-client";
 import { assertSameOriginMutation, NO_STORE_HEADERS } from "./origin";
 import { UUID_PATTERN } from "./return-url";
 import { getAccessToken } from "./supabase-server";
 
-export const EXPECTED_WORKSPACE_ID_HEADER = "x-nech-expected-workspace-id";
+export { EXPECTED_WORKSPACE_ID_HEADER };
 
 export type ExpectedWorkspaceCheckResult =
   | { readonly ok: true }

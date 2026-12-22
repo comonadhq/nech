@@ -49,7 +49,7 @@ export default async function WorkspacePage({
         );
   switch (outcome.kind) {
     case "ok": {
-      if (validChannelSlug === undefined) {
+      if (rawChannel === undefined) {
         const cookieStore = await cookies();
         const cookieName = activeWorkspaceCookieNameForOrigin(
           getCanonicalWebOrigin(),

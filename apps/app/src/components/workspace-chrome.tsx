@@ -4,10 +4,12 @@ import { Alert, AlertDescription, Button } from "@nech/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import * as React from "react";
-import { parseFindAgentsResponse } from "../lib/m5-client-model";
+import {
+  EXPECTED_WORKSPACE_ID_HEADER,
+  writeBrowserActiveWorkspaceCookie,
+} from "../lib/active-workspace";
 import {
   OVERSIGHT_SIDEBAR_DM_LIMIT,
-  parseOversightListConversationsResponse,
   selectSidebarAgentDms,
   type OversightConversationSummary,
 } from "../lib/oversight-model";
@@ -30,7 +32,8 @@ import {
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
 import { WorkspaceChromeShell } from "./chrome/mobile-shell-bar";
-import { usePendingSend } from "./providers";
+import { fetchOversightSidebarData } from "./chrome/workspace-data-hooks";
+import { usePendingSend, WorkspaceIdentityProvider } from "./providers";
 
 export {
   Check,
@@ -162,24 +165,37 @@ function LiveWorkspace({
 }: ChromeProps & { readonly initial: Ready }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const workspaceId = initial.sidebar.workspace.id;
   const [listeners] = React.useState(() => new Set<RefreshConsumer>());
   const [signingOut, setSigningOut] = React.useState(false);
   const [realtimeStatus, setStatus] =
     React.useState<RealtimeConnectionStatus>("connecting");
   const loop = React.useRef<RealtimeStreamLoopHandle | null>(null);
-  const { clearAllPending } = usePendingSend(workspaceSlug);
+  const { clearAllPending } = usePendingSend(workspaceId);
   const clearPending = React.useRef(clearAllPending);
   clearPending.current = clearAllPending;
 
+  React.useEffect(() => {
+    writeBrowserActiveWorkspaceCookie({
+      workspaceId,
+      conversationId: null,
+      preserveConversationWhenNull: true,
+    });
+  }, [workspaceId]);
+
   const { data: view } = useQuery({
-    queryKey: ["workspace-shell", workspaceSlug, "sidebar"],
+    queryKey: ["workspace-shell", workspaceId, "sidebar"],
     initialData: initial.sidebar,
     enabled: !signingOut && realtimeStatus !== "revoked",
     staleTime: Infinity,
     queryFn: async ({ signal }) => {
       const response = await fetch(
         "/api/workspaces/" + encodeURIComponent(workspaceSlug) + "/shell",
-        { signal, cache: "no-store" },
+        {
+          signal,
+          cache: "no-store",
+          headers: { [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId },
+        },
       );
       const result = parseWorkspaceShellView(await readJsonSafe(response));
       if (!response.ok || !result) throw new Error("Unable to load navigation");
@@ -189,46 +205,19 @@ function LiveWorkspace({
 
   const viewerParticipantId = view.viewer.participantId;
   const oversightSidebarQuery = useQuery<InitialOversightSidebarData>({
-    queryKey: ["oversight", workspaceSlug, "sidebar"],
+    queryKey: ["oversight", workspaceId, "sidebar"],
     ...(initial.initialOversight !== undefined
       ? { initialData: initial.initialOversight }
       : {}),
     enabled: !signingOut && realtimeStatus !== "revoked",
     staleTime: Infinity,
-    queryFn: async ({ signal }) => {
-      const encoded = encodeURIComponent(workspaceSlug);
-      const [agentsRes, convsRes] = await Promise.all([
-        fetch(
-          `/api/workspaces/${encoded}/participants?kinds=agent,service&limit=50`,
-          { signal, cache: "no-store" },
-        ),
-        fetch(
-          `/api/workspaces/${encoded}/oversight/conversations?includeMemberConversations=false&limit=50`,
-          { signal, cache: "no-store" },
-        ),
-      ]);
-      if (!agentsRes.ok || !convsRes.ok) {
-        throw new Error("Unable to refresh oversight sidebar");
-      }
-      const agentsParsed = parseFindAgentsResponse(
-        await readJsonSafe(agentsRes),
-      );
-      const convsParsed = parseOversightListConversationsResponse(
-        await readJsonSafe(convsRes),
-      );
-      if (agentsParsed === undefined || convsParsed === undefined) {
-        throw new Error("Invalid oversight sidebar payload");
-      }
-      const hasOwnedAgents = agentsParsed.agents.some(
-        (agent) =>
-          agent.active && agent.ownerParticipantId === viewerParticipantId,
-      );
-      const conversations = convsParsed.conversations;
-      return {
-        hasOwnedAgents: hasOwnedAgents || conversations.length > 0,
-        conversations,
-      };
-    },
+    queryFn: ({ signal }) =>
+      fetchOversightSidebarData({
+        workspaceSlug,
+        workspaceId,
+        viewerParticipantId,
+        signal,
+      }),
   });
 
   const agentDms = React.useMemo(
@@ -244,13 +233,13 @@ function LiveWorkspace({
   const refreshSidebar = React.useCallback(async () => {
     await Promise.all([
       queryClient.invalidateQueries({
-        queryKey: ["workspace-shell", workspaceSlug],
+        queryKey: ["workspace-shell", workspaceId],
       }),
       queryClient.invalidateQueries({
-        queryKey: ["oversight", workspaceSlug, "sidebar"],
+        queryKey: ["oversight", workspaceId, "sidebar"],
       }),
     ]);
-  }, [queryClient, workspaceSlug]);
+  }, [queryClient, workspaceId]);
 
   React.useEffect(() => {
     let live = true;
@@ -268,6 +257,7 @@ function LiveWorkspace({
         "/api/workspaces/" +
         encodeURIComponent(workspaceSlug) +
         "/realtime/ticket",
+      expectedWorkspaceId: workspaceId,
       includeOversight: true,
       onStatusChange: (status) => {
         if (live) setStatus(status);
@@ -293,11 +283,11 @@ function LiveWorkspace({
             if (plan.has("oversight")) {
               if (!plan.has("shell")) {
                 void queryClient.invalidateQueries({
-                  queryKey: ["oversight", workspaceSlug, "sidebar"],
+                  queryKey: ["oversight", workspaceId, "sidebar"],
                 });
               }
               void queryClient.invalidateQueries({
-                queryKey: ["oversight", workspaceSlug, "list"],
+                queryKey: ["oversight", workspaceId, "list"],
               });
             }
             if (plan.has("router")) router.refresh();
@@ -309,10 +299,10 @@ function LiveWorkspace({
           stop();
           setStatus("revoked");
           void queryClient.cancelQueries({
-            queryKey: ["workspace-shell", workspaceSlug],
+            queryKey: ["workspace-shell", workspaceId],
           });
           void queryClient.cancelQueries({
-            queryKey: ["oversight", workspaceSlug],
+            queryKey: ["oversight", workspaceId],
           });
         }
       },
@@ -332,7 +322,14 @@ function LiveWorkspace({
       stream.stop();
       loop.current = null;
     };
-  }, [workspaceSlug, queryClient, router, refreshSidebar, listeners]);
+  }, [
+    workspaceId,
+    workspaceSlug,
+    queryClient,
+    router,
+    refreshSidebar,
+    listeners,
+  ]);
 
   async function handleSignOut(): Promise<void> {
     loop.current?.stop();
@@ -349,31 +346,33 @@ function LiveWorkspace({
 
   if (signingOut) return <main>Signing out…</main>;
   return (
-    <WorkspaceChromeProvider
-      value={{
-        status: "ready",
-        workspaceSlug,
-        viewer: view.viewer,
-        workspace: view.workspace,
-        sidebar: view,
-        viewerRole: initial.viewerRole,
-        initialOversight: oversightSidebarQuery.data,
-        realtimeStatus,
-        refreshSidebar,
-        listeners,
-      }}
-    >
-      <WorkspaceChromeShell
-        workspaceSlug={workspaceSlug}
-        view={view}
-        hasOwnedAgents={hasOwnedAgents}
-        agentDms={agentDms}
-        realtimeStatus={realtimeStatus}
-        signingOut={signingOut}
-        onSignOut={handleSignOut}
+    <WorkspaceIdentityProvider value={workspaceId}>
+      <WorkspaceChromeProvider
+        value={{
+          status: "ready",
+          workspaceSlug,
+          viewer: view.viewer,
+          workspace: view.workspace,
+          sidebar: view,
+          viewerRole: initial.viewerRole,
+          initialOversight: oversightSidebarQuery.data,
+          realtimeStatus,
+          refreshSidebar,
+          listeners,
+        }}
       >
-        {children}
-      </WorkspaceChromeShell>
-    </WorkspaceChromeProvider>
+        <WorkspaceChromeShell
+          workspaceSlug={workspaceSlug}
+          view={view}
+          hasOwnedAgents={hasOwnedAgents}
+          agentDms={agentDms}
+          realtimeStatus={realtimeStatus}
+          signingOut={signingOut}
+          onSignOut={handleSignOut}
+        >
+          {children}
+        </WorkspaceChromeShell>
+      </WorkspaceChromeProvider>
+    </WorkspaceIdentityProvider>
   );
 }

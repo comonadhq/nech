@@ -20,7 +20,9 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { Archive, Settings } from "lucide-react";
 import * as React from "react";
+import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
 import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
+import { useOptionalWorkspaceId } from "../providers";
 
 export function ChannelSettingsDialog({
   workspaceSlug,
@@ -33,6 +35,7 @@ export function ChannelSettingsDialog({
   readonly onUpdated: (nextSlug: string) => void;
   readonly onArchived: () => void;
 }): React.JSX.Element {
+  const expectedWorkspaceId = useOptionalWorkspaceId();
   const [open, setOpen] = React.useState(false);
   const [name, setName] = React.useState(channel.name);
   const [slug, setSlug] = React.useState(channel.slug);
@@ -63,6 +66,9 @@ export function ChannelSettingsDialog({
             headers: {
               "content-type": "application/json",
               accept: "application/json",
+              ...(expectedWorkspaceId !== undefined
+                ? { [EXPECTED_WORKSPACE_ID_HEADER]: expectedWorkspaceId }
+                : {}),
             },
             body: JSON.stringify({
               conversationId: channel.conversationId,
@@ -104,7 +110,15 @@ export function ChannelSettingsDialog({
       try {
         response = await fetch(
           `/api/workspaces/${encodeURIComponent(workspaceSlug)}/channels?conversationId=${encodeURIComponent(channel.conversationId)}`,
-          { method: "DELETE", headers: { accept: "application/json" } },
+          {
+            method: "DELETE",
+            headers: {
+              accept: "application/json",
+              ...(expectedWorkspaceId !== undefined
+                ? { [EXPECTED_WORKSPACE_ID_HEADER]: expectedWorkspaceId }
+                : {}),
+            },
+          },
         );
       } catch {
         throw new Error("Network error while archiving channel.");

@@ -27,6 +27,7 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import * as React from "react";
+import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
 import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 
@@ -68,6 +69,7 @@ export function CreateChannelDialog({
             headers: {
               "content-type": "application/json",
               accept: "application/json",
+              [EXPECTED_WORKSPACE_ID_HEADER]: view.workspace.id,
             },
             body: JSON.stringify({
               slug: slug.trim().toLowerCase(),

@@ -8,13 +8,6 @@ import {
   Collapsible,
   CollapsiblePanel,
   CollapsibleTrigger,
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
   ShellSidebar,
   useShortcutHint,
 } from "@nech/ui";
@@ -24,7 +17,6 @@ import {
   ChevronsLeft,
   Eye,
   Hash,
-  Info,
   Lock,
   LogOut,
   MessageCircle,
@@ -35,6 +27,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
+import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
 import {
   formatOversightConversationLabel,
   type OversightConversationSummary,
@@ -46,10 +39,9 @@ import { workspaceViews } from "../quick-switcher";
 import {
   CreateChannelDialog,
   NewDirectMessageDialog,
-  WorkspaceInvitesDialog,
-  WorkspaceSwitcherDialog,
 } from "../workspace-dialogs";
 import { formatDirectMessageLabel } from "./workspace-data-hooks";
+import { WorkspaceMenu } from "./workspace-menu";
 
 export interface WorkspaceSidebarContentProps {
   readonly workspaceSlug: string;
@@ -104,6 +96,7 @@ export function WorkspaceSidebarContent({
           headers: {
             "content-type": "application/json",
             accept: "application/json",
+            [EXPECTED_WORKSPACE_ID_HEADER]: view.workspace.id,
           },
           body: JSON.stringify({ conversationId: input.conversationId }),
         });
@@ -119,7 +112,7 @@ export function WorkspaceSidebarContent({
     onSuccess: async (slug) => {
       setJoinError(null);
       await queryClient.invalidateQueries({
-        queryKey: ["workspace-shell", workspaceSlug],
+        queryKey: ["workspace-shell", view.workspace.id],
       });
       onChannelJoinResult?.("succeeded");
       router.push(`/w/${encodedSlug}/channels/${encodeURIComponent(slug)}`);
@@ -145,16 +138,9 @@ export function WorkspaceSidebarContent({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="space-y-2 border-b border-sidebar-border px-4 py-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-sidebar-ink">
-              {view.workspace.name}
-            </p>
-            <p className="truncate font-mono text-xs text-sidebar-muted">
-              /{view.workspace.slug}
-            </p>
-          </div>
+      <div className="border-b border-sidebar-border px-3 py-2.5">
+        <div className="flex items-center justify-between gap-1.5">
+          <WorkspaceMenu view={view} variant="header" onNavigate={onNavigate} />
           <div className="flex shrink-0 items-center gap-1">
             {onMinimizeSidebar !== undefined ? (
               <Button
@@ -186,59 +172,6 @@ export function WorkspaceSidebarContent({
             ) : null}
             {headerAction ?? null}
           </div>
-        </div>
-        <div className="flex items-center gap-1">
-          {view.viewer.canManageWorkspace ? (
-            <WorkspaceInvitesDialog view={view} />
-          ) : null}
-
-          <WorkspaceSwitcherDialog view={view} />
-
-          <Dialog>
-            <DialogTrigger
-              aria-label="Workspace details"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink cursor-pointer"
-            >
-              <Info className="h-4 w-4" aria-hidden="true" />
-            </DialogTrigger>
-            <DialogBackdrop />
-            <DialogContent>
-              <DialogTitle>{view.workspace.name}</DialogTitle>
-              <DialogDescription>
-                Tenant-isolated Nech workspace routed through the API with
-                PostgreSQL row-level security.
-              </DialogDescription>
-              <dl className="mt-4 space-y-2 rounded-lg border border-edge bg-surface-subtle p-3 text-xs">
-                <div className="flex justify-between gap-2">
-                  <dt className="text-ink-muted">Slug</dt>
-                  <dd className="font-mono font-medium text-ink">
-                    {view.workspace.slug}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <dt className="text-ink-muted">Participant</dt>
-                  <dd className="font-medium text-ink">
-                    {view.viewer.displayName} ({view.viewer.role})
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <dt className="text-ink-muted">Joined channels</dt>
-                  <dd className="font-medium text-ink">
-                    {view.channels.length}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <dt className="text-ink-muted">Direct messages</dt>
-                  <dd className="font-medium text-ink">
-                    {view.directMessages.length}
-                  </dd>
-                </div>
-              </dl>
-              <div className="mt-5 flex justify-end">
-                <DialogClose>Close</DialogClose>
-              </div>
-            </DialogContent>
-          </Dialog>
         </div>
       </div>
 
@@ -273,7 +206,7 @@ export function WorkspaceSidebarContent({
                 view={view}
                 onCreated={(createdSlug) => {
                   void queryClient.invalidateQueries({
-                    queryKey: ["workspace-shell", workspaceSlug],
+                    queryKey: ["workspace-shell", view.workspace.id],
                   });
                   handleLinkClick();
                   router.push(
@@ -418,7 +351,7 @@ export function WorkspaceSidebarContent({
                 view={view}
                 onOpened={(conversationId) => {
                   void queryClient.invalidateQueries({
-                    queryKey: ["workspace-shell", workspaceSlug],
+                    queryKey: ["workspace-shell", view.workspace.id],
                   });
                   handleLinkClick();
                   router.push(

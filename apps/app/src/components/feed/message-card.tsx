@@ -161,6 +161,7 @@ export function MessageCard({
     try {
       const result = await submitMessageEdit({
         workspaceSlug,
+        expectedWorkspaceId: view.workspace.id,
         conversationId: message.conversationId,
         messageId: message.id,
         blocks: builtBlocks.blocks,
@@ -194,6 +195,7 @@ export function MessageCard({
     try {
       const result = await submitMessageDelete({
         workspaceSlug,
+        expectedWorkspaceId: view.workspace.id,
         conversationId: message.conversationId,
         messageId: message.id,
       });
