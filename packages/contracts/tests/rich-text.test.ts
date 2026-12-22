@@ -672,6 +672,43 @@ describe("rich text parser and link policy", () => {
         children: [{ kind: "text", text: "outside heading" }],
       },
     ]);
+
+    const multiBlankListFence = parseRichText({
+      text: [
+        "- ~~~js",
+        "  before",
+        "",
+        "",
+        "  https://example.com #general",
+        "  ~~~",
+        "",
+        "-",
+        "",
+        "  outside empty item",
+      ].join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(multiBlankListFence.blocks).toEqual([
+      {
+        kind: "list",
+        start: null,
+        items: [
+          [
+            {
+              kind: "code_block",
+              language: "js",
+              info: "js",
+              text: "before\n\n\nhttps://example.com #general",
+            },
+          ],
+          [],
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "  outside empty item" }],
+      },
+    ]);
   });
 
   test("[control:rich-text-link-policy] enforces safe schemes, rejects dot segments and userinfo, guards deceptive and IDN hosts, strips bidi, fills blank labels, and never links inside code", () => {

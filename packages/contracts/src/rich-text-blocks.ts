@@ -542,17 +542,31 @@ export function parseBlocks(
               continue;
             }
             if (blank) {
-              const following = lines[i + 1];
+              if (inner.length === 1 && firstInner.text.trim() === "") {
+                break;
+              }
+              let probe = i + 1;
+              while (probe < lines.length && lines[probe]?.text.trim() === "") {
+                probe += 1;
+              }
+              const following = lines[probe];
               if (
                 following === undefined ||
-                following.text.trim() === "" ||
                 indentOf(following.text).width < column
               ) {
                 break;
               }
-              const emptyLine: SourceLine = { text: "", start: next.start };
-              inner.push(emptyLine);
-              advanceInnerParagraphState(tracker, emptyLine, innerDepth);
+              for (; i < probe; i += 1) {
+                const blankLine = lines[i];
+                if (blankLine === undefined) break;
+                const emptyLine: SourceLine = {
+                  text: "",
+                  start: blankLine.start,
+                };
+                inner.push(emptyLine);
+                advanceInnerParagraphState(tracker, emptyLine, innerDepth);
+              }
+              i -= 1;
               continue;
             }
             if (
