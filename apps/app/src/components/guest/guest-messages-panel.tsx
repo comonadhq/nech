@@ -155,7 +155,8 @@ export function GuestMessagesPanel({
   onSelectThread,
   onSendMessage,
 }: GuestMessagesPanelProps): React.JSX.Element {
-  const workspaceOrigins = useWorkspaceOrigins();
+  const { origins: workspaceOrigins, hasResolvedOrigin } =
+    useWorkspaceOrigins();
   const [draft, setDraft] = React.useState("");
   const [selectedVersionIds, setSelectedVersionIds] = React.useState<
     readonly string[]
@@ -257,6 +258,7 @@ export function GuestMessagesPanel({
                       surface: {
                         kind: "guest",
                         workspaceOrigins,
+                        hasResolvedOrigin,
                       },
                     })
                   : { documents: [], unlinkedChips: [] };

@@ -3,9 +3,12 @@
 import { DEFAULT_WORKSPACE_ORIGINS } from "@nech/contracts";
 import * as React from "react";
 
-export function useWorkspaceOrigins(
-  extraOrigins?: readonly string[] | undefined,
-): readonly string[] {
+export interface WorkspaceOriginsState {
+  readonly origins: readonly string[];
+  readonly hasResolvedOrigin: boolean;
+}
+
+export function useWorkspaceOrigins(): WorkspaceOriginsState {
   const [browserOrigin, setBrowserOrigin] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -14,18 +17,18 @@ export function useWorkspaceOrigins(
     }
   }, []);
 
-  const extraKey = extraOrigins?.join("|") ?? "";
-
   return React.useMemo(() => {
+    if (browserOrigin === null) {
+      return {
+        origins: DEFAULT_WORKSPACE_ORIGINS,
+        hasResolvedOrigin: false,
+      };
+    }
     const origins = new Set<string>(DEFAULT_WORKSPACE_ORIGINS);
-    if (extraOrigins !== undefined) {
-      for (const origin of extraOrigins) {
-        if (origin !== "") origins.add(origin);
-      }
-    }
-    if (browserOrigin !== null) {
-      origins.add(browserOrigin);
-    }
-    return [...origins];
-  }, [browserOrigin, extraKey]);
+    origins.add(browserOrigin);
+    return {
+      origins: [...origins],
+      hasResolvedOrigin: true,
+    };
+  }, [browserOrigin]);
 }

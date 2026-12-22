@@ -117,7 +117,7 @@ export function MessageRevisionsDialog({
   oversight = false,
   onClose,
 }: MessageRevisionsDialogProps): React.JSX.Element {
-  const workspaceOrigins = useWorkspaceOrigins();
+  const { origins: workspaceOrigins } = useWorkspaceOrigins();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const revisionsQuery = useQuery<ListMessageRevisionsResponseDto>({
     queryKey: [

@@ -25,6 +25,7 @@ export type RichMessageSurfaceInput =
   | {
       readonly kind: "guest";
       readonly workspaceOrigins: readonly string[];
+      readonly hasResolvedOrigin?: boolean | undefined;
     };
 
 export interface BuildRichMessageInput {
@@ -77,7 +78,7 @@ function buildPlainMentionLabels(
 function surfaceSignature(surface: RichMessageSurfaceInput): string {
   const origins = [...surface.workspaceOrigins].sort().join(",");
   if (surface.kind === "guest") {
-    return `guest|${origins}`;
+    return `guest|${surface.hasResolvedOrigin === false ? "0" : "1"}|${origins}`;
   }
   const slugs = [...surface.accessibleChannelSlugs]
     .map((slug) => slug.toLowerCase())
@@ -174,6 +175,7 @@ function computeRichMessageView(
         ? {
             allowInternalWorkspaceLinks: false,
             workspaceOrigins: input.surface.workspaceOrigins,
+            hasResolvedOrigin: input.surface.hasResolvedOrigin,
             plainMentionLabels,
           }
         : {

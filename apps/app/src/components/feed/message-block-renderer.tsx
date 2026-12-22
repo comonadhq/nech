@@ -242,7 +242,7 @@ export function MessageCardBody({
   inThreadView,
   isRedacted,
 }: MessageCardBodyProps): React.JSX.Element {
-  const workspaceOrigins = useWorkspaceOrigins();
+  const { origins: workspaceOrigins } = useWorkspaceOrigins();
   const richView =
     message.status === "live"
       ? buildRichMessageView({

@@ -437,14 +437,39 @@ describe("rich text parser and link policy", () => {
       "https://app.nech.ai./w/alex/channels/general",
       "https://app.nech.ai/%77/alex/channels/general",
       "https://app.nech.ai/%57/alex/channels/general",
+      "https://app.nech.ai//w/alex/channels/general",
+      "https://app.nech.ai/w//alex/channels/general",
+      "https://app.nech.ai/w/Alex/channels/general",
+      "https://app.nech.ai/w/%ZZ/channels/general",
       "/w/alex/channels/general",
       "/%77/alex/channels/general",
       "https://custom-host.example/w/alex/channels/general",
+      "https://custom-host.example//w/alex/channels/general",
     ]) {
       expect(resolveRichLink(workspaceTarget, emptyOriginGuest)).toEqual({
         kind: "withheld",
       });
     }
+
+    const ssrGuestWithDefaults = guestPolicy({
+      workspaceOrigins: DEFAULT_WORKSPACE_ORIGINS,
+      hasResolvedOrigin: false,
+    });
+    expect(
+      resolveRichLink(
+        "https://custom-corp.example/w/acme/channels/general",
+        ssrGuestWithDefaults,
+      ),
+    ).toEqual({ kind: "withheld" });
+    expect(
+      resolveRichLink(
+        "https://en.wikipedia.org/w/index.php?title=Nech",
+        ssrGuestWithDefaults,
+      ),
+    ).toEqual({
+      kind: "external",
+      href: "https://en.wikipedia.org/w/index.php?title=Nech",
+    });
 
     expect(resolveRichLink("//w/alex", emptyOriginGuest)).toEqual({
       kind: "refused",

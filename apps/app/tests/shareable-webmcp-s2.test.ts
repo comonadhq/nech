@@ -2796,6 +2796,8 @@ describe("shareable-webmcp-links S2", () => {
                   "[START] **Partner update** for #general",
                   `Ping @[nech:p:${PARTICIPANT_ID}]`,
                   "[Secret](https://app.nech.ai/w/alex/channels/general)",
+                  "[Slashes](https://app.nech.ai//w/alex/channels/general)",
+                  "[Custom](https://custom-deploy.example/w/alex/channels/general)",
                   "[Encoded](/%77/alex/channels/general)",
                   "[Wiki](https://en.wikipedia.org/w/index.php?title=Nech)",
                 ].join("\n"),

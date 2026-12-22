@@ -127,7 +127,8 @@ export function OversightMessageCard({
   onOpenThread,
   onOpenRevisions,
 }: OversightMessageCardProps): React.JSX.Element {
-  const workspaceOrigins = useWorkspaceOrigins();
+  const { origins: workspaceOrigins, hasResolvedOrigin } =
+    useWorkspaceOrigins();
   const richView =
     message.status !== "deleted"
       ? buildRichMessageView({
@@ -146,6 +147,7 @@ export function OversightMessageCard({
               : {
                   kind: "guest",
                   workspaceOrigins,
+                  hasResolvedOrigin,
                 },
         })
       : { documents: [], unlinkedChips: [] };

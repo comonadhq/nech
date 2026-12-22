@@ -44,6 +44,7 @@ export type RichTextPolicy =
   | {
       readonly allowInternalWorkspaceLinks: false;
       readonly workspaceOrigins: readonly string[];
+      readonly hasResolvedOrigin?: boolean | undefined;
       readonly plainMentionLabels?: ReadonlyMap<string, string> | undefined;
     }
   | {
@@ -245,11 +246,22 @@ function workspaceHostSet(policy: RichTextPolicy): ReadonlySet<string> {
   return hosts;
 }
 
+function collapseSlashes(pathname: string): string {
+  return pathname.replace(/\/+/g, "/");
+}
+
+function hasWorkspacePrefixSegment(pathname: string): boolean {
+  const parts = collapseSlashes(pathname).split("/");
+  if (parts.length < 3 || parts[0] !== "") return false;
+  const prefix = safeDecodeSegment(parts[1] ?? "");
+  return prefix !== null && prefix.toLowerCase() === "w";
+}
+
 function parseWorkspaceTail(
   pathname: string,
   strictSlug: boolean,
 ): string | null {
-  const parts = pathname.split("/");
+  const parts = collapseSlashes(pathname).split("/");
   if (parts.length < 3 || parts[0] !== "") return null;
   const prefix = safeDecodeSegment(parts[1] ?? "");
   if (prefix === null || prefix.toLowerCase() !== "w") return null;
@@ -318,11 +330,18 @@ export function resolveRichLink(
       const host = normalizeHost(url.hostname);
       const knownHosts = workspaceHostSet(policy);
       if (knownHosts.has(host)) {
+        if (
+          !policy.allowInternalWorkspaceLinks &&
+          hasWorkspacePrefixSegment(url.pathname)
+        ) {
+          return { kind: "withheld" };
+        }
         const internal = workspaceDecision(url, policy, false);
         if (internal !== null) return internal;
       } else if (
         !policy.allowInternalWorkspaceLinks &&
-        policy.workspaceOrigins.length === 0
+        (policy.workspaceOrigins.length === 0 ||
+          policy.hasResolvedOrigin === false)
       ) {
         const unknownOriginWorkspace = workspaceDecision(url, policy, true);
         if (unknownOriginWorkspace !== null) return unknownOriginWorkspace;
