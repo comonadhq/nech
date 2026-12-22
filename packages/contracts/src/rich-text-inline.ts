@@ -634,7 +634,18 @@ export function parseInlineLines(
       let raw = BARE_URL_PATTERN.exec(text)?.[0];
       if (raw !== undefined && !(brackets.length > 0 && raw.includes("\\"))) {
         if (brackets.length > 0 && raw.includes("]")) {
-          raw = raw.slice(0, raw.indexOf("]"));
+          let bracketDepth = 0;
+          for (let at = 0; at < raw.length; at += 1) {
+            if (raw[at] === "[") {
+              bracketDepth += 1;
+            } else if (raw[at] === "]") {
+              if (bracketDepth === 0) {
+                raw = raw.slice(0, at);
+                break;
+              }
+              bracketDepth -= 1;
+            }
+          }
         }
         if (atoms.size > 0) {
           for (let at = i + 1; at < i + raw.length; at += 1) {

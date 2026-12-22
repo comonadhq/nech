@@ -658,6 +658,7 @@ describe("rich text parser and link policy", () => {
         "[guide.example/start,docs.example](https://guide.example/)",
         "[https://localhost:3700/dashboard](https://guide.example/)",
         "[https://\\[2001:db8::1\\]](https://guide.example/)",
+        "[https://[2001:db8::1]](https://guide.example/)",
         "[https://\\[2001:db8::1\\]/login](https://guide.example/)",
         "[https://google.com](/w/alex/channels/general)",
         "[https://google.com](mailto:phish@evil.example)",
@@ -727,6 +728,17 @@ describe("rich text parser and link policy", () => {
           {
             kind: "text",
             text: "https://localhost:3700/dashboard",
+          },
+        ],
+      },
+      {
+        kind: "external_link",
+        href: "https://guide.example/",
+        hostHint: "guide.example",
+        children: [
+          {
+            kind: "text",
+            text: "https://[2001:db8::1]",
           },
         ],
       },
