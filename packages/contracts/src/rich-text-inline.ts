@@ -682,6 +682,7 @@ export function parseInlineLines(
   const brackets: number[] = [];
   let plain = "";
   let emittedStatus = false;
+  let skipBareUrlUntil = 0;
 
   const flushPlain = (): void => {
     if (plain !== "") {
@@ -828,15 +829,14 @@ export function parseInlineLines(
       continue;
     }
 
-    const before = previousCodePoint(text, i);
-
     if (
+      i >= skipBareUrlUntil &&
       (ch === "h" || ch === "H" || ch === "m" || ch === "M") &&
-      !/[\p{L}\p{M}\p{N}]/u.test(before)
+      !/[\p{L}\p{M}\p{N}]/u.test(previousCodePoint(text, i))
     ) {
       BARE_URL_PATTERN.lastIndex = i;
       let raw = BARE_URL_PATTERN.exec(text)?.[0];
-      if (raw !== undefined && !(brackets.length > 0 && raw.includes("\\"))) {
+      if (raw !== undefined) {
         if (brackets.length > 0 && raw.includes("]")) {
           let bracketDepth = 0;
           for (let at = 0; at < raw.length; at += 1) {
@@ -851,37 +851,47 @@ export function parseInlineLines(
             }
           }
         }
-        if (atoms.size > 0) {
-          for (let at = i + 1; at < i + raw.length; at += 1) {
-            if (atoms.has(at)) {
-              raw = raw.slice(0, at - i);
-              break;
+        const slashIdx = brackets.length > 0 ? raw.indexOf("\\") : -1;
+        if (slashIdx >= 0) {
+          skipBareUrlUntil = i + slashIdx;
+        } else {
+          if (atoms.size > 0) {
+            for (let at = i + 1; at < i + raw.length; at += 1) {
+              if (atoms.has(at)) {
+                raw = raw.slice(0, at - i);
+                break;
+              }
             }
           }
-        }
-        const trimmed = trimBareUrl(raw);
-        if (trimmed.length > RICH_TEXT_LIMITS.destinationLength) {
-          state.limitExceeded = true;
-          return [];
-        }
-        if (trimmed.length > 0) {
-          const decision = resolveRichLink(trimmed, policy);
-          const label =
-            brackets.length > 0
-              ? trimmed
-              : decision.kind === "external"
-                ? shortenUrlLabel(decision.href)
-                : decision.kind === "workspace"
-                  ? shortenUrlLabel(trimmed)
-                  : trimmed;
-          if (
-            !emitLink(decision, [{ kind: "text", text: label }], true, trimmed)
-          ) {
-            plain += trimmed;
-            state.leading = false;
+          const trimmed = trimBareUrl(raw);
+          if (trimmed.length > RICH_TEXT_LIMITS.destinationLength) {
+            state.limitExceeded = true;
+            return [];
           }
-          i += trimmed.length;
-          continue;
+          if (trimmed.length > 0) {
+            const decision = resolveRichLink(trimmed, policy);
+            const label =
+              brackets.length > 0
+                ? trimmed
+                : decision.kind === "external"
+                  ? shortenUrlLabel(decision.href)
+                  : decision.kind === "workspace"
+                    ? shortenUrlLabel(trimmed)
+                    : trimmed;
+            if (
+              !emitLink(
+                decision,
+                [{ kind: "text", text: label }],
+                true,
+                trimmed,
+              )
+            ) {
+              plain += trimmed;
+              state.leading = false;
+            }
+            i += trimmed.length;
+            continue;
+          }
         }
       }
     }
@@ -889,7 +899,8 @@ export function parseInlineLines(
     if (
       ch === "#" &&
       policy.allowInternalWorkspaceLinks &&
-      !UNICODE_WORD_BEFORE.test(before)
+      text[i - 1] !== "#" &&
+      !UNICODE_WORD_BEFORE.test(previousCodePoint(text, i))
     ) {
       CHANNEL_PATTERN.lastIndex = i;
       const found = CHANNEL_PATTERN.exec(text);
@@ -976,6 +987,7 @@ export function parseInlineLines(
     }
 
     if (ch === "*" || ch === "_" || ch === "~") {
+      const before = previousCodePoint(text, i);
       let end = i;
       while (text[end] === ch) end += 1;
       const length = end - i;

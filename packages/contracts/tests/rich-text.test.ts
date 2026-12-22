@@ -3379,6 +3379,7 @@ describe("rich text parser and link policy", () => {
       `~~~js\nx${" ".repeat(15984)}y\n~~~`,
       `~~~js${" ".repeat(15984)}x\ny\n~~~`,
       `# ${"#".repeat(15980)}y`,
+      `[${"https://".repeat(1999)}\\]`,
     ]) {
       const startedAt = performance.now();
       const parsed = parseRichMessageBlocks(
