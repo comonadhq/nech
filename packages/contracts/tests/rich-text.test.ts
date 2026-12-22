@@ -1617,6 +1617,26 @@ describe("rich text parser and link policy", () => {
         "> - `code",
         "    ===",
         "    https://example.com #general`",
+        "",
+        "> - `code",
+        "    ---",
+        "    https://example.com #general`",
+        "",
+        "> - `code",
+        "    # title",
+        "    https://example.com #general`",
+        "",
+        "> - `code",
+        "    ~~~",
+        "    https://example.com #general`",
+        "",
+        "> - `code",
+        "    - item",
+        "    https://example.com #general`",
+        "",
+        "> - `code",
+        "    > next",
+        "    https://example.com #general`",
       ].join("\n"),
       policy: workspacePolicy(),
     });
@@ -1757,6 +1777,116 @@ describe("rich text parser and link policy", () => {
                     {
                       kind: "code",
                       text: "code   ===   https://example.com #general",
+                    },
+                  ],
+                },
+              ],
+            ],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "list",
+            start: null,
+            items: [
+              [
+                {
+                  kind: "paragraph",
+                  children: [
+                    {
+                      kind: "code",
+                      text: "code   ---   https://example.com #general",
+                    },
+                  ],
+                },
+              ],
+            ],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "list",
+            start: null,
+            items: [
+              [
+                {
+                  kind: "paragraph",
+                  children: [
+                    {
+                      kind: "code",
+                      text: "code   # title   https://example.com #general",
+                    },
+                  ],
+                },
+              ],
+            ],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "list",
+            start: null,
+            items: [
+              [
+                {
+                  kind: "paragraph",
+                  children: [
+                    {
+                      kind: "code",
+                      text: "code   ~~~   https://example.com #general",
+                    },
+                  ],
+                },
+              ],
+            ],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "list",
+            start: null,
+            items: [
+              [
+                {
+                  kind: "paragraph",
+                  children: [
+                    {
+                      kind: "code",
+                      text: "code   - item   https://example.com #general",
+                    },
+                  ],
+                },
+              ],
+            ],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "list",
+            start: null,
+            items: [
+              [
+                {
+                  kind: "paragraph",
+                  children: [
+                    {
+                      kind: "code",
+                      text: "code   > next   https://example.com #general",
                     },
                   ],
                 },

@@ -350,6 +350,12 @@ function advanceInnerParagraphState(
     return;
   }
 
+  if (effective.lazy) {
+    tracker.inParagraph = true;
+    tracker.previousLine = effective;
+    return;
+  }
+
   while (tracker.frames.length < remainingDepth && indent.width <= 3) {
     const strippedQuote = stripQuotePrefix(effective);
     if (strippedQuote !== null) {
@@ -472,7 +478,7 @@ export function parseBlocks(
       continue;
     }
 
-    if (indent.width <= 3) {
+    if (!line.lazy && indent.width <= 3) {
       const fence = readFence(body);
       if (fence !== null) {
         flushParagraph();
@@ -507,11 +513,7 @@ export function parseBlocks(
         continue;
       }
 
-      if (
-        !line.lazy &&
-        paragraph.length > 0 &&
-        /^(?:=+|-+)[ \t]*$/.test(body)
-      ) {
+      if (paragraph.length > 0 && /^(?:=+|-+)[ \t]*$/.test(body)) {
         add({
           kind: "heading",
           level: body.startsWith("=") ? 1 : 2,
