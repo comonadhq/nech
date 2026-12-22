@@ -849,7 +849,7 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     );
   });
 
-  test("[control:ui-scroll-region] ScrollRegion renders a keyboard-focusable horizontal scroll landmark", () => {
+  test("[control:ui-scroll-region] ScrollRegion renders a UI SDK scroll-area horizontal landmark", () => {
     const html = renderToStaticMarkup(
       <ScrollRegion label="Wide table" data-testid="table-scroll">
         <table>
@@ -861,6 +861,10 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
         </table>
       </ScrollRegion>,
     );
+    expect(html).toContain('data-slot="scroll-area"');
+    expect(html).toContain('data-slot="scroll-area-viewport"');
+    expect(html).toContain('data-slot="scroll-area-scrollbar"');
+    expect(html).toContain('data-orientation="horizontal"');
     expect(html).toContain('role="region"');
     expect(html).toContain('aria-label="Wide table"');
     expect(html).toContain('tabindex="0"');
@@ -879,6 +883,7 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
         <div>Content</div>
       </ScrollRegion>,
     );
+    expect(hardenedHtml).toContain('data-slot="scroll-area-viewport"');
     expect(hardenedHtml).toContain('role="region"');
     expect(hardenedHtml).toContain('aria-label="Wide table"');
     expect(hardenedHtml).toContain('tabindex="0"');

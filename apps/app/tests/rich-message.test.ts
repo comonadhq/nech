@@ -149,6 +149,8 @@ describe("rich message view builder and renderer", () => {
           "| --- | ---: |",
           "| row1 |",
           "",
+          "---",
+          "",
           "```ts extra=visible",
           "const n = 1;",
           "```",
@@ -200,8 +202,12 @@ describe("rich message view builder and renderer", () => {
     expect(html).toContain('rel="noopener noreferrer"');
     expect(html).toContain("(b.com)");
     expect(html).toContain("(xn--pple-43d.com)");
+    expect(html).toContain('data-slot="scroll-area-viewport"');
     expect(html).toContain('role="region"');
     expect(html).toContain('tabindex="0"');
+    expect(html).toContain('role="separator"');
+    expect(html).toContain('aria-orientation="horizontal"');
+    expect(html).not.toMatch(/<hr\b/);
     expect(html).toContain(
       '<thead><tr class="border-b border-edge bg-surface-subtle"><td class="px-2.5 py-1.5 font-semibold text-ink text-left"></td><th scope="col" class="px-2.5 py-1.5 font-semibold text-ink text-right">Name</th></tr></thead>',
     );

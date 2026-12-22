@@ -7,7 +7,7 @@ import type {
   RichInline,
   RichTextDocument,
 } from "@nech/contracts";
-import { CopyCodeBlock, ScrollRegion } from "@nech/ui";
+import { CopyCodeBlock, ScrollRegion, Separator } from "@nech/ui";
 import type * as React from "react";
 import { renderRichInlines } from "./rich-inline";
 
@@ -214,7 +214,7 @@ function renderRichBlocks(
           </ScrollRegion>
         );
       case "rule":
-        return <hr key={key} className="my-2 border-edge" />;
+        return <Separator key={key} className="my-2" />;
       default: {
         const unhandled: never = block;
         return unhandled;

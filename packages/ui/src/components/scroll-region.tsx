@@ -1,11 +1,20 @@
 "use client";
 
+import {
+  ScrollArea as UiScrollArea,
+  ScrollAreaContent as UiScrollAreaContent,
+  ScrollAreaScrollbar as UiScrollAreaScrollbar,
+  ScrollAreaThumb as UiScrollAreaThumb,
+  ScrollAreaViewport as UiScrollAreaViewport,
+} from "@ui-sdk/react/scroll-area";
 import type * as React from "react";
 import { cn } from "../lib/cn";
 
+type UiScrollAreaProps = React.ComponentProps<typeof UiScrollArea>;
+
 export interface ScrollRegionProps extends Omit<
-  React.HTMLAttributes<HTMLDivElement>,
-  "tabIndex" | "role" | "aria-label"
+  UiScrollAreaProps,
+  "className" | "tabIndex" | "role" | "aria-label"
 > {
   readonly label: string;
   readonly className?: string | undefined;
@@ -16,19 +25,32 @@ export function ScrollRegion({
   className,
   children,
   ...props
-}: ScrollRegionProps): React.JSX.Element {
+}: ScrollRegionProps): React.ReactElement | null {
   return (
-    <div
+    <UiScrollArea
       {...props}
-      role="region"
-      aria-label={label}
-      tabIndex={0}
+      role={undefined}
+      aria-label={undefined}
+      tabIndex={undefined}
       className={cn(
-        "max-w-full overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+        "relative min-w-0 max-w-full overflow-hidden rounded-lg",
         className,
       )}
     >
-      {children}
-    </div>
+      <UiScrollAreaViewport
+        role="region"
+        aria-label={label}
+        tabIndex={0}
+        className="w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+      >
+        <UiScrollAreaContent>{children}</UiScrollAreaContent>
+      </UiScrollAreaViewport>
+      <UiScrollAreaScrollbar
+        orientation="horizontal"
+        className="flex h-2 touch-none select-none p-0.5 transition-colors"
+      >
+        <UiScrollAreaThumb className="relative h-full rounded-full bg-edge-strong/70" />
+      </UiScrollAreaScrollbar>
+    </UiScrollArea>
   );
 }

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { cn } from "../lib/cn";
+import { Badge } from "./badge";
 import { Button } from "./button";
 
 export interface CopyCodeBlockProps {
@@ -101,9 +102,9 @@ export function CopyCodeBlock({
             {label}
           </span>
           {language !== undefined && language.trim() !== "" ? (
-            <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-xs text-ink-muted">
+            <Badge tone="neutral" className="rounded px-1.5 py-0.5 font-mono">
               {language}
-            </span>
+            </Badge>
           ) : null}
         </div>
         <Button
