@@ -2914,5 +2914,74 @@ describe("rich text parser and link policy", () => {
           node.kind === "external_link" || node.kind === "workspace_link",
       ),
     ).toEqual([]);
+
+    const markDepthOf = (nodes: readonly RichInline[]): number => {
+      let max = 0;
+      for (const node of nodes) {
+        switch (node.kind) {
+          case "strong":
+          case "emphasis":
+          case "strikethrough":
+            max = Math.max(max, 1 + markDepthOf(node.children));
+            break;
+          case "external_link":
+          case "workspace_link":
+            max = Math.max(max, markDepthOf(node.children));
+            break;
+          case "text":
+          case "code":
+          case "channel_link":
+          case "mention":
+          case "status":
+            break;
+          default: {
+            const unhandled: never = node;
+            return unhandled;
+          }
+        }
+      }
+      return max;
+    };
+
+    const markDepthEight = parseRichText({
+      text: `${"*a ".repeat(8)}x${" a*".repeat(8)}`,
+      policy: workspacePolicy(),
+    });
+    expect(markDepthEight.mode).toBe("rich");
+    expect(markDepthOf(collectInlines(markDepthEight.blocks))).toBe(8);
+
+    const markDepthSevenPlusLink = parseRichText({
+      text: `${"*a ".repeat(7)}[**x**](/w/alex)${" a*".repeat(7)}`,
+      policy: workspacePolicy(),
+    });
+    expect(markDepthSevenPlusLink.mode).toBe("rich");
+    expect(markDepthOf(collectInlines(markDepthSevenPlusLink.blocks))).toBe(8);
+
+    const markDepthNine = parseRichText({
+      text: `${"*a ".repeat(9)}x${" a*".repeat(9)}`,
+      policy: workspacePolicy(),
+    });
+    expect(markDepthNine.mode).toBe("plain");
+    expect(markDepthOf(collectInlines(markDepthNine.blocks))).toBe(0);
+
+    for (const activePolicy of [workspacePolicy(), guestPolicy()]) {
+      const combinedMarkDepthNine = parseRichText({
+        text: `${"*a ".repeat(8)}[**x**](/w/alex)${" a*".repeat(8)}`,
+        policy: activePolicy,
+      });
+      expect(combinedMarkDepthNine.mode).toBe("plain");
+      expect(markDepthOf(collectInlines(combinedMarkDepthNine.blocks))).toBe(0);
+    }
+
+    const innerLinkMarkDepthNine = parseRichText({
+      text: `[${"*a ".repeat(9)}x${" a*".repeat(9)}](/w/alex)`,
+      policy: workspacePolicy(),
+    });
+    expect(innerLinkMarkDepthNine.mode).toBe("plain");
+    expect(
+      collectInlines(innerLinkMarkDepthNine.blocks).filter(
+        (node) => node.kind === "workspace_link",
+      ),
+    ).toEqual([]);
   });
 });

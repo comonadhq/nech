@@ -460,7 +460,7 @@ export function parseBlocks(
   };
 
   for (let i = 0; i < lines.length;) {
-    if (state.nodes > RICH_TEXT_LIMITS.nodes || state.depthExceeded) break;
+    if (state.nodes > RICH_TEXT_LIMITS.nodes || state.limitExceeded) break;
     const line = lines[i];
     if (line === undefined) break;
     const indent = indentOf(line.text, line.col);
@@ -552,7 +552,7 @@ export function parseBlocks(
 
       if (body.startsWith(">")) {
         if (!nests) {
-          state.depthExceeded = true;
+          state.limitExceeded = true;
           break;
         }
         flushParagraph();
@@ -586,7 +586,7 @@ export function parseBlocks(
       const initialList = matchListMarker(line, paragraph.length > 0);
       if (initialList !== null) {
         if (!nests) {
-          state.depthExceeded = true;
+          state.limitExceeded = true;
           break;
         }
         flushParagraph();
@@ -597,7 +597,7 @@ export function parseBlocks(
           RICH_TEXT_LIMITS.blockDepth - (depth + 1),
         );
         while (i < lines.length) {
-          if (state.nodes > RICH_TEXT_LIMITS.nodes || state.depthExceeded) {
+          if (state.nodes > RICH_TEXT_LIMITS.nodes || state.limitExceeded) {
             break;
           }
           const first = lines[i];
@@ -696,7 +696,7 @@ export function parseBlocks(
         });
         const rows: RichCell[][] = [];
         for (i += 2; i < lines.length; i += 1) {
-          if (state.nodes > RICH_TEXT_LIMITS.nodes || state.depthExceeded) {
+          if (state.nodes > RICH_TEXT_LIMITS.nodes || state.limitExceeded) {
             break;
           }
           const row = lines[i];
@@ -722,7 +722,7 @@ export function parseBlocks(
     i += 1;
   }
 
-  if (!state.depthExceeded) {
+  if (!state.limitExceeded) {
     flushParagraph();
   }
   return out;

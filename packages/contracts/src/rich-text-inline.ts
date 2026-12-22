@@ -24,7 +24,7 @@ export interface SourceLine {
 
 export interface ParseBudgetState {
   nodes: number;
-  depthExceeded: boolean;
+  limitExceeded: boolean;
   atom: number;
   leading: boolean;
   readonly atoms: readonly RichMentionAtom[];
@@ -186,7 +186,38 @@ interface DelimiterFrame {
   depth: number;
 }
 
-function resolveMarks(tokens: readonly Token[]): RichInline[] {
+function inlineMarkDepth(nodes: readonly (RichInline | RichPhrase)[]): number {
+  let max = 0;
+  for (const node of nodes) {
+    switch (node.kind) {
+      case "strong":
+      case "emphasis":
+      case "strikethrough":
+        max = Math.max(max, 1 + inlineMarkDepth(node.children));
+        break;
+      case "external_link":
+      case "workspace_link":
+        max = Math.max(max, inlineMarkDepth(node.children));
+        break;
+      case "text":
+      case "code":
+      case "channel_link":
+      case "mention":
+      case "status":
+        break;
+      default: {
+        const unhandled: never = node;
+        return unhandled;
+      }
+    }
+  }
+  return max;
+}
+
+function resolveMarks(
+  tokens: readonly Token[],
+  state: ParseBudgetState,
+): RichInline[] {
   const root: DelimiterFrame = { mark: "", length: 0, children: [], depth: 0 };
   const stack: DelimiterFrame[] = [root];
   const open = new Map<string, number>();
@@ -210,6 +241,7 @@ function resolveMarks(tokens: readonly Token[]): RichInline[] {
         pushTextRun(top().children, token.node.text);
       } else {
         top().children.push(token.node);
+        top().depth = Math.max(top().depth, inlineMarkDepth([token.node]));
       }
       continue;
     }
@@ -223,23 +255,18 @@ function resolveMarks(tokens: readonly Token[]): RichInline[] {
       const use = frame.length >= 2 && left >= 2 ? 2 : 1;
       left -= use;
       frame.length -= use;
+      if (frame.depth >= RICH_TEXT_LIMITS.markDepth) {
+        state.limitExceeded = true;
+        return [];
+      }
       const kind =
         token.mark === "~"
           ? "strikethrough"
           : use === 2
             ? "strong"
             : "emphasis";
-      const fits = frame.depth < RICH_TEXT_LIMITS.markDepth;
-      const literal = token.mark.repeat(use);
-      const wrapped: RichInline[] = fits
-        ? [{ kind, children: frame.children }]
-        : [];
-      if (!fits) {
-        pushTextRun(wrapped, literal);
-        appendInline(wrapped, frame.children);
-        pushTextRun(wrapped, literal);
-      }
-      const depth = fits ? frame.depth + 1 : frame.depth;
+      const wrapped: RichInline[] = [{ kind, children: frame.children }];
+      const depth = frame.depth + 1;
       if (frame.length === 0) {
         stack.pop();
         add(frame.mark, -1);
@@ -611,7 +638,7 @@ export function parseInlineLines(
   };
 
   for (let i = 0; i < text.length;) {
-    if (state.nodes > RICH_TEXT_LIMITS.nodes) break;
+    if (state.nodes > RICH_TEXT_LIMITS.nodes || state.limitExceeded) break;
     const ch = text[i] ?? "";
 
     if (ch === "`") {
@@ -789,8 +816,11 @@ export function parseInlineLines(
           continue;
         }
         const children = toPhrases(
-          resolveMarks(tokens.splice(opener).slice(1)),
+          resolveMarks(tokens.splice(opener).slice(1), state),
         );
+        if (state.limitExceeded) {
+          return [];
+        }
         if (emitLink(decision, children, false, target.raw)) {
           brackets.length = 0;
           if (target.title !== undefined && target.title.trim() !== "") {
@@ -852,7 +882,13 @@ export function parseInlineLines(
   }
 
   flushPlain();
-  const resolved = resolveMarks(tokens);
+  if (state.limitExceeded) {
+    return [];
+  }
+  const resolved = resolveMarks(tokens, state);
+  if (state.limitExceeded) {
+    return [];
+  }
   return shouldHideRawMentionIds(policy)
     ? sanitizeInlineMentionIds(resolved, policy)
     : resolved;
