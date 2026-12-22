@@ -2582,21 +2582,54 @@ describe("rich text parser and link policy", () => {
   });
 
   test("[control:rich-text-linear] parses adversarial 16k blocks quickly and enforces one shared 4000-node budget across 64 blocks", () => {
-    const hostileInputs = [
-      "https://[ ".repeat(1600),
-      "mailto: ".repeat(2000),
-      "https://a@ ".repeat(1450),
-      "*[".repeat(4000) + "a" + "]*".repeat(4000),
-      "| a | b |\n| --- | --- |\n" + "| x | y |\n".repeat(1500),
-      "` " + "a".repeat(15990) + "`",
+    const hostileCases: ReadonlyArray<{
+      readonly text: string;
+      readonly expectedMode: "rich" | "plain";
+      readonly expectedText: string;
+    }> = [
+      {
+        text: "https://[ ".repeat(1600),
+        expectedMode: "rich",
+        expectedText: "https://[ ".repeat(1600),
+      },
+      {
+        text: "mailto: ".repeat(2000),
+        expectedMode: "rich",
+        expectedText: "mailto: ".repeat(2000),
+      },
+      {
+        text: "https://a@ ".repeat(1450),
+        expectedMode: "rich",
+        expectedText: "https://a@ ".repeat(1450),
+      },
+      {
+        text: "*[".repeat(4000) + "a" + "]*".repeat(4000),
+        expectedMode: "plain",
+        expectedText: "*[".repeat(4000) + "a" + "]*".repeat(4000),
+      },
+      {
+        text: "| a | b |\n| --- | --- |\n" + "| x | y |\n".repeat(1500),
+        expectedMode: "plain",
+        expectedText: "| a | b |\n| --- | --- |\n" + "| x | y |\n".repeat(1500),
+      },
+      {
+        text: "` " + "a".repeat(15990) + "`",
+        expectedMode: "rich",
+        expectedText: " " + "a".repeat(15990),
+      },
     ];
 
-    for (const input of hostileInputs) {
+    for (const hostile of hostileCases) {
       const started = performance.now();
-      const doc = parseRichText({ text: input, policy: workspacePolicy() });
+      const doc = parseRichText({
+        text: hostile.text,
+        policy: workspacePolicy(),
+      });
       const elapsedMs = performance.now() - started;
       expect(elapsedMs).toBeLessThan(100);
-      expect(doc.blocks.length).toBeGreaterThan(0);
+      expect(doc.mode).toBe(hostile.expectedMode);
+      expect(doc.blocks).toHaveLength(1);
+      expect(visibleTextOf(doc)).toBe(hostile.expectedText);
     }
 
     const blockText = "**a** ".repeat(40) + `@[nech:p:${ALICE_ID}]`;
