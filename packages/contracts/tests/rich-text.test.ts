@@ -614,13 +614,14 @@ describe("rich text parser and link policy", () => {
       "https://a@ ".repeat(1450),
       "*[".repeat(4000) + "a" + "]*".repeat(4000),
       "| a | b |\n| --- | --- |\n" + "| x | y |\n".repeat(1500),
+      "` " + "a".repeat(15990) + "`",
     ];
 
     for (const input of hostileInputs) {
       const started = performance.now();
       const doc = parseRichText({ text: input, policy: workspacePolicy() });
       const elapsedMs = performance.now() - started;
-      expect(elapsedMs).toBeLessThan(200);
+      expect(elapsedMs).toBeLessThan(100);
       expect(doc.blocks.length).toBeGreaterThan(0);
     }
 

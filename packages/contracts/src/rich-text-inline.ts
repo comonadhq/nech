@@ -410,7 +410,10 @@ export function parseInlineLines(
         continue;
       }
       const body = text.slice(i + length, close).replaceAll("\n", " ");
-      const unwrapped = /^ .*[^ ].* $/.test(body) ? body.slice(1, -1) : body;
+      const unwrapped =
+        body.startsWith(" ") && body.endsWith(" ") && body.trim() !== ""
+          ? body.slice(1, -1)
+          : body;
       emitNode({
         kind: "code",
         text: policy.allowInternalWorkspaceLinks
