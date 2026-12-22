@@ -294,14 +294,32 @@ export function parseBlocks(
       if (nests && body.startsWith(">")) {
         flushParagraph();
         const inner: SourceLine[] = [];
+        let lastHadParagraph = false;
         for (; i < lines.length; i += 1) {
           const quoted = lines[i];
-          const mark = quoted ? /^ {0,3}> ?/.exec(quoted.text) : null;
-          if (!quoted || !mark) break;
-          inner.push({
-            text: quoted.text.slice(mark[0].length),
-            start: quoted.start + mark[0].length,
-          });
+          if (quoted === undefined) break;
+          const mark = /^ {0,3}> ?/.exec(quoted.text);
+          if (mark !== null) {
+            const stripped = {
+              text: quoted.text.slice(mark[0].length),
+              start: quoted.start + mark[0].length,
+            };
+            inner.push(stripped);
+            lastHadParagraph =
+              stripped.text.trim() !== "" &&
+              !startsNonTableBlock(stripped, true);
+            continue;
+          }
+          if (
+            lastHadParagraph &&
+            !startsNonTableBlock(quoted, true) &&
+            tableAt(lines, i) === null &&
+            !/^ {0,3}=+[ \t]*$/.test(quoted.text)
+          ) {
+            inner.push(quoted);
+            continue;
+          }
+          break;
         }
         add({ kind: "quote", blocks: parseBlocks(inner, depth + 1, state) });
         continue;
@@ -343,21 +361,43 @@ export function parseBlocks(
           const inner: SourceLine[] = [
             { text: first.text.slice(skip), start: first.start + skip },
           ];
+          let lastHadParagraph =
+            inner[0] !== undefined &&
+            inner[0].text.trim() !== "" &&
+            !startsNonTableBlock(inner[0], true);
           for (i += 1; i < lines.length; i += 1) {
             const next = lines[i];
             if (next === undefined) break;
             const blank = next.text.trim() === "";
-            const following = blank ? lines[i + 1] : next;
-            if (
-              following === undefined ||
-              following.text.trim() === "" ||
-              indentOf(following.text).width < column
-            ) {
-              break;
+            if (!blank && indentOf(next.text).width >= column) {
+              const dedented = dedent(next, column);
+              inner.push(dedented);
+              lastHadParagraph = !startsNonTableBlock(dedented, true);
+              continue;
             }
-            inner.push(
-              blank ? { text: "", start: next.start } : dedent(next, column),
-            );
+            if (blank) {
+              const following = lines[i + 1];
+              if (
+                following === undefined ||
+                following.text.trim() === "" ||
+                indentOf(following.text).width < column
+              ) {
+                break;
+              }
+              inner.push({ text: "", start: next.start });
+              lastHadParagraph = false;
+              continue;
+            }
+            if (
+              lastHadParagraph &&
+              !startsNonTableBlock(next, true) &&
+              tableAt(lines, i) === null &&
+              !/^ {0,3}=+[ \t]*$/.test(next.text)
+            ) {
+              inner.push(next);
+              continue;
+            }
+            break;
           }
           state.nodes += 1;
           items.push(parseBlocks(inner, depth + 1, state));

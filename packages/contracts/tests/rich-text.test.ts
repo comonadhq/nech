@@ -480,6 +480,53 @@ describe("rich text parser and link policy", () => {
       },
       { kind: "rule" },
     ]);
+
+    const lazyContinuations = parseRichText({
+      text: [
+        "1. item one",
+        "continued",
+        "2. item two",
+        "",
+        "> quote one",
+        "continued",
+        "",
+        "outside",
+      ].join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(lazyContinuations.blocks).toEqual([
+      {
+        kind: "list",
+        start: 1,
+        items: [
+          [
+            {
+              kind: "paragraph",
+              children: [{ kind: "text", text: "item one\ncontinued" }],
+            },
+          ],
+          [
+            {
+              kind: "paragraph",
+              children: [{ kind: "text", text: "item two" }],
+            },
+          ],
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "paragraph",
+            children: [{ kind: "text", text: "quote one\ncontinued" }],
+          },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "outside" }],
+      },
+    ]);
   });
 
   test("[control:rich-text-link-policy] enforces safe schemes, rejects dot segments and userinfo, guards deceptive and IDN hosts, strips bidi, fills blank labels, and never links inside code", () => {
