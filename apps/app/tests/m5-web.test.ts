@@ -13,7 +13,10 @@ import {
   segmentMessageText,
   renderMessageMentions,
 } from "../src/lib/mention-render";
-import { buildRichMessageView } from "../src/lib/rich-message";
+import {
+  buildRichMessageView,
+  type RichMessageSurfaceInput,
+} from "../src/lib/rich-message";
 import {
   bindCursor,
   computeThreadRefreshTarget,
@@ -162,12 +165,12 @@ describe("[control:b16-mention-linkify] only stored visible targets link", () =>
       [plain(prefix), link("@alice", aliceId, "@alice")],
     ]);
     const surface = {
-      kind: "workspace" as const,
+      kind: "workspace",
       workspaceSlug: "alex",
       workspaceOrigins: DEFAULT_WORKSPACE_ORIGINS,
-      accessibleChannelSlugs: [] as readonly string[],
+      accessibleChannelSlugs: [],
       linkMentions: true,
-    };
+    } satisfies RichMessageSurfaceInput;
     expect(
       buildRichMessageView({ blocks, mentions, surface }).unlinkedChips,
     ).toEqual([bob]);
