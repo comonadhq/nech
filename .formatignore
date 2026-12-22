@@ -1,5 +1,4 @@
 docs/plans/
-CLAUDE.md
 *.generated.ts
 *.generated.css
 LICENSE
