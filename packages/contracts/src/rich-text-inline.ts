@@ -276,17 +276,9 @@ const BARE_URL_PATTERN = /(?:https?:\/\/|mailto:)[^\s<>"`]+/iy;
 const RAW_ID_MENTION_PATTERN =
   /@\[nech:p:([0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})\]/y;
 
-function normalizeRawPlainMentions(
-  raw: string,
-  policy: RichTextPolicy,
-): string {
-  if (!raw.includes("@[nech:p:")) {
-    return raw;
-  }
-  const labels = policy.plainMentionLabels;
-  return raw.replace(
-    /@\[nech:p:([0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})\]/g,
-    (_full, id: string) => labels?.get(id.toLowerCase()) ?? "@Participant",
+export function shouldHideRawMentionIds(policy: RichTextPolicy): boolean {
+  return (
+    !policy.allowInternalWorkspaceLinks || policy.hideRawMentionIds === true
   );
 }
 
@@ -294,7 +286,14 @@ export function sanitizePlainMentionIds(
   text: string,
   policy: RichTextPolicy,
 ): string {
-  return normalizeRawPlainMentions(text, policy);
+  if (!text.includes("@[nech:p:")) {
+    return text;
+  }
+  const labels = policy.plainMentionLabels;
+  return text.replace(
+    /@\[nech:p:([0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})\]/g,
+    (_full, id: string) => labels?.get(id.toLowerCase()) ?? "@Participant",
+  );
 }
 
 export function parseInlineLines(
@@ -416,9 +415,9 @@ export function parseInlineLines(
           : body;
       emitNode({
         kind: "code",
-        text: policy.allowInternalWorkspaceLinks
-          ? unwrapped
-          : sanitizePlainMentionIds(unwrapped, policy),
+        text: shouldHideRawMentionIds(policy)
+          ? sanitizePlainMentionIds(unwrapped, policy)
+          : unwrapped,
       });
       i = close + length;
       continue;
@@ -455,6 +454,17 @@ export function parseInlineLines(
     }
 
     if (ch === "\\" && /[!-/:-@[-`{-~]/.test(text[i + 1] ?? "")) {
+      if (text[i + 1] === "@" && shouldHideRawMentionIds(policy)) {
+        RAW_ID_MENTION_PATTERN.lastIndex = i + 1;
+        const escapedMention = RAW_ID_MENTION_PATTERN.exec(text);
+        if (escapedMention !== null) {
+          const uuid = (escapedMention[1] ?? "").toLowerCase();
+          plain += policy.plainMentionLabels?.get(uuid) ?? "@Participant";
+          i += 1 + escapedMention[0].length;
+          state.leading = false;
+          continue;
+        }
+      }
       plain += text[i + 1] ?? "";
       i += 2;
       state.leading = false;

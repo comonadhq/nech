@@ -97,7 +97,9 @@ export function CopyCodeBlock({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge bg-surface-subtle px-3 py-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-ink">{label}</span>
+          <span className="break-all text-xs font-semibold text-ink">
+            {label}
+          </span>
           {language !== undefined && language.trim() !== "" ? (
             <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-xs text-ink-muted">
               {language}

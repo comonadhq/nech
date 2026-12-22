@@ -184,6 +184,7 @@ function computeRichMessageView(
             workspaceSlug: input.surface.workspaceSlug,
             accessibleChannelSlugs: accessibleSet ?? new Set<string>(),
             mentions: atomsByBlock.get(index) ?? [],
+            hideRawMentionIds: !input.surface.linkMentions,
             plainMentionLabels,
           };
     parseInputs.push({ text, policy });

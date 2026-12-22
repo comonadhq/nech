@@ -53,6 +53,7 @@ export type RichTextPolicy =
       readonly workspaceSlug: string;
       readonly accessibleChannelSlugs: ReadonlySet<string>;
       readonly mentions: readonly RichMentionAtom[];
+      readonly hideRawMentionIds?: boolean | undefined;
       readonly plainMentionLabels?: ReadonlyMap<string, string> | undefined;
     };
 

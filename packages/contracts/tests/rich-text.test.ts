@@ -519,11 +519,11 @@ describe("rich text parser and link policy", () => {
     });
 
     const guestMessage = [
-      `Ping @[nech:p:${ALICE_ID}] and @[nech:p:${BOB_ID}] in #nech`,
+      `Ping @[nech:p:${ALICE_ID}] and @[nech:p:${BOB_ID}] and \\@[nech:p:${BOB_ID}] in #nech`,
       "[Secret](https://app.nech.ai/w/alex/channels/nech)",
       "https://app.nech.ai/w/alex/channels/nech",
       `\`@[nech:p:${ALICE_ID}]\``,
-      "```",
+      `\`\`\`@[nech:p:${BOB_ID}]`,
       `@[nech:p:${ALICE_ID}]`,
       "```",
       "[Docs](https://en.wikipedia.org/w/index.php?title=Nech)",

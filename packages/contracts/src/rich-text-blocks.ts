@@ -1,6 +1,7 @@
 import {
   parseInlineLines,
   sanitizePlainMentionIds,
+  shouldHideRawMentionIds,
   type ParseBudgetState,
   type SourceLine,
 } from "./rich-text-inline";
@@ -211,7 +212,11 @@ export function parseBlocks(
           }
           code.push(dedent(inner, indent.width).text);
         }
-        const trimmedInfo = fence.info.trim();
+        const hideIds = shouldHideRawMentionIds(state.policy);
+        const rawInfo = fence.info.trim();
+        const trimmedInfo = hideIds
+          ? sanitizePlainMentionIds(rawInfo, state.policy)
+          : rawInfo;
         const language =
           /^[A-Za-z0-9+#._-]{1,32}/.exec(trimmedInfo)?.[0] ?? null;
         const info = trimmedInfo === "" ? null : trimmedInfo;
@@ -220,9 +225,9 @@ export function parseBlocks(
           kind: "code_block",
           language,
           info,
-          text: state.policy.allowInternalWorkspaceLinks
-            ? rawCode
-            : sanitizePlainMentionIds(rawCode, state.policy),
+          text: hideIds
+            ? sanitizePlainMentionIds(rawCode, state.policy)
+            : rawCode,
         });
         continue;
       }

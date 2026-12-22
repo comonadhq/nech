@@ -2167,7 +2167,13 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
         blocks: [
           {
             type: "text",
-            text: `Updated @[nech:p:${AGENT_ID}] in #general with [docs](https://example.com)`,
+            text: [
+              `Updated @[nech:p:${AGENT_ID}] and \\@[nech:p:${AGENT_ID}] in #general with [docs](https://example.com)`,
+              `\`@[nech:p:${AGENT_ID}]\``,
+              `\`\`\`@[nech:p:${AGENT_ID}]`,
+              `@[nech:p:${AGENT_ID}]`,
+              "```",
+            ].join("\n"),
           },
         ],
         keyPrefix: "rev-test",

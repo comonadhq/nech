@@ -879,6 +879,7 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
       />,
     );
     expect(html).toContain("Example snippet");
+    expect(html).toContain("break-all");
     expect(html).toContain(">ts<");
     expect(html).toContain("const ok = true;");
     expect(html).toContain('aria-label="Copy Example snippet"');
