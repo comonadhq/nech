@@ -131,7 +131,10 @@ function pushPhrase(out: RichPhrase[], phrase: RichPhrase): void {
   out.push(phrase);
 }
 
-function toPhrases(nodes: readonly RichInline[]): RichPhrase[] {
+function toPhrases(
+  nodes: readonly RichInline[],
+  rawBareLabels?: ReadonlyMap<RichInline, string>,
+): RichPhrase[] {
   const out: RichPhrase[] = [];
   for (const node of nodes) {
     switch (node.kind) {
@@ -144,13 +147,19 @@ function toPhrases(nodes: readonly RichInline[]): RichPhrase[] {
       case "strikethrough":
         pushPhrase(out, {
           kind: node.kind,
-          children: toPhrases(node.children),
+          children: toPhrases(node.children, rawBareLabels),
         });
         break;
       case "external_link":
-      case "workspace_link":
-        for (const child of node.children) pushPhrase(out, child);
+      case "workspace_link": {
+        const rawLabel = rawBareLabels?.get(node);
+        if (rawLabel !== undefined) {
+          pushPhrase(out, { kind: "text", text: rawLabel });
+        } else {
+          for (const child of node.children) pushPhrase(out, child);
+        }
         break;
+      }
       case "channel_link":
         pushPhrase(out, { kind: "text", text: node.text });
         break;
@@ -682,6 +691,7 @@ export function parseInlineLines(
   };
   const tokens: Token[] = [];
   const brackets: number[] = [];
+  const rawBareLabels = new Map<RichInline, string>();
   let plain = "";
   let emittedStatus = false;
   let bareRunStart = -1;
@@ -748,12 +758,16 @@ export function parseInlineLines(
           ? undefined
           : detectLinkHostHint(visibleLabel, decision.href);
         state.nodes += countPhraseNodes(children);
-        emitNode({
+        const node: RichInline = {
           kind: "external_link",
           href: decision.href,
           children,
           ...(hostHint !== undefined ? { hostHint } : {}),
-        });
+        };
+        if (isBare && brackets.length > 0) {
+          rawBareLabels.set(node, rawDestination);
+        }
+        emitNode(node);
         return true;
       }
       case "workspace": {
@@ -765,12 +779,16 @@ export function parseInlineLines(
           ? undefined
           : detectLinkHostHint(visibleLabel, decision.href);
         state.nodes += countPhraseNodes(children);
-        emitNode({
+        const node: RichInline = {
           kind: "workspace_link",
           href: decision.href,
           children,
           ...(hostHint !== undefined ? { hostHint } : {}),
-        });
+        };
+        if (isBare && brackets.length > 0) {
+          rawBareLabels.set(node, rawDestination);
+        }
+        emitNode(node);
         return true;
       }
       case "withheld":
@@ -895,13 +913,11 @@ export function parseInlineLines(
         if (trimmed.length > 0) {
           const decision = resolveRichLink(trimmed, policy);
           const label =
-            brackets.length > 0
-              ? trimmed
-              : decision.kind === "external"
-                ? shortenUrlLabel(decision.href)
-                : decision.kind === "workspace"
-                  ? shortenUrlLabel(trimmed)
-                  : trimmed;
+            decision.kind === "external"
+              ? shortenUrlLabel(decision.href)
+              : decision.kind === "workspace"
+                ? shortenUrlLabel(trimmed)
+                : trimmed;
           if (
             !emitLink(decision, [{ kind: "text", text: label }], true, trimmed)
           ) {
@@ -978,6 +994,7 @@ export function parseInlineLines(
         }
         const children = toPhrases(
           resolveMarks(tokens.splice(opener).slice(1), state),
+          rawBareLabels,
         );
         if (state.limitExceeded) {
           return [];

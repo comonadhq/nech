@@ -2505,6 +2505,54 @@ describe("rich text parser and link policy", () => {
       },
     ]);
 
+    const bracketedIdn = parseRichText({
+      text: [
+        "[https://bücher.example/catalog]",
+        "[https://bücher.example/catalog](https://guide.example/)",
+        "[https://bücher.example/catalog](https://bücher.example/catalog)",
+        "[*https://bücher.example/catalog*](https://guide.example/)",
+      ].join("\n"),
+      policy,
+    });
+    expect(
+      collectInlines(bracketedIdn.blocks).filter(
+        (n) => n.kind === "external_link",
+      ),
+    ).toEqual([
+      {
+        kind: "external_link",
+        href: "https://xn--bcher-kva.example/catalog",
+        children: [
+          { kind: "text", text: "https://xn--bcher-kva.example/catalog" },
+        ],
+      },
+      {
+        kind: "external_link",
+        href: "https://guide.example/",
+        hostHint: "guide.example",
+        children: [{ kind: "text", text: "https://bücher.example/catalog" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://xn--bcher-kva.example/catalog",
+        hostHint: "xn--bcher-kva.example",
+        children: [{ kind: "text", text: "https://bücher.example/catalog" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://guide.example/",
+        hostHint: "guide.example",
+        children: [
+          {
+            kind: "emphasis",
+            children: [
+              { kind: "text", text: "https://bücher.example/catalog" },
+            ],
+          },
+        ],
+      },
+    ]);
+
     const indentedFence = parseRichText({
       text: ["```", "    ```", "https://evil.example/inside-code", "```"].join(
         "\n",
