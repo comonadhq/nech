@@ -1,3 +1,5 @@
+import { WORKSPACE_SLUG_LEGACY_PATTERN } from "./workspace-naming";
+
 export const RICH_TEXT_LIMITS = {
   blockDepth: 8,
   markDepth: 8,
@@ -162,8 +164,6 @@ function hasUnsafeRawChars(raw: string): boolean {
   }
   return false;
 }
-const WORKSPACE_SLUG_SEGMENT = /^[a-z0-9][a-z0-9-]{0,62}$/;
-const STRICT_GUEST_WORKSPACE_SLUG = /^[a-z0-9][a-z0-9-]{1,62}$/;
 const RAW_MENTION_IN_URL_PATTERN =
   /nech(?:\\?:|%3[aA])p(?:\\?:|%3[aA])[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}/;
 const URL_LIKE_LABEL =
@@ -175,6 +175,7 @@ interface ParsedUrlLike {
   readonly protocol: string;
   readonly host: string;
   readonly hostname: string;
+  readonly port: string;
   readonly username: string;
   readonly password: string;
   readonly pathname: string;
@@ -244,6 +245,24 @@ function hasRawOrEncodedDotSegment(rawPath: string): boolean {
   return false;
 }
 
+function normalizeOrigin(url: ParsedUrlLike): string {
+  const host = normalizeHost(url.hostname);
+  return `${url.protocol}//${host}${url.port === "" ? "" : `:${url.port}`}`;
+}
+
+function workspaceOriginSet(policy: RichTextPolicy): ReadonlySet<string> {
+  const origins = new Set<string>();
+  for (const origin of DEFAULT_WORKSPACE_ORIGINS) {
+    const parsed = parseUrl(origin);
+    if (parsed !== null) origins.add(normalizeOrigin(parsed));
+  }
+  for (const origin of policy.workspaceOrigins) {
+    const parsed = parseUrl(origin);
+    if (parsed !== null) origins.add(normalizeOrigin(parsed));
+  }
+  return origins;
+}
+
 function workspaceHostSet(policy: RichTextPolicy): ReadonlySet<string> {
   const hosts = new Set<string>();
   for (const origin of DEFAULT_WORKSPACE_ORIGINS) {
@@ -268,10 +287,7 @@ function hasWorkspacePrefixSegment(pathname: string): boolean {
   return prefix !== null && prefix.toLowerCase() === "w";
 }
 
-function parseWorkspaceTail(
-  pathname: string,
-  strictSlug: boolean,
-): string | null {
+function parseWorkspaceTail(pathname: string): string | null {
   const parts = collapseSlashes(pathname).split("/");
   if (parts.length < 3 || parts[0] !== "") return null;
   const prefix = safeDecodeSegment(parts[1] ?? "");
@@ -279,10 +295,7 @@ function parseWorkspaceTail(
   const rawSlug = parts[2] ?? "";
   const decodedSlug = safeDecodeSegment(rawSlug);
   if (decodedSlug === null) return null;
-  const pattern = strictSlug
-    ? STRICT_GUEST_WORKSPACE_SLUG
-    : WORKSPACE_SLUG_SEGMENT;
-  if (!pattern.test(decodedSlug)) return null;
+  if (!WORKSPACE_SLUG_LEGACY_PATTERN.test(decodedSlug)) return null;
   const rest = parts.slice(3).join("/");
   return rest.length > 0 ? `${decodedSlug}/${rest}` : decodedSlug;
 }
@@ -290,9 +303,8 @@ function parseWorkspaceTail(
 function workspaceDecision(
   url: ParsedUrlLike,
   policy: RichTextPolicy,
-  strictSlug: boolean,
 ): RichLinkDecision | null {
-  const tail = parseWorkspaceTail(url.pathname, strictSlug);
+  const tail = parseWorkspaceTail(url.pathname);
   if (tail === null) return null;
   if (!policy.allowInternalWorkspaceLinks) return { kind: "withheld" };
   return { kind: "workspace", href: `/w/${tail}${url.search}${url.hash}` };
@@ -333,7 +345,7 @@ export function resolveRichLink(
     if (hasRawOrEncodedDotSegment(extractRawPath(raw))) return REFUSED;
     const url = parseUrl(raw, "https://nech.invalid");
     if (url === null || url.origin !== "https://nech.invalid") return REFUSED;
-    return workspaceDecision(url, policy, false) ?? REFUSED;
+    return workspaceDecision(url, policy) ?? REFUSED;
   }
 
   if (!/^(?:https?:\/\/|mailto:)/i.test(raw)) return REFUSED;
@@ -351,24 +363,24 @@ export function resolveRichLink(
     case "https:":
     case "http:": {
       if (hasRawOrEncodedDotSegment(extractRawPath(raw))) return REFUSED;
-      const host = normalizeHost(url.hostname);
-      const knownHosts = workspaceHostSet(policy);
-      if (knownHosts.has(host)) {
+      if (!policy.allowInternalWorkspaceLinks) {
+        const host = normalizeHost(url.hostname);
         if (
-          !policy.allowInternalWorkspaceLinks &&
+          workspaceHostSet(policy).has(host) &&
           hasWorkspacePrefixSegment(url.pathname)
         ) {
           return { kind: "withheld" };
         }
-        const internal = workspaceDecision(url, policy, false);
+        if (
+          policy.workspaceOrigins.length === 0 ||
+          policy.hasResolvedOrigin === false
+        ) {
+          const unknownOriginWorkspace = workspaceDecision(url, policy);
+          if (unknownOriginWorkspace !== null) return unknownOriginWorkspace;
+        }
+      } else if (workspaceOriginSet(policy).has(normalizeOrigin(url))) {
+        const internal = workspaceDecision(url, policy);
         if (internal !== null) return internal;
-      } else if (
-        !policy.allowInternalWorkspaceLinks &&
-        (policy.workspaceOrigins.length === 0 ||
-          policy.hasResolvedOrigin === false)
-      ) {
-        const unknownOriginWorkspace = workspaceDecision(url, policy, true);
-        if (unknownOriginWorkspace !== null) return unknownOriginWorkspace;
       }
       if (url.protocol === "https:") {
         return { kind: "external", href: `https:${url.href.slice(6)}` };

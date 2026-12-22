@@ -372,6 +372,22 @@ describe("rich text parser and link policy", () => {
       kind: "workspace",
       href: "/w/alex/channels/nech?x=1",
     });
+    expect(resolveRichLink("https://app.nech.ai:443/w/alex", policy)).toEqual({
+      kind: "workspace",
+      href: "/w/alex",
+    });
+    expect(resolveRichLink("https://app.nech.ai:8443/w/alex", policy)).toEqual({
+      kind: "external",
+      href: "https://app.nech.ai:8443/w/alex",
+    });
+    expect(resolveRichLink("http://app.nech.ai/w/alex", policy)).toEqual({
+      kind: "external",
+      href: "http://app.nech.ai/w/alex",
+    });
+    expect(resolveRichLink("https://app.nech.ai/w/a", policy)).toEqual({
+      kind: "external",
+      href: "https://app.nech.ai/w/a",
+    });
 
     for (const hostile of [
       "javascript:alert(1)",
@@ -392,6 +408,7 @@ describe("rich text parser and link policy", () => {
       "https://example.com/\u202eabc",
       "mailto:not-an-email",
       "/api/workspaces",
+      "/w/a",
     ]) {
       expect(resolveRichLink(hostile, policy)).toEqual({ kind: "refused" });
     }
@@ -550,6 +567,7 @@ describe("rich text parser and link policy", () => {
     for (const workspaceTarget of [
       "https://app.nech.ai/w/alex/channels/general",
       "http://app.nech.ai/w/alex/channels/general",
+      "https://app.nech.ai:8443/w/alex/channels/general",
       "https://app.nech.ai./w/alex/channels/general",
       "https://app.nech.ai/%77/alex/channels/general",
       "https://app.nech.ai/%57/alex/channels/general",
