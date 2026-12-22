@@ -88,15 +88,15 @@ function trimAsciiEnd(text: string): string {
 }
 
 function trimAscii(text: string): string {
+  const trimmed = trimAsciiEnd(text);
   let start = 0;
-  while (start < text.length && (text[start] === " " || text[start] === "\t")) {
+  while (
+    start < trimmed.length &&
+    (trimmed[start] === " " || trimmed[start] === "\t")
+  ) {
     start += 1;
   }
-  let end = text.length;
-  while (end > start && (text[end - 1] === " " || text[end - 1] === "\t")) {
-    end -= 1;
-  }
-  return text.slice(start, end);
+  return trimmed.slice(start);
 }
 
 function stripClosingHashes(content: string): string {
