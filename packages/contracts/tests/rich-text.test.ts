@@ -1268,6 +1268,45 @@ describe("rich text parser and link policy", () => {
         children: [{ kind: "text", text: "angle" }],
       },
     ]);
+
+    const unbalancedDestWithTitle = parseRichText({
+      text: [
+        '[docs](https://example.com/a(b "Title")',
+        '[esc](https://example.com/a\\(b "Title")',
+        '[balanced](https://example.com/a(b) "Title")',
+      ].join("\n"),
+      policy,
+    });
+    const unbalancedLinks = collectInlines(
+      unbalancedDestWithTitle.blocks,
+    ).filter((n) => n.kind === "external_link" || n.kind === "workspace_link");
+    expect(
+      unbalancedLinks.filter(
+        (n) =>
+          n.children.length === 1 &&
+          n.children[0]?.kind === "text" &&
+          n.children[0].text === "docs",
+      ),
+    ).toEqual([]);
+    expect(
+      unbalancedLinks.filter(
+        (n) =>
+          n.children.length === 1 &&
+          n.children[0]?.kind === "text" &&
+          (n.children[0].text === "esc" || n.children[0].text === "balanced"),
+      ),
+    ).toEqual([
+      {
+        kind: "external_link",
+        href: "https://example.com/a(b",
+        children: [{ kind: "text", text: "esc" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://example.com/a(b)",
+        children: [{ kind: "text", text: "balanced" }],
+      },
+    ]);
   });
 
   test("[control:rich-text-guest-isolation] fails closed on workspace origins in guest mode, allows Wikipedia /w/index.php, and neutralizes raw mention UUIDs in Guest View and Revisions", () => {

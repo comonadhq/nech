@@ -335,6 +335,7 @@ function readLinkDestination(
     }
     raw += ch;
   }
+  if (!angle && depth !== 0) return null;
   if (angle) {
     if (text[i] !== ">") return null;
     i += 1;
