@@ -3127,6 +3127,21 @@ describe("rich text parser and link policy", () => {
       }).mode,
     ).toBe("plain");
 
+    const sixteenStars = "*".repeat(16);
+    const sixtyFourStarRuns = parseRichMessageBlocks(
+      Array.from({ length: 64 }, () => ({
+        text: `${sixteenStars}a${sixteenStars} `.repeat(15),
+        policy: workspacePolicy(),
+      })),
+    );
+    expect(sixtyFourStarRuns.some((doc) => doc.mode === "plain")).toBe(true);
+    const totalStarNodes = sixtyFourStarRuns.reduce(
+      (sum, doc) =>
+        sum + (doc.mode === "rich" ? collectInlines(doc.blocks).length : 0),
+      0,
+    );
+    expect(totalStarNodes).toBeLessThanOrEqual(4000);
+
     const memberPlainFallback = parseRichText({
       text: `${"*x* ".repeat(1350)}\n\`\`\`\nnech:p:${ALICE_ID}\n\`\`\`\n@[nech:p:${BOB_ID}]`,
       policy: workspacePolicy(),

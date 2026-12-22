@@ -301,6 +301,10 @@ function resolveMarks(
           : use === 2
             ? "strong"
             : "emphasis";
+      state.nodes += 1;
+      if (state.nodes > RICH_TEXT_LIMITS.nodes) {
+        return [];
+      }
       const wrapped: RichInline[] = [{ kind, children: frame.children }];
       const depth = frame.depth + 1;
       if (frame.length === 0) {
