@@ -3222,5 +3222,29 @@ describe("rich text parser and link policy", () => {
         children: [{ kind: "text", text: "https://example.org" }],
       },
     ]);
+
+    const dottedUrlBlock = "https://example.com/doc".padEnd(16000, ".");
+    const dottedStarted = performance.now();
+    const dottedDocs = parseRichMessageBlocks(
+      Array.from({ length: 64 }, () => ({
+        text: dottedUrlBlock,
+        policy: workspacePolicy(),
+      })),
+    );
+    const dottedElapsedMs = performance.now() - dottedStarted;
+    expect(dottedElapsedMs).toBeLessThan(150);
+    expect(dottedDocs).toHaveLength(64);
+    expect(dottedDocs[0]?.mode).toBe("rich");
+    expect(
+      collectInlines(dottedDocs[0]?.blocks ?? []).filter(
+        (node) => node.kind === "external_link",
+      ),
+    ).toEqual([
+      {
+        kind: "external_link",
+        href: "https://example.com/doc",
+        children: [{ kind: "text", text: "https://example.com/doc" }],
+      },
+    ]);
   });
 });
