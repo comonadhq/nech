@@ -367,15 +367,24 @@ describe("rich text parser and link policy", () => {
       ),
     ).toEqual([{ kind: "status", tag: "DONE" }]);
 
-    const ruleThenBadge = parseRichMessageBlocks([
-      { text: "---", policy: workspacePolicy() },
-      { text: "[DONE] ok", policy: workspacePolicy() },
-    ]);
+    for (const leadingPrefix of ["---", "1.", "-"]) {
+      const prefixThenBadge = parseRichMessageBlocks([
+        { text: leadingPrefix, policy: workspacePolicy() },
+        { text: "[DONE] ok", policy: workspacePolicy() },
+      ]);
+      expect(
+        collectInlines(prefixThenBadge[1]?.blocks ?? []).filter(
+          (n) => n.kind === "status",
+        ),
+      ).toEqual([]);
+    }
+
     expect(
-      collectInlines(ruleThenBadge[1]?.blocks ?? []).filter(
-        (n) => n.kind === "status",
-      ),
-    ).toEqual([]);
+      collectInlines(
+        parseRichText({ text: "1. [DONE] ok", policy: workspacePolicy() })
+          .blocks,
+      ).filter((n) => n.kind === "status"),
+    ).toEqual([{ kind: "status", tag: "DONE" }]);
 
     for (const nonLeadingText of [
       "Hello [START] later",
@@ -385,6 +394,8 @@ describe("rich text parser and link policy", () => {
       "_ [DONE] ok",
       "**[DONE] ok",
       "---\n[DONE] ok",
+      "1.\n2. [DONE] ok",
+      "-\n\n[DONE] ok",
     ]) {
       for (const activePolicy of [workspacePolicy(), guestPolicy()]) {
         const nonLeadingStatus = parseRichText({

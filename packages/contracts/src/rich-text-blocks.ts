@@ -706,6 +706,7 @@ export function parseBlocks(
           }
           state.nodes += 1;
           items.push(parseBlocks(inner, depth + 1, state));
+          state.leading = false;
           let nextNonBlank = i;
           while (
             nextNonBlank < lines.length &&
