@@ -516,6 +516,10 @@ describe("rich text parser and link policy", () => {
     const deceptiveExtras = parseRichText({
       text: [
         "[https://a.com/login\nhere](https://evil.example/steal)",
+        "[https://docs.example,\nopen](https://other.example/page)",
+        "[https://other.example or https://docs.example](https://other.example/page)",
+        "[See (https://docs.example).](https://other.example/page)",
+        "[docs.example,other.example](https://other.example/page)",
         "[https://google.com](/w/alex/channels/general)",
         "[https://google.com](mailto:phish@evil.example)",
       ].join("\n"),
@@ -530,6 +534,40 @@ describe("rich text parser and link policy", () => {
         href: "https://evil.example/steal",
         hostHint: "evil.example",
         children: [{ kind: "text", text: "https://a.com/login\nhere" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://other.example/page",
+        hostHint: "other.example",
+        children: [{ kind: "text", text: "https://docs.example,\nopen" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://other.example/page",
+        hostHint: "other.example",
+        children: [
+          {
+            kind: "text",
+            text: "https://other.example or https://docs.example",
+          },
+        ],
+      },
+      {
+        kind: "external_link",
+        href: "https://other.example/page",
+        hostHint: "other.example",
+        children: [{ kind: "text", text: "See (https://docs.example)." }],
+      },
+      {
+        kind: "external_link",
+        href: "https://other.example/page",
+        hostHint: "other.example",
+        children: [
+          {
+            kind: "text",
+            text: "docs.example,other.example",
+          },
+        ],
       },
       {
         kind: "workspace_link",

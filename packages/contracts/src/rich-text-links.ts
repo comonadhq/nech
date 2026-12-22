@@ -436,30 +436,57 @@ export function shortenUrlLabel(url: string): string {
   return `${origin}${tailPoints.slice(0, headLen).join("")}…${tailPoints.slice(-endLen).join("")}`;
 }
 
+const LABEL_TOKEN_LEADING_PUNCT = /^[([{<"'`«“‘]+/;
+const LABEL_TOKEN_TRAILING_PUNCT = /[)\]}>"'`»”’.,;:!?。，、]+$/;
+
+function extractLabelHosts(token: string): string[] {
+  const trimmed = token
+    .replace(LABEL_TOKEN_LEADING_PUNCT, "")
+    .replace(LABEL_TOKEN_TRAILING_PUNCT, "");
+  if (trimmed === "") return [];
+  const direct = URL_LIKE_LABEL.exec(trimmed)?.[1];
+  if (direct !== undefined) {
+    return [normalizeHost(direct)];
+  }
+  if (!trimmed.includes(",") && !trimmed.includes(";")) {
+    return [];
+  }
+  const hosts: string[] = [];
+  for (const part of trimmed.split(/[,;]+/)) {
+    const cleanPart = part
+      .replace(LABEL_TOKEN_LEADING_PUNCT, "")
+      .replace(LABEL_TOKEN_TRAILING_PUNCT, "");
+    const match = URL_LIKE_LABEL.exec(cleanPart)?.[1];
+    if (match !== undefined) {
+      hosts.push(normalizeHost(match));
+    }
+  }
+  return hosts;
+}
+
 export function detectLinkHostHint(
   labelText: string,
   href: ExternalHref | WorkspaceHref,
 ): string | undefined {
   const cleaned = sanitizeLinkLabelText(labelText).trim();
   if (cleaned === "") return undefined;
-  let matchedLabelHost: string | null = null;
+  let targetHost: string | null = null;
+  if (!href.startsWith("/w/") && !href.startsWith("mailto:")) {
+    const parsedTarget = parseUrl(href);
+    if (parsedTarget === null) return undefined;
+    targetHost = normalizeHost(parsedTarget.hostname);
+  }
   for (const token of cleaned.split(/\s+/)) {
-    const match = URL_LIKE_LABEL.exec(token);
-    const rawLabelHost = match?.[1];
-    if (rawLabelHost !== undefined) {
-      matchedLabelHost = normalizeHost(rawLabelHost);
-      break;
+    for (const labelHost of extractLabelHosts(token)) {
+      if (targetHost === null) {
+        return href;
+      }
+      if (labelHost !== targetHost) {
+        return targetHost;
+      }
     }
   }
-  if (matchedLabelHost === null) return undefined;
-  if (href.startsWith("/w/") || href.startsWith("mailto:")) {
-    return href;
-  }
-  const parsedTarget = parseUrl(href);
-  if (parsedTarget === null) return undefined;
-  const targetHost = normalizeHost(parsedTarget.hostname);
-  if (matchedLabelHost === targetHost) return undefined;
-  return targetHost;
+  return undefined;
 }
 
 export function trimBareUrl(raw: string): string {
