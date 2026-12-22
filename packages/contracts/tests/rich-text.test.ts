@@ -852,6 +852,31 @@ describe("rich text parser and link policy", () => {
       policy: workspacePolicy(),
     });
     expect(emptyListBudget.mode).toBe("plain");
+
+    const emptyPipeTableBudget = parseRichText({
+      text: "| a |\n| --- |\n" + "|\n".repeat(5000),
+      policy: workspacePolicy(),
+    });
+    expect(emptyPipeTableBudget.mode).toBe("plain");
+
+    const sixtyFourEmptyTables = parseRichMessageBlocks(
+      Array.from({ length: 64 }, () => ({
+        text: "| a |\n| --- |\n" + "|\n".repeat(70),
+        policy: workspacePolicy(),
+      })),
+    );
+    expect(sixtyFourEmptyTables.some((doc) => doc.mode === "plain")).toBe(true);
+    const totalRichTableRows = sixtyFourEmptyTables.reduce(
+      (sum, doc) =>
+        sum +
+        doc.blocks.reduce(
+          (blockSum, block) =>
+            blockSum + (block.kind === "table" ? block.rows.length : 0),
+          0,
+        ),
+      0,
+    );
+    expect(totalRichTableRows).toBeLessThanOrEqual(2000);
     expect(RICH_TEXT_LIMITS.nodes).toBe(4000);
   });
 });

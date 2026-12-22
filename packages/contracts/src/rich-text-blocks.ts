@@ -355,15 +355,20 @@ export function parseBlocks(
       const table = tableAt(lines, i);
       if (table !== null) {
         flushParagraph();
-        const header = table.header.map((cell) =>
-          parseInlineLines([cell], state),
-        );
+        const header = table.header.map((cell) => {
+          state.nodes += 1;
+          return parseInlineLines([cell], state);
+        });
         const rows: RichCell[][] = [];
         for (i += 2; i < lines.length; i += 1) {
           if (state.nodes > RICH_TEXT_LIMITS.nodes) break;
           const row = lines[i];
           if (row === undefined || !row.text.includes("|")) break;
+          state.nodes += 1;
           const cells = mergeOverflowCells(row, splitRow(row), header.length);
+          if (cells.length < header.length) {
+            state.nodes += 1;
+          }
           rows.push(
             cells.map((cell) => {
               state.nodes += 1;
