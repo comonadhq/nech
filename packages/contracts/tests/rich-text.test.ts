@@ -1987,9 +1987,15 @@ describe("rich text parser and link policy", () => {
     ]);
 
     const arithmeticEmphasis = parseRichText({
-      text: ["**2*3=6**", "*2**3*", "***a***", "**foo*bar***", "a*b*c"].join(
-        "\n\n",
-      ),
+      text: [
+        "**2*3=6**",
+        "*2**3*",
+        "***a***",
+        "**foo*bar***",
+        "a*b*c",
+        "_hello_👋",
+        "👋_hello_👋",
+      ].join("\n\n"),
       policy: workspacePolicy(),
     });
     expect(arithmeticEmphasis.blocks).toEqual([
@@ -2034,6 +2040,21 @@ describe("rich text parser and link policy", () => {
           { kind: "text", text: "a" },
           { kind: "emphasis", children: [{ kind: "text", text: "b" }] },
           { kind: "text", text: "c" },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [
+          { kind: "emphasis", children: [{ kind: "text", text: "hello" }] },
+          { kind: "text", text: "👋" },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [
+          { kind: "text", text: "👋" },
+          { kind: "emphasis", children: [{ kind: "text", text: "hello" }] },
+          { kind: "text", text: "👋" },
         ],
       },
     ]);

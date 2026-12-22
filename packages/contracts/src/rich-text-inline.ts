@@ -548,6 +548,18 @@ function previousCodePoint(text: string, index: number): string {
   }
   return text[index - 1] ?? " ";
 }
+
+function nextCodePoint(text: string, index: number): string {
+  if (index >= text.length) return " ";
+  const high = text.charCodeAt(index);
+  if (high >= 0xd800 && high <= 0xdbff && index + 1 < text.length) {
+    const low = text.charCodeAt(index + 1);
+    if (low >= 0xdc00 && low <= 0xdfff) {
+      return text.slice(index, index + 2);
+    }
+  }
+  return text[index] ?? " ";
+}
 const BARE_URL_PATTERN = /(?:https?:\/\/|mailto:)[^\s<>"`]+/iy;
 const RAW_ID_MENTION_PATTERN =
   /@\[nech:p:([0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})\]/y;
@@ -963,7 +975,7 @@ export function parseInlineLines(
       let end = i;
       while (text[end] === ch) end += 1;
       const length = end - i;
-      const after = text[end] ?? " ";
+      const after = nextCodePoint(text, end);
       const leftFlank =
         !SPACE.test(after) &&
         (!PUNCTUATION.test(after) ||
