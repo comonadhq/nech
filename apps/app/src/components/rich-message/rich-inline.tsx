@@ -41,7 +41,7 @@ export function renderRichInlines(
         return (
           <code
             key={key}
-            className="rounded border border-edge bg-surface-subtle px-1 py-0.5 font-mono text-[0.85em] text-ink"
+            className="break-words rounded border border-edge bg-surface-subtle px-1 py-0.5 font-mono text-[0.85em] text-ink"
           >
             {node.text}
           </code>
@@ -80,7 +80,7 @@ export function renderRichInlines(
             {node.hostHint !== undefined ? (
               <span
                 data-testid="link-host-hint"
-                className="ml-1 font-mono text-xs text-ink-muted"
+                className="ml-1 break-all font-mono text-xs text-ink-muted"
               >
                 ({node.hostHint})
               </span>
@@ -102,7 +102,7 @@ export function renderRichInlines(
             {node.hostHint !== undefined ? (
               <span
                 data-testid="link-host-hint"
-                className="ml-1 font-mono text-xs text-ink-muted"
+                className="ml-1 break-all font-mono text-xs text-ink-muted"
               >
                 ({node.hostHint})
               </span>
@@ -116,7 +116,7 @@ export function renderRichInlines(
             href={node.href}
             prefetch={false}
             data-testid="channel-link"
-            className="inline-flex items-center rounded bg-accent-subtle px-1 font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            className="break-all rounded bg-accent-subtle px-1 font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
           >
             {node.text}
           </Link>
@@ -128,7 +128,7 @@ export function renderRichInlines(
             href={node.href}
             prefetch={false}
             data-testid="mention-link"
-            className="font-medium text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            className="break-words font-medium text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
           >
             {node.label}
           </Link>

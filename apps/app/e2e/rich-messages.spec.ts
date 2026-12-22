@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { parseCreatedInvitation } from "../src/lib/contacts-model";
 import { assertZeroAxeViolations, test, webOrigin } from "./support/harness";
@@ -6,14 +7,50 @@ async function assertNoHorizontalOverflow(
   page: Page,
   label: string,
 ): Promise<void> {
-  const metrics = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    innerWidth: window.innerWidth,
-  }));
+  const metrics = await page.evaluate(() => {
+    const feed = document.querySelector('[data-testid="message-feed"]');
+    const viewport =
+      feed?.closest('[data-slot="scroll-area-viewport"]') ?? null;
+    const ancestorOverflows: string[] = [];
+    for (
+      let el: Element | null = feed;
+      el !== null && el !== document.documentElement;
+      el = el.parentElement
+    ) {
+      if (el.scrollWidth > el.clientWidth) {
+        const tag =
+          el.getAttribute("data-testid") ??
+          el.getAttribute("data-slot") ??
+          el.tagName.toLowerCase();
+        ancestorOverflows.push(`${tag}:${el.scrollWidth}>${el.clientWidth}`);
+      }
+    }
+    return {
+      docScrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+      hasFeed: feed !== null,
+      hasViewport: viewport !== null,
+      viewportScrollWidth: viewport?.scrollWidth ?? -1,
+      viewportClientWidth: viewport?.clientWidth ?? -1,
+      ancestorOverflows,
+    };
+  });
   expect(
-    metrics.scrollWidth,
-    `horizontal overflow on ${label}: scrollWidth=${metrics.scrollWidth} > innerWidth=${metrics.innerWidth}`,
+    metrics.docScrollWidth,
+    `document overflow on ${label}: scrollWidth=${metrics.docScrollWidth} > innerWidth=${metrics.innerWidth}`,
   ).toBeLessThanOrEqual(metrics.innerWidth);
+  expect(metrics.hasFeed, `missing message-feed on ${label}`).toBe(true);
+  expect(metrics.hasViewport, `missing feed scroll viewport on ${label}`).toBe(
+    true,
+  );
+  expect(
+    metrics.viewportScrollWidth,
+    `feed viewport overflow on ${label}: scrollWidth=${metrics.viewportScrollWidth} > clientWidth=${metrics.viewportClientWidth}`,
+  ).toBeLessThanOrEqual(metrics.viewportClientWidth);
+  expect(
+    metrics.ancestorOverflows,
+    `feed ancestor overflow on ${label}`,
+  ).toEqual([]);
 }
 
 test.describe("Rich message presentation E2E", () => {
@@ -23,9 +60,14 @@ test.describe("Rich message presentation E2E", () => {
     page,
   }) => {
     const { alice, bob, slug } = board;
+    const longChannelId = randomUUID();
+    const longChannelSlug = "w".repeat(63);
+    await board.sql`insert into public.conversations(id,workspace_id,kind) values (${longChannelId},${board.id},'public_channel')`;
+    await board.sql`insert into public.channels(conversation_id,workspace_id,slug,name) values (${longChannelId},${board.id},${longChannelSlug},'Long Channel')`;
+    await board.sql`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values (${board.id},${longChannelId},${alice.id},'owner')`;
 
     const richMarkdown = [
-      "[START] Release update for #vault and #unjoined",
+      `[START] Release update for #vault, #${longChannelSlug}, and #unjoined`,
       "",
       "# Section headline",
       "",
@@ -63,10 +105,21 @@ test.describe("Rich message presentation E2E", () => {
     await expect(richCard.locator('[data-rich-heading="1"]')).toHaveText(
       "Section headline",
     );
-    await expect(richCard.getByTestId("channel-link")).toHaveText("#vault");
-    await expect(richCard.getByTestId("channel-link")).toHaveAttribute(
+    const vaultLink = richCard
+      .getByTestId("channel-link")
+      .filter({ hasText: "#vault" });
+    await expect(vaultLink).toHaveText("#vault");
+    await expect(vaultLink).toHaveAttribute(
       "href",
       `/w/${slug}/channels/vault`,
+    );
+    const longChannelLink = richCard
+      .getByTestId("channel-link")
+      .filter({ hasText: `#${longChannelSlug}` });
+    await expect(longChannelLink).toHaveText(`#${longChannelSlug}`);
+    await expect(longChannelLink).toHaveAttribute(
+      "href",
+      `/w/${slug}/channels/${longChannelSlug}`,
     );
     await expect(richCard.getByTestId("mention-link")).toHaveText("@bob");
     await expect(richCard.getByTestId("mention-link")).toHaveAttribute(
@@ -163,7 +216,7 @@ test.describe("Rich message presentation E2E", () => {
     await assertZeroAxeViolations(page, "Rich messages 390x844");
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await richCard.getByTestId("channel-link").click();
+    await vaultLink.click();
     await page.waitForURL(
       (url) => url.pathname === `/w/${slug}/channels/vault`,
     );

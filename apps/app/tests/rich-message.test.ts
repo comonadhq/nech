@@ -199,6 +199,12 @@ describe("rich message view builder and renderer", () => {
     expect(html).toContain("[PR]");
     expect(html).toContain('data-testid="channel-link"');
     expect(html).toContain('href="/w/alex/channels/nech"');
+    expect(html).toMatch(
+      /data-testid="channel-link"[^>]*class="[^"]*\bbreak-all\b/,
+    );
+    expect(html).not.toMatch(
+      /data-testid="channel-link"[^>]*class="[^"]*\binline-flex\b/,
+    );
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
     expect(html).toContain("(b.com)");
