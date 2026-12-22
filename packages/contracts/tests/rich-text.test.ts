@@ -1330,6 +1330,18 @@ describe("rich text parser and link policy", () => {
         "~~~js",
         "~~~\t  ",
         "https://example.com #general",
+        "",
+        "~~~js\u2028sample",
+        "https://example.com #general",
+        "~~~",
+        "",
+        "```js\u2029sample",
+        "https://example.com #general",
+        "```",
+        "",
+        "~~~js\u2028",
+        "https://example.com #general",
+        "~~~",
       ].join("\n"),
       policy: workspacePolicy(),
     });
@@ -1372,6 +1384,24 @@ describe("rich text parser and link policy", () => {
             text: "#general",
           },
         ],
+      },
+      {
+        kind: "code_block",
+        language: "js",
+        info: "js\u2028sample",
+        text: "https://example.com #general",
+      },
+      {
+        kind: "code_block",
+        language: "js",
+        info: "js\u2029sample",
+        text: "https://example.com #general",
+      },
+      {
+        kind: "code_block",
+        language: "js",
+        info: "js\u2028",
+        text: "https://example.com #general",
       },
     ]);
 

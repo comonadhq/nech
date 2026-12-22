@@ -125,7 +125,7 @@ function matchListMarker(
 function readFence(
   body: string,
 ): { readonly mark: string; readonly info: string } | null {
-  const found = /^(`{3,}|~{3,})(.*)$/.exec(body);
+  const found = /^(`{3,}|~{3,})([\s\S]*)$/.exec(body);
   const mark = found?.[1];
   const info = found?.[2] ?? "";
   if (mark === undefined || (mark.startsWith("`") && info.includes("`"))) {
@@ -485,7 +485,7 @@ export function parseBlocks(
           code.push(dedent(inner, indent.width).text);
         }
         const hideIds = shouldHideRawMentionIds(state.policy);
-        const rawInfo = fence.info.trim();
+        const rawInfo = fence.info.replace(/^[ \t]+|[ \t]+$/g, "");
         const trimmedInfo = hideIds
           ? sanitizePlainMentionIds(rawInfo, state.policy)
           : rawInfo;
