@@ -54,6 +54,7 @@ function dedent(line: BlockLine, columns: number): BlockLine {
 }
 
 function stripQuotePrefix(line: BlockLine): BlockLine | null {
+  if (line.lazy) return null;
   const indent = indentOf(line.text, line.col);
   if (indent.width > 3 || line.text[indent.length] !== ">") return null;
   const afterPos = indent.length + 1;
@@ -194,6 +195,7 @@ function parseTableAlign(
 }
 
 function startsNonTableBlock(line: BlockLine): boolean {
+  if (line.lazy) return false;
   if (isAsciiBlank(line.text)) return true;
   const indent = indentOf(line.text, line.col);
   if (indent.width > 3) return false;

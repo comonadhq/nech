@@ -1916,6 +1916,19 @@ describe("rich text parser and link policy", () => {
       ),
     ).toEqual([]);
 
+    for (const marker of ["---", "# title", "~~~", "- item", "> next"]) {
+      const nestedLazy = parseRichText({
+        text: `> - > \`code\n    ${marker}\n    https://example.com #general\``,
+        policy: workspacePolicy(),
+      });
+      expect(collectInlines(nestedLazy.blocks)).toEqual([
+        {
+          kind: "code",
+          text: `code   ${marker}   https://example.com #general`,
+        },
+      ]);
+    }
+
     const emptyAndSeparatorHeadings = parseRichText({
       text: [
         "intro",
