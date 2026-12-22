@@ -525,6 +525,7 @@ export function parseBlocks(
 
       if (RULE_PATTERN.test(body)) {
         flushParagraph();
+        state.leading = false;
         add({ kind: "rule" });
         i += 1;
         continue;
@@ -692,6 +693,7 @@ export function parseBlocks(
       const table = tableAt(lines, i);
       if (table !== null) {
         flushParagraph();
+        state.leading = false;
         const header = table.header.map((cell) => {
           state.nodes += 1;
           return parseInlineLines([cell], state, true);

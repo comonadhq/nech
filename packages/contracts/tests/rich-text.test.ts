@@ -332,13 +332,27 @@ describe("rich text parser and link policy", () => {
       ],
     });
 
-    const nonLeadingStatus = parseRichText({
-      text: "Hello [START] later",
-      policy: workspacePolicy(),
-    });
-    expect(
-      collectInlines(nonLeadingStatus.blocks).some((n) => n.kind === "status"),
-    ).toBe(false);
+    for (const nonLeadingText of [
+      "Hello [START] later",
+      "] [DONE] ok",
+      "~ [DONE] ok",
+      "** [DONE] ok",
+      "_ [DONE] ok",
+      "**[DONE] ok",
+      "---\n[DONE] ok",
+    ]) {
+      for (const activePolicy of [workspacePolicy(), guestPolicy()]) {
+        const nonLeadingStatus = parseRichText({
+          text: nonLeadingText,
+          policy: activePolicy,
+        });
+        expect(
+          collectInlines(nonLeadingStatus.blocks).filter(
+            (n) => n.kind === "status",
+          ),
+        ).toEqual([]);
+      }
+    }
 
     const losslessTitle = parseRichText({
       text: '[click](https://example.com/a "hidden-prompt")',

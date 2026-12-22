@@ -335,6 +335,50 @@ function resolveMarks(
   return root.children;
 }
 
+function demoteNonLeadingStatus(
+  nodes: readonly RichInline[],
+  seen: { visible: boolean },
+): RichInline[] {
+  const out: RichInline[] = [];
+  for (const node of nodes) {
+    switch (node.kind) {
+      case "text":
+        if (node.text.trim() !== "") seen.visible = true;
+        pushTextRun(out, node.text);
+        break;
+      case "status":
+        if (seen.visible) {
+          pushTextRun(out, `[${node.tag}]`);
+        } else {
+          seen.visible = true;
+          out.push(node);
+        }
+        break;
+      case "strong":
+      case "emphasis":
+      case "strikethrough":
+        out.push({
+          kind: node.kind,
+          children: demoteNonLeadingStatus(node.children, seen),
+        });
+        break;
+      case "code":
+      case "external_link":
+      case "workspace_link":
+      case "channel_link":
+      case "mention":
+        seen.visible = true;
+        out.push(node);
+        break;
+      default: {
+        const unhandled: never = node;
+        return unhandled;
+      }
+    }
+  }
+  return out;
+}
+
 const ASCII_PUNCTUATION = /[!-/:-@[-`{-~]/;
 
 function indexBacktickRuns(text: string): Map<number, number[]> {
@@ -621,6 +665,7 @@ export function parseInlineLines(
   const tokens: Token[] = [];
   const brackets: number[] = [];
   let plain = "";
+  let emittedStatus = false;
 
   const flushPlain = (): void => {
     if (plain !== "") {
@@ -853,6 +898,7 @@ export function parseInlineLines(
         STATUS_PATTERN.lastIndex = i;
         const matchedTag = STATUS_PATTERN.exec(text)?.[1];
         if (isWorkflowStatusTag(matchedTag)) {
+          emittedStatus = true;
           emitNode({ kind: "status", tag: matchedTag });
           i += matchedTag.length + 2;
           continue;
@@ -909,6 +955,7 @@ export function parseInlineLines(
       }
       plain += "]";
       i += 1;
+      state.leading = false;
       continue;
     }
 
@@ -941,6 +988,7 @@ export function parseInlineLines(
         state.nodes += 1;
       } else {
         plain += text.slice(i, end);
+        state.leading = false;
       }
       i = end;
       continue;
@@ -955,10 +1003,13 @@ export function parseInlineLines(
   if (state.limitExceeded) {
     return [];
   }
-  const resolved = resolveMarks(tokens, state);
+  const resolvedMarks = resolveMarks(tokens, state);
   if (state.limitExceeded) {
     return [];
   }
+  const resolved = emittedStatus
+    ? demoteNonLeadingStatus(resolvedMarks, { visible: false })
+    : resolvedMarks;
   return shouldHideRawMentionIds(policy)
     ? sanitizeInlineMentionIds(resolved, policy)
     : resolved;
