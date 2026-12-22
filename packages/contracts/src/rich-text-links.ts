@@ -501,15 +501,20 @@ export function detectLinkHostHint(
 export function trimBareUrl(raw: string): string {
   let end = raw.length;
   let extraParens = 0;
+  let extraBrackets = 0;
   for (const ch of raw) {
     if (ch === ")") extraParens += 1;
     else if (ch === "(") extraParens -= 1;
+    else if (ch === "]") extraBrackets += 1;
+    else if (ch === "[") extraBrackets -= 1;
   }
   while (end > 0) {
     const ch = raw[end - 1] ?? "";
     if (ch === ")" && extraParens > 0) {
       extraParens -= 1;
-    } else if (!/[?!.,:;*_~'"。，、）」\]]/.test(ch)) {
+    } else if (ch === "]" && extraBrackets > 0) {
+      extraBrackets -= 1;
+    } else if (!/[?!.,:;*_~'"。，、）」]/.test(ch)) {
       break;
     }
     end -= 1;

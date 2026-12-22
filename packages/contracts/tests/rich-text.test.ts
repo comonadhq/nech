@@ -554,6 +554,7 @@ describe("rich text parser and link policy", () => {
     const parsedLinks = parseRichText({
       text: [
         "See (https://en.wikipedia.org/wiki/Markdown_(markup_language)).",
+        "Check https://[2001:db8::1].",
         "[https://a.com/login](https://b.com/steal)",
         "[https://a.com/ok](https://a.com/other)",
         "[аpple.com](https://аpple.com/sign-in)",
@@ -576,6 +577,16 @@ describe("rich text parser and link policy", () => {
           {
             kind: "text",
             text: "https://en.wikipedia.org/wiki/Markdown_(markup_language)",
+          },
+        ],
+      },
+      {
+        kind: "external_link",
+        href: "https://[2001:db8::1]/",
+        children: [
+          {
+            kind: "text",
+            text: "https://[2001:db8::1]",
           },
         ],
       },
