@@ -459,3 +459,13 @@ _Code_: `apps/app/src/lib/guest-session-cookie.ts`
 The client-side registration layer on the Guest Web View that exposes scope-gated browser tools through `document.modelContext`, `navigator.modelContext`, and declarative form attributes with safety annotations.
 _Avoid_: DOM scraper, auto-submit form
 _Code_: `apps/app/src/lib/webmcp-guest.ts`
+
+**Workspace Slug**:
+A globally unique lowercase URL identifier for a Workspace (`2` to `63` ASCII letters, digits, and single interior hyphens) routed under `/w/<workspaceSlug>`.
+_Avoid_: Workspace handle, tenant vanity key
+_Code_: `workspaces.slug`
+
+**Blocked Workspace Name**:
+The canonical contract and SQL policy that rejects system routes, Nech impersonation terms, curated registered brand names, and profanity on Workspace creation and rename.
+_Avoid_: Profanity blacklist, banned team word
+_Code_: `packages/contracts/src/workspace-naming.ts`

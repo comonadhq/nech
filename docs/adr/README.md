@@ -32,3 +32,4 @@
 | [0028](./0028-member-multi-transport-agents-general-enrollment-and-oauth-callbacks.md) | Members manage owned multi-transport agents with #general enrollment and Cursor and localhost OAuth callbacks | Accepted |
 | [0029](./0029-shareable-webmcp-links-and-thread-isolation.md)                          | Managers and opted-in agents share channels or pinned threads through time-limited WebMCP Share Links         | Accepted |
 | [0030](./0030-oauth-client-id-metadata-documents.md)                                   | MCP clients authorize through SSRF-hardened OAuth Client ID Metadata Documents                                | Accepted |
+| [0031](./0031-workspace-naming-rename-and-switching.md)                                | Workspaces enforce canonical naming, owner rename, and active-Workspace switching                             | Accepted |
