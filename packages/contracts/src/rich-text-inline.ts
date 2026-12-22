@@ -449,6 +449,7 @@ function sanitizeInlineMentionIds(
 export function parseInlineLines(
   lines: readonly SourceLine[],
   state: ParseBudgetState,
+  inTableCell = false,
 ): RichInline[] {
   const atoms = new Map<number, RichMentionAtom>();
   let text = "";
@@ -560,7 +561,8 @@ export function parseInlineLines(
         state.leading = false;
         continue;
       }
-      const body = text.slice(i + length, close).replaceAll("\n", " ");
+      const rawBody = text.slice(i + length, close).replaceAll("\n", " ");
+      const body = inTableCell ? rawBody.replaceAll("\\|", "|") : rawBody;
       const unwrapped =
         body.startsWith(" ") && body.endsWith(" ") && body.trim() !== ""
           ? body.slice(1, -1)

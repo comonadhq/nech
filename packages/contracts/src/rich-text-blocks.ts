@@ -357,7 +357,7 @@ export function parseBlocks(
         flushParagraph();
         const header = table.header.map((cell) => {
           state.nodes += 1;
-          return parseInlineLines([cell], state);
+          return parseInlineLines([cell], state, true);
         });
         const rows: RichCell[][] = [];
         for (i += 2; i < lines.length; i += 1) {
@@ -372,7 +372,7 @@ export function parseBlocks(
           rows.push(
             cells.map((cell) => {
               state.nodes += 1;
-              return parseInlineLines([cell], state);
+              return parseInlineLines([cell], state, true);
             }),
           );
         }

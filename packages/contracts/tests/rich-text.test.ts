@@ -353,6 +353,67 @@ describe("rich text parser and link policy", () => {
     expect(visibleTextOf(windowsPathTitle)).toBe(
       'report (C:\\reports\\file.md "v1")',
     );
+
+    const gfm200Table = [
+      "| f\\|oo |",
+      "| ------ |",
+      "| b `\\|` az @bob |",
+      "| b **\\|** im |",
+    ].join("\n");
+    const gfm200Scan = scanInlineMentions([
+      { type: "text", text: gfm200Table },
+    ]);
+    const gfm200Doc = parseRichText({
+      text: gfm200Table,
+      policy: workspacePolicy({
+        mentions: gfm200Scan.spans.map((span) => ({
+          start: span.start,
+          end: span.end,
+          label: "@bob",
+          participantId: BOB_ID,
+        })),
+      }),
+    });
+    expect(gfm200Doc.blocks[0]).toEqual({
+      kind: "table",
+      align: [null],
+      header: [[{ kind: "text", text: "f|oo" }]],
+      rows: [
+        [
+          [
+            { kind: "text", text: "b " },
+            { kind: "code", text: "|" },
+            { kind: "text", text: " az " },
+            {
+              kind: "mention",
+              href: `/w/alex/agents?participantId=${BOB_ID}`,
+              participantId: BOB_ID,
+              text: "@bob",
+              label: "@bob",
+            },
+          ],
+        ],
+        [
+          [
+            { kind: "text", text: "b " },
+            { kind: "strong", children: [{ kind: "text", text: "|" }] },
+            { kind: "text", text: " im" },
+          ],
+        ],
+      ],
+    });
+    const nonTableEscapedPipe = parseRichText({
+      text: "b `\\|` az",
+      policy: workspacePolicy(),
+    });
+    expect(nonTableEscapedPipe.blocks[0]).toEqual({
+      kind: "paragraph",
+      children: [
+        { kind: "text", text: "b " },
+        { kind: "code", text: "\\|" },
+        { kind: "text", text: " az" },
+      ],
+    });
   });
 
   test("[control:rich-text-link-policy] enforces safe schemes, rejects dot segments and userinfo, guards deceptive and IDN hosts, strips bidi, fills blank labels, and never links inside code", () => {
