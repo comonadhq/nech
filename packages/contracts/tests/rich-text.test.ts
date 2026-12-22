@@ -1289,7 +1289,35 @@ describe("rich text parser and link policy", () => {
     ]);
 
     const whitespaceOnlyFenceLines = parseRichText({
-      text: ["- ~~~js", "  abc", "      ", "   ", "  xyz", "  ~~~"].join("\n"),
+      text: [
+        "- ~~~js",
+        "  abc",
+        "      ",
+        "   ",
+        "  xyz",
+        "  ~~~",
+        "",
+        "- ~~~js",
+        "  abc",
+        "      ",
+        "   ",
+        "next",
+        "",
+        "- - ~~~js",
+        "    abc",
+        "      ",
+        "next",
+        "",
+        "- > ~~~js",
+        "  > abc",
+        "      ",
+        "next",
+        "",
+        "- ~~~js",
+        "  abc",
+        "      ",
+        "- second",
+      ].join("\n"),
       policy: workspacePolicy(),
     });
     expect(whitespaceOnlyFenceLines.blocks).toEqual([
@@ -1303,6 +1331,87 @@ describe("rich text parser and link policy", () => {
               language: "js",
               info: "js",
               text: "abc\n    \n \nxyz",
+            },
+          ],
+          [
+            {
+              kind: "code_block",
+              language: "js",
+              info: "js",
+              text: "abc\n    \n ",
+            },
+          ],
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "next" }],
+      },
+      {
+        kind: "list",
+        start: null,
+        items: [
+          [
+            {
+              kind: "list",
+              start: null,
+              items: [
+                [
+                  {
+                    kind: "code_block",
+                    language: "js",
+                    info: "js",
+                    text: "abc\n  ",
+                  },
+                ],
+              ],
+            },
+          ],
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "next" }],
+      },
+      {
+        kind: "list",
+        start: null,
+        items: [
+          [
+            {
+              kind: "quote",
+              blocks: [
+                {
+                  kind: "code_block",
+                  language: "js",
+                  info: "js",
+                  text: "abc",
+                },
+              ],
+            },
+          ],
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "next" }],
+      },
+      {
+        kind: "list",
+        start: null,
+        items: [
+          [
+            {
+              kind: "code_block",
+              language: "js",
+              info: "js",
+              text: "abc\n    ",
+            },
+          ],
+          [
+            {
+              kind: "paragraph",
+              children: [{ kind: "text", text: "second" }],
             },
           ],
         ],

@@ -617,10 +617,13 @@ export function parseBlocks(
                 probe += 1;
               }
               const following = lines[probe];
-              if (
-                following === undefined ||
-                indentOf(following.text, following.col).width < column
-              ) {
+              const continues =
+                following !== undefined &&
+                indentOf(following.text, following.col).width >= column;
+              const openUnquotedFence =
+                tracker.fenceMark !== null &&
+                !tracker.frames.some((frame) => frame.kind === "quote");
+              if (!continues && !openUnquotedFence) {
                 break;
               }
               for (; i < probe; i += 1) {
@@ -629,6 +632,9 @@ export function parseBlocks(
                 const dedentedBlank = dedent(blankLine, column);
                 inner.push(dedentedBlank);
                 advanceInnerParagraphState(tracker, dedentedBlank, innerDepth);
+              }
+              if (!continues) {
+                break;
               }
               i -= 1;
               continue;
