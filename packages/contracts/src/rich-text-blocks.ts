@@ -98,7 +98,7 @@ function matchListMarker(
   if (
     interruptingParagraph &&
     (isAsciiBlank(rest.slice(marker.length)) ||
-      (/^[0-9]/.test(marker) && !/^1[.)]$/.test(marker)))
+      (/^[0-9]/.test(marker) && Number.parseInt(marker, 10) !== 1))
   ) {
     return null;
   }

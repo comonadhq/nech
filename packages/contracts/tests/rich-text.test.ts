@@ -1048,6 +1048,23 @@ describe("rich text parser and link policy", () => {
         "> intro",
         "+ ",
         "continued",
+        "",
+        "intro",
+        "01. ~~~js",
+        "    https://example.com #general",
+        "    ~~~",
+        "",
+        "intro",
+        "000000001) ~~~js",
+        "           https://example.com #general",
+        "           ~~~",
+        "",
+        "intro",
+        "02. stays paragraph",
+        "",
+        "> intro",
+        "> 01. > # Heading",
+        "outside",
       ].join("\n"),
       policy: workspacePolicy(),
     });
@@ -1218,6 +1235,77 @@ describe("rich text parser and link policy", () => {
       {
         kind: "paragraph",
         children: [{ kind: "text", text: "continued" }],
+      },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "intro" }],
+      },
+      {
+        kind: "list",
+        start: 1,
+        items: [
+          [
+            {
+              kind: "code_block",
+              language: "js",
+              info: "js",
+              text: "https://example.com #general",
+            },
+          ],
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "intro" }],
+      },
+      {
+        kind: "list",
+        start: 1,
+        items: [
+          [
+            {
+              kind: "code_block",
+              language: "js",
+              info: "js",
+              text: "https://example.com #general",
+            },
+          ],
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "intro\n02. stays paragraph" }],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "paragraph",
+            children: [{ kind: "text", text: "intro" }],
+          },
+          {
+            kind: "list",
+            start: 1,
+            items: [
+              [
+                {
+                  kind: "quote",
+                  blocks: [
+                    {
+                      kind: "heading",
+                      level: 1,
+                      children: [{ kind: "text", text: "Heading" }],
+                    },
+                  ],
+                },
+              ],
+            ],
+          },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "outside" }],
       },
     ]);
     expect(
