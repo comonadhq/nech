@@ -1,6 +1,13 @@
+import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { WorkspaceShellClient } from "../../../components/workspace-shell-client";
 import { WorkspaceUnavailable } from "../../../components/workspace-unavailable";
+import {
+  activeWorkspaceCookieNameForOrigin,
+  parseActiveWorkspaceCookie,
+  resolveLastConversationPath,
+} from "../../../lib/active-workspace";
+import { getCanonicalWebOrigin } from "../../../lib/origin";
 import {
   CHANNEL_SLUG_PATTERN,
   sanitizeReturnUrl,
@@ -42,6 +49,25 @@ export default async function WorkspacePage({
         );
   switch (outcome.kind) {
     case "ok": {
+      if (rawChannel === undefined) {
+        const cookieStore = await cookies();
+        const cookieName = activeWorkspaceCookieNameForOrigin(
+          getCanonicalWebOrigin(),
+        );
+        const cookieEntries = parseActiveWorkspaceCookie(
+          cookieStore.get(cookieName)?.value,
+        );
+        const savedPath = resolveLastConversationPath({
+          workspaceSlug,
+          workspaceId: outcome.view.workspace.id,
+          channels: outcome.view.channels,
+          directMessages: outcome.view.directMessages,
+          cookieEntries,
+        });
+        if (savedPath !== null) {
+          redirect(savedPath);
+        }
+      }
       if (outcome.view.activeChannel !== null) {
         redirect(
           sanitizeReturnUrl(

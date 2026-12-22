@@ -11,6 +11,7 @@ import {
   type HumanPrincipal,
   type ParticipantId,
 } from "@nech/auth";
+import { parseWorkspaceNaming } from "@nech/contracts";
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import {
@@ -32,6 +33,7 @@ import {
   previewWorkspaceInvite,
   publishChannelInstructionsInTx,
   redeemWorkspaceInvite,
+  renameWorkspaceInTx,
   removeConversationMemberInTx,
   revokeWorkspaceInviteInTx,
   updateChannelInTx,
@@ -1224,5 +1226,287 @@ describe("packages/db B05 workspace, invite, channel, DM, and instruction lifecy
       "Keep guest instructions visible after author leaves.",
     );
     expect(instructions.latest?.authorDisplayName).toBe("Workspace Admin");
+  });
+
+  test("[control:workspace-naming-parity] TypeScript parseWorkspaceNaming and PostgreSQL private.workspace_naming_rejection agree on corpus and seeded random inputs", async () => {
+    const corpus: readonly {
+      readonly slug?: string;
+      readonly name?: string;
+    }[] = [
+      { slug: "alex", name: "Alex" },
+      { slug: "slack-migration", name: "Slack Migration" },
+      { slug: "scunthorpe", name: "Scunthorpe Essex" },
+      { slug: "f-ag", name: "F AG" },
+      { slug: "c-lit", name: "C Lit" },
+      { slug: "  API-Create-1234  ", name: "  Created Via API  " },
+      { slug: "api", name: "Valid Name" },
+      { slug: "connect", name: "Valid Name" },
+      { slug: "guest", name: "Valid Name" },
+      { slug: "oauth", name: "Valid Name" },
+      { slug: "well-known", name: "Valid Name" },
+      { slug: "nech", name: "Valid Name" },
+      { slug: "nech-support", name: "Valid Name" },
+      { slug: "comonad", name: "Valid Name" },
+      { slug: "slack", name: "Valid Name" },
+      { slug: "open-ai", name: "Valid Name" },
+      { slug: "fuck", name: "Valid Name" },
+      { slug: "team-shit", name: "Valid Name" },
+      { slug: "f-u-c-k", name: "Valid Name" },
+      { slug: "a", name: "Valid Name" },
+      { slug: "w", name: "Valid Name" },
+      { slug: "a".repeat(64), name: "Valid Name" },
+      { slug: "-alex", name: "Valid Name" },
+      { slug: "alex-", name: "Valid Name" },
+      { slug: "alex--team", name: "Valid Name" },
+      { slug: "valid-slug", name: "Nech" },
+      { slug: "valid-slug", name: "Nech Support" },
+      { slug: "valid-slug", name: "Slack" },
+      { slug: "valid-slug", name: "Open AI" },
+      { slug: "valid-slug", name: "Fuck Corp" },
+      { slug: "valid-slug", name: "F U C K" },
+      { slug: "valid-slug", name: "Support Desk" },
+      { slug: "valid-slug", name: "Straße Øresund Łódź İstanbul ıslak" },
+      { slug: "valid-slug", name: "Slàck" },
+      { slug: "valid-slug", name: "Sla\u0301ck" },
+      { slug: "valid-slug", name: "Team 👨‍👩‍👧‍👦" },
+      { slug: "valid-slug", name: "🏡".repeat(61) },
+      { slug: "valid-slug", name: "🏡".repeat(120) },
+      { slug: "valid-slug", name: "🏡".repeat(121) },
+      { slug: "valid-slug", name: "" },
+      { slug: "valid-slug", name: "   " },
+      { slug: "valid-slug", name: "\u200D" },
+      { slug: "valid-slug", name: "Acme\u0007Corp" },
+      { slug: "valid-slug", name: "Acme\nCorp" },
+      { slug: "valid-slug", name: "Acme\u200BCorp" },
+      { slug: "valid-slug", name: "Acme\u202ECorp" },
+      { slug: "valid-slug", name: "Acme\uFEFFCorp" },
+    ];
+
+    const seededInputs: { readonly slug?: string; readonly name?: string }[] = [
+      ...corpus,
+    ];
+    let state = 0x51a7c0de;
+    const nextRand = (): number => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state;
+    };
+    const slugPieces = [
+      "al",
+      "ex",
+      "team",
+      "slack",
+      "api",
+      "nech",
+      "shit",
+      "-",
+      "99",
+      "x",
+    ];
+    const namePieces = [
+      "Alex",
+      "Café",
+      "Straße",
+      "Slack",
+      "Migration",
+      "Nech",
+      "Ops",
+      " ",
+      "🏡",
+      "\u0007",
+    ];
+    for (let i = 0; i < 60; i += 1) {
+      const slug = [0, 1, 2]
+        .map(() => slugPieces[nextRand() % slugPieces.length])
+        .join(nextRand() % 2 === 0 ? "-" : "");
+      const name = [0, 1]
+        .map(() => namePieces[nextRand() % namePieces.length])
+        .join(" ");
+      seededInputs.push({ slug, name });
+    }
+
+    for (const sample of seededInputs) {
+      const tsResult = parseWorkspaceNaming(sample);
+      const expected = tsResult.ok ? null : tsResult.rejection;
+      const rows = await admin<{ rejection: string | null }[]>`
+        select private.workspace_naming_rejection(
+          ${sample.slug ?? null}::text,
+          ${sample.name ?? null}::text
+        ) as rejection
+      `;
+      expect(rows[0]?.rejection).toBe(expected);
+    }
+  });
+
+  test("[control:workspace-rename-auth] [control:workspace-rename-races] [control:workspace-create-replay] enforces owner rename, write locks, changed-fields legacy edits, audit integrity, race safety, and post-rename create replay", async () => {
+    const ownerUserId = requireOk(parseUserId(randomUUID()));
+    const adminUserId = requireOk(parseUserId(randomUUID()));
+    const otherUserId = requireOk(parseUserId(randomUUID()));
+    const createKey = `k-replay-${randomUUID().slice(0, 8)}`;
+    const originalSlug = `make-test-${randomUUID().slice(0, 6)}`;
+    const newSlug = `alex-${randomUUID().slice(0, 6)}`;
+
+    const ws = requireOk(
+      await createWorkspaceWithGeneral(runtimeDb, {
+        userId: ownerUserId,
+        slug: originalSlug,
+        name: "Make Test",
+        displayName: "Owner",
+        idempotencyKey: createKey,
+      }),
+    );
+    const owner = await humanPrincipalFor(ownerUserId, ws.workspaceId);
+
+    const adminInvite = requireOk(
+      await issueWorkspaceInvite(runtimeDb, owner, {
+        role: "admin",
+        expiresInHours: 24,
+      }),
+    );
+    requireOk(
+      await redeemWorkspaceInvite(runtimeDb, {
+        userId: adminUserId,
+        rawToken: adminInvite.rawToken,
+        displayName: "Workspace Admin",
+      }),
+    );
+    const adminPrincipal = await humanPrincipalFor(adminUserId, ws.workspaceId);
+
+    const adminDenied = await withRlsTransaction(
+      runtimeDb,
+      adminPrincipal,
+      (tx) => renameWorkspaceInTx(tx, { slug: newSlug, name: "Alex" }),
+    );
+    expect(adminDenied.ok).toBe(false);
+    if (!adminDenied.ok) expect(adminDenied.error._tag).toBe("Forbidden");
+
+    const blockedRename = await withRlsTransaction(runtimeDb, owner, (tx) =>
+      renameWorkspaceInTx(tx, { slug: "slack", name: "Alex" }),
+    );
+    expect(blockedRename.ok).toBe(false);
+    if (!blockedRename.ok)
+      expect(blockedRename.error._tag).toBe("InvalidInput");
+
+    const renamed = requireOk(
+      await withRlsTransaction(runtimeDb, owner, (tx) =>
+        renameWorkspaceInTx(tx, { slug: newSlug, name: "Alex" }),
+      ),
+    );
+    expect(renamed).toEqual({
+      workspaceId: ws.workspaceId,
+      workspaceSlug: newSlug,
+      workspaceName: "Alex",
+      unchanged: false,
+    });
+
+    const unchangedRetry = requireOk(
+      await withRlsTransaction(runtimeDb, owner, (tx) =>
+        renameWorkspaceInTx(tx, { slug: newSlug, name: "Alex" }),
+      ),
+    );
+    expect(unchangedRetry.unchanged).toBe(true);
+
+    const auditRows = await admin<
+      { event_type: string; metadata: Record<string, unknown> }[]
+    >`
+      select event_type, metadata
+        from public.audit_events
+       where workspace_id = ${ws.workspaceId}
+         and event_type = 'workspace.updated'
+    `;
+    expect(auditRows.length).toBe(1);
+    expect(auditRows[0]?.metadata).toEqual({
+      previous_slug: originalSlug,
+      slug: newSlug,
+      changed_fields: ["slug", "name"],
+    });
+
+    const claimedOldSlug = requireOk(
+      await createWorkspaceWithGeneral(runtimeDb, {
+        userId: otherUserId,
+        slug: originalSlug,
+        name: "Claimed By Other",
+        displayName: "Other Owner",
+      }),
+    );
+    expect(claimedOldSlug.workspaceSlug).toBe(originalSlug);
+
+    const replayedAfterRename = requireOk(
+      await createWorkspaceWithGeneral(runtimeDb, {
+        userId: ownerUserId,
+        slug: originalSlug,
+        name: "Make Test",
+        displayName: "Owner",
+        idempotencyKey: createKey,
+      }),
+    );
+    expect(replayedAfterRename.replayed).toBe(true);
+    expect(replayedAfterRename.workspaceId).toBe(ws.workspaceId);
+    expect(replayedAfterRename.workspaceSlug).toBe(newSlug);
+    expect(replayedAfterRename.workspaceName).toBe("Alex");
+
+    const raceSlug = `race-rn-${randomUUID().slice(0, 6)}`;
+    const otherOwner = await humanPrincipalFor(
+      otherUserId,
+      claimedOldSlug.workspaceId,
+    );
+    const [raceA, raceB] = await Promise.all([
+      withRlsTransaction(runtimeDb, owner, (tx) =>
+        renameWorkspaceInTx(tx, { slug: raceSlug }),
+      ),
+      withRlsTransaction(runtimeDb, otherOwner, (tx) =>
+        renameWorkspaceInTx(tx, { slug: raceSlug }),
+      ),
+    ]);
+    expect([raceA, raceB].filter((item) => item.ok).length).toBe(1);
+    expect(
+      [raceA, raceB].filter(
+        (item) => !item.ok && item.error._tag === "SlugConflict",
+      ).length,
+    ).toBe(1);
+
+    const legacyWsId = requireOk(parseWorkspaceId(randomUUID()));
+    const legacyOwnerUserId = requireOk(parseUserId(randomUUID()));
+    const legacySlug = `leg--${randomUUID().slice(0, 6)}`;
+    await admin`
+      insert into public.workspaces (id, slug, name)
+      values (${legacyWsId}, ${legacySlug}, 'Legacy Workspace')
+    `;
+    await admin`
+      insert into public.participants (workspace_id, kind, role, user_id, display_name)
+      values (${legacyWsId}, 'human', 'owner', ${legacyOwnerUserId}, 'Legacy Owner')
+    `;
+    const legacyOwner = await humanPrincipalFor(legacyOwnerUserId, legacyWsId);
+
+    const legacyNameOnly = requireOk(
+      await withRlsTransaction(runtimeDb, legacyOwner, (tx) =>
+        renameWorkspaceInTx(tx, {
+          slug: legacySlug,
+          name: "Clean Display Name",
+        }),
+      ),
+    );
+    expect(legacyNameOnly).toEqual({
+      workspaceId: legacyWsId,
+      workspaceSlug: legacySlug,
+      workspaceName: "Clean Display Name",
+      unchanged: false,
+    });
+
+    await admin`
+      update public.workspaces
+         set deletion_scheduled_at = now(),
+             deletion_due_at = now() + interval '7 days',
+             deletion_requested_by_participant_id = ${legacyOwner.participantId}
+       where id = ${legacyWsId}
+    `;
+    const lockedRename = await withRlsTransaction(
+      runtimeDb,
+      legacyOwner,
+      (tx) => renameWorkspaceInTx(tx, { name: "Blocked By Deletion" }),
+    );
+    expect(lockedRename.ok).toBe(false);
+    if (!lockedRename.ok) {
+      expect(lockedRename.error._tag).toBe("QuotaExceeded");
+    }
   });
 });

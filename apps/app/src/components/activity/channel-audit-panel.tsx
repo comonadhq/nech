@@ -8,7 +8,7 @@ import { Alert, Button, Input, Label } from "@nech/ui";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { detailFields } from "../../lib/compliance-model";
-import { useOptionalQueryClient } from "../providers";
+import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 import { fetchAuditEventDetail, fetchAuditEventsPage } from "./activity-api";
 
 const AUDIT_FILTER_FIELDS = [
@@ -33,6 +33,7 @@ export function ChannelAuditPanel({
   readonly initialQuery?: string;
 }) {
   const queryClient = useOptionalQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const [filters, setFilters] = useState(
     () => new URLSearchParams(initialQuery),
   );
@@ -55,7 +56,7 @@ export function ChannelAuditPanel({
     AuditCursor | undefined
   >(
     {
-      queryKey: ["compliance-audit", workspaceSlug, queryString],
+      queryKey: ["compliance-audit", workspaceScope, queryString],
       gcTime: 0,
       initialPageParam: undefined,
       queryFn: ({ pageParam, signal }) =>
@@ -67,7 +68,7 @@ export function ChannelAuditPanel({
 
   const detailQuery = useQuery<GetAuditEventResponseDto, Error>(
     {
-      queryKey: ["compliance-audit-detail", workspaceSlug, selectedEventId],
+      queryKey: ["compliance-audit-detail", workspaceScope, selectedEventId],
       enabled: selectedEventId !== null,
       gcTime: 0,
       queryFn: ({ signal }) => {

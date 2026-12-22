@@ -9,6 +9,7 @@ import {
   parsePublishArtefactResponse,
 } from "../../lib/m4-client-model";
 import { readApiError, readJsonSafe } from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import type {
   ArtefactListFilter,
   UploadArtefactSubmission,
@@ -35,7 +36,7 @@ export async function fetchArtefactsList(params: {
   }
   let res: Response;
   try {
-    res = await fetch(url.toString(), {
+    res = await fetchWorkspaceApi(url.toString(), {
       method: "GET",
       cache: "no-store",
       headers: { accept: "application/json" },
@@ -72,7 +73,7 @@ export async function fetchArtefactDetail(params: {
   url.searchParams.set("includeContent", "true");
   let res: Response;
   try {
-    res = await fetch(url.toString(), {
+    res = await fetchWorkspaceApi(url.toString(), {
       method: "GET",
       cache: "no-store",
       headers: { accept: "application/json" },
@@ -121,7 +122,7 @@ export async function submitArtefactUpload(params: {
   }
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWorkspaceApi(
       `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/artefacts`,
       {
         method: "POST",
@@ -175,7 +176,7 @@ export async function submitArtefactRevoke(params: {
 > {
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWorkspaceApi(
       `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/artefacts/${encodeURIComponent(params.artefactId)}`,
       {
         method: "POST",

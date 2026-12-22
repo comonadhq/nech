@@ -1,4 +1,4 @@
-import type { DbFailure } from "./billing";
+import { mapQuotaError, type DbFailure } from "./billing";
 import { randomBytes } from "node:crypto";
 import {
   hashBearerToken,
@@ -56,6 +56,23 @@ export type WorkspaceCreateFailure =
   | { readonly _tag: "SlugConflict"; readonly reason: string }
   | { readonly _tag: "IdempotencyConflict"; readonly reason: string }
   | { readonly _tag: "LimitReached"; readonly reason: string };
+
+export interface RenameWorkspaceInput {
+  readonly slug?: string | undefined;
+  readonly name?: string | undefined;
+}
+
+export interface RenamedWorkspaceRecord {
+  readonly workspaceId: WorkspaceId;
+  readonly workspaceSlug: string;
+  readonly workspaceName: string;
+  readonly unchanged: boolean;
+}
+
+export type WorkspaceRenameFailure =
+  | { readonly _tag: "InvalidInput"; readonly reason: string }
+  | { readonly _tag: "Forbidden"; readonly reason: string }
+  | { readonly _tag: "SlugConflict"; readonly reason: string };
 
 export interface WorkspaceInvitePreview {
   readonly workspaceSlug: string;
@@ -294,6 +311,113 @@ export async function createWorkspaceWithGeneral(
         };
     }
   } catch (error) {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: errorMessage(error),
+      },
+    };
+  }
+}
+
+export async function renameWorkspaceInTx(
+  tx: RlsTx,
+  input: RenameWorkspaceInput,
+): Promise<Result<RenamedWorkspaceRecord, WorkspaceRenameFailure | DbFailure>> {
+  try {
+    const result = await tx.execute(sql`
+      select outcome, workspace_id, workspace_slug, workspace_name
+        from private.rename_workspace_in_tx(
+          ${input.slug ?? null}::text,
+          ${input.name ?? null}::text
+        )
+    `);
+    const row = result[0];
+    if (!isRecord(row) || typeof row.outcome !== "string") {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "workspace rename returned empty result",
+        },
+      };
+    }
+
+    switch (row.outcome) {
+      case "forbidden":
+        return {
+          ok: false,
+          error: {
+            _tag: "Forbidden",
+            reason: "only an active workspace owner can rename the workspace",
+          },
+        };
+      case "invalid_input":
+        return {
+          ok: false,
+          error: {
+            _tag: "InvalidInput",
+            reason: "workspace slug or name is not allowed",
+          },
+        };
+      case "slug_taken":
+        return {
+          ok: false,
+          error: {
+            _tag: "SlugConflict",
+            reason: "workspace slug is already taken",
+          },
+        };
+      case "renamed":
+      case "unchanged": {
+        if (
+          typeof row.workspace_id !== "string" ||
+          typeof row.workspace_slug !== "string" ||
+          typeof row.workspace_name !== "string"
+        ) {
+          return {
+            ok: false,
+            error: {
+              _tag: "StorageUnavailable",
+              reason: "corrupt workspace rename row",
+            },
+          };
+        }
+        const wsId = parseWorkspaceId(row.workspace_id);
+        if (!wsId.ok) {
+          return {
+            ok: false,
+            error: {
+              _tag: "StorageUnavailable",
+              reason: "invalid workspace identifier returned by rename",
+            },
+          };
+        }
+        return {
+          ok: true,
+          value: {
+            workspaceId: wsId.value,
+            workspaceSlug: row.workspace_slug,
+            workspaceName: row.workspace_name,
+            unchanged: row.outcome === "unchanged",
+          },
+        };
+      }
+      default:
+        return {
+          ok: false,
+          error: {
+            _tag: "StorageUnavailable",
+            reason: `unexpected workspace rename outcome "${row.outcome}"`,
+          },
+        };
+    }
+  } catch (error) {
+    const quota = mapQuotaError(error);
+    if (quota !== undefined) {
+      return { ok: false, error: quota };
+    }
     return {
       ok: false,
       error: {

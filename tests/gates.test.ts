@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] oauth-cimd spec-links matrix, ChangeProof, and formal/OAuthCimd reference existing files, all 7 criteria, 6 invariants, 11 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/oauth-cimd.md";
-    const linksPath = ".astack/oauth-cimd-links.json";
-    const proofPath = ".astack/proof/oauth-cimd.json";
+  test("[control:spec-trace-valid] workspace-urls-and-switching spec-links matrix, ChangeProof, and formal/WorkspaceIdentity reference existing files, all 7 criteria, 6 invariants, 8 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/workspace-urls-and-switching.md";
+    const linksPath = ".astack/workspace-urls-and-switching-links.json";
+    const proofPath = ".astack/proof/workspace-urls-and-switching.json";
     for (const path of [
       planPath,
       linksPath,
@@ -220,12 +220,13 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/thread-drawer-refresh-race.json",
       ".astack/archive/mutation-cache-secrets.json",
       ".astack/archive/mcp-connection-metadata.json",
+      ".astack/archive/oauth-cimd.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
-    expect(
-      existsSync(join(REPO_ROOT, ".astack/proof/mcp-connection-metadata.json")),
-    ).toBe(false);
+    expect(existsSync(join(REPO_ROOT, ".astack/proof/oauth-cimd.json"))).toBe(
+      false,
+    );
 
     const flyToml = read("infrastructure/fly/fly.toml");
     expect(flyToml).toMatch(/\[\[vm\]\]/);
@@ -234,7 +235,7 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(flyToml).toMatch(/memory\s*=\s*"1gb"/);
 
     const plan = read(planPath);
-    const criteria = [...plan.matchAll(/\[criterion:(CIMD-[A-Z0-9-]+)\]/g)]
+    const criteria = [...plan.matchAll(/\[criterion:(WS-[A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
     expect(criteria).toHaveLength(7);
@@ -269,15 +270,15 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "cimd-ssrf-and-url",
-      "cimd-sql-cache-and-isolation",
-      "cimd-document-and-cache",
-      "cimd-oauth-lifecycle",
+      "workspace-naming-parity",
+      "workspace-rename-races",
+      "active-workspace-entry",
+      "workspace-rename-auth",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
-    expect(exemptions).toHaveLength(42);
+    expect(exemptions).toHaveLength(60);
     const exempt = exemptions.map((entry) => {
       const id = textValue(entry.control);
       expect(entry.kind).toBe("regression");
@@ -293,36 +294,36 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("oauth-cimd");
-    expect(proof.base).toBe("7d644e816292173ba31207897a19dcaad07dea30");
+    expect(proof.change).toBe("workspace-urls-and-switching");
+    expect(proof.base).toBe("5124883255d4032744156e69e1a9b723aa83f305");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Communication");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "packages/domain/src/cimd.ts",
-      symbol: "CimdClientState",
+      path: "packages/contracts/src/workspace-naming.ts",
+      symbol: "NormalizedWorkspaceNaming",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/OAuthCimd.tla");
-    expect(model.config).toBe("formal/OAuthCimd.cfg");
+    expect(model.module).toBe("formal/WorkspaceIdentity.tla");
+    expect(model.config).toBe("formal/WorkspaceIdentity.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
     expect(invariants).toHaveLength(6);
     expect(invariants[0]).toBe("TypeOK");
-    expect(invariants.at(-1)).toBe("OAuthCimdSafety");
+    expect(invariants.at(-1)).toBe("WorkspaceIdentitySafety");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
       (match) => textValue(match[1]),
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter(
-      (id) => id !== "TypeOK" && id !== "OAuthCimdSafety",
+      (id) => id !== "TypeOK" && id !== "WorkspaceIdentitySafety",
     );
     expect(safety).toHaveLength(4);
     expect(
@@ -337,19 +338,16 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(11);
+    expect(negatives).toHaveLength(8);
     for (const requiredAction of [
-      "ParseAndValidateUrl",
-      "FetchCimdDocument",
-      "ValidateAuthorizeCimd",
-      "TouchCimdCache304",
-      "LookupDcrClient",
-      "RenderCimdConsent",
-      "ApproveCimdGrant",
-      "ExchangeAndRefreshOffline",
-      "RevokeTokenOffline",
-      "RevokeCimdClient",
-      "AdvanceClock",
+      "ValidateNaming",
+      "CreateWorkspace",
+      "RenameWorkspace",
+      "ToggleWorkspaceLock",
+      "DemoteOrRevokeCaller",
+      "OpenTab",
+      "StaleTabMutation",
+      "ResolveRootEntry",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -414,74 +412,59 @@ describe("PR CI workflow security and pin invariants", () => {
       }),
     ).toEqual([
       {
-        modelAction: "ParseAndValidateUrl",
-        path: "packages/contracts/src/mcp-identity.ts",
-        symbol: "validateCimdClientIdUri",
+        modelAction: "ValidateNaming",
+        path: "packages/contracts/src/workspace-naming.ts",
+        symbol: "parseWorkspaceNaming",
       },
       {
-        modelAction: "ParseAndValidateUrl",
-        path: "packages/domain/src/cimd.ts",
-        symbol: "parseOAuthClientIdentifier",
+        modelAction: "ValidateNaming",
+        path: "packages/domain/src/workspaces.ts",
+        symbol: "parseCreateWorkspaceCommand",
       },
       {
-        modelAction: "FetchCimdDocument",
-        path: "packages/runtime/src/cimd-fetcher.ts",
-        symbol: "makeCimdMetadataLayer",
+        modelAction: "ValidateNaming",
+        path: "packages/domain/src/workspaces.ts",
+        symbol: "parseRenameWorkspaceCommand",
       },
       {
-        modelAction: "ValidateAuthorizeCimd",
-        path: "packages/application/src/oauth.ts",
-        symbol: "OAuthServiceLive",
+        modelAction: "CreateWorkspace",
+        path: "packages/db/src/workspaces.ts",
+        symbol: "createWorkspaceWithGeneral",
       },
       {
-        modelAction: "ValidateAuthorizeCimd",
-        path: "packages/db/src/oauth.ts",
-        symbol: "upsertCimdOAuthClient",
+        modelAction: "RenameWorkspace",
+        path: "packages/db/src/workspaces.ts",
+        symbol: "renameWorkspaceInTx",
       },
       {
-        modelAction: "TouchCimdCache304",
-        path: "packages/db/src/oauth.ts",
-        symbol: "touchCimdOAuthClientCache",
+        modelAction: "RenameWorkspace",
+        path: "packages/application/src/workspaces.ts",
+        symbol: "WorkspaceServiceLive",
       },
       {
-        modelAction: "LookupDcrClient",
-        path: "packages/db/src/oauth.ts",
-        symbol: "lookupOAuthClient",
+        modelAction: "RenameWorkspace",
+        path: "apps/app/src/lib/workspace-rename-route.ts",
+        symbol: "handleRenameWorkspacePatch",
       },
       {
-        modelAction: "ApproveCimdGrant",
-        path: "packages/application/src/oauth.ts",
-        symbol: "OAuthServiceLive",
+        modelAction: "OpenTab",
+        path: "apps/app/src/components/chrome/workspace-menu.tsx",
+        symbol: "WorkspaceMenu",
       },
       {
-        modelAction: "ApproveCimdGrant",
-        path: "packages/db/src/oauth.ts",
-        symbol: "lockCimdOAuthClientInTx",
+        modelAction: "StaleTabMutation",
+        path: "apps/app/src/lib/route-helpers.ts",
+        symbol: "checkExpectedWorkspaceId",
       },
       {
-        modelAction: "ApproveCimdGrant",
-        path: "packages/db/src/oauth.ts",
-        symbol: "issueOAuthAuthorizationCodeInTx",
+        modelAction: "ResolveRootEntry",
+        path: "apps/app/src/lib/active-workspace.ts",
+        symbol: "resolveWorkspaceEntry",
       },
       {
-        modelAction: "ExchangeAndRefreshOffline",
-        path: "packages/db/src/oauth.ts",
-        symbol: "exchangeCode",
-      },
-      {
-        modelAction: "ExchangeAndRefreshOffline",
-        path: "packages/db/src/oauth.ts",
-        symbol: "refreshToken",
-      },
-      {
-        modelAction: "RevokeTokenOffline",
-        path: "packages/db/src/oauth.ts",
-        symbol: "revokeToken",
-      },
-      {
-        modelAction: "RenderCimdConsent",
-        path: "apps/app/src/components/oauth/oauth-client-metadata.tsx",
-        symbol: "OAuthClientMetadata",
+        modelAction: "ResolveRootEntry",
+        path: "apps/app/src/lib/active-workspace.ts",
+        symbol: "resolveLastConversationPath",
       },
     ]);
 

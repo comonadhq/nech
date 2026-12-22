@@ -126,6 +126,7 @@ export {
   listWorkspaceInvitesInTx,
   previewWorkspaceInvite,
   redeemWorkspaceInvite,
+  renameWorkspaceInTx,
   revokeWorkspaceInviteInTx,
   type CreateWorkspaceInput,
   type InviteManageFailure,
@@ -133,6 +134,8 @@ export {
   type InviteTokenRecord,
   type IssueInviteInput,
   type RedeemInviteInput,
+  type RenamedWorkspaceRecord,
+  type RenameWorkspaceInput,
   type WorkspaceCreateFailure,
   type WorkspaceInvitePreview,
   type WorkspaceInviteRole,
@@ -140,6 +143,7 @@ export {
   type WorkspaceInviteSummary,
   type WorkspaceMembership,
   type WorkspaceRecord,
+  type WorkspaceRenameFailure,
 } from "./workspaces";
 export {
   addConversationMemberInTx,

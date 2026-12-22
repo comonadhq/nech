@@ -43,7 +43,7 @@ export function ProjectAgentConnectPanel({
 }: ChannelContext) {
   const [selection, setSelection] = useState("claude-code");
   const connections = useQuery({
-    queryKey: ["admin-connections", context.workspaceSlug, "project"],
+    queryKey: ["admin-connections", context.workspaceId, "project"],
     queryFn: ({ signal }) =>
       fetchAdminConnections(context.workspaceSlug, signal),
   });

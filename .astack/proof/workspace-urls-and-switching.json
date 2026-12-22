@@ -1,0 +1,737 @@
+{
+  "version": 1,
+  "change": "workspace-urls-and-switching",
+  "base": "5124883255d4032744156e69e1a9b723aa83f305",
+  "scope": [
+    {
+      "path": "CONTEXT.md",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "packages/contracts/src/workspace-naming.ts",
+      "obligation": "WS-NAME-01"
+    },
+    {
+      "path": "packages/contracts/src/workspace-naming-terms.ts",
+      "obligation": "WS-NAME-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "WS-NAME-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "packages/contracts/tests/workspace-naming.test.ts",
+      "obligation": "WS-NAME-01"
+    },
+    {
+      "path": "packages/domain/src/workspaces.ts",
+      "obligation": "WS-NAME-02"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "WS-NAME-02"
+    },
+    {
+      "path": "packages/domain/tests/messaging.test.ts",
+      "obligation": "WS-NAME-02"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99j_workspace_identity.sql",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20261228000100_workspace_identity.sql",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "packages/db/src/schema/workspaces.ts",
+      "obligation": "WS-RACE-01"
+    },
+    {
+      "path": "packages/db/src/workspaces.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "packages/db/tests/workspace-lifecycle.test.ts",
+      "obligation": "WS-RACE-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "packages/application/src/index.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "packages/application/src/messaging.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "packages/application/src/workspaces.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "packages/application/tests/messaging.test.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "apps/api/src/openapi.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "apps/api/src/parity.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "apps/api/tests/cli-openapi-conformance.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "apps/api/tests/cli-wire-golden.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "apps/api/tests/doors.test.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "apps/api/tests/fixtures/cli-wire-golden.v1.json",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/cli.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/operations.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "packages/sdk/cli/tests/b23-cli-compliance.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "apps/app/src/lib/active-workspace.ts",
+      "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "apps/app/src/lib/compliance-model.ts",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/lib/google-auth.ts",
+      "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/src/lib/governance-model.ts",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/lib/realtime-client.ts",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/lib/return-url.ts",
+      "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/src/lib/route-helpers.ts",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-fetch.ts",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-rename-route.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-route.ts",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/proxy.ts",
+      "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/src/app/api/auth/login/route.ts",
+      "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/route.ts",
+      "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/shell/route.ts",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/app/page.tsx",
+      "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/layout.tsx",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/not-found.tsx",
+      "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/page.tsx",
+      "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/src/components/activity/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/agents-client.tsx",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/auth/*",
+      "obligation": "WS-NAME-02"
+    },
+    {
+      "path": "apps/app/src/components/billing/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/*",
+      "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/dialogs/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/handoffs/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/memory/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/memory-client.tsx",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/message-feed.tsx",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/message-revisions-dialog.tsx",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/providers.tsx",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/quick-switcher.tsx",
+      "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/src/components/requests/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/search-dialog.tsx",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/thread-drawer.tsx",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-chrome.tsx",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-dialogs.tsx",
+      "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/tests/active-workspace.test.ts",
+      "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/tests/b03-oversight-web.test.ts",
+      "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/tests/b25-google-auth.test.ts",
+      "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/tests/workspace-menu.test.ts",
+      "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "tooling/schema-drift.ts",
+      "obligation": "WS-NAME-01"
+    },
+    {
+      "path": "tooling/sdk-pack-smoke.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "tooling/workspace-naming-sql.ts",
+      "obligation": "WS-NAME-01"
+    },
+    {
+      "path": "tests/b21-cli-boundary.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "docs/adr/0031-workspace-naming-rename-and-switching.md",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "docs/plans/workspace-urls-and-switching.md",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": "formal/WorkspaceIdentity.*",
+      "obligation": "WS-DOORS-01"
+    },
+    {
+      "path": ".astack/**",
+      "obligation": "WS-DOORS-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/workspace-urls-and-switching.md",
+    "aggregate": {
+      "path": "packages/contracts/src/workspace-naming.ts",
+      "symbol": "NormalizedWorkspaceNaming"
+    },
+    "terms": [
+      "Workspace",
+      "Workspace Slug",
+      "Blocked Workspace Name",
+      "Conversation",
+      "Channel",
+      "Audit Event",
+      "Read-Only Lock"
+    ],
+    "invariants": [
+      {
+        "name": "Create and rename admit only canonical unblocked Workspace Slugs and names while checking only changed fields on legacy rows",
+        "modelRef": "NamingAndChangedFieldSafe"
+      },
+      {
+        "name": "Only an active human owner can rename a writable Workspace and each committed rename emits one atomic Audit Event",
+        "modelRef": "RenameAuthLockAndAuditSafe"
+      },
+      {
+        "name": "Workspace Slugs stay globally unique and idempotent create retries replay against immutable creation values after rename",
+        "modelRef": "UniqueSlugAndCreateReplaySafe"
+      },
+      {
+        "name": "Root entry resolves only live memberships and eligible non-archived Conversations and stale tabs cannot write across slug reuse",
+        "modelRef": "EntryAndSlugReuseSafe"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/workspace-urls-and-switching-links.json",
+      "criteria": [
+        "WS-NAME-01",
+        "WS-NAME-02",
+        "WS-RENAME-01",
+        "WS-RACE-01",
+        "WS-REUSE-01",
+        "WS-ENTRY-01",
+        "WS-DOORS-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0031-workspace-naming-rename-and-switching.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0031-workspace-naming-rename-and-switching.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0031-workspace-naming-rename-and-switching.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Private four-category Blocked Workspace Name lists, NFKD and special-Latin folding, code-point validation, SQL term array generation, FOR UPDATE/FOR SHARE transactional rename with atomic Audit Events, immutable create-replay columns, active-Workspace UUID cookie bounds, and expectedWorkspaceId slug-reuse enforcement behind @nech/contracts, @nech/domain, @nech/db, @nech/application, and apps/app.",
+    "callersKnow": [
+      "parseWorkspaceNaming, slugifyWorkspaceName, and formatWorkspaceUrl validate canonical slugs and names and format app.nech.ai/w/<slug> without exposing private term lists.",
+      "parseCreateWorkspaceCommand, parseRenameWorkspaceCommand, createWorkspaceWithGeneral, renameWorkspaceInTx, and WorkspaceServiceLive enforce owner-only writable rename, changed-fields validation, atomic audit logging, and immutable create replay.",
+      "resolveWorkspaceEntry, resolveLastConversationPath, checkExpectedWorkspaceId, handleRenameWorkspacePatch, and WorkspaceMenu keep root entry, switching, and browser mutations isolated to live memberships and workspaceId."
+    ],
+    "deletionTest": "Removing packages/contracts/src/workspace-naming.ts and apps/app/src/lib/active-workspace.ts forces SQL, domain schemas, API doors, and React chrome to duplicate blocked-name folding, cookie bounds, and workspaceId isolation checks with immediate drift risk.",
+    "alternatives": [
+      {
+        "name": "Store blocked Workspace terms in a seeded PostgreSQL table and keep a workspace_slug_aliases redirect table",
+        "rejectedBecause": "Seeded database rows can drift from code while CI passes, and slug redirect tables add extra RLS, takeover, and lifecycle complexity compared to immediate slug release with workspaceId-bound tabs."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/contracts/src/workspace-naming.ts",
+          "symbol": "parseWorkspaceNaming"
+        },
+        "modelAction": "ValidateNaming"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/workspaces.ts",
+          "symbol": "parseCreateWorkspaceCommand"
+        },
+        "modelAction": "ValidateNaming"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/workspaces.ts",
+          "symbol": "parseRenameWorkspaceCommand"
+        },
+        "modelAction": "ValidateNaming"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/workspaces.ts",
+          "symbol": "createWorkspaceWithGeneral"
+        },
+        "modelAction": "CreateWorkspace"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/workspaces.ts",
+          "symbol": "renameWorkspaceInTx"
+        },
+        "modelAction": "RenameWorkspace"
+      },
+      {
+        "concrete": {
+          "path": "packages/application/src/workspaces.ts",
+          "symbol": "WorkspaceServiceLive"
+        },
+        "modelAction": "RenameWorkspace"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/workspace-rename-route.ts",
+          "symbol": "handleRenameWorkspacePatch"
+        },
+        "modelAction": "RenameWorkspace"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/workspace-menu.tsx",
+          "symbol": "WorkspaceMenu"
+        },
+        "modelAction": "OpenTab"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/route-helpers.ts",
+          "symbol": "checkExpectedWorkspaceId"
+        },
+        "modelAction": "StaleTabMutation"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/active-workspace.ts",
+          "symbol": "resolveWorkspaceEntry"
+        },
+        "modelAction": "ResolveRootEntry"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/active-workspace.ts",
+          "symbol": "resolveLastConversationPath"
+        },
+        "modelAction": "ResolveRootEntry"
+      }
+    ],
+    "omitted": [
+      "Exact Unicode NFKD and special-Latin character tables, SQL term-array drift checks, PostgreSQL RLS grants, OpenAPI omission assertions, CLI golden wire serialization, and Playwright 390x844 DOM flows are verified by unit, schema:drift, pgTAP, DB concurrency, API door, CLI pack, mounted web, and Playwright E2E tests."
+    ]
+  },
+  "model": {
+    "module": "formal/WorkspaceIdentity.tla",
+    "config": "formal/WorkspaceIdentity.cfg",
+    "invariants": [
+      "TypeOK",
+      "NamingAndChangedFieldSafe",
+      "RenameAuthLockAndAuditSafe",
+      "UniqueSlugAndCreateReplaySafe",
+      "EntryAndSlugReuseSafe",
+      "WorkspaceIdentitySafety"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Two Workspaces (one starting with a legacy slug), finite canonical/legacy/blocked slug and name classes, bounded rename/audit counters (0..2), finite caller roles, write locks, browser tab bindings, and root entry states."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/WorkspaceIdentity.tla",
+      "action": "ValidateNaming",
+      "original": "       THEN namingViolationAdmitted' = FALSE",
+      "replacement": "       THEN namingViolationAdmitted' = TRUE",
+      "defect": "N01: Admitting a blocked or malformed Workspace Slug or name in ValidateNaming violates NamingAndChangedFieldSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "NamingAndChangedFieldSafe"
+      }
+    },
+    {
+      "file": "formal/WorkspaceIdentity.tla",
+      "action": "RenameWorkspace",
+      "original": "           THEN /\\ namingViolationAdmitted' = (\n                     IF slugChanged \\/ nameChanged THEN FALSE ELSE namingViolationAdmitted\n                   )",
+      "replacement": "           THEN /\\ namingViolationAdmitted' = (\n                     IF slugChanged \\/ nameChanged THEN TRUE ELSE namingViolationAdmitted\n                   )",
+      "defect": "N02: Admitting a blocked or malformed changed field in RenameWorkspace violates NamingAndChangedFieldSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "NamingAndChangedFieldSafe"
+      }
+    },
+    {
+      "file": "formal/WorkspaceIdentity.tla",
+      "action": "RenameWorkspace",
+      "original": "       THEN /\\ unauthorizedOrLockedRename' = FALSE",
+      "replacement": "       THEN /\\ unauthorizedOrLockedRename' = TRUE",
+      "defect": "N03: Committing a Workspace rename for a non-owner, revoked caller, or locked Workspace violates RenameAuthLockAndAuditSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "RenameAuthLockAndAuditSafe"
+      }
+    },
+    {
+      "file": "formal/WorkspaceIdentity.tla",
+      "action": "RenameWorkspace",
+      "original": "                    /\\ renameCommitCount' = renameCommitCount + 1\n                    /\\ auditCount' = auditCount + 1",
+      "replacement": "                    /\\ renameCommitCount' = renameCommitCount + 1\n                    /\\ auditCount' = auditCount",
+      "defect": "N04: Committing a Workspace rename without emitting an atomic Audit Event violates RenameAuthLockAndAuditSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "RenameAuthLockAndAuditSafe"
+      }
+    },
+    {
+      "file": "formal/WorkspaceIdentity.tla",
+      "action": "CreateWorkspace",
+      "original": "                ELSE IF wsSlug[1] = slugChoice\n                  THEN /\\ slugCollisionOrReplayBreak' = FALSE\n                       /\\ UNCHANGED <<\n                            wsExists, wsSlug, wsName, createdSlug, createdName,\n                            namingViolationAdmitted\n                          >>",
+      "replacement": "                ELSE IF wsSlug[1] = slugChoice\n                  THEN /\\ wsExists' = [wsExists EXCEPT ![2] = TRUE]\n                       /\\ wsSlug' = [wsSlug EXCEPT ![2] = slugChoice]\n                       /\\ wsName' = [wsName EXCEPT ![2] = nameChoice]\n                       /\\ createdSlug' = [createdSlug EXCEPT ![2] = slugChoice]\n                       /\\ createdName' = [createdName EXCEPT ![2] = nameChoice]\n                       /\\ UNCHANGED <<\n                            namingViolationAdmitted, slugCollisionOrReplayBreak\n                          >>",
+      "defect": "N05: Creating Workspace 2 with a slug currently held by Workspace 1 violates UniqueSlugAndCreateReplaySafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "UniqueSlugAndCreateReplaySafe"
+      }
+    },
+    {
+      "file": "formal/WorkspaceIdentity.tla",
+      "action": "CreateWorkspace",
+      "original": "         THEN /\\ slugCollisionOrReplayBreak' = (\n                   IF slugChoice # wsSlug[2] THEN FALSE ELSE slugCollisionOrReplayBreak\n                 )",
+      "replacement": "         THEN /\\ slugCollisionOrReplayBreak' = (\n                   IF slugChoice # wsSlug[2] THEN TRUE ELSE slugCollisionOrReplayBreak\n                 )",
+      "defect": "N06: Comparing an idempotent create retry against mutable wsSlug instead of immutable createdSlug breaks replay after rename and violates UniqueSlugAndCreateReplaySafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "UniqueSlugAndCreateReplaySafe"
+      }
+    },
+    {
+      "file": "formal/WorkspaceIdentity.tla",
+      "action": "ResolveRootEntry",
+      "original": "              /\\ lastRestoredConv' =\n                   IF convState = \"open_member\" THEN \"open_member\" ELSE \"none\"",
+      "replacement": "              /\\ lastRestoredConv' = convState",
+      "defect": "N07: Restoring an archived Channel, oversight Agent DM, or foreign Conversation on entry violates EntryAndSlugReuseSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "EntryAndSlugReuseSafe"
+      }
+    },
+    {
+      "file": "formal/WorkspaceIdentity.tla",
+      "action": "StaleTabMutation",
+      "original": "       THEN staleCrossTenantWrite' = FALSE",
+      "replacement": "       THEN staleCrossTenantWrite' = TRUE",
+      "defect": "N08: Allowing a stale browser tab to mutate a different Workspace after immediate slug reuse violates EntryAndSlugReuseSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "EntryAndSlugReuseSafe"
+      }
+    }
+  ],
+  "limits": [
+    "The TLA+ model abstracts Unicode NFKD and special-Latin folding tables, exact blocked-term arrays, PostgreSQL RLS and column grants, HTTP/OpenAPI/CLI serialization, and Playwright browser DOM rendering; those are verified by packages/contracts/tests/workspace-naming.test.ts, tooling/schema-drift.ts, pgTAP, packages/db/tests/workspace-lifecycle.test.ts, apps/api/tests/doors.test.ts, bun run test:pack, apps/app/tests/active-workspace.test.ts, apps/app/tests/workspace-menu.test.ts, and Playwright E2E."
+  ]
+}

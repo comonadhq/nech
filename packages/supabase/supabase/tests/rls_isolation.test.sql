@@ -1,6 +1,6 @@
 begin;
 
-select plan(1042);
+select plan(1049);
 
 select is(
   (
@@ -9969,6 +9969,97 @@ select is(
   'Acme CIMD Agent v2',
   '[control:cimd-sql-cache-and-isolation] oauth_clients_update_cimd_oauth_writer prevents nech_oauth_writer from modifying revoked CIMD rows'
 );
+
+insert into public.workspaces (id, slug, name) values
+  ('10000000-0000-4000-8000-000000000091', 'pgtap-rn-a', 'Rename Workspace A'),
+  ('10000000-0000-4000-8000-000000000092', 'pgtap-rn-b', 'Rename Workspace B');
+
+insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+  ('20000000-0000-4000-8000-000000000090', '10000000-0000-4000-8000-000000000091', 'human', 'owner', '30000000-0000-4000-8000-000000000090', 'Owner A'),
+  ('20000000-0000-4000-8000-000000000091', '10000000-0000-4000-8000-000000000091', 'human', 'admin', '30000000-0000-4000-8000-000000000091', 'Admin A'),
+  ('20000000-0000-4000-8000-000000000092', '10000000-0000-4000-8000-000000000091', 'human', 'member', '30000000-0000-4000-8000-000000000092', 'Member A'),
+  ('20000000-0000-4000-8000-000000000093', '10000000-0000-4000-8000-000000000091', 'agent', 'member', null, 'Agent A');
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000091', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000090', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000090', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
+
+set local role nech_tenant;
+select throws_ok(
+  $$update public.workspaces set slug = 'direct-bypass' where id = '10000000-0000-4000-8000-000000000091'$$,
+  '42501',
+  null,
+  '[control:workspace-rename-auth] nech_tenant cannot update public.workspaces directly'
+);
+reset role;
+
+set local role nech_bootstrap_writer;
+update public.workspaces
+   set slug = 'hijack-ws-b'
+ where id = '10000000-0000-4000-8000-000000000092';
+reset role;
+
+select is(
+  (select slug from public.workspaces where id = '10000000-0000-4000-8000-000000000092'),
+  'pgtap-rn-b',
+  '[control:workspace-rename-auth] workspaces_update_bootstrap_writer blocks cross-workspace updates'
+);
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000091', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000091', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.rename_workspace_in_tx('pgtap-admin-try', 'Admin Try')),
+  'forbidden',
+  '[control:workspace-rename-auth] rename_workspace_in_tx denies workspace admin'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000092', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000092', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.rename_workspace_in_tx('pgtap-member-try', 'Member Try')),
+  'forbidden',
+  '[control:workspace-rename-auth] rename_workspace_in_tx denies workspace member'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000093', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.auth_mode', 'pat', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.rename_workspace_in_tx('pgtap-agent-try', 'Agent Try')),
+  'forbidden',
+  '[control:workspace-rename-auth] rename_workspace_in_tx denies machine agent'
+);
+reset role;
+
+select set_config('nech.workspace_id', '', true);
+select set_config('nech.participant_id', '', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.rename_workspace_in_tx('pgtap-noclaim-try', 'No Claim')),
+  'forbidden',
+  '[control:workspace-rename-auth] rename_workspace_in_tx denies absent claims'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000091', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000090', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000090', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
+set local role nech_tenant;
+select is(
+  (select outcome || ':' || workspace_slug || ':' || workspace_name from private.rename_workspace_in_tx('pgtap-alex', 'Alex')),
+  'renamed:pgtap-alex:Alex',
+  '[control:workspace-rename-auth] rename_workspace_in_tx lets active human JWT owner rename workspace'
+);
+reset role;
 
 select * from finish();
 

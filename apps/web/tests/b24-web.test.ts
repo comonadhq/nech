@@ -136,7 +136,7 @@ test("[control:b24-web-site] readers can reach every guide and inspect the compl
   expect(mcp).toContain("Input schema");
   expect(mcp).toContain("messages:read");
   const cli = renderToStaticMarkup(Cli());
-  expect(cli.match(/data-slot="collapsible-trigger"/g)).toHaveLength(88);
+  expect(cli.match(/data-slot="collapsible-trigger"/g)).toHaveLength(89);
   for (const operation of REFERENCE.cliOperations)
     expect(cli).toContain(operation.id);
   const starts = renderToStaticMarkup(Quickstarts());

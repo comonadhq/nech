@@ -54,6 +54,8 @@ import {
   readApiError,
   readJsonSafe,
 } from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
+import { useOptionalWorkspaceId } from "../providers";
 
 interface CommunicationsListClientProps {
   readonly workspaceSlug: string;
@@ -66,6 +68,7 @@ export function CommunicationsListClient({
   ownedAgents,
   initialList,
 }: CommunicationsListClientProps): React.JSX.Element {
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const encodedSlug = encodeURIComponent(workspaceSlug);
   const [filters, setFilters] = useQueryStates(
     {
@@ -98,7 +101,7 @@ export function CommunicationsListClient({
   >({
     queryKey: [
       "oversight",
-      workspaceSlug,
+      workspaceScope,
       "list",
       filters.kind,
       validAgentId,
@@ -125,7 +128,7 @@ export function CommunicationsListClient({
       if (typeof pageParam === "string") {
         url.searchParams.set("cursor", pageParam);
       }
-      const response = await fetch(url.toString(), {
+      const response = await fetchWorkspaceApi(url.toString(), {
         cache: "no-store",
         headers: { accept: "application/json" },
         signal,
@@ -155,7 +158,7 @@ export function CommunicationsListClient({
   const searchQuery = useQuery<WebOversightSearchResponse>({
     queryKey: [
       "oversight",
-      workspaceSlug,
+      workspaceScope,
       "search",
       submittedSearch,
       validAgentId,
@@ -172,7 +175,7 @@ export function CommunicationsListClient({
         url.searchParams.set("agentParticipantId", validAgentId);
       }
       url.searchParams.set("limit", "25");
-      const response = await fetch(url.toString(), {
+      const response = await fetchWorkspaceApi(url.toString(), {
         cache: "no-store",
         headers: { accept: "application/json" },
         signal,

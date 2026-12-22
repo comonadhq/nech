@@ -29,6 +29,7 @@ import type { RealtimeConnectionStatus } from "../../lib/realtime-client";
 import { initialsFor } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { workspaceViews } from "../quick-switcher";
+import { WorkspaceMenu } from "./workspace-menu";
 
 export interface SidebarRailProps {
   readonly workspaceSlug: string;
@@ -71,9 +72,7 @@ export function SidebarRail({
   return (
     <ShellSidebar mode="minimized" data-testid="desktop-sidebar-rail">
       <div className="flex flex-col items-center gap-1.5 border-b border-sidebar-border px-2 py-3">
-        <Avatar className="h-8 w-8 border-sidebar-border bg-accent text-accent-ink">
-          <AvatarFallback>{initialsFor(view.workspace.name)}</AvatarFallback>
-        </Avatar>
+        <WorkspaceMenu view={view} variant="rail" />
         <div className="flex flex-col items-center gap-1">
           <Tooltip>
             <TooltipTrigger

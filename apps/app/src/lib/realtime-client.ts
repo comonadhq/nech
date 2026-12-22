@@ -1,3 +1,4 @@
+import { EXPECTED_WORKSPACE_ID_HEADER } from "./active-workspace";
 import { isRecord } from "./shared";
 
 export const MAX_SSE_BUFFER_CHARS = 65_536;
@@ -596,7 +597,10 @@ export function shouldStopRealtimeReconnect(
   switch (reason.kind) {
     case "ticket_http":
       return (
-        reason.status === 401 || reason.status === 403 || reason.status === 404
+        reason.status === 401 ||
+        reason.status === 403 ||
+        reason.status === 404 ||
+        reason.status === 409
       );
     case "stream_http":
       return reason.status === 401 || reason.status === 403;
@@ -622,6 +626,7 @@ export type RealtimeFetch = (
 
 export interface RealtimeStreamLoopOptions {
   readonly ticketUrl: string;
+  readonly expectedWorkspaceId?: string | undefined;
   readonly includeOversight?: boolean | undefined;
   readonly fetchImpl?: RealtimeFetch | undefined;
   readonly onEvent: (event: RealtimeEvent) => void;
@@ -701,6 +706,9 @@ export function startRealtimeStreamLoop(
         headers: {
           "content-type": "application/json",
           accept: "application/json",
+          ...(options.expectedWorkspaceId !== undefined
+            ? { [EXPECTED_WORKSPACE_ID_HEADER]: options.expectedWorkspaceId }
+            : {}),
         },
         body: options.includeOversight
           ? JSON.stringify({ includeOversight: true })
@@ -748,6 +756,16 @@ export function startRealtimeStreamLoop(
     const ticketPayload = parseBrowserRealtimeTicketPayload(ticketRaw);
     if (ticketPayload === undefined) {
       scheduleReconnect(null);
+      return;
+    }
+    if (
+      options.expectedWorkspaceId !== undefined &&
+      ticketPayload.workspaceId.toLowerCase() !==
+        options.expectedWorkspaceId.toLowerCase()
+    ) {
+      stopped = true;
+      options.onStatusChange?.("revoked");
+      options.onRevoked?.();
       return;
     }
 

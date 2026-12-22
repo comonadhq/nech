@@ -659,7 +659,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
     expect(allowedStripe).toEqual({
       billingRedirectAllowed: true,
-      safeReturnPath: "/onboarding",
+      safeReturnPath: "/",
       activeKey: "key-1",
       retainedKeyAfterOutcome: "key-1",
     });
@@ -676,7 +676,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
     expect(blockedExternal).toEqual({
       billingRedirectAllowed: false,
-      safeReturnPath: "/onboarding",
+      safeReturnPath: "/",
       activeKey: "key-2",
       retainedKeyAfterOutcome: null,
     });
@@ -692,7 +692,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       succeeded: false,
     });
     expect(strippedConnect.billingRedirectAllowed).toBe(true);
-    expect(strippedConnect.safeReturnPath).toBe("/onboarding");
+    expect(strippedConnect.safeReturnPath).toBe("/");
     expect(strippedConnect.retainedKeyAfterOutcome).toBe("key-3");
 
     expect(slugifyWorkspaceName("  Acme Robotics! ")).toBe("acme-robotics");
@@ -5139,7 +5139,10 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
 
         expect(toastSpy).toHaveBeenCalledTimes(0);
         expect(invalidateSpy).toHaveBeenCalledWith({
-          queryKey: ["workspace-invites", "team-a"],
+          queryKey: [
+            "workspace-invites",
+            "11111111-1111-4111-8111-111111111111",
+          ],
         });
         expect(findInviteLinkInput(mounted.container)).toBeUndefined();
         expect(allInputValues(mounted.container).join("\n")).not.toContain(
@@ -5258,7 +5261,10 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expect(resolvedFromLayoutB).toBe(true);
         expect(toastSpy).toHaveBeenCalledTimes(0);
         expect(invalidateSpy).toHaveBeenCalledWith({
-          queryKey: ["workspace-invites", "team-a"],
+          queryKey: [
+            "workspace-invites",
+            "11111111-1111-4111-8111-111111111111",
+          ],
         });
         expect(findInviteLinkInput(keyedMounted.container)).toBeUndefined();
         expect(allInputValues(keyedMounted.container).join("\n")).not.toContain(

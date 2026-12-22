@@ -1,6 +1,9 @@
 "use client";
 
-import type { HumanWorkspaceMembershipDto } from "@nech/contracts";
+import {
+  formatWorkspaceUrl,
+  type HumanWorkspaceMembershipDto,
+} from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -146,7 +149,7 @@ export function OnboardingView({
                               {ws.workspaceName}
                             </h2>
                             <p className="truncate font-mono text-xs text-ink-muted">
-                              /{ws.workspaceSlug}
+                              {formatWorkspaceUrl(ws.workspaceSlug)}
                             </p>
                           </div>
                         </div>

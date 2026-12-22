@@ -28,6 +28,7 @@ test("[control:b21-door-counts] the pre-billing doors retain their access and MC
         "exports.get",
         "workspaces.requestDeletion",
         "workspaces.cancelDeletion",
+        "workspaces.rename",
       ].includes(d.procedurePath) &&
       !d.procedurePath.startsWith("billing.") &&
       !d.procedurePath.startsWith("oversight.") &&

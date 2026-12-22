@@ -1,0 +1,372 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/workspace-urls-and-switching.md"],
+  "tests": [
+    "packages/contracts/tests/workspace-naming.test.ts",
+    "packages/domain/tests/messaging.test.ts",
+    "packages/db/tests/workspace-lifecycle.test.ts",
+    "apps/api/tests/doors.test.ts",
+    "apps/api/tests/b16-doors.test.ts",
+    "apps/api/tests/b22-doors.test.ts",
+    "apps/api/tests/cli-openapi-conformance.test.ts",
+    "apps/app/tests/active-workspace.test.ts",
+    "apps/app/tests/workspace-menu.test.ts",
+    "apps/app/e2e/web-shell.spec.ts",
+    "tests/b24-docs-reference.test.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "WS-NAME-01",
+      "controls": [
+        "workspace-blocked-names",
+        "workspace-slugify",
+        "workspace-naming-parity"
+      ]
+    },
+    {
+      "criterion": "WS-NAME-02",
+      "controls": [
+        "workspace-naming-format",
+        "workspace-url-preview",
+        "workspace-rename-command"
+      ]
+    },
+    {
+      "criterion": "WS-RENAME-01",
+      "controls": [
+        "workspace-rename-auth",
+        "workspace-rename-door",
+        "workspace-rename-bff"
+      ]
+    },
+    {
+      "criterion": "WS-RACE-01",
+      "controls": ["workspace-rename-races", "workspace-create-replay"]
+    },
+    {
+      "criterion": "WS-REUSE-01",
+      "controls": ["workspace-e2e-slug-reuse-isolation"]
+    },
+    {
+      "criterion": "WS-ENTRY-01",
+      "controls": [
+        "active-workspace-entry",
+        "workspace-menu-and-previews",
+        "workspace-e2e-switching-and-rename"
+      ]
+    },
+    {
+      "criterion": "WS-DOORS-01",
+      "controls": [
+        "b16-doors-parity",
+        "b22-door-counts",
+        "b16-cli-openapi",
+        "b24-web-reference",
+        "spec-trace-valid"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b13-feed-cards-domain",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/messaging.test.ts."
+    },
+    {
+      "control": "b14-knowledge-block-domain",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/messaging.test.ts."
+    },
+    {
+      "control": "workspace-create-atomic",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/workspace-lifecycle.test.ts."
+    },
+    {
+      "control": "workspace-create-slug",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/workspace-lifecycle.test.ts."
+    },
+    {
+      "control": "workspace-create-retry",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/workspace-lifecycle.test.ts."
+    },
+    {
+      "control": "invite-redeem-race",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/workspace-lifecycle.test.ts."
+    },
+    {
+      "control": "invite-manage-auth",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/workspace-lifecycle.test.ts."
+    },
+    {
+      "control": "dm-dedupe-and-private-rls",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/workspace-lifecycle.test.ts."
+    },
+    {
+      "control": "dm-inactive-pair",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/workspace-lifecycle.test.ts."
+    },
+    {
+      "control": "group-dm-participants",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/workspace-lifecycle.test.ts."
+    },
+    {
+      "control": "channel-public-join",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/workspace-lifecycle.test.ts."
+    },
+    {
+      "control": "channel-mutation-auth",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/workspace-lifecycle.test.ts."
+    },
+    {
+      "control": "channel-slug",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/workspace-lifecycle.test.ts."
+    },
+    {
+      "control": "channel-last-owner",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/workspace-lifecycle.test.ts."
+    },
+    {
+      "control": "conversation-delete",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/workspace-lifecycle.test.ts."
+    },
+    {
+      "control": "channel-instructions-publish",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/workspace-lifecycle.test.ts."
+    },
+    {
+      "control": "parity-doors",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/doors.test.ts."
+    },
+    {
+      "control": "workspace-shell-doors",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/doors.test.ts."
+    },
+    {
+      "control": "secret-redaction-doors",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/doors.test.ts."
+    },
+    {
+      "control": "b08-door-security",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/doors.test.ts."
+    },
+    {
+      "control": "b15-doors-parity",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/doors.test.ts."
+    },
+    {
+      "control": "workspace-discovery-auth",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/doors.test.ts."
+    },
+    {
+      "control": "workspace-shell-auth",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/doors.test.ts."
+    },
+    {
+      "control": "workspace-create-api",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/doors.test.ts."
+    },
+    {
+      "control": "workspace-create-retry-api",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/doors.test.ts."
+    },
+    {
+      "control": "invite-api-security",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/doors.test.ts."
+    },
+    {
+      "control": "b06-doors-and-scopes",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/doors.test.ts."
+    },
+    {
+      "control": "b06-get-query",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/doors.test.ts."
+    },
+    {
+      "control": "b16-whoami",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b16-doors.test.ts."
+    },
+    {
+      "control": "b16-messages-list",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b16-doors.test.ts."
+    },
+    {
+      "control": "b21-cli-openapi-paths",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/cli-openapi-conformance.test.ts."
+    },
+    {
+      "control": "web-auth-proxy-redirect",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-auth-payload",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-send-roundtrip",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-a11y-e2e",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-canonical-routes",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-send-retry",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-tenant-isolation",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-slug-privacy",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-mutation-origin",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-route-privacy",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-b05-e2e-journey",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-invite-return",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-session-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-b06-csrf",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-b06-session",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-b06-threads",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-b06-edit-delete",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-b06-search-unread",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-b06-a11y",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-realtime-flow",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-realtime-draft",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-realtime-revoke",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "b09-thread-drain",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "b09-thread-identity",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "b09-thread-drain-abort",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

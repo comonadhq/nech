@@ -24,6 +24,10 @@ import { useRouter } from "next/navigation";
 import { parseAsString, useQueryStates } from "nuqs";
 import * as React from "react";
 import {
+  EXPECTED_WORKSPACE_ID_HEADER,
+  writeBrowserActiveWorkspaceCookie,
+} from "../lib/active-workspace";
+import {
   beginEphemeralMutation,
   cancelEphemeralMutation,
   consumeEphemeralMutation,
@@ -111,6 +115,7 @@ export function WorkspaceShellClient({
   const router = useRouter();
   const queryClient = useQueryClient();
   const workspaceSlug = initialView.workspace.slug;
+  const workspaceId = initialView.workspace.id;
   const isMobile = useIsMobileViewport();
 
   const targetChannelSlug =
@@ -129,7 +134,7 @@ export function WorkspaceShellClient({
   const chrome = useWorkspaceChrome();
 
   const shellQuery = useQuery<WorkspaceShellView>({
-    queryKey: ["workspace-shell", workspaceSlug, queryTargetKey],
+    queryKey: ["workspace-shell", workspaceId, queryTargetKey],
     enabled: chrome.status === "ready" && chrome.realtimeStatus !== "revoked",
     queryFn: async ({ signal }) => {
       const url = new URL(
@@ -149,7 +154,10 @@ export function WorkspaceShellClient({
       const response = await fetch(url.toString(), {
         method: "GET",
         cache: "no-store",
-        headers: { accept: "application/json" },
+        headers: {
+          accept: "application/json",
+          [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId,
+        },
         signal,
       });
       if (response.status === 401) {
@@ -210,7 +218,30 @@ export function WorkspaceShellClient({
         view.viewer.canManageWorkspace));
 
   const { pendingSend, setPendingSend, clearAllPending } =
-    usePendingSend(workspaceSlug);
+    usePendingSend(workspaceId);
+
+  React.useEffect(() => {
+    if (routeKind === "empty") {
+      writeBrowserActiveWorkspaceCookie({
+        workspaceId,
+        conversationId: null,
+      });
+      return;
+    }
+    if (activeConvId === null) return;
+    if (routeKind === "channel" && activeIsArchived) {
+      writeBrowserActiveWorkspaceCookie({
+        workspaceId,
+        conversationId: null,
+        preserveConversationWhenNull: true,
+      });
+      return;
+    }
+    writeBrowserActiveWorkspaceCookie({
+      workspaceId,
+      conversationId: activeConvId,
+    });
+  }, [workspaceId, routeKind, activeConvId, activeIsArchived]);
 
   const [urlState, setUrlState] = useQueryStates(
     {
@@ -258,7 +289,7 @@ export function WorkspaceShellClient({
   const attachableArtefactsQuery = useQuery<
     readonly AttachableArtefactOption[]
   >({
-    queryKey: ["conversation-artefacts", workspaceSlug, activeConvId],
+    queryKey: ["conversation-artefacts", workspaceId, activeConvId],
     enabled:
       chrome.status === "ready" &&
       chrome.realtimeStatus !== "revoked" &&
@@ -274,7 +305,10 @@ export function WorkspaceShellClient({
       const response = await fetch(url.toString(), {
         method: "GET",
         cache: "no-store",
-        headers: { accept: "application/json" },
+        headers: {
+          accept: "application/json",
+          [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId,
+        },
         signal,
       });
       if (!response.ok) return [];
@@ -379,13 +413,13 @@ export function WorkspaceShellClient({
     setThreadRefreshTick((tick) => tick + 1);
     setRevisionsRefreshTick((tick) => tick + 1);
     await queryClient.invalidateQueries({
-      queryKey: ["workspace-shell", workspaceSlug],
+      queryKey: ["workspace-shell", workspaceId],
     });
     setHistoryRefreshTick((tick) => tick + 1);
     if (!isStaleChannelRoute) {
       router.refresh();
     }
-  }, [queryClient, workspaceSlug, isStaleChannelRoute, router]);
+  }, [queryClient, workspaceId, isStaleChannelRoute, router]);
 
   useWorkspaceEvent(
     ["thread", "revisions", "artefacts"],
@@ -394,7 +428,7 @@ export function WorkspaceShellClient({
       if (intents.has("revisions")) setRevisionsRefreshTick((tick) => tick + 1);
       if (intents.has("artefacts"))
         void queryClient.invalidateQueries({
-          queryKey: ["conversation-artefacts", workspaceSlug],
+          queryKey: ["conversation-artefacts", workspaceId],
         });
     },
     {
@@ -423,6 +457,7 @@ export function WorkspaceShellClient({
             headers: {
               "content-type": "application/json",
               accept: "application/json",
+              [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId,
             },
             signal: controller.signal,
             body: JSON.stringify({ conversationId, lastReadSequence }),
@@ -525,6 +560,7 @@ export function WorkspaceShellClient({
             headers: {
               "content-type": "application/json",
               accept: "application/json",
+              [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId,
             },
             body: JSON.stringify(toRetrySendInput(submission)),
           },
@@ -555,7 +591,7 @@ export function WorkspaceShellClient({
         }
         setPendingSend(null);
         await queryClient.invalidateQueries({
-          queryKey: ["workspace-shell", workspaceSlug],
+          queryKey: ["workspace-shell", workspaceId],
         });
       } catch {
         setPendingSend({
@@ -768,7 +804,7 @@ export function WorkspaceShellClient({
         onMarkActiveRead={handleMarkActiveRead}
         onChannelUpdated={(nextSlug) => {
           void queryClient.invalidateQueries({
-            queryKey: ["workspace-shell", workspaceSlug],
+            queryKey: ["workspace-shell", workspaceId],
           });
           if (
             activeChannel !== null &&
@@ -954,7 +990,7 @@ export function WorkspaceShellClient({
               onMutated={refreshShell}
               onLeft={() => {
                 void queryClient.invalidateQueries({
-                  queryKey: ["workspace-shell", workspaceSlug],
+                  queryKey: ["workspace-shell", workspaceId],
                 });
                 router.push(`/w/${encodeURIComponent(workspaceSlug)}`);
               }}

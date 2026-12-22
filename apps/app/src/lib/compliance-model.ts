@@ -1,6 +1,7 @@
 import type * as Contract from "@nech/contracts/schemas";
 import { UUID_PATTERN } from "./return-url";
 import { isRecord } from "./shared";
+import { fetchWorkspaceApi } from "./workspace-fetch";
 
 const text = (value: unknown) => typeof value === "string";
 const uuid = (value: unknown) =>
@@ -131,7 +132,10 @@ export async function complianceRequest<T>(
   parse: (v: unknown) => T | undefined,
   options?: RequestInit,
 ) {
-  const response = await fetch(url, { ...options, cache: "no-store" });
+  const response = await fetchWorkspaceApi(url, {
+    ...options,
+    cache: "no-store",
+  });
   const value: unknown = await response.json();
   if (!response.ok)
     throw Error(

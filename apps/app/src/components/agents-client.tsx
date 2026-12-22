@@ -193,7 +193,7 @@ export function AgentsClient({
           docsOrigin={docsOrigin}
           onCreated={async (created) => {
             await queryClient.invalidateQueries({
-              queryKey: ["agents-directory", view.workspace.slug],
+              queryKey: ["agents-directory", view.workspace.id],
             });
             data.open(created.participantId);
           }}

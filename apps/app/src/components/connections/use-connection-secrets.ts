@@ -13,6 +13,7 @@ import {
   type EphemeralSecretModalState,
   type OutboundSecretMode,
 } from "../../lib/connections-model";
+import { useOptionalWorkspaceId } from "../providers";
 import {
   fetchConnectionSecrets,
   revokeConnectionSigningSecret,
@@ -41,6 +42,7 @@ export interface ConnectionSecretsContext {
 }
 
 export function useConnectionSecrets(ctx: ConnectionSecretsContext) {
+  const workspaceScope = useOptionalWorkspaceId() ?? ctx.workspaceSlug;
   const [secretsActionError, setSecretsActionError] = React.useState<
     string | null
   >(null);
@@ -61,7 +63,7 @@ export function useConnectionSecrets(ctx: ConnectionSecretsContext) {
     {
       queryKey: [
         "admin-connection-secrets",
-        ctx.workspaceSlug,
+        workspaceScope,
         ctx.selectedConnectionId,
       ],
       enabled: ctx.selectedConnectionId !== null,

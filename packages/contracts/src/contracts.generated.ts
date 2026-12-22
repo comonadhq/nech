@@ -2328,6 +2328,18 @@ export interface CreateWorkspaceResponseDto {
   readonly workspaceSlug: string;
 }
 
+export interface RenameWorkspaceInputDto {
+  readonly name?: string;
+  readonly slug?: string;
+}
+
+export interface RenameWorkspaceResponseDto {
+  readonly unchanged: boolean;
+  readonly workspaceId: string;
+  readonly workspaceName: string;
+  readonly workspaceSlug: string;
+}
+
 export interface PreviewWorkspaceInviteInputDto {
   readonly token: string;
 }
@@ -9921,22 +9933,17 @@ export const CREATE_WORKSPACE_INPUT_JSON_SCHEMA = {
       "type": "string"
     },
     "name": {
+      "description": "workspace name must satisfy canonical naming policy",
       "maxLength": 120,
       "minLength": 1,
       "pattern": "^\\s*\\S[\\s\\S]*$",
       "type": "string"
     },
     "slug": {
-      "allOf": [
-        {
-          "not": {
-            "pattern": "^\\s*(?:[aA][dD][mM][iI][nN]|[aA][pP][iI]|[aA][uU][tT][hH]|[hH][eE][aA][lL][tT][hH]|[iI][nN][vV][iI][tT][eE]|[iI][nN][vV][iI][tT][eE][sS]|[lL][oO][gG][iI][nN]|[lL][oO][gG][oO][uU][tT]|[mM][cC][pP]|[nN][eE][wW]|[oO][nN][bB][oO][aA][rR][dD][iI][nN][gG]|[oO][pP][eE][nN][aA][pP][iI]|[sS][eE][tT][tT][iI][nN][gG][sS]|[sS][iI][gG][nN][uU][pP]|[tT][rR][pP][cC]|[vV]1|[wW][eE][bB][hH][oO][oO][kK][sS])\\s*$"
-          }
-        }
-      ],
+      "description": "workspace slug must satisfy canonical naming policy",
       "maxLength": 63,
       "minLength": 2,
-      "pattern": "^\\s*[a-zA-Z0-9][a-zA-Z0-9-]{1,62}\\s*$",
+      "pattern": "^\\s*[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*\\s*$",
       "type": "string"
     }
   },

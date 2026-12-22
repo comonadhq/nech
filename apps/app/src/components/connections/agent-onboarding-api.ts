@@ -7,6 +7,7 @@ import type {
 } from "@nech/contracts";
 import { parseCreateConnectionClientResponse } from "../../lib/connections-model";
 import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 
 export interface GuidedCreateConnectionInput {
   readonly displayName: string;
@@ -36,14 +37,17 @@ export async function createGuidedAgentConnection(
   const encodedSlug = encodeURIComponent(workspaceSlug);
   let response: Response;
   try {
-    response = await fetch(`/api/workspaces/${encodedSlug}/connections`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json",
+    response = await fetchWorkspaceApi(
+      `/api/workspaces/${encodedSlug}/connections`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify(input),
       },
-      body: JSON.stringify(input),
-    });
+    );
   } catch {
     return {
       ok: false,
@@ -82,7 +86,7 @@ export async function issueGuidedAgentPat(
   const encodedSlug = encodeURIComponent(workspaceSlug);
   let response: Response;
   try {
-    response = await fetch(
+    response = await fetchWorkspaceApi(
       `/api/workspaces/${encodedSlug}/connections/${encodeURIComponent(connectionId)}/credentials`,
       {
         method: "POST",

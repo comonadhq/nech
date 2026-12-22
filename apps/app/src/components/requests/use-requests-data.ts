@@ -17,6 +17,7 @@ import {
   resolveSubmissionKey,
   type PendingSubmissionKey,
 } from "../../lib/m4-client-model";
+import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceChrome, useWorkspaceEvent } from "../workspace-chrome";
 import {
   fetchRequestDetail,
@@ -47,13 +48,13 @@ export interface UseRequestsDataParams {
 }
 
 function requestListQueryKey(
-  workspaceSlug: string,
+  workspaceScope: string,
   lockedId: string | undefined,
   filter: RequestListFilter,
 ) {
   return [
     "requests",
-    workspaceSlug,
+    workspaceScope,
     lockedId ?? "",
     filter.role,
     filter.status,
@@ -72,6 +73,7 @@ export function useRequestsData({
 }: UseRequestsDataParams) {
   const chrome = useWorkspaceChrome();
   const queryClient = useQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const [filter, setFilter] = React.useState<RequestListFilter>(
     INITIAL_REQUEST_FILTER,
   );
@@ -97,7 +99,7 @@ export function useRequestsData({
     filter.status === INITIAL_REQUEST_FILTER.status &&
     filter.match === INITIAL_REQUEST_FILTER.match;
 
-  const listQueryKey = requestListQueryKey(workspaceSlug, lockedId, filter);
+  const listQueryKey = requestListQueryKey(workspaceScope, lockedId, filter);
 
   const listQuery = useInfiniteQuery({
     queryKey: listQueryKey,
@@ -133,7 +135,7 @@ export function useRequestsData({
   });
 
   const detailQuery = useQuery<GetRequestStatusResponseDto, Error>({
-    queryKey: ["request-detail", workspaceSlug, selectedId] as const,
+    queryKey: ["request-detail", workspaceScope, selectedId] as const,
     enabled: selectedId !== null,
     gcTime: 0,
     retry: false,
@@ -208,11 +210,11 @@ export function useRequestsData({
   const applyFilter = React.useCallback(
     (nextFilter: RequestListFilter): void => {
       queryClient.removeQueries({
-        queryKey: requestListQueryKey(workspaceSlug, lockedId, nextFilter),
+        queryKey: requestListQueryKey(workspaceScope, lockedId, nextFilter),
       });
       setFilter(nextFilter);
     },
-    [queryClient, workspaceSlug, lockedId],
+    [queryClient, workspaceScope, lockedId],
   );
 
   const reloadDetail = React.useCallback(
@@ -358,20 +360,17 @@ export function useRequestsData({
     },
   });
 
-  const detailError =
-    actionError ?? (detailQuery.isError ? detailQuery.error.message : null);
-  const listError = listQuery.isError ? listQuery.error.message : null;
-
   return {
     filter,
     requests,
     hasMore: listQuery.hasNextPage,
     loadingList: listQuery.isFetching && !listQuery.isFetchingNextPage,
     loadingMore: listQuery.isFetchingNextPage,
-    listError,
+    listError: listQuery.isError ? listQuery.error.message : null,
     activeDetail,
     loadingDetail: detailQuery.isFetching,
-    actionError: detailError,
+    actionError:
+      actionError ?? (detailQuery.isError ? detailQuery.error.message : null),
     actionNotice,
     createError,
     setCreateError,

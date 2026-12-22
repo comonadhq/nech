@@ -9,7 +9,11 @@ import {
   runGuardedConnectionEffect,
 } from "../../lib/connections-model";
 import { useCopyOnce } from "../copy-once-dialog";
-import { useOptionalQueryClient, useServerSeededQuery } from "../providers";
+import {
+  useOptionalQueryClient,
+  useOptionalWorkspaceId,
+  useServerSeededQuery,
+} from "../providers";
 import {
   fetchAdminConnections,
   revokeAdminConnection,
@@ -33,6 +37,7 @@ export function useConnectionsAdmin(
   initialTab: AdminConnectionsTab,
 ) {
   const queryClient = useOptionalQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const [urlTab, setUrlTab] = useQueryState(
     "tab",
     parseAsStringLiteral(ADMIN_CONNECTIONS_TABS).withOptions({
@@ -135,16 +140,16 @@ export function useConnectionsAdmin(
         queryClient.invalidateQueries({
           queryKey: [
             "admin-connection-credentials",
-            workspaceSlug,
+            workspaceScope,
             connectionId,
           ],
         }),
         queryClient.invalidateQueries({
-          queryKey: ["admin-connection-secrets", workspaceSlug, connectionId],
+          queryKey: ["admin-connection-secrets", workspaceScope, connectionId],
         }),
       ]);
     },
-    [queryClient, workspaceSlug],
+    [queryClient, workspaceScope],
   );
 
   const credentialsState = useConnectionCredentials({

@@ -1,6 +1,7 @@
 "use client";
 
 import type { TextBlockDto } from "@nech/contracts";
+import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
 import { complianceRequest, parseRedaction } from "../../lib/compliance-model";
 import { readApiError } from "../../lib/shared";
 import {
@@ -20,6 +21,7 @@ export type MessageMutationResult =
 
 export async function submitMessageRedaction(params: {
   readonly workspaceSlug: string;
+  readonly expectedWorkspaceId?: string | undefined;
   readonly messageId: string;
   readonly reason: string;
 }): Promise<MessageMutationResult> {
@@ -33,7 +35,12 @@ export async function submitMessageRedaction(params: {
       parseRedaction,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(params.expectedWorkspaceId !== undefined
+            ? { [EXPECTED_WORKSPACE_ID_HEADER]: params.expectedWorkspaceId }
+            : {}),
+        },
         body: JSON.stringify({ reason: params.reason }),
       },
     );
@@ -49,6 +56,7 @@ export async function submitMessageRedaction(params: {
 
 export async function submitMessageEdit(params: {
   readonly workspaceSlug: string;
+  readonly expectedWorkspaceId?: string | undefined;
   readonly conversationId: string;
   readonly messageId: string;
   readonly blocks: readonly [TextBlockDto, ...TextBlockDto[]];
@@ -63,6 +71,9 @@ export async function submitMessageEdit(params: {
         headers: {
           "content-type": "application/json",
           accept: "application/json",
+          ...(params.expectedWorkspaceId !== undefined
+            ? { [EXPECTED_WORKSPACE_ID_HEADER]: params.expectedWorkspaceId }
+            : {}),
         },
         body: JSON.stringify(
           buildEditMessagePatchBody({
@@ -111,6 +122,7 @@ export async function submitMessageEdit(params: {
 
 export async function submitMessageDelete(params: {
   readonly workspaceSlug: string;
+  readonly expectedWorkspaceId?: string | undefined;
   readonly conversationId: string;
   readonly messageId: string;
 }): Promise<MessageMutationResult> {
@@ -123,7 +135,12 @@ export async function submitMessageDelete(params: {
     url.searchParams.set("messageId", params.messageId);
     const response = await fetch(url.toString(), {
       method: "DELETE",
-      headers: { accept: "application/json" },
+      headers: {
+        accept: "application/json",
+        ...(params.expectedWorkspaceId !== undefined
+          ? { [EXPECTED_WORKSPACE_ID_HEADER]: params.expectedWorkspaceId }
+          : {}),
+      },
     });
     if (response.status === 401) {
       return { ok: false, unauthorized: true };

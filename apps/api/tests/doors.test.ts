@@ -348,7 +348,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.cases.every((item) => item.matched)).toBe(true);
     expect(report.openApiHasB17Paths).toBe(true);
     expect(report.openApiHasB02OversightPaths).toBe(true);
-    expect(report.cases.length).toBe(150);
+    expect(report.cases.length).toBe(152);
 
     expect(parseApiPort(undefined)).toBe(DEFAULT_API_PORT);
     expect(DEFAULT_API_PORT).toBe(3701);
@@ -1172,26 +1172,39 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(slugSchemaText).toContain('"minLength":2');
     expect(slugSchemaText).toContain('"maxLength":63');
     expect(slugSchemaText).toContain('"pattern"');
-    const allOf =
-      isRecord(slugSchema) && Array.isArray(slugSchema.allOf)
-        ? slugSchema.allOf
-        : [];
-    const notEntry = allOf.find((item) => isRecord(item) && isRecord(item.not));
-    const notPattern =
-      isRecord(notEntry) &&
-      isRecord(notEntry.not) &&
-      typeof notEntry.not.pattern === "string"
-        ? notEntry.not.pattern
+    expect(slugSchemaText).not.toContain('"not"');
+    const createSchemaText = JSON.stringify(createSchema).toLowerCase();
+    for (const privateTerm of ["slack", "openai", "google", "fuck", "admin"]) {
+      expect(createSchemaText).not.toContain(privateTerm);
+    }
+    const renamePath =
+      isRecord(openApiDoc) && isRecord(openApiDoc.paths)
+        ? openApiDoc.paths["/v1/workspace"]
         : undefined;
-    expect(notPattern).toBeDefined();
-    if (notPattern !== undefined) {
-      const reservedRe = new RegExp(notPattern);
-      expect(reservedRe.test("api")).toBe(true);
-      expect(reservedRe.test("ADMIN")).toBe(true);
-      expect(reservedRe.test(" admin ")).toBe(true);
-      expect(reservedRe.test("  Webhooks  ")).toBe(true);
-      expect(reservedRe.test("admin-team")).toBe(false);
-      expect(reservedRe.test("  API-Create-1234  ")).toBe(false);
+    const renamePatch = isRecord(renamePath) ? renamePath.patch : undefined;
+    expect(isRecord(renamePatch)).toBe(true);
+    if (isRecord(renamePatch)) {
+      const renameBodyText = JSON.stringify(
+        renamePatch.requestBody,
+      ).toLowerCase();
+      for (const privateTerm of [
+        "slack",
+        "openai",
+        "google",
+        "fuck",
+        "admin",
+      ]) {
+        expect(renameBodyText).not.toContain(privateTerm);
+      }
+      expect(renamePatch["x-nech-roles"]).toEqual(["owner"]);
+      expect(
+        isRecord(renamePatch.responses) &&
+          isRecord(renamePatch.responses["402"]),
+      ).toBe(true);
+      expect(
+        isRecord(renamePatch.responses) &&
+          isRecord(renamePatch.responses["403"]),
+      ).toBe(true);
     }
   });
 
@@ -1589,5 +1602,158 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     } finally {
       await mcpClient.close();
     }
+  });
+
+  test("[control:workspace-rename-door] PATCH /v1/workspace enforces owner auth, naming policy, conflicts, and writability locks", async () => {
+    const ownerHeaders = {
+      "content-type": "application/json",
+      authorization: `Bearer ${humanJwt}`,
+      "x-nech-workspace-id": wsAId,
+    };
+    const originalSlug = `b03-door-a-${wsAId.slice(0, 8)}`;
+    const wsBSlug = `b03-door-b-${wsBId.slice(0, 8)}`;
+    const renamedSlug = `door-alex-${wsAId.slice(0, 8)}`;
+
+    const renamedRes = await app.fetch(
+      new Request("http://localhost/v1/workspace", {
+        method: "PATCH",
+        headers: ownerHeaders,
+        body: JSON.stringify({ slug: renamedSlug, name: "Alex" }),
+      }),
+    );
+    expect(renamedRes.status).toBe(200);
+    expect(await renamedRes.json()).toEqual({
+      workspaceId: wsAId,
+      workspaceSlug: renamedSlug,
+      workspaceName: "Alex",
+      unchanged: false,
+    });
+
+    const unchangedRes = await app.fetch(
+      new Request("http://localhost/v1/workspace", {
+        method: "PATCH",
+        headers: ownerHeaders,
+        body: JSON.stringify({ slug: renamedSlug, name: "Alex" }),
+      }),
+    );
+    expect(unchangedRes.status).toBe(200);
+    expect(await unchangedRes.json()).toEqual({
+      workspaceId: wsAId,
+      workspaceSlug: renamedSlug,
+      workspaceName: "Alex",
+      unchanged: true,
+    });
+
+    const emptyRes = await app.fetch(
+      new Request("http://localhost/v1/workspace", {
+        method: "PATCH",
+        headers: ownerHeaders,
+        body: JSON.stringify({}),
+      }),
+    );
+    expect(emptyRes.status).toBe(400);
+
+    const blockedSlugRes = await app.fetch(
+      new Request("http://localhost/v1/workspace", {
+        method: "PATCH",
+        headers: ownerHeaders,
+        body: JSON.stringify({ slug: "slack" }),
+      }),
+    );
+    expect(blockedSlugRes.status).toBe(400);
+
+    const blockedNameRes = await app.fetch(
+      new Request("http://localhost/v1/workspace", {
+        method: "PATCH",
+        headers: ownerHeaders,
+        body: JSON.stringify({ name: "Google" }),
+      }),
+    );
+    expect(blockedNameRes.status).toBe(400);
+
+    const conflictRes = await app.fetch(
+      new Request("http://localhost/v1/workspace", {
+        method: "PATCH",
+        headers: ownerHeaders,
+        body: JSON.stringify({ slug: wsBSlug }),
+      }),
+    );
+    expect(conflictRes.status).toBe(409);
+
+    const memberRes = await app.fetch(
+      new Request("http://localhost/v1/workspace", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${memberHumanJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({ name: "Member Attempt" }),
+      }),
+    );
+    expect(memberRes.status).toBe(403);
+
+    const agentRes = await app.fetch(
+      new Request("http://localhost/v1/workspace", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${agentToken}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({ name: "Agent Attempt" }),
+      }),
+    );
+    expect(agentRes.status).toBe(403);
+
+    await admin`update public.billing_subscriptions set plan='personal', status='trialing', trial_ends_at=now() - interval '1 second' where workspace_id=${wsAId}::uuid`;
+    try {
+      const billingLockedRes = await app.fetch(
+        new Request("http://localhost/v1/workspace", {
+          method: "PATCH",
+          headers: ownerHeaders,
+          body: JSON.stringify({ name: "While Billing Locked" }),
+        }),
+      );
+      expect(billingLockedRes.status).toBe(402);
+    } finally {
+      await admin`update public.billing_subscriptions set plan='beta', status='beta_active', trial_ends_at=null where workspace_id=${wsAId}::uuid`;
+    }
+
+    const scheduleDeleteRes = await app.fetch(
+      new Request("http://localhost/v1/workspace/deletion", {
+        method: "POST",
+        headers: ownerHeaders,
+        body: JSON.stringify({}),
+      }),
+    );
+    expect(scheduleDeleteRes.status).toBe(201);
+    try {
+      const deletionLockedRes = await app.fetch(
+        new Request("http://localhost/v1/workspace", {
+          method: "PATCH",
+          headers: ownerHeaders,
+          body: JSON.stringify({ name: "While Deleting" }),
+        }),
+      );
+      expect(deletionLockedRes.status).toBe(402);
+    } finally {
+      const cancelDeleteRes = await app.fetch(
+        new Request("http://localhost/v1/workspace/deletion", {
+          method: "DELETE",
+          headers: ownerHeaders,
+        }),
+      );
+      expect(cancelDeleteRes.status).toBe(200);
+    }
+
+    const restoreRes = await app.fetch(
+      new Request("http://localhost/v1/workspace", {
+        method: "PATCH",
+        headers: ownerHeaders,
+        body: JSON.stringify({ slug: originalSlug, name: "Door Workspace A" }),
+      }),
+    );
+    expect(restoreRes.status).toBe(200);
   });
 });

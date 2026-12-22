@@ -28,26 +28,29 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(28);
-    const addMetadata = files.at(-4);
-    const validateMetadata = files.at(-3);
-    const addCimd = files.at(-2);
-    const validateCimd = files.at(-1);
+    expect(files).toHaveLength(29);
+    const addMetadata = files.at(-5);
+    const validateMetadata = files.at(-4);
+    const addCimd = files.at(-3);
+    const validateCimd = files.at(-2);
+    const addWorkspaceIdentity = files.at(-1);
     if (
       addMetadata !== "20261226000100_mcp_connection_metadata.sql" ||
       validateMetadata !==
         "20261226000200_mcp_connection_metadata_validate.sql" ||
       addCimd !== "20261227000100_oauth_cimd.sql" ||
-      validateCimd !== "20261227000200_oauth_cimd_validate.sql"
+      validateCimd !== "20261227000200_oauth_cimd_validate.sql" ||
+      addWorkspaceIdentity !== "20261228000100_workspace_identity.sql"
     )
       throw new Error(
-        "expected metadata (25, 26) and CIMD (27, 28) add and validate migrations",
+        "expected metadata (25, 26), CIMD (27, 28), and workspace identity (29) migrations",
       );
-    for (const file of files.slice(0, -4)) await apply(file);
+    for (const file of files.slice(0, -5)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
+    const creatorUserId = crypto.randomUUID();
     const legacyClientId = crypto.randomUUID();
-    await db`insert into public.workspaces(id,slug,name) values (${workspaceId},'old-workspace','Old Workspace')`;
+    await db`insert into public.workspaces(id,slug,name,created_by_user_id,creation_idempotency_key) values (${workspaceId},'old-workspace','Old Workspace',${creatorUserId},'legacy-create-key')`;
     await db`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values (${owner},${workspaceId},'human','owner',gen_random_uuid(),'Owner')`;
     await db`insert into private.oauth_clients(id,client_name,redirect_uris,scopes) values (${legacyClientId},'Legacy Pre-M25',array['http://127.0.0.1/cb'],array['messages:read'])`;
     await apply(addMetadata);
@@ -104,6 +107,16 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
         convalidated: true,
       })),
     );
+    await apply(addWorkspaceIdentity);
+    expect([
+      ...(await db`select id,created_slug,created_name from public.workspaces where id=${workspaceId}`),
+    ]).toEqual([
+      {
+        id: workspaceId,
+        created_slug: "old-workspace",
+        created_name: "Old Workspace",
+      },
+    ]);
     expect([
       ...(await db`select id,display_name from public.participants where workspace_id=${workspaceId}`),
     ]).toEqual([{ id: owner, display_name: "Owner" }]);

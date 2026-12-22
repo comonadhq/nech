@@ -2,14 +2,15 @@
 import { getAgentPreset, type ConnectionSummaryDto } from "@nech/contracts";
 import { Badge } from "@nech/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useOptionalQueryClient } from "../providers";
+import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 import { fetchParticipantDetail } from "./agents-api";
 
 export function useAgentIdentity(workspaceSlug: string, participantId: string) {
   const client = useOptionalQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   return useQuery(
     {
-      queryKey: ["agent-detail", workspaceSlug, participantId],
+      queryKey: ["agent-detail", workspaceScope, participantId],
       queryFn: ({ signal }) =>
         fetchParticipantDetail({ workspaceSlug, participantId, signal }),
     },

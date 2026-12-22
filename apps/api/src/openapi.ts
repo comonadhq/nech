@@ -892,7 +892,10 @@ export function buildOpenApiDocument(
           security: [{ humanJwtAuth: [] }],
           parameters,
           "x-nech-access": "workspace-admin",
-          "x-nech-roles": ["owner", "admin"],
+          "x-nech-roles":
+            door.procedurePath === "workspaces.rename"
+              ? ["owner"]
+              : ["owner", "admin"],
           ...(door.meta.secretResponse === true
             ? { "x-nech-secret-response": true }
             : {}),
@@ -909,7 +912,12 @@ export function buildOpenApiDocument(
             "429": connectErrors["429"],
             "400": { description: "Invalid input or destination rejected" },
             "401": { description: "Unauthenticated" },
-            "403": { description: "Workspace owner or admin required" },
+            "403": {
+              description:
+                door.procedurePath === "workspaces.rename"
+                  ? "Workspace owner required"
+                  : "Workspace owner or admin required",
+            },
             "404": { description: "Resource unavailable" },
             "409": { description: "Conflict" },
             "503": { description: "Storage unavailable" },

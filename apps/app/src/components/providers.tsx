@@ -21,9 +21,9 @@ import * as React from "react";
 import type { PendingSubmission } from "../lib/pending-send";
 
 interface PendingSendContextValue {
-  readonly getPending: (workspaceSlug: string) => PendingSubmission | null;
+  readonly getPending: (workspaceId: string) => PendingSubmission | null;
   readonly setPending: (
-    workspaceSlug: string,
+    workspaceId: string,
     pending: PendingSubmission | null,
   ) => void;
   readonly clearAll: () => void;
@@ -35,26 +35,36 @@ const PendingSendContext = React.createContext<PendingSendContextValue>({
   clearAll: () => undefined,
 });
 
-export function usePendingSend(workspaceSlug: string): {
+const WorkspaceIdentityContext = React.createContext<string | undefined>(
+  undefined,
+);
+
+export const WorkspaceIdentityProvider = WorkspaceIdentityContext.Provider;
+
+export function useOptionalWorkspaceId(): string | undefined {
+  return React.useContext(WorkspaceIdentityContext);
+}
+
+export function usePendingSend(workspaceId: string): {
   readonly pendingSend: PendingSubmission | null;
   readonly setPendingSend: (pending: PendingSubmission | null) => void;
   readonly clearAllPending: () => void;
 } {
   const ctx = React.useContext(PendingSendContext);
   return {
-    pendingSend: ctx.getPending(workspaceSlug),
+    pendingSend: ctx.getPending(workspaceId),
     setPendingSend: React.useCallback(
       (pending: PendingSubmission | null) => {
-        ctx.setPending(workspaceSlug, pending);
+        ctx.setPending(workspaceId, pending);
       },
-      [ctx, workspaceSlug],
+      [ctx, workspaceId],
     ),
     clearAllPending: ctx.clearAll,
   };
 }
 
 export function usePendingThreadReply(
-  workspaceSlug: string,
+  workspaceId: string,
   conversationId: string,
   threadRootMessageId: string,
 ): {
@@ -63,7 +73,7 @@ export function usePendingThreadReply(
   readonly clearAllPending: () => void;
 } {
   const ctx = React.useContext(PendingSendContext);
-  const key = `thread:${workspaceSlug}:${conversationId}:${threadRootMessageId}`;
+  const key = `thread:${workspaceId}:${conversationId}:${threadRootMessageId}`;
   return {
     pendingReply: ctx.getPending(key),
     setPendingReply: React.useCallback(
@@ -110,11 +120,13 @@ export function useServerSeededQuery<TData>(options: {
 }): UseQueryResult<TData, Error> {
   const { queryClient, queryKeyPrefix, initialData, enabled, queryFn } =
     options;
+  const activeWorkspaceId = useOptionalWorkspaceId();
   const [prefixKind, prefixScope] = queryKeyPrefix;
+  const effectiveScope = activeWorkspaceId ?? prefixScope;
   const mountId = React.useId();
   const queryKey = React.useMemo(
-    () => [prefixKind, prefixScope, mountId] as const,
-    [prefixKind, prefixScope, mountId],
+    () => [prefixKind, effectiveScope, mountId] as const,
+    [prefixKind, effectiveScope, mountId],
   );
   const prevInitialRef = React.useRef(initialData);
   const clientFetchedRef = React.useRef(false);
@@ -161,14 +173,15 @@ export function Providers({
 
   const pendingContextValue = React.useMemo<PendingSendContextValue>(
     () => ({
-      getPending: (slug: string) => pendingByWorkspace[slug] ?? null,
-      setPending: (slug: string, pending: PendingSubmission | null) => {
+      getPending: (workspaceId: string) =>
+        pendingByWorkspace[workspaceId] ?? null,
+      setPending: (workspaceId: string, pending: PendingSubmission | null) => {
         setPendingByWorkspace((prev) => {
           const next = { ...prev };
           if (pending === null) {
-            delete next[slug];
+            delete next[workspaceId];
           } else {
-            next[slug] = pending;
+            next[workspaceId] = pending;
           }
           return next;
         });

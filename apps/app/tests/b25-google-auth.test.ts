@@ -56,21 +56,6 @@ function makeCallbackDeps(
         };
       },
     }),
-    discoverWorkspaces: async () => ({
-      ok: true,
-      status: 200,
-      data: {
-        workspaces: [
-          {
-            participantId: "00000000-0000-4000-8000-000000000002",
-            workspaceId: "00000000-0000-4000-8000-000000000001",
-            workspaceSlug: "comonad",
-            workspaceName: "Comonad",
-            role: "owner",
-          },
-        ],
-      },
-    }),
     ...overrides,
   };
 }
@@ -176,9 +161,7 @@ test("POST /api/auth/google builds a canonical callback URL, hardens PKCE cookie
       }),
     }),
   );
-  expect(unsafeCaptured).toBe(
-    `${CANONICAL_ORIGIN}/api/auth/callback?next=%2Fonboarding`,
-  );
+  expect(unsafeCaptured).toBe(`${CANONICAL_ORIGIN}/api/auth/callback?next=%2F`);
 
   const untrustedOrigin = await handleGoogleAuthStart(
     new NextRequest(`${CANONICAL_ORIGIN}/api/auth/google`, {
@@ -215,39 +198,29 @@ test("POST /api/auth/google builds a canonical callback URL, hardens PKCE cookie
   expect(retryable.status).toBe(503);
 });
 
-test("GET /api/auth/callback exchanges the code, resolves first workspace, and rejects invalid or errored callbacks", async () => {
-  const returningUser = await handleGoogleAuthCallback(
+test("GET /api/auth/callback exchanges the code, delegates default entry to /, and rejects invalid or errored callbacks", async () => {
+  const defaultEntry = await handleGoogleAuthCallback(
+    new NextRequest(`${CANONICAL_ORIGIN}/api/auth/callback?code=valid-code`),
+    makeCallbackDeps(),
+  );
+  expect(defaultEntry.status).toBe(307);
+  expect(defaultEntry.headers.get("location")).toBe(`${CANONICAL_ORIGIN}/`);
+  expect(defaultEntry.headers.get("cache-control")).toBe(
+    "no-store, private, max-age=0",
+  );
+  expect(defaultEntry.headers.get("referrer-policy")).toBe("no-referrer");
+  expect(defaultEntry.headers.get("set-cookie")).toContain(
+    "sb-access-token=jwt-session-cookie",
+  );
+
+  const explicitOnboarding = await handleGoogleAuthCallback(
     new NextRequest(
       `${CANONICAL_ORIGIN}/api/auth/callback?code=valid-code&next=%2Fonboarding`,
     ),
     makeCallbackDeps(),
   );
-  expect(returningUser.status).toBe(307);
-  expect(returningUser.headers.get("location")).toBe(
-    `${CANONICAL_ORIGIN}/w/comonad`,
-  );
-  expect(returningUser.headers.get("cache-control")).toBe(
-    "no-store, private, max-age=0",
-  );
-  expect(returningUser.headers.get("referrer-policy")).toBe("no-referrer");
-  expect(returningUser.headers.get("set-cookie")).toContain(
-    "sb-access-token=jwt-session-cookie",
-  );
-
-  const newUser = await handleGoogleAuthCallback(
-    new NextRequest(
-      `${CANONICAL_ORIGIN}/api/auth/callback?code=valid-code&next=%2Fonboarding`,
-    ),
-    makeCallbackDeps({
-      discoverWorkspaces: async () => ({
-        ok: true,
-        status: 200,
-        data: { workspaces: [] },
-      }),
-    }),
-  );
-  expect(newUser.status).toBe(307);
-  expect(newUser.headers.get("location")).toBe(
+  expect(explicitOnboarding.status).toBe(307);
+  expect(explicitOnboarding.headers.get("location")).toBe(
     `${CANONICAL_ORIGIN}/onboarding`,
   );
 

@@ -21,10 +21,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import * as React from "react";
 import { readApiError, readJsonSafe } from "../lib/shared";
+import { fetchWorkspaceApi } from "../lib/workspace-fetch";
 import {
   parseSearchMessagesResponse,
   type WebSearchMessageHit,
 } from "../lib/workspace-shell-model";
+import { useOptionalWorkspaceId } from "./providers";
 
 interface SearchDialogProps {
   readonly initialQuery?: string;
@@ -66,10 +68,11 @@ export function SearchDialog({
     setValidationError(null);
   }, [workspaceSlug, open]);
 
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const searchQuery = useQuery<readonly WebSearchMessageHit[], Error>({
     queryKey: [
       "workspace-search",
-      workspaceSlug,
+      workspaceScope,
       submittedSearch?.query ?? "",
       submittedSearch?.conversationId ?? "",
       submittedSearch?.seq ?? 0,
@@ -91,7 +94,7 @@ export function SearchDialog({
 
       let response: Response;
       try {
-        response = await fetch(url.toString(), {
+        response = await fetchWorkspaceApi(url.toString(), {
           method: "GET",
           cache: "no-store",
           headers: { accept: "application/json" },

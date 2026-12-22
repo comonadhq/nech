@@ -50,9 +50,11 @@ import {
   readApiError,
   readJsonSafe,
 } from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
 import { DESKTOP_MEDIA_QUERY } from "../chrome/mobile-shell-model";
 import { MessageRevisionsDialog } from "../message-revisions-dialog";
+import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import { OversightEntitiesPanel } from "./oversight-entities-panel";
 import { OversightMessageCard } from "./oversight-message-blocks";
@@ -74,32 +76,32 @@ class OversightHttpError extends Error {
 
 export function purgeOversightConversationCache(
   queryClient: Pick<QueryClient, "removeQueries" | "invalidateQueries">,
-  workspaceSlug: string,
+  workspaceScope: string,
   conversationId: string,
 ): void {
   queryClient.removeQueries({
-    queryKey: ["oversight", workspaceSlug, "detail", conversationId],
+    queryKey: ["oversight", workspaceScope, "detail", conversationId],
   });
   queryClient.removeQueries({
-    queryKey: ["oversight", workspaceSlug, "messages", conversationId],
+    queryKey: ["oversight", workspaceScope, "messages", conversationId],
   });
   queryClient.removeQueries({
-    queryKey: ["oversight", workspaceSlug, "entities", conversationId],
+    queryKey: ["oversight", workspaceScope, "entities", conversationId],
   });
   queryClient.removeQueries({
-    queryKey: ["oversight", workspaceSlug, "thread", conversationId],
+    queryKey: ["oversight", workspaceScope, "thread", conversationId],
   });
   queryClient.removeQueries({
-    queryKey: ["oversight-revisions", workspaceSlug, conversationId],
+    queryKey: ["oversight-revisions", workspaceScope, conversationId],
   });
   queryClient.removeQueries({
-    queryKey: ["oversight", workspaceSlug, "search"],
+    queryKey: ["oversight", workspaceScope, "search"],
   });
   void queryClient.invalidateQueries({
-    queryKey: ["oversight", workspaceSlug, "sidebar"],
+    queryKey: ["oversight", workspaceScope, "sidebar"],
   });
   void queryClient.invalidateQueries({
-    queryKey: ["oversight", workspaceSlug, "list"],
+    queryKey: ["oversight", workspaceScope, "list"],
   });
 }
 
@@ -109,6 +111,7 @@ export function OversightConversationClient({
   initialMessages,
 }: OversightConversationClientProps): React.JSX.Element {
   const queryClient = useQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const encodedSlug = encodeURIComponent(workspaceSlug);
   const conversationId = initialDetail.conversation.conversationId;
   const encodedConv = encodeURIComponent(conversationId);
@@ -149,24 +152,32 @@ export function OversightConversationClient({
   const markAccessLost = React.useCallback(() => {
     setAccessLost(true);
     setRevisionsMessageId(null);
-    purgeOversightConversationCache(queryClient, workspaceSlug, conversationId);
-  }, [queryClient, workspaceSlug, conversationId]);
+    purgeOversightConversationCache(
+      queryClient,
+      workspaceScope,
+      conversationId,
+    );
+  }, [queryClient, workspaceScope, conversationId]);
 
   React.useEffect(() => {
     if (!accessLost) return;
-    purgeOversightConversationCache(queryClient, workspaceSlug, conversationId);
-  }, [accessLost, queryClient, workspaceSlug, conversationId]);
+    purgeOversightConversationCache(
+      queryClient,
+      workspaceScope,
+      conversationId,
+    );
+  }, [accessLost, queryClient, workspaceScope, conversationId]);
 
   const detailQuery = useQuery<
     OversightGetConversationResponseDto,
     OversightHttpError
   >({
-    queryKey: ["oversight", workspaceSlug, "detail", conversationId],
+    queryKey: ["oversight", workspaceScope, "detail", conversationId],
     ...(accessLost ? {} : { initialData: initialDetail }),
     enabled: !accessLost,
     retry: false,
     queryFn: async ({ signal }) => {
-      const response = await fetch(
+      const response = await fetchWorkspaceApi(
         `/api/workspaces/${encodedSlug}/oversight/conversations/${encodedConv}`,
         { cache: "no-store", headers: { accept: "application/json" }, signal },
       );
@@ -204,7 +215,7 @@ export function OversightConversationClient({
     readonly unknown[],
     string | undefined
   >({
-    queryKey: ["oversight", workspaceSlug, "messages", conversationId],
+    queryKey: ["oversight", workspaceScope, "messages", conversationId],
     initialPageParam,
     ...(accessLost
       ? {}
@@ -220,7 +231,7 @@ export function OversightConversationClient({
       if (typeof pageParam === "string") {
         url.searchParams.set("beforeSequence", pageParam);
       }
-      const response = await fetch(url.toString(), {
+      const response = await fetchWorkspaceApi(url.toString(), {
         cache: "no-store",
         headers: { accept: "application/json" },
         signal,
@@ -264,11 +275,11 @@ export function OversightConversationClient({
     OversightListEntitiesResponseDto,
     OversightHttpError
   >({
-    queryKey: ["oversight", workspaceSlug, "entities", conversationId],
+    queryKey: ["oversight", workspaceScope, "entities", conversationId],
     enabled: !accessLost && isEntityTab,
     retry: false,
     queryFn: async ({ signal }) => {
-      const response = await fetch(
+      const response = await fetchWorkspaceApi(
         `/api/workspaces/${encodedSlug}/oversight/conversations/${encodedConv}/entities?limit=100`,
         { cache: "no-store", headers: { accept: "application/json" }, signal },
       );
@@ -306,7 +317,7 @@ export function OversightConversationClient({
       await queryClient.invalidateQueries({
         queryKey: [
           "oversight",
-          workspaceSlug,
+          workspaceScope,
           "thread",
           conversationId,
           activeThreadRootId,
@@ -325,7 +336,7 @@ export function OversightConversationClient({
     activeThreadRootId,
     revisionsMessageId,
     queryClient,
-    workspaceSlug,
+    workspaceScope,
     conversationId,
   ]);
 
@@ -342,7 +353,7 @@ export function OversightConversationClient({
         void queryClient.invalidateQueries({
           queryKey: [
             "oversight",
-            workspaceSlug,
+            workspaceScope,
             "thread",
             conversationId,
             activeThreadRootId,

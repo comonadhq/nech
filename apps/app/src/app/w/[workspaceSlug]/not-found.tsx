@@ -20,7 +20,7 @@ export default function WorkspaceNotFound() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <Button variant="primary" render={<Link href="/onboarding" />}>
+          <Button variant="primary" render={<Link href="/" />}>
             Return to your workspaces
           </Button>
         </CardContent>

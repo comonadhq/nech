@@ -47,7 +47,8 @@ import {
 import { ThreadMemoryActions } from "./memory-client";
 import { MessageComposer, type ActiveMemberOption } from "./message-composer";
 import { MessageCard } from "./message-feed";
-import { usePendingThreadReply } from "./providers";
+import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
+import { useOptionalWorkspaceId, usePendingThreadReply } from "./providers";
 
 function preferNewerThreadRoot(
   prev: WebListThreadMessagesResponse["root"],
@@ -301,8 +302,13 @@ export function ThreadDrawer({
 
   React.useEffect(() => () => resolveRefreshWaiters(), [resolveRefreshWaiters]);
 
+  const expectedWorkspaceId = useOptionalWorkspaceId();
   const { pendingReply, setPendingReply, clearAllPending } =
-    usePendingThreadReply(workspaceSlug, conversationId, threadRootMessageId);
+    usePendingThreadReply(
+      expectedWorkspaceId ?? workspaceSlug,
+      conversationId,
+      threadRootMessageId,
+    );
   const pendingReplyRef = React.useRef<PendingSubmission | null>(pendingReply);
   pendingReplyRef.current = pendingReply;
 
@@ -940,6 +946,9 @@ export function ThreadDrawer({
             headers: {
               "content-type": "application/json",
               accept: "application/json",
+              ...(expectedWorkspaceId !== undefined
+                ? { [EXPECTED_WORKSPACE_ID_HEADER]: expectedWorkspaceId }
+                : {}),
             },
             signal: controller.signal,
             body: JSON.stringify(toRetrySendInput(submission)),

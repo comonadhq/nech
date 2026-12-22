@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
+import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
 import { canOpenContactsView } from "../lib/contacts-model";
 import {
   parseFindAgentsResponse,
@@ -117,6 +118,7 @@ export function QuickSwitcher({
   const [debouncedQuery, setDebouncedQuery] = React.useState("");
   const [full, setFull] = React.useState<string | null>(null);
   const slug = view.workspace.slug;
+  const workspaceId = view.workspace.id;
   const base = "/w/" + slug + "/";
 
   const change = React.useCallback((value: string) => {
@@ -174,13 +176,17 @@ export function QuickSwitcher({
   const remoteQueries = useQueries({
     queries: [
       {
-        queryKey: ["quick-switcher", slug, "agents", debouncedQuery],
+        queryKey: ["quick-switcher", workspaceId, "agents", debouncedQuery],
         enabled: remoteEnabled,
         retry: false,
         queryFn: async ({ signal }): Promise<readonly Option[]> => {
           const response = await fetch(
             `/api/workspaces/${encodedSlug}/participants?kinds=human,agent,service&query=${encodedTerm}&limit=5`,
-            { signal, cache: "no-store" },
+            {
+              signal,
+              cache: "no-store",
+              headers: { [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId },
+            },
           );
           if (!response.ok) throw new Error("Agents unavailable");
           const parsed = parseFindAgentsResponse(await readJsonSafe(response));
@@ -193,13 +199,17 @@ export function QuickSwitcher({
         },
       },
       {
-        queryKey: ["quick-switcher", slug, "messages", debouncedQuery],
+        queryKey: ["quick-switcher", workspaceId, "messages", debouncedQuery],
         enabled: remoteEnabled,
         retry: false,
         queryFn: async ({ signal }): Promise<readonly Option[]> => {
           const response = await fetch(
             `/api/workspaces/${encodedSlug}/messages/search?query=${encodedTerm}&limit=5`,
-            { signal, cache: "no-store" },
+            {
+              signal,
+              cache: "no-store",
+              headers: { [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId },
+            },
           );
           if (!response.ok) throw new Error("Messages unavailable");
           const parsed = parseSearchMessagesResponse(
@@ -212,13 +222,17 @@ export function QuickSwitcher({
         },
       },
       {
-        queryKey: ["quick-switcher", slug, "memories", debouncedQuery],
+        queryKey: ["quick-switcher", workspaceId, "memories", debouncedQuery],
         enabled: remoteEnabled,
         retry: false,
         queryFn: async ({ signal }): Promise<readonly Option[]> => {
           const response = await fetch(
             `/api/workspaces/${encodedSlug}/memories/search?statuses=proposed,active,disputed&text=${encodedTerm}&limit=5`,
-            { signal, cache: "no-store" },
+            {
+              signal,
+              cache: "no-store",
+              headers: { [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId },
+            },
           );
           if (!response.ok) throw new Error("Memories unavailable");
           const parsed = parseMemorySearchResponse(
@@ -292,6 +306,23 @@ export function QuickSwitcher({
         href: item.href,
       })),
     },
+    ...(view.memberships.length > 0
+      ? [
+          {
+            name: "Workspaces",
+            items: view.memberships.map((ws) => ({
+              value: "workspace:" + ws.workspaceId,
+              label:
+                ws.workspaceName +
+                " (/w/" +
+                ws.workspaceSlug +
+                ")" +
+                (ws.workspaceId === view.workspace.id ? " · Current" : ""),
+              href: "/w/" + encodeURIComponent(ws.workspaceSlug),
+            })),
+          },
+        ]
+      : []),
   ];
   const groups = [
     ...local.map((group) => ({

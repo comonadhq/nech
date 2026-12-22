@@ -23,7 +23,9 @@ import {
   parseEditMessageCommand,
   parseListMessagesQuery,
   parseListThreadMessagesQuery,
+  parseRenameWorkspaceCommand,
   parseSendMessageCommand,
+  RenameWorkspaceInputSchema,
   SendMessageInputSchema,
   SendMessageResponseSchema,
   StoredBlocksSchema,
@@ -32,6 +34,7 @@ import {
   toMessagePosted,
   toReplySnippet,
   toSendMessageWireRecord,
+  WorkspaceSlugSchema,
   type Conversation,
   type LiveConversationMessageSnapshot,
   type PostedMessage,
@@ -259,6 +262,101 @@ describe("packages/domain messaging contracts and aggregate", () => {
       }),
     );
     expect(Exit.isFailure(longSlugSchemaExit)).toBe(true);
+
+    const trailingHyphenCreate = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(CreateWorkspaceInputSchema)({
+        slug: "acme-",
+        name: "Valid Name",
+      }),
+    );
+    expect(Exit.isFailure(trailingHyphenCreate)).toBe(true);
+
+    const doubleHyphenCreate = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(CreateWorkspaceInputSchema)({
+        slug: "acme--team",
+        name: "Valid Name",
+      }),
+    );
+    expect(Exit.isFailure(doubleHyphenCreate)).toBe(true);
+
+    const legacyOutputOk = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(WorkspaceSlugSchema)("a--b"),
+    );
+    expect(Exit.isSuccess(legacyOutputOk)).toBe(true);
+
+    const blockedBrandCreate = await Effect.runPromiseExit(
+      parseCreateWorkspaceCommand({
+        slug: "slack",
+        name: "Slack Migration",
+      }),
+    );
+    expect(Exit.isFailure(blockedBrandCreate)).toBe(true);
+
+    const allowedPhraseCreate = await Effect.runPromiseExit(
+      parseCreateWorkspaceCommand({
+        slug: "alex",
+        name: "Slack Migration",
+      }),
+    );
+    expect(Exit.isSuccess(allowedPhraseCreate)).toBe(true);
+
+    const createJsonSchemaText = JSON.stringify(
+      Schema.toJsonSchemaDocument(CreateWorkspaceInputSchema),
+    );
+    expect(createJsonSchemaText).not.toContain('"not"');
+    expect(createJsonSchemaText).not.toContain("fuck");
+    expect(createJsonSchemaText).not.toContain("slack");
+  });
+
+  test("[control:workspace-rename-command] parses Workspace rename commands structurally, rejects empty patches, and preserves legacy slug passthrough", async () => {
+    const emptySchema = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(RenameWorkspaceInputSchema)({}),
+    );
+    expect(Exit.isFailure(emptySchema)).toBe(true);
+
+    const emptyCmd = await Effect.runPromiseExit(
+      parseRenameWorkspaceCommand({}),
+    );
+    expect(Exit.isFailure(emptyCmd)).toBe(true);
+
+    const nameOnly = await Effect.runPromise(
+      Schema.decodeUnknownEffect(RenameWorkspaceInputSchema)({
+        name: "  Alex  ",
+      }).pipe(Effect.flatMap(parseRenameWorkspaceCommand)),
+    );
+    expect(nameOnly).toEqual({
+      _tag: "RenameWorkspaceCommand",
+      name: "Alex",
+    });
+
+    const slugAndName = await Effect.runPromise(
+      Schema.decodeUnknownEffect(RenameWorkspaceInputSchema)({
+        slug: "  Alex  ",
+        name: "Alex",
+      }).pipe(Effect.flatMap(parseRenameWorkspaceCommand)),
+    );
+    expect(slugAndName).toEqual({
+      _tag: "RenameWorkspaceCommand",
+      slug: "alex",
+      name: "Alex",
+    });
+
+    const legacyPassthrough = await Effect.runPromise(
+      Schema.decodeUnknownEffect(RenameWorkspaceInputSchema)({
+        slug: "a--b",
+        name: "Updated Name",
+      }).pipe(Effect.flatMap(parseRenameWorkspaceCommand)),
+    );
+    expect(legacyPassthrough).toEqual({
+      _tag: "RenameWorkspaceCommand",
+      slug: "a--b",
+      name: "Updated Name",
+    });
+
+    const controlCharName = await Effect.runPromiseExit(
+      parseRenameWorkspaceCommand({ name: "Alex\u0007" }),
+    );
+    expect(Exit.isFailure(controlCharName)).toBe(true);
   });
 
   test("rejects PostgreSQL bigint and int4 overflow values in thread cursor and edit revision inputs", async () => {

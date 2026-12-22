@@ -81,6 +81,7 @@ export {
   type ParticipantInvocationService,
   type RealtimeTicketTxFailure,
   type UnitOfWorkService,
+  type WorkspaceRenameScopeFailure,
 } from "./messaging";
 export {
   RealtimeService,

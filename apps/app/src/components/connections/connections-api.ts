@@ -13,6 +13,7 @@ import {
   type ParticipantScopeDto,
 } from "../../lib/connections-model";
 import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 
 export type ApiOutcome<T> =
   | { readonly ok: true; readonly data: T }
@@ -28,7 +29,7 @@ export async function fetchAdminConnections(
 ): Promise<readonly ConnectionSummaryDto[]> {
   let res: Response;
   try {
-    res = await fetch(connectionsBase(workspaceSlug), {
+    res = await fetchWorkspaceApi(connectionsBase(workspaceSlug), {
       method: "GET",
       cache: "no-store",
       headers: { accept: "application/json" },
@@ -57,7 +58,7 @@ export async function fetchConnectionCredentials(
 ): Promise<readonly CredentialSummaryDto[]> {
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWorkspaceApi(
       `${connectionsBase(workspaceSlug)}/${encodeURIComponent(connectionId)}/credentials`,
       {
         method: "GET",
@@ -88,7 +89,7 @@ export async function updateConnectionDestination(
   destinationUrl: string | null,
 ): Promise<ApiOutcome<void>> {
   try {
-    const res = await fetch(
+    const res = await fetchWorkspaceApi(
       `${connectionsBase(workspaceSlug)}/${encodeURIComponent(connectionId)}`,
       {
         method: "PATCH",
@@ -120,7 +121,7 @@ export async function revokeAdminConnection(
   connectionId: string,
 ): Promise<ApiOutcome<void>> {
   try {
-    const res = await fetch(
+    const res = await fetchWorkspaceApi(
       `${connectionsBase(workspaceSlug)}/${encodeURIComponent(connectionId)}`,
       { method: "DELETE", headers: { accept: "application/json" } },
     );
@@ -148,7 +149,7 @@ export async function issueConnectionCredential(
   }>
 > {
   try {
-    const res = await fetch(
+    const res = await fetchWorkspaceApi(
       `${connectionsBase(workspaceSlug)}/${encodeURIComponent(connectionId)}/credentials`,
       {
         method: "POST",
@@ -198,7 +199,7 @@ export async function rotateConnectionCredential(
   }>
 > {
   try {
-    const res = await fetch(
+    const res = await fetchWorkspaceApi(
       `${connectionsBase(workspaceSlug)}/${encodeURIComponent(connectionId)}/credentials/${encodeURIComponent(credentialId)}/rotate`,
       {
         method: "POST",
@@ -240,7 +241,7 @@ export async function revokeConnectionCredential(
   credentialId: string,
 ): Promise<ApiOutcome<void>> {
   try {
-    const res = await fetch(
+    const res = await fetchWorkspaceApi(
       `${connectionsBase(workspaceSlug)}/${encodeURIComponent(connectionId)}/credentials/${encodeURIComponent(credentialId)}/revoke`,
       {
         method: "POST",
@@ -283,7 +284,7 @@ export async function fetchDeliveriesPage(
   const path = `/api/workspaces/${encodeURIComponent(workspaceSlug)}/deliveries${suffix === "" ? "" : `?${suffix}`}`;
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await fetchWorkspaceApi(path, {
       method: "GET",
       cache: "no-store",
       headers: { accept: "application/json" },
@@ -318,7 +319,7 @@ export async function redriveDeliveries(
       ? "Unable to redrive delivery."
       : "Unable to batch redrive deliveries.";
   try {
-    const res = await fetch(
+    const res = await fetchWorkspaceApi(
       `/api/workspaces/${encodeURIComponent(workspaceSlug)}/deliveries/redrive`,
       {
         method: "POST",
