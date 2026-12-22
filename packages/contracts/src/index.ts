@@ -367,4 +367,27 @@ export {
 export * from "./project-steering";
 export * from "./mcp-prompts";
 export * from "./mcp-identity";
+export {
+  countCodePoints,
+  describeWorkspaceNamingRejection,
+  foldWorkspaceText,
+  formatWorkspaceUrl,
+  hasDisallowedWorkspaceNameChars,
+  MAX_WORKSPACE_NAME_CODE_POINTS,
+  MAX_WORKSPACE_SLUG_LENGTH,
+  MIN_WORKSPACE_SLUG_LENGTH,
+  normalizeLegacyWorkspaceSlugStructurally,
+  normalizeWorkspaceNameStructurally,
+  parseWorkspaceNaming,
+  slugifyWorkspaceName,
+  WORKSPACE_SLUG_CANONICAL_PATTERN,
+  WORKSPACE_SLUG_INPUT_CANONICAL_PATTERN,
+  WORKSPACE_SLUG_LEGACY_INPUT_PATTERN,
+  WORKSPACE_SLUG_LEGACY_PATTERN,
+  WORKSPACE_URL_HOST,
+  type NormalizedWorkspaceNaming,
+  type WorkspaceNamingInput,
+  type WorkspaceNamingRejection,
+  type WorkspaceNamingResult,
+} from "./workspace-naming";
 export { AGENT_WAKE_GUIDANCE } from "./agent-presets";
