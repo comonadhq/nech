@@ -22,7 +22,6 @@ import {
   type RichMark,
   type RichMentionAtom,
   type RichPhrase,
-  type RichTextDocument,
   type RichTextInput,
   type RichTextPolicy,
   type RichTextRun,
@@ -48,13 +47,17 @@ export {
   type RichMark,
   type RichMentionAtom,
   type RichPhrase,
-  type RichTextDocument,
   type RichTextInput,
   type RichTextPolicy,
   type RichTextRun,
   type WorkflowStatusTag,
   type WorkspaceHref,
 };
+
+export interface RichTextDocument {
+  readonly mode: "rich" | "plain";
+  readonly blocks: readonly RichBlock[];
+}
 
 function plainDocument(
   text: string,

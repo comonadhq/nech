@@ -140,11 +140,6 @@ export type RichBlock =
     }
   | { readonly kind: "rule" };
 
-export interface RichTextDocument {
-  readonly mode: "rich" | "plain";
-  readonly blocks: readonly RichBlock[];
-}
-
 export type RichLinkDecision =
   | { readonly kind: "external"; readonly href: ExternalHref }
   | { readonly kind: "workspace"; readonly href: WorkspaceHref }

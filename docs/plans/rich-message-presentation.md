@@ -66,7 +66,7 @@ law  L1 RT1 hostile schemes, userinfo, dot segments, and code spans never produc
 law  L2 RT2 guest documents and guest HTML hold no workspace href for any input   check: prop rich-text-guest-isolation
 law  L3 RT3 linked mentions are a subset of scanInlineMentions spans and unlinked stored mentions keep chips   check: prop rich-text-mention-parity
 law  L4 RT4 feed collapse keeps short bodies exact and long bodies reachable   check: prop rich-message-collapse
-abs  packages/contracts/src/rich-text.ts: hides Markdown grammar, link policy, offset mapping, and size limits, callers apps/app/src/lib/rich-message.ts, packages/contracts/tests/rich-text.test.ts, deletion spreads 5, alt a third-party Markdown package
+abs  packages/contracts/src/rich-text.ts: hides Markdown grammar, link policy, offset mapping, and size limits, callers packages/contracts/src/index.ts, deletion spreads 5, alt a third-party Markdown package
 rung R4
 ```
 
