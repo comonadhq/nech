@@ -1,0 +1,431 @@
+export const RICH_TEXT_LIMITS = {
+  blockDepth: 8,
+  markDepth: 8,
+  tableColumns: 32,
+  destinationLength: 2048,
+  destinationParens: 32,
+  nodes: 4000,
+  bareUrlLabel: 64,
+} as const;
+
+export const WORKFLOW_STATUS_TAGS = [
+  "START",
+  "PLAN",
+  "QUESTION",
+  "BLOCKED",
+  "PR",
+  "REVIEW",
+  "CI",
+  "MERGED",
+  "RELEASED",
+  "DONE",
+] as const;
+
+export type WorkflowStatusTag = (typeof WORKFLOW_STATUS_TAGS)[number];
+
+export const DEFAULT_WORKSPACE_ORIGINS: readonly string[] = [
+  "https://app.nech.ai",
+  "http://localhost:3700",
+  "http://127.0.0.1:3700",
+];
+
+export type WorkspaceHref = `/w/${string}`;
+export type ExternalHref =
+  `https:${string}` | `http:${string}` | `mailto:${string}`;
+
+export interface RichMentionAtom {
+  readonly start: number;
+  readonly end: number;
+  readonly label: string;
+  readonly participantId: string | null;
+}
+
+export type RichTextPolicy =
+  | {
+      readonly allowInternalWorkspaceLinks: false;
+      readonly workspaceOrigins: readonly string[];
+      readonly plainMentionLabels?: ReadonlyMap<string, string> | undefined;
+    }
+  | {
+      readonly allowInternalWorkspaceLinks: true;
+      readonly workspaceOrigins: readonly string[];
+      readonly workspaceSlug: string;
+      readonly accessibleChannelSlugs: ReadonlySet<string>;
+      readonly mentions: readonly RichMentionAtom[];
+      readonly plainMentionLabels?: ReadonlyMap<string, string> | undefined;
+    };
+
+export interface RichTextInput {
+  readonly text: string;
+  readonly policy: RichTextPolicy;
+}
+
+export interface RichTextRun {
+  readonly kind: "text";
+  readonly text: string;
+}
+
+export interface RichCodeSpan {
+  readonly kind: "code";
+  readonly text: string;
+}
+
+export interface RichMark<Child> {
+  readonly kind: "strong" | "emphasis" | "strikethrough";
+  readonly children: readonly Child[];
+}
+
+export type RichPhrase = RichTextRun | RichCodeSpan | RichMark<RichPhrase>;
+
+export type RichInline =
+  | RichTextRun
+  | RichCodeSpan
+  | RichMark<RichInline>
+  | {
+      readonly kind: "external_link";
+      readonly href: ExternalHref;
+      readonly children: readonly RichPhrase[];
+      readonly hostHint?: string | undefined;
+    }
+  | {
+      readonly kind: "workspace_link";
+      readonly href: WorkspaceHref;
+      readonly children: readonly RichPhrase[];
+      readonly hostHint?: string | undefined;
+    }
+  | {
+      readonly kind: "channel_link";
+      readonly href: WorkspaceHref;
+      readonly text: string;
+    }
+  | {
+      readonly kind: "mention";
+      readonly href: WorkspaceHref;
+      readonly participantId: string;
+      readonly text: string;
+      readonly label: string;
+    }
+  | {
+      readonly kind: "status";
+      readonly tag: WorkflowStatusTag;
+    };
+
+export type RichAlign = "left" | "center" | "right" | null;
+export type RichCell = readonly RichInline[];
+
+export type RichBlock =
+  | { readonly kind: "paragraph"; readonly children: readonly RichInline[] }
+  | {
+      readonly kind: "heading";
+      readonly level: number;
+      readonly children: readonly RichInline[];
+    }
+  | {
+      readonly kind: "code_block";
+      readonly language: string | null;
+      readonly info: string | null;
+      readonly text: string;
+    }
+  | { readonly kind: "quote"; readonly blocks: readonly RichBlock[] }
+  | {
+      readonly kind: "list";
+      readonly start: number | null;
+      readonly items: readonly (readonly RichBlock[])[];
+    }
+  | {
+      readonly kind: "table";
+      readonly align: readonly RichAlign[];
+      readonly header: readonly RichCell[];
+      readonly rows: readonly (readonly RichCell[])[];
+    }
+  | { readonly kind: "rule" };
+
+export interface RichTextDocument {
+  readonly mode: "rich" | "plain";
+  readonly blocks: readonly RichBlock[];
+}
+
+export type RichLinkDecision =
+  | { readonly kind: "external"; readonly href: ExternalHref }
+  | { readonly kind: "workspace"; readonly href: WorkspaceHref }
+  | { readonly kind: "withheld" }
+  | { readonly kind: "refused" };
+
+const REFUSED: RichLinkDecision = { kind: "refused" };
+const BIDI_OR_INVISIBLE_PATTERN =
+  /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+function hasUnsafeRawChars(raw: string): boolean {
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code <= 0x20 || code === 0x7f || code === 0x5c) {
+      return true;
+    }
+  }
+  return false;
+}
+const WORKSPACE_SLUG_SEGMENT = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const STRICT_GUEST_WORKSPACE_SLUG = /^[a-z0-9][a-z0-9-]{1,62}$/;
+const URL_LIKE_LABEL =
+  /^(?:https?:\/\/)?([a-z0-9\u00A0-\uFFFF](?:[a-z0-9\u00A0-\uFFFF-]{0,61}[a-z0-9\u00A0-\uFFFF])?(?:\.[a-z0-9\u00A0-\uFFFF](?:[a-z0-9\u00A0-\uFFFF-]{0,61}[a-z0-9\u00A0-\uFFFF])?)+)\.?(?::\d{1,5})?(?:[/?#].*)?$/i;
+
+interface ParsedUrlLike {
+  readonly href: string;
+  readonly origin: string;
+  readonly protocol: string;
+  readonly host: string;
+  readonly hostname: string;
+  readonly username: string;
+  readonly password: string;
+  readonly pathname: string;
+  readonly search: string;
+  readonly hash: string;
+}
+
+declare const URL: new (input: string, base?: string) => ParsedUrlLike;
+
+function parseUrl(raw: string, base?: string): ParsedUrlLike | null {
+  try {
+    return new URL(raw, base);
+  } catch {
+    return null;
+  }
+}
+
+function safeDecodeSegment(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeHost(hostname: string): string {
+  return hostname.toLowerCase().replace(/\.+$/, "");
+}
+
+function extractRawPath(raw: string): string {
+  let start = 0;
+  const schemeEnd = raw.indexOf("://");
+  if (schemeEnd >= 0) {
+    const slashAfterHost = raw.indexOf("/", schemeEnd + 3);
+    if (slashAfterHost === -1) return "";
+    start = slashAfterHost;
+  }
+  let end = raw.length;
+  const q = raw.indexOf("?", start);
+  const h = raw.indexOf("#", start);
+  if (q >= 0 && q < end) end = q;
+  if (h >= 0 && h < end) end = h;
+  return raw.slice(start, end);
+}
+
+function hasRawOrEncodedDotSegment(rawPath: string): boolean {
+  if (rawPath === "") return false;
+  for (const segment of rawPath.split("/")) {
+    if (segment === "." || segment === "..") return true;
+    const decoded = safeDecodeSegment(segment);
+    if (decoded === null) continue;
+    if (
+      decoded === "." ||
+      decoded === ".." ||
+      decoded.includes("/") ||
+      decoded.includes("\\")
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function workspaceHostSet(policy: RichTextPolicy): ReadonlySet<string> {
+  const hosts = new Set<string>();
+  for (const origin of DEFAULT_WORKSPACE_ORIGINS) {
+    const parsed = parseUrl(origin);
+    if (parsed !== null) hosts.add(normalizeHost(parsed.hostname));
+  }
+  for (const origin of policy.workspaceOrigins) {
+    const parsed = parseUrl(origin);
+    if (parsed !== null) hosts.add(normalizeHost(parsed.hostname));
+  }
+  return hosts;
+}
+
+function parseWorkspaceTail(
+  pathname: string,
+  strictSlug: boolean,
+): string | null {
+  const parts = pathname.split("/");
+  if (parts.length < 3 || parts[0] !== "") return null;
+  const prefix = safeDecodeSegment(parts[1] ?? "");
+  if (prefix === null || prefix.toLowerCase() !== "w") return null;
+  const rawSlug = parts[2] ?? "";
+  const decodedSlug = safeDecodeSegment(rawSlug);
+  if (decodedSlug === null) return null;
+  const pattern = strictSlug
+    ? STRICT_GUEST_WORKSPACE_SLUG
+    : WORKSPACE_SLUG_SEGMENT;
+  if (!pattern.test(decodedSlug)) return null;
+  const rest = parts.slice(3).join("/");
+  return rest.length > 0 ? `${decodedSlug}/${rest}` : decodedSlug;
+}
+
+function workspaceDecision(
+  url: ParsedUrlLike,
+  policy: RichTextPolicy,
+  strictSlug: boolean,
+): RichLinkDecision | null {
+  const tail = parseWorkspaceTail(url.pathname, strictSlug);
+  if (tail === null) return null;
+  if (!policy.allowInternalWorkspaceLinks) return { kind: "withheld" };
+  return { kind: "workspace", href: `/w/${tail}${url.search}${url.hash}` };
+}
+
+export function sanitizeLinkLabelText(raw: string): string {
+  return raw.replace(BIDI_OR_INVISIBLE_PATTERN, "");
+}
+
+export function resolveRichLink(
+  raw: string,
+  policy: RichTextPolicy,
+): RichLinkDecision {
+  if (
+    raw === "" ||
+    raw.length > RICH_TEXT_LIMITS.destinationLength ||
+    hasUnsafeRawChars(raw) ||
+    BIDI_OR_INVISIBLE_PATTERN.test(raw)
+  ) {
+    return REFUSED;
+  }
+
+  if (raw.startsWith("/")) {
+    if (raw.startsWith("//")) return REFUSED;
+    if (hasRawOrEncodedDotSegment(extractRawPath(raw))) return REFUSED;
+    const url = parseUrl(raw, "https://nech.invalid");
+    if (url === null || url.origin !== "https://nech.invalid") return REFUSED;
+    return workspaceDecision(url, policy, false) ?? REFUSED;
+  }
+
+  if (!/^(?:https?:\/\/|mailto:)/i.test(raw)) return REFUSED;
+
+  const url = parseUrl(raw);
+  if (url === null || url.username !== "" || url.password !== "") {
+    return REFUSED;
+  }
+
+  switch (url.protocol) {
+    case "mailto:":
+      return /^[^\s@]+@[^\s@]+$/.test(url.pathname)
+        ? { kind: "external", href: `mailto:${url.href.slice(7)}` }
+        : REFUSED;
+    case "https:":
+    case "http:": {
+      if (hasRawOrEncodedDotSegment(extractRawPath(raw))) return REFUSED;
+      const host = normalizeHost(url.hostname);
+      const knownHosts = workspaceHostSet(policy);
+      if (knownHosts.has(host)) {
+        const internal = workspaceDecision(url, policy, false);
+        if (internal !== null) return internal;
+      } else if (
+        !policy.allowInternalWorkspaceLinks &&
+        policy.workspaceOrigins.length === 0
+      ) {
+        const unknownOriginWorkspace = workspaceDecision(url, policy, true);
+        if (unknownOriginWorkspace !== null) return unknownOriginWorkspace;
+      }
+      if (url.protocol === "https:") {
+        return { kind: "external", href: `https:${url.href.slice(6)}` };
+      }
+      return { kind: "external", href: `http:${url.href.slice(5)}` };
+    }
+    default:
+      return REFUSED;
+  }
+}
+
+export function shortenUrlLabel(url: string): string {
+  const clean = sanitizeLinkLabelText(url);
+  const parsed = parseUrl(clean);
+  if (
+    parsed === null ||
+    (parsed.protocol !== "https:" && parsed.protocol !== "http:")
+  ) {
+    const points = Array.from(clean);
+    if (points.length <= RICH_TEXT_LIMITS.bareUrlLabel) return clean;
+    const atIndex = clean.indexOf("@");
+    if (parsed?.protocol === "mailto:" && atIndex > 0) {
+      const domain = clean.slice(atIndex);
+      const domainPoints = Array.from(domain);
+      const localBudget =
+        RICH_TEXT_LIMITS.bareUrlLabel - domainPoints.length - 1;
+      if (localBudget >= 8) {
+        return `${Array.from(clean.slice(0, atIndex)).slice(0, localBudget).join("")}…${domain}`;
+      }
+      return clean;
+    }
+    return `${points.slice(0, 40).join("")}…${points.slice(-23).join("")}`;
+  }
+
+  const origin = `${parsed.protocol}//${parsed.host}`;
+  const tail =
+    parsed.pathname === "/" && parsed.search === "" && parsed.hash === ""
+      ? ""
+      : `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  const full = `${origin}${tail}`;
+  const fullPoints = Array.from(full);
+  if (fullPoints.length <= RICH_TEXT_LIMITS.bareUrlLabel) {
+    return full;
+  }
+  const originPoints = Array.from(origin);
+  const remaining = RICH_TEXT_LIMITS.bareUrlLabel - originPoints.length;
+  if (remaining <= 4) {
+    return tail === "" ? origin : `${origin}/…`;
+  }
+  const tailPoints = Array.from(tail);
+  const headLen = Math.max(1, Math.floor((remaining - 1) * 0.6));
+  const endLen = Math.max(1, remaining - 1 - headLen);
+  return `${origin}${tailPoints.slice(0, headLen).join("")}…${tailPoints.slice(-endLen).join("")}`;
+}
+
+export function detectLinkHostHint(
+  labelText: string,
+  href: ExternalHref | WorkspaceHref,
+): string | undefined {
+  if (href.startsWith("/w/") || href.startsWith("mailto:")) return undefined;
+  const parsedTarget = parseUrl(href);
+  if (parsedTarget === null) return undefined;
+  const targetHost = normalizeHost(parsedTarget.hostname);
+  const trimmed = sanitizeLinkLabelText(labelText).trim();
+  if (trimmed === "") return undefined;
+  const match = URL_LIKE_LABEL.exec(trimmed);
+  if (match === null) return undefined;
+  const rawLabelHost = match[1];
+  if (rawLabelHost === undefined) return undefined;
+  const labelHost = normalizeHost(rawLabelHost);
+  if (labelHost === targetHost) return undefined;
+  return targetHost;
+}
+
+export function trimBareUrl(raw: string): string {
+  let end = raw.length;
+  let extraParens = 0;
+  for (const ch of raw) {
+    if (ch === ")") extraParens += 1;
+    else if (ch === "(") extraParens -= 1;
+  }
+  while (end > 0) {
+    const ch = raw[end - 1] ?? "";
+    if (ch === ")" && extraParens > 0) {
+      extraParens -= 1;
+    } else if (!/[?!.,:;*_~'"。，、）」\]]/.test(ch)) {
+      break;
+    }
+    end -= 1;
+  }
+  return raw.slice(0, end);
+}
+
+export function isWorkflowStatusTag(
+  value: string | undefined,
+): value is WorkflowStatusTag {
+  return WORKFLOW_STATUS_TAGS.some((tag) => tag === value);
+}

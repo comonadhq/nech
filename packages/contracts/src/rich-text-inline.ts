@@ -1,0 +1,606 @@
+import {
+  detectLinkHostHint,
+  isWorkflowStatusTag,
+  resolveRichLink,
+  RICH_TEXT_LIMITS,
+  sanitizeLinkLabelText,
+  shortenUrlLabel,
+  trimBareUrl,
+  WORKFLOW_STATUS_TAGS,
+  type RichInline,
+  type RichLinkDecision,
+  type RichMentionAtom,
+  type RichPhrase,
+  type RichTextPolicy,
+} from "./rich-text-links";
+
+export interface SourceLine {
+  readonly text: string;
+  readonly start: number;
+}
+
+export interface ParseBudgetState {
+  nodes: number;
+  atom: number;
+  leading: boolean;
+  readonly atoms: readonly RichMentionAtom[];
+  readonly policy: RichTextPolicy;
+}
+
+export function pushTextRun(out: RichInline[], text: string): void {
+  if (text === "") return;
+  const last = out.at(-1);
+  if (last?.kind === "text") {
+    out[out.length - 1] = { kind: "text", text: last.text + text };
+  } else {
+    out.push({ kind: "text", text });
+  }
+}
+
+function appendInline(out: RichInline[], nodes: readonly RichInline[]): void {
+  for (const node of nodes) {
+    if (node.kind === "text") pushTextRun(out, node.text);
+    else out.push(node);
+  }
+}
+
+function sanitizePhrases(nodes: readonly RichPhrase[]): RichPhrase[] {
+  return nodes.map((node) => {
+    switch (node.kind) {
+      case "text":
+        return { kind: "text", text: sanitizeLinkLabelText(node.text) };
+      case "code":
+        return { kind: "code", text: sanitizeLinkLabelText(node.text) };
+      case "strong":
+      case "emphasis":
+      case "strikethrough":
+        return { kind: node.kind, children: sanitizePhrases(node.children) };
+      default: {
+        const unhandled: never = node;
+        return unhandled;
+      }
+    }
+  });
+}
+
+function phrasesPlainText(nodes: readonly RichPhrase[]): string {
+  let text = "";
+  for (const node of nodes) {
+    switch (node.kind) {
+      case "text":
+      case "code":
+        text += node.text;
+        break;
+      case "strong":
+      case "emphasis":
+      case "strikethrough":
+        text += phrasesPlainText(node.children);
+        break;
+      default: {
+        const unhandled: never = node;
+        return unhandled;
+      }
+    }
+  }
+  return text;
+}
+
+function toPhrases(nodes: readonly RichInline[]): RichPhrase[] {
+  const out: RichPhrase[] = [];
+  for (const node of nodes) {
+    switch (node.kind) {
+      case "text":
+      case "code":
+        out.push(node);
+        break;
+      case "strong":
+      case "emphasis":
+      case "strikethrough":
+        out.push({ kind: node.kind, children: toPhrases(node.children) });
+        break;
+      case "external_link":
+      case "workspace_link":
+        out.push(...node.children);
+        break;
+      case "channel_link":
+        out.push({ kind: "text", text: node.text });
+        break;
+      case "mention":
+        out.push({ kind: "text", text: node.label });
+        break;
+      case "status":
+        out.push({ kind: "text", text: `[${node.tag}]` });
+        break;
+      default: {
+        const unhandled: never = node;
+        return unhandled;
+      }
+    }
+  }
+  return out;
+}
+
+type Token =
+  | { readonly kind: "node"; readonly node: RichInline }
+  | {
+      readonly kind: "delimiter";
+      readonly mark: string;
+      readonly length: number;
+      readonly opens: boolean;
+      readonly closes: boolean;
+    };
+
+interface DelimiterFrame {
+  readonly mark: string;
+  length: number;
+  children: RichInline[];
+  depth: number;
+}
+
+function resolveMarks(tokens: readonly Token[]): RichInline[] {
+  const root: DelimiterFrame = { mark: "", length: 0, children: [], depth: 0 };
+  const stack: DelimiterFrame[] = [root];
+  const open = new Map<string, number>();
+  const top = (): DelimiterFrame => stack.at(-1) ?? root;
+  const add = (mark: string, by: number): void => {
+    open.set(mark, (open.get(mark) ?? 0) + by);
+  };
+  const collapse = (index: number): void => {
+    const target = stack[index] ?? root;
+    for (const frame of stack.splice(index + 1)) {
+      add(frame.mark, -1);
+      pushTextRun(target.children, frame.mark.repeat(frame.length));
+      appendInline(target.children, frame.children);
+      target.depth = Math.max(target.depth, frame.depth);
+    }
+  };
+
+  for (const token of tokens) {
+    if (token.kind === "node") {
+      if (token.node.kind === "text") {
+        pushTextRun(top().children, token.node.text);
+      } else {
+        top().children.push(token.node);
+      }
+      continue;
+    }
+
+    let left = token.length;
+    while (token.closes && left > 0 && (open.get(token.mark) ?? 0) > 0) {
+      let index = stack.length - 1;
+      while (stack[index]?.mark !== token.mark) index -= 1;
+      collapse(index);
+      const frame = top();
+      const use = frame.length >= 2 && left >= 2 ? 2 : 1;
+      left -= use;
+      frame.length -= use;
+      const kind =
+        token.mark === "~"
+          ? "strikethrough"
+          : use === 2
+            ? "strong"
+            : "emphasis";
+      const fits = frame.depth < RICH_TEXT_LIMITS.markDepth;
+      const literal = token.mark.repeat(use);
+      const wrapped: RichInline[] = fits
+        ? [{ kind, children: frame.children }]
+        : [];
+      if (!fits) {
+        pushTextRun(wrapped, literal);
+        appendInline(wrapped, frame.children);
+        pushTextRun(wrapped, literal);
+      }
+      const depth = fits ? frame.depth + 1 : frame.depth;
+      if (frame.length === 0) {
+        stack.pop();
+        add(frame.mark, -1);
+        appendInline(top().children, wrapped);
+        top().depth = Math.max(top().depth, depth);
+      } else {
+        frame.children = wrapped;
+        frame.depth = depth;
+      }
+    }
+
+    if (left === 0) continue;
+    if (token.opens) {
+      stack.push({ mark: token.mark, length: left, children: [], depth: 0 });
+      add(token.mark, 1);
+    } else {
+      pushTextRun(top().children, token.mark.repeat(left));
+    }
+  }
+
+  collapse(0);
+  return root.children;
+}
+
+function findCodeSpans(text: string): Map<number, number> {
+  const runs = Array.from(text.matchAll(/`+/g), (match) => ({
+    at: match.index,
+    length: match[0].length,
+  }));
+  const next = new Map<number, number>();
+  const pairs = new Map<number, number>();
+  for (const run of runs.toReversed()) {
+    const close = next.get(run.length);
+    if (close !== undefined) pairs.set(run.at, close);
+    next.set(run.length, run.at);
+  }
+  return pairs;
+}
+
+function readLinkDestination(
+  text: string,
+  at: number,
+): { readonly raw: string; readonly end: number } | null {
+  const limit = Math.min(text.length, at + RICH_TEXT_LIMITS.destinationLength);
+  let i = at;
+  while (i < limit && text[i] === " ") i += 1;
+  const angle = text[i] === "<";
+  if (angle) i += 1;
+  const from = i;
+  let depth = 0;
+  for (; i < limit; i += 1) {
+    const ch = text[i] ?? "";
+    if (ch === "\n") return null;
+    if (angle ? ch === ">" : ch === " ") break;
+    if (!angle && ch === "(") {
+      depth += 1;
+      if (depth > RICH_TEXT_LIMITS.destinationParens) return null;
+    }
+    if (!angle && ch === ")") {
+      if (depth === 0) break;
+      depth -= 1;
+    }
+  }
+  const raw = text.slice(from, i);
+  if (angle) {
+    if (text[i] !== ">") return null;
+    i += 1;
+  }
+  while (i < limit && text[i] === " ") i += 1;
+  return text[i] === ")" ? { raw, end: i + 1 } : null;
+}
+
+const SPACE = /\s/;
+const PUNCTUATION = /[\p{P}\p{S}]/u;
+const UNICODE_WORD_BEFORE = /[\p{L}\p{N}_/#&]/u;
+const CHANNEL_PATTERN =
+  /#([a-z0-9][a-z0-9-]{0,62})(?![\p{L}\p{N}_-]|\.[A-Za-z0-9])/iuy;
+const STATUS_PATTERN = new RegExp(
+  `\\[(${WORKFLOW_STATUS_TAGS.join("|")})\\](?=(?:[*_~]{1,3})?(?:[ \\t]|$))`,
+  "y",
+);
+const BARE_URL_PATTERN = /(?:https?:\/\/|mailto:)[^\s<>"`]+/iy;
+const RAW_ID_MENTION_PATTERN =
+  /@\[nech:p:([0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})\]/y;
+
+function normalizeRawPlainMentions(
+  raw: string,
+  policy: RichTextPolicy,
+): string {
+  if (!raw.includes("@[nech:p:")) {
+    return raw;
+  }
+  const labels = policy.plainMentionLabels;
+  return raw.replace(
+    /@\[nech:p:([0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})\]/g,
+    (_full, id: string) => labels?.get(id.toLowerCase()) ?? "@Participant",
+  );
+}
+
+export function sanitizePlainMentionIds(
+  text: string,
+  policy: RichTextPolicy,
+): string {
+  return normalizeRawPlainMentions(text, policy);
+}
+
+export function parseInlineLines(
+  lines: readonly SourceLine[],
+  state: ParseBudgetState,
+): RichInline[] {
+  const atoms = new Map<number, RichMentionAtom>();
+  let text = "";
+  for (const [index, line] of lines.entries()) {
+    if (index > 0) text += "\n";
+    const local = text.length;
+    text += line.text;
+    for (
+      let atom = state.atoms[state.atom];
+      atom !== undefined && atom.start < line.start + line.text.length;
+      atom = state.atoms[++state.atom]
+    ) {
+      if (
+        atom.start >= line.start &&
+        atom.end <= line.start + line.text.length
+      ) {
+        atoms.set(local + atom.start - line.start, atom);
+      }
+    }
+  }
+
+  const { policy } = state;
+  const code = findCodeSpans(text);
+  const tokens: Token[] = [];
+  const brackets: number[] = [];
+  let plain = "";
+
+  const flushPlain = (): void => {
+    if (plain !== "") {
+      tokens.push({ kind: "node", node: { kind: "text", text: plain } });
+      state.nodes += 1;
+      plain = "";
+    }
+  };
+
+  const emitNode = (value: RichInline): void => {
+    flushPlain();
+    tokens.push({ kind: "node", node: value });
+    state.nodes += 1;
+    state.leading = false;
+  };
+
+  const emitLink = (
+    decision: RichLinkDecision,
+    rawChildren: readonly RichPhrase[],
+    isBare: boolean,
+  ): boolean => {
+    const cleanChildren = sanitizePhrases(rawChildren);
+    const visibleLabel = phrasesPlainText(cleanChildren);
+    switch (decision.kind) {
+      case "external": {
+        const children: readonly RichPhrase[] =
+          visibleLabel.trim() === ""
+            ? [{ kind: "text", text: shortenUrlLabel(decision.href) }]
+            : cleanChildren;
+        const hostHint = isBare
+          ? undefined
+          : detectLinkHostHint(visibleLabel, decision.href);
+        emitNode({
+          kind: "external_link",
+          href: decision.href,
+          children,
+          ...(hostHint !== undefined ? { hostHint } : {}),
+        });
+        return true;
+      }
+      case "workspace": {
+        const children: readonly RichPhrase[] =
+          visibleLabel.trim() === ""
+            ? [{ kind: "text", text: decision.href }]
+            : cleanChildren;
+        const hostHint = isBare
+          ? undefined
+          : detectLinkHostHint(visibleLabel, decision.href);
+        emitNode({
+          kind: "workspace_link",
+          href: decision.href,
+          children,
+          ...(hostHint !== undefined ? { hostHint } : {}),
+        });
+        return true;
+      }
+      case "withheld":
+        for (const child of cleanChildren) emitNode(child);
+        return true;
+      case "refused":
+        return false;
+      default: {
+        const unhandled: never = decision;
+        return unhandled;
+      }
+    }
+  };
+
+  for (let i = 0; i < text.length;) {
+    if (state.nodes > RICH_TEXT_LIMITS.nodes) break;
+    const ch = text[i] ?? "";
+
+    if (ch === "`") {
+      const run = /`+/y;
+      run.lastIndex = i;
+      const length = run.exec(text)?.[0].length ?? 1;
+      const close = code.get(i);
+      if (close === undefined) {
+        plain += "`".repeat(length);
+        i += length;
+        state.leading = false;
+        continue;
+      }
+      const body = text.slice(i + length, close).replaceAll("\n", " ");
+      const unwrapped = /^ .*[^ ].* $/.test(body) ? body.slice(1, -1) : body;
+      emitNode({
+        kind: "code",
+        text: policy.allowInternalWorkspaceLinks
+          ? unwrapped
+          : sanitizePlainMentionIds(unwrapped, policy),
+      });
+      i = close + length;
+      continue;
+    }
+
+    const atom = atoms.get(i);
+    if (atom !== undefined && policy.allowInternalWorkspaceLinks) {
+      if (atom.participantId === null) {
+        plain += atom.label;
+        state.leading = false;
+      } else {
+        emitNode({
+          kind: "mention",
+          participantId: atom.participantId,
+          label: atom.label,
+          text: text.slice(i, i + atom.end - atom.start),
+          href: `/w/${encodeURIComponent(policy.workspaceSlug)}/agents?participantId=${encodeURIComponent(atom.participantId)}`,
+        });
+      }
+      i += atom.end - atom.start;
+      continue;
+    }
+
+    if (ch === "@") {
+      RAW_ID_MENTION_PATTERN.lastIndex = i;
+      const rawMention = RAW_ID_MENTION_PATTERN.exec(text);
+      if (rawMention !== null) {
+        const uuid = (rawMention[1] ?? "").toLowerCase();
+        plain += policy.plainMentionLabels?.get(uuid) ?? "@Participant";
+        state.leading = false;
+        i += rawMention[0].length;
+        continue;
+      }
+    }
+
+    if (ch === "\\" && /[!-/:-@[-`{-~]/.test(text[i + 1] ?? "")) {
+      plain += text[i + 1] ?? "";
+      i += 2;
+      state.leading = false;
+      continue;
+    }
+
+    const before = i > 0 ? (text[i - 1] ?? " ") : " ";
+
+    if (
+      (ch === "h" || ch === "H" || ch === "m" || ch === "M") &&
+      !/[\p{L}\p{N}]/u.test(before)
+    ) {
+      BARE_URL_PATTERN.lastIndex = i;
+      let raw = BARE_URL_PATTERN.exec(text)?.[0];
+      if (raw !== undefined) {
+        if (brackets.length > 0 && raw.includes("]")) {
+          raw = raw.slice(0, raw.indexOf("]"));
+        }
+        if (atoms.size > 0) {
+          for (let at = i + 1; at < i + raw.length; at += 1) {
+            if (atoms.has(at)) {
+              raw = raw.slice(0, at - i);
+              break;
+            }
+          }
+        }
+        const trimmed = trimBareUrl(raw);
+        if (trimmed.length > 0) {
+          const decision = resolveRichLink(trimmed, policy);
+          const label =
+            decision.kind === "external"
+              ? shortenUrlLabel(decision.href)
+              : decision.kind === "workspace"
+                ? shortenUrlLabel(trimmed)
+                : trimmed;
+          if (!emitLink(decision, [{ kind: "text", text: label }], true)) {
+            plain += trimmed;
+            state.leading = false;
+          }
+          i += trimmed.length;
+          continue;
+        }
+      }
+    }
+
+    if (
+      ch === "#" &&
+      policy.allowInternalWorkspaceLinks &&
+      !UNICODE_WORD_BEFORE.test(before)
+    ) {
+      CHANNEL_PATTERN.lastIndex = i;
+      const found = CHANNEL_PATTERN.exec(text);
+      const slug = found?.[1]?.toLowerCase();
+      if (
+        found !== null &&
+        slug !== undefined &&
+        policy.accessibleChannelSlugs.has(slug)
+      ) {
+        emitNode({
+          kind: "channel_link",
+          text: found[0],
+          href: `/w/${encodeURIComponent(policy.workspaceSlug)}/channels/${slug}`,
+        });
+        i += found[0].length;
+        continue;
+      }
+    }
+
+    if (ch === "[") {
+      if (state.leading) {
+        STATUS_PATTERN.lastIndex = i;
+        const matchedTag = STATUS_PATTERN.exec(text)?.[1];
+        if (isWorkflowStatusTag(matchedTag)) {
+          emitNode({ kind: "status", tag: matchedTag });
+          i += matchedTag.length + 2;
+          continue;
+        }
+      }
+      flushPlain();
+      brackets.push(tokens.length);
+      tokens.push({ kind: "node", node: { kind: "text", text: "[" } });
+      i += 1;
+      state.leading = false;
+      continue;
+    }
+
+    if (ch === "]") {
+      flushPlain();
+      const opener = brackets.pop();
+      const target =
+        opener !== undefined && text[i + 1] === "("
+          ? readLinkDestination(text, i + 2)
+          : null;
+      if (opener !== undefined && target !== null) {
+        const decision = resolveRichLink(target.raw, policy);
+        if (decision.kind !== "refused") {
+          const children = toPhrases(
+            resolveMarks(tokens.splice(opener).slice(1)),
+          );
+          if (emitLink(decision, children, false)) {
+            i = target.end;
+            continue;
+          }
+        }
+      }
+      plain += "]";
+      i += 1;
+      continue;
+    }
+
+    if (ch === "*" || ch === "_" || ch === "~") {
+      let end = i;
+      while (text[end] === ch) end += 1;
+      const length = end - i;
+      const after = text[end] ?? " ";
+      const leftFlank =
+        !SPACE.test(after) &&
+        (!PUNCTUATION.test(after) ||
+          SPACE.test(before) ||
+          PUNCTUATION.test(before));
+      const rightFlank =
+        !SPACE.test(before) &&
+        (!PUNCTUATION.test(before) ||
+          SPACE.test(after) ||
+          PUNCTUATION.test(after));
+      const opens =
+        ch === "_"
+          ? leftFlank && (!rightFlank || PUNCTUATION.test(before))
+          : leftFlank;
+      const closes =
+        ch === "_"
+          ? rightFlank && (!leftFlank || PUNCTUATION.test(after))
+          : rightFlank;
+      if ((opens || closes) && length <= 3 && (ch !== "~" || length === 2)) {
+        flushPlain();
+        tokens.push({ kind: "delimiter", mark: ch, length, opens, closes });
+        state.nodes += 1;
+      } else {
+        plain += text.slice(i, end);
+      }
+      i = end;
+      continue;
+    }
+
+    plain += ch;
+    i += 1;
+    if (!SPACE.test(ch)) state.leading = false;
+  }
+
+  flushPlain();
+  return resolveMarks(tokens);
+}

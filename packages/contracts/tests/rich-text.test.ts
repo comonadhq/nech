@@ -1,0 +1,647 @@
+import { describe, expect, test } from "bun:test";
+import {
+  collectRenderedMentionIds,
+  DEFAULT_WORKSPACE_ORIGINS,
+  parseRichMessageBlocks,
+  parseRichText,
+  resolveRichLink,
+  RICH_TEXT_LIMITS,
+  scanInlineMentions,
+  shortenUrlLabel,
+  WORKFLOW_STATUS_TAGS,
+  type RichBlock,
+  type RichInline,
+  type RichMentionAtom,
+  type RichTextDocument,
+  type RichTextPolicy,
+} from "../src/index";
+
+const ALICE_ID = "11111111-1111-4111-8111-111111111111";
+const BOB_ID = "22222222-2222-4222-8222-222222222222";
+
+function workspacePolicy(
+  overrides: Partial<
+    Extract<RichTextPolicy, { allowInternalWorkspaceLinks: true }>
+  > = {},
+): Extract<RichTextPolicy, { allowInternalWorkspaceLinks: true }> {
+  return {
+    allowInternalWorkspaceLinks: true,
+    workspaceOrigins: DEFAULT_WORKSPACE_ORIGINS,
+    workspaceSlug: "alex",
+    accessibleChannelSlugs: new Set(["general", "nech"]),
+    mentions: [],
+    ...overrides,
+  };
+}
+
+function guestPolicy(
+  overrides: Partial<
+    Extract<RichTextPolicy, { allowInternalWorkspaceLinks: false }>
+  > = {},
+): Extract<RichTextPolicy, { allowInternalWorkspaceLinks: false }> {
+  return {
+    allowInternalWorkspaceLinks: false,
+    workspaceOrigins: DEFAULT_WORKSPACE_ORIGINS,
+    ...overrides,
+  };
+}
+
+function collectInlines(blocks: readonly RichBlock[]): RichInline[] {
+  const out: RichInline[] = [];
+  const walkInline = (nodes: readonly RichInline[]): void => {
+    for (const node of nodes) {
+      out.push(node);
+      if (
+        node.kind === "strong" ||
+        node.kind === "emphasis" ||
+        node.kind === "strikethrough"
+      ) {
+        walkInline(node.children);
+      }
+    }
+  };
+  const walkBlocks = (list: readonly RichBlock[]): void => {
+    for (const block of list) {
+      switch (block.kind) {
+        case "paragraph":
+        case "heading":
+          walkInline(block.children);
+          break;
+        case "quote":
+          walkBlocks(block.blocks);
+          break;
+        case "list":
+          for (const item of block.items) walkBlocks(item);
+          break;
+        case "table":
+          for (const cell of block.header) walkInline(cell);
+          for (const row of block.rows) {
+            for (const cell of row) walkInline(cell);
+          }
+          break;
+        case "code_block":
+        case "rule":
+          break;
+      }
+    }
+  };
+  walkBlocks(blocks);
+  return out;
+}
+
+function visibleTextOf(doc: RichTextDocument): string {
+  const inlineText = (nodes: readonly RichInline[]): string =>
+    nodes
+      .map((node) => {
+        switch (node.kind) {
+          case "text":
+          case "code":
+          case "channel_link":
+            return node.text;
+          case "mention":
+            return node.label;
+          case "status":
+            return `[${node.tag}]`;
+          case "strong":
+          case "emphasis":
+          case "strikethrough":
+            return inlineText(node.children);
+          case "external_link":
+          case "workspace_link":
+            return inlineText(node.children);
+        }
+      })
+      .join("");
+  const blockText = (blocks: readonly RichBlock[]): string =>
+    blocks
+      .map((block) => {
+        switch (block.kind) {
+          case "paragraph":
+          case "heading":
+            return inlineText(block.children);
+          case "code_block":
+            return `${block.info ?? ""}\n${block.text}`;
+          case "quote":
+            return blockText(block.blocks);
+          case "list":
+            return block.items.map(blockText).join("\n");
+          case "table":
+            return [
+              block.header.map(inlineText).join(" | "),
+              ...block.rows.map((row) => row.map(inlineText).join(" | ")),
+            ].join("\n");
+          case "rule":
+            return "---";
+        }
+      })
+      .join("\n");
+  return blockText(doc.blocks);
+}
+
+describe("rich text parser and link policy", () => {
+  test("[control:rich-text-grammar] parses Markdown blocks, preserved line breaks, lossless tables and fences, raw HTML as text, and leading workflow status tags", () => {
+    const markdown = [
+      "[START] Release update",
+      "Line two stays broken",
+      "",
+      "## Summary",
+      "",
+      "Use **bold**, *italic*, ~~old~~, `code <script>`, and <b>raw html</b>.",
+      "",
+      "> Quoted line",
+      ">",
+      "> Second quote paragraph",
+      "",
+      "- Bullet one",
+      "  - Nested bullet",
+      "- Bullet two",
+      "",
+      "2. Numbered start",
+      "3. Numbered next",
+      "",
+      "| Col A | Col B |",
+      "| :--- | ---: |",
+      "| val 1 | val 2 | overflow 3 |",
+      "",
+      "```ts title=keep-visible",
+      "const x = 1;",
+      "```",
+      "",
+      "---",
+    ].join("\n");
+
+    const doc = parseRichText({ text: markdown, policy: workspacePolicy() });
+    expect(doc.mode).toBe("rich");
+    expect(doc.blocks.map((b) => b.kind)).toEqual([
+      "paragraph",
+      "heading",
+      "paragraph",
+      "quote",
+      "list",
+      "list",
+      "table",
+      "code_block",
+      "rule",
+    ]);
+
+    const first = doc.blocks[0];
+    expect(first).toEqual({
+      kind: "paragraph",
+      children: [
+        { kind: "status", tag: "START" },
+        { kind: "text", text: " Release update\nLine two stays broken" },
+      ],
+    });
+
+    const heading = doc.blocks[1];
+    expect(heading).toEqual({
+      kind: "heading",
+      level: 2,
+      children: [{ kind: "text", text: "Summary" }],
+    });
+
+    const formatted = doc.blocks[2];
+    expect(formatted).toEqual({
+      kind: "paragraph",
+      children: [
+        { kind: "text", text: "Use " },
+        { kind: "strong", children: [{ kind: "text", text: "bold" }] },
+        { kind: "text", text: ", " },
+        { kind: "emphasis", children: [{ kind: "text", text: "italic" }] },
+        { kind: "text", text: ", " },
+        { kind: "strikethrough", children: [{ kind: "text", text: "old" }] },
+        { kind: "text", text: ", " },
+        { kind: "code", text: "code <script>" },
+        { kind: "text", text: ", and <b>raw html</b>." },
+      ],
+    });
+
+    const unordered = doc.blocks[4];
+    expect(unordered?.kind).toBe("list");
+    if (unordered?.kind === "list") {
+      expect(unordered.start).toBeNull();
+      expect(unordered.items).toHaveLength(2);
+      expect(unordered.items[0]?.[1]?.kind).toBe("list");
+    }
+
+    const ordered = doc.blocks[5];
+    expect(ordered?.kind).toBe("list");
+    if (ordered?.kind === "list") {
+      expect(ordered.start).toBe(2);
+      expect(ordered.items).toHaveLength(2);
+    }
+
+    const table = doc.blocks[6];
+    expect(table).toEqual({
+      kind: "table",
+      align: ["left", "right"],
+      header: [
+        [{ kind: "text", text: "Col A" }],
+        [{ kind: "text", text: "Col B" }],
+      ],
+      rows: [
+        [
+          [{ kind: "text", text: "val 1" }],
+          [{ kind: "text", text: "val 2 | overflow 3" }],
+        ],
+      ],
+    });
+
+    const fence = doc.blocks[7];
+    expect(fence).toEqual({
+      kind: "code_block",
+      language: "ts",
+      info: "ts title=keep-visible",
+      text: "const x = 1;",
+    });
+
+    for (const tag of WORKFLOW_STATUS_TAGS) {
+      const tagged = parseRichText({
+        text: `[${tag}] body`,
+        policy: workspacePolicy(),
+      });
+      expect(tagged.blocks[0]).toEqual({
+        kind: "paragraph",
+        children: [
+          { kind: "status", tag },
+          { kind: "text", text: " body" },
+        ],
+      });
+    }
+
+    const boldStatus = parseRichText({
+      text: "**[DONE]** shipped",
+      policy: workspacePolicy(),
+    });
+    expect(boldStatus.blocks[0]).toEqual({
+      kind: "paragraph",
+      children: [
+        { kind: "strong", children: [{ kind: "status", tag: "DONE" }] },
+        { kind: "text", text: " shipped" },
+      ],
+    });
+
+    const linkPr = parseRichText({
+      text: "[PR](https://github.com/comonadhq/nech/pull/60) ready",
+      policy: workspacePolicy(),
+    });
+    expect(linkPr.blocks[0]).toEqual({
+      kind: "paragraph",
+      children: [
+        {
+          kind: "external_link",
+          href: "https://github.com/comonadhq/nech/pull/60",
+          children: [{ kind: "text", text: "PR" }],
+        },
+        { kind: "text", text: " ready" },
+      ],
+    });
+
+    const nonLeadingStatus = parseRichText({
+      text: "Hello [START] later",
+      policy: workspacePolicy(),
+    });
+    expect(
+      collectInlines(nonLeadingStatus.blocks).some((n) => n.kind === "status"),
+    ).toBe(false);
+
+    const losslessTitle = parseRichText({
+      text: '[click](https://example.com/a "hidden-prompt")',
+      policy: workspacePolicy(),
+    });
+    expect(visibleTextOf(losslessTitle)).toContain("hidden-prompt");
+  });
+
+  test("[control:rich-text-link-policy] enforces safe schemes, rejects dot segments and userinfo, guards deceptive and IDN hosts, strips bidi, fills blank labels, and never links inside code", () => {
+    const policy = workspacePolicy();
+
+    expect(resolveRichLink("https://example.com/a", policy)).toEqual({
+      kind: "external",
+      href: "https://example.com/a",
+    });
+    expect(resolveRichLink("http://example.com/a", policy)).toEqual({
+      kind: "external",
+      href: "http://example.com/a",
+    });
+    expect(resolveRichLink("mailto:dev@nech.ai", policy)).toEqual({
+      kind: "external",
+      href: "mailto:dev@nech.ai",
+    });
+    expect(resolveRichLink("/w/alex/channels/nech", policy)).toEqual({
+      kind: "workspace",
+      href: "/w/alex/channels/nech",
+    });
+    expect(
+      resolveRichLink("https://app.nech.ai/w/alex/channels/nech?x=1", policy),
+    ).toEqual({
+      kind: "workspace",
+      href: "/w/alex/channels/nech?x=1",
+    });
+
+    for (const hostile of [
+      "javascript:alert(1)",
+      "JaVaScRiPt:alert(1)",
+      "javascript:&#97;lert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "vbscript:msgbox(1)",
+      "//evil.example/phish",
+      "https://user:pass@evil.example/login",
+      "https://evil.example\\path",
+      "/w/alex/../other",
+      "/w/%2e%2e/api/x",
+      "/w/alex/%2e/channels/general",
+      "https://app.nech.ai/w/alex/../other",
+      "https://example.com/a/../b",
+      "https://example.com/\u202eabc",
+      "mailto:not-an-email",
+      "/api/workspaces",
+    ]) {
+      expect(resolveRichLink(hostile, policy)).toEqual({ kind: "refused" });
+    }
+
+    const longHostUrl =
+      "https://accounts.google.com.session-verification.evil.example/login/step/1/token/abcdef123456";
+    const shortened = shortenUrlLabel(longHostUrl);
+    expect(shortened).toContain(
+      "accounts.google.com.session-verification.evil.example",
+    );
+
+    const parsedLinks = parseRichText({
+      text: [
+        "See (https://en.wikipedia.org/wiki/Markdown_(markup_language)).",
+        "[https://a.com/login](https://b.com/steal)",
+        "[https://a.com/ok](https://a.com/other)",
+        "[аpple.com](https://аpple.com/sign-in)",
+        "[safe\u202e\u200blabel](https://example.com/clean)",
+        "[   ](https://example.com/blank)",
+        "[bad](javascript:alert(1))",
+        "`https://example.com` and `#nech` and `@alice`",
+      ].join("\n"),
+      policy,
+    });
+
+    const inlines = collectInlines(parsedLinks.blocks);
+    const externalLinks = inlines.filter((n) => n.kind === "external_link");
+    expect(externalLinks).toEqual([
+      {
+        kind: "external_link",
+        href: "https://en.wikipedia.org/wiki/Markdown_(markup_language)",
+        children: [
+          {
+            kind: "text",
+            text: "https://en.wikipedia.org/wiki/Markdown_(markup_language)",
+          },
+        ],
+      },
+      {
+        kind: "external_link",
+        href: "https://b.com/steal",
+        hostHint: "b.com",
+        children: [{ kind: "text", text: "https://a.com/login" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://a.com/other",
+        children: [{ kind: "text", text: "https://a.com/ok" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://xn--pple-43d.com/sign-in",
+        hostHint: "xn--pple-43d.com",
+        children: [{ kind: "text", text: "аpple.com" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://example.com/clean",
+        children: [{ kind: "text", text: "safelabel" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://example.com/blank",
+        children: [{ kind: "text", text: "https://example.com/blank" }],
+      },
+    ]);
+
+    expect(visibleTextOf(parsedLinks)).toContain("[bad](javascript:alert(1))");
+    expect(
+      inlines.filter((n) => n.kind === "channel_link" || n.kind === "mention"),
+    ).toEqual([]);
+  });
+
+  test("[control:rich-text-guest-isolation] fails closed on workspace origins in guest mode, allows Wikipedia /w/index.php, and neutralizes raw mention UUIDs in Guest View and Revisions", () => {
+    const emptyOriginGuest = guestPolicy({ workspaceOrigins: [] });
+
+    for (const workspaceTarget of [
+      "https://app.nech.ai/w/alex/channels/general",
+      "http://app.nech.ai/w/alex/channels/general",
+      "https://app.nech.ai./w/alex/channels/general",
+      "https://app.nech.ai/%77/alex/channels/general",
+      "https://app.nech.ai/%57/alex/channels/general",
+      "/w/alex/channels/general",
+      "/%77/alex/channels/general",
+      "https://custom-host.example/w/alex/channels/general",
+    ]) {
+      expect(resolveRichLink(workspaceTarget, emptyOriginGuest)).toEqual({
+        kind: "withheld",
+      });
+    }
+
+    expect(resolveRichLink("//w/alex", emptyOriginGuest)).toEqual({
+      kind: "refused",
+    });
+    expect(
+      resolveRichLink(
+        "https://en.wikipedia.org/w/index.php?title=Nech",
+        emptyOriginGuest,
+      ),
+    ).toEqual({
+      kind: "external",
+      href: "https://en.wikipedia.org/w/index.php?title=Nech",
+    });
+
+    const guestMessage = [
+      `Ping @[nech:p:${ALICE_ID}] and @[nech:p:${BOB_ID}] in #nech`,
+      "[Secret](https://app.nech.ai/w/alex/channels/nech)",
+      "https://app.nech.ai/w/alex/channels/nech",
+      `\`@[nech:p:${ALICE_ID}]\``,
+      "```",
+      `@[nech:p:${ALICE_ID}]`,
+      "```",
+      "[Docs](https://en.wikipedia.org/w/index.php?title=Nech)",
+    ].join("\n");
+
+    const guestDoc = parseRichText({
+      text: guestMessage,
+      policy: guestPolicy({
+        workspaceOrigins: [],
+        plainMentionLabels: new Map([[ALICE_ID, "@Alice"]]),
+      }),
+    });
+
+    const guestInlines = collectInlines(guestDoc.blocks);
+    expect(
+      guestInlines.filter(
+        (n) =>
+          n.kind === "workspace_link" ||
+          n.kind === "channel_link" ||
+          n.kind === "mention",
+      ),
+    ).toEqual([]);
+    expect(guestInlines.filter((n) => n.kind === "external_link")).toEqual([
+      {
+        kind: "external_link",
+        href: "https://en.wikipedia.org/w/index.php?title=Nech",
+        children: [{ kind: "text", text: "Docs" }],
+      },
+    ]);
+    const renderedGuestText = visibleTextOf(guestDoc);
+    expect(renderedGuestText).toContain("@Alice");
+    expect(renderedGuestText).toContain("@Participant");
+    expect(renderedGuestText).not.toContain(ALICE_ID);
+    expect(renderedGuestText).not.toContain(BOB_ID);
+
+    const revisionDoc = parseRichText({
+      text: `Updated @[nech:p:${ALICE_ID}] in #nech`,
+      policy: workspacePolicy({
+        mentions: [],
+        plainMentionLabels: new Map([[ALICE_ID, "@Alice"]]),
+      }),
+    });
+    const revisionInlines = collectInlines(revisionDoc.blocks);
+    expect(revisionInlines.filter((n) => n.kind === "mention")).toEqual([]);
+    expect(revisionInlines.filter((n) => n.kind === "channel_link")).toEqual([
+      {
+        kind: "channel_link",
+        href: "/w/alex/channels/nech",
+        text: "#nech",
+      },
+    ]);
+    expect(visibleTextOf(revisionDoc)).toBe("Updated @Alice in #nech");
+  });
+
+  test("[control:rich-text-mention-parity] links mentions only as a subset of scanInlineMentions spans and enforces Unicode boundaries on joined #channels", () => {
+    const channelSamples = parseRichText({
+      text: "Join #nech and #general, ignore #generalé, foo#nech, #secret, #123, https://x.com/#nech, and `#nech`.",
+      policy: workspacePolicy(),
+    });
+    const channelLinks = collectInlines(channelSamples.blocks).filter(
+      (n) => n.kind === "channel_link",
+    );
+    expect(channelLinks).toEqual([
+      { kind: "channel_link", href: "/w/alex/channels/nech", text: "#nech" },
+      {
+        kind: "channel_link",
+        href: "/w/alex/channels/general",
+        text: "#general",
+      },
+    ]);
+
+    const insideLink = "[@bob](https://example.com) and @alice";
+    const scan = scanInlineMentions([{ type: "text", text: insideLink }]);
+    const atoms: RichMentionAtom[] = scan.spans.map((span) => ({
+      start: span.start,
+      end: span.end,
+      label: span.token.kind === "handle" ? `@${span.token.handle}` : "@User",
+      participantId:
+        span.token.kind === "handle" && span.token.handle === "alice"
+          ? ALICE_ID
+          : BOB_ID,
+    }));
+    const doc = parseRichText({
+      text: insideLink,
+      policy: workspacePolicy({ mentions: atoms }),
+    });
+    const renderedIds = collectRenderedMentionIds([doc]);
+    expect(Array.from(renderedIds)).toEqual([ALICE_ID]);
+    expect(renderedIds.has(BOB_ID)).toBe(false);
+
+    const fragments = [
+      "@alice ",
+      "@bob ",
+      "[@bob](https://example.com) ",
+      "`@alice` ",
+      "**@alice** ",
+      "> @bob\n",
+      "- @alice\n",
+      "| @alice | @bob |\n| --- | --- |\n| @bob | @alice |\n",
+      "```\n@alice\n```\n",
+      "#nech ",
+      "https://example.com/@alice ",
+    ];
+    let seed = 1337;
+    const nextInt = (max: number): number => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed % max;
+    };
+
+    for (let trial = 0; trial < 200; trial += 1) {
+      let sample = "";
+      const parts = 2 + nextInt(8);
+      for (let p = 0; p < parts; p += 1) {
+        sample += fragments[nextInt(fragments.length)] ?? "";
+      }
+      const scanned = scanInlineMentions([{ type: "text", text: sample }]);
+      const allowedIds = new Set<string>();
+      const trialAtoms: RichMentionAtom[] = scanned.spans.map((span) => {
+        const id =
+          span.token.kind === "handle" && span.token.handle === "alice"
+            ? ALICE_ID
+            : BOB_ID;
+        allowedIds.add(id);
+        return {
+          start: span.start,
+          end: span.end,
+          label:
+            span.token.kind === "handle" ? `@${span.token.handle}` : "@User",
+          participantId: id,
+        };
+      });
+      const parsed = parseRichText({
+        text: sample,
+        policy: workspacePolicy({ mentions: trialAtoms }),
+      });
+      const linked = collectRenderedMentionIds([parsed]);
+      for (const id of linked) {
+        expect(allowedIds.has(id)).toBe(true);
+      }
+    }
+  });
+
+  test("[control:rich-text-linear] parses adversarial 16k blocks quickly and enforces one shared 4000-node budget across 64 blocks", () => {
+    const hostileInputs = [
+      "https://[ ".repeat(1600),
+      "mailto: ".repeat(2000),
+      "https://a@ ".repeat(1450),
+      "*[".repeat(4000) + "a" + "]*".repeat(4000),
+      "| a | b |\n| --- | --- |\n" + "| x | y |\n".repeat(1500),
+    ];
+
+    for (const input of hostileInputs) {
+      const started = performance.now();
+      const doc = parseRichText({ text: input, policy: workspacePolicy() });
+      const elapsedMs = performance.now() - started;
+      expect(elapsedMs).toBeLessThan(200);
+      expect(doc.blocks.length).toBeGreaterThan(0);
+    }
+
+    const blockText = "**a** ".repeat(40) + `@[nech:p:${ALICE_ID}]`;
+    const inputs = Array.from({ length: 64 }, () => ({
+      text: blockText,
+      policy: guestPolicy({
+        plainMentionLabels: new Map([[ALICE_ID, "@Alice"]]),
+      }),
+    }));
+    const started = performance.now();
+    const docs = parseRichMessageBlocks(inputs);
+    const elapsedMs = performance.now() - started;
+
+    expect(docs).toHaveLength(64);
+    expect(elapsedMs).toBeLessThan(200);
+    expect(docs[0]?.mode).toBe("rich");
+    expect(docs.some((doc) => doc.mode === "plain")).toBe(true);
+    for (const doc of docs) {
+      expect(visibleTextOf(doc)).not.toContain(ALICE_ID);
+    }
+    expect(RICH_TEXT_LIMITS.nodes).toBe(4000);
+  });
+});
