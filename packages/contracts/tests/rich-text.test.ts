@@ -928,6 +928,92 @@ describe("rich text parser and link policy", () => {
       },
     ]);
 
+    const visualColumnTabs = parseRichText({
+      text: [
+        "- -\t~~~js",
+        "    https://example.com #general",
+        "    ~~~",
+        "",
+        "> -\t~~~js",
+        ">   https://example.com #general",
+        ">   ~~~",
+        "",
+        ">\t```py",
+        ">\tprint(1)",
+        ">\t```",
+        "",
+        ">   ~~~py",
+        "> \tdef f():",
+        ">   ~~~",
+      ].join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(visualColumnTabs.blocks).toEqual([
+      {
+        kind: "list",
+        start: null,
+        items: [
+          [
+            {
+              kind: "list",
+              start: null,
+              items: [
+                [
+                  {
+                    kind: "code_block",
+                    language: "js",
+                    info: "js",
+                    text: "https://example.com #general",
+                  },
+                ],
+              ],
+            },
+          ],
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "list",
+            start: null,
+            items: [
+              [
+                {
+                  kind: "code_block",
+                  language: "js",
+                  info: "js",
+                  text: "https://example.com #general",
+                },
+              ],
+            ],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "code_block",
+            language: "py",
+            info: "py",
+            text: "print(1)",
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "code_block",
+            language: "py",
+            info: "py",
+            text: "def f():",
+          },
+        ],
+      },
+    ]);
+
     const tabDedentMentionText = "- first\n\n\t@bob";
     const tabMentionStart = tabDedentMentionText.indexOf("@bob");
     const tabDedentMention = parseRichText({
