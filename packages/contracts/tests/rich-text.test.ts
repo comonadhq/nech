@@ -799,6 +799,23 @@ describe("rich text parser and link policy", () => {
         { kind: "code", text: "a\\" },
       ],
     });
+
+    const backtickInLinkTitle = parseRichText({
+      text: '[format](https://guide.example/ "Use `") then `https://docs.example #general`',
+      policy,
+    });
+    expect(backtickInLinkTitle.blocks[0]).toEqual({
+      kind: "paragraph",
+      children: [
+        {
+          kind: "external_link",
+          href: "https://guide.example/",
+          children: [{ kind: "text", text: "format" }],
+        },
+        { kind: "text", text: " (Use `) then " },
+        { kind: "code", text: "https://docs.example #general" },
+      ],
+    });
   });
 
   test("[control:rich-text-guest-isolation] fails closed on workspace origins in guest mode, allows Wikipedia /w/index.php, and neutralizes raw mention UUIDs in Guest View and Revisions", () => {

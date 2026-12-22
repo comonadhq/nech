@@ -265,7 +265,7 @@ function resolveMarks(tokens: readonly Token[]): RichInline[] {
 
 const ASCII_PUNCTUATION = /[!-/:-@[-`{-~]/;
 
-function findCodeSpans(text: string): Map<number, number> {
+function indexBacktickRuns(text: string): Map<number, number[]> {
   const runsByLength = new Map<number, number[]>();
   for (const match of text.matchAll(/`+/g)) {
     const length = match[0].length;
@@ -276,41 +276,7 @@ function findCodeSpans(text: string): Map<number, number> {
     }
     list.push(match.index);
   }
-  const cursorByLength = new Map<number, number>();
-  const pairs = new Map<number, number>();
-  for (let i = 0; i < text.length;) {
-    if (
-      text[i] === "\\" &&
-      i + 1 < text.length &&
-      ASCII_PUNCTUATION.test(text[i + 1] ?? "")
-    ) {
-      i += 2;
-      continue;
-    }
-    if (text[i] !== "`") {
-      i += 1;
-      continue;
-    }
-    let end = i;
-    while (text[end] === "`") end += 1;
-    const length = end - i;
-    const list = runsByLength.get(length);
-    let cursor = cursorByLength.get(length) ?? 0;
-    if (list !== undefined) {
-      while (cursor < list.length && (list[cursor] ?? -1) < end) {
-        cursor += 1;
-      }
-      cursorByLength.set(length, cursor);
-      const close = list[cursor];
-      if (close !== undefined) {
-        pairs.set(i, close);
-        i = close + length;
-        continue;
-      }
-    }
-    i = end;
-  }
-  return pairs;
+  return runsByLength;
 }
 
 function readLinkDestination(
@@ -505,7 +471,18 @@ export function parseInlineLines(
   }
 
   const { policy } = state;
-  const code = findCodeSpans(text);
+  const backtickRuns = indexBacktickRuns(text);
+  const backtickCursor = new Map<number, number>();
+  const findCodeClose = (from: number, length: number): number | undefined => {
+    const list = backtickRuns.get(length);
+    if (list === undefined) return undefined;
+    let cursor = backtickCursor.get(length) ?? 0;
+    while (cursor < list.length && (list[cursor] ?? -1) < from) {
+      cursor += 1;
+    }
+    backtickCursor.set(length, cursor);
+    return list[cursor];
+  };
   const tokens: Token[] = [];
   const brackets: number[] = [];
   let plain = "";
@@ -584,13 +561,13 @@ export function parseInlineLines(
     const ch = text[i] ?? "";
 
     if (ch === "`") {
-      const run = /`+/y;
-      run.lastIndex = i;
-      const length = run.exec(text)?.[0].length ?? 1;
-      const close = code.get(i);
+      let end = i;
+      while (text[end] === "`") end += 1;
+      const length = end - i;
+      const close = findCodeClose(end, length);
       if (close === undefined) {
         plain += "`".repeat(length);
-        i += length;
+        i = end;
         state.leading = false;
         continue;
       }
