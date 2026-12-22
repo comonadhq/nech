@@ -80,6 +80,43 @@ function isAsciiBlank(text: string): boolean {
   return /^[ \t]*$/.test(text);
 }
 
+function trimAsciiEnd(text: string): string {
+  let end = text.length;
+  while (end > 0 && (text[end - 1] === " " || text[end - 1] === "\t")) {
+    end -= 1;
+  }
+  return text.slice(0, end);
+}
+
+function trimAscii(text: string): string {
+  let start = 0;
+  while (start < text.length && (text[start] === " " || text[start] === "\t")) {
+    start += 1;
+  }
+  let end = text.length;
+  while (end > start && (text[end - 1] === " " || text[end - 1] === "\t")) {
+    end -= 1;
+  }
+  return text.slice(start, end);
+}
+
+function stripClosingHashes(content: string): string {
+  const end = trimAsciiEnd(content).length;
+  let hashStart = end;
+  while (hashStart > 0 && content[hashStart - 1] === "#") {
+    hashStart -= 1;
+  }
+  if (
+    hashStart < end &&
+    (hashStart === 0 ||
+      content[hashStart - 1] === " " ||
+      content[hashStart - 1] === "\t")
+  ) {
+    return trimAsciiEnd(content.slice(0, hashStart));
+  }
+  return content;
+}
+
 interface MatchedListMarker {
   readonly marker: string;
   readonly family: string;
@@ -255,8 +292,10 @@ function mergeOverflowCells(
 
 function isClosingFence(line: BlockLine, fenceMark: string): boolean {
   const indent = indentOf(line.text, line.col);
-  if (indent.width > 3) return false;
-  const trimmed = line.text.slice(indent.length).replace(/[ \t]+$/, "");
+  if (indent.width > 3 || line.text[indent.length] !== fenceMark[0]) {
+    return false;
+  }
+  const trimmed = trimAsciiEnd(line.text.slice(indent.length));
   return (
     trimmed.startsWith(fenceMark) &&
     trimmed.replaceAll(fenceMark[0] ?? "", "") === ""
@@ -496,7 +535,7 @@ export function parseBlocks(
           code.push(dedent(inner, indent.width).text);
         }
         const hideIds = shouldHideRawMentionIds(state.policy);
-        const rawInfo = fence.info.replace(/^[ \t]+|[ \t]+$/g, "");
+        const rawInfo = trimAscii(fence.info);
         const trimmedInfo = hideIds
           ? sanitizePlainMentionIds(rawInfo, state.policy)
           : rawInfo;
@@ -537,7 +576,7 @@ export function parseBlocks(
       if (heading !== null) {
         flushParagraph();
         const content = heading[2] ?? "";
-        const cleaned = content.replace(/(?:^|[ \t])#+[ \t]*$/, "");
+        const cleaned = stripClosingHashes(content);
         add({
           kind: "heading",
           level: heading[1]?.length ?? 1,

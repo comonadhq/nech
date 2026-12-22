@@ -3273,5 +3273,22 @@ describe("rich text parser and link policy", () => {
         children: [{ kind: "text", text: "https://example.com/doc" }],
       },
     ]);
+
+    for (const spaceHeavyBlock of [
+      `~~~js\nx${" ".repeat(15984)}y\n~~~`,
+      `~~~js${" ".repeat(15984)}x\ny\n~~~`,
+      `# ${"#".repeat(15980)}y`,
+    ]) {
+      const startedAt = performance.now();
+      const parsed = parseRichMessageBlocks(
+        Array.from({ length: 64 }, () => ({
+          text: spaceHeavyBlock,
+          policy: workspacePolicy(),
+        })),
+      );
+      expect(performance.now() - startedAt).toBeLessThan(150);
+      expect(parsed).toHaveLength(64);
+      expect(parsed[0]?.mode).toBe("rich");
+    }
   });
 });
