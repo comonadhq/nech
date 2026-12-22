@@ -82,6 +82,10 @@ function collectInlines(blocks: readonly RichBlock[]): RichInline[] {
         case "code_block":
         case "rule":
           break;
+        default: {
+          const unhandled: never = block;
+          return unhandled;
+        }
       }
     }
   };
@@ -109,6 +113,10 @@ function visibleTextOf(doc: RichTextDocument): string {
           case "external_link":
           case "workspace_link":
             return inlineText(node.children);
+          default: {
+            const unhandled: never = node;
+            return unhandled;
+          }
         }
       })
       .join("");
@@ -132,6 +140,10 @@ function visibleTextOf(doc: RichTextDocument): string {
             ].join("\n");
           case "rule":
             return "---";
+          default: {
+            const unhandled: never = block;
+            return unhandled;
+          }
         }
       })
       .join("\n");
