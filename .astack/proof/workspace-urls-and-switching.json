@@ -204,8 +204,16 @@
       "obligation": "WS-RENAME-01"
     },
     {
+      "path": "apps/app/src/lib/compliance-model.ts",
+      "obligation": "WS-REUSE-01"
+    },
+    {
       "path": "apps/app/src/lib/google-auth.ts",
       "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/src/lib/governance-model.ts",
+      "obligation": "WS-REUSE-01"
     },
     {
       "path": "apps/app/src/lib/realtime-client.ts",
@@ -220,8 +228,16 @@
       "obligation": "WS-REUSE-01"
     },
     {
+      "path": "apps/app/src/lib/workspace-fetch.ts",
+      "obligation": "WS-REUSE-01"
+    },
+    {
       "path": "apps/app/src/lib/workspace-rename-route.ts",
       "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-route.ts",
+      "obligation": "WS-REUSE-01"
     },
     {
       "path": "apps/app/src/proxy.ts",
@@ -234,6 +250,10 @@
     {
       "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/route.ts",
       "obligation": "WS-RENAME-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/shell/route.ts",
+      "obligation": "WS-REUSE-01"
     },
     {
       "path": "apps/app/src/app/page.tsx",
@@ -276,11 +296,19 @@
       "obligation": "WS-NAME-02"
     },
     {
+      "path": "apps/app/src/components/billing/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
       "path": "apps/app/src/components/chrome/*",
       "obligation": "WS-ENTRY-01"
     },
     {
       "path": "apps/app/src/components/connections/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/*",
       "obligation": "WS-REUSE-01"
     },
     {

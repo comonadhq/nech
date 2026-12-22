@@ -26,6 +26,7 @@ import {
   type RefreshIntent,
 } from "../lib/realtime-refresh";
 import { readJsonSafe } from "../lib/shared";
+import { bindActiveTabWorkspace } from "../lib/workspace-fetch";
 import type { WorkspaceChromeOutcome } from "../lib/workspace-shell";
 import {
   parseWorkspaceShellView,
@@ -181,7 +182,8 @@ function LiveWorkspace({
       conversationId: null,
       preserveConversationWhenNull: true,
     });
-  }, [workspaceId]);
+    return bindActiveTabWorkspace(workspaceId, workspaceSlug);
+  }, [workspaceId, workspaceSlug]);
 
   const { data: view } = useQuery({
     queryKey: ["workspace-shell", workspaceId, "sidebar"],

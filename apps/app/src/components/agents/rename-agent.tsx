@@ -5,6 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { parseGetParticipantResponse } from "../../lib/m5-client-model";
 import { readApiError, readJsonSafe } from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import { TextField } from "../chrome/workspace-controls";
 import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 
@@ -28,7 +29,7 @@ export function RenameAgent({
         expectedRevision: number;
       }) => {
         const { participantId, ...body } = input;
-        const response = await fetch(
+        const response = await fetchWorkspaceApi(
           `/api/workspaces/${encodeURIComponent(workspaceSlug)}/participants/${encodeURIComponent(participantId)}/rename`,
           {
             method: "POST",

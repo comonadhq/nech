@@ -101,6 +101,7 @@ export function MessageCard({
     try {
       const result = await submitMessageRedaction({
         workspaceSlug,
+        expectedWorkspaceId: view.workspace.id,
         messageId: message.id,
         reason,
       });

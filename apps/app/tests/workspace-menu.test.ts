@@ -10,13 +10,20 @@ import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.share
 import { NextRequest } from "next/server";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { GET as getWorkspaceShell } from "../src/app/api/workspaces/[workspaceSlug]/shell/route";
 import { CreateWorkspaceForm } from "../src/components/auth/create-workspace-form";
 import { OnboardingView } from "../src/components/auth/onboarding-view";
 import { WorkspaceMenu } from "../src/components/chrome/workspace-menu";
+import { submitMessageRedaction } from "../src/components/feed/message-card-api";
 import { QuickSwitcher } from "../src/components/quick-switcher";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../src/lib/active-workspace";
 import { shouldStopRealtimeReconnect } from "../src/lib/realtime-client";
+import {
+  bindActiveTabWorkspace,
+  fetchWorkspaceApi,
+} from "../src/lib/workspace-fetch";
 import { handleRenameWorkspacePatch } from "../src/lib/workspace-rename-route";
+import { handleWorkspaceShellGet } from "../src/lib/workspace-shell-route";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
 
 const TEST_ROUTER: AppRouterInstance = {
@@ -323,5 +330,109 @@ describe("WorkspaceMenu, QuickSwitcher Workspaces, forms, and rename BFF route",
       "getPending: (workspaceSlug: string)",
     );
     expect(providersSource).toContain("usePendingSend(workspaceId: string)");
+  });
+
+  test("F2 regression: /shell route and workspace BFF clients enforce x-nech-expected-workspace-id", async () => {
+    const badHeaderRes = await getWorkspaceShell(
+      new NextRequest("http://localhost:3700/api/workspaces/make-test/shell", {
+        headers: { [EXPECTED_WORKSPACE_ID_HEADER]: "not-a-uuid" },
+      }),
+      { params: Promise.resolve({ workspaceSlug: "make-test" }) },
+    );
+    expect(badHeaderRes.status).toBe(400);
+
+    const shellRouteSource = readFileSync(
+      resolve(import.meta.dir, "..", "src", "lib", "workspace-shell-route.ts"),
+      "utf8",
+    );
+    expect(shellRouteSource).toContain("checkExpectedWorkspaceId");
+
+    const mismatchShellRes = await handleWorkspaceShellGet(
+      new NextRequest("http://localhost:3700/api/workspaces/make-test/shell", {
+        headers: { [EXPECTED_WORKSPACE_ID_HEADER]: WS_B },
+      }),
+      "make-test",
+      {
+        loadShell: async () => ({
+          kind: "ok",
+          view: makeView("owner"),
+        }),
+      },
+    );
+    expect(mismatchShellRes.status).toBe(409);
+
+    const matchingShellRes = await handleWorkspaceShellGet(
+      new NextRequest("http://localhost:3700/api/workspaces/make-test/shell", {
+        headers: { [EXPECTED_WORKSPACE_ID_HEADER]: WS_A },
+      }),
+      "make-test",
+      {
+        loadShell: async () => ({
+          kind: "ok",
+          view: makeView("owner"),
+        }),
+      },
+    );
+    expect(matchingShellRes.status).toBe(200);
+
+    const realtimeSource = readFileSync(
+      resolve(import.meta.dir, "..", "src", "lib", "realtime-client.ts"),
+      "utf8",
+    );
+    expect(realtimeSource).toContain("EXPECTED_WORKSPACE_ID_HEADER");
+    expect(realtimeSource).not.toContain('"x-nech-expected-workspace-id"');
+
+    const originalFetch = globalThis.fetch;
+    const capturedHeaders: (string | null)[] = [];
+    const stubFetch: typeof fetch = Object.assign(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const headers = new Headers(init?.headers);
+        capturedHeaders.push(headers.get(EXPECTED_WORKSPACE_ID_HEADER));
+        return new Response(
+          JSON.stringify({
+            messageId: VIEWER_ID,
+            kind: "message",
+            entityType: "message",
+            entityId: VIEWER_ID,
+            alreadyRedacted: false,
+            redactedAt: "2026-12-22T00:00:00.000Z",
+            redactedMessageCount: 1,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+    globalThis.fetch = stubFetch;
+    try {
+      const redacted = await submitMessageRedaction({
+        workspaceSlug: "make-test",
+        expectedWorkspaceId: WS_A,
+        messageId: VIEWER_ID,
+        reason: "confidential",
+      });
+      expect(redacted.ok).toBe(true);
+      expect(capturedHeaders.at(-1)).toBe(WS_A);
+
+      const unbind = bindActiveTabWorkspace(WS_A, "shared-slug");
+      try {
+        await fetchWorkspaceApi(
+          "/api/workspaces/shared-slug/billing/checkout",
+          {
+            method: "POST",
+          },
+        );
+        expect(capturedHeaders.at(-1)).toBe(WS_A);
+
+        await fetchWorkspaceApi("/api/workspaces/other-slug/billing/checkout", {
+          method: "POST",
+        });
+        expect(capturedHeaders.at(-1)).toBeNull();
+      } finally {
+        unbind();
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

@@ -13,6 +13,7 @@ import {
   parseVerification,
 } from "../../lib/contacts-model";
 import { readApiError, readJsonSafe } from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 
 export type ContactWriteOutcome<T> =
   | { readonly ok: true; readonly data: T }
@@ -26,7 +27,7 @@ async function readChecked<T>(
 ): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await fetchWorkspaceApi(url, {
       cache: "no-store",
       headers: { accept: "application/json" },
       signal: signal ?? null,
@@ -58,7 +59,7 @@ async function writeChecked<T>(
 ): Promise<ContactWriteOutcome<T>> {
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await fetchWorkspaceApi(url, {
       method,
       cache: "no-store",
       headers: {

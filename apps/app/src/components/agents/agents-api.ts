@@ -5,6 +5,7 @@ import type {
 } from "@nech/contracts";
 import * as model from "../../lib/m5-client-model";
 import { readApiError, readApiErrorDto, readJsonSafe } from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import type {
   AgentDirectoryTab,
   AgentProfilePatchPayload,
@@ -53,7 +54,7 @@ export async function fetchAgentsDirectoryPage(params: {
   const path = `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/participants${suffix}?${query.toString()}`;
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await fetchWorkspaceApi(path, {
       method: "GET",
       cache: "no-store",
       headers: { accept: "application/json" },
@@ -97,7 +98,7 @@ export async function fetchParticipantDetail(params: {
   const path = `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/participants/${encodeURIComponent(params.participantId)}`;
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await fetchWorkspaceApi(path, {
       method: "GET",
       cache: "no-store",
       headers: { accept: "application/json" },
@@ -133,7 +134,7 @@ export async function fetchSelfProfile(params: {
   const path = `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/participants/me`;
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await fetchWorkspaceApi(path, {
       method: "GET",
       cache: "no-store",
       headers: { accept: "application/json" },
@@ -168,7 +169,7 @@ export async function submitProfilePatch(params: {
   const path = `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/participants/${target}`;
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await fetchWorkspaceApi(path, {
       method: "PATCH",
       headers: {
         "content-type": "application/json",

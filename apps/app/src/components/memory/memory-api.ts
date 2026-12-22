@@ -8,6 +8,7 @@ import type {
 } from "@nech/contracts";
 import * as model from "../../lib/m5-client-model";
 import { readApiError, readApiErrorDto, readJsonSafe } from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 
 export class MemoryHttpError extends Error {
   readonly status: number;
@@ -53,7 +54,7 @@ export async function fetchMemoriesPage(params: {
   const path = `${base}?${params.filterKey}&limit=25${cursorPart}`;
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await fetchWorkspaceApi(path, {
       method: "GET",
       cache: "no-store",
       headers: { accept: "application/json" },
@@ -101,7 +102,7 @@ export async function fetchMemoryDetail(params: {
   const path = `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/memories/${encodeURIComponent(params.memoryId)}`;
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await fetchWorkspaceApi(path, {
       method: "GET",
       cache: "no-store",
       headers: { accept: "application/json" },
@@ -144,7 +145,7 @@ export async function fetchMemoryVersionsPage(params: {
   const path = `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/memories/${encodeURIComponent(params.memoryId)}/versions?limit=10${cursorPart}`;
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await fetchWorkspaceApi(path, {
       method: "GET",
       cache: "no-store",
       headers: { accept: "application/json" },
@@ -184,7 +185,7 @@ async function postMemoryWrite<T>(
 ): Promise<MemoryWriteOutcome<T>> {
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await fetchWorkspaceApi(path, {
       method: "POST",
       headers: {
         "content-type": "application/json",

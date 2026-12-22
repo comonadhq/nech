@@ -21,6 +21,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import * as React from "react";
 import { readApiError, readJsonSafe } from "../lib/shared";
+import { fetchWorkspaceApi } from "../lib/workspace-fetch";
 import {
   parseSearchMessagesResponse,
   type WebSearchMessageHit,
@@ -93,7 +94,7 @@ export function SearchDialog({
 
       let response: Response;
       try {
-        response = await fetch(url.toString(), {
+        response = await fetchWorkspaceApi(url.toString(), {
           method: "GET",
           cache: "no-store",
           headers: { accept: "application/json" },

@@ -7,6 +7,7 @@ import type {
   MemoryRecordDto,
   RequestSummaryDto,
 } from "@nech/contracts";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import {
   parseCreateHandoffResponse,
   parseExportHandoffResponse,
@@ -39,7 +40,7 @@ export async function fetchHandoffsList(params: {
   }
   let res: Response;
   try {
-    res = await fetch(url.toString(), {
+    res = await fetchWorkspaceApi(url.toString(), {
       method: "GET",
       cache: "no-store",
       headers: { accept: "application/json" },
@@ -71,7 +72,7 @@ export async function fetchHandoffDetail(params: {
 }): Promise<GetHandoffResponseDto> {
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWorkspaceApi(
       `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/handoffs/${encodeURIComponent(params.handoffId)}`,
       {
         method: "GET",
@@ -103,7 +104,7 @@ export async function fetchPickerArtefacts(
   workspaceSlug: string,
   signal?: AbortSignal,
 ): Promise<readonly ArtefactListItemDto[]> {
-  const res = await fetch(
+  const res = await fetchWorkspaceApi(
     `/api/workspaces/${encodeURIComponent(workspaceSlug)}/artefacts?limit=100`,
     {
       method: "GET",
@@ -122,7 +123,7 @@ export async function fetchPickerRequests(
   workspaceSlug: string,
   signal?: AbortSignal,
 ): Promise<readonly RequestSummaryDto[]> {
-  const res = await fetch(
+  const res = await fetchWorkspaceApi(
     `/api/workspaces/${encodeURIComponent(workspaceSlug)}/requests?role=any&limit=100`,
     {
       method: "GET",
@@ -152,7 +153,7 @@ export async function submitHandoffCreate(params: {
 > {
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWorkspaceApi(
       `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/handoffs`,
       {
         method: "POST",
@@ -220,7 +221,7 @@ export async function submitHandoffTransition(params: {
 > {
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWorkspaceApi(
       `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/handoffs/${encodeURIComponent(params.handoffId)}`,
       {
         method: "POST",
@@ -271,7 +272,7 @@ export async function submitHandoffExport(params: {
 > {
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWorkspaceApi(
       `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/handoffs/${encodeURIComponent(params.handoffId)}/export`,
       {
         method: "POST",

@@ -16,6 +16,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { formatUtcDateTime, readApiError, readJsonSafe } from "../lib/shared";
+import { fetchWorkspaceApi } from "../lib/workspace-fetch";
 import { parseListMessageRevisionsResponse } from "../lib/workspace-shell-model";
 import { useOptionalWorkspaceId } from "./providers";
 
@@ -66,7 +67,7 @@ export function MessageRevisionsDialog({
       const targetUrl = oversight
         ? `/api/workspaces/${encodedSlug}/oversight/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/revisions`
         : `/api/workspaces/${encodedSlug}/messages/revisions?conversationId=${encodeURIComponent(conversationId)}&messageId=${encodeURIComponent(messageId)}`;
-      const response = await fetch(targetUrl, {
+      const response = await fetchWorkspaceApi(targetUrl, {
         method: "GET",
         cache: "no-store",
         headers: { accept: "application/json" },

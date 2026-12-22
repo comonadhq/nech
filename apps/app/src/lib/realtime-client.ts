@@ -1,3 +1,4 @@
+import { EXPECTED_WORKSPACE_ID_HEADER } from "./active-workspace";
 import { isRecord } from "./shared";
 
 export const MAX_SSE_BUFFER_CHARS = 65_536;
@@ -706,7 +707,7 @@ export function startRealtimeStreamLoop(
           "content-type": "application/json",
           accept: "application/json",
           ...(options.expectedWorkspaceId !== undefined
-            ? { "x-nech-expected-workspace-id": options.expectedWorkspaceId }
+            ? { [EXPECTED_WORKSPACE_ID_HEADER]: options.expectedWorkspaceId }
             : {}),
         },
         body: options.includeOversight

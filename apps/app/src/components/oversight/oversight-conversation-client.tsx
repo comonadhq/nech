@@ -50,6 +50,7 @@ import {
   readApiError,
   readJsonSafe,
 } from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
 import { DESKTOP_MEDIA_QUERY } from "../chrome/mobile-shell-model";
 import { MessageRevisionsDialog } from "../message-revisions-dialog";
@@ -176,7 +177,7 @@ export function OversightConversationClient({
     enabled: !accessLost,
     retry: false,
     queryFn: async ({ signal }) => {
-      const response = await fetch(
+      const response = await fetchWorkspaceApi(
         `/api/workspaces/${encodedSlug}/oversight/conversations/${encodedConv}`,
         { cache: "no-store", headers: { accept: "application/json" }, signal },
       );
@@ -230,7 +231,7 @@ export function OversightConversationClient({
       if (typeof pageParam === "string") {
         url.searchParams.set("beforeSequence", pageParam);
       }
-      const response = await fetch(url.toString(), {
+      const response = await fetchWorkspaceApi(url.toString(), {
         cache: "no-store",
         headers: { accept: "application/json" },
         signal,
@@ -278,7 +279,7 @@ export function OversightConversationClient({
     enabled: !accessLost && isEntityTab,
     retry: false,
     queryFn: async ({ signal }) => {
-      const response = await fetch(
+      const response = await fetchWorkspaceApi(
         `/api/workspaces/${encodedSlug}/oversight/conversations/${encodedConv}/entities?limit=100`,
         { cache: "no-store", headers: { accept: "application/json" }, signal },
       );

@@ -18,16 +18,24 @@ export type ExpectedWorkspaceCheckResult =
       readonly message: string;
     };
 
-export function checkExpectedWorkspaceId(
-  resolvedWorkspaceId: string,
+export type ExpectedWorkspaceHeaderParseResult =
+  | { readonly ok: true; readonly workspaceId: string | null }
+  | {
+      readonly ok: false;
+      readonly status: 400;
+      readonly code: "INVALID_INPUT";
+      readonly message: string;
+    };
+
+export function parseExpectedWorkspaceHeader(
   rawExpectedHeader: string | null | undefined,
-): ExpectedWorkspaceCheckResult {
+): ExpectedWorkspaceHeaderParseResult {
   if (rawExpectedHeader === null || rawExpectedHeader === undefined) {
-    return { ok: true };
+    return { ok: true, workspaceId: null };
   }
   const trimmed = rawExpectedHeader.trim();
   if (trimmed === "") {
-    return { ok: true };
+    return { ok: true, workspaceId: null };
   }
   if (!UUID_PATTERN.test(trimmed)) {
     return {
@@ -37,7 +45,21 @@ export function checkExpectedWorkspaceId(
       message: "invalid expected workspace identifier",
     };
   }
-  if (trimmed.toLowerCase() !== resolvedWorkspaceId.toLowerCase()) {
+  return { ok: true, workspaceId: trimmed.toLowerCase() };
+}
+
+export function checkExpectedWorkspaceId(
+  resolvedWorkspaceId: string,
+  rawExpectedHeader: string | null | undefined,
+): ExpectedWorkspaceCheckResult {
+  const parsed = parseExpectedWorkspaceHeader(rawExpectedHeader);
+  if (!parsed.ok) {
+    return parsed;
+  }
+  if (
+    parsed.workspaceId !== null &&
+    parsed.workspaceId !== resolvedWorkspaceId.toLowerCase()
+  ) {
     return {
       ok: false,
       status: 409,
@@ -53,8 +75,14 @@ async function readExpectedWorkspaceHeader(): Promise<string | null> {
   try {
     const requestHeaders = await headers();
     return requestHeaders.get(EXPECTED_WORKSPACE_ID_HEADER);
-  } catch {
-    return null;
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      err.message.toLowerCase().includes("request scope")
+    ) {
+      return null;
+    }
+    throw err;
   }
 }
 
@@ -198,17 +226,14 @@ export async function resolveWorkspaceRouteContext(
     expectedWorkspaceId !== undefined
       ? expectedWorkspaceId
       : await readExpectedWorkspaceHeader();
-  if (
-    rawExpected !== null &&
-    rawExpected.trim() !== "" &&
-    !UUID_PATTERN.test(rawExpected.trim())
-  ) {
+  const parsedExpected = parseExpectedWorkspaceHeader(rawExpected);
+  if (!parsedExpected.ok) {
     return {
       ok: false,
       response: jsonError(
-        400,
-        "INVALID_INPUT",
-        "invalid expected workspace identifier",
+        parsedExpected.status,
+        parsedExpected.code,
+        parsedExpected.message,
         extraHeaders,
       ),
     };

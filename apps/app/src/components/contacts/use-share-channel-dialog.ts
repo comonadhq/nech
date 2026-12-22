@@ -10,6 +10,7 @@ import {
   type ContactRow,
   type InvitationRow,
 } from "../../lib/contacts-model";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import {
   formatUtcDateTime,
   readApiError,
@@ -57,14 +58,14 @@ export function useShareChannelDialog(options: {
       if (!conversationId) return;
       try {
         const [invRes, contactRes] = await Promise.all([
-          fetch(
+          fetchWorkspaceApi(
             `${invitationsPath}?conversationId=${encodeURIComponent(conversationId)}`,
             {
               cache: "no-store",
               credentials: "same-origin",
             },
           ),
-          fetch(contactsPath, {
+          fetchWorkspaceApi(contactsPath, {
             cache: "no-store",
             credentials: "same-origin",
           }),
@@ -118,7 +119,7 @@ export function useShareChannelDialog(options: {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(invitationsPath, {
+      const response = await fetchWorkspaceApi(invitationsPath, {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
@@ -158,7 +159,7 @@ export function useShareChannelDialog(options: {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(
+      const response = await fetchWorkspaceApi(
         `${invitationsPath}?invitationId=${encodeURIComponent(invitationId)}`,
         { method: "DELETE", credentials: "same-origin" },
       );
@@ -185,10 +186,13 @@ export function useShareChannelDialog(options: {
         contactId,
         reason: "Revoked from share dialog",
       });
-      const response = await fetch(`${contactsPath}?${query.toString()}`, {
-        method: "DELETE",
-        credentials: "same-origin",
-      });
+      const response = await fetchWorkspaceApi(
+        `${contactsPath}?${query.toString()}`,
+        {
+          method: "DELETE",
+          credentials: "same-origin",
+        },
+      );
       const raw = await readJsonSafe(response);
       if (!response.ok || !parseContactResult(raw)) {
         setError(readApiError(raw, "Could not revoke guest access."));

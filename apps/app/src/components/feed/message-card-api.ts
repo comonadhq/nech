@@ -21,6 +21,7 @@ export type MessageMutationResult =
 
 export async function submitMessageRedaction(params: {
   readonly workspaceSlug: string;
+  readonly expectedWorkspaceId?: string | undefined;
   readonly messageId: string;
   readonly reason: string;
 }): Promise<MessageMutationResult> {
@@ -34,7 +35,12 @@ export async function submitMessageRedaction(params: {
       parseRedaction,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(params.expectedWorkspaceId !== undefined
+            ? { [EXPECTED_WORKSPACE_ID_HEADER]: params.expectedWorkspaceId }
+            : {}),
+        },
         body: JSON.stringify({ reason: params.reason }),
       },
     );
