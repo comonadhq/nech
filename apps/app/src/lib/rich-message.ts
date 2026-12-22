@@ -3,8 +3,8 @@ import {
   parseRichMessageBlocks,
   type MessageMentionDto,
   type RichMentionAtom,
-  type RichMessageBlockInput,
   type RichTextDocument,
+  type RichTextInput,
   type RichTextPolicy,
 } from "@nech/contracts";
 import {
@@ -185,7 +185,7 @@ function computeRichMessageView(
       : null;
 
   const textIndices: number[] = [];
-  const parseInputs: RichMessageBlockInput[] = [];
+  const parseInputs: RichTextInput[] = [];
 
   for (const [index, block] of input.blocks.entries()) {
     const text = extractTextBlock(block);

@@ -411,7 +411,6 @@ export {
   type RichLinkDecision,
   type RichMark,
   type RichMentionAtom,
-  type RichMessageBlockInput,
   type RichPhrase,
   type RichTextDocument,
   type RichTextInput,

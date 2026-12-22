@@ -112,13 +112,8 @@ export function parseRichText(input: RichTextInput): RichTextDocument {
   return parseRichTextWithBudget(input, { nodes: 0 }, true);
 }
 
-export interface RichMessageBlockInput {
-  readonly text: string;
-  readonly policy: RichTextPolicy;
-}
-
 export function parseRichMessageBlocks(
-  inputs: readonly RichMessageBlockInput[],
+  inputs: readonly RichTextInput[],
 ): readonly RichTextDocument[] {
   const budget = { nodes: 0 };
   let allowLeadingStatus = true;
