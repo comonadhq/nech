@@ -3413,6 +3413,7 @@ describe("rich text parser and link policy", () => {
       `[${"https://".repeat(1999)}\\]`,
       `[${"https://\\*".repeat(1599)}\\]`,
       `[${"https://[]".repeat(1599)}\\]`,
+      `https://a${".".repeat(1980)}b `.repeat(8),
     ]) {
       const startedAt = performance.now();
       const parsed = parseRichMessageBlocks(

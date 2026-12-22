@@ -204,7 +204,12 @@ function safeDecodeSegment(segment: string): string | null {
 }
 
 function normalizeHost(hostname: string): string {
-  return hostname.toLowerCase().replace(/\.+$/, "");
+  const lower = hostname.toLowerCase();
+  let end = lower.length;
+  while (end > 0 && lower[end - 1] === ".") {
+    end -= 1;
+  }
+  return end === lower.length ? lower : lower.slice(0, end);
 }
 
 function extractRawPath(raw: string): string {
