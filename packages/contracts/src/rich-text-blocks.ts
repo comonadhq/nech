@@ -176,10 +176,13 @@ function isClosingFence(lineText: string, fenceMark: string): boolean {
   );
 }
 
+type ContainerFrame =
+  | { readonly kind: "quote" }
+  | { readonly kind: "list"; readonly minIndent: number };
+
 interface InnerParagraphState {
+  frames: ContainerFrame[];
   fenceMark: string | null;
-  fenceQuoteDepth: number;
-  fenceMinIndent: number;
   inTable: boolean;
   inParagraph: boolean;
   previousLine: SourceLine | null;
@@ -187,9 +190,8 @@ interface InnerParagraphState {
 
 function createInnerParagraphState(): InnerParagraphState {
   return {
+    frames: [],
     fenceMark: null,
-    fenceQuoteDepth: 0,
-    fenceMinIndent: 0,
     inTable: false,
     inParagraph: false,
     previousLine: null,
@@ -202,34 +204,32 @@ function advanceInnerParagraphState(
   remainingDepth: number,
 ): void {
   let effective = line;
-  let quoteDepth = 0;
-  while (quoteDepth < remainingDepth) {
-    const mark = /^ {0,3}> ?/.exec(effective.text);
-    if (mark === null) break;
-    effective = {
-      text: effective.text.slice(mark[0].length),
-      start: effective.start + mark[0].length,
-    };
-    quoteDepth += 1;
+  let matched = 0;
+  for (; matched < tracker.frames.length; matched += 1) {
+    const frame = tracker.frames[matched];
+    if (frame === undefined) break;
+    if (frame.kind === "quote") {
+      const mark = /^ {0,3}> ?/.exec(effective.text);
+      if (mark === null) break;
+      effective = {
+        text: effective.text.slice(mark[0].length),
+        start: effective.start + mark[0].length,
+      };
+      continue;
+    }
+    if (effective.text.trim() === "") {
+      continue;
+    }
+    if (indentOf(effective.text).width < frame.minIndent) {
+      break;
+    }
+    effective = dedent(effective, frame.minIndent);
   }
 
   if (tracker.fenceMark !== null) {
-    const stillInFenceContainer =
-      quoteDepth > tracker.fenceQuoteDepth ||
-      (quoteDepth === tracker.fenceQuoteDepth &&
-        (effective.text.trim() === "" ||
-          indentOf(effective.text).width >= tracker.fenceMinIndent));
-    if (stillInFenceContainer) {
-      if (quoteDepth === tracker.fenceQuoteDepth) {
-        const candidate =
-          tracker.fenceMinIndent > 0
-            ? dedent(effective, tracker.fenceMinIndent).text
-            : effective.text;
-        if (isClosingFence(candidate, tracker.fenceMark)) {
-          tracker.fenceMark = null;
-          tracker.fenceQuoteDepth = 0;
-          tracker.fenceMinIndent = 0;
-        }
+    if (matched === tracker.frames.length) {
+      if (isClosingFence(effective.text, tracker.fenceMark)) {
+        tracker.fenceMark = null;
       }
       tracker.inParagraph = false;
       tracker.inTable = false;
@@ -237,8 +237,30 @@ function advanceInnerParagraphState(
       return;
     }
     tracker.fenceMark = null;
-    tracker.fenceQuoteDepth = 0;
-    tracker.fenceMinIndent = 0;
+    tracker.frames.length = matched;
+    tracker.inParagraph = false;
+    tracker.inTable = false;
+    tracker.previousLine = null;
+  } else if (matched < tracker.frames.length) {
+    if (effective.text.trim() === "") {
+      tracker.frames.length = matched;
+      tracker.inParagraph = false;
+      tracker.inTable = false;
+      tracker.previousLine = null;
+      return;
+    }
+    if (
+      tracker.inParagraph &&
+      !startsNonTableBlock(effective, true) &&
+      !/^ {0,3}=+[ \t]*$/.test(effective.text)
+    ) {
+      tracker.previousLine = effective;
+      return;
+    }
+    tracker.frames.length = matched;
+    tracker.inParagraph = false;
+    tracker.inTable = false;
+    tracker.previousLine = null;
   }
 
   let indent = indentOf(effective.text);
@@ -250,13 +272,25 @@ function advanceInnerParagraphState(
     return;
   }
 
-  let listMinIndent = 0;
-  if (
-    quoteDepth < remainingDepth &&
-    indent.width <= 3 &&
-    !RULE_PATTERN.test(body)
-  ) {
-    const listMarker = LIST_PATTERN.exec(body)?.[1];
+  while (tracker.frames.length < remainingDepth && indent.width <= 3) {
+    const quoteMark = /^ {0,3}> ?/.exec(effective.text);
+    if (quoteMark !== null) {
+      tracker.frames.push({ kind: "quote" });
+      effective = {
+        text: effective.text.slice(quoteMark[0].length),
+        start: effective.start + quoteMark[0].length,
+      };
+      indent = indentOf(effective.text);
+      body = effective.text.slice(indent.length);
+      tracker.inTable = false;
+      tracker.inParagraph = false;
+      tracker.previousLine = null;
+      if (body === "") return;
+      continue;
+    }
+    const listMarker = !RULE_PATTERN.test(body)
+      ? LIST_PATTERN.exec(body)?.[1]
+      : undefined;
     if (listMarker !== undefined) {
       const gap = indentOf(body.slice(listMarker.length));
       const pad =
@@ -265,13 +299,14 @@ function advanceInnerParagraphState(
         body.length > listMarker.length + gap.length
           ? gap.width
           : 1;
-      listMinIndent = indent.width + listMarker.length + pad;
+      const minIndent = indent.width + listMarker.length + pad;
       const skip = Math.min(
         effective.text.length,
         indent.length +
           listMarker.length +
           (pad === gap.width ? gap.length : 1),
       );
+      tracker.frames.push({ kind: "list", minIndent });
       effective = {
         text: effective.text.slice(skip),
         start: effective.start + skip,
@@ -281,18 +316,16 @@ function advanceInnerParagraphState(
       tracker.inTable = false;
       tracker.inParagraph = false;
       tracker.previousLine = null;
-      if (body === "") {
-        return;
-      }
+      if (body === "") return;
+      continue;
     }
+    break;
   }
 
   if (indent.width <= 3) {
     const fence = readFence(body);
     if (fence !== null) {
       tracker.fenceMark = fence.mark;
-      tracker.fenceQuoteDepth = quoteDepth;
-      tracker.fenceMinIndent = listMinIndent;
       tracker.inParagraph = false;
       tracker.inTable = false;
       tracker.previousLine = null;

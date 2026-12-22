@@ -709,6 +709,112 @@ describe("rich text parser and link policy", () => {
         children: [{ kind: "text", text: "  outside empty item" }],
       },
     ]);
+
+    const nestedContainerFences = parseRichText({
+      text: [
+        "> - > ~~~js",
+        ">   > hi",
+        "Please read https://example.com",
+        "",
+        "> - > ~~~js",
+        ">   > hi",
+        ">   after",
+        "continued",
+        "",
+        "> - > nested para",
+        "continued",
+      ].join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(nestedContainerFences.blocks).toEqual([
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "list",
+            start: null,
+            items: [
+              [
+                {
+                  kind: "quote",
+                  blocks: [
+                    {
+                      kind: "code_block",
+                      language: "js",
+                      info: "js",
+                      text: "hi",
+                    },
+                  ],
+                },
+              ],
+            ],
+          },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [
+          { kind: "text", text: "Please read " },
+          {
+            kind: "external_link",
+            href: "https://example.com/",
+            children: [{ kind: "text", text: "https://example.com" }],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "list",
+            start: null,
+            items: [
+              [
+                {
+                  kind: "quote",
+                  blocks: [
+                    {
+                      kind: "code_block",
+                      language: "js",
+                      info: "js",
+                      text: "hi",
+                    },
+                  ],
+                },
+                {
+                  kind: "paragraph",
+                  children: [{ kind: "text", text: "after\ncontinued" }],
+                },
+              ],
+            ],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "list",
+            start: null,
+            items: [
+              [
+                {
+                  kind: "quote",
+                  blocks: [
+                    {
+                      kind: "paragraph",
+                      children: [
+                        { kind: "text", text: "nested para\ncontinued" },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            ],
+          },
+        ],
+      },
+    ]);
   });
 
   test("[control:rich-text-link-policy] enforces safe schemes, rejects dot segments and userinfo, guards deceptive and IDN hosts, strips bidi, fills blank labels, and never links inside code", () => {
