@@ -240,10 +240,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   if (pathname === "/") {
-    if (authUnavailable) {
-      return buildLoginRedirect(pathname, search, "auth_unavailable");
-    }
-    if (authenticatedUserId === null) {
+    if (!authUnavailable && authenticatedUserId === null) {
       const response = NextResponse.redirect(
         new URL("/login", getCanonicalWebOrigin()),
         307,

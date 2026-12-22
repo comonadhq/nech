@@ -4,6 +4,8 @@ import type {
   WorkspaceShellChannelDto,
   WorkspaceShellDirectMessageDto,
 } from "@nech/contracts";
+import { NextRequest } from "next/server";
+import { proxy } from "../src/proxy";
 import {
   ACTIVE_WORKSPACE_COOKIE_HTTP,
   ACTIVE_WORKSPACE_COOKIE_HTTPS,
@@ -299,6 +301,51 @@ describe("active-workspace cookie, entry resolver, and expectedWorkspaceId guard
           ).toBe(true);
         }
       }
+    }
+  });
+
+  test("F5 regression: proxy passes / through on retryable auth outage so HomePage renders WorkspaceUnavailable instead of redirecting to /login", async () => {
+    const prevUrl = process.env.SUPABASE_URL;
+    const prevKey = process.env.SUPABASE_ANON_KEY;
+    const prevOrigin = process.env.NECH_WEB_ORIGIN;
+    const originalFetch = globalThis.fetch;
+    process.env.SUPABASE_URL = "http://127.0.0.1:59999";
+    process.env.SUPABASE_ANON_KEY = "test-anon-key";
+    process.env.NECH_WEB_ORIGIN = "http://localhost:3700";
+
+    const failingFetch: typeof fetch = Object.assign(
+      async () => {
+        throw new TypeError("simulated auth outage");
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+    globalThis.fetch = failingFetch;
+    try {
+      const encodedSession = Buffer.from(
+        JSON.stringify({
+          access_token: "test-access-token",
+          refresh_token: "test-refresh-token",
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          token_type: "bearer",
+          user: { id: WS_A },
+        }),
+      ).toString("base64url");
+      const req = new NextRequest("http://localhost:3700/", {
+        headers: {
+          cookie: `sb-127-auth-token=base64-${encodedSession}`,
+        },
+      });
+      const res = await proxy(req);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("location")).toBeNull();
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (prevUrl === undefined) delete process.env.SUPABASE_URL;
+      else process.env.SUPABASE_URL = prevUrl;
+      if (prevKey === undefined) delete process.env.SUPABASE_ANON_KEY;
+      else process.env.SUPABASE_ANON_KEY = prevKey;
+      if (prevOrigin === undefined) delete process.env.NECH_WEB_ORIGIN;
+      else process.env.NECH_WEB_ORIGIN = prevOrigin;
     }
   });
 });
