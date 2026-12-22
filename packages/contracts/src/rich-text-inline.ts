@@ -181,6 +181,8 @@ type Token =
 
 interface DelimiterFrame {
   readonly mark: string;
+  readonly origLength: number;
+  readonly canClose: boolean;
   length: number;
   children: RichInline[];
   depth: number;
@@ -218,12 +220,27 @@ function resolveMarks(
   tokens: readonly Token[],
   state: ParseBudgetState,
 ): RichInline[] {
-  const root: DelimiterFrame = { mark: "", length: 0, children: [], depth: 0 };
+  const root: DelimiterFrame = {
+    mark: "",
+    origLength: 0,
+    canClose: false,
+    length: 0,
+    children: [],
+    depth: 0,
+  };
   const stack: DelimiterFrame[] = [root];
   const open = new Map<string, number>();
+  const openersBottom = new Map<string, number>();
   const top = (): DelimiterFrame => stack.at(-1) ?? root;
   const add = (mark: string, by: number): void => {
     open.set(mark, (open.get(mark) ?? 0) + by);
+  };
+  const clampBottoms = (): void => {
+    for (const [key, value] of openersBottom) {
+      if (value > stack.length) {
+        openersBottom.set(key, stack.length);
+      }
+    }
   };
   const collapse = (index: number): void => {
     const target = stack[index] ?? root;
@@ -233,6 +250,7 @@ function resolveMarks(
       appendInline(target.children, frame.children);
       target.depth = Math.max(target.depth, frame.depth);
     }
+    clampBottoms();
   };
 
   for (const token of tokens) {
@@ -247,9 +265,27 @@ function resolveMarks(
     }
 
     let left = token.length;
+    const bottomKey = `${token.mark}:${token.opens ? 1 : 0}:${token.length % 3}`;
     while (token.closes && left > 0 && (open.get(token.mark) ?? 0) > 0) {
+      const floor = Math.max(1, openersBottom.get(bottomKey) ?? 1);
       let index = stack.length - 1;
-      while (stack[index]?.mark !== token.mark) index -= 1;
+      for (; index >= floor; index -= 1) {
+        const candidate = stack[index];
+        if (candidate === undefined || candidate.mark !== token.mark) continue;
+        if (
+          (token.mark === "*" || token.mark === "_") &&
+          (candidate.canClose || token.opens) &&
+          (candidate.origLength + token.length) % 3 === 0 &&
+          (candidate.origLength % 3 !== 0 || token.length % 3 !== 0)
+        ) {
+          continue;
+        }
+        break;
+      }
+      if (index < floor) {
+        openersBottom.set(bottomKey, stack.length);
+        break;
+      }
       collapse(index);
       const frame = top();
       const use = frame.length >= 2 && left >= 2 ? 2 : 1;
@@ -272,6 +308,7 @@ function resolveMarks(
         add(frame.mark, -1);
         appendInline(top().children, wrapped);
         top().depth = Math.max(top().depth, depth);
+        clampBottoms();
       } else {
         frame.children = wrapped;
         frame.depth = depth;
@@ -280,7 +317,14 @@ function resolveMarks(
 
     if (left === 0) continue;
     if (token.opens) {
-      stack.push({ mark: token.mark, length: left, children: [], depth: 0 });
+      stack.push({
+        mark: token.mark,
+        origLength: token.length,
+        canClose: token.closes,
+        length: left,
+        children: [],
+        depth: 0,
+      });
       add(token.mark, 1);
     } else {
       pushTextRun(top().children, token.mark.repeat(left));

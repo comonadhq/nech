@@ -1959,6 +1959,58 @@ describe("rich text parser and link policy", () => {
       },
     ]);
 
+    const arithmeticEmphasis = parseRichText({
+      text: ["**2*3=6**", "*2**3*", "***a***", "**foo*bar***", "a*b*c"].join(
+        "\n\n",
+      ),
+      policy: workspacePolicy(),
+    });
+    expect(arithmeticEmphasis.blocks).toEqual([
+      {
+        kind: "paragraph",
+        children: [
+          { kind: "strong", children: [{ kind: "text", text: "2*3=6" }] },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [
+          { kind: "emphasis", children: [{ kind: "text", text: "2**3" }] },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [
+          {
+            kind: "emphasis",
+            children: [
+              { kind: "strong", children: [{ kind: "text", text: "a" }] },
+            ],
+          },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [
+          {
+            kind: "strong",
+            children: [
+              { kind: "text", text: "foo" },
+              { kind: "emphasis", children: [{ kind: "text", text: "bar" }] },
+            ],
+          },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [
+          { kind: "text", text: "a" },
+          { kind: "emphasis", children: [{ kind: "text", text: "b" }] },
+          { kind: "text", text: "c" },
+        ],
+      },
+    ]);
+
     const tabDedentMentionText = "- first\n\n\t@bob";
     const tabMentionStart = tabDedentMentionText.indexOf("@bob");
     const tabDedentMention = parseRichText({
