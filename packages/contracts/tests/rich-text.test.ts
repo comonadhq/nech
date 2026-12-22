@@ -2565,9 +2565,18 @@ describe("rich text parser and link policy", () => {
         "[info@books.example](https://support.example/contact)",
         "[info@books.example](mailto:info@books.example)",
         "[mailto:info@bücher.example](https://bücher.example/)",
+        "mailto:info@bücher.example",
+        "[mailto:info@bücher.example]",
+        "[info@bücher.example](mailto:info@bücher.example)",
+        "[mailto:info@bücher.example](mailto:info@bücher.example)",
+        "[info@apple.com](mailto:info@аpple.com)",
+        "[info@bücher.example](mailto:other@bücher.example)",
       ].join("\n"),
       policy,
     });
+    expect(shortenUrlLabel("mailto:info@bücher.example")).toBe(
+      "mailto:info@xn--bcher-kva.example",
+    );
     expect(
       collectInlines(mailtoHostHints.blocks).filter(
         (n) => n.kind === "external_link" || n.kind === "workspace_link",
@@ -2631,6 +2640,38 @@ describe("rich text parser and link policy", () => {
         href: "https://xn--bcher-kva.example/",
         hostHint: "xn--bcher-kva.example",
         children: [{ kind: "text", text: "mailto:info@bücher.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:info@xn--bcher-kva.example",
+        children: [{ kind: "text", text: "mailto:info@xn--bcher-kva.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:info@xn--bcher-kva.example",
+        children: [{ kind: "text", text: "mailto:info@xn--bcher-kva.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:info@xn--bcher-kva.example",
+        children: [{ kind: "text", text: "info@bücher.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:info@xn--bcher-kva.example",
+        children: [{ kind: "text", text: "mailto:info@bücher.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:info@xn--pple-43d.com",
+        hostHint: "mailto:info@xn--pple-43d.com",
+        children: [{ kind: "text", text: "info@apple.com" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:other@xn--bcher-kva.example",
+        hostHint: "mailto:other@xn--bcher-kva.example",
+        children: [{ kind: "text", text: "info@bücher.example" }],
       },
     ]);
 

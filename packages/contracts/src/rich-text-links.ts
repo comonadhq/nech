@@ -335,6 +335,40 @@ export function sanitizeLinkLabelText(raw: string): string {
   return raw.replace(BIDI_OR_INVISIBLE_REPLACE, "");
 }
 
+function normalizeMailtoDomain(rawDomain: string): string | null {
+  const decoded = safeDecodeSegment(rawDomain) ?? rawDomain;
+  if (decoded === "" || decoded.includes("/") || decoded.includes("@")) {
+    return null;
+  }
+  const parsed = parseUrl(`https://${decoded}`);
+  if (
+    parsed === null ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.port !== "" ||
+    parsed.pathname !== "/" ||
+    parsed.search !== "" ||
+    parsed.hash !== ""
+  ) {
+    return null;
+  }
+  return normalizeHost(parsed.hostname);
+}
+
+function normalizeMailtoHref(url: ParsedUrlLike): ExternalHref | null {
+  if (url.protocol !== "mailto:" || !/^[^\s@]+@[^\s@]+$/.test(url.pathname)) {
+    return null;
+  }
+  const at = url.pathname.indexOf("@");
+  const local = url.pathname.slice(0, at);
+  const domain = url.pathname.slice(at + 1);
+  const normalizedDomain = normalizeMailtoDomain(domain);
+  if (normalizedDomain === null) {
+    return `mailto:${url.href.slice(7)}`;
+  }
+  return `mailto:${local}@${normalizedDomain}${url.search}${url.hash}`;
+}
+
 export function resolveRichLink(
   raw: string,
   policy: RichTextPolicy,
@@ -365,10 +399,12 @@ export function resolveRichLink(
   }
 
   switch (url.protocol) {
-    case "mailto:":
-      return /^[^\s@]+@[^\s@]+$/.test(url.pathname)
-        ? { kind: "external", href: `mailto:${url.href.slice(7)}` }
+    case "mailto:": {
+      const normalized = normalizeMailtoHref(url);
+      return normalized !== null
+        ? { kind: "external", href: normalized }
         : REFUSED;
+    }
     case "https:":
     case "http:": {
       if (hasRawOrEncodedDotSegment(extractRawPath(raw))) return REFUSED;
@@ -408,18 +444,22 @@ export function shortenUrlLabel(url: string): string {
     parsed === null ||
     (parsed.protocol !== "https:" && parsed.protocol !== "http:")
   ) {
-    const points = Array.from(clean);
-    if (points.length <= RICH_TEXT_LIMITS.bareUrlLabel) return clean;
-    const atIndex = clean.indexOf("@");
+    const display =
+      parsed?.protocol === "mailto:"
+        ? (normalizeMailtoHref(parsed) ?? clean)
+        : clean;
+    const points = Array.from(display);
+    if (points.length <= RICH_TEXT_LIMITS.bareUrlLabel) return display;
+    const atIndex = display.indexOf("@");
     if (parsed?.protocol === "mailto:" && atIndex > 0) {
-      const domain = clean.slice(atIndex);
+      const domain = display.slice(atIndex);
       const domainPoints = Array.from(domain);
       const localBudget =
         RICH_TEXT_LIMITS.bareUrlLabel - domainPoints.length - 1;
       if (localBudget >= 8) {
-        return `${Array.from(clean.slice(0, atIndex)).slice(0, localBudget).join("")}…${domain}`;
+        return `${Array.from(display.slice(0, atIndex)).slice(0, localBudget).join("")}…${domain}`;
       }
-      return clean;
+      return display;
     }
     return `${points.slice(0, 40).join("")}…${points.slice(-23).join("")}`;
   }
@@ -514,10 +554,13 @@ function parseMailtoHost(
   const candidate = rawHost.endsWith(".") ? rawHost.slice(0, -1) : rawHost;
   if (!isValidHost(candidate, allowSingleOrIpv6)) return undefined;
   const host = normalizeHost(candidate);
+  const rawLocal = addr.slice(0, at);
+  const local = (safeDecodeSegment(rawLocal) ?? rawLocal).toLowerCase();
+  const normalizedDomain = normalizeMailtoDomain(candidate) ?? host;
   return {
     kind: "mailto",
     host,
-    address: `${addr.slice(0, at).toLowerCase()}@${host}`,
+    address: `${local}@${normalizedDomain}`,
   };
 }
 
