@@ -3400,6 +3400,8 @@ describe("rich text parser and link policy", () => {
       `~~~js${" ".repeat(15984)}x\ny\n~~~`,
       `# ${"#".repeat(15980)}y`,
       `[${"https://".repeat(1999)}\\]`,
+      `[${"https://\\*".repeat(1599)}\\]`,
+      `[${"https://[]".repeat(1599)}\\]`,
     ]) {
       const startedAt = performance.now();
       const parsed = parseRichMessageBlocks(
@@ -3412,5 +3414,21 @@ describe("rich text parser and link policy", () => {
       expect(parsed).toHaveLength(64);
       expect(parsed[0]?.mode).toBe("rich");
     }
+
+    const nestedBracketUrl = parseRichText({
+      text: "[https://foo[https://bar.com]baz\\qux]",
+      policy: workspacePolicy(),
+    });
+    expect(
+      collectInlines(nestedBracketUrl.blocks).filter(
+        (node) => node.kind === "external_link",
+      ),
+    ).toEqual([
+      {
+        kind: "external_link",
+        href: "https://bar.com/",
+        children: [{ kind: "text", text: "https://bar.com" }],
+      },
+    ]);
   });
 });
