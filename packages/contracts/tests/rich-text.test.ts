@@ -297,6 +297,30 @@ describe("rich text parser and link policy", () => {
       ],
     });
 
+    const standaloneStatus = parseRichText({
+      text: "[PLAN]\nDetails below",
+      policy: workspacePolicy(),
+    });
+    expect(standaloneStatus.blocks[0]).toEqual({
+      kind: "paragraph",
+      children: [
+        { kind: "status", tag: "PLAN" },
+        { kind: "text", text: "\nDetails below" },
+      ],
+    });
+
+    const leadingWhitespaceBlocks = parseRichMessageBlocks([
+      { text: "   \n  ", policy: workspacePolicy() },
+      { text: "[START] Second block", policy: workspacePolicy() },
+    ]);
+    expect(leadingWhitespaceBlocks[1]?.blocks[0]).toEqual({
+      kind: "paragraph",
+      children: [
+        { kind: "status", tag: "START" },
+        { kind: "text", text: " Second block" },
+      ],
+    });
+
     const nonLeadingStatus = parseRichText({
       text: "Hello [START] later",
       policy: workspacePolicy(),
@@ -638,7 +662,7 @@ describe("rich text parser and link policy", () => {
 
   test("[control:rich-text-mention-parity] links mentions only as a subset of scanInlineMentions spans and enforces Unicode boundaries on joined #channels", () => {
     const channelSamples = parseRichText({
-      text: "Join #nech and #general, ignore #generalé, foo#nech, #secret, #123, https://x.com/#nech, and `#nech`.",
+      text: "Join #nech and #general, ignore #generalé, #nech\u0301, 𐐀#nech, foo#nech, #secret, #123, https://x.com/#nech, and `#nech`.",
       policy: workspacePolicy(),
     });
     const channelLinks = collectInlines(channelSamples.blocks).filter(

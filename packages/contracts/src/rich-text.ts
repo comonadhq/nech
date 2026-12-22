@@ -124,9 +124,14 @@ export function parseRichMessageBlocks(
   inputs: readonly RichMessageBlockInput[],
 ): readonly RichTextDocument[] {
   const budget = { nodes: 0 };
-  return inputs.map((input, index) =>
-    parseRichTextWithBudget(input, budget, index === 0),
-  );
+  let allowLeadingStatus = true;
+  return inputs.map((input) => {
+    const doc = parseRichTextWithBudget(input, budget, allowLeadingStatus);
+    if (input.text.trim() !== "") {
+      allowLeadingStatus = false;
+    }
+    return doc;
+  });
 }
 
 function collectInlineMentions(

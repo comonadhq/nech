@@ -327,13 +327,25 @@ function readLinkDestination(
 
 const SPACE = /\s/;
 const PUNCTUATION = /[\p{P}\p{S}]/u;
-const UNICODE_WORD_BEFORE = /[\p{L}\p{N}_/#&]/u;
+const UNICODE_WORD_BEFORE = /[\p{L}\p{M}\p{N}_/#&]/u;
 const CHANNEL_PATTERN =
-  /#([a-z0-9][a-z0-9-]{0,62})(?![\p{L}\p{N}_-]|\.[A-Za-z0-9])/iuy;
+  /#([a-z0-9][a-z0-9-]{0,62})(?![\p{L}\p{M}\p{N}_-]|\.[A-Za-z0-9])/iuy;
 const STATUS_PATTERN = new RegExp(
-  `\\[(${WORKFLOW_STATUS_TAGS.join("|")})\\](?=(?:[*_~]{1,3})?(?:[ \\t]|$))`,
+  `\\[(${WORKFLOW_STATUS_TAGS.join("|")})\\](?=(?:[*_~]{1,3})?(?:[ \\t\\n]|$))`,
   "y",
 );
+
+function previousCodePoint(text: string, index: number): string {
+  if (index <= 0) return " ";
+  const low = text.charCodeAt(index - 1);
+  if (low >= 0xdc00 && low <= 0xdfff && index >= 2) {
+    const high = text.charCodeAt(index - 2);
+    if (high >= 0xd800 && high <= 0xdbff) {
+      return text.slice(index - 2, index);
+    }
+  }
+  return text[index - 1] ?? " ";
+}
 const BARE_URL_PATTERN = /(?:https?:\/\/|mailto:)[^\s<>"`]+/iy;
 const RAW_ID_MENTION_PATTERN =
   /@\[nech:p:([0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})\]/y;
@@ -535,11 +547,11 @@ export function parseInlineLines(
       continue;
     }
 
-    const before = i > 0 ? (text[i - 1] ?? " ") : " ";
+    const before = previousCodePoint(text, i);
 
     if (
       (ch === "h" || ch === "H" || ch === "m" || ch === "M") &&
-      !/[\p{L}\p{N}]/u.test(before)
+      !/[\p{L}\p{M}\p{N}]/u.test(before)
     ) {
       BARE_URL_PATTERN.lastIndex = i;
       let raw = BARE_URL_PATTERN.exec(text)?.[0];
