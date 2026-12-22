@@ -414,6 +414,36 @@ describe("rich text parser and link policy", () => {
         { kind: "text", text: " az" },
       ],
     });
+
+    const gfm202Table = parseRichText({
+      text: ["| abc | def |", "| --- | --- |", "| bar |", "baz", "> bar"].join(
+        "\n",
+      ),
+      policy: workspacePolicy(),
+    });
+    expect(gfm202Table.blocks).toEqual([
+      {
+        kind: "table",
+        align: [null, null],
+        header: [
+          [{ kind: "text", text: "abc" }],
+          [{ kind: "text", text: "def" }],
+        ],
+        rows: [
+          [[{ kind: "text", text: "bar" }]],
+          [[{ kind: "text", text: "baz" }]],
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "paragraph",
+            children: [{ kind: "text", text: "bar" }],
+          },
+        ],
+      },
+    ]);
   });
 
   test("[control:rich-text-link-policy] enforces safe schemes, rejects dot segments and userinfo, guards deceptive and IDN hosts, strips bidi, fills blank labels, and never links inside code", () => {

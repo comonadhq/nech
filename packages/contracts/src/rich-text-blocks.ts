@@ -110,6 +110,20 @@ function parseTableAlign(
   return align;
 }
 
+function startsNonTableBlock(line: SourceLine, nests: boolean): boolean {
+  if (line.text.trim() === "") return true;
+  const indent = indentOf(line.text);
+  if (indent.width > 3) return false;
+  const body = line.text.slice(indent.length);
+  return (
+    readFence(body) !== null ||
+    RULE_PATTERN.test(body) ||
+    /^(#{1,6})(?:[ \t]+|$)/.test(body) ||
+    (nests && body.startsWith(">")) ||
+    (nests && LIST_PATTERN.test(body))
+  );
+}
+
 function tableAt(
   lines: readonly SourceLine[],
   i: number,
@@ -363,7 +377,7 @@ export function parseBlocks(
         for (i += 2; i < lines.length; i += 1) {
           if (state.nodes > RICH_TEXT_LIMITS.nodes) break;
           const row = lines[i];
-          if (row === undefined || !row.text.includes("|")) break;
+          if (row === undefined || startsNonTableBlock(row, nests)) break;
           state.nodes += 1;
           const cells = mergeOverflowCells(row, splitRow(row), header.length);
           if (cells.length < header.length) {
