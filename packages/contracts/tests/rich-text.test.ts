@@ -310,6 +310,17 @@ describe("rich text parser and link policy", () => {
       policy: workspacePolicy(),
     });
     expect(visibleTextOf(losslessTitle)).toContain("hidden-prompt");
+    expect(
+      collectInlines(losslessTitle.blocks).filter(
+        (n) => n.kind === "external_link",
+      ),
+    ).toEqual([
+      {
+        kind: "external_link",
+        href: "https://example.com/a",
+        children: [{ kind: "text", text: "click" }],
+      },
+    ]);
   });
 
   test("[control:rich-text-link-policy] enforces safe schemes, rejects dot segments and userinfo, guards deceptive and IDN hosts, strips bidi, fills blank labels, and never links inside code", () => {
@@ -460,6 +471,38 @@ describe("rich text parser and link policy", () => {
     expect(
       inlines.filter((n) => n.kind === "channel_link" || n.kind === "mention"),
     ).toEqual([]);
+
+    const deceptiveExtras = parseRichText({
+      text: [
+        "[https://a.com/login\nhere](https://evil.example/steal)",
+        "[https://google.com](/w/alex/channels/general)",
+        "[https://google.com](mailto:phish@evil.example)",
+      ].join("\n"),
+      policy,
+    });
+    const extraLinks = collectInlines(deceptiveExtras.blocks).filter(
+      (n) => n.kind === "external_link" || n.kind === "workspace_link",
+    );
+    expect(extraLinks).toEqual([
+      {
+        kind: "external_link",
+        href: "https://evil.example/steal",
+        hostHint: "evil.example",
+        children: [{ kind: "text", text: "https://a.com/login\nhere" }],
+      },
+      {
+        kind: "workspace_link",
+        href: "/w/alex/channels/general",
+        hostHint: "/w/alex/channels/general",
+        children: [{ kind: "text", text: "https://google.com" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:phish@evil.example",
+        hostHint: "mailto:phish@evil.example",
+        children: [{ kind: "text", text: "https://google.com" }],
+      },
+    ]);
 
     const indentedFence = parseRichText({
       text: ["```", "    ```", "https://evil.example/inside-code", "```"].join(

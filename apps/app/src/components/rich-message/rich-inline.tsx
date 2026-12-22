@@ -89,16 +89,25 @@ export function renderRichInlines(
         );
       case "workspace_link":
         return (
-          <Link
-            key={key}
-            href={node.href}
-            prefetch={false}
-            title={node.href}
-            data-testid="workspace-link"
-            className="break-all font-medium text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-          >
-            {renderRichInlines(node.children, key)}
-          </Link>
+          <React.Fragment key={key}>
+            <Link
+              href={node.href}
+              prefetch={false}
+              title={node.href}
+              data-testid="workspace-link"
+              className="break-all font-medium text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            >
+              {renderRichInlines(node.children, key)}
+            </Link>
+            {node.hostHint !== undefined ? (
+              <span
+                data-testid="link-host-hint"
+                className="ml-1 font-mono text-xs text-ink-muted"
+              >
+                ({node.hostHint})
+              </span>
+            ) : null}
+          </React.Fragment>
         );
       case "channel_link":
         return (

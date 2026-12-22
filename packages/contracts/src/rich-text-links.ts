@@ -413,18 +413,25 @@ export function detectLinkHostHint(
   labelText: string,
   href: ExternalHref | WorkspaceHref,
 ): string | undefined {
-  if (href.startsWith("/w/") || href.startsWith("mailto:")) return undefined;
+  const cleaned = sanitizeLinkLabelText(labelText).trim();
+  if (cleaned === "") return undefined;
+  let matchedLabelHost: string | null = null;
+  for (const token of cleaned.split(/\s+/)) {
+    const match = URL_LIKE_LABEL.exec(token);
+    const rawLabelHost = match?.[1];
+    if (rawLabelHost !== undefined) {
+      matchedLabelHost = normalizeHost(rawLabelHost);
+      break;
+    }
+  }
+  if (matchedLabelHost === null) return undefined;
+  if (href.startsWith("/w/") || href.startsWith("mailto:")) {
+    return href;
+  }
   const parsedTarget = parseUrl(href);
   if (parsedTarget === null) return undefined;
   const targetHost = normalizeHost(parsedTarget.hostname);
-  const trimmed = sanitizeLinkLabelText(labelText).trim();
-  if (trimmed === "") return undefined;
-  const match = URL_LIKE_LABEL.exec(trimmed);
-  if (match === null) return undefined;
-  const rawLabelHost = match[1];
-  if (rawLabelHost === undefined) return undefined;
-  const labelHost = normalizeHost(rawLabelHost);
-  if (labelHost === targetHost) return undefined;
+  if (matchedLabelHost === targetHost) return undefined;
   return targetHost;
 }
 

@@ -100,31 +100,46 @@ function phrasesPlainText(nodes: readonly RichPhrase[]): string {
   return text;
 }
 
+function pushPhrase(out: RichPhrase[], phrase: RichPhrase): void {
+  if (phrase.kind === "text") {
+    if (phrase.text === "") return;
+    const last = out.at(-1);
+    if (last?.kind === "text") {
+      out[out.length - 1] = { kind: "text", text: last.text + phrase.text };
+      return;
+    }
+  }
+  out.push(phrase);
+}
+
 function toPhrases(nodes: readonly RichInline[]): RichPhrase[] {
   const out: RichPhrase[] = [];
   for (const node of nodes) {
     switch (node.kind) {
       case "text":
       case "code":
-        out.push(node);
+        pushPhrase(out, node);
         break;
       case "strong":
       case "emphasis":
       case "strikethrough":
-        out.push({ kind: node.kind, children: toPhrases(node.children) });
+        pushPhrase(out, {
+          kind: node.kind,
+          children: toPhrases(node.children),
+        });
         break;
       case "external_link":
       case "workspace_link":
-        out.push(...node.children);
+        for (const child of node.children) pushPhrase(out, child);
         break;
       case "channel_link":
-        out.push({ kind: "text", text: node.text });
+        pushPhrase(out, { kind: "text", text: node.text });
         break;
       case "mention":
-        out.push({ kind: "text", text: node.label });
+        pushPhrase(out, { kind: "text", text: node.label });
         break;
       case "status":
-        out.push({ kind: "text", text: `[${node.tag}]` });
+        pushPhrase(out, { kind: "text", text: `[${node.tag}]` });
         break;
       default: {
         const unhandled: never = node;
@@ -248,7 +263,11 @@ function findCodeSpans(text: string): Map<number, number> {
 function readLinkDestination(
   text: string,
   at: number,
-): { readonly raw: string; readonly end: number } | null {
+): {
+  readonly raw: string;
+  readonly end: number;
+  readonly title?: string | undefined;
+} | null {
   const limit = Math.min(text.length, at + RICH_TEXT_LIMITS.destinationLength);
   let i = at;
   while (i < limit && text[i] === " ") i += 1;
@@ -274,8 +293,36 @@ function readLinkDestination(
     if (text[i] !== ">") return null;
     i += 1;
   }
+  const beforeSpace = i;
   while (i < limit && text[i] === " ") i += 1;
-  return text[i] === ")" ? { raw, end: i + 1 } : null;
+  let title: string | undefined;
+  if (i > beforeSpace && (text[i] === '"' || text[i] === "'")) {
+    const quote = text[i];
+    i += 1;
+    let buf = "";
+    let closed = false;
+    while (i < limit) {
+      const ch = text[i] ?? "";
+      if (ch === "\n") return null;
+      if (ch === "\\" && i + 1 < limit) {
+        buf += text[i + 1] ?? "";
+        i += 2;
+        continue;
+      }
+      if (ch === quote) {
+        closed = true;
+        i += 1;
+        break;
+      }
+      buf += ch;
+      i += 1;
+    }
+    if (!closed) return null;
+    title = buf;
+    while (i < limit && text[i] === " ") i += 1;
+  }
+  if (text[i] !== ")") return null;
+  return title !== undefined ? { raw, end: i + 1, title } : { raw, end: i + 1 };
 }
 
 const SPACE = /\s/;
@@ -582,6 +629,16 @@ export function parseInlineLines(
             resolveMarks(tokens.splice(opener).slice(1)),
           );
           if (emitLink(decision, children, false)) {
+            if (target.title !== undefined && target.title.trim() !== "") {
+              const cleanTitle = sanitizeLinkLabelText(
+                shouldHideRawMentionIds(policy)
+                  ? sanitizePlainMentionIds(target.title, policy)
+                  : target.title,
+              );
+              if (cleanTitle.trim() !== "") {
+                plain += ` (${cleanTitle})`;
+              }
+            }
             i = target.end;
             continue;
           }
