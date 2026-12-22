@@ -513,11 +513,14 @@ function trimLabelToken(token: string): string {
   return withoutLead.slice(0, end);
 }
 
-interface LabelHostRef {
-  readonly kind: "web" | "mailto";
+type MailtoLabelHostRef = {
+  readonly kind: "mailto";
   readonly host: string;
-  readonly address?: string | undefined;
-}
+  readonly address: string;
+};
+
+type LabelHostRef =
+  { readonly kind: "web"; readonly host: string } | MailtoLabelHostRef;
 
 function cutBeforeQueryOrHash(value: string): string {
   let end = value.length;
@@ -544,7 +547,7 @@ function isValidHost(host: string, allowSingleOrIpv6: boolean): boolean {
 function parseMailtoHost(
   rest: string,
   allowSingleOrIpv6: boolean,
-): LabelHostRef | undefined {
+): MailtoLabelHostRef | undefined {
   const addr = cutBeforeQueryOrHash(rest);
   const at = addr.indexOf("@");
   if (at <= 0 || addr.indexOf("@", at + 1) !== -1 || addr.includes("/")) {
@@ -646,8 +649,16 @@ export function detectLinkHostHint(
   for (const token of cleaned.split(/\s+/)) {
     for (const ref of extractLabelHosts(token)) {
       if (targetMailto !== null) {
-        if (ref.kind !== "mailto" || ref.address !== targetMailto) {
-          return href;
+        switch (ref.kind) {
+          case "mailto":
+            if (ref.address !== targetMailto) return href;
+            break;
+          case "web":
+            return href;
+          default: {
+            const unhandled: never = ref;
+            return unhandled;
+          }
         }
         continue;
       }
