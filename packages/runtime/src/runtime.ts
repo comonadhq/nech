@@ -198,6 +198,7 @@ import {
   type CreateHandoffResponse,
   type CreateRequestResponse,
   type CreateWorkspaceResponse,
+  type RenameWorkspaceResponse,
   type DeleteMessageResponse,
   type DeliveryAdminDomainFailure,
   type DestinationPolicyOptions,
@@ -276,6 +277,7 @@ import {
   type UploadArtefactMetadataInput,
   type WebhookEventClaim,
   type WorkspaceCreateDomainFailure,
+  type WorkspaceRenameDomainFailure,
   type WorkspaceShellResponse,
 } from "@nech/domain";
 import { makeDomainVerificationLayer } from "./domain-verification";
@@ -371,6 +373,7 @@ import {
   decodeCreateMemoryInput,
   decodeCreateRequestInput,
   decodeCreateWorkspaceInput,
+  decodeRenameWorkspaceInput,
   decodeDeclineHandoffInput,
   decodeDeclineRequestInput,
   decodeDeleteMessageInput,
@@ -456,6 +459,7 @@ import {
   encodeConversationMembership,
   encodeCreatedConnection,
   encodeCreatedWorkspace,
+  encodeRenamedWorkspace,
   encodeCreateHandoff,
   encodeCreateRequest,
   encodeDeletedMessage,
@@ -1569,6 +1573,11 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunCreateWorkspaceOptions,
   ) => Promise<Result<CreateWorkspaceResponse, WorkspaceCreateDomainFailure>>;
+  readonly runRenameWorkspace: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<RenameWorkspaceResponse, WorkspaceRenameDomainFailure>>;
   readonly runPreviewWorkspaceInvite: (
     rawInput: unknown,
     options?: RunInvocationOptions,
@@ -3274,6 +3283,24 @@ export function createProcessRuntime(
       );
       const exit = await runEffect(program, options);
       return exitToResult(exit, "workspace creation interrupted or failed");
+    },
+
+    runRenameWorkspace: (principal, rawInput, options) => {
+      const program = decodeRenameWorkspaceInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const workspaces = yield* WorkspaceService;
+            return yield* workspaces.rename(command);
+          }),
+        ),
+        Effect.flatMap(encodeRenamedWorkspace),
+      );
+      return runTenant(
+        principal,
+        program,
+        "workspace rename interrupted or failed",
+        options,
+      );
     },
 
     runPreviewWorkspaceInvite: async (rawInput, options) => {

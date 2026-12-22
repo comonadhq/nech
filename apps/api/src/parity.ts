@@ -3085,6 +3085,8 @@ export async function runDoorParitySuite(
     "handoffs.adminCancel",
     "participants_admin_update_profile",
     "participants.adminUpdateProfile",
+    "workspaces_rename",
+    "workspaces.rename",
   ];
   const adminMcpDirectCallOutcomes = await Promise.all(
     adminToolProbes.flatMap((toolName) => [
@@ -3114,7 +3116,7 @@ export async function runDoorParitySuite(
       (tool) =>
         isRecord(tool) &&
         typeof tool.name === "string" &&
-        /admin|connection|deliver|oauth/i.test(tool.name),
+        /admin|connection|deliver|oauth|workspaces_rename/i.test(tool.name),
     ) &&
     humanMcpListRes.ok &&
     isRecord(humanMcpListDoc) &&
@@ -3124,7 +3126,7 @@ export async function runDoorParitySuite(
       (tool) =>
         isRecord(tool) &&
         typeof tool.name === "string" &&
-        /admin|connection|deliver|oauth/i.test(tool.name),
+        /admin|connection|deliver|oauth|workspaces_rename/i.test(tool.name),
     ) &&
     adminMcpDirectCallOutcomes.every(
       (outcome) => !outcome.ok && outcome.code === "INVALID_INPUT",
@@ -8235,6 +8237,192 @@ export async function runDoorParitySuite(
   } finally {
     await fixture.setLocked(false);
   }
+
+  const renamePathObj =
+    openApiPaths !== undefined ? openApiPaths["/v1/workspace"] : undefined;
+  const renameOpenApiOp =
+    isRecord(renamePathObj) && isRecord(renamePathObj.patch)
+      ? renamePathObj.patch
+      : undefined;
+  const renameOpenApiOk =
+    renameOpenApiOp !== undefined &&
+    renameOpenApiOp.operationId === "workspaces.rename" &&
+    renameOpenApiOp["x-nech-access"] === "workspace-admin" &&
+    Array.isArray(renameOpenApiOp["x-nech-roles"]) &&
+    renameOpenApiOp["x-nech-roles"].length === 1 &&
+    renameOpenApiOp["x-nech-roles"][0] === "owner" &&
+    isRecord(renameOpenApiOp.responses) &&
+    isRecord(renameOpenApiOp.responses["402"]) &&
+    isRecord(renameOpenApiOp.responses["403"]);
+  const shellBeforeRename = await callGenericRestDoor(
+    app,
+    "GET",
+    "/v1/workspace-shell",
+    humanHeaders,
+    {},
+  );
+  rawTexts.push(shellBeforeRename.rawText);
+  const originalWs =
+    shellBeforeRename.ok &&
+    isRecord(shellBeforeRename.body) &&
+    isRecord(shellBeforeRename.body.workspace) &&
+    typeof shellBeforeRename.body.workspace.slug === "string" &&
+    typeof shellBeforeRename.body.workspace.name === "string"
+      ? {
+          slug: shellBeforeRename.body.workspace.slug,
+          name: shellBeforeRename.body.workspace.name,
+        }
+      : undefined;
+  const renamedSlug = `parity-ren-${fixture.workspaceId.slice(0, 8)}`;
+  const renamedName = "Parity Workspace Renamed";
+  const renameRest = await callGenericRestDoor(
+    app,
+    "PATCH",
+    "/v1/workspace",
+    humanHeaders,
+    { slug: renamedSlug, name: renamedName },
+  );
+  const renameTrpcRepeat = await callGenericTrpcDoor(
+    app,
+    "mutation",
+    "workspaces.rename",
+    humanHeaders,
+    { slug: renamedSlug, name: renamedName },
+  );
+  const renameMcp = await callGenericMcpDoor(
+    app,
+    "workspaces_rename",
+    humanHeaders,
+    { slug: renamedSlug, name: renamedName },
+  );
+  rawTexts.push(
+    renameRest.rawText,
+    renameTrpcRepeat.rawText,
+    renameMcp.rawText,
+  );
+  const renameRestore =
+    originalWs !== undefined
+      ? await callGenericTrpcDoor(
+          app,
+          "mutation",
+          "workspaces.rename",
+          humanHeaders,
+          originalWs,
+        )
+      : undefined;
+  if (renameRestore !== undefined) {
+    rawTexts.push(renameRestore.rawText);
+  }
+  const renameOwnerOk =
+    renameOpenApiOk &&
+    originalWs !== undefined &&
+    renameRest.ok &&
+    isRecord(renameRest.body) &&
+    renameRest.body.workspaceId === fixture.workspaceId &&
+    renameRest.body.workspaceSlug === renamedSlug &&
+    renameRest.body.workspaceName === renamedName &&
+    renameRest.body.unchanged === false &&
+    renameTrpcRepeat.ok &&
+    isRecord(renameTrpcRepeat.body) &&
+    renameTrpcRepeat.body.workspaceId === fixture.workspaceId &&
+    renameTrpcRepeat.body.workspaceSlug === renamedSlug &&
+    renameTrpcRepeat.body.workspaceName === renamedName &&
+    renameTrpcRepeat.body.unchanged === true &&
+    !renameMcp.ok &&
+    renameMcp.message === "unknown tool" &&
+    renameRestore !== undefined &&
+    renameRestore.ok &&
+    isRecord(renameRestore.body) &&
+    renameRestore.body.workspaceSlug === originalWs.slug &&
+    renameRestore.body.workspaceName === originalWs.name;
+  cases.push({
+    name: "workspaces-rename-owner-and-openapi",
+    matched: renameOwnerOk,
+    outcomes: { rest: renameRest, trpc: renameTrpcRepeat, mcp: renameMcp },
+    detail: renameOwnerOk
+      ? "owner rename agrees across REST and tRPC, OpenAPI declares owner-only 402/403, MCP excludes tool"
+      : "mismatch on workspaces.rename owner flow or OpenAPI contract",
+  });
+
+  const memberHeaders = buildAuthHeaders(
+    fixture.memberHumanJwt,
+    fixture.workspaceId,
+  );
+  const memberRenameRest = await requestGenericRestDoor(
+    app,
+    "PATCH",
+    "/v1/workspace",
+    memberHeaders,
+    { name: "Denied Rename" },
+  );
+  const memberRenameTrpc = await requestGenericTrpcDoor(
+    app,
+    "mutation",
+    "workspaces.rename",
+    memberHeaders,
+    { name: "Denied Rename" },
+  );
+  const agentRenameRest = await requestGenericRestDoor(
+    app,
+    "PATCH",
+    "/v1/workspace",
+    agentHeaders,
+    { name: "Denied Rename" },
+  );
+  const agentRenameTrpc = await requestGenericTrpcDoor(
+    app,
+    "mutation",
+    "workspaces.rename",
+    agentHeaders,
+    { name: "Denied Rename" },
+  );
+  rawTexts.push(
+    memberRenameRest.rawText,
+    memberRenameTrpc.rawText,
+    agentRenameRest.rawText,
+    agentRenameTrpc.rawText,
+  );
+  const memberNormRest = normalizeGenericRestResponse(
+    memberRenameRest.status,
+    memberRenameRest.ok,
+    memberRenameRest.rawText,
+  );
+  const memberNormTrpc = normalizeGenericTrpcResponse(
+    memberRenameTrpc.status,
+    memberRenameTrpc.ok,
+    memberRenameTrpc.rawText,
+  );
+  const agentNormRest = normalizeGenericRestResponse(
+    agentRenameRest.status,
+    agentRenameRest.ok,
+    agentRenameRest.rawText,
+  );
+  const agentNormTrpc = normalizeGenericTrpcResponse(
+    agentRenameTrpc.status,
+    agentRenameTrpc.ok,
+    agentRenameTrpc.rawText,
+  );
+  const renameForbiddenOk =
+    !memberNormRest.ok &&
+    !memberNormTrpc.ok &&
+    memberNormRest.code === "FORBIDDEN" &&
+    memberNormTrpc.code === "FORBIDDEN" &&
+    memberRenameRest.status === 403 &&
+    memberRenameTrpc.status === 403 &&
+    !agentNormRest.ok &&
+    !agentNormTrpc.ok &&
+    agentNormRest.code === "FORBIDDEN" &&
+    agentNormTrpc.code === "FORBIDDEN" &&
+    agentRenameRest.status === 403 &&
+    agentRenameTrpc.status === 403;
+  cases.push({
+    name: "workspaces-rename-forbidden",
+    matched: renameForbiddenOk,
+    outcomes: { rest: memberNormRest, trpc: memberNormTrpc, mcp: renameMcp },
+    detail: renameForbiddenOk
+      ? "member and agent callers receive 403 FORBIDDEN on REST and tRPC"
+      : "mismatch on workspaces.rename non-owner denial",
+  });
 
   const leakedSentinels = collectSentinelLeaks(rawTexts, allSentinels);
   const ok =

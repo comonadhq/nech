@@ -1596,20 +1596,15 @@ export const REFERENCE = {
                       "type": "string",
                       "minLength": 2,
                       "maxLength": 63,
-                      "pattern": "^\\s*[a-zA-Z0-9][a-zA-Z0-9-]{1,62}\\s*$",
-                      "allOf": [
-                        {
-                          "not": {
-                            "pattern": "^\\s*(?:[aA][dD][mM][iI][nN]|[aA][pP][iI]|[aA][uU][tT][hH]|[hH][eE][aA][lL][tT][hH]|[iI][nN][vV][iI][tT][eE]|[iI][nN][vV][iI][tT][eE][sS]|[lL][oO][gG][iI][nN]|[lL][oO][gG][oO][uU][tT]|[mM][cC][pP]|[nN][eE][wW]|[oO][nN][bB][oO][aA][rR][dD][iI][nN][gG]|[oO][pP][eE][nN][aA][pP][iI]|[sS][eE][tT][tT][iI][nN][gG][sS]|[sS][iI][gG][nN][uU][pP]|[tT][rR][pP][cC]|[vV]1|[wW][eE][bB][hH][oO][oO][kK][sS])\\s*$"
-                          }
-                        }
-                      ]
+                      "pattern": "^\\s*[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*\\s*$",
+                      "description": "workspace slug must satisfy canonical naming policy"
                     },
                     "name": {
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 120,
-                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                      "pattern": "^\\s*\\S[\\s\\S]*$",
+                      "description": "workspace name must satisfy canonical naming policy"
                     },
                     "displayName": {
                       "type": "string",
@@ -14297,6 +14292,173 @@ export const REFERENCE = {
                   "not": {
                     "type": "null"
                   }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/v1/workspace": {
+        "patch": {
+          "operationId": "workspaces.rename",
+          "description": "Rename the workspace name and or slug as an owner",
+          "security": [
+            {
+              "humanJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "workspace-admin",
+          "x-nech-roles": [
+            "owner"
+          ],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "RenameWorkspaceResponse",
+                    "type": "object",
+                    "properties": {
+                      "workspaceId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "workspaceSlug": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 63,
+                        "pattern": "^[a-z0-9][a-z0-9-]{1,62}$"
+                      },
+                      "workspaceName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120,
+                        "pattern": "^\\s*\\S[\\s\\S]*$"
+                      },
+                      "unchanged": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "workspaceId",
+                      "workspaceSlug",
+                      "workspaceName",
+                      "unchanged"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input or destination rejected"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
+            },
+            "403": {
+              "description": "Workspace owner required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict"
+            },
+            "413": {
+              "description": "Payload too large",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "error"
+                    ],
+                    "properties": {
+                      "error": {
+                        "$ref": "#/components/schemas/ApiError"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "429": {
+              "description": "Rate limited",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "error"
+                    ],
+                    "properties": {
+                      "error": {
+                        "$ref": "#/components/schemas/ApiError"
+                      }
+                    }
+                  }
+                }
+              },
+              "headers": {
+                "Retry-After": {
+                  "schema": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          },
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "RenameWorkspaceInput",
+                  "type": "object",
+                  "properties": {
+                    "slug": {
+                      "type": "string",
+                      "minLength": 2,
+                      "maxLength": 63,
+                      "pattern": "^\\s*[a-zA-Z0-9][a-zA-Z0-9-]{1,62}\\s*$",
+                      "description": "workspace slug must be 2 to 63 ASCII slug characters"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "^\\s*\\S[\\s\\S]*$",
+                      "description": "workspace name must be 1 to 120 visible characters"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "at least one of slug or name is required"
                 }
               }
             }
@@ -66704,6 +66866,19 @@ export const REFERENCE = {
       "scopes": [],
       "requiredInputFields": [],
       "inputFields": [],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "workspaces.rename",
+      "method": "PATCH",
+      "path": "/v1/workspace",
+      "scopes": [],
+      "requiredInputFields": [],
+      "inputFields": [
+        "slug",
+        "name"
+      ],
       "readsOutputFields": [],
       "idempotencyKey": false
     },

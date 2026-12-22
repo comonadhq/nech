@@ -25,6 +25,7 @@ import {
   getWorkspaceExportContract,
   requestWorkspaceDeletionContract,
   cancelWorkspaceDeletionContract,
+  renameWorkspaceContract,
   getBillingContract,
   listBillingPlansContract,
   createBillingCheckoutContract,
@@ -1055,6 +1056,26 @@ export function createAppRouter() {
               input,
               { signal: ctx.signal },
             ),
+          ),
+        ),
+
+      rename: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "PATCH", path: "/v1/workspace", status: 200 },
+          description: "Rename the workspace name and or slug as an owner",
+          contract: {
+            inputJsonSchema: renameWorkspaceContract.inputJsonSchema,
+            outputJsonSchema: renameWorkspaceContract.outputJsonSchema,
+          },
+        })
+        .input(renameWorkspaceContract.inputStandardSchema)
+        .output(renameWorkspaceContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRenameWorkspace(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
           ),
         ),
 

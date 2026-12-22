@@ -82,6 +82,8 @@ import {
   type CreateRequestResponseDto,
   type CreateWorkspaceInputDto,
   type CreateWorkspaceResponseDto,
+  type RenameWorkspaceInputDto,
+  type RenameWorkspaceResponseDto,
   type DeclineHandoffInputDto,
   type DeclineRequestInputDto,
   type DeleteMessageResponseDto,
@@ -350,6 +352,26 @@ function parseCreateWorkspaceResponse(
   };
 }
 
+function parseRenameWorkspaceResponse(
+  raw: unknown,
+): RenameWorkspaceResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.workspaceId !== "string" ||
+    typeof raw.workspaceSlug !== "string" ||
+    typeof raw.workspaceName !== "string" ||
+    typeof raw.unchanged !== "boolean"
+  ) {
+    return undefined;
+  }
+  return {
+    workspaceId: raw.workspaceId,
+    workspaceSlug: raw.workspaceSlug,
+    workspaceName: raw.workspaceName,
+    unchanged: raw.unchanged,
+  };
+}
+
 function parsePreviewInviteResponse(
   raw: unknown,
 ): PreviewWorkspaceInviteResponseDto | undefined {
@@ -586,6 +608,24 @@ export async function createWorkspace(
     body: input,
     parse: parseCreateWorkspaceResponse,
     malformedMessage: "malformed create workspace response",
+    signal: options?.signal,
+  });
+}
+
+export async function renameWorkspace(
+  accessToken: string,
+  workspaceId: string,
+  input: RenameWorkspaceInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<RenameWorkspaceResponseDto>> {
+  return callApi({
+    method: "PATCH",
+    path: "/v1/workspace",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseRenameWorkspaceResponse,
+    malformedMessage: "malformed rename workspace response",
     signal: options?.signal,
   });
 }

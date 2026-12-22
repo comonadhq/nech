@@ -98,6 +98,8 @@ export {
   type CreateRequestResponseDto,
   type CreateWorkspaceInputDto,
   type CreateWorkspaceResponseDto,
+  type RenameWorkspaceInputDto,
+  type RenameWorkspaceResponseDto,
   type CredentialSummaryDto,
   type DeclineHandoffInputDto,
   type DeclineRequestInputDto,

@@ -30,6 +30,12 @@ test("[control:b23-cli-compliance] compliance commands serialize inputs and mask
     [`exports get ${id}`, "GET", "/v1/exports/" + id, ""],
     ["workspace delete", "POST", "/v1/workspace/deletion", "{}"],
     ["workspace undelete", "DELETE", "/v1/workspace/deletion", ""],
+    [
+      "workspace rename --slug alex --name Alex",
+      "PATCH",
+      "/v1/workspace",
+      '{"slug":"alex","name":"Alex"}',
+    ],
   ];
   for (const [command, method, path, body] of cases) {
     const result = await f.run(
@@ -46,4 +52,7 @@ test("[control:b23-cli-compliance] compliance commands serialize inputs and mask
       call?.body,
     ]).toEqual([method, path, body]);
   }
+  const missingFlags = await f.run(["workspace", "rename"]);
+  expect(missingFlags.exit).toBe(2);
+  expect(missingFlags.stderr).toContain("--slug or --name");
 });

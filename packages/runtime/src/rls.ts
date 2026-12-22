@@ -143,6 +143,7 @@ import {
   type SemanticSearchPortService,
   type UnitOfWorkService,
   type WorkspaceBootstrapService,
+  type WorkspaceRenameScopeFailure,
 } from "@nech/application";
 import type {
   ParticipantPrincipal,
@@ -254,6 +255,7 @@ import {
   refreshToken,
   registerOAuthClient,
   removeConversationMemberInTx,
+  renameWorkspaceInTx,
   renewRequestLeaseInTx,
   requestHandoffExportInTx,
   resolveArtefactDownloadInTx,
@@ -306,6 +308,7 @@ import {
   type StorageFailure,
   type TransitionMemoryDbInput,
   type WorkspaceCreateFailure as DbWorkspaceCreateFailure,
+  type WorkspaceRenameFailure as DbWorkspaceRenameFailure,
   type WorkspaceShellLoadFailure as DbShellLoadFailure,
 } from "@nech/db";
 import {
@@ -384,6 +387,8 @@ import {
   type ReadCursorSnapshot,
   type RedeemWorkspaceInviteCommand,
   type RemoveConversationMemberCommand,
+  type RenamedWorkspaceSnapshot,
+  type RenameWorkspaceCommand,
   type RevokeWorkspaceInviteCommand,
   type SearchMessagesQueryCommand,
   type SearchMessagesResultSnapshot,
@@ -555,6 +560,27 @@ function mapWorkspaceCreateFailure(
       return new IdempotencyConflict({ reason: error.reason });
     case "LimitReached":
       return new RateLimited({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapWorkspaceRenameFailure(
+  error: DbWorkspaceRenameFailure | DbFailure,
+): WorkspaceRenameScopeFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "SlugConflict":
+      return new Conflict({ reason: error.reason });
     case "QuotaExceeded":
       return storageError(error);
     case "StorageUnavailable":
@@ -861,6 +887,18 @@ function createMessageTransactionScope(
       runDbCall(
         () => revokeWorkspaceInviteInTx(rlsTx, principal, command.inviteId),
         mapInviteManageFailure,
+      ),
+
+    renameWorkspace: (
+      command: RenameWorkspaceCommand,
+    ): Effect.Effect<RenamedWorkspaceSnapshot, WorkspaceRenameScopeFailure> =>
+      runDbCall(
+        () =>
+          renameWorkspaceInTx(rlsTx, {
+            ...(command.slug !== undefined ? { slug: command.slug } : {}),
+            ...(command.name !== undefined ? { name: command.name } : {}),
+          }),
+        mapWorkspaceRenameFailure,
       ),
 
     createChannel: (

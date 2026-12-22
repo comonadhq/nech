@@ -36,6 +36,8 @@ import type {
   PublishChannelInstructionsCommand,
   ReadCursorSnapshot,
   RemoveConversationMemberCommand,
+  RenamedWorkspaceSnapshot,
+  RenameWorkspaceCommand,
   RevokeWorkspaceInviteCommand,
   SearchMessagesQueryCommand,
   SearchMessagesResultSnapshot,
@@ -54,6 +56,9 @@ import { Context, Effect, Layer } from "effect";
 
 export type InviteScopeFailure =
   Forbidden | InviteUnavailable | StorageUnavailable;
+
+export type WorkspaceRenameScopeFailure =
+  InvalidInput | Forbidden | Conflict | StorageUnavailable;
 
 export type ConversationScopeFailure =
   | Forbidden
@@ -162,6 +167,9 @@ export interface MessageTransactionScope extends MessageReadScope {
   readonly revokeWorkspaceInvite: (
     command: RevokeWorkspaceInviteCommand,
   ) => Effect.Effect<WorkspaceInviteSnapshot, InviteScopeFailure>;
+  readonly renameWorkspace: (
+    command: RenameWorkspaceCommand,
+  ) => Effect.Effect<RenamedWorkspaceSnapshot, WorkspaceRenameScopeFailure>;
   readonly createChannel: (
     command: CreateChannelCommand,
   ) => Effect.Effect<ConversationMembershipSnapshot, ConversationScopeFailure>;

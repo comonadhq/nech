@@ -102,6 +102,8 @@ import {
   CreateRequestResponseSchema,
   CreateWorkspaceInputSchema,
   CreateWorkspaceResponseSchema,
+  RenameWorkspaceInputSchema,
+  RenameWorkspaceResponseSchema,
   DeclineHandoffInputSchema,
   DeclineRequestInputSchema,
   DeleteMessageInputSchema,
@@ -255,6 +257,7 @@ import {
   parseCreateMemoryCommand,
   parseCreateRequestCommand,
   parseCreateWorkspaceCommand,
+  parseRenameWorkspaceCommand,
   parseDeclineRequestCommand,
   parseDeleteMessageCommand,
   parseDisputeMemoryCommand,
@@ -373,6 +376,7 @@ import {
   toCreateHandoffWireRecord,
   toCreateRequestWireRecord,
   toCreateWorkspaceWireRecord,
+  toRenameWorkspaceWireRecord,
   toDeleteMessageWireRecord,
   toEditMessageWireRecord,
   toExportHandoffWireRecord,
@@ -514,6 +518,10 @@ import {
   type CreateWorkspaceCommand,
   type CreateWorkspaceInput,
   type CreateWorkspaceResponse,
+  type RenameWorkspaceCommand,
+  type RenameWorkspaceInput,
+  type RenameWorkspaceResponse,
+  type RenamedWorkspaceSnapshot,
   type CredentialSummarySnapshot,
   type DeclineHandoffInput,
   type DeclineRequestInput,
@@ -1666,6 +1674,16 @@ export const createWorkspaceContract: ContractBridge<
   CreateWorkspaceInputSchema,
   CreateWorkspaceResponseSchema,
   { input: "CreateWorkspaceInput", output: "CreateWorkspaceResponse" },
+);
+
+export const renameWorkspaceContract: ContractBridge<
+  RenameWorkspaceInput,
+  RenameWorkspaceResponse
+> = createContractBridge(
+  "workspaces.rename",
+  RenameWorkspaceInputSchema,
+  RenameWorkspaceResponseSchema,
+  { input: "RenameWorkspaceInput", output: "RenameWorkspaceResponse" },
 );
 
 export const previewWorkspaceInviteContract: ContractBridge<
@@ -3263,6 +3281,22 @@ export function encodeCreatedWorkspace(
 ): Effect.Effect<CreateWorkspaceResponse, OutputEncodingFailure> {
   return createWorkspaceContract.encodeOutput(
     toCreateWorkspaceWireRecord(record),
+  );
+}
+
+export function decodeRenameWorkspaceInput(
+  raw: unknown,
+): Effect.Effect<RenameWorkspaceCommand, InvalidInput> {
+  return renameWorkspaceContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseRenameWorkspaceCommand));
+}
+
+export function encodeRenamedWorkspace(
+  record: RenamedWorkspaceSnapshot,
+): Effect.Effect<RenameWorkspaceResponse, OutputEncodingFailure> {
+  return renameWorkspaceContract.encodeOutput(
+    toRenameWorkspaceWireRecord(record),
   );
 }
 
@@ -5506,6 +5540,14 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "CreateWorkspaceResponseDto",
       createWorkspaceContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RenameWorkspaceInputDto",
+      renameWorkspaceContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RenameWorkspaceResponseDto",
+      renameWorkspaceContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "PreviewWorkspaceInviteInputDto",

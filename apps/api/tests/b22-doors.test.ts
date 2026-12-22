@@ -5,11 +5,11 @@ import { API_ERROR_CODES } from "@nech/contracts";
 import { createAppRouter, listProjectedDoors } from "../src/router";
 const doors = listProjectedDoors(createAppRouter());
 test("[control:b22-door-counts] door totals and billing migration", () => {
-  expect(doors).toHaveLength(159);
+  expect(doors).toHaveLength(160);
   expect(doors.filter((d) => "mcp" in d.meta)).toHaveLength(92);
   expect(doors.filter((d) => d.meta.access === "human")).toHaveLength(37);
   expect(doors.filter((d) => d.meta.access === "workspace-admin")).toHaveLength(
-    30,
+    31,
   );
   expect(API_ERROR_CODES).toHaveLength(43);
   const migrations = readdirSync(
@@ -17,7 +17,7 @@ test("[control:b22-door-counts] door totals and billing migration", () => {
   )
     .filter((name) => name.endsWith(".sql"))
     .sort();
-  expect(migrations).toHaveLength(28);
-  expect(migrations.at(-1)).toBe("20261227000200_oauth_cimd_validate.sql");
+  expect(migrations).toHaveLength(29);
+  expect(migrations.at(-1)).toBe("20261228000100_workspace_identity.sql");
   expect(migrations.filter((name) => name.includes("_b21_"))).toEqual([]);
 });
