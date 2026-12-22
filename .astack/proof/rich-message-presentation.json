@@ -116,6 +116,10 @@
       "obligation": "RM-COLLAPSE-01"
     },
     {
+      "path": "apps/app/tests/m5-web.test.ts",
+      "obligation": "RM-MENTION-01"
+    },
+    {
       "path": "apps/app/tests/b03-oversight-web.test.ts",
       "obligation": "RM-UI-01"
     },

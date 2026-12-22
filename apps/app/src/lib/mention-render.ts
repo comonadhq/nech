@@ -132,22 +132,6 @@ export function renderMessageMentions(
 
 export { renderMessageMentions as segmentMessageText };
 
-export function unlinkedMentionChips(
-  mentions: readonly MessageMentionDto[],
-  segments: MessageTextSegments,
-): readonly MessageMentionDto[] {
-  const linked = new Set<string>();
-  for (const block of segments) {
-    for (const segment of block) {
-      if (segment.kind === "mention") linked.add(segment.participantId);
-    }
-  }
-  return mentions.filter(
-    (mention) =>
-      mention.source === "explicit" && !linked.has(mention.participantId),
-  );
-}
-
 export function unlinkedStoredMentions(
   mentions: readonly MessageMentionDto[],
   linkedParticipantIds: ReadonlySet<string>,
