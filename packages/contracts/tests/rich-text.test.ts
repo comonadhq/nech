@@ -1014,6 +1014,75 @@ describe("rich text parser and link policy", () => {
       },
     ]);
 
+    const orderedListInterrupts = parseRichText({
+      text: [
+        "> intro",
+        "> 2. > # Heading",
+        "continued",
+        "",
+        "> intro",
+        "> 1. > # Heading",
+        "outside",
+        "",
+        "> intro",
+        "2. continued",
+      ].join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(orderedListInterrupts.blocks).toEqual([
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "paragraph",
+            children: [
+              { kind: "text", text: "intro\n2. > # Heading\ncontinued" },
+            ],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "paragraph",
+            children: [{ kind: "text", text: "intro" }],
+          },
+          {
+            kind: "list",
+            start: 1,
+            items: [
+              [
+                {
+                  kind: "quote",
+                  blocks: [
+                    {
+                      kind: "heading",
+                      level: 1,
+                      children: [{ kind: "text", text: "Heading" }],
+                    },
+                  ],
+                },
+              ],
+            ],
+          },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "outside" }],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "paragraph",
+            children: [{ kind: "text", text: "intro\n2. continued" }],
+          },
+        ],
+      },
+    ]);
+
     const tabDedentMentionText = "- first\n\n\t@bob";
     const tabMentionStart = tabDedentMentionText.indexOf("@bob");
     const tabDedentMention = parseRichText({

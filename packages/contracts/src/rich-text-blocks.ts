@@ -71,6 +71,52 @@ function stripQuotePrefix(line: BlockLine): BlockLine | null {
 const LIST_PATTERN = /^([-+*]|[0-9]{1,9}[.)])(?:[ \t]+|$)/;
 const RULE_PATTERN = /^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
 
+interface MatchedListMarker {
+  readonly marker: string;
+  readonly family: string;
+  readonly contentColumn: number;
+  readonly firstInner: BlockLine;
+}
+
+function matchListMarker(
+  line: BlockLine,
+  interruptingParagraph: boolean,
+  expectedFamily?: string,
+): MatchedListMarker | null {
+  const lead = indentOf(line.text, line.col);
+  if (lead.width > 3) return null;
+  const rest = line.text.slice(lead.length);
+  if (RULE_PATTERN.test(rest)) return null;
+  const marker = LIST_PATTERN.exec(rest)?.[1];
+  if (marker === undefined) return null;
+  const family = marker.at(-1) ?? "";
+  if (expectedFamily !== undefined && family !== expectedFamily) return null;
+  if (
+    interruptingParagraph &&
+    (rest.slice(marker.length).trim() === "" ||
+      (/^[0-9]/.test(marker) && !/^1[.)]$/.test(marker)))
+  ) {
+    return null;
+  }
+  const markerEndColumn = line.col + lead.width + marker.length;
+  const afterMarker: BlockLine = {
+    text: rest.slice(marker.length),
+    start: line.start + lead.length + marker.length,
+    col: markerEndColumn,
+  };
+  const gap = indentOf(afterMarker.text, markerEndColumn);
+  const pad =
+    gap.width >= 1 && gap.width <= 4 && afterMarker.text.length > gap.length
+      ? gap.width
+      : 1;
+  return {
+    marker,
+    family,
+    contentColumn: lead.width + marker.length + pad,
+    firstInner: dedent(afterMarker, pad),
+  };
+}
+
 function readFence(
   body: string,
 ): { readonly mark: string; readonly info: string } | null {
@@ -139,7 +185,11 @@ function parseTableAlign(
   return align;
 }
 
-function startsNonTableBlock(line: BlockLine, nests: boolean): boolean {
+function startsNonTableBlock(
+  line: BlockLine,
+  nests: boolean,
+  interruptingParagraph = false,
+): boolean {
   if (line.text.trim() === "") return true;
   const indent = indentOf(line.text, line.col);
   if (indent.width > 3) return false;
@@ -149,7 +199,7 @@ function startsNonTableBlock(line: BlockLine, nests: boolean): boolean {
     RULE_PATTERN.test(body) ||
     /^(#{1,6})(?:[ \t]+|$)/.test(body) ||
     (nests && body.startsWith(">")) ||
-    (nests && LIST_PATTERN.test(body))
+    (nests && matchListMarker(line, interruptingParagraph) !== null)
   );
 }
 
@@ -277,7 +327,7 @@ function advanceInnerParagraphState(
     }
     if (
       tracker.inParagraph &&
-      !startsNonTableBlock(effective, true) &&
+      !startsNonTableBlock(effective, true, true) &&
       !/^ {0,3}=+[ \t]*$/.test(effective.text)
     ) {
       tracker.previousLine = effective;
@@ -311,29 +361,13 @@ function advanceInnerParagraphState(
       if (body === "") return;
       continue;
     }
-    const listMarker = !RULE_PATTERN.test(body)
-      ? LIST_PATTERN.exec(body)?.[1]
-      : undefined;
-    if (listMarker !== undefined) {
-      const markerEndColumn = effective.col + indent.width + listMarker.length;
-      const gap = indentOf(body.slice(listMarker.length), markerEndColumn);
-      const pad =
-        gap.width >= 1 &&
-        gap.width <= 4 &&
-        body.length > listMarker.length + gap.length
-          ? gap.width
-          : 1;
-      const minIndent = indent.width + listMarker.length + pad;
-      const markerEndLength = indent.length + listMarker.length;
-      tracker.frames.push({ kind: "list", minIndent });
-      effective = dedent(
-        {
-          text: effective.text.slice(markerEndLength),
-          start: effective.start + markerEndLength,
-          col: markerEndColumn,
-        },
-        pad,
-      );
+    const matchedList = matchListMarker(effective, tracker.inParagraph);
+    if (matchedList !== null) {
+      tracker.frames.push({
+        kind: "list",
+        minIndent: matchedList.contentColumn,
+      });
+      effective = matchedList.firstInner;
       indent = indentOf(effective.text, effective.col);
       body = effective.text.slice(indent.length);
       tracker.inTable = false;
@@ -525,7 +559,7 @@ export function parseBlocks(
           }
           if (
             tracker.inParagraph &&
-            !startsNonTableBlock(quoted, true) &&
+            !startsNonTableBlock(quoted, true, true) &&
             tableAt(lines, i) === null &&
             !/^ {0,3}=+[ \t]*$/.test(quoted.text)
           ) {
@@ -539,15 +573,12 @@ export function parseBlocks(
         continue;
       }
 
-      const marker = nests ? LIST_PATTERN.exec(body)?.[1] : undefined;
-      if (
-        marker !== undefined &&
-        (paragraph.length === 0 ||
-          (body.length > marker.length &&
-            (!/^[0-9]/.test(marker) || /^1[.)]$/.test(marker))))
-      ) {
+      const initialList = nests
+        ? matchListMarker(line, paragraph.length > 0)
+        : null;
+      if (initialList !== null) {
         flushParagraph();
-        const family = marker.at(-1);
+        const { marker, family } = initialList;
         const items: RichBlock[][] = [];
         const innerDepth = Math.max(
           0,
@@ -557,31 +588,10 @@ export function parseBlocks(
           if (state.nodes > RICH_TEXT_LIMITS.nodes) break;
           const first = lines[i];
           if (first === undefined) break;
-          const lead = indentOf(first.text, first.col);
-          const rest = first.text.slice(lead.length);
-          const own =
-            lead.width <= 3 && !RULE_PATTERN.test(rest)
-              ? LIST_PATTERN.exec(rest)?.[1]
-              : undefined;
-          if (own === undefined || own.at(-1) !== family) break;
-          const markerEndColumn = first.col + lead.width + own.length;
-          const gap = indentOf(rest.slice(own.length), markerEndColumn);
-          const pad =
-            gap.width >= 1 &&
-            gap.width <= 4 &&
-            rest.length > own.length + gap.length
-              ? gap.width
-              : 1;
-          const column = lead.width + own.length + pad;
-          const markerEndLength = lead.length + own.length;
-          const firstInner = dedent(
-            {
-              text: first.text.slice(markerEndLength),
-              start: first.start + markerEndLength,
-              col: markerEndColumn,
-            },
-            pad,
-          );
+          const matchedItem = matchListMarker(first, false, family);
+          if (matchedItem === null) break;
+          const column = matchedItem.contentColumn;
+          const firstInner = matchedItem.firstInner;
           const inner: BlockLine[] = [firstInner];
           const tracker = createInnerParagraphState();
           advanceInnerParagraphState(tracker, firstInner, innerDepth);
@@ -626,7 +636,8 @@ export function parseBlocks(
             }
             if (
               tracker.inParagraph &&
-              !startsNonTableBlock(next, true) &&
+              matchListMarker(next, false, family) === null &&
+              !startsNonTableBlock(next, true, true) &&
               tableAt(lines, i) === null &&
               !/^ {0,3}=+[ \t]*$/.test(next.text)
             ) {
@@ -638,10 +649,14 @@ export function parseBlocks(
           }
           state.nodes += 1;
           items.push(parseBlocks(inner, depth + 1, state));
-          while (
-            lines[i]?.text.trim() === "" &&
-            LIST_PATTERN.test(lines[i + 1]?.text.trimStart() ?? "")
-          ) {
+          while (lines[i]?.text.trim() === "") {
+            const nextItem = lines[i + 1];
+            if (
+              nextItem === undefined ||
+              matchListMarker(nextItem, false, family) === null
+            ) {
+              break;
+            }
             i += 1;
           }
         }
