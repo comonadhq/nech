@@ -54,6 +54,7 @@ import {
   readApiError,
   readJsonSafe,
 } from "../../lib/shared";
+import { useOptionalWorkspaceId } from "../providers";
 
 interface CommunicationsListClientProps {
   readonly workspaceSlug: string;
@@ -66,6 +67,7 @@ export function CommunicationsListClient({
   ownedAgents,
   initialList,
 }: CommunicationsListClientProps): React.JSX.Element {
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const encodedSlug = encodeURIComponent(workspaceSlug);
   const [filters, setFilters] = useQueryStates(
     {
@@ -98,7 +100,7 @@ export function CommunicationsListClient({
   >({
     queryKey: [
       "oversight",
-      workspaceSlug,
+      workspaceScope,
       "list",
       filters.kind,
       validAgentId,
@@ -155,7 +157,7 @@ export function CommunicationsListClient({
   const searchQuery = useQuery<WebOversightSearchResponse>({
     queryKey: [
       "oversight",
-      workspaceSlug,
+      workspaceScope,
       "search",
       submittedSearch,
       validAgentId,

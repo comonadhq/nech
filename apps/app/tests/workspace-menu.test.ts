@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -282,5 +284,44 @@ describe("WorkspaceMenu, QuickSwitcher Workspaces, forms, and rename BFF route",
       workspaceName: "Alex",
       unchanged: false,
     });
+  });
+
+  test("F1 regression: workspace-shell, oversight, and feature query caches key by workspaceId instead of mutable workspaceSlug", () => {
+    const root = resolve(import.meta.dir, "..", "src", "components");
+
+    const shellSource = readFileSync(
+      join(root, "workspace-shell-client.tsx"),
+      "utf8",
+    );
+    expect(shellSource).not.toContain('["workspace-shell", workspaceSlug]');
+
+    const oversightSource = readFileSync(
+      join(root, "oversight", "oversight-conversation-client.tsx"),
+      "utf8",
+    );
+    expect(oversightSource).not.toContain('["oversight", workspaceSlug');
+    expect(oversightSource).toContain("useOptionalWorkspaceId()");
+
+    const commsSource = readFileSync(
+      join(root, "oversight", "communications-list-client.tsx"),
+      "utf8",
+    );
+    expect(commsSource).not.toContain('"oversight",\n      workspaceSlug');
+    expect(commsSource).toContain("useOptionalWorkspaceId()");
+
+    const renameAgentSource = readFileSync(
+      join(root, "agents", "rename-agent.tsx"),
+      "utf8",
+    );
+    expect(renameAgentSource).not.toContain(
+      "query.queryKey[1] === workspaceSlug",
+    );
+    expect(renameAgentSource).toContain("useOptionalWorkspaceId()");
+
+    const providersSource = readFileSync(join(root, "providers.tsx"), "utf8");
+    expect(providersSource).not.toContain(
+      "getPending: (workspaceSlug: string)",
+    );
+    expect(providersSource).toContain("usePendingSend(workspaceId: string)");
   });
 });

@@ -25,6 +25,7 @@ import {
   parseSearchMessagesResponse,
   type WebSearchMessageHit,
 } from "../lib/workspace-shell-model";
+import { useOptionalWorkspaceId } from "./providers";
 
 interface SearchDialogProps {
   readonly initialQuery?: string;
@@ -66,10 +67,11 @@ export function SearchDialog({
     setValidationError(null);
   }, [workspaceSlug, open]);
 
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const searchQuery = useQuery<readonly WebSearchMessageHit[], Error>({
     queryKey: [
       "workspace-search",
-      workspaceSlug,
+      workspaceScope,
       submittedSearch?.query ?? "",
       submittedSearch?.conversationId ?? "",
       submittedSearch?.seq ?? 0,

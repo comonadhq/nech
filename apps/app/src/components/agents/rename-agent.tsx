@@ -6,7 +6,7 @@ import { useState } from "react";
 import { parseGetParticipantResponse } from "../../lib/m5-client-model";
 import { readApiError, readJsonSafe } from "../../lib/shared";
 import { TextField } from "../chrome/workspace-controls";
-import { useOptionalQueryClient } from "../providers";
+import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 
 export function RenameAgent({
   workspaceSlug,
@@ -16,6 +16,7 @@ export function RenameAgent({
   readonly profile: ParticipantProfileDto | undefined;
 }) {
   const client = useOptionalQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const [draft, setDraft] = useState<{ name: string; revision: number } | null>(
     null,
   );
@@ -38,7 +39,7 @@ export function RenameAgent({
         const data = await readJsonSafe(response);
         if (response.status === 409) {
           await client.invalidateQueries({
-            queryKey: ["agent-detail", workspaceSlug, participantId],
+            queryKey: ["agent-detail", workspaceScope, participantId],
           });
           throw new Error(
             "This profile changed. Cancel and reopen to review the current name.",
@@ -50,7 +51,7 @@ export function RenameAgent({
       onSuccess: async () => {
         setDraft(null);
         await client.invalidateQueries({
-          predicate: (query) => query.queryKey[1] === workspaceSlug,
+          predicate: (query) => query.queryKey[1] === workspaceScope,
         });
       },
     },

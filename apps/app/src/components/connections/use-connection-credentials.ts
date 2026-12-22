@@ -12,6 +12,7 @@ import {
   type EphemeralSecretModalState,
   type ParticipantScopeDto,
 } from "../../lib/connections-model";
+import { useOptionalWorkspaceId } from "../providers";
 import {
   fetchConnectionCredentials,
   issueConnectionCredential,
@@ -41,6 +42,7 @@ export const DEFAULT_PAT_ISSUE_SCOPES: readonly ParticipantScopeDto[] = [
 ];
 
 export function useConnectionCredentials(ctx: ConnectionCredentialsContext) {
+  const workspaceScope = useOptionalWorkspaceId() ?? ctx.workspaceSlug;
   const [issueScopes, setIssueScopes] = React.useState<
     readonly ParticipantScopeDto[]
   >(DEFAULT_PAT_ISSUE_SCOPES);
@@ -68,7 +70,7 @@ export function useConnectionCredentials(ctx: ConnectionCredentialsContext) {
     {
       queryKey: [
         "admin-connection-credentials",
-        ctx.workspaceSlug,
+        workspaceScope,
         ctx.selectedConnectionId,
       ],
       enabled: ctx.selectedConnectionId !== null,

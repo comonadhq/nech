@@ -21,6 +21,7 @@ import {
 } from "../../lib/oversight-model";
 import { readApiError, readApiErrorDto, readJsonSafe } from "../../lib/shared";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
+import { useOptionalWorkspaceId } from "../providers";
 import { OversightMessageCard } from "./oversight-message-blocks";
 
 interface OversightThreadDrawerProps {
@@ -61,6 +62,7 @@ export function OversightThreadDrawer({
   onAccessLost,
 }: OversightThreadDrawerProps): React.JSX.Element {
   const containerRef = React.useRef<HTMLDivElement | null>(null);
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const encodedSlug = encodeURIComponent(workspaceSlug);
 
   const initialPageParam: string | undefined = undefined;
@@ -76,7 +78,7 @@ export function OversightThreadDrawer({
   >({
     queryKey: [
       "oversight",
-      workspaceSlug,
+      workspaceScope,
       "thread",
       conversationId,
       threadRootMessageId,

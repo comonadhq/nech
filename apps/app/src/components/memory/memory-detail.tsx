@@ -17,6 +17,7 @@ import * as React from "react";
 import { mergePaginatedItems } from "../../lib/list-sync";
 import { formatUtcDateTime } from "../../lib/shared";
 import { SourceList } from "../knowledge/source-controls";
+import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceChrome, useWorkspaceEvent } from "../workspace-chrome";
 import {
   fetchMemoryDetail,
@@ -44,11 +45,12 @@ export function MemoryDetail({
   readonly onChange: () => void;
 }): React.JSX.Element {
   const { workspaceSlug } = useWorkspaceChrome();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const [action, setAction] = React.useState<MemoryAction | null>(null);
   const [opened, setOpened] = React.useState<GetMemoryResponseDto | null>(null);
 
   const detailQuery = useQuery<GetMemoryResponseDto, Error>({
-    queryKey: ["memory-detail", workspaceSlug, id] as const,
+    queryKey: ["memory-detail", workspaceScope, id] as const,
     gcTime: 0,
     retry: false,
     queryFn: ({ signal }) =>
@@ -59,7 +61,7 @@ export function MemoryDetail({
   const replaceId = detailData?.record.replacesMemoryId ?? null;
 
   const targetQuery = useQuery<GetMemoryResponseDto, Error>({
-    queryKey: ["memory-detail", workspaceSlug, replaceId ?? ""] as const,
+    queryKey: ["memory-detail", workspaceScope, replaceId ?? ""] as const,
     enabled: replaceId !== null,
     gcTime: 0,
     retry: false,
@@ -74,7 +76,7 @@ export function MemoryDetail({
   const targetData = targetQuery.isError ? undefined : targetQuery.data;
 
   const versionsQuery = useInfiniteQuery({
-    queryKey: ["memory-versions", workspaceSlug, id] as const,
+    queryKey: ["memory-versions", workspaceScope, id] as const,
     initialPageParam: 0,
     retry: false,
     queryFn: ({ pageParam, signal }) =>

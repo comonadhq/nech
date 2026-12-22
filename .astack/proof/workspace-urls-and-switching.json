@@ -252,12 +252,40 @@
       "obligation": "WS-ENTRY-01"
     },
     {
+      "path": "apps/app/src/components/activity/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/agents-client.tsx",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
       "path": "apps/app/src/components/auth/*",
       "obligation": "WS-NAME-02"
     },
     {
       "path": "apps/app/src/components/chrome/*",
       "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/*",
+      "obligation": "WS-REUSE-01"
     },
     {
       "path": "apps/app/src/components/dialogs/*",
@@ -268,7 +296,31 @@
       "obligation": "WS-REUSE-01"
     },
     {
+      "path": "apps/app/src/components/handoffs/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/memory/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/memory-client.tsx",
+      "obligation": "WS-REUSE-01"
+    },
+    {
       "path": "apps/app/src/components/message-feed.tsx",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/message-revisions-dialog.tsx",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/*",
       "obligation": "WS-REUSE-01"
     },
     {
@@ -278,6 +330,14 @@
     {
       "path": "apps/app/src/components/quick-switcher.tsx",
       "obligation": "WS-ENTRY-01"
+    },
+    {
+      "path": "apps/app/src/components/requests/*",
+      "obligation": "WS-REUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/search-dialog.tsx",
+      "obligation": "WS-REUSE-01"
     },
     {
       "path": "apps/app/src/components/thread-drawer.tsx",

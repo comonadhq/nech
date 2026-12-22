@@ -12,6 +12,7 @@ import {
 } from "@tanstack/react-query";
 import * as React from "react";
 import { mergePaginatedItems, pinFirstSelection } from "../../lib/list-sync";
+import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import {
   fetchKnowledgeDetail,
@@ -33,6 +34,7 @@ export function useKnowledgeData({
   onSelect,
 }: UseKnowledgeDataParams) {
   const queryClient = useQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const [role, setRole] = React.useState("any");
   const [status, setStatus] = React.useState("all");
   const [conversation, setConversation] = React.useState(
@@ -49,7 +51,7 @@ export function useKnowledgeData({
   const effectiveConversation = conversationId ?? conversation;
   const listQueryKey = [
     "knowledge-list",
-    workspaceSlug,
+    workspaceScope,
     role,
     status,
     effectiveConversation,
@@ -96,7 +98,7 @@ export function useKnowledgeData({
   }, [activeId]);
   const detailQueryKey = [
     "knowledge-detail",
-    workspaceSlug,
+    workspaceScope,
     activeId ?? "",
   ] as const;
 
@@ -121,18 +123,18 @@ export function useKnowledgeData({
 
   const refreshAll = React.useCallback(() => {
     void queryClient.invalidateQueries({
-      queryKey: ["knowledge-list", workspaceSlug],
+      queryKey: ["knowledge-list", workspaceScope],
     });
     if (activeId !== undefined) {
       void queryClient.invalidateQueries({ queryKey: detailQueryKey });
     }
-  }, [queryClient, workspaceSlug, activeId, detailQueryKey]);
+  }, [queryClient, workspaceScope, activeId, detailQueryKey]);
 
   useWorkspaceEvent(
     ["knowledge", "knowledge-detail"],
     (matched) => {
       void queryClient.invalidateQueries({
-        queryKey: ["knowledge-list", workspaceSlug],
+        queryKey: ["knowledge-list", workspaceScope],
       });
       if (matched.has("knowledge-detail") && activeId !== undefined) {
         void queryClient.invalidateQueries({ queryKey: detailQueryKey });

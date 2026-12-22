@@ -804,7 +804,7 @@ export function WorkspaceShellClient({
         onMarkActiveRead={handleMarkActiveRead}
         onChannelUpdated={(nextSlug) => {
           void queryClient.invalidateQueries({
-            queryKey: ["workspace-shell", workspaceSlug],
+            queryKey: ["workspace-shell", workspaceId],
           });
           if (
             activeChannel !== null &&
@@ -990,7 +990,7 @@ export function WorkspaceShellClient({
               onMutated={refreshShell}
               onLeft={() => {
                 void queryClient.invalidateQueries({
-                  queryKey: ["workspace-shell", workspaceSlug],
+                  queryKey: ["workspace-shell", workspaceId],
                 });
                 router.push(`/w/${encodeURIComponent(workspaceSlug)}`);
               }}

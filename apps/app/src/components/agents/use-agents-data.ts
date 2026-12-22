@@ -14,6 +14,7 @@ import {
 import * as React from "react";
 import { mergePaginatedItems, pinFirstSelection } from "../../lib/list-sync";
 import { createDirectMessage } from "../knowledge/knowledge-api";
+import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceChrome, useWorkspaceEvent } from "../workspace-chrome";
 import {
   fetchAgentsDirectoryPage,
@@ -40,6 +41,7 @@ export function useAgentsData({
 }: UseAgentsDataParams) {
   const chrome = useWorkspaceChrome();
   const queryClient = useQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const [tab, setTab] = React.useState<AgentDirectoryTab>("agents");
   const [text, setText] = React.useState("");
   const [filters, setFilters] = React.useState<readonly string[]>([]);
@@ -76,7 +78,7 @@ export function useAgentsData({
   const queryEnabled = isDirectoryQueryEnabled({ tab, kinds, filters });
   const directoryQueryKey = [
     "agents-directory",
-    workspaceSlug,
+    workspaceScope,
     tab,
     kinds.join(","),
     filters.join(","),
@@ -129,7 +131,7 @@ export function useAgentsData({
 
   const participantId = pinnedParticipantId ?? undefined;
   const detailQuery = useQuery<GetParticipantResponseDto, Error>({
-    queryKey: ["agent-detail", workspaceSlug, participantId ?? ""] as const,
+    queryKey: ["agent-detail", workspaceScope, participantId ?? ""] as const,
     enabled: participantId !== undefined,
     gcTime: 0,
     retry: false,
@@ -142,7 +144,7 @@ export function useAgentsData({
   });
 
   const meQuery = useQuery<GetSelfProfileResponseDto, Error>({
-    queryKey: ["agent-self", workspaceSlug] as const,
+    queryKey: ["agent-self", workspaceScope] as const,
     enabled: self,
     gcTime: 0,
     retry: false,
@@ -155,17 +157,17 @@ export function useAgentsData({
 
   const refresh = React.useCallback(() => {
     void queryClient.invalidateQueries({
-      queryKey: ["agents-directory", workspaceSlug],
+      queryKey: ["agents-directory", workspaceScope],
     });
     void queryClient.invalidateQueries({
-      queryKey: ["agent-detail", workspaceSlug],
+      queryKey: ["agent-detail", workspaceScope],
     });
     if (self) {
       void queryClient.invalidateQueries({
-        queryKey: ["agent-self", workspaceSlug],
+        queryKey: ["agent-self", workspaceScope],
       });
     }
-  }, [queryClient, workspaceSlug, self]);
+  }, [queryClient, workspaceScope, self]);
 
   useWorkspaceEvent(["agents"], refresh);
 
@@ -177,7 +179,7 @@ export function useAgentsData({
       }
       if (!own) {
         queryClient.removeQueries({
-          queryKey: ["agent-self", workspaceSlug],
+          queryKey: ["agent-self", workspaceScope],
           exact: true,
         });
       }
@@ -187,7 +189,7 @@ export function useAgentsData({
       setAsking(false);
       setWriteError("");
     },
-    [onSelect, queryClient, workspaceSlug],
+    [onSelect, queryClient, workspaceScope],
   );
 
   const startEdit = React.useCallback((item: ParticipantProfileDto) => {
@@ -298,7 +300,7 @@ export function useAgentsData({
     open,
     openSelfProfile: (viewerParticipantId: string) => {
       queryClient.removeQueries({
-        queryKey: ["agent-self", workspaceSlug],
+        queryKey: ["agent-self", workspaceScope],
         exact: true,
       });
       open(viewerParticipantId, true);

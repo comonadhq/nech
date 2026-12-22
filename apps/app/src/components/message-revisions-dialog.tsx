@@ -17,6 +17,7 @@ import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { formatUtcDateTime, readApiError, readJsonSafe } from "../lib/shared";
 import { parseListMessageRevisionsResponse } from "../lib/workspace-shell-model";
+import { useOptionalWorkspaceId } from "./providers";
 
 interface MessageRevisionsDialogProps {
   readonly workspaceSlug: string;
@@ -35,10 +36,11 @@ export function MessageRevisionsDialog({
   oversight = false,
   onClose,
 }: MessageRevisionsDialogProps): React.JSX.Element {
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const revisionsQuery = useQuery<ListMessageRevisionsResponseDto>({
     queryKey: [
       oversight ? "oversight-revisions" : "message-revisions",
-      workspaceSlug,
+      workspaceScope,
       conversationId,
       messageId,
       refreshTick,
@@ -48,7 +50,7 @@ export function MessageRevisionsDialog({
       const prevKey = previousQuery?.queryKey;
       if (
         Array.isArray(prevKey) &&
-        prevKey[1] === workspaceSlug &&
+        prevKey[1] === workspaceScope &&
         prevKey[2] === conversationId &&
         prevKey[3] === messageId
       ) {
