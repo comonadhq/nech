@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "rich-message-presentation",
-  "base": "8d5d6f7e0f205ba36767d84494fcaa2aea15b541",
+  "base": "f35d4ee5656efbc2867a2e267456bea45d69ed11",
   "scope": [
     {
       "path": "packages/contracts/src/rich-text.ts",
