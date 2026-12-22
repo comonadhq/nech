@@ -1549,6 +1549,120 @@ describe("rich text parser and link policy", () => {
       },
     ]);
 
+    const lazySetextAndTableContinuation = parseRichText({
+      text: [
+        "> `code",
+        "===",
+        "https://example.com #general`",
+        "",
+        "- `code",
+        "===",
+        "https://example.com #general`",
+        "",
+        "> > `code",
+        "> ===",
+        "> https://example.com #general`",
+        "",
+        "> `code",
+        "| a | b |",
+        "| --- | --- |",
+        "https://example.com #general`",
+        "",
+        "> foo",
+        "===",
+        "",
+        "> | a | b |",
+        "| --- | --- |",
+        "| 1 | 2 |",
+      ].join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(lazySetextAndTableContinuation.blocks).toEqual([
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "paragraph",
+            children: [
+              { kind: "code", text: "code === https://example.com #general" },
+            ],
+          },
+        ],
+      },
+      {
+        kind: "list",
+        start: null,
+        items: [
+          [
+            {
+              kind: "paragraph",
+              children: [
+                { kind: "code", text: "code === https://example.com #general" },
+              ],
+            },
+          ],
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "quote",
+            blocks: [
+              {
+                kind: "paragraph",
+                children: [
+                  {
+                    kind: "code",
+                    text: "code === https://example.com #general",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "paragraph",
+            children: [
+              {
+                kind: "code",
+                text: "code | a | b | | --- | --- | https://example.com #general",
+              },
+            ],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "paragraph",
+            children: [{ kind: "text", text: "foo\n===" }],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "paragraph",
+            children: [
+              { kind: "text", text: "| a | b |\n| --- | --- |\n| 1 | 2 |" },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(
+      collectInlines(lazySetextAndTableContinuation.blocks).filter(
+        (node) => node.kind === "external_link" || node.kind === "channel_link",
+      ),
+    ).toEqual([]);
+
     const tabDedentMentionText = "- first\n\n\t@bob";
     const tabMentionStart = tabDedentMentionText.indexOf("@bob");
     const tabDedentMention = parseRichText({

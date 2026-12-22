@@ -14,6 +14,7 @@ import {
 
 export interface BlockLine extends SourceLine {
   readonly col: number;
+  readonly lazy?: boolean;
 }
 
 function indentOf(
@@ -204,7 +205,7 @@ function startsNonTableBlock(line: BlockLine): boolean {
 }
 
 function tableAt(
-  lines: readonly SourceLine[],
+  lines: readonly BlockLine[],
   i: number,
 ): { readonly header: SourceLine[]; readonly align: RichAlign[] } | null {
   const line = lines[i];
@@ -212,6 +213,8 @@ function tableAt(
   if (
     line === undefined ||
     below === undefined ||
+    line.lazy === true ||
+    below.lazy === true ||
     !line.text.includes("|") ||
     !/^[ \t|:-]+$/.test(below.text)
   ) {
@@ -325,12 +328,8 @@ function advanceInnerParagraphState(
       tracker.previousLine = null;
       return;
     }
-    if (
-      tracker.inParagraph &&
-      !startsNonTableBlock(effective) &&
-      !/^ {0,3}=+[ \t]*$/.test(effective.text)
-    ) {
-      tracker.previousLine = effective;
+    if (tracker.inParagraph && !startsNonTableBlock(effective)) {
+      tracker.previousLine = { ...effective, lazy: true };
       return;
     }
     tracker.frames.length = matched;
@@ -388,7 +387,11 @@ function advanceInnerParagraphState(
       tracker.previousLine = null;
       return;
     }
-    if (tracker.inParagraph && /^(?:=+|-+)[ \t]*$/.test(body)) {
+    if (
+      !effective.lazy &&
+      tracker.inParagraph &&
+      /^(?:=+|-+)[ \t]*$/.test(body)
+    ) {
       tracker.inParagraph = false;
       tracker.inTable = false;
       tracker.previousLine = null;
@@ -501,7 +504,11 @@ export function parseBlocks(
         continue;
       }
 
-      if (paragraph.length > 0 && /^(?:=+|-+)[ \t]*$/.test(body)) {
+      if (
+        !line.lazy &&
+        paragraph.length > 0 &&
+        /^(?:=+|-+)[ \t]*$/.test(body)
+      ) {
         add({
           kind: "heading",
           level: body.startsWith("=") ? 1 : 2,
@@ -561,14 +568,10 @@ export function parseBlocks(
             advanceInnerParagraphState(tracker, stripped, innerDepth);
             continue;
           }
-          if (
-            tracker.inParagraph &&
-            !startsNonTableBlock(quoted) &&
-            tableAt(lines, i) === null &&
-            !/^ {0,3}=+[ \t]*$/.test(quoted.text)
-          ) {
-            inner.push(quoted);
-            advanceInnerParagraphState(tracker, quoted, innerDepth);
+          if (tracker.inParagraph && !startsNonTableBlock(quoted)) {
+            const lazyLine: BlockLine = { ...quoted, lazy: true };
+            inner.push(lazyLine);
+            advanceInnerParagraphState(tracker, lazyLine, innerDepth);
             continue;
           }
           break;
@@ -647,14 +650,10 @@ export function parseBlocks(
               i -= 1;
               continue;
             }
-            if (
-              tracker.inParagraph &&
-              !startsNonTableBlock(next) &&
-              tableAt(lines, i) === null &&
-              !/^ {0,3}=+[ \t]*$/.test(next.text)
-            ) {
-              inner.push(next);
-              advanceInnerParagraphState(tracker, next, innerDepth);
+            if (tracker.inParagraph && !startsNonTableBlock(next)) {
+              const lazyLine: BlockLine = { ...next, lazy: true };
+              inner.push(lazyLine);
+              advanceInnerParagraphState(tracker, lazyLine, innerDepth);
               continue;
             }
             break;
