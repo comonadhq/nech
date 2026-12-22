@@ -203,11 +203,20 @@ function normalizeHost(hostname: string): string {
 
 function extractRawPath(raw: string): string {
   let start = 0;
-  const schemeEnd = raw.indexOf("://");
-  if (schemeEnd >= 0) {
-    const slashAfterHost = raw.indexOf("/", schemeEnd + 3);
-    if (slashAfterHost === -1) return "";
-    start = slashAfterHost;
+  if (!raw.startsWith("/")) {
+    const schemeEnd = raw.indexOf("://");
+    if (schemeEnd >= 0) {
+      const authorityStart = schemeEnd + 3;
+      let authorityEnd = raw.length;
+      const slash = raw.indexOf("/", authorityStart);
+      const q = raw.indexOf("?", authorityStart);
+      const h = raw.indexOf("#", authorityStart);
+      if (slash >= 0 && slash < authorityEnd) authorityEnd = slash;
+      if (q >= 0 && q < authorityEnd) authorityEnd = q;
+      if (h >= 0 && h < authorityEnd) authorityEnd = h;
+      if (raw[authorityEnd] !== "/") return "";
+      start = authorityEnd;
+    }
   }
   let end = raw.length;
   const q = raw.indexOf("?", start);
@@ -223,13 +232,10 @@ function hasRawOrEncodedDotSegment(rawPath: string): boolean {
     if (segment === "." || segment === "..") return true;
     const decoded = safeDecodeSegment(segment);
     if (decoded === null) continue;
-    if (
-      decoded === "." ||
-      decoded === ".." ||
-      decoded.includes("/") ||
-      decoded.includes("\\")
-    ) {
-      return true;
+    for (const part of decoded.split(/[/\\]/)) {
+      if (part === "." || part === "..") {
+        return true;
+      }
     }
   }
   return false;

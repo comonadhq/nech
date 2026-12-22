@@ -348,16 +348,34 @@ describe("rich text parser and link policy", () => {
       "https://user:pass@evil.example/login",
       "https://evil.example\\path",
       "/w/alex/../other",
+      "/w/alex/../other?u=https://example.com/ok",
       "/w/%2e%2e/api/x",
       "/w/alex/%2e/channels/general",
       "https://app.nech.ai/w/alex/../other",
       "https://example.com/a/../b",
+      "https://example.com/a/%2e%2e%2fb",
       "https://example.com/\u202eabc",
       "mailto:not-an-email",
       "/api/workspaces",
     ]) {
       expect(resolveRichLink(hostile, policy)).toEqual({ kind: "refused" });
     }
+
+    expect(
+      resolveRichLink(
+        "https://gitlab.com/api/v4/projects/group%2Fproject",
+        policy,
+      ),
+    ).toEqual({
+      kind: "external",
+      href: "https://gitlab.com/api/v4/projects/group%2Fproject",
+    });
+    expect(resolveRichLink("https://example.com?next=/a/../b", policy)).toEqual(
+      {
+        kind: "external",
+        href: "https://example.com/?next=/a/../b",
+      },
+    );
 
     expect(resolveRichLink("https://example.com/\u202eabc", policy)).toEqual({
       kind: "refused",
