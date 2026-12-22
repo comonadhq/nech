@@ -2194,6 +2194,50 @@ describe("rich text parser and link policy", () => {
       },
     ]);
 
+    const refusedDestinationsText = [
+      "[x](https://example.com/a/..)",
+      "[x](https://example.com/a/.)",
+      "[x](/w/alex/../other?u=https://example.com/ok)",
+      "[x](https://user@example.com/ok)",
+      "Bare https://example.com/a/.. and (https://example.com/a/..) stay text",
+    ].join("\n");
+    for (const activePolicy of [policy, guestPolicy()]) {
+      const refusedDoc = parseRichText({
+        text: refusedDestinationsText,
+        policy: activePolicy,
+      });
+      expect(
+        collectInlines(refusedDoc.blocks).filter(
+          (n) =>
+            n.kind === "external_link" ||
+            n.kind === "workspace_link" ||
+            n.kind === "channel_link",
+        ),
+      ).toEqual([]);
+      expect(visibleTextOf(refusedDoc)).toBe(refusedDestinationsText);
+    }
+
+    const sentencePeriodBareUrls = parseRichText({
+      text: "See https://example.com/docs. Also https://example.com/.",
+      policy,
+    });
+    expect(
+      collectInlines(sentencePeriodBareUrls.blocks).filter(
+        (n) => n.kind === "external_link",
+      ),
+    ).toEqual([
+      {
+        kind: "external_link",
+        href: "https://example.com/docs",
+        children: [{ kind: "text", text: "https://example.com/docs" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://example.com/",
+        children: [{ kind: "text", text: "https://example.com" }],
+      },
+    ]);
+
     const escapedBacktickCode = parseRichText({
       text: [
         "\\``https://docs.example #general`",

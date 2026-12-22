@@ -783,25 +783,28 @@ export function parseInlineLines(
           : null;
       if (opener !== undefined && target !== null) {
         const decision = resolveRichLink(target.raw, policy);
-        if (decision.kind !== "refused") {
-          const children = toPhrases(
-            resolveMarks(tokens.splice(opener).slice(1)),
-          );
-          if (emitLink(decision, children, false, target.raw)) {
-            brackets.length = 0;
-            if (target.title !== undefined && target.title.trim() !== "") {
-              const cleanTitle = sanitizeLinkLabelText(
-                shouldHideRawMentionIds(policy)
-                  ? sanitizePlainMentionIds(target.title, policy)
-                  : target.title,
-              );
-              if (cleanTitle.trim() !== "") {
-                plain += ` (${cleanTitle})`;
-              }
+        if (decision.kind === "refused") {
+          plain += text.slice(i, target.end);
+          i = target.end;
+          continue;
+        }
+        const children = toPhrases(
+          resolveMarks(tokens.splice(opener).slice(1)),
+        );
+        if (emitLink(decision, children, false, target.raw)) {
+          brackets.length = 0;
+          if (target.title !== undefined && target.title.trim() !== "") {
+            const cleanTitle = sanitizeLinkLabelText(
+              shouldHideRawMentionIds(policy)
+                ? sanitizePlainMentionIds(target.title, policy)
+                : target.title,
+            );
+            if (cleanTitle.trim() !== "") {
+              plain += ` (${cleanTitle})`;
             }
-            i = target.end;
-            continue;
           }
+          i = target.end;
+          continue;
         }
       }
       plain += "]";

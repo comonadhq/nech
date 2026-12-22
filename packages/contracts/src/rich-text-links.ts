@@ -535,7 +535,11 @@ export function trimBareUrl(raw: string): string {
       extraParens -= 1;
     } else if (ch === "]" && extraBrackets > 0) {
       extraBrackets -= 1;
-    } else if (!/[?!.,:;*_~'"。，、）」]/.test(ch)) {
+    } else if (ch === ".") {
+      if (/(?:^|\/)\.\.$/.test(raw.slice(0, end))) {
+        break;
+      }
+    } else if (!/[?!,:;*_~'"。，、）」]/.test(ch)) {
       break;
     }
     end -= 1;
