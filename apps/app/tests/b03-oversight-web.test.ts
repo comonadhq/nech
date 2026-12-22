@@ -513,9 +513,7 @@ describe("B03 oversight model and return-url rules", () => {
         `/w/team/communications/${CONV_ID}?tab=invalid&message=${ARTEFACT_ID}`,
       ),
     ).toBe(`/w/team/communications/${CONV_ID}`);
-    expect(sanitizeReturnUrl("/w/team/communications/not-a-uuid")).toBe(
-      "/onboarding",
-    );
+    expect(sanitizeReturnUrl("/w/team/communications/not-a-uuid")).toBe("/");
   });
 });
 

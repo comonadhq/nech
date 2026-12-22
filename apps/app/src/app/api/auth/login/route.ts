@@ -1,13 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { listWorkspaces } from "../../../../lib/api-client";
 import {
   assertSameOriginMutation,
   NO_STORE_HEADERS,
 } from "../../../../lib/origin";
-import {
-  DEFAULT_AUTH_RETURN_PATH,
-  sanitizeReturnUrl,
-} from "../../../../lib/return-url";
+import { sanitizeReturnUrl } from "../../../../lib/return-url";
 import {
   isRecord,
   isRetryableAuthError,
@@ -103,19 +99,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    let redirectTo = sanitizedNext;
-    if (redirectTo === DEFAULT_AUTH_RETURN_PATH) {
-      const discovered = await listWorkspaces(data.session.access_token);
-      if (discovered.ok && discovered.data.workspaces.length > 0) {
-        const firstWorkspace = discovered.data.workspaces[0];
-        if (firstWorkspace !== undefined) {
-          redirectTo = sanitizeReturnUrl(`/w/${firstWorkspace.workspaceSlug}`);
-        }
-      }
-    }
-
     const response = NextResponse.json(
-      { ok: true, redirectTo },
+      { ok: true, redirectTo: sanitizedNext },
       { status: 200, headers: NO_STORE_HEADERS },
     );
     applyCookiesToResponse(response, pendingCookies);

@@ -1,8 +1,61 @@
 import type { ApiErrorCode, ApiErrorDetailsDto } from "@nech/contracts";
+import { headers } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { listWorkspaces, type ApiCallResult } from "./api-client";
 import { assertSameOriginMutation, NO_STORE_HEADERS } from "./origin";
+import { UUID_PATTERN } from "./return-url";
 import { getAccessToken } from "./supabase-server";
+
+export const EXPECTED_WORKSPACE_ID_HEADER = "x-nech-expected-workspace-id";
+
+export type ExpectedWorkspaceCheckResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly status: 400 | 409;
+      readonly code: "INVALID_INPUT" | "CONFLICT";
+      readonly message: string;
+    };
+
+export function checkExpectedWorkspaceId(
+  resolvedWorkspaceId: string,
+  rawExpectedHeader: string | null | undefined,
+): ExpectedWorkspaceCheckResult {
+  if (rawExpectedHeader === null || rawExpectedHeader === undefined) {
+    return { ok: true };
+  }
+  const trimmed = rawExpectedHeader.trim();
+  if (trimmed === "") {
+    return { ok: true };
+  }
+  if (!UUID_PATTERN.test(trimmed)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_INPUT",
+      message: "invalid expected workspace identifier",
+    };
+  }
+  if (trimmed.toLowerCase() !== resolvedWorkspaceId.toLowerCase()) {
+    return {
+      ok: false,
+      status: 409,
+      code: "CONFLICT",
+      message:
+        "workspace slug now points to a different workspace; reload the page",
+    };
+  }
+  return { ok: true };
+}
+
+async function readExpectedWorkspaceHeader(): Promise<string | null> {
+  try {
+    const requestHeaders = await headers();
+    return requestHeaders.get(EXPECTED_WORKSPACE_ID_HEADER);
+  } catch {
+    return null;
+  }
+}
 
 export function jsonError(
   status: number,
@@ -128,6 +181,7 @@ export async function resolveWorkspaceRouteContext(
   workspaceSlug: string,
   signal?: AbortSignal,
   extraHeaders?: Readonly<Record<string, string>>,
+  expectedWorkspaceId?: string | null,
 ): Promise<
   | {
       readonly ok: true;
@@ -139,6 +193,26 @@ export async function resolveWorkspaceRouteContext(
     }
   | { readonly ok: false; readonly response: NextResponse }
 > {
+  const rawExpected =
+    expectedWorkspaceId !== undefined
+      ? expectedWorkspaceId
+      : await readExpectedWorkspaceHeader();
+  if (
+    rawExpected !== null &&
+    rawExpected.trim() !== "" &&
+    !UUID_PATTERN.test(rawExpected.trim())
+  ) {
+    return {
+      ok: false,
+      response: jsonError(
+        400,
+        "INVALID_INPUT",
+        "invalid expected workspace identifier",
+        extraHeaders,
+      ),
+    };
+  }
+
   const session = await getAccessToken();
   if (!session.authenticated) {
     if (session.reason === "auth_unavailable") {
@@ -191,6 +265,22 @@ export async function resolveWorkspaceRouteContext(
     };
   }
 
+  const expectedCheck = checkExpectedWorkspaceId(
+    membership.workspaceId,
+    rawExpected,
+  );
+  if (!expectedCheck.ok) {
+    return {
+      ok: false,
+      response: jsonError(
+        expectedCheck.status,
+        expectedCheck.code,
+        expectedCheck.message,
+        extraHeaders,
+      ),
+    };
+  }
+
   return {
     ok: true,
     accessToken: session.accessToken,
@@ -206,6 +296,7 @@ export async function resolveWorkspaceAdminRouteContext(
   workspaceSlug: string,
   signal?: AbortSignal,
   extraHeaders?: Readonly<Record<string, string>>,
+  expectedWorkspaceId?: string | null,
 ): Promise<
   | {
       readonly ok: true;
@@ -220,6 +311,7 @@ export async function resolveWorkspaceAdminRouteContext(
     workspaceSlug,
     signal,
     extraHeaders,
+    expectedWorkspaceId,
   );
   if (!resolved.ok) {
     return resolved;

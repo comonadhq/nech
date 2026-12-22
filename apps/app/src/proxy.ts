@@ -243,11 +243,16 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     if (authUnavailable) {
       return buildLoginRedirect(pathname, search, "auth_unavailable");
     }
-    const destination =
-      authenticatedUserId !== null
-        ? new URL("/onboarding", getCanonicalWebOrigin())
-        : new URL("/login", getCanonicalWebOrigin());
-    const response = NextResponse.redirect(destination, 307);
+    if (authenticatedUserId === null) {
+      const response = NextResponse.redirect(
+        new URL("/login", getCanonicalWebOrigin()),
+        307,
+      );
+      applySecurityHeaders(response, pathname);
+      applyCookiesToResponse(response, pendingCookies);
+      return response;
+    }
+    const response = NextResponse.next({ request });
     applySecurityHeaders(response, pathname);
     applyCookiesToResponse(response, pendingCookies);
     return response;

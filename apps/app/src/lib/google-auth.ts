@@ -1,5 +1,4 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { listWorkspaces } from "./api-client";
 import { getSupabaseUrl } from "./env";
 import {
   assertSameOriginMutation,
@@ -58,7 +57,6 @@ export interface GoogleAuthCallbackDeps {
     request: NextRequest,
     onSetCookies: (cookiesToSet: readonly CookieToSet[]) => void,
   ) => GoogleAuthCallbackClient;
-  readonly discoverWorkspaces?: typeof listWorkspaces;
 }
 
 export function resolveLoginNotice(
@@ -273,20 +271,8 @@ export async function handleGoogleAuthCallback(
       return redirectToLogin("oauth_failed");
     }
 
-    let redirectTo = sanitizedNext;
-    if (redirectTo === DEFAULT_AUTH_RETURN_PATH) {
-      const discover = deps.discoverWorkspaces ?? listWorkspaces;
-      const discovered = await discover(data.session.access_token);
-      if (discovered.ok && discovered.data.workspaces.length > 0) {
-        const firstWorkspace = discovered.data.workspaces[0];
-        if (firstWorkspace !== undefined) {
-          redirectTo = sanitizeReturnUrl(`/w/${firstWorkspace.workspaceSlug}`);
-        }
-      }
-    }
-
     const response = NextResponse.redirect(
-      new URL(redirectTo, canonicalOrigin),
+      new URL(sanitizedNext, canonicalOrigin),
       307,
     );
     for (const [key, value] of Object.entries(AUTH_SECURITY_HEADERS)) {

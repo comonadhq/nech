@@ -1,5 +1,5 @@
 import { statuses } from "./approvals-model";
-export const DEFAULT_AUTH_RETURN_PATH = "/onboarding";
+export const DEFAULT_AUTH_RETURN_PATH = "/";
 
 export const WORKSPACE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/;
 export const CHANNEL_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -104,6 +104,10 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
 
   if (parsed.origin !== "http://nech.local") {
     return DEFAULT_AUTH_RETURN_PATH;
+  }
+
+  if (parsed.pathname === "/") {
+    return "/";
   }
 
   if (parsed.pathname === "/onboarding") {
