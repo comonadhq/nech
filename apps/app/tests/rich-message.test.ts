@@ -12,12 +12,14 @@ import {
   CollapsibleMessageBody,
   computeCollapseDisplay,
 } from "../src/components/rich-message/collapsible-message-body";
+import { MessageCardBody } from "../src/components/feed/message-block-renderer";
 import { RichTextView } from "../src/components/rich-message/rich-text-view";
 import {
   buildRichMessageView,
   createRichMessageBuilder,
   type RichMessageSurfaceInput,
 } from "../src/lib/rich-message";
+import type { WebConversationMessage } from "../src/lib/workspace-shell-model";
 
 const ALICE_ID = "11111111-1111-4111-8111-111111111111";
 const BOB_ID = "22222222-2222-4222-8222-222222222222";
@@ -221,5 +223,66 @@ describe("rich message view builder and renderer", () => {
     expect(ssrHtml).toContain('data-clipped="false"');
     expect(ssrHtml).not.toContain("max-height");
     expect(ssrHtml).not.toContain("message-collapse-toggle");
+
+    const mixedMessage: WebConversationMessage = {
+      status: "live",
+      id: "44444444-4444-4444-8444-444444444444",
+      conversationId: "55555555-5555-4555-8555-555555555555",
+      senderParticipantId: ALICE_ID,
+      senderDisplayName: "Alice",
+      senderHandle: "alice",
+      sequence: "1",
+      postedAt: "2026-12-22T00:00:00Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 0,
+      latestReplyAt: null,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      kind: "message",
+      requestId: null,
+      handoffId: null,
+      knowledgeRequestId: null,
+      approvalId: null,
+      correlationId: null,
+      causationId: null,
+      latestReply: null,
+      mentions: [],
+      blocks: [
+        { type: "text", text: "Leading long paragraph" },
+        {
+          type: "artefact_ref",
+          artefactId: "66666666-6666-4666-8666-666666666666",
+          versionId: "77777777-7777-4777-8777-777777777777",
+          versionNumber: 1,
+          filename: "spec.pdf",
+          detectedMimeType: "application/pdf",
+          sizeBytes: 1024,
+          sha256: "a".repeat(64),
+        },
+        { type: "text", text: "Trailing long paragraph" },
+      ],
+    };
+    const mixedFeedHtml = renderToStaticMarkup(
+      React.createElement(MessageCardBody, {
+        workspaceSlug: "alex",
+        accessibleChannelSlugs: ["general"],
+        viewerParticipantId: ALICE_ID,
+        message: mixedMessage,
+        inThreadView: false,
+        isRedacted: false,
+      }),
+    );
+    const runWrappers = Array.from(
+      mixedFeedHtml.matchAll(
+        /data-testid="collapsible-message-run"><div [^>]*data-testid="message-body"/g,
+      ),
+    );
+    expect(runWrappers).toHaveLength(2);
+    expect(
+      Array.from(mixedFeedHtml.matchAll(/data-testid="message-body"/g)),
+    ).toHaveLength(2);
+    expect(mixedFeedHtml).toContain("spec.pdf");
   });
 });
