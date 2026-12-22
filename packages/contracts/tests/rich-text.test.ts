@@ -5,7 +5,6 @@ import {
   parseRichMessageBlocks,
   parseRichText,
   resolveRichLink,
-  RICH_TEXT_LIMITS,
   scanInlineMentions,
   shortenUrlLabel,
   WORKFLOW_STATUS_TAGS,
@@ -2366,15 +2365,27 @@ describe("rich text parser and link policy", () => {
         policy: workspacePolicy(),
       })),
     );
-    expect(sixtyFourBracketCodeBlocks.some((doc) => doc.mode === "plain")).toBe(
-      true,
-    );
+    expect(
+      sixtyFourBracketCodeBlocks.filter((doc) => doc.mode === "plain"),
+    ).toHaveLength(15);
     const totalBracketCodeNodes = sixtyFourBracketCodeBlocks.reduce(
       (sum, doc) =>
         sum + (doc.mode === "rich" ? collectInlines(doc.blocks).length : 0),
       0,
     );
-    expect(totalBracketCodeNodes).toBeLessThanOrEqual(RICH_TEXT_LIMITS.nodes);
+    expect(totalBracketCodeNodes).toBe(3920);
+    expect(
+      parseRichText({
+        text: "[`v`".repeat(1999),
+        policy: workspacePolicy(),
+      }).mode,
+    ).toBe("rich");
+    expect(
+      parseRichText({
+        text: "[`v`".repeat(2000),
+        policy: workspacePolicy(),
+      }).mode,
+    ).toBe("plain");
 
     const memberPlainFallback = parseRichText({
       text: `${"*x* ".repeat(1350)}\n\`\`\`\nnech:p:${ALICE_ID}\n\`\`\`\n@[nech:p:${BOB_ID}]`,
@@ -2384,6 +2395,5 @@ describe("rich text parser and link policy", () => {
     expect(visibleTextOf(memberPlainFallback)).toContain(`nech:p:${ALICE_ID}`);
     expect(visibleTextOf(memberPlainFallback)).toContain("@Participant");
     expect(visibleTextOf(memberPlainFallback)).not.toContain(BOB_ID);
-    expect(RICH_TEXT_LIMITS.nodes).toBe(4000);
   });
 });
