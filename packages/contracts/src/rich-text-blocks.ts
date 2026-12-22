@@ -202,8 +202,10 @@ export function parseBlocks(
         for (i += 1; i < lines.length; i += 1) {
           const inner = lines[i];
           if (inner === undefined) break;
-          const trimmed = inner.text.trim();
+          const innerIndent = indentOf(inner.text);
+          const trimmed = inner.text.slice(innerIndent.length).trimEnd();
           if (
+            innerIndent.width <= 3 &&
             trimmed.startsWith(fence.mark) &&
             trimmed.replaceAll(fence.mark[0] ?? "", "") === ""
           ) {

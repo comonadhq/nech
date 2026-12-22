@@ -460,6 +460,21 @@ describe("rich text parser and link policy", () => {
     expect(
       inlines.filter((n) => n.kind === "channel_link" || n.kind === "mention"),
     ).toEqual([]);
+
+    const indentedFence = parseRichText({
+      text: ["```", "    ```", "https://evil.example/inside-code", "```"].join(
+        "\n",
+      ),
+      policy,
+    });
+    expect(indentedFence.blocks).toEqual([
+      {
+        kind: "code_block",
+        language: null,
+        info: null,
+        text: "    ```\nhttps://evil.example/inside-code",
+      },
+    ]);
   });
 
   test("[control:rich-text-guest-isolation] fails closed on workspace origins in guest mode, allows Wikipedia /w/index.php, and neutralizes raw mention UUIDs in Guest View and Revisions", () => {
