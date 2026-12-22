@@ -278,6 +278,8 @@ function findCodeSpans(text: string): Map<number, number> {
   return pairs;
 }
 
+const ASCII_PUNCTUATION = /[!-/:-@[-`{-~]/;
+
 function readLinkDestination(
   text: string,
   at: number,
@@ -322,7 +324,11 @@ function readLinkDestination(
     while (i < limit) {
       const ch = text[i] ?? "";
       if (ch === "\n") return null;
-      if (ch === "\\" && i + 1 < limit) {
+      if (
+        ch === "\\" &&
+        i + 1 < limit &&
+        ASCII_PUNCTUATION.test(text[i + 1] ?? "")
+      ) {
         buf += text[i + 1] ?? "";
         i += 2;
         continue;
@@ -587,7 +593,7 @@ export function parseInlineLines(
       }
     }
 
-    if (ch === "\\" && /[!-/:-@[-`{-~]/.test(text[i + 1] ?? "")) {
+    if (ch === "\\" && ASCII_PUNCTUATION.test(text[i + 1] ?? "")) {
       plain += text[i + 1] ?? "";
       i += 2;
       state.leading = false;

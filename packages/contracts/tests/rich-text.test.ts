@@ -345,6 +345,14 @@ describe("rich text parser and link policy", () => {
         children: [{ kind: "text", text: "click" }],
       },
     ]);
+
+    const windowsPathTitle = parseRichText({
+      text: '[report](https://example.com/r "C:\\reports\\file.md \\"v1\\"")',
+      policy: workspacePolicy(),
+    });
+    expect(visibleTextOf(windowsPathTitle)).toBe(
+      'report (C:\\reports\\file.md "v1")',
+    );
   });
 
   test("[control:rich-text-link-policy] enforces safe schemes, rejects dot segments and userinfo, guards deceptive and IDN hosts, strips bidi, fills blank labels, and never links inside code", () => {
