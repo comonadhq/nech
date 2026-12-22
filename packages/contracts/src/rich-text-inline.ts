@@ -701,11 +701,13 @@ export function parseInlineLines(
         if (trimmed.length > 0) {
           const decision = resolveRichLink(trimmed, policy);
           const label =
-            decision.kind === "external"
-              ? shortenUrlLabel(decision.href)
-              : decision.kind === "workspace"
-                ? shortenUrlLabel(trimmed)
-                : trimmed;
+            brackets.length > 0
+              ? trimmed
+              : decision.kind === "external"
+                ? shortenUrlLabel(decision.href)
+                : decision.kind === "workspace"
+                  ? shortenUrlLabel(trimmed)
+                  : trimmed;
           if (
             !emitLink(decision, [{ kind: "text", text: label }], true, trimmed)
           ) {
