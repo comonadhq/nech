@@ -63,6 +63,21 @@ function sanitizePhrases(nodes: readonly RichPhrase[]): RichPhrase[] {
   });
 }
 
+function countPhraseNodes(nodes: readonly RichPhrase[]): number {
+  let count = 0;
+  for (const node of nodes) {
+    count += 1;
+    if (
+      node.kind === "strong" ||
+      node.kind === "emphasis" ||
+      node.kind === "strikethrough"
+    ) {
+      count += countPhraseNodes(node.children);
+    }
+  }
+  return count;
+}
+
 function phrasesPlainText(nodes: readonly RichPhrase[]): string {
   let text = "";
   for (const node of nodes) {
@@ -357,6 +372,7 @@ export function parseInlineLines(
         const hostHint = isBare
           ? undefined
           : detectLinkHostHint(visibleLabel, decision.href);
+        state.nodes += countPhraseNodes(children);
         emitNode({
           kind: "external_link",
           href: decision.href,
@@ -373,6 +389,7 @@ export function parseInlineLines(
         const hostHint = isBare
           ? undefined
           : detectLinkHostHint(visibleLabel, decision.href);
+        state.nodes += countPhraseNodes(children);
         emitNode({
           kind: "workspace_link",
           href: decision.href,

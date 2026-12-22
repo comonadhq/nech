@@ -335,6 +335,7 @@ export function parseBlocks(
               blank ? { text: "", start: next.start } : dedent(next, column),
             );
           }
+          state.nodes += 1;
           items.push(parseBlocks(inner, depth + 1, state));
           while (
             lines[i]?.text.trim() === "" &&

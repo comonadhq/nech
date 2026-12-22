@@ -759,6 +759,11 @@ describe("rich text parser and link policy", () => {
     for (const doc of docs) {
       expect(visibleTextOf(doc)).not.toContain(ALICE_ID);
     }
+    const emptyListBudget = parseRichText({
+      text: "- \n".repeat(4100),
+      policy: workspacePolicy(),
+    });
+    expect(emptyListBudget.mode).toBe("plain");
     expect(RICH_TEXT_LIMITS.nodes).toBe(4000);
   });
 });
