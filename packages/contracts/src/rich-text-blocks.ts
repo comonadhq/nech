@@ -185,11 +185,7 @@ function parseTableAlign(
   return align;
 }
 
-function startsNonTableBlock(
-  line: BlockLine,
-  nests: boolean,
-  interruptingParagraph = false,
-): boolean {
+function startsNonTableBlock(line: BlockLine, nests: boolean): boolean {
   if (line.text.trim() === "") return true;
   const indent = indentOf(line.text, line.col);
   if (indent.width > 3) return false;
@@ -199,7 +195,7 @@ function startsNonTableBlock(
     RULE_PATTERN.test(body) ||
     /^(#{1,6})(?:[ \t]+|$)/.test(body) ||
     (nests && body.startsWith(">")) ||
-    (nests && matchListMarker(line, interruptingParagraph) !== null)
+    (nests && matchListMarker(line, false) !== null)
   );
 }
 
@@ -327,7 +323,7 @@ function advanceInnerParagraphState(
     }
     if (
       tracker.inParagraph &&
-      !startsNonTableBlock(effective, true, true) &&
+      !startsNonTableBlock(effective, true) &&
       !/^ {0,3}=+[ \t]*$/.test(effective.text)
     ) {
       tracker.previousLine = effective;
@@ -559,7 +555,7 @@ export function parseBlocks(
           }
           if (
             tracker.inParagraph &&
-            !startsNonTableBlock(quoted, true, true) &&
+            !startsNonTableBlock(quoted, true) &&
             tableAt(lines, i) === null &&
             !/^ {0,3}=+[ \t]*$/.test(quoted.text)
           ) {
@@ -632,8 +628,7 @@ export function parseBlocks(
             }
             if (
               tracker.inParagraph &&
-              matchListMarker(next, false, family) === null &&
-              !startsNonTableBlock(next, true, true) &&
+              !startsNonTableBlock(next, true) &&
               tableAt(lines, i) === null &&
               !/^ {0,3}=+[ \t]*$/.test(next.text)
             ) {

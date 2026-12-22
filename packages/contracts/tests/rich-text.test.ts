@@ -1026,6 +1026,29 @@ describe("rich text parser and link policy", () => {
         "",
         "> intro",
         "2. continued",
+        "",
+        "> intro",
+        "2. ~~~js",
+        "   https://example.com #general",
+        "   ~~~",
+        "",
+        "- intro",
+        "2. ~~~js",
+        "   https://example.com #general",
+        "   ~~~",
+        "",
+        "> > intro",
+        "> 2. ~~~js",
+        ">    https://example.com #general",
+        ">    ~~~",
+        "",
+        "> intro",
+        "> + ",
+        "continued",
+        "",
+        "> intro",
+        "+ ",
+        "continued",
       ].join("\n"),
       policy: workspacePolicy(),
     });
@@ -1077,11 +1100,132 @@ describe("rich text parser and link policy", () => {
         blocks: [
           {
             kind: "paragraph",
-            children: [{ kind: "text", text: "intro\n2. continued" }],
+            children: [{ kind: "text", text: "intro" }],
           },
         ],
       },
+      {
+        kind: "list",
+        start: 2,
+        items: [
+          [
+            {
+              kind: "paragraph",
+              children: [{ kind: "text", text: "continued" }],
+            },
+          ],
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "paragraph",
+            children: [{ kind: "text", text: "intro" }],
+          },
+        ],
+      },
+      {
+        kind: "list",
+        start: 2,
+        items: [
+          [
+            {
+              kind: "code_block",
+              language: "js",
+              info: "js",
+              text: "https://example.com #general",
+            },
+          ],
+        ],
+      },
+      {
+        kind: "list",
+        start: null,
+        items: [
+          [
+            {
+              kind: "paragraph",
+              children: [{ kind: "text", text: "intro" }],
+            },
+          ],
+        ],
+      },
+      {
+        kind: "list",
+        start: 2,
+        items: [
+          [
+            {
+              kind: "code_block",
+              language: "js",
+              info: "js",
+              text: "https://example.com #general",
+            },
+          ],
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "quote",
+            blocks: [
+              {
+                kind: "paragraph",
+                children: [{ kind: "text", text: "intro" }],
+              },
+            ],
+          },
+          {
+            kind: "list",
+            start: 2,
+            items: [
+              [
+                {
+                  kind: "code_block",
+                  language: "js",
+                  info: "js",
+                  text: "https://example.com #general",
+                },
+              ],
+            ],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "paragraph",
+            children: [{ kind: "text", text: "intro\n+ \ncontinued" }],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "paragraph",
+            children: [{ kind: "text", text: "intro" }],
+          },
+        ],
+      },
+      {
+        kind: "list",
+        start: null,
+        items: [[]],
+      },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "continued" }],
+      },
     ]);
+    expect(
+      collectInlines(orderedListInterrupts.blocks).filter(
+        (node) => node.kind === "external_link" || node.kind === "channel_link",
+      ),
+    ).toEqual([]);
 
     const whitespaceOnlyFenceLines = parseRichText({
       text: ["- ~~~js", "  abc", "      ", "   ", "  xyz", "  ~~~"].join("\n"),
