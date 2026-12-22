@@ -678,6 +678,37 @@ describe("rich text parser and link policy", () => {
         text: "    ```\nhttps://evil.example/inside-code",
       },
     ]);
+
+    const escapedBacktickCode = parseRichText({
+      text: [
+        "\\``https://docs.example #general`",
+        "\\` `https://docs.example #general`",
+        "\\\\`https://docs.example`",
+        "`a\\`",
+      ].join("\n"),
+      policy,
+    });
+    expect(
+      collectInlines(escapedBacktickCode.blocks).filter(
+        (n) =>
+          n.kind === "external_link" ||
+          n.kind === "workspace_link" ||
+          n.kind === "channel_link",
+      ),
+    ).toEqual([]);
+    expect(escapedBacktickCode.blocks[0]).toEqual({
+      kind: "paragraph",
+      children: [
+        { kind: "text", text: "`" },
+        { kind: "code", text: "https://docs.example #general" },
+        { kind: "text", text: "\n` " },
+        { kind: "code", text: "https://docs.example #general" },
+        { kind: "text", text: "\n\\" },
+        { kind: "code", text: "https://docs.example" },
+        { kind: "text", text: "\n" },
+        { kind: "code", text: "a\\" },
+      ],
+    });
   });
 
   test("[control:rich-text-guest-isolation] fails closed on workspace origins in guest mode, allows Wikipedia /w/index.php, and neutralizes raw mention UUIDs in Guest View and Revisions", () => {

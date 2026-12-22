@@ -263,22 +263,55 @@ function resolveMarks(tokens: readonly Token[]): RichInline[] {
   return root.children;
 }
 
+const ASCII_PUNCTUATION = /[!-/:-@[-`{-~]/;
+
 function findCodeSpans(text: string): Map<number, number> {
-  const runs = Array.from(text.matchAll(/`+/g), (match) => ({
-    at: match.index,
-    length: match[0].length,
-  }));
-  const next = new Map<number, number>();
+  const runsByLength = new Map<number, number[]>();
+  for (const match of text.matchAll(/`+/g)) {
+    const length = match[0].length;
+    let list = runsByLength.get(length);
+    if (list === undefined) {
+      list = [];
+      runsByLength.set(length, list);
+    }
+    list.push(match.index);
+  }
+  const cursorByLength = new Map<number, number>();
   const pairs = new Map<number, number>();
-  for (const run of runs.toReversed()) {
-    const close = next.get(run.length);
-    if (close !== undefined) pairs.set(run.at, close);
-    next.set(run.length, run.at);
+  for (let i = 0; i < text.length;) {
+    if (
+      text[i] === "\\" &&
+      i + 1 < text.length &&
+      ASCII_PUNCTUATION.test(text[i + 1] ?? "")
+    ) {
+      i += 2;
+      continue;
+    }
+    if (text[i] !== "`") {
+      i += 1;
+      continue;
+    }
+    let end = i;
+    while (text[end] === "`") end += 1;
+    const length = end - i;
+    const list = runsByLength.get(length);
+    let cursor = cursorByLength.get(length) ?? 0;
+    if (list !== undefined) {
+      while (cursor < list.length && (list[cursor] ?? -1) < end) {
+        cursor += 1;
+      }
+      cursorByLength.set(length, cursor);
+      const close = list[cursor];
+      if (close !== undefined) {
+        pairs.set(i, close);
+        i = close + length;
+        continue;
+      }
+    }
+    i = end;
   }
   return pairs;
 }
-
-const ASCII_PUNCTUATION = /[!-/:-@[-`{-~]/;
 
 function readLinkDestination(
   text: string,
