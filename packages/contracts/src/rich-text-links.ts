@@ -166,10 +166,12 @@ function hasUnsafeRawChars(raw: string): boolean {
 }
 const RAW_MENTION_IN_URL_PATTERN =
   /nech(?:\\?:|%3[aA])p(?:\\?:|%3[aA])[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}/;
-const URL_LIKE_LABEL =
-  /^(?:https?:\/\/)?([a-z0-9\u00A0-\uFFFF](?:[a-z0-9\u00A0-\uFFFF-]{0,61}[a-z0-9\u00A0-\uFFFF])?(?:\.[a-z0-9\u00A0-\uFFFF](?:[a-z0-9\u00A0-\uFFFF-]{0,61}[a-z0-9\u00A0-\uFFFF])?)+)\.?(?::\d{1,5})?(?:[/?#].*)?$/i;
-const EXPLICIT_SCHEME_HOST =
-  /^https?:\/\/(\[[0-9a-f:.]+\]|[a-z0-9\u00A0-\uFFFF](?:[a-z0-9\u00A0-\uFFFF-]{0,61}[a-z0-9\u00A0-\uFFFF])?)\.?(?::\d{1,5})?(?:[/?#].*)?$/i;
+const HOST_LABEL_PART =
+  /^[a-z0-9\u00A0-\uFFFF](?:[a-z0-9\u00A0-\uFFFF-]{0,61}[a-z0-9\u00A0-\uFFFF])?$/i;
+const IPV6_LITERAL_HOST = /^\[[0-9a-f:.]+\]$/i;
+const WEB_SCHEME_PREFIX = /^https?:\/\//i;
+const MAILTO_SCHEME_PREFIX = /^mailto:/i;
+const PORT_DIGITS = /^\d{1,5}$/;
 
 interface ParsedUrlLike {
   readonly href: string;
@@ -471,20 +473,104 @@ function trimLabelToken(token: string): string {
   return withoutLead.slice(0, end);
 }
 
-function matchLabelHost(candidate: string): string | undefined {
-  return (
-    URL_LIKE_LABEL.exec(candidate)?.[1] ??
-    EXPLICIT_SCHEME_HOST.exec(candidate)?.[1]
-  );
+interface LabelHostRef {
+  readonly kind: "web" | "mailto";
+  readonly host: string;
+  readonly address?: string | undefined;
 }
 
-function extractLabelHosts(token: string): string[] {
+function cutBeforeQueryOrHash(value: string): string {
+  let end = value.length;
+  const q = value.indexOf("?");
+  const h = value.indexOf("#");
+  if (q >= 0 && q < end) end = q;
+  if (h >= 0 && h < end) end = h;
+  return value.slice(0, end);
+}
+
+function isValidHost(host: string, allowSingleOrIpv6: boolean): boolean {
+  if (host === "") return false;
+  if (allowSingleOrIpv6 && IPV6_LITERAL_HOST.test(host)) return true;
+  const parts = host.split(".");
+  if (!allowSingleOrIpv6 && parts.length < 2) return false;
+  for (const part of parts) {
+    if (part.length === 0 || part.length > 63 || !HOST_LABEL_PART.test(part)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function parseMailtoHost(
+  rest: string,
+  allowSingleOrIpv6: boolean,
+): LabelHostRef | undefined {
+  const addr = cutBeforeQueryOrHash(rest);
+  const at = addr.indexOf("@");
+  if (at <= 0 || addr.indexOf("@", at + 1) !== -1 || addr.includes("/")) {
+    return undefined;
+  }
+  const rawHost = addr.slice(at + 1);
+  const candidate = rawHost.endsWith(".") ? rawHost.slice(0, -1) : rawHost;
+  if (!isValidHost(candidate, allowSingleOrIpv6)) return undefined;
+  const host = normalizeHost(candidate);
+  return {
+    kind: "mailto",
+    host,
+    address: `${addr.slice(0, at).toLowerCase()}@${host}`,
+  };
+}
+
+function parseWebAuthorityHost(
+  rest: string,
+  allowSingleOrIpv6: boolean,
+): LabelHostRef | undefined {
+  let end = rest.length;
+  const slash = rest.indexOf("/");
+  const q = rest.indexOf("?");
+  const h = rest.indexOf("#");
+  if (slash >= 0 && slash < end) end = slash;
+  if (q >= 0 && q < end) end = q;
+  if (h >= 0 && h < end) end = h;
+  let authority = rest.slice(0, end);
+  const closeBracket = authority.lastIndexOf("]");
+  const colon = authority.lastIndexOf(":");
+  if (colon > closeBracket && PORT_DIGITS.test(authority.slice(colon + 1))) {
+    authority = authority.slice(0, colon);
+  }
+  const candidate = authority.endsWith(".")
+    ? authority.slice(0, -1)
+    : authority;
+  if (!isValidHost(candidate, allowSingleOrIpv6)) return undefined;
+  return { kind: "web", host: normalizeHost(candidate) };
+}
+
+function matchLabelHost(candidate: string): LabelHostRef | undefined {
+  if (MAILTO_SCHEME_PREFIX.test(candidate)) {
+    return parseMailtoHost(candidate.slice(7), true);
+  }
+  const webPrefix = WEB_SCHEME_PREFIX.exec(candidate)?.[0];
+  if (webPrefix !== undefined) {
+    return parseWebAuthorityHost(candidate.slice(webPrefix.length), true);
+  }
+  if (
+    candidate.includes("@") &&
+    !candidate.includes("/") &&
+    !candidate.includes("?") &&
+    !candidate.includes("#")
+  ) {
+    return parseMailtoHost(candidate, false);
+  }
+  return parseWebAuthorityHost(candidate, false);
+}
+
+function extractLabelHosts(token: string): LabelHostRef[] {
   const trimmed = trimLabelToken(token);
   if (trimmed === "") return [];
-  const hosts: string[] = [];
+  const hosts: LabelHostRef[] = [];
   const direct = matchLabelHost(trimmed);
   if (direct !== undefined) {
-    hosts.push(normalizeHost(direct));
+    hosts.push(direct);
   }
   if (!trimmed.includes(",") && !trimmed.includes(";")) {
     return hosts;
@@ -493,7 +579,7 @@ function extractLabelHosts(token: string): string[] {
     const cleanPart = trimLabelToken(part);
     const match = matchLabelHost(cleanPart);
     if (match !== undefined) {
-      hosts.push(normalizeHost(match));
+      hosts.push(match);
     }
   }
   return hosts;
@@ -506,17 +592,26 @@ export function detectLinkHostHint(
   const cleaned = sanitizeLinkLabelText(labelText).trim();
   if (cleaned === "") return undefined;
   let targetHost: string | null = null;
-  if (!href.startsWith("/w/") && !href.startsWith("mailto:")) {
+  let targetMailto: string | null = null;
+  if (href.startsWith("mailto:")) {
+    targetMailto = parseMailtoHost(href.slice(7), true)?.address ?? null;
+  } else if (!href.startsWith("/w/")) {
     const parsedTarget = parseUrl(href);
     if (parsedTarget === null) return undefined;
     targetHost = normalizeHost(parsedTarget.hostname);
   }
   for (const token of cleaned.split(/\s+/)) {
-    for (const labelHost of extractLabelHosts(token)) {
+    for (const ref of extractLabelHosts(token)) {
+      if (targetMailto !== null) {
+        if (ref.kind !== "mailto" || ref.address !== targetMailto) {
+          return href;
+        }
+        continue;
+      }
       if (targetHost === null) {
         return href;
       }
-      if (labelHost !== targetHost) {
+      if (ref.host !== targetHost) {
         return targetHost;
       }
     }

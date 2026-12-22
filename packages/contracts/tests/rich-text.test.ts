@@ -2553,6 +2553,87 @@ describe("rich text parser and link policy", () => {
       },
     ]);
 
+    const mailtoHostHints = parseRichText({
+      text: [
+        "[mailto:info@books.example](https://support.example/contact)",
+        "[mailto:info@books.example?subject=hi](https://support.example/contact)",
+        "[mailto:info@books.example](/w/alex/channels/general)",
+        "[mailto:info@books.example](mailto:phish@evil.example)",
+        "[mailto:info@books.example](mailto:other@books.example)",
+        "[mailto:info@books.example](mailto:info@books.example)",
+        "[mailto:info@books.example](mailto:info@books.example?subject=hi)",
+        "[info@books.example](https://support.example/contact)",
+        "[info@books.example](mailto:info@books.example)",
+        "[mailto:info@bücher.example](https://bücher.example/)",
+      ].join("\n"),
+      policy,
+    });
+    expect(
+      collectInlines(mailtoHostHints.blocks).filter(
+        (n) => n.kind === "external_link" || n.kind === "workspace_link",
+      ),
+    ).toEqual([
+      {
+        kind: "external_link",
+        href: "https://support.example/contact",
+        hostHint: "support.example",
+        children: [{ kind: "text", text: "mailto:info@books.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://support.example/contact",
+        hostHint: "support.example",
+        children: [
+          { kind: "text", text: "mailto:info@books.example?subject=hi" },
+        ],
+      },
+      {
+        kind: "workspace_link",
+        href: "/w/alex/channels/general",
+        hostHint: "/w/alex/channels/general",
+        children: [{ kind: "text", text: "mailto:info@books.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:phish@evil.example",
+        hostHint: "mailto:phish@evil.example",
+        children: [{ kind: "text", text: "mailto:info@books.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:other@books.example",
+        hostHint: "mailto:other@books.example",
+        children: [{ kind: "text", text: "mailto:info@books.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:info@books.example",
+        children: [{ kind: "text", text: "mailto:info@books.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:info@books.example?subject=hi",
+        children: [{ kind: "text", text: "mailto:info@books.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://support.example/contact",
+        hostHint: "support.example",
+        children: [{ kind: "text", text: "info@books.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:info@books.example",
+        children: [{ kind: "text", text: "info@books.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://xn--bcher-kva.example/",
+        hostHint: "xn--bcher-kva.example",
+        children: [{ kind: "text", text: "mailto:info@bücher.example" }],
+      },
+    ]);
+
     const indentedFence = parseRichText({
       text: ["```", "    ```", "https://evil.example/inside-code", "```"].join(
         "\n",
@@ -3462,6 +3543,7 @@ describe("rich text parser and link policy", () => {
       `[${"https://\\*".repeat(1599)}\\]`,
       `[${"https://[]".repeat(1599)}\\]`,
       `https://a${".".repeat(1980)}b `.repeat(8),
+      `[${"aa.".repeat(5000)}!](https://b.com)`,
     ]) {
       const startedAt = performance.now();
       const parsed = parseRichMessageBlocks(
