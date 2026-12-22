@@ -787,6 +787,7 @@ export function parseInlineLines(
             resolveMarks(tokens.splice(opener).slice(1)),
           );
           if (emitLink(decision, children, false, target.raw)) {
+            brackets.length = 0;
             if (target.title !== undefined && target.title.trim() !== "") {
               const cleanTitle = sanitizeLinkLabelText(
                 shouldHideRawMentionIds(policy)

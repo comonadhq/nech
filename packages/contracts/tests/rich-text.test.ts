@@ -1307,6 +1307,31 @@ describe("rich text parser and link policy", () => {
         children: [{ kind: "text", text: "balanced" }],
       },
     ]);
+
+    const nestedExplicitLinks = parseRichText({
+      text: "[See [the guide](https://docs.example)](https://portal.example)",
+      policy,
+    });
+    expect(nestedExplicitLinks.blocks).toEqual([
+      {
+        kind: "paragraph",
+        children: [
+          { kind: "text", text: "[See " },
+          {
+            kind: "external_link",
+            href: "https://docs.example/",
+            children: [{ kind: "text", text: "the guide" }],
+          },
+          { kind: "text", text: "](" },
+          {
+            kind: "external_link",
+            href: "https://portal.example/",
+            children: [{ kind: "text", text: "https://portal.example" }],
+          },
+          { kind: "text", text: ")" },
+        ],
+      },
+    ]);
   });
 
   test("[control:rich-text-guest-isolation] fails closed on workspace origins in guest mode, allows Wikipedia /w/index.php, and neutralizes raw mention UUIDs in Guest View and Revisions", () => {
