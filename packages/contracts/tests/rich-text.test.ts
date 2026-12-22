@@ -815,6 +815,83 @@ describe("rich text parser and link policy", () => {
         ],
       },
     ]);
+
+    const tabPaddedLists = parseRichText({
+      text: [
+        "-\t```ts",
+        "\tconst n = 1;",
+        "\t```",
+        "",
+        "1.\t```ts",
+        "\tconst n = 2;",
+        "\t```",
+        "",
+        "> -\t~~~js",
+        "> \tconst n = 3;",
+        "Please read https://example.com/tab",
+      ].join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(tabPaddedLists.blocks).toEqual([
+      {
+        kind: "list",
+        start: null,
+        items: [
+          [
+            {
+              kind: "code_block",
+              language: "ts",
+              info: "ts",
+              text: "const n = 1;",
+            },
+          ],
+        ],
+      },
+      {
+        kind: "list",
+        start: 1,
+        items: [
+          [
+            {
+              kind: "code_block",
+              language: "ts",
+              info: "ts",
+              text: "const n = 2;",
+            },
+          ],
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "list",
+            start: null,
+            items: [
+              [
+                {
+                  kind: "code_block",
+                  language: "js",
+                  info: "js",
+                  text: "const n = 3;",
+                },
+              ],
+            ],
+          },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [
+          { kind: "text", text: "Please read " },
+          {
+            kind: "external_link",
+            href: "https://example.com/tab",
+            children: [{ kind: "text", text: "https://example.com/tab" }],
+          },
+        ],
+      },
+    ]);
   });
 
   test("[control:rich-text-link-policy] enforces safe schemes, rejects dot segments and userinfo, guards deceptive and IDN hosts, strips bidi, fills blank labels, and never links inside code", () => {

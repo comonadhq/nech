@@ -12,7 +12,10 @@ import {
   type RichCell,
 } from "./rich-text-links";
 
-function indentOf(text: string): {
+function indentOf(
+  text: string,
+  startColumn = 0,
+): {
   readonly width: number;
   readonly length: number;
 } {
@@ -20,7 +23,7 @@ function indentOf(text: string): {
   let length = 0;
   for (; length < text.length; length += 1) {
     if (text[length] === " ") width += 1;
-    else if (text[length] === "\t") width += 4 - (width % 4);
+    else if (text[length] === "\t") width += 4 - ((startColumn + width) % 4);
     else break;
   }
   return { width, length };
@@ -292,7 +295,10 @@ function advanceInnerParagraphState(
       ? LIST_PATTERN.exec(body)?.[1]
       : undefined;
     if (listMarker !== undefined) {
-      const gap = indentOf(body.slice(listMarker.length));
+      const gap = indentOf(
+        body.slice(listMarker.length),
+        indent.width + listMarker.length,
+      );
       const pad =
         gap.width >= 1 &&
         gap.width <= 4 &&
@@ -545,7 +551,7 @@ export function parseBlocks(
               ? LIST_PATTERN.exec(rest)?.[1]
               : undefined;
           if (own === undefined || own.at(-1) !== family) break;
-          const gap = indentOf(rest.slice(own.length));
+          const gap = indentOf(rest.slice(own.length), lead.width + own.length);
           const pad =
             gap.width >= 1 &&
             gap.width <= 4 &&
