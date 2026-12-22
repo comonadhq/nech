@@ -77,8 +77,6 @@ describe("rich message view builder and renderer", () => {
     });
     expect(linkedAll.unlinkedChips).toEqual([]);
     const singleDoc = linkedAll.documents[0];
-    expect(singleDoc).toBeDefined();
-    expect(singleDoc).not.toBeNull();
     if (singleDoc === null || singleDoc === undefined) {
       throw new Error("Expected parsed rich text document for single mention");
     }
@@ -188,8 +186,6 @@ describe("rich message view builder and renderer", () => {
     expect(afterMembershipChange).not.toBe(first);
 
     const doc = first.documents[0];
-    expect(doc).toBeDefined();
-    expect(doc).not.toBeNull();
     if (doc === null || doc === undefined) {
       throw new Error("Expected parsed rich text document for render test");
     }
