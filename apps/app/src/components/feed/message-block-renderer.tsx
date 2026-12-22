@@ -239,24 +239,31 @@ export function MessageCardBody({
   isRedacted,
 }: MessageCardBodyProps): React.JSX.Element {
   const { origins: workspaceOrigins } = useWorkspaceOrigins();
-  const richView =
-    message.status === "live"
-      ? buildRichMessageView({
-          cacheId: `${message.id}:${message.revisionCount}`,
-          blocks: message.blocks,
-          mentions: message.mentions,
-          surface: {
-            kind: "workspace",
-            workspaceSlug,
-            workspaceOrigins,
-            accessibleChannelSlugs,
-            linkMentions: true,
-          },
-        })
-      : { documents: [], unlinkedChips: [] };
-  const { documents, unlinkedChips } = richView;
   const isApproval =
     message.kind === "approval_request" || message.kind === "approval_response";
+  const rendersRichTextBlocks =
+    message.status === "live" &&
+    !isRedacted &&
+    message.kind !== "approval_request";
+  const richView = rendersRichTextBlocks
+    ? buildRichMessageView({
+        cacheId: `${message.id}:${message.revisionCount}`,
+        blocks: message.blocks,
+        mentions: message.mentions,
+        surface: {
+          kind: "workspace",
+          workspaceSlug,
+          workspaceOrigins,
+          accessibleChannelSlugs,
+          linkMentions: true,
+        },
+      })
+    : {
+        documents: [],
+        unlinkedChips:
+          message.status === "live" && !isRedacted ? message.mentions : [],
+      };
+  const { documents, unlinkedChips } = richView;
   const runs = groupMessageBlockRuns(message.blocks);
   const useExternalRunBodyTestIds =
     !isRedacted &&

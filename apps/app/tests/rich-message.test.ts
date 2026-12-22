@@ -86,6 +86,46 @@ describe("rich message view builder and renderer", () => {
       expect(html).toContain(`href="/w/alex/agents?participantId=${BOB_ID}"`);
       expect(html).toContain(">@bob<");
     }
+
+    const approvalRequestMessage: WebConversationMessage = {
+      status: "live",
+      id: "88888888-8888-4888-8888-888888888888",
+      conversationId: "55555555-5555-4555-8555-555555555555",
+      senderParticipantId: ALICE_ID,
+      senderDisplayName: "Alice",
+      senderHandle: "alice",
+      sequence: "2",
+      postedAt: "2026-12-22T00:00:00Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 0,
+      latestReplyAt: null,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      kind: "approval_request",
+      requestId: null,
+      handoffId: null,
+      knowledgeRequestId: null,
+      approvalId: null,
+      correlationId: null,
+      causationId: null,
+      latestReply: null,
+      mentions: [bobMention],
+      blocks: [{ type: "text", text: "Please review @bob" }],
+    };
+    const approvalHtml = renderToStaticMarkup(
+      React.createElement(MessageCardBody, {
+        workspaceSlug: "alex",
+        accessibleChannelSlugs: ["general"],
+        viewerParticipantId: ALICE_ID,
+        message: approvalRequestMessage,
+        inThreadView: false,
+        isRedacted: false,
+      }),
+    );
+    expect(approvalHtml).toContain('data-testid="mention-chip"');
+    expect(approvalHtml).toContain("@Bob");
   });
 
   test("[control:rich-message-render] renders headings as bold paragraphs, wraps tables in ScrollRegion with empty header td, shows deceptive host hints, and memoizes unchanged messages", () => {
