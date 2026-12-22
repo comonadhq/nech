@@ -118,6 +118,41 @@ as $$
   ) <> ''
 $$;
 
+create or replace function private.trim_workspace_name(p_value text)
+returns text
+language sql
+immutable
+security invoker
+set search_path = ''
+as $$
+  select pg_catalog.btrim(
+    coalesce(p_value, ''),
+    U&' \00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000'
+  )
+$$;
+
+create or replace function private.is_profane_workspace_tokens(
+  p_tokens text[],
+  p_compact text
+)
+returns boolean
+language sql
+immutable
+security invoker
+set search_path = ''
+as $$
+  select
+    p_tokens && private.workspace_blocked_terms('profanity')
+    or (
+      coalesce(pg_catalog.array_length(p_tokens, 1), 0) > 1
+      and coalesce(
+        (select pg_catalog.bool_and(pg_catalog.char_length(t) = 1) from pg_catalog.unnest(p_tokens) as t),
+        false
+      )
+      and p_compact = any(private.workspace_blocked_terms('profanity'))
+    )
+$$;
+
 create or replace function private.workspace_naming_rejection(p_slug text, p_name text)
 returns text
 language plpgsql
@@ -149,8 +184,7 @@ begin
     v_compact_slug := pg_catalog.replace(v_slug, '-', '');
     if v_compact_slug = any(private.workspace_blocked_terms('nech_impersonation'))
        or v_compact_slug = any(private.workspace_blocked_terms('curated_brand'))
-       or v_compact_slug = any(private.workspace_blocked_terms('profanity'))
-       or pg_catalog.string_to_array(v_slug, '-') && private.workspace_blocked_terms('profanity') then
+       or private.is_profane_workspace_tokens(pg_catalog.string_to_array(v_slug, '-'), v_compact_slug) then
       return 'slug_blocked';
     end if;
   end if;
@@ -160,10 +194,7 @@ begin
        or pg_catalog.char_length(p_name) > 120 then
       return 'name_format';
     end if;
-    v_name := pg_catalog.btrim(
-      p_name,
-      U&' \00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000'
-    );
+    v_name := private.trim_workspace_name(p_name);
     if pg_catalog.char_length(v_name) < 1
        or pg_catalog.char_length(v_name) > 120
        or not private.has_visible_workspace_name_char(v_name) then
@@ -174,8 +205,7 @@ begin
       v_compact_name := pg_catalog.replace(v_folded, ' ', '');
       if v_compact_name = any(private.workspace_blocked_terms('nech_impersonation'))
          or v_compact_name = any(private.workspace_blocked_terms('curated_brand'))
-         or v_compact_name = any(private.workspace_blocked_terms('profanity'))
-         or pg_catalog.string_to_array(v_folded, ' ') && private.workspace_blocked_terms('profanity') then
+         or private.is_profane_workspace_tokens(pg_catalog.string_to_array(v_folded, ' '), v_compact_name) then
         return 'name_blocked';
       end if;
     end if;
@@ -225,10 +255,7 @@ begin
   end if;
 
   v_slug := pg_catalog.lower(pg_catalog.btrim(p_slug, ' '));
-  v_name := pg_catalog.btrim(
-    p_name,
-    U&' \00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000'
-  );
+  v_name := private.trim_workspace_name(p_name);
   v_display_name := pg_catalog.btrim(coalesce(p_display_name, ''));
   v_key := nullif(pg_catalog.btrim(coalesce(p_idempotency_key, '')), '');
 
@@ -426,10 +453,7 @@ begin
       return query select 'invalid_input'::text, null::uuid, null::text, null::text;
       return;
     end if;
-    v_next_name := pg_catalog.btrim(
-      p_name,
-      U&' \00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000'
-    );
+    v_next_name := private.trim_workspace_name(p_name);
     if pg_catalog.char_length(v_next_name) < 1
        or pg_catalog.char_length(v_next_name) > 120
        or not private.has_visible_workspace_name_char(v_next_name) then
@@ -518,6 +542,8 @@ alter function private.workspace_blocked_terms(text) owner to nech_bootstrap_wri
 alter function private.fold_workspace_text(text) owner to nech_bootstrap_writer;
 alter function private.has_disallowed_workspace_name_chars(text) owner to nech_bootstrap_writer;
 alter function private.has_visible_workspace_name_char(text) owner to nech_bootstrap_writer;
+alter function private.trim_workspace_name(text) owner to nech_bootstrap_writer;
+alter function private.is_profane_workspace_tokens(text[], text) owner to nech_bootstrap_writer;
 alter function private.workspace_naming_rejection(text, text) owner to nech_bootstrap_writer;
 alter function private.create_workspace_for_human(uuid, text, text, text, text, integer) owner to nech_bootstrap_writer;
 alter function private.rename_workspace_in_tx(text, text) owner to nech_bootstrap_writer;
@@ -528,6 +554,8 @@ revoke all on function private.workspace_blocked_terms(text) from public, anon, 
 revoke all on function private.fold_workspace_text(text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.has_disallowed_workspace_name_chars(text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.has_visible_workspace_name_char(text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
+revoke all on function private.trim_workspace_name(text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
+revoke all on function private.is_profane_workspace_tokens(text[], text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.workspace_naming_rejection(text, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.create_workspace_for_human(uuid, text, text, text, text, integer) from public, anon, authenticated, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 revoke all on function private.rename_workspace_in_tx(text, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;

@@ -26,9 +26,9 @@ Blocked terms live privately in `packages/contracts/src/workspace-naming-terms.t
 
 - System routes: exact match on trimmed, lowercased slug.
 - Nech impersonation and curated registered brands: exact match on the folded value with spaces removed, checked on both slug and name so `"Slack Migration"` passes while `"Slack"` fails.
-- Profanity: whole-token match on space-delimited folded tokens, checked on both slug and name so `"Scunthorpe"` and `"Essex"` pass.
+- Profanity: whole-token match on space-delimited folded tokens plus single-letter spaced or hyphenated evasion, checked on both slug and name so `"Scunthorpe"`, `"Essex"`, `"F AG"`, and `"C Lit"` pass while `"F U C K"` fails.
 
-Canonical processing runs in fixed order: strip ASCII control (`0x00`..`0x1F`, `0x7F`) and bidi-override characters while preserving `U+200D` emoji joiners; trim outer whitespace; reject invisible-only names and enforce `1` to `120` cleaned Unicode code points (without UTF-16 HTML `maxLength` truncation); trim and lowercase slugs before checking `^[a-z0-9]+(-[a-z0-9]+)*$` (`2` to `63` ASCII chars); fold for term matching via `NFKD`, explicit mappings (`ß`->`ss`, `ø`->`o`, `ł`->`l`, `İ`->`i`, `ı`->`i`), combining-mark removal (`U+0300`..`U+036F`), ASCII lowercase, and collapsing non-alphanumeric runs to single spaces.
+Canonical processing runs in fixed order: reject ASCII control (`0x00`..`0x1F`, `0x7F`..`0x9F`) and invisible or bidi-override characters (`U+200B`, `U+200C`, `U+200E`, `U+200F`, `U+202A`..`U+202E`, `U+2066`..`U+2069`, `U+FEFF`) while preserving `U+200D` emoji joiners; bound raw input length (`63` code points for slugs, `120` for names) before trimming outer whitespace; reject invisible-only names and enforce `1` to `120` trimmed Unicode code points (without UTF-16 HTML `maxLength` truncation); trim and lowercase slugs before checking `^[a-z0-9]+(-[a-z0-9]+)*$` (`2` to `63` ASCII chars); fold for term matching via `NFKD`, explicit mappings (`ß`->`ss`, `ø`->`o`, `ł`->`l`, `İ`->`i`, `ı`->`i`), combining-mark removal (`U+0300`..`U+036F`), ASCII lowercase, and collapsing non-alphanumeric runs to single spaces.
 NFKD folding handles Latin diacritics and does not claim general cross-script homoglyph detection.
 `slugifyWorkspaceName` trims leading and trailing hyphens again after the `63`-character cut.
 Output schemas (`WorkspaceSlugSchema`) and `return-url.ts` slug patterns remain backward-compatible so legacy Workspace rows continue to load.
@@ -57,7 +57,7 @@ To prevent a stale browser tab from addressing a different Workspace after slug 
 The cookie is an untrusted hint validated strictly against live memberships and non-archived visible Conversations (excluding archived Channels and oversight Agent DMs from automatic restore); sign-out preserves the cookie so re-login reopens the last Workspace.
 `proxy.ts` redirects signed-out `/` to `/login` and passes signed-in `/` to `apps/app/src/app/page.tsx`, the sole entry resolver (`DEFAULT_AUTH_RETURN_PATH = "/"`), removing duplicate first-Workspace lookups from password login and Google callback.
 On `/`, `401` redirects to `/login`, `503` renders a recoverable outage view, `0` memberships redirects to `/onboarding`, and `>= 1` memberships opens the active or first Workspace while keeping `/onboarding` directly reachable.
-`/w/[workspaceSlug]/page.tsx` honors valid `?channel=`, then restores the saved eligible non-archived Conversation, then falls back to the open default Channel or empty state.
+`/w/[workspaceSlug]/page.tsx` honors explicit `?channel=` (falling back to the default Channel when missing or invalid), and on bare `/w/<slug>` restores the saved eligible non-archived Conversation before falling back to the open default Channel or empty state.
 The sidebar header, minimized `SidebarRail`, and mobile drawer share one `@nech/ui` `Menu` (`WorkspaceMenu`) for switching, owner-gated rename (`viewerRole === "owner"`, dialog state outside `MenuContent`), invites, and Workspace creation, deleting `WorkspaceSwitcherDialog` and adding a local Workspaces group to `QuickSwitcher`.
 
 ## Domain and effects

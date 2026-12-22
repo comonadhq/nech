@@ -12,6 +12,7 @@ import {
   type WorkspaceInviteId,
 } from "@nech/auth";
 import {
+  countCodePoints,
   describeWorkspaceNamingRejection,
   MAX_WORKSPACE_NAME_CODE_POINTS,
   MAX_WORKSPACE_SLUG_LENGTH,
@@ -46,10 +47,6 @@ export const DEFAULT_MEMBER_DISPLAY_NAME = "Workspace Member";
 
 const CHANNEL_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const CHANNEL_SLUG_INPUT_PATTERN = /^\s*[a-zA-Z0-9][a-zA-Z0-9-]{0,62}\s*$/;
-
-function codePointLength(value: string): number {
-  return Array.from(value).length;
-}
 
 export const WorkspaceSlugSchema = Schema.String.check(
   Schema.isMinCodePoints(MIN_WORKSPACE_SLUG_LENGTH),
@@ -765,8 +762,8 @@ export function parseCreateWorkspaceCommand(
   if (
     resolvedDisplayName.length === 0 ||
     (input.displayName !== undefined &&
-      codePointLength(input.displayName) > 120) ||
-    codePointLength(resolvedDisplayName) > 120
+      countCodePoints(input.displayName) > 120) ||
+    countCodePoints(resolvedDisplayName) > 120
   ) {
     return failInvalid("display name must be 1 to 120 characters");
   }
@@ -845,8 +842,8 @@ export function parseRedeemWorkspaceInviteCommand(
   if (
     resolvedDisplayName.length === 0 ||
     (input.displayName !== undefined &&
-      codePointLength(input.displayName) > 120) ||
-    codePointLength(resolvedDisplayName) > 120
+      countCodePoints(input.displayName) > 120) ||
+    countCodePoints(resolvedDisplayName) > 120
   ) {
     return failInvalid("display name must be 1 to 120 characters");
   }
@@ -895,7 +892,7 @@ export function parseCreateChannelCommand(
 ): Effect.Effect<CreateChannelCommand, InvalidInput> {
   const normalizedSlug = input.slug.trim().toLowerCase();
   if (
-    codePointLength(input.slug) > 63 ||
+    countCodePoints(input.slug) > 63 ||
     !CHANNEL_SLUG_PATTERN.test(normalizedSlug)
   ) {
     return failInvalid(
@@ -905,22 +902,22 @@ export function parseCreateChannelCommand(
   const trimmedName = input.name.trim();
   if (
     trimmedName.length === 0 ||
-    codePointLength(input.name) > 120 ||
-    codePointLength(trimmedName) > 120
+    countCodePoints(input.name) > 120 ||
+    countCodePoints(trimmedName) > 120
   ) {
     return failInvalid("channel name must be 1 to 120 characters");
   }
   const purpose = (input.purpose ?? "").trim();
   if (
-    (input.purpose !== undefined && codePointLength(input.purpose) > 1000) ||
-    codePointLength(purpose) > 1000
+    (input.purpose !== undefined && countCodePoints(input.purpose) > 1000) ||
+    countCodePoints(purpose) > 1000
   ) {
     return failInvalid("channel purpose must be 1000 characters or fewer");
   }
   if (
     input.initialInstructions !== undefined &&
     (input.initialInstructions.trim().length === 0 ||
-      codePointLength(input.initialInstructions) > 16000)
+      countCodePoints(input.initialInstructions) > 16000)
   ) {
     return failInvalid("channel instructions must be 1 to 16000 characters");
   }
@@ -966,7 +963,7 @@ export function parseUpdateChannelCommand(
   if (input.slug !== undefined) {
     normalizedSlug = input.slug.trim().toLowerCase();
     if (
-      codePointLength(input.slug) > 63 ||
+      countCodePoints(input.slug) > 63 ||
       !CHANNEL_SLUG_PATTERN.test(normalizedSlug)
     ) {
       return failInvalid(
@@ -979,8 +976,8 @@ export function parseUpdateChannelCommand(
     trimmedName = input.name.trim();
     if (
       trimmedName.length === 0 ||
-      codePointLength(input.name) > 120 ||
-      codePointLength(trimmedName) > 120
+      countCodePoints(input.name) > 120 ||
+      countCodePoints(trimmedName) > 120
     ) {
       return failInvalid("channel name must be 1 to 120 characters");
     }
@@ -989,8 +986,8 @@ export function parseUpdateChannelCommand(
   if (input.purpose !== undefined) {
     trimmedPurpose = input.purpose.trim();
     if (
-      codePointLength(input.purpose) > 1000 ||
-      codePointLength(trimmedPurpose) > 1000
+      countCodePoints(input.purpose) > 1000 ||
+      countCodePoints(trimmedPurpose) > 1000
     ) {
       return failInvalid("channel purpose must be 1000 characters or fewer");
     }
@@ -1080,7 +1077,7 @@ export function parsePublishChannelInstructionsCommand(
   if (!parsedConv.ok) {
     return failInvalid("invalid conversation identifier");
   }
-  if (input.body.trim().length === 0 || codePointLength(input.body) > 16000) {
+  if (input.body.trim().length === 0 || countCodePoints(input.body) > 16000) {
     return failInvalid("channel instructions must be 1 to 16000 characters");
   }
   return Effect.succeed({

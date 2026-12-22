@@ -31,6 +31,14 @@ describe("workspace naming contract", () => {
       ok: true,
       value: { slug: "scunthorpe", name: "Scunthorpe Essex" },
     });
+    expect(parseWorkspaceNaming({ slug: "f-ag", name: "F AG" })).toEqual({
+      ok: true,
+      value: { slug: "f-ag", name: "F AG" },
+    });
+    expect(parseWorkspaceNaming({ slug: "c-lit", name: "C Lit" })).toEqual({
+      ok: true,
+      value: { slug: "c-lit", name: "C Lit" },
+    });
 
     for (const systemSlug of [
       "api",

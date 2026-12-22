@@ -142,17 +142,27 @@ export function normalizeLegacyWorkspaceSlugStructurally(
   return normalized;
 }
 
+function hasProfaneTokens(tokens: readonly string[], compact: string): boolean {
+  if (
+    tokens.length > 1 &&
+    tokens.every((token) => token.length === 1) &&
+    PROFANITY_SET.has(compact)
+  ) {
+    return true;
+  }
+  for (const token of tokens) {
+    if (PROFANITY_SET.has(token)) return true;
+  }
+  return false;
+}
+
 function isBlockedSlug(normalizedSlug: string): boolean {
   if (SYSTEM_ROUTE_SET.has(normalizedSlug)) return true;
   const compact = normalizedSlug.replace(/-/g, "");
   if (NECH_IMPERSONATION_SET.has(compact) || CURATED_BRAND_SET.has(compact)) {
     return true;
   }
-  if (PROFANITY_SET.has(compact)) return true;
-  for (const token of normalizedSlug.split("-")) {
-    if (PROFANITY_SET.has(token)) return true;
-  }
-  return false;
+  return hasProfaneTokens(normalizedSlug.split("-"), compact);
 }
 
 function isBlockedName(cleanedName: string): boolean {
@@ -162,11 +172,7 @@ function isBlockedName(cleanedName: string): boolean {
   if (NECH_IMPERSONATION_SET.has(compact) || CURATED_BRAND_SET.has(compact)) {
     return true;
   }
-  if (PROFANITY_SET.has(compact)) return true;
-  for (const token of folded.split(" ")) {
-    if (PROFANITY_SET.has(token)) return true;
-  }
-  return false;
+  return hasProfaneTokens(folded.split(" "), compact);
 }
 
 export function parseWorkspaceNaming(

@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  countCodePoints,
   describeWorkspaceNamingRejection,
   formatWorkspaceUrl,
   MAX_WORKSPACE_NAME_CODE_POINTS,
@@ -93,12 +92,6 @@ export function WorkspaceMenu({
 
   const renameValidationError = React.useMemo(() => {
     if (!nameChanged && !slugChanged) return null;
-    if (
-      nameChanged &&
-      countCodePoints(trimmedName) > MAX_WORKSPACE_NAME_CODE_POINTS
-    ) {
-      return `Workspace name must be 1 to ${MAX_WORKSPACE_NAME_CODE_POINTS} characters.`;
-    }
     const checked = parseWorkspaceNaming({
       ...(nameChanged ? { name } : {}),
       ...(slugChanged ? { slug } : {}),
@@ -106,7 +99,7 @@ export function WorkspaceMenu({
     return checked.ok
       ? null
       : describeWorkspaceNamingRejection(checked.rejection);
-  }, [name, slug, trimmedName, nameChanged, slugChanged]);
+  }, [name, slug, nameChanged, slugChanged]);
 
   const renameMutation = useMutation<
     {

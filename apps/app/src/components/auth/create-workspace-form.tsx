@@ -1,10 +1,8 @@
 "use client";
 
 import {
-  countCodePoints,
   describeWorkspaceNamingRejection,
   formatWorkspaceUrl,
-  MAX_WORKSPACE_NAME_CODE_POINTS,
   parseWorkspaceNaming,
   slugifyWorkspaceName,
 } from "@nech/contracts";
@@ -84,12 +82,6 @@ export function CreateWorkspaceForm({
       setErrorMessage("Workspace name and URL slug are required.");
       return;
     }
-    if (countCodePoints(trimmedName) > MAX_WORKSPACE_NAME_CODE_POINTS) {
-      setErrorMessage(
-        `Workspace name must be 1 to ${MAX_WORKSPACE_NAME_CODE_POINTS} characters.`,
-      );
-      return;
-    }
     const checkedNaming = parseWorkspaceNaming({ name, slug });
     if (!checkedNaming.ok) {
       setErrorMessage(
@@ -148,12 +140,6 @@ export function CreateWorkspaceForm({
   const trimmedSlug = slug.trim().toLowerCase();
   const liveNamingWarning = React.useMemo(() => {
     if (name.trim() === "" && trimmedSlug === "") return null;
-    if (
-      name.trim() !== "" &&
-      countCodePoints(name.trim()) > MAX_WORKSPACE_NAME_CODE_POINTS
-    ) {
-      return `Workspace name must be 1 to ${MAX_WORKSPACE_NAME_CODE_POINTS} characters.`;
-    }
     const checked = parseWorkspaceNaming({
       ...(name.trim() !== "" ? { name } : {}),
       ...(trimmedSlug !== "" ? { slug } : {}),

@@ -1236,6 +1236,8 @@ describe("packages/db B05 workspace, invite, channel, DM, and instruction lifecy
       { slug: "alex", name: "Alex" },
       { slug: "slack-migration", name: "Slack Migration" },
       { slug: "scunthorpe", name: "Scunthorpe Essex" },
+      { slug: "f-ag", name: "F AG" },
+      { slug: "c-lit", name: "C Lit" },
       { slug: "  API-Create-1234  ", name: "  Created Via API  " },
       { slug: "api", name: "Valid Name" },
       { slug: "connect", name: "Valid Name" },
