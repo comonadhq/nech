@@ -528,6 +528,7 @@ describe("rich text parser and link policy", () => {
         "[https://other.example or https://docs.example](https://other.example/page)",
         "[See (https://docs.example).](https://other.example/page)",
         "[docs.example,other.example](https://other.example/page)",
+        "[guide.example/start,docs.example](https://guide.example/)",
         "[https://google.com](/w/alex/channels/general)",
         "[https://google.com](mailto:phish@evil.example)",
       ].join("\n"),
@@ -574,6 +575,17 @@ describe("rich text parser and link policy", () => {
           {
             kind: "text",
             text: "docs.example,other.example",
+          },
+        ],
+      },
+      {
+        kind: "external_link",
+        href: "https://guide.example/",
+        hostHint: "guide.example",
+        children: [
+          {
+            kind: "text",
+            text: "guide.example/start,docs.example",
           },
         ],
       },

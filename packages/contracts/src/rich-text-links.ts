@@ -444,14 +444,14 @@ function extractLabelHosts(token: string): string[] {
     .replace(LABEL_TOKEN_LEADING_PUNCT, "")
     .replace(LABEL_TOKEN_TRAILING_PUNCT, "");
   if (trimmed === "") return [];
+  const hosts: string[] = [];
   const direct = URL_LIKE_LABEL.exec(trimmed)?.[1];
   if (direct !== undefined) {
-    return [normalizeHost(direct)];
+    hosts.push(normalizeHost(direct));
   }
   if (!trimmed.includes(",") && !trimmed.includes(";")) {
-    return [];
+    return hosts;
   }
-  const hosts: string[] = [];
   for (const part of trimmed.split(/[,;]+/)) {
     const cleanPart = part
       .replace(LABEL_TOKEN_LEADING_PUNCT, "")
