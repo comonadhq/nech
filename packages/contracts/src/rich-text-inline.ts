@@ -533,7 +533,7 @@ const UNICODE_WORD_BEFORE = /[\p{L}\p{M}\p{N}_/#&]/u;
 const CHANNEL_PATTERN =
   /#([a-z0-9][a-z0-9-]{0,62})(?![\p{L}\p{M}\p{N}_-]|\.[A-Za-z0-9])/iuy;
 const STATUS_PATTERN = new RegExp(
-  `\\[(${WORKFLOW_STATUS_TAGS.join("|")})\\](?=(?:[*_~]{1,3})?(?:[ \\t\\n]|$))`,
+  `\\[(${WORKFLOW_STATUS_TAGS.join("|")})\\](?=[*_~]*(?:[ \\t\\n]|$))`,
   "y",
 );
 

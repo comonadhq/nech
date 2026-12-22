@@ -292,6 +292,31 @@ describe("rich text parser and link policy", () => {
       ],
     });
 
+    const nestedMarkStatus = parseRichText({
+      text: "**__[DONE]__** shipped",
+      policy: workspacePolicy(),
+    });
+    expect(nestedMarkStatus.blocks[0]).toEqual({
+      kind: "paragraph",
+      children: [
+        {
+          kind: "strong",
+          children: [
+            { kind: "strong", children: [{ kind: "status", tag: "DONE" }] },
+          ],
+        },
+        { kind: "text", text: " shipped" },
+      ],
+    });
+    expect(
+      collectInlines(
+        parseRichText({
+          text: "**__[DONE]__ shipped",
+          policy: workspacePolicy(),
+        }).blocks,
+      ).filter((n) => n.kind === "status"),
+    ).toEqual([]);
+
     const linkPr = parseRichText({
       text: "[PR](https://github.com/comonadhq/nech/pull/60) ready",
       policy: workspacePolicy(),
