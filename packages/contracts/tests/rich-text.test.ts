@@ -530,6 +530,7 @@ describe("rich text parser and link policy", () => {
         "[safe\u202e\u200blabel](https://example.com/clean)",
         "[   ](https://example.com/blank)",
         "[bad](javascript:alert(1))",
+        "https://evil.example\\path",
         "`https://example.com` and `#nech` and `@alice`",
       ].join("\n"),
       policy,
@@ -590,6 +591,8 @@ describe("rich text parser and link policy", () => {
         "[See (https://docs.example).](https://other.example/page)",
         "[docs.example,other.example](https://other.example/page)",
         "[guide.example/start,docs.example](https://guide.example/)",
+        "[https://localhost:3700/dashboard](https://guide.example/)",
+        "[https://\\[2001:db8::1\\]/login](https://guide.example/)",
         "[https://google.com](/w/alex/channels/general)",
         "[https://google.com](mailto:phish@evil.example)",
       ].join("\n"),
@@ -647,6 +650,28 @@ describe("rich text parser and link policy", () => {
           {
             kind: "text",
             text: "guide.example/start,docs.example",
+          },
+        ],
+      },
+      {
+        kind: "external_link",
+        href: "https://guide.example/",
+        hostHint: "guide.example",
+        children: [
+          {
+            kind: "text",
+            text: "https://localhost:3700/dashboard",
+          },
+        ],
+      },
+      {
+        kind: "external_link",
+        href: "https://guide.example/",
+        hostHint: "guide.example",
+        children: [
+          {
+            kind: "text",
+            text: "https://[2001:db8::1]/login",
           },
         ],
       },

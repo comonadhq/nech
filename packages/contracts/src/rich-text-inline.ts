@@ -655,7 +655,7 @@ export function parseInlineLines(
     ) {
       BARE_URL_PATTERN.lastIndex = i;
       let raw = BARE_URL_PATTERN.exec(text)?.[0];
-      if (raw !== undefined) {
+      if (raw !== undefined && !(brackets.length > 0 && raw.includes("\\"))) {
         if (brackets.length > 0 && raw.includes("]")) {
           raw = raw.slice(0, raw.indexOf("]"));
         }

@@ -168,6 +168,8 @@ const RAW_MENTION_IN_URL_PATTERN =
   /nech(?:\\?:|%3[aA])p(?:\\?:|%3[aA])[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}/;
 const URL_LIKE_LABEL =
   /^(?:https?:\/\/)?([a-z0-9\u00A0-\uFFFF](?:[a-z0-9\u00A0-\uFFFF-]{0,61}[a-z0-9\u00A0-\uFFFF])?(?:\.[a-z0-9\u00A0-\uFFFF](?:[a-z0-9\u00A0-\uFFFF-]{0,61}[a-z0-9\u00A0-\uFFFF])?)+)\.?(?::\d{1,5})?(?:[/?#].*)?$/i;
+const EXPLICIT_SCHEME_HOST =
+  /^https?:\/\/(\[[0-9a-f:.]+\]|[a-z0-9\u00A0-\uFFFF](?:[a-z0-9\u00A0-\uFFFF-]{0,61}[a-z0-9\u00A0-\uFFFF])?)\.?(?::\d{1,5})?(?:[/?#].*)?$/i;
 
 interface ParsedUrlLike {
   readonly href: string;
@@ -439,13 +441,20 @@ export function shortenUrlLabel(url: string): string {
 const LABEL_TOKEN_LEADING_PUNCT = /^[([{<"'`«“‘]+/;
 const LABEL_TOKEN_TRAILING_PUNCT = /[)\]}>"'`»”’.,;:!?。，、]+$/;
 
+function matchLabelHost(candidate: string): string | undefined {
+  return (
+    URL_LIKE_LABEL.exec(candidate)?.[1] ??
+    EXPLICIT_SCHEME_HOST.exec(candidate)?.[1]
+  );
+}
+
 function extractLabelHosts(token: string): string[] {
   const trimmed = token
     .replace(LABEL_TOKEN_LEADING_PUNCT, "")
     .replace(LABEL_TOKEN_TRAILING_PUNCT, "");
   if (trimmed === "") return [];
   const hosts: string[] = [];
-  const direct = URL_LIKE_LABEL.exec(trimmed)?.[1];
+  const direct = matchLabelHost(trimmed);
   if (direct !== undefined) {
     hosts.push(normalizeHost(direct));
   }
@@ -456,7 +465,7 @@ function extractLabelHosts(token: string): string[] {
     const cleanPart = part
       .replace(LABEL_TOKEN_LEADING_PUNCT, "")
       .replace(LABEL_TOKEN_TRAILING_PUNCT, "");
-    const match = URL_LIKE_LABEL.exec(cleanPart)?.[1];
+    const match = matchLabelHost(cleanPart);
     if (match !== undefined) {
       hosts.push(normalizeHost(match));
     }
