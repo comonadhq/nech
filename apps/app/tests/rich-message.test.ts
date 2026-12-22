@@ -77,15 +77,17 @@ describe("rich message view builder and renderer", () => {
     });
     expect(linkedAll.unlinkedChips).toEqual([]);
     const singleDoc = linkedAll.documents[0];
+    expect(singleDoc).toBeDefined();
     expect(singleDoc).not.toBeNull();
-    if (singleDoc !== null && singleDoc !== undefined) {
-      const html = renderToStaticMarkup(
-        React.createElement(RichTextView, { document: singleDoc }),
-      );
-      expect(html).toContain('data-testid="mention-link"');
-      expect(html).toContain(`href="/w/alex/agents?participantId=${BOB_ID}"`);
-      expect(html).toContain(">@bob<");
+    if (singleDoc === null || singleDoc === undefined) {
+      throw new Error("Expected parsed rich text document for single mention");
     }
+    const html = renderToStaticMarkup(
+      React.createElement(RichTextView, { document: singleDoc }),
+    );
+    expect(html).toContain('data-testid="mention-link"');
+    expect(html).toContain(`href="/w/alex/agents?participantId=${BOB_ID}"`);
+    expect(html).toContain(">@bob<");
 
     const approvalRequestMessage: WebConversationMessage = {
       status: "live",
@@ -186,8 +188,11 @@ describe("rich message view builder and renderer", () => {
     expect(afterMembershipChange).not.toBe(first);
 
     const doc = first.documents[0];
+    expect(doc).toBeDefined();
     expect(doc).not.toBeNull();
-    if (doc === null || doc === undefined) return;
+    if (doc === null || doc === undefined) {
+      throw new Error("Expected parsed rich text document for render test");
+    }
 
     const html = renderToStaticMarkup(
       React.createElement(RichTextView, { document: doc }),
