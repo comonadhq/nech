@@ -1693,6 +1693,63 @@ describe("rich text parser and link policy", () => {
       ),
     ).toEqual([]);
 
+    const emptyAndSeparatorHeadings = parseRichText({
+      text: [
+        "intro",
+        "#",
+        "continued",
+        "",
+        "intro",
+        "######",
+        "continued",
+        "",
+        "intro",
+        "#   #",
+        "continued",
+        "",
+        "intro",
+        "#######",
+        "continued",
+        "",
+        "# hi\u2028there",
+        "",
+        "intro",
+        "#general",
+      ].join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(emptyAndSeparatorHeadings.blocks).toEqual([
+      { kind: "paragraph", children: [{ kind: "text", text: "intro" }] },
+      { kind: "heading", level: 1, children: [] },
+      { kind: "paragraph", children: [{ kind: "text", text: "continued" }] },
+      { kind: "paragraph", children: [{ kind: "text", text: "intro" }] },
+      { kind: "heading", level: 6, children: [] },
+      { kind: "paragraph", children: [{ kind: "text", text: "continued" }] },
+      { kind: "paragraph", children: [{ kind: "text", text: "intro" }] },
+      { kind: "heading", level: 1, children: [] },
+      { kind: "paragraph", children: [{ kind: "text", text: "continued" }] },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "intro\n#######\ncontinued" }],
+      },
+      {
+        kind: "heading",
+        level: 1,
+        children: [{ kind: "text", text: "hi\u2028there" }],
+      },
+      {
+        kind: "paragraph",
+        children: [
+          { kind: "text", text: "intro\n" },
+          {
+            kind: "channel_link",
+            href: "/w/alex/channels/general",
+            text: "#general",
+          },
+        ],
+      },
+    ]);
+
     const tabDedentMentionText = "- first\n\n\t@bob";
     const tabMentionStart = tabDedentMentionText.indexOf("@bob");
     const tabDedentMention = parseRichText({

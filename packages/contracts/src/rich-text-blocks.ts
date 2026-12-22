@@ -71,6 +71,7 @@ function stripQuotePrefix(line: BlockLine): BlockLine | null {
 
 const LIST_PATTERN = /^([-+*]|[0-9]{1,9}[.)])(?:[ \t]+|$)/;
 const RULE_PATTERN = /^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
+const ATX_HEADING_PATTERN = /^(#{1,6})(?:[ \t]+([\s\S]*)|[ \t]*)$/;
 
 function isAsciiBlank(text: string): boolean {
   return /^[ \t]*$/.test(text);
@@ -198,7 +199,7 @@ function startsNonTableBlock(line: BlockLine): boolean {
   return (
     readFence(body) !== null ||
     RULE_PATTERN.test(body) ||
-    /^(#{1,6})(?:[ \t]+|$)/.test(body) ||
+    ATX_HEADING_PATTERN.test(body) ||
     body.startsWith(">") ||
     matchListMarker(line, false) !== null
   );
@@ -397,7 +398,7 @@ function advanceInnerParagraphState(
       tracker.previousLine = null;
       return;
     }
-    if (RULE_PATTERN.test(body) || /^(#{1,6})(?:[ \t]+|$)/.test(body)) {
+    if (RULE_PATTERN.test(body) || ATX_HEADING_PATTERN.test(body)) {
       tracker.inParagraph = false;
       tracker.inTable = false;
       tracker.previousLine = null;
@@ -525,7 +526,7 @@ export function parseBlocks(
         continue;
       }
 
-      const heading = /^(#{1,6})[ \t]+(.*)$/.exec(body);
+      const heading = ATX_HEADING_PATTERN.exec(body);
       if (heading !== null) {
         flushParagraph();
         const content = heading[2] ?? "";
