@@ -359,6 +359,22 @@ describe("rich text parser and link policy", () => {
       expect(resolveRichLink(hostile, policy)).toEqual({ kind: "refused" });
     }
 
+    expect(resolveRichLink("https://example.com/\u202eabc", policy)).toEqual({
+      kind: "refused",
+    });
+    expect(resolveRichLink("https://example.com/\u202eabc", policy)).toEqual({
+      kind: "refused",
+    });
+    const bidiMarkdown = parseRichText({
+      text: "[a](https://example.com/\u202ex)",
+      policy,
+    });
+    expect(
+      collectInlines(bidiMarkdown.blocks).filter(
+        (n) => n.kind === "external_link",
+      ),
+    ).toEqual([]);
+
     const longHostUrl =
       "https://accounts.google.com.session-verification.evil.example/login/step/1/token/abcdef123456";
     const shortened = shortenUrlLabel(longHostUrl);

@@ -148,7 +148,9 @@ export type RichLinkDecision =
   | { readonly kind: "refused" };
 
 const REFUSED: RichLinkDecision = { kind: "refused" };
-const BIDI_OR_INVISIBLE_PATTERN =
+const BIDI_OR_INVISIBLE_TEST =
+  /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/;
+const BIDI_OR_INVISIBLE_REPLACE =
   /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
 function hasUnsafeRawChars(raw: string): boolean {
   for (let i = 0; i < raw.length; i += 1) {
@@ -288,7 +290,7 @@ function workspaceDecision(
 }
 
 export function sanitizeLinkLabelText(raw: string): string {
-  return raw.replace(BIDI_OR_INVISIBLE_PATTERN, "");
+  return raw.replace(BIDI_OR_INVISIBLE_REPLACE, "");
 }
 
 export function resolveRichLink(
@@ -299,7 +301,7 @@ export function resolveRichLink(
     raw === "" ||
     raw.length > RICH_TEXT_LIMITS.destinationLength ||
     hasUnsafeRawChars(raw) ||
-    BIDI_OR_INVISIBLE_PATTERN.test(raw)
+    BIDI_OR_INVISIBLE_TEST.test(raw)
   ) {
     return REFUSED;
   }
