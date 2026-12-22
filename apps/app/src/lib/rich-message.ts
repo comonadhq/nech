@@ -237,3 +237,53 @@ export function createRichMessageBuilder(
 }
 
 export const buildRichMessageView = createRichMessageBuilder();
+
+export type MessageBlockRun<B> =
+  | {
+      readonly kind: "text_run";
+      readonly startIndex: number;
+      readonly entries: readonly {
+        readonly block: B;
+        readonly index: number;
+      }[];
+      readonly signature: string;
+    }
+  | {
+      readonly kind: "block";
+      readonly block: B;
+      readonly index: number;
+    };
+
+export function groupMessageBlockRuns<B extends { readonly type: string }>(
+  blocks: readonly B[],
+): readonly MessageBlockRun<B>[] {
+  const runs: MessageBlockRun<B>[] = [];
+  let currentEntries: { readonly block: B; readonly index: number }[] = [];
+  let currentTexts: string[] = [];
+
+  const flush = (): void => {
+    const first = currentEntries[0];
+    if (first === undefined) return;
+    runs.push({
+      kind: "text_run",
+      startIndex: first.index,
+      entries: currentEntries,
+      signature: currentTexts.join("\u0000"),
+    });
+    currentEntries = [];
+    currentTexts = [];
+  };
+
+  for (const [index, block] of blocks.entries()) {
+    const text = extractTextBlock(block);
+    if (text !== null) {
+      currentEntries.push({ block, index });
+      currentTexts.push(text);
+    } else {
+      flush();
+      runs.push({ kind: "block", block, index });
+    }
+  }
+  flush();
+  return runs;
+}

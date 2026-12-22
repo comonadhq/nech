@@ -1,5 +1,6 @@
 "use client";
 
+import type { RichTextDocument } from "@nech/contracts";
 import { Badge, Button } from "@nech/ui";
 import { Download, ExternalLink } from "lucide-react";
 import Link from "next/link";
@@ -10,16 +11,17 @@ import {
   requestStatusTone,
 } from "../../lib/m4-client-model";
 import {
-  segmentMessageText,
-  unlinkedMentionChips,
-  type MessageTextSegments,
-} from "../../lib/mention-render";
+  buildRichMessageView,
+  groupMessageBlockRuns,
+} from "../../lib/rich-message";
 import type {
   WebConversationMessage,
   WebStoredBlock,
 } from "../../lib/workspace-shell-model";
 import { ApprovalCard } from "../approval-card";
-import { MessageText } from "../message-text";
+import { CollapsibleMessageBody } from "../rich-message/collapsible-message-body";
+import { RichTextView } from "../rich-message/rich-text-view";
+import { useWorkspaceOrigins } from "../rich-message/use-workspace-origins";
 
 export interface MessageEditGuardInput {
   readonly status: WebConversationMessage["status"];
@@ -53,19 +55,23 @@ export function renderMessageBlock(
   messageId: string,
   block: WebStoredBlock,
   index: number,
-  segments: MessageTextSegments,
+  documents: readonly (RichTextDocument | null)[],
 ): React.JSX.Element {
   switch (block.type) {
     case "redacted":
       return <p key={index}>Content redacted</p>;
-    case "text":
-      return (
-        <MessageText
-          key={index}
-          workspaceSlug={workspaceSlug}
-          segments={segments[index] ?? []}
-        />
-      );
+    case "text": {
+      const document: RichTextDocument = documents[index] ?? {
+        mode: "plain",
+        blocks: [
+          {
+            kind: "paragraph",
+            children: [{ kind: "text", text: block.text }],
+          },
+        ],
+      };
+      return <RichTextView key={index} document={document} />;
+    }
     case "request_ref":
       return (
         <div
@@ -221,6 +227,7 @@ export function renderMessageBlock(
 
 export interface MessageCardBodyProps {
   readonly workspaceSlug: string;
+  readonly accessibleChannelSlugs?: readonly string[] | undefined;
   readonly viewerParticipantId: string;
   readonly message: WebConversationMessage;
   readonly inThreadView: boolean;
@@ -229,16 +236,32 @@ export interface MessageCardBodyProps {
 
 export function MessageCardBody({
   workspaceSlug,
+  accessibleChannelSlugs = [],
   viewerParticipantId,
   message,
   inThreadView,
   isRedacted,
 }: MessageCardBodyProps): React.JSX.Element {
-  const segments = message.status === "live" ? segmentMessageText(message) : [];
-  const chips =
+  const workspaceOrigins = useWorkspaceOrigins();
+  const richView =
     message.status === "live"
-      ? unlinkedMentionChips(message.mentions, segments)
-      : [];
+      ? buildRichMessageView({
+          cacheId: `${message.id}:${message.revisionCount}`,
+          blocks: message.blocks,
+          mentions: message.mentions,
+          surface: {
+            kind: "workspace",
+            workspaceSlug,
+            workspaceOrigins,
+            accessibleChannelSlugs,
+            linkMentions: true,
+          },
+        })
+      : { documents: [], unlinkedChips: [] };
+  const { documents, unlinkedChips } = richView;
+  const isApproval =
+    message.kind === "approval_request" || message.kind === "approval_response";
+  const runs = groupMessageBlockRuns(message.blocks);
 
   return (
     <>
@@ -246,14 +269,13 @@ export function MessageCardBody({
         data-testid={inThreadView ? "thread-message-body" : "message-body"}
         className={
           inThreadView
-            ? "mt-1 text-sm text-ink-secondary"
-            : "mt-1 text-sm font-medium text-ink [&>p]:line-clamp-3"
+            ? "mt-1 space-y-2 text-sm text-ink-secondary"
+            : "mt-1 space-y-2 text-sm text-ink"
         }
       >
         {isRedacted ? (
           <p>Content redacted</p>
-        ) : message.kind === "approval_request" ||
-          message.kind === "approval_response" ? (
+        ) : isApproval ? (
           <div className="space-y-2">
             {message.kind === "approval_response"
               ? message.blocks.map((block, index) =>
@@ -262,7 +284,7 @@ export function MessageCardBody({
                     message.id,
                     block,
                     index,
-                    segments,
+                    documents,
                   ),
                 )
               : null}
@@ -278,23 +300,41 @@ export function MessageCardBody({
             )}
           </div>
         ) : (
-          message.blocks.map((block, index) =>
-            renderMessageBlock(
-              workspaceSlug,
-              message.id,
-              block,
-              index,
-              segments,
+          runs.map((run) =>
+            run.kind === "text_run" ? (
+              <CollapsibleMessageBody
+                key={`${message.id}-text-${run.startIndex}`}
+                enabled={!inThreadView}
+                contentSignature={run.signature}
+              >
+                {run.entries.map(({ block, index }) =>
+                  renderMessageBlock(
+                    workspaceSlug,
+                    message.id,
+                    block,
+                    index,
+                    documents,
+                  ),
+                )}
+              </CollapsibleMessageBody>
+            ) : (
+              renderMessageBlock(
+                workspaceSlug,
+                message.id,
+                run.block,
+                run.index,
+                documents,
+              )
             ),
           )
         )}
       </div>
-      {chips.length > 0 ? (
+      {unlinkedChips.length > 0 ? (
         <div
           className="mt-2 flex flex-wrap gap-1.5"
           aria-label="Mentioned participants"
         >
-          {chips.map((mention) => (
+          {unlinkedChips.map((mention) => (
             <Badge
               key={mention.participantId}
               tone={

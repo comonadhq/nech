@@ -301,6 +301,9 @@ export function MessageCard({
           ) : (
             <MessageCardBody
               workspaceSlug={workspaceSlug}
+              accessibleChannelSlugs={view.channels.map(
+                (channel) => channel.slug,
+              )}
               viewerParticipantId={view.viewer.participantId}
               message={message}
               inThreadView={inThreadView}
