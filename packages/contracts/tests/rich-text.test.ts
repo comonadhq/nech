@@ -1995,6 +1995,8 @@ describe("rich text parser and link policy", () => {
         "a*b*c",
         "_hello_👋",
         "👋_hello_👋",
+        "*one **two *three****",
+        "****a****",
       ].join("\n\n"),
       policy: workspacePolicy(),
     });
@@ -2057,7 +2059,45 @@ describe("rich text parser and link policy", () => {
           { kind: "text", text: "👋" },
         ],
       },
+      {
+        kind: "paragraph",
+        children: [
+          {
+            kind: "emphasis",
+            children: [
+              { kind: "text", text: "one " },
+              {
+                kind: "strong",
+                children: [
+                  { kind: "text", text: "two " },
+                  {
+                    kind: "emphasis",
+                    children: [{ kind: "text", text: "three" }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [
+          {
+            kind: "strong",
+            children: [
+              { kind: "strong", children: [{ kind: "text", text: "a" }] },
+            ],
+          },
+        ],
+      },
     ]);
+    expect(
+      parseRichText({
+        text: `${"*".repeat(17)}a${"*".repeat(17)}`,
+        policy: workspacePolicy(),
+      }).mode,
+    ).toBe("plain");
 
     const tabDedentMentionText = "- first\n\n\t@bob";
     const tabMentionStart = tabDedentMentionText.indexOf("@bob");

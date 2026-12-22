@@ -994,7 +994,7 @@ export function parseInlineLines(
         ch === "_"
           ? rightFlank && (!leftFlank || PUNCTUATION.test(after))
           : rightFlank;
-      if ((opens || closes) && length <= 3 && (ch !== "~" || length === 2)) {
+      if ((opens || closes) && (ch !== "~" || length === 2)) {
         flushPlain();
         tokens.push({ kind: "delimiter", mark: ch, length, opens, closes });
         state.nodes += 1;
