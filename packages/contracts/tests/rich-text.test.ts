@@ -941,6 +941,22 @@ describe("rich text parser and link policy", () => {
       0,
     );
     expect(totalRichTableRows).toBeLessThanOrEqual(2000);
+
+    const sixtyFourBracketCodeBlocks = parseRichMessageBlocks(
+      Array.from({ length: 64 }, () => ({
+        text: "[`v`".repeat(40),
+        policy: workspacePolicy(),
+      })),
+    );
+    expect(sixtyFourBracketCodeBlocks.some((doc) => doc.mode === "plain")).toBe(
+      true,
+    );
+    const totalBracketCodeNodes = sixtyFourBracketCodeBlocks.reduce(
+      (sum, doc) =>
+        sum + (doc.mode === "rich" ? collectInlines(doc.blocks).length : 0),
+      0,
+    );
+    expect(totalBracketCodeNodes).toBeLessThanOrEqual(RICH_TEXT_LIMITS.nodes);
     expect(RICH_TEXT_LIMITS.nodes).toBe(4000);
   });
 });

@@ -675,6 +675,7 @@ export function parseInlineLines(
       flushPlain();
       brackets.push(tokens.length);
       tokens.push({ kind: "node", node: { kind: "text", text: "[" } });
+      state.nodes += 1;
       i += 1;
       state.leading = false;
       continue;
