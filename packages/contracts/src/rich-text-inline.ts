@@ -307,15 +307,18 @@ function indexBacktickRuns(text: string): Map<number, number[]> {
   return runsByLength;
 }
 
-function readLinkDestination(
-  text: string,
-  at: number,
-): {
-  readonly raw: string;
-  readonly end: number;
-  readonly title?: string | undefined;
-} | null {
-  const limit = Math.min(text.length, at + RICH_TEXT_LIMITS.destinationLength);
+type LinkDestinationResult =
+  | { readonly kind: "none" }
+  | { readonly kind: "overflow" }
+  | {
+      readonly kind: "parsed";
+      readonly raw: string;
+      readonly end: number;
+      readonly title?: string | undefined;
+    };
+
+function readLinkDestination(text: string, at: number): LinkDestinationResult {
+  const limit = text.length;
   let i = at;
   const skipWs = (): void => {
     let sawNewline = false;
@@ -335,11 +338,13 @@ function readLinkDestination(
   const angle = text[i] === "<";
   if (angle) i += 1;
   let raw = "";
+  let rawLength = 0;
+  let overflow = false;
   let depth = 0;
   for (; i < limit; i += 1) {
     const ch = text[i] ?? "";
     if (ch === "\n") {
-      if (angle) return null;
+      if (angle) return { kind: "none" };
       break;
     }
     if (
@@ -347,25 +352,35 @@ function readLinkDestination(
       i + 1 < limit &&
       ASCII_PUNCTUATION.test(text[i + 1] ?? "")
     ) {
-      raw += text[i + 1] ?? "";
+      rawLength += 1;
+      if (rawLength > RICH_TEXT_LIMITS.destinationLength) {
+        overflow = true;
+      } else {
+        raw += text[i + 1] ?? "";
+      }
       i += 1;
       continue;
     }
-    if (angle && ch === "<") return null;
+    if (angle && ch === "<") return { kind: "none" };
     if (angle ? ch === ">" : ch === " " || ch === "\t") break;
     if (!angle && ch === "(") {
       depth += 1;
-      if (depth > RICH_TEXT_LIMITS.destinationParens) return null;
+      if (depth > RICH_TEXT_LIMITS.destinationParens) return { kind: "none" };
     }
     if (!angle && ch === ")") {
       if (depth === 0) break;
       depth -= 1;
     }
-    raw += ch;
+    rawLength += 1;
+    if (rawLength > RICH_TEXT_LIMITS.destinationLength) {
+      overflow = true;
+    } else {
+      raw += ch;
+    }
   }
-  if (!angle && depth !== 0) return null;
+  if (!angle && depth !== 0) return { kind: "none" };
   if (angle) {
-    if (text[i] !== ">") return null;
+    if (text[i] !== ">") return { kind: "none" };
     i += 1;
   }
   const beforeSpace = i;
@@ -413,12 +428,15 @@ function readLinkDestination(
       buf += ch;
       i += 1;
     }
-    if (!closed || sawBlankLine) return null;
+    if (!closed || sawBlankLine) return { kind: "none" };
     title = buf;
     skipWs();
   }
-  if (text[i] !== ")") return null;
-  return title !== undefined ? { raw, end: i + 1, title } : { raw, end: i + 1 };
+  if (text[i] !== ")") return { kind: "none" };
+  if (overflow) return { kind: "overflow" };
+  return title !== undefined
+    ? { kind: "parsed", raw, end: i + 1, title }
+    : { kind: "parsed", raw, end: i + 1 };
 }
 
 const SPACE = /\s/;
@@ -737,6 +755,10 @@ export function parseInlineLines(
           }
         }
         const trimmed = trimBareUrl(raw);
+        if (trimmed.length > RICH_TEXT_LIMITS.destinationLength) {
+          state.limitExceeded = true;
+          return [];
+        }
         if (trimmed.length > 0) {
           const decision = resolveRichLink(trimmed, policy);
           const label =
@@ -804,11 +826,15 @@ export function parseInlineLines(
     if (ch === "]") {
       flushPlain();
       const opener = brackets.pop();
-      const target =
+      const target: LinkDestinationResult =
         opener !== undefined && text[i + 1] === "("
           ? readLinkDestination(text, i + 2)
-          : null;
-      if (opener !== undefined && target !== null) {
+          : { kind: "none" };
+      if (target.kind === "overflow") {
+        state.limitExceeded = true;
+        return [];
+      }
+      if (opener !== undefined && target.kind === "parsed") {
         const decision = resolveRichLink(target.raw, policy);
         if (decision.kind === "refused") {
           plain += text.slice(i, target.end);

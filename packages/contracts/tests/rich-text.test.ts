@@ -2983,5 +2983,62 @@ describe("rich text parser and link policy", () => {
         (node) => node.kind === "workspace_link",
       ),
     ).toEqual([]);
+
+    const oversizedUrlCases = [
+      `https://example.com/${"a".repeat(2029)} https://example.org`,
+      `mailto:a@${"a".repeat(2036)}.com https://example.org`,
+      `[x](https://example.com/${"a".repeat(2029)}) https://example.org`,
+      `[x](/w/alex/${"a".repeat(2041)}) https://example.org`,
+      `[x](<https://example.com/${"a".repeat(2029)}>) https://example.org`,
+    ];
+    for (const text of oversizedUrlCases) {
+      const doc = parseRichText({ text, policy: workspacePolicy() });
+      expect(doc.mode).toBe("plain");
+      expect(
+        collectInlines(doc.blocks).filter(
+          (node) =>
+            node.kind === "external_link" || node.kind === "workspace_link",
+        ),
+      ).toEqual([]);
+    }
+
+    const maxValidBareUrl = parseRichText({
+      text: `https://example.com/${"a".repeat(2028)} https://example.org`,
+      policy: workspacePolicy(),
+    });
+    expect(maxValidBareUrl.mode).toBe("rich");
+    expect(
+      collectInlines(maxValidBareUrl.blocks).filter(
+        (node) => node.kind === "external_link",
+      ),
+    ).toHaveLength(2);
+
+    const maxValidAngleLink = parseRichText({
+      text: `[x](<https://example.com/${"a".repeat(2028)}>) https://example.org`,
+      policy: workspacePolicy(),
+    });
+    expect(maxValidAngleLink.mode).toBe("rich");
+    expect(
+      collectInlines(maxValidAngleLink.blocks).filter(
+        (node) => node.kind === "external_link",
+      ),
+    ).toHaveLength(2);
+
+    const oversizedUrlInCode = parseRichText({
+      text: `\`https://example.com/${"a".repeat(2029)}\` https://example.org`,
+      policy: workspacePolicy(),
+    });
+    expect(oversizedUrlInCode.mode).toBe("rich");
+    expect(
+      collectInlines(oversizedUrlInCode.blocks).filter(
+        (node) => node.kind === "external_link",
+      ),
+    ).toEqual([
+      {
+        kind: "external_link",
+        href: "https://example.org/",
+        children: [{ kind: "text", text: "https://example.org" }],
+      },
+    ]);
   });
 });
