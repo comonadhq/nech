@@ -13,6 +13,7 @@ import {
   unlinkedStoredMentions,
 } from "./mention-render";
 import { isRecord } from "./shared";
+import type { WebStoredBlock } from "./workspace-shell-model";
 
 export type RichMessageSurfaceInput =
   | {
@@ -274,27 +275,30 @@ export function createRichMessageBuilder(
 
 export const buildRichMessageView = createRichMessageBuilder();
 
-export type MessageBlockRun<B> =
+export type MessageBlockRun =
   | {
       readonly kind: "text_run";
       readonly startIndex: number;
       readonly entries: readonly {
-        readonly block: B;
+        readonly block: WebStoredBlock;
         readonly index: number;
       }[];
       readonly signature: string;
     }
   | {
       readonly kind: "block";
-      readonly block: B;
+      readonly block: WebStoredBlock;
       readonly index: number;
     };
 
-export function groupMessageBlockRuns<B extends { readonly type: string }>(
-  blocks: readonly B[],
-): readonly MessageBlockRun<B>[] {
-  const runs: MessageBlockRun<B>[] = [];
-  let currentEntries: { readonly block: B; readonly index: number }[] = [];
+export function groupMessageBlockRuns(
+  blocks: readonly WebStoredBlock[],
+): readonly MessageBlockRun[] {
+  const runs: MessageBlockRun[] = [];
+  let currentEntries: {
+    readonly block: WebStoredBlock;
+    readonly index: number;
+  }[] = [];
   let currentTexts: string[] = [];
 
   const flush = (): void => {
@@ -311,10 +315,9 @@ export function groupMessageBlockRuns<B extends { readonly type: string }>(
   };
 
   for (const [index, block] of blocks.entries()) {
-    const text = extractTextBlock(block);
-    if (text !== null) {
+    if (block.type === "text") {
       currentEntries.push({ block, index });
-      currentTexts.push(text);
+      currentTexts.push(block.text);
     } else {
       flush();
       runs.push({ kind: "block", block, index });
