@@ -147,3 +147,12 @@ export function unlinkedMentionChips(
       mention.source === "explicit" && !linked.has(mention.participantId),
   );
 }
+
+export function unlinkedStoredMentions(
+  mentions: readonly MessageMentionDto[],
+  linkedParticipantIds: ReadonlySet<string>,
+): readonly MessageMentionDto[] {
+  return mentions.filter(
+    (mention) => !linkedParticipantIds.has(mention.participantId),
+  );
+}

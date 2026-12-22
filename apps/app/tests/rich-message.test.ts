@@ -1,0 +1,218 @@
+import { describe, expect, test } from "bun:test";
+import {
+  DEFAULT_WORKSPACE_ORIGINS,
+  parseRichMessageBlocks,
+  type MessageMentionDto,
+} from "@nech/contracts";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  COLLAPSE_MAX_HEIGHT_PX,
+  CollapsibleMessageBody,
+  computeCollapseDisplay,
+} from "../src/components/rich-message/collapsible-message-body";
+import { RichTextView } from "../src/components/rich-message/rich-text-view";
+import {
+  buildRichMessageView,
+  createRichMessageBuilder,
+  type RichMessageSurfaceInput,
+} from "../src/lib/rich-message";
+
+const ALICE_ID = "11111111-1111-4111-8111-111111111111";
+const BOB_ID = "22222222-2222-4222-8222-222222222222";
+const CAROL_ID = "33333333-3333-4333-8333-333333333333";
+
+const WORKSPACE_SURFACE: RichMessageSurfaceInput = {
+  kind: "workspace",
+  workspaceSlug: "alex",
+  workspaceOrigins: DEFAULT_WORKSPACE_ORIGINS,
+  accessibleChannelSlugs: ["general", "nech"],
+  linkMentions: true,
+};
+
+describe("rich message view builder and renderer", () => {
+  test("[control:rich-text-mention-chips] shows chips for any unlinked stored mention including inline mentions inside link labels or code and skips linked mentions", () => {
+    const bobMention: MessageMentionDto = {
+      participantId: BOB_ID,
+      displayName: "Bob",
+      handle: "bob",
+      source: "inline",
+    };
+    const mentions: readonly MessageMentionDto[] = [
+      {
+        participantId: ALICE_ID,
+        displayName: "Alice",
+        handle: "alice",
+        source: "inline",
+      },
+      bobMention,
+      {
+        participantId: CAROL_ID,
+        displayName: "Carol",
+        handle: "carol",
+        source: "explicit",
+      },
+    ];
+
+    const view = buildRichMessageView({
+      blocks: [
+        { type: "text", text: "Hi @alice and [@bob](https://example.com)" },
+      ],
+      mentions,
+      surface: WORKSPACE_SURFACE,
+    });
+
+    expect(view.unlinkedChips.map((m) => m.participantId)).toEqual([
+      BOB_ID,
+      CAROL_ID,
+    ]);
+
+    const linkedAll = buildRichMessageView({
+      blocks: [{ type: "text", text: "Single @bob" }],
+      mentions: [bobMention],
+      surface: WORKSPACE_SURFACE,
+    });
+    expect(linkedAll.unlinkedChips).toEqual([]);
+    const singleDoc = linkedAll.documents[0];
+    expect(singleDoc).not.toBeNull();
+    if (singleDoc !== null && singleDoc !== undefined) {
+      const html = renderToStaticMarkup(
+        React.createElement(RichTextView, { document: singleDoc }),
+      );
+      expect(html).toContain('data-testid="mention-link"');
+      expect(html).toContain(`href="/w/alex/agents?participantId=${BOB_ID}"`);
+      expect(html).toContain(">@bob<");
+    }
+  });
+
+  test("[control:rich-message-render] renders headings as bold paragraphs, wraps tables in ScrollRegion with empty header td, shows deceptive host hints, and memoizes unchanged messages", () => {
+    let parseCalls = 0;
+    const memoizedBuilder = createRichMessageBuilder((inputs) => {
+      parseCalls += 1;
+      return parseRichMessageBlocks(inputs);
+    });
+
+    const blocks = [
+      {
+        type: "text",
+        text: [
+          "[PR] Update #nech",
+          "",
+          "# Section title",
+          "",
+          "[https://a.com/login](https://b.com/phish) and [аpple.com](https://аpple.com/in)",
+          "",
+          "|  | Name |",
+          "| --- | ---: |",
+          "| row1 |",
+          "",
+          "```ts extra=visible",
+          "const n = 1;",
+          "```",
+        ].join("\n"),
+      },
+    ];
+
+    const first = memoizedBuilder({
+      cacheId: "msg-1:0",
+      blocks,
+      mentions: [],
+      surface: WORKSPACE_SURFACE,
+    });
+    const second = memoizedBuilder({
+      cacheId: "msg-1:0",
+      blocks: structuredClone(blocks),
+      mentions: [],
+      surface: WORKSPACE_SURFACE,
+    });
+    expect(parseCalls).toBe(1);
+    expect(second).toBe(first);
+
+    const afterMembershipChange = memoizedBuilder({
+      cacheId: "msg-1:0",
+      blocks: structuredClone(blocks),
+      mentions: [],
+      surface: {
+        ...WORKSPACE_SURFACE,
+        accessibleChannelSlugs: ["general"],
+      },
+    });
+    expect(parseCalls).toBe(2);
+    expect(afterMembershipChange).not.toBe(first);
+
+    const doc = first.documents[0];
+    expect(doc).not.toBeNull();
+    if (doc === null || doc === undefined) return;
+
+    const html = renderToStaticMarkup(
+      React.createElement(RichTextView, { document: doc }),
+    );
+    expect(html).not.toMatch(/<h[1-6]\b/);
+    expect(html).toContain('data-rich-heading="1"');
+    expect(html).toContain('data-testid="status-tag"');
+    expect(html).toContain("[PR]");
+    expect(html).toContain('data-testid="channel-link"');
+    expect(html).toContain('href="/w/alex/channels/nech"');
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).toContain("(b.com)");
+    expect(html).toContain("(xn--pple-43d.com)");
+    expect(html).toContain('role="region"');
+    expect(html).toContain('tabindex="0"');
+    expect(html).toContain("<td");
+    expect(html).toContain('colSpan="1"');
+    expect(html).toContain("ts extra=visible");
+    expect(html).toContain('aria-label="Copy ts extra=visible"');
+  });
+
+  test("[control:rich-message-collapse] never clips on SSR or without ResizeObserver, keeps short bodies exact, and always pairs clipping with a toggle", () => {
+    for (const enabled of [false, true]) {
+      for (const canMeasure of [false, true]) {
+        for (const measuredHeightPx of [
+          0,
+          COLLAPSE_MAX_HEIGHT_PX,
+          COLLAPSE_MAX_HEIGHT_PX + 1,
+          960,
+        ]) {
+          for (const expanded of [false, true]) {
+            const state = computeCollapseDisplay({
+              enabled,
+              canMeasure,
+              measuredHeightPx,
+              expanded,
+            });
+            if (state.clipped) {
+              expect(state.showToggle).toBe(true);
+              expect(enabled).toBe(true);
+              expect(canMeasure).toBe(true);
+              expect(measuredHeightPx).toBeGreaterThan(COLLAPSE_MAX_HEIGHT_PX);
+              expect(expanded).toBe(false);
+            }
+            if (
+              enabled &&
+              canMeasure &&
+              measuredHeightPx > COLLAPSE_MAX_HEIGHT_PX
+            ) {
+              expect(state.showToggle).toBe(true);
+              expect(state.clipped).toBe(!expanded);
+            } else {
+              expect(state.showToggle).toBe(false);
+              expect(state.clipped).toBe(false);
+            }
+          }
+        }
+      }
+    }
+
+    const ssrHtml = renderToStaticMarkup(
+      React.createElement(CollapsibleMessageBody, {
+        enabled: true,
+        contentSignature: "long",
+        children: React.createElement("p", null, "Long content ".repeat(100)),
+      }),
+    );
+    expect(ssrHtml).toContain('data-clipped="false"');
+    expect(ssrHtml).not.toContain("max-h-80");
+    expect(ssrHtml).not.toContain("message-collapse-toggle");
+  });
+});

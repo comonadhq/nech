@@ -1,0 +1,125 @@
+"use client";
+
+import { Button } from "@nech/ui";
+import * as React from "react";
+
+export const COLLAPSE_MAX_HEIGHT_PX = 320;
+
+export interface CollapseDisplayState {
+  readonly clipped: boolean;
+  readonly showToggle: boolean;
+}
+
+export function computeCollapseDisplay(input: {
+  readonly enabled: boolean;
+  readonly canMeasure: boolean;
+  readonly measuredHeightPx: number;
+  readonly expanded: boolean;
+}): CollapseDisplayState {
+  if (!input.enabled || !input.canMeasure) {
+    return { clipped: false, showToggle: false };
+  }
+  const overflows = input.measuredHeightPx > COLLAPSE_MAX_HEIGHT_PX;
+  if (!overflows) {
+    return { clipped: false, showToggle: false };
+  }
+  return {
+    clipped: !input.expanded,
+    showToggle: true,
+  };
+}
+
+export interface CollapsibleMessageBodyProps {
+  readonly enabled: boolean;
+  readonly contentSignature: string;
+  readonly children: React.ReactNode;
+}
+
+export function CollapsibleMessageBody({
+  enabled,
+  contentSignature,
+  children,
+}: CollapsibleMessageBodyProps): React.JSX.Element {
+  const regionId = React.useId();
+  const contentRef = React.useRef<HTMLDivElement | null>(null);
+  const [canMeasure, setCanMeasure] = React.useState(false);
+  const [measuredHeightPx, setMeasuredHeightPx] = React.useState(0);
+  const [expanded, setExpanded] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!enabled || typeof ResizeObserver === "undefined") {
+      setCanMeasure(false);
+      setMeasuredHeightPx(0);
+      setExpanded(false);
+      return;
+    }
+    const element = contentRef.current;
+    if (element === null) return;
+    setCanMeasure(true);
+
+    const measure = (): void => {
+      const nextHeight = element.scrollHeight;
+      setMeasuredHeightPx(nextHeight);
+      if (nextHeight <= COLLAPSE_MAX_HEIGHT_PX) {
+        setExpanded(false);
+      }
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, [enabled, contentSignature]);
+
+  const { clipped, showToggle } = computeCollapseDisplay({
+    enabled,
+    canMeasure,
+    measuredHeightPx,
+    expanded,
+  });
+
+  if (!enabled) {
+    return <div className="space-y-2">{children}</div>;
+  }
+
+  return (
+    <div data-testid="collapsible-message-run">
+      <div
+        id={regionId}
+        data-clipped={clipped ? "true" : "false"}
+        onFocusCapture={() => {
+          if (clipped) {
+            setExpanded(true);
+          }
+        }}
+        className={
+          clipped
+            ? "max-h-80 overflow-hidden [mask-image:linear-gradient(to_bottom,black_72%,transparent)]"
+            : undefined
+        }
+      >
+        <div ref={contentRef} className="space-y-2">
+          {children}
+        </div>
+      </div>
+      {showToggle ? (
+        <div className="mt-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-expanded={expanded}
+            aria-controls={regionId}
+            data-testid="message-collapse-toggle"
+            className="h-7 px-2 text-xs text-accent hover:text-accent-hover"
+            onClick={() => setExpanded((current) => !current)}
+          >
+            {expanded ? "Show less" : "Show more"}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
