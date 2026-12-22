@@ -83,47 +83,42 @@ function plainDocument(
 
 function parseRichTextWithBudget(
   input: RichTextInput,
-  budgetUsed: { nodes: number },
-  allowLeadingStatus: boolean,
+  budgetUsed: { nodes: number; leading: boolean },
 ): RichTextDocument {
   const atoms = input.policy.allowInternalWorkspaceLinks
     ? input.policy.mentions
     : [];
   if (budgetUsed.nodes >= RICH_TEXT_LIMITS.nodes) {
+    if (input.text.trim() !== "") budgetUsed.leading = false;
     return plainDocument(input.text, atoms, input.policy);
   }
   const state: ParseBudgetState = {
     nodes: budgetUsed.nodes,
     limitExceeded: false,
     atom: 0,
-    leading: allowLeadingStatus,
+    leading: budgetUsed.leading,
     atoms,
     policy: input.policy,
   };
   const blocks = parseBlocks(splitSourceLines(input.text), 0, state);
   budgetUsed.nodes = state.nodes;
   if (state.nodes > RICH_TEXT_LIMITS.nodes || state.limitExceeded) {
+    if (input.text.trim() !== "") budgetUsed.leading = false;
     return plainDocument(input.text, atoms, input.policy);
   }
+  budgetUsed.leading = state.leading;
   return { mode: "rich", blocks };
 }
 
 export function parseRichText(input: RichTextInput): RichTextDocument {
-  return parseRichTextWithBudget(input, { nodes: 0 }, true);
+  return parseRichTextWithBudget(input, { nodes: 0, leading: true });
 }
 
 export function parseRichMessageBlocks(
   inputs: readonly RichTextInput[],
 ): readonly RichTextDocument[] {
-  const budget = { nodes: 0 };
-  let allowLeadingStatus = true;
-  return inputs.map((input) => {
-    const doc = parseRichTextWithBudget(input, budget, allowLeadingStatus);
-    if (input.text.trim() !== "") {
-      allowLeadingStatus = false;
-    }
-    return doc;
-  });
+  const budget = { nodes: 0, leading: true };
+  return inputs.map((input) => parseRichTextWithBudget(input, budget));
 }
 
 function collectInlineMentions(

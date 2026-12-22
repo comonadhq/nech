@@ -357,6 +357,26 @@ describe("rich text parser and link policy", () => {
       ],
     });
 
+    const emptyHeadingThenBadge = parseRichMessageBlocks([
+      { text: "#", policy: workspacePolicy() },
+      { text: "**__[DONE]__** shipped", policy: workspacePolicy() },
+    ]);
+    expect(
+      collectInlines(emptyHeadingThenBadge[1]?.blocks ?? []).filter(
+        (n) => n.kind === "status",
+      ),
+    ).toEqual([{ kind: "status", tag: "DONE" }]);
+
+    const ruleThenBadge = parseRichMessageBlocks([
+      { text: "---", policy: workspacePolicy() },
+      { text: "[DONE] ok", policy: workspacePolicy() },
+    ]);
+    expect(
+      collectInlines(ruleThenBadge[1]?.blocks ?? []).filter(
+        (n) => n.kind === "status",
+      ),
+    ).toEqual([]);
+
     for (const nonLeadingText of [
       "Hello [START] later",
       "] [DONE] ok",

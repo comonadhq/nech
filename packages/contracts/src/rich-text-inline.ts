@@ -1038,6 +1038,12 @@ export function parseInlineLines(
   const resolved = emittedStatus
     ? demoteNonLeadingStatus(resolvedMarks, { visible: false })
     : resolvedMarks;
+  if (
+    state.leading &&
+    resolved.some((node) => node.kind !== "text" || node.text.trim() !== "")
+  ) {
+    state.leading = false;
+  }
   return shouldHideRawMentionIds(policy)
     ? sanitizeInlineMentionIds(resolved, policy)
     : resolved;
