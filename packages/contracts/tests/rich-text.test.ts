@@ -1604,6 +1604,19 @@ describe("rich text parser and link policy", () => {
         "> | a | b |",
         "| --- | --- |",
         "| 1 | 2 |",
+        "",
+        "> - `code",
+        "  ===",
+        "  https://example.com #general`",
+        "",
+        "> - `code",
+        "  | Col |",
+        "  | --- |",
+        "  https://example.com #general`",
+        "",
+        "> - `code",
+        "    ===",
+        "    https://example.com #general`",
       ].join("\n"),
       policy: workspacePolicy(),
     });
@@ -1682,6 +1695,72 @@ describe("rich text parser and link policy", () => {
             kind: "paragraph",
             children: [
               { kind: "text", text: "| a | b |\n| --- | --- |\n| 1 | 2 |" },
+            ],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "list",
+            start: null,
+            items: [
+              [
+                {
+                  kind: "paragraph",
+                  children: [
+                    {
+                      kind: "code",
+                      text: "code === https://example.com #general",
+                    },
+                  ],
+                },
+              ],
+            ],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "list",
+            start: null,
+            items: [
+              [
+                {
+                  kind: "paragraph",
+                  children: [
+                    {
+                      kind: "code",
+                      text: "code | Col | | --- | https://example.com #general",
+                    },
+                  ],
+                },
+              ],
+            ],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "list",
+            start: null,
+            items: [
+              [
+                {
+                  kind: "paragraph",
+                  children: [
+                    {
+                      kind: "code",
+                      text: "code   ===   https://example.com #general",
+                    },
+                  ],
+                },
+              ],
             ],
           },
         ],
