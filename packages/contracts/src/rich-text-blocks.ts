@@ -166,6 +166,171 @@ function mergeOverflowCells(
   return merged;
 }
 
+function isClosingFence(lineText: string, fenceMark: string): boolean {
+  const indent = indentOf(lineText);
+  if (indent.width > 3) return false;
+  const trimmed = lineText.slice(indent.length).trimEnd();
+  return (
+    trimmed.startsWith(fenceMark) &&
+    trimmed.replaceAll(fenceMark[0] ?? "", "") === ""
+  );
+}
+
+interface InnerParagraphState {
+  fenceMark: string | null;
+  fenceQuoteDepth: number;
+  fenceMinIndent: number;
+  inTable: boolean;
+  inParagraph: boolean;
+  previousLine: SourceLine | null;
+}
+
+function createInnerParagraphState(): InnerParagraphState {
+  return {
+    fenceMark: null,
+    fenceQuoteDepth: 0,
+    fenceMinIndent: 0,
+    inTable: false,
+    inParagraph: false,
+    previousLine: null,
+  };
+}
+
+function advanceInnerParagraphState(
+  tracker: InnerParagraphState,
+  line: SourceLine,
+  remainingDepth: number,
+): void {
+  let effective = line;
+  let quoteDepth = 0;
+  while (quoteDepth < remainingDepth) {
+    const mark = /^ {0,3}> ?/.exec(effective.text);
+    if (mark === null) break;
+    effective = {
+      text: effective.text.slice(mark[0].length),
+      start: effective.start + mark[0].length,
+    };
+    quoteDepth += 1;
+  }
+
+  if (tracker.fenceMark !== null) {
+    const stillInFenceContainer =
+      quoteDepth > tracker.fenceQuoteDepth ||
+      (quoteDepth === tracker.fenceQuoteDepth &&
+        (effective.text.trim() === "" ||
+          indentOf(effective.text).width >= tracker.fenceMinIndent));
+    if (stillInFenceContainer) {
+      if (quoteDepth === tracker.fenceQuoteDepth) {
+        const candidate =
+          tracker.fenceMinIndent > 0
+            ? dedent(effective, tracker.fenceMinIndent).text
+            : effective.text;
+        if (isClosingFence(candidate, tracker.fenceMark)) {
+          tracker.fenceMark = null;
+          tracker.fenceQuoteDepth = 0;
+          tracker.fenceMinIndent = 0;
+        }
+      }
+      tracker.inParagraph = false;
+      tracker.inTable = false;
+      tracker.previousLine = null;
+      return;
+    }
+    tracker.fenceMark = null;
+    tracker.fenceQuoteDepth = 0;
+    tracker.fenceMinIndent = 0;
+  }
+
+  let indent = indentOf(effective.text);
+  let body = effective.text.slice(indent.length);
+  if (body === "") {
+    tracker.inParagraph = false;
+    tracker.inTable = false;
+    tracker.previousLine = null;
+    return;
+  }
+
+  let listMinIndent = 0;
+  if (
+    quoteDepth < remainingDepth &&
+    indent.width <= 3 &&
+    !RULE_PATTERN.test(body)
+  ) {
+    const listMarker = LIST_PATTERN.exec(body)?.[1];
+    if (listMarker !== undefined) {
+      const gap = indentOf(body.slice(listMarker.length));
+      const pad =
+        gap.width >= 1 &&
+        gap.width <= 4 &&
+        body.length > listMarker.length + gap.length
+          ? gap.width
+          : 1;
+      listMinIndent = indent.width + listMarker.length + pad;
+      const skip = Math.min(
+        effective.text.length,
+        indent.length +
+          listMarker.length +
+          (pad === gap.width ? gap.length : 1),
+      );
+      effective = {
+        text: effective.text.slice(skip),
+        start: effective.start + skip,
+      };
+      indent = indentOf(effective.text);
+      body = effective.text.slice(indent.length);
+      tracker.inTable = false;
+      tracker.inParagraph = false;
+      tracker.previousLine = null;
+      if (body === "") {
+        return;
+      }
+    }
+  }
+
+  if (indent.width <= 3) {
+    const fence = readFence(body);
+    if (fence !== null) {
+      tracker.fenceMark = fence.mark;
+      tracker.fenceQuoteDepth = quoteDepth;
+      tracker.fenceMinIndent = listMinIndent;
+      tracker.inParagraph = false;
+      tracker.inTable = false;
+      tracker.previousLine = null;
+      return;
+    }
+    if (tracker.inParagraph && /^(?:=+|-+)[ \t]*$/.test(body)) {
+      tracker.inParagraph = false;
+      tracker.inTable = false;
+      tracker.previousLine = null;
+      return;
+    }
+    if (RULE_PATTERN.test(body) || /^(#{1,6})(?:[ \t]+|$)/.test(body)) {
+      tracker.inParagraph = false;
+      tracker.inTable = false;
+      tracker.previousLine = null;
+      return;
+    }
+  }
+
+  if (tracker.inTable) {
+    tracker.inParagraph = false;
+    tracker.previousLine = null;
+    return;
+  }
+  if (
+    tracker.previousLine !== null &&
+    tableAt([tracker.previousLine, effective], 0) !== null
+  ) {
+    tracker.inTable = true;
+    tracker.inParagraph = false;
+    tracker.previousLine = null;
+    return;
+  }
+
+  tracker.inParagraph = true;
+  tracker.previousLine = effective;
+}
+
 export function splitSourceLines(text: string): SourceLine[] {
   const lines: SourceLine[] = [];
   let start = 0;
@@ -220,13 +385,7 @@ export function parseBlocks(
         for (i += 1; i < lines.length; i += 1) {
           const inner = lines[i];
           if (inner === undefined) break;
-          const innerIndent = indentOf(inner.text);
-          const trimmed = inner.text.slice(innerIndent.length).trimEnd();
-          if (
-            innerIndent.width <= 3 &&
-            trimmed.startsWith(fence.mark) &&
-            trimmed.replaceAll(fence.mark[0] ?? "", "") === ""
-          ) {
+          if (isClosingFence(inner.text, fence.mark)) {
             i += 1;
             break;
           }
@@ -294,7 +453,11 @@ export function parseBlocks(
       if (nests && body.startsWith(">")) {
         flushParagraph();
         const inner: SourceLine[] = [];
-        let lastHadParagraph = false;
+        const innerDepth = Math.max(
+          0,
+          RICH_TEXT_LIMITS.blockDepth - (depth + 1),
+        );
+        const tracker = createInnerParagraphState();
         for (; i < lines.length; i += 1) {
           const quoted = lines[i];
           if (quoted === undefined) break;
@@ -305,18 +468,17 @@ export function parseBlocks(
               start: quoted.start + mark[0].length,
             };
             inner.push(stripped);
-            lastHadParagraph =
-              stripped.text.trim() !== "" &&
-              !startsNonTableBlock(stripped, true);
+            advanceInnerParagraphState(tracker, stripped, innerDepth);
             continue;
           }
           if (
-            lastHadParagraph &&
+            tracker.inParagraph &&
             !startsNonTableBlock(quoted, true) &&
             tableAt(lines, i) === null &&
             !/^ {0,3}=+[ \t]*$/.test(quoted.text)
           ) {
             inner.push(quoted);
+            advanceInnerParagraphState(tracker, quoted, innerDepth);
             continue;
           }
           break;
@@ -335,6 +497,10 @@ export function parseBlocks(
         flushParagraph();
         const family = marker.at(-1);
         const items: RichBlock[][] = [];
+        const innerDepth = Math.max(
+          0,
+          RICH_TEXT_LIMITS.blockDepth - (depth + 1),
+        );
         while (i < lines.length) {
           if (state.nodes > RICH_TEXT_LIMITS.nodes) break;
           const first = lines[i];
@@ -358,13 +524,13 @@ export function parseBlocks(
             first.text.length,
             lead.length + own.length + (pad === gap.width ? gap.length : 1),
           );
-          const inner: SourceLine[] = [
-            { text: first.text.slice(skip), start: first.start + skip },
-          ];
-          let lastHadParagraph =
-            inner[0] !== undefined &&
-            inner[0].text.trim() !== "" &&
-            !startsNonTableBlock(inner[0], true);
+          const firstInner: SourceLine = {
+            text: first.text.slice(skip),
+            start: first.start + skip,
+          };
+          const inner: SourceLine[] = [firstInner];
+          const tracker = createInnerParagraphState();
+          advanceInnerParagraphState(tracker, firstInner, innerDepth);
           for (i += 1; i < lines.length; i += 1) {
             const next = lines[i];
             if (next === undefined) break;
@@ -372,7 +538,7 @@ export function parseBlocks(
             if (!blank && indentOf(next.text).width >= column) {
               const dedented = dedent(next, column);
               inner.push(dedented);
-              lastHadParagraph = !startsNonTableBlock(dedented, true);
+              advanceInnerParagraphState(tracker, dedented, innerDepth);
               continue;
             }
             if (blank) {
@@ -384,17 +550,19 @@ export function parseBlocks(
               ) {
                 break;
               }
-              inner.push({ text: "", start: next.start });
-              lastHadParagraph = false;
+              const emptyLine: SourceLine = { text: "", start: next.start };
+              inner.push(emptyLine);
+              advanceInnerParagraphState(tracker, emptyLine, innerDepth);
               continue;
             }
             if (
-              lastHadParagraph &&
+              tracker.inParagraph &&
               !startsNonTableBlock(next, true) &&
               tableAt(lines, i) === null &&
               !/^ {0,3}=+[ \t]*$/.test(next.text)
             ) {
               inner.push(next);
+              advanceInnerParagraphState(tracker, next, innerDepth);
               continue;
             }
             break;

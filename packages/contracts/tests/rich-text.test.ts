@@ -527,6 +527,151 @@ describe("rich text parser and link policy", () => {
         children: [{ kind: "text", text: "outside" }],
       },
     ]);
+
+    const quotedUnclosedFence = parseRichText({
+      text: [
+        "> ```js",
+        "> const n = 1;",
+        "Please read https://example.com",
+        "",
+        "- ```js",
+        "  const n = 2;",
+        "Please read https://example.com/list",
+        "",
+        "> > ```js",
+        "> > const n = 3;",
+        "Outside nested",
+        "",
+        "> ```js",
+        "> const n = 4;",
+        "> ```",
+        "> after fence",
+        "continued",
+        "",
+        "> | Col |",
+        "> | --- |",
+        "> | val |",
+        "outside table",
+        "",
+        "> Title",
+        "> ===",
+        "outside heading",
+      ].join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(quotedUnclosedFence.blocks).toEqual([
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "code_block",
+            language: "js",
+            info: "js",
+            text: "const n = 1;",
+          },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [
+          { kind: "text", text: "Please read " },
+          {
+            kind: "external_link",
+            href: "https://example.com/",
+            children: [{ kind: "text", text: "https://example.com" }],
+          },
+        ],
+      },
+      {
+        kind: "list",
+        start: null,
+        items: [
+          [
+            {
+              kind: "code_block",
+              language: "js",
+              info: "js",
+              text: "const n = 2;",
+            },
+          ],
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [
+          { kind: "text", text: "Please read " },
+          {
+            kind: "external_link",
+            href: "https://example.com/list",
+            children: [{ kind: "text", text: "https://example.com/list" }],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "quote",
+            blocks: [
+              {
+                kind: "code_block",
+                language: "js",
+                info: "js",
+                text: "const n = 3;",
+              },
+            ],
+          },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "Outside nested" }],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "code_block",
+            language: "js",
+            info: "js",
+            text: "const n = 4;",
+          },
+          {
+            kind: "paragraph",
+            children: [{ kind: "text", text: "after fence\ncontinued" }],
+          },
+        ],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "table",
+            align: [null],
+            header: [[{ kind: "text", text: "Col" }]],
+            rows: [[[{ kind: "text", text: "val" }]]],
+          },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "outside table" }],
+      },
+      {
+        kind: "quote",
+        blocks: [
+          {
+            kind: "heading",
+            level: 1,
+            children: [{ kind: "text", text: "Title" }],
+          },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "outside heading" }],
+      },
+    ]);
   });
 
   test("[control:rich-text-link-policy] enforces safe schemes, rejects dot segments and userinfo, guards deceptive and IDN hosts, strips bidi, fills blank labels, and never links inside code", () => {
