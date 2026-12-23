@@ -10,6 +10,7 @@ import {
   NECH_MCP_PROMPT_METADATA,
 } from "@nech/contracts";
 import { resolveMcpPrompt } from "@nech/domain";
+import { isRecord } from "@nech/runtime";
 import {
   createAppRouter,
   isMcpProjectedMeta,
@@ -126,41 +127,116 @@ test("[control:mcp-instructions] the outside text names no memory tool and no di
   }
 });
 
-test("[control:mcp-instructions] the prompts, the starter prompt and the project file name only tools that exist, and link a reaction to its cause", () => {
-  const tools = new Set(
-    listProjectedDoors(createAppRouter()).flatMap((door) =>
-      isMcpProjectedMeta(door.meta) ? [door.meta.mcp.name] : [],
-    ),
-  );
-  const prompts = NECH_MCP_PROMPT_METADATA.map((prompt) => {
+interface ToolFields {
+  readonly name: string;
+  readonly inputs: ReadonlySet<string>;
+  readonly outputs: ReadonlySet<string>;
+}
+
+const TOOLS: readonly ToolFields[] = listProjectedDoors(
+  createAppRouter(),
+).flatMap(({ meta }) =>
+  isMcpProjectedMeta(meta)
+    ? [
+        {
+          name: meta.mcp.name,
+          inputs: new Set(
+            fieldNames(
+              meta.mcp.inputJsonSchema ?? meta.contract.inputJsonSchema,
+            ),
+          ),
+          outputs: new Set(fieldNames(meta.contract.outputJsonSchema)),
+        },
+      ]
+    : [],
+);
+
+function fieldNames(schema: unknown): readonly string[] {
+  if (Array.isArray(schema)) return schema.flatMap(fieldNames);
+  if (!isRecord(schema)) return [];
+  const own = isRecord(schema.properties) ? Object.keys(schema.properties) : [];
+  return [...own, ...Object.values(schema).flatMap(fieldNames)];
+}
+
+function agentTexts(): readonly (readonly [string, string])[] {
+  const prompts = NECH_MCP_PROMPT_METADATA.map(({ name }) => {
     const resolved = resolveMcpPrompt({
       principalKind: "agent",
-      name: prompt.name,
+      name,
       arguments: { channel: "launch", task: "Review" },
     });
     if (!resolved.ok) throw new Error(resolved.error.reason);
-    return {
-      name: prompt.name,
-      text: resolved.value.messages[0]?.content.text ?? "",
-    };
+    return [name, resolved.value.messages[0]?.content.text ?? ""] as const;
   });
-  const starter = AGENT_PRESETS_BY_SLUG.claude.buildGeneralStarterPrompt({
-    workspaceSlug: "acme",
-    agentName: "Mac",
-  });
-  const project = buildProjectInstructions({
-    target: "agents-md",
-    workspaceSlug: "acme",
-    workspaceId: "workspace-1",
-    channelSlug: "launch",
-  });
+  return [
+    ["member", buildMcpInstructions("member")],
+    ["external_contact", buildMcpInstructions("external_contact")],
+    [
+      "starter prompt",
+      AGENT_PRESETS_BY_SLUG.claude.buildGeneralStarterPrompt({
+        workspaceSlug: "acme",
+        agentName: "Mac",
+      }),
+    ],
+    [
+      "project file",
+      buildProjectInstructions({
+        target: "agents-md",
+        workspaceSlug: "acme",
+        workspaceId: "workspace-1",
+        channelSlug: "launch",
+      }),
+    ],
+    ...prompts,
+  ];
+}
+
+function misplacedArguments(text: string) {
+  const named = toolNamesIn(text).flatMap(
+    (name) => TOOLS.find((tool) => tool.name === name) ?? [],
+  );
+  let current: ToolFields | undefined;
+  const misplaced: string[] = [];
+  for (const [word] of text.matchAll(
+    /\b[a-z]+(?:_[a-z]+)+\b|\b[a-z]+(?:[A-Z][a-z]+)+\b/g,
+  )) {
+    const tool = named.find(({ name }) => name === word);
+    if (tool) current = tool;
+    else if (word.includes("_")) continue;
+    else if (
+      current?.inputs.size && named.some(({ inputs }) => inputs.has(word))
+        ? !current.inputs.has(word)
+        : !named.some(({ outputs }) => outputs.has(word))
+    )
+      misplaced.push(`${current?.name}.${word}`);
+  }
+  return misplaced;
+}
+
+test("[control:mcp-instructions] every text names only tools that exist", () => {
+  const known = new Set(TOOLS.map(({ name }) => name));
   const names = toolNamesIn(
-    [starter, project, ...prompts.map(({ text }) => text)].join("\n"),
+    agentTexts()
+      .map(([, text]) => text)
+      .join("\n"),
   );
   expect(names).toContain("workspaces_shell");
   expect(names).toContain("create_memory");
-  expect(names.filter((name) => !tools.has(name))).toEqual([]);
-  const sync = prompts.find(({ name }) => name === "project_sync")?.text;
-  for (const text of [buildMcpInstructions("member"), project, sync])
-    expect(text).toContain("causationId");
+  expect(names.filter((name) => !known.has(name))).toEqual([]);
+});
+
+test("[control:mcp-instructions] every text gives an argument to a tool that accepts it, so that a reaction to a message stays in the loop limits", () => {
+  expect(misplacedArguments("ask_agent with causationId")).toEqual([
+    "ask_agent.causationId",
+  ]);
+  expect(
+    agentTexts().flatMap(([name, text]) =>
+      misplacedArguments(text).map((argument) => `${name}: ${argument}`),
+    ),
+  ).toEqual([]);
+  expect(
+    agentTexts()
+      .filter(([, text]) => text.includes("causationId"))
+      .map(([name]) => name),
+  ).toEqual(["member", "external_contact", "project file", "project_sync"]);
 });

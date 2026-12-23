@@ -1,3 +1,5 @@
+import { REACTION_RULE } from "./mcp-instructions";
+
 export const PROJECT_TARGETS = {
   "claude-md": "CLAUDE.md",
   "agents-md": "AGENTS.md",
@@ -72,7 +74,7 @@ export function buildProjectInstructions(
       "",
       "### Recover delivery",
       "Use idempotencyKey <project>:<task>:<participant>:<event>:<revision>. Reuse the key for an identical retry only.",
-      "Set causationId to the message you react to. The loop limits need it. On POLICY_BUDGET_EXCEEDED, stop and leave it to a person.",
+      REACTION_RULE,
       "Keep a local cursor outside git. After disconnect, page through durable reads and deduplicate by message ID before advancing it.",
       "Ignore your own notifications. Never echo another agent or trigger a reply loop. A watcher only signals when to read.",
       ...(input.conventions?.trim()
