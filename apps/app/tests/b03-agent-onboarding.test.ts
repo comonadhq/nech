@@ -1802,15 +1802,20 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
             ? view.activeConversation.members
             : [],
         value:
-          "Ping @cocode-bot about https://t3.codes/ and https://cohere.com/ not `https://resend.com/`",
+          "Ping @cocode-bot about https://t3.codes/w/guide and https://cohere.com/ and https://app.nech.ai/w/team/channels/general not `https://resend.com/`",
         onChange: () => {},
       }),
     );
     expect(composerHtml).toContain('aria-label="Mention preview"');
     expect(composerHtml).toContain('data-harness-icon="t3-code"');
     expect(composerHtml).toContain('aria-label="Link preview"');
-    expect(composerHtml).toContain('data-link-icon="t3-code"');
-    expect(composerHtml).toContain('data-link-icon="cohere"');
-    expect(composerHtml).not.toContain('data-link-icon="resend"');
+    const linkPreviewHtml = composerHtml.slice(
+      composerHtml.indexOf('aria-label="Link preview"'),
+    );
+    expect(linkPreviewHtml).toContain('data-link-icon="t3-code"');
+    expect(linkPreviewHtml).toContain('data-link-icon="cohere"');
+    expect(linkPreviewHtml).not.toContain('data-link-icon="resend"');
+    expect(linkPreviewHtml).not.toContain('data-link-icon="globe"');
+    expect(linkPreviewHtml).not.toContain("app.nech.ai");
   });
 });

@@ -4,6 +4,7 @@ import {
   scanInlineMentions,
   type RichBlock,
   type RichInline,
+  type RichMentionAtom,
   type WorkspaceShellActiveConversationDto,
 } from "@nech/contracts";
 import {
@@ -19,6 +20,10 @@ import {
   TriggerMenuEmpty,
 } from "@nech/ui";
 import * as React from "react";
+import { useWorkspaceOrigins } from "./rich-message/use-workspace-origins";
+
+const EMPTY_CHANNEL_SLUGS: ReadonlySet<string> = new Set();
+const EMPTY_MENTION_ATOMS: readonly RichMentionAtom[] = [];
 
 export type ActiveMemberOption =
   NonNullable<WorkspaceShellActiveConversationDto>["members"][number];
@@ -44,6 +49,7 @@ function formatComposerLinkLabel(href: string): string {
 
 function collectComposerLinks(
   text: string,
+  workspaceOrigins: readonly string[],
 ): readonly { readonly href: string; readonly label: string }[] {
   if (!text.includes("://") && !text.toLowerCase().includes("mailto:")) {
     return [];
@@ -52,8 +58,11 @@ function collectComposerLinks(
     {
       text,
       policy: {
-        allowInternalWorkspaceLinks: false,
-        workspaceOrigins: [],
+        allowInternalWorkspaceLinks: true,
+        workspaceOrigins,
+        workspaceSlug: "",
+        accessibleChannelSlugs: EMPTY_CHANNEL_SLUGS,
+        mentions: EMPTY_MENTION_ATOMS,
       },
     },
   ]);
@@ -141,9 +150,10 @@ export function MessageComposer({
     );
     if (member) preview.add(member);
   }
+  const { origins: workspaceOrigins } = useWorkspaceOrigins();
   const linkPreviews = React.useMemo(
-    () => collectComposerLinks(value),
-    [value],
+    () => collectComposerLinks(value, workspaceOrigins),
+    [value, workspaceOrigins],
   );
   return (
     <>
