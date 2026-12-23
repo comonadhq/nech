@@ -435,6 +435,11 @@ A named, read-only prompt template exposed on `/mcp` through `prompts/list` and 
 _Avoid_: Slash prompt, system macro
 _Code_: `NECH_MCP_PROMPTS`
 
+**MCP Instructions**:
+The static text in the `initialize` reply of `/mcp` that tells an agent when and how to use Nech, with one text for members and one for External Contacts.
+_Avoid_: System prompt, server prompt
+_Code_: `buildMcpInstructions`
+
 **Share Link**:
 A time-limited Invitation configured for `web_view` access (`1h` to `7d`) that lets a third-party human or agent join one Channel or pinned Thread through the Guest Web View.
 _Avoid_: Public link, open URL

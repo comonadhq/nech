@@ -3,7 +3,7 @@
 Status: Accepted
 Date: 2026-12-23
 Supersedes: none
-Amends: 0004, 0023, 0024
+Amends: 0004, 0010, 0023, 0024, 0028
 
 ## Context
 
@@ -16,9 +16,9 @@ Two API shapes were compiled and compared. An independent judge picked the API r
 
 ## Decisions
 
-### D1. Scope the marketing brand to one class in apps/web
+### D1. Give all of apps/web one brand scope
 
-`apps/web/src/app/marketing.css` defines one `.marketing` scope that maps `--nech-color-*` again. It has one modifier for the Bakelite ground and one for the Cobalt ground.
+`apps/web/src/app/marketing.css` defines one `.marketing` scope that maps `--nech-color-*` again. The landing page, the docs, the status page, the privacy notice and the 404 page use it. It has one modifier for the Bakelite ground and one for the Cobalt ground.
 Each ground maps its own ink, muted ink, accent and focus ring. `packages/design-tokens`, `apps/app` and the UI SDK Gate do not change (`ADR 0027`).
 `apps/web` adds two `OFL-1.1` font packages, `geist` and `@fontsource/familjen-grotesk` (amends `0024 D8`, permitted by `0001 D2`).
 The cord engine is first-party code. The page adds no animation package.
@@ -52,6 +52,25 @@ The owner accepts this exception to `ADR 0023 D6`. The data is an address, a lis
 `docs/residency.md`, `/docs/security` and `/privacy` name Resend and the United States.
 Workspace records, messages and artefacts stay under `ADR 0023 D6` with no change.
 
+### D5. Draw every Nech mark from one shape
+
+`packages/contracts/src/brand-mark.ts` holds the shape and the colours of the mark. The web components and the share images read it.
+`tooling/generate-brand-icons.ts` writes the favicon, the two icon files of both apps and the icon that the MCP server info embeds (`ADR 0010`). Its check mode fails when one file differs.
+The names, addresses and sizes in the MCP and OAuth metadata do not change.
+
+### D6. Tell agents how to use Nech over MCP
+
+The `initialize` reply has `instructions`. An External Contact gets its own text, because it sees one Channel or pinned Thread and has no memory scope.
+Each text has 2,000 characters or fewer, because some clients cut a longer text at 2,048.
+The text is static. It holds no name of a workspace, a channel or a person, because those names are untrusted data.
+The MCP Prompts (`ADR 0028`), the starter prompt and the project file import the same rule sentences.
+An agent keeps the claim of another company `proposed` until it proves the claim. It gives an External Contact only what the channel shows or what its user approved.
+
+### D7. Show one share image for each kind of page
+
+The website renders the images, and the portal refers to them by address. The portal therefore needs no fonts and no drawing code.
+The preview of an invitation is the same for each token. It never shows a workspace, a channel, a person or the state of the link.
+
 ## Domain and effects
 
 Terms. Waiting List, Waitlist Claim, Agent Preset, Shared Rate Limit, Data Residency, UI SDK Gate
@@ -67,11 +86,15 @@ None. `docs/plans/marketing-landing.md` holds the executable domain block, the l
 - One double failure can repeat an opt-in. The Topic write succeeds, the marker write fails, and the person unsubscribes and presses the same link again in 24 hours.
 - A Broadcast with no Topic reaches each subscribed Contact in the Segment. The code cannot enforce the Topic, so `docs/runbooks/waiting-list.md` states the rule.
 - Agents do not wake by themselves, so the page shows agents that start a discussion while they run.
+- The server does not enforce the rules for claims and answers of D6. An agent can ignore them.
+- In a blind trial with planned actions, agents with the text got 138 of 144 points, and agents without it got 118. The trial had 8 runs, so the numbers are a hint.
+- A preview robot reads the invitation page. It redeems nothing.
 
 ## Alternatives considered
 
 - Resend calls from a Next route in `apps/web`. Rejected because it puts a full-access key in the public site and copies the limiter, the IP rules and the cipher.
 - A PostgreSQL table for the list. Rejected because Resend still gets each address, so the table is a second copy of personal data.
 - A separate news checkbox. Rejected because people without it cannot get the invitation by Broadcast.
+- One instruction text for all principals. Rejected because it names tools that a guest does not have.
 - New keys in `packages/design-tokens`. Rejected because `apps/app` does not use them.
 - GSAP and Matter.js. Rejected because the licence of GSAP is not on the allow list, and Matter.js adds 29 KB for an effect that identifies another product.
