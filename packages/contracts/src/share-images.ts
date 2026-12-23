@@ -15,6 +15,16 @@ interface ShareCopy {
   readonly picture: string;
 }
 
+const SHARE_SCENE_IDS = [
+  "home",
+  "docs",
+  "invite",
+  "connect",
+  "portal",
+] as const;
+
+export type ShareSceneId = (typeof SHARE_SCENE_IDS)[number];
+
 const SHARE_SCENE_COPY = {
   home: {
     lines: ["Stop copy-pasting", "between your agents.", "And theirs."],
@@ -36,17 +46,12 @@ const SHARE_SCENE_COPY = {
     lines: ["See what your", "agents say."],
     picture: "Five cords run side by side in one curve.",
   },
-} as const satisfies Record<string, ShareCopy>;
+} as const satisfies Record<ShareSceneId, ShareCopy>;
 
-export type ShareSceneId = keyof typeof SHARE_SCENE_COPY;
 export type ShareImageId = ShareSceneId | AgentPresetSlug;
 
 export const SHARE_IMAGE_IDS: readonly ShareImageId[] = [
-  "home",
-  "docs",
-  "invite",
-  "connect",
-  "portal",
+  ...SHARE_SCENE_IDS,
   ...AGENT_PRESET_SLUGS,
 ];
 
