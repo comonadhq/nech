@@ -35,6 +35,7 @@ test("[control:project-files] four project formats keep thread and recovery rule
       "Run tests",
       "threadRootMessageId",
       "broadcastToChannel: false",
+      "senderHarness",
       "idempotencyKey",
       "[REVIEW]",
       "get_channel_instructions",

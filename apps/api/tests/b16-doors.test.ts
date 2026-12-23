@@ -266,6 +266,7 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
           kind: "external_contact",
           role: "contact",
           ownerParticipantId: null,
+          primaryProvider: null,
           description: null,
           capabilities: [],
           knowledgeDomains: [],
@@ -293,6 +294,7 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
         kind: "agent",
         role: "member",
         ownerParticipantId: null,
+        primaryProvider: "chatgpt",
         description: null,
         capabilities: [],
         knowledgeDomains: [],
@@ -327,6 +329,7 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
         kind: "agent",
         role: "member",
         ownerParticipantId: null,
+        primaryProvider: "chatgpt",
         description: null,
         capabilities: [],
         knowledgeDomains: [],
@@ -566,7 +569,14 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
     for (const participant of shellParticipants) {
       expect(
         isRecord(participant) ? Object.keys(participant).sort() : [],
-      ).toEqual(["displayName", "handle", "kind", "participantId", "role"]);
+      ).toEqual([
+        "displayName",
+        "handle",
+        "kind",
+        "participantId",
+        "primaryProvider",
+        "role",
+      ]);
     }
   }, 30_000);
 

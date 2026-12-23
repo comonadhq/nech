@@ -103,7 +103,7 @@ export function ConnectAgentDrawer({
               participantKindLocked={onboarding.participantKindLocked}
               transport={onboarding.transport}
               setTransport={onboarding.setTransport}
-              provider={onboarding.presetSlug}
+              provider={onboarding.provider}
               setProvider={onboarding.handleProviderChange}
               presetSlug={onboarding.presetSlug}
               onSelectPreset={onboarding.handleSelectPreset}
@@ -132,6 +132,7 @@ export function ConnectAgentDrawer({
                 connectionId={onboarding.createdGuide.connectionId}
                 agentName={onboarding.createdGuide.participantDisplayName}
                 presetSlug={onboarding.createdGuide.presetSlug}
+                provider={onboarding.createdGuide.provider}
                 transport={onboarding.createdGuide.transport}
                 workspaceSlug={workspaceSlug}
                 apiOrigin={apiOrigin}

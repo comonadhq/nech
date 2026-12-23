@@ -16,6 +16,10 @@ import {
   type ParticipantId,
   type WorkspaceId,
 } from "@nech/auth";
+import {
+  MAX_SENDER_HARNESS_CODE_POINTS,
+  normalizeSenderHarness,
+} from "@nech/contracts";
 import { Data, Effect, Schema } from "effect";
 import type { ArtefactUnavailable } from "./artefacts";
 
@@ -397,14 +401,32 @@ export const MessageSenderKindSchema = Schema.Literals([
 ]);
 export type MessageSenderKind = (typeof MESSAGE_SENDER_KIND_VALUES)[number];
 
+export const PrimaryProviderSchema = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(64),
+);
+
+export const SenderHarnessSchema = Schema.String.check(
+  Schema.isMinCodePoints(1),
+  Schema.isMaxCodePoints(MAX_SENDER_HARNESS_CODE_POINTS),
+);
+
+export const SenderHarnessInputSchema = Schema.String.check(
+  Schema.isMinCodePoints(1),
+  Schema.isMaxCodePoints(120),
+  Schema.makeFilter((value: string) => normalizeSenderHarness(value).ok, {
+    description: `senderHarness must normalize to 1..${MAX_SENDER_HARNESS_CODE_POINTS} visible characters without control, bidi, or separator characters`,
+    toJsonSchema: () => ({}),
+  }),
+);
+
 const HYDRATED_MESSAGE_FIELDS = {
   senderHandle: Schema.NullOr(HandleSchema),
   senderKind: Schema.optionalKey(MessageSenderKindSchema),
   senderPrimaryProvider: Schema.optionalKey(
-    Schema.NullOr(
-      Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
-    ),
+    Schema.NullOr(PrimaryProviderSchema),
   ),
+  senderHarness: Schema.optionalKey(Schema.NullOr(SenderHarnessSchema)),
   latestReply: Schema.NullOr(ThreadReplyPreviewSchema),
 };
 
@@ -468,6 +490,7 @@ export const SendMessageInputSchema = Schema.Struct({
   broadcastToChannel: Schema.optionalKey(Schema.Boolean),
   mentionParticipantIds: Schema.optionalKey(MentionParticipantIdsInputSchema),
   artefactVersionIds: Schema.optionalKey(ArtefactVersionIdsInputSchema),
+  senderHarness: Schema.optionalKey(SenderHarnessInputSchema),
 });
 
 export const SendMessageResponseSchema = Schema.Struct({
@@ -911,6 +934,7 @@ interface HydratedMessageSnapshotFields {
   readonly senderHandle: string | null;
   readonly senderKind?: MessageSenderKind | undefined;
   readonly senderPrimaryProvider?: string | null | undefined;
+  readonly senderHarness?: string | null | undefined;
   readonly latestReply: ThreadReplyPreviewSnapshot | null;
 }
 
@@ -948,6 +972,7 @@ export interface SendMessage {
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
   readonly artefactVersionIds?: readonly ArtefactVersionId[] | undefined;
+  readonly senderHarness?: string | undefined;
   readonly adapterEvent?: import("./adapters").AdapterEventClaim;
   readonly webhookEvent?: WebhookEventClaim | undefined;
 }
@@ -1200,6 +1225,17 @@ export function parseSendMessageCommand(
       issues,
     );
   }
+  let parsedSenderHarness: string | undefined;
+  if (input.senderHarness !== undefined) {
+    const normalizedHarness = normalizeSenderHarness(input.senderHarness);
+    if (!normalizedHarness.ok) {
+      issues.push(
+        `senderHarness must normalize to 1..${MAX_SENDER_HARNESS_CODE_POINTS} visible characters without control, bidi, or separator characters`,
+      );
+    } else {
+      parsedSenderHarness = normalizedHarness.value;
+    }
+  }
   if (
     !parsedConversation.ok ||
     !parsedKey.ok ||
@@ -1229,6 +1265,9 @@ export function parseSendMessageCommand(
       : {}),
     ...(parsedArtefacts !== undefined && parsedArtefacts.length > 0
       ? { artefactVersionIds: parsedArtefacts }
+      : {}),
+    ...(parsedSenderHarness !== undefined
+      ? { senderHarness: parsedSenderHarness }
       : {}),
   });
 }
@@ -1602,6 +1641,9 @@ export function toConversationMessageWireRecord(
       : {}),
     ...(message.senderPrimaryProvider !== undefined
       ? { senderPrimaryProvider: message.senderPrimaryProvider }
+      : {}),
+    ...(message.senderHarness !== undefined
+      ? { senderHarness: message.senderHarness }
       : {}),
     latestReply:
       message.latestReply === null

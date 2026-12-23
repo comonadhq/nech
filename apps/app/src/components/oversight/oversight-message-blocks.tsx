@@ -1,7 +1,10 @@
 "use client";
 
-import type { RichTextDocument } from "@nech/contracts";
-import { Badge, Button } from "@nech/ui";
+import type {
+  RichTextDocument,
+  WorkspaceShellParticipantDto,
+} from "@nech/contracts";
+import { Badge, Button, HarnessIcon } from "@nech/ui";
 import { History, MessageSquare } from "lucide-react";
 import * as React from "react";
 import {
@@ -14,6 +17,11 @@ import type {
   WebStoredBlock,
 } from "../../lib/workspace-shell-model";
 import { SenderBadge } from "../feed/sender-badge";
+import {
+  indexMentionParticipants,
+  isAgentLikeParticipant,
+  type RichMentionParticipantInfo,
+} from "../rich-message/rich-inline";
 import { RichTextView } from "../rich-message/rich-text-view";
 import { useWorkspaceOrigins } from "../rich-message/use-workspace-origins";
 
@@ -22,6 +30,7 @@ function renderReadOnlyBlock(
   key: string,
   documents: readonly (RichTextDocument | null)[],
   index: number,
+  participantsById: ReadonlyMap<string, RichMentionParticipantInfo> | undefined,
 ): React.JSX.Element {
   switch (block.type) {
     case "text":
@@ -29,6 +38,7 @@ function renderReadOnlyBlock(
         <RichTextView
           key={key}
           document={richTextDocumentAt(documents, index, block.text)}
+          participantsById={participantsById}
           className="text-sm text-ink"
         />
       );
@@ -103,6 +113,7 @@ function renderReadOnlyBlock(
 interface OversightMessageCardProps {
   readonly workspaceSlug: string;
   readonly accessibleChannelSlugs?: readonly string[] | undefined;
+  readonly participants?: readonly WorkspaceShellParticipantDto[] | undefined;
   readonly message: WebConversationMessage;
   readonly isActiveThread?: boolean | undefined;
   readonly isHighlighted?: boolean | undefined;
@@ -114,6 +125,7 @@ interface OversightMessageCardProps {
 export function OversightMessageCard({
   workspaceSlug,
   accessibleChannelSlugs = [],
+  participants,
   message,
   isActiveThread = false,
   isHighlighted = false,
@@ -121,6 +133,7 @@ export function OversightMessageCard({
   onOpenThread,
   onOpenRevisions,
 }: OversightMessageCardProps): React.JSX.Element {
+  const participantsById = indexMentionParticipants(participants);
   const { origins: workspaceOrigins } = useWorkspaceOrigins();
   const richView =
     message.status !== "deleted"
@@ -152,13 +165,14 @@ export function OversightMessageCard({
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="text-sm font-semibold text-ink">
             {message.senderDisplayName}
           </span>
           <SenderBadge
             senderKind={message.senderKind}
             senderPrimaryProvider={message.senderPrimaryProvider}
+            senderHarness={message.senderHarness}
           />
           {message.senderHandle !== null ? (
             <span className="font-mono text-xs text-ink-muted">
@@ -189,6 +203,7 @@ export function OversightMessageCard({
               `${message.id}-block-${index}`,
               richView.documents,
               index,
+              participantsById,
             ),
           )
         )}
@@ -196,16 +211,25 @@ export function OversightMessageCard({
 
       {message.status !== "deleted" && mentionChips.length > 0 ? (
         <div className="mt-2 flex min-w-0 flex-wrap gap-1.5">
-          {mentionChips.map((mention) => (
-            <Badge
-              key={mention.participantId}
-              tone="neutral"
-              className="inline-block max-w-full shrink whitespace-normal break-words"
-              data-testid="mention-chip"
-            >
-              @{mention.handle ?? mention.displayName}
-            </Badge>
-          ))}
+          {mentionChips.map((mention) => {
+            const info = participantsById?.get(mention.participantId);
+            return (
+              <Badge
+                key={mention.participantId}
+                tone="neutral"
+                className="inline-block max-w-full shrink whitespace-normal break-words"
+                data-testid="mention-chip"
+              >
+                {isAgentLikeParticipant(info) ? (
+                  <HarnessIcon
+                    harness={info.primaryProvider}
+                    className="mr-1 inline-block h-3 w-3 align-[-0.15em]"
+                  />
+                ) : null}
+                @{mention.handle ?? mention.displayName}
+              </Badge>
+            );
+          })}
         </div>
       ) : null}
 

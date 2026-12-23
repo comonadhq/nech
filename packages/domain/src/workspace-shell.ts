@@ -12,6 +12,7 @@ import {
   IsoUtcTimestampSchema,
   MAX_FEED_PAGE_LIMIT,
   NonNegativeSequenceStringSchema,
+  PrimaryProviderSchema,
   SequenceStringSchema,
   toConversationMessageWireRecord,
   UuidStringSchema,
@@ -118,6 +119,7 @@ export const WorkspaceShellParticipantSchema = Schema.Struct({
   displayName: NonBlankNameSchema,
   kind: ShellParticipantKindSchema,
   role: ShellParticipantRoleSchema,
+  primaryProvider: Schema.optionalKey(Schema.NullOr(PrimaryProviderSchema)),
 });
 
 export const WorkspaceShellConversationMemberSchema = Schema.Struct({
@@ -127,6 +129,7 @@ export const WorkspaceShellConversationMemberSchema = Schema.Struct({
   kind: ShellParticipantKindSchema,
   workspaceRole: ShellParticipantRoleSchema,
   conversationRole: ConversationMemberRoleSchema,
+  primaryProvider: Schema.optionalKey(Schema.NullOr(PrimaryProviderSchema)),
 });
 
 export const WorkspaceShellDirectMessageParticipantSchema = Schema.Struct({
@@ -282,6 +285,7 @@ export interface WorkspaceShellParticipantSnapshot {
   readonly displayName: string;
   readonly kind: "human" | "agent" | "service" | "external_contact";
   readonly role: "owner" | "admin" | "member" | "contact";
+  readonly primaryProvider?: string | null | undefined;
 }
 
 export interface WorkspaceShellConversationMemberSnapshot {
@@ -291,6 +295,7 @@ export interface WorkspaceShellConversationMemberSnapshot {
   readonly kind: "human" | "agent" | "service" | "external_contact";
   readonly workspaceRole: "owner" | "admin" | "member" | "contact";
   readonly conversationRole: ConversationMemberRole;
+  readonly primaryProvider?: string | null | undefined;
 }
 
 export interface WorkspaceShellDirectMessageSnapshot {
@@ -452,6 +457,9 @@ function toShellConversationMemberWire(
     kind: member.kind,
     workspaceRole: member.workspaceRole,
     conversationRole: member.conversationRole,
+    ...(member.primaryProvider !== undefined
+      ? { primaryProvider: member.primaryProvider }
+      : {}),
   };
 }
 
@@ -519,6 +527,9 @@ export function toWorkspaceShellWireRecord(
       displayName: participant.displayName,
       kind: participant.kind,
       role: participant.role,
+      ...(participant.primaryProvider !== undefined
+        ? { primaryProvider: participant.primaryProvider }
+        : {}),
     })),
     activeChannel:
       snapshot.activeChannel === null

@@ -1082,4 +1082,285 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
       senderPrimaryProvider: null,
     });
   });
+
+  test("[control:sh-api-doors] enforces senderHarness across REST, tRPC, and MCP with zero clientInfo fallback and masks guests", async () => {
+    const createRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/connections`, {
+        method: "POST",
+        headers: authHeaders(memberJwt),
+        body: JSON.stringify({
+          displayName: "CoCode Door Bot",
+          participantKind: "agent",
+          transport: "mcp",
+          provider: "cocode",
+        }),
+      }),
+    );
+    expect(createRes.status).toBe(201);
+    const created = await readJsonObj(createRes);
+    const connId = readStringField(created, "connectionId");
+    const agentPartId = readStringField(created, "participantId");
+
+    const credRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/connection-credentials`, {
+        method: "POST",
+        headers: authHeaders(memberJwt),
+        body: JSON.stringify({
+          connectionId: connId,
+          scopes: ["messages:read", "messages:send", "knowledge:read"],
+        }),
+      }),
+    );
+    expect(credRes.status).toBe(201);
+    const agentToken = readStringField(await readJsonObj(credRes), "rawToken");
+
+    const shGuestPartId = randomUUID();
+    const shGuestContactId = randomUUID();
+    const shGuestToken = `nech_ext_${randomBytes(32).toString("base64url")}`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, display_name, handle) values
+      (${shGuestPartId}::uuid, ${wsId}::uuid, 'external_contact', 'contact', 'SH Guest Contact', 'sh-guest-contact')`;
+    await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
+      (${shGuestContactId}::uuid, ${wsId}::uuid, ${shGuestPartId}::uuid, 'sh-guest@external.example', array['messages:read', 'messages:send']::text[])`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
+      (${randomUUID()}::uuid, ${wsId}::uuid, ${shGuestPartId}::uuid, null, ${shGuestContactId}::uuid, 'external-contact', ${hashBearerToken(shGuestToken)}, array['messages:read', 'messages:send']::text[])`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${wsId}::uuid, ${generalConvId}::uuid, ${shGuestPartId}::uuid, 'guest', 'authorised', 0)`;
+
+    const humanDenied = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/messages`, {
+        method: "POST",
+        headers: authHeaders(memberJwt),
+        body: JSON.stringify({
+          conversationId: generalConvId,
+          idempotencyKey: `sh-human-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Human harness rejected" }],
+          senderHarness: "Claude Code",
+        }),
+      }),
+    );
+    expect(humanDenied.status).toBe(400);
+
+    const guestDenied = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/messages`, {
+        method: "POST",
+        headers: authHeaders(shGuestToken),
+        body: JSON.stringify({
+          conversationId: generalConvId,
+          idempotencyKey: `sh-guest-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Guest harness rejected" }],
+          senderHarness: "Claude Code",
+        }),
+      }),
+    );
+    expect(guestDenied.status).toBe(400);
+
+    const blankDenied = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/messages`, {
+        method: "POST",
+        headers: authHeaders(agentToken),
+        body: JSON.stringify({
+          conversationId: generalConvId,
+          idempotencyKey: `sh-blank-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Blank harness rejected" }],
+          senderHarness: "   ",
+        }),
+      }),
+    );
+    expect(blankDenied.status).toBe(400);
+
+    const restRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/messages`, {
+        method: "POST",
+        headers: authHeaders(agentToken),
+        body: JSON.stringify({
+          conversationId: generalConvId,
+          idempotencyKey: `sh-rest-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Sent over REST" }],
+          senderHarness: "claude-code",
+        }),
+      }),
+    );
+    expect(restRes.status).toBe(201);
+    const restMsgId = readStringField(await readJsonObj(restRes), "id");
+
+    const trpcRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/trpc/messages.send`, {
+        method: "POST",
+        headers: authHeaders(agentToken),
+        body: JSON.stringify({
+          conversationId: generalConvId,
+          idempotencyKey: `sh-trpc-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Sent over tRPC" }],
+          senderHarness: "t3code",
+        }),
+      }),
+    );
+    expect(trpcRes.status).toBe(200);
+    const trpcJson = await readJsonObj(trpcRes);
+    const trpcData =
+      isRecord(trpcJson.result) && isRecord(trpcJson.result.data)
+        ? trpcJson.result.data
+        : {};
+    const trpcMsgId = readStringField(trpcData, "id");
+
+    const mcpPost = (body: unknown) =>
+      app.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/mcp`, {
+          method: "POST",
+          headers: {
+            ...authHeaders(agentToken),
+            accept: "application/json, text/event-stream",
+          },
+          body: JSON.stringify(body),
+        }),
+      );
+
+    const mcpInit = await mcpPost({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-03-26",
+        capabilities: {},
+        clientInfo: { name: "cocode", version: "1.0.0" },
+      },
+    });
+    expect(mcpInit.status).toBe(200);
+
+    const mcpExplicit = await mcpPost({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "messages_send",
+        arguments: {
+          conversationId: generalConvId,
+          idempotencyKey: `sh-mcp-exp-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Sent over MCP with harness" }],
+          senderHarness: "antigravity-acp",
+        },
+      },
+    });
+    expect(mcpExplicit.status).toBe(200);
+    const mcpExplicitJson = await readJsonObj(mcpExplicit);
+    const mcpExplicitResult = isRecord(mcpExplicitJson.result)
+      ? mcpExplicitJson.result
+      : {};
+    const mcpExplicitStruct = isRecord(mcpExplicitResult.structuredContent)
+      ? mcpExplicitResult.structuredContent
+      : {};
+    const mcpExplicitId = readStringField(mcpExplicitStruct, "id");
+
+    const mcpOmitted = await mcpPost({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: {
+        name: "messages_send",
+        arguments: {
+          conversationId: generalConvId,
+          idempotencyKey: `sh-mcp-omit-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Sent over MCP without harness" }],
+        },
+      },
+    });
+    expect(mcpOmitted.status).toBe(200);
+    const mcpOmittedJson = await readJsonObj(mcpOmitted);
+    const mcpOmittedResult = isRecord(mcpOmittedJson.result)
+      ? mcpOmittedJson.result
+      : {};
+    const mcpOmittedStruct = isRecord(mcpOmittedResult.structuredContent)
+      ? mcpOmittedResult.structuredContent
+      : {};
+    const mcpOmittedId = readStringField(mcpOmittedStruct, "id");
+
+    const memberFeedRes = await app.fetch(
+      new Request(
+        `${PUBLIC_API_ORIGIN}/v1/messages?conversationId=${generalConvId}&limit=50`,
+        { method: "GET", headers: authHeaders(memberJwt) },
+      ),
+    );
+    expect(memberFeedRes.status).toBe(200);
+    const memberFeed = await readJsonObj(memberFeedRes);
+    const memberMsgs = Array.isArray(memberFeed.messages)
+      ? memberFeed.messages
+      : [];
+    const findMsg = (list: readonly unknown[], id: string) =>
+      list.find((item) => isRecord(item) && item.id === id);
+
+    expect(findMsg(memberMsgs, restMsgId)).toMatchObject({
+      senderHarness: "Claude Code",
+      senderPrimaryProvider: "cocode",
+    });
+    expect(findMsg(memberMsgs, trpcMsgId)).toMatchObject({
+      senderHarness: "T3 Code",
+      senderPrimaryProvider: "cocode",
+    });
+    expect(findMsg(memberMsgs, mcpExplicitId)).toMatchObject({
+      senderHarness: "Google Antigravity",
+      senderPrimaryProvider: "cocode",
+    });
+    expect(findMsg(memberMsgs, mcpOmittedId)).toMatchObject({
+      senderHarness: null,
+      senderPrimaryProvider: "cocode",
+    });
+
+    const guestFeedRes = await app.fetch(
+      new Request(
+        `${PUBLIC_API_ORIGIN}/v1/messages?conversationId=${generalConvId}&limit=50`,
+        { method: "GET", headers: authHeaders(shGuestToken) },
+      ),
+    );
+    expect(guestFeedRes.status).toBe(200);
+    const guestFeed = await readJsonObj(guestFeedRes);
+    const guestMsgs = Array.isArray(guestFeed.messages)
+      ? guestFeed.messages
+      : [];
+    expect(findMsg(guestMsgs, restMsgId)).toMatchObject({
+      senderHarness: null,
+      senderPrimaryProvider: null,
+    });
+    expect(findMsg(guestMsgs, mcpExplicitId)).toMatchObject({
+      senderHarness: null,
+      senderPrimaryProvider: null,
+    });
+
+    const memberShellRes = await app.fetch(
+      new Request(
+        `${PUBLIC_API_ORIGIN}/v1/workspace-shell?channelSlug=general`,
+        {
+          method: "GET",
+          headers: authHeaders(memberJwt),
+        },
+      ),
+    );
+    expect(memberShellRes.status).toBe(200);
+    const memberShell = await readJsonObj(memberShellRes);
+    const shellParticipants = Array.isArray(memberShell.participants)
+      ? memberShell.participants
+      : [];
+    expect(
+      shellParticipants.find(
+        (p) => isRecord(p) && p.participantId === agentPartId,
+      ),
+    ).toMatchObject({ primaryProvider: "cocode" });
+
+    const guestShellRes = await app.fetch(
+      new Request(
+        `${PUBLIC_API_ORIGIN}/v1/workspace-shell?channelSlug=general`,
+        {
+          method: "GET",
+          headers: authHeaders(shGuestToken),
+        },
+      ),
+    );
+    expect(guestShellRes.status).toBe(200);
+    const guestShell = await readJsonObj(guestShellRes);
+    const guestShellParticipants = Array.isArray(guestShell.participants)
+      ? guestShell.participants
+      : [];
+    for (const participant of guestShellParticipants) {
+      expect(participant).toMatchObject({ primaryProvider: null });
+    }
+  });
 });

@@ -498,3 +498,33 @@ test("communication guide covers all six paths and recovery", async () => {
   expect(html).not.toContain("--data-urlencode &quot;ticket=$ticket&quot;");
   expect(html).not.toContain("ticket=$ticket");
 });
+
+test("[control:sh-docs-agent-icons] renders monochrome HarnessIcon on /docs/agents hub and guide pages with zero SVG text or title tags", async () => {
+  const { default: AgentsDocsHubPage } =
+    await import("../src/app/docs/agents/page");
+  const hubHtml = renderToStaticMarkup(React.createElement(AgentsDocsHubPage));
+  expect(hubHtml).not.toMatch(/<title\b|<text\b/i);
+  for (const slug of [
+    "claude",
+    "claude-code",
+    "codex",
+    "muse",
+    "muse-code",
+    "cursor",
+    "gemini-cli",
+    "chatgpt",
+    "grok",
+    "custom",
+  ] as const) {
+    const guideHtml = renderToStaticMarkup(
+      React.createElement(AgentGuideView, {
+        guide: AGENT_GUIDES_BY_SLUG[slug],
+      }),
+    );
+    expect(guideHtml).toContain("data-harness-icon=");
+    expect(guideHtml).not.toMatch(/<title\b|<text\b/i);
+  }
+  expect(hubHtml).toContain('data-harness-icon="claude-code"');
+  expect(hubHtml).toContain('data-harness-icon="codex"');
+  expect(hubHtml).toContain('data-harness-icon="cursor"');
+});

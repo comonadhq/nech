@@ -193,6 +193,7 @@
       "name": "@nech/ui",
       "version": "0.0.1",
       "dependencies": {
+        "@nech/contracts": "workspace:*",
         "@nech/design-tokens": "workspace:*",
         "@ui-sdk/core": "catalog:",
         "@ui-sdk/react": "catalog:",

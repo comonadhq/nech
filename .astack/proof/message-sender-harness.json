@@ -1,0 +1,499 @@
+{
+  "version": 1,
+  "change": "message-sender-harness",
+  "base": "c636121c4f3a95c60b5d5159f048d389f7548691",
+  "scope": [
+    {
+      "path": "packages/contracts/src/harness-catalog.ts",
+      "obligation": "SH-NORM-01"
+    },
+    {
+      "path": "packages/contracts/src/link-icons.ts",
+      "obligation": "SH-NORM-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "SH-NORM-01"
+    },
+    {
+      "path": "packages/contracts/src/project-steering.ts",
+      "obligation": "SH-PROOF-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "SH-DOORS-01"
+    },
+    {
+      "path": "packages/contracts/tests/harness-catalog.test.ts",
+      "obligation": "SH-NORM-01"
+    },
+    {
+      "path": "packages/contracts/tests/project-steering.test.ts",
+      "obligation": "SH-PROOF-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20261229000100_message_sender_harness.sql",
+      "obligation": "SH-SQL-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20261229000200_message_sender_harness_validate.sql",
+      "obligation": "SH-SQL-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99k_message_sender_harness.sql",
+      "obligation": "SH-SQL-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99l_message_sender_harness_validate.sql",
+      "obligation": "SH-SQL-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "SH-SQL-01"
+    },
+    {
+      "path": "tooling/check-imports.ts",
+      "obligation": "SH-DOORS-01"
+    },
+    {
+      "path": "packages/domain/src/*",
+      "obligation": "SH-AUTH-01"
+    },
+    {
+      "path": "packages/domain/tests/messaging.test.ts",
+      "obligation": "SH-AUTH-01"
+    },
+    {
+      "path": "packages/application/src/messaging.ts",
+      "obligation": "SH-AUTH-01"
+    },
+    {
+      "path": "packages/application/tests/messaging.test.ts",
+      "obligation": "SH-AUTH-01"
+    },
+    {
+      "path": "packages/db/src/*",
+      "obligation": "SH-AUTH-01"
+    },
+    {
+      "path": "packages/db/src/schema/workspaces.ts",
+      "obligation": "SH-SQL-01"
+    },
+    {
+      "path": "packages/db/tests/*",
+      "obligation": "SH-SQL-01"
+    },
+    {
+      "path": "apps/api/tests/*",
+      "obligation": "SH-DOORS-01"
+    },
+    {
+      "path": "apps/api/tests/fixtures/cli-wire-golden.v1.json",
+      "obligation": "SH-DOORS-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/*",
+      "obligation": "SH-DOORS-01"
+    },
+    {
+      "path": "packages/sdk/cli/tests/cli.test.ts",
+      "obligation": "SH-DOORS-01"
+    },
+    {
+      "path": "packages/ui/package.json",
+      "obligation": "SH-ICON-01"
+    },
+    {
+      "path": "bun.lock",
+      "obligation": "SH-ICON-01"
+    },
+    {
+      "path": "NOTICE.md",
+      "obligation": "SH-ICON-01"
+    },
+    {
+      "path": "packages/ui/src/**",
+      "obligation": "SH-ICON-01"
+    },
+    {
+      "path": "packages/ui/tests/harness-icon.test.tsx",
+      "obligation": "SH-ICON-01"
+    },
+    {
+      "path": "apps/app/src/**",
+      "obligation": "SH-ICON-01"
+    },
+    {
+      "path": "apps/app/tests/*",
+      "obligation": "SH-ICON-01"
+    },
+    {
+      "path": "apps/app/e2e/rich-messages.spec.ts",
+      "obligation": "SH-PROOF-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "SH-DOORS-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/agents/page.tsx",
+      "obligation": "SH-ICON-01"
+    },
+    {
+      "path": "apps/web/src/components/agent-guide-view.tsx",
+      "obligation": "SH-ICON-01"
+    },
+    {
+      "path": "apps/web/tests/b04-agent-docs.test.ts",
+      "obligation": "SH-ICON-01"
+    },
+    {
+      "path": "apps/web/e2e/b04-agent-docs.spec.ts",
+      "obligation": "SH-PROOF-01"
+    },
+    {
+      "path": "AGENTS.md",
+      "obligation": "SH-PROOF-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "SH-PROOF-01"
+    },
+    {
+      "path": "docs/adr/0033-message-sender-harness.md",
+      "obligation": "SH-PROOF-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "SH-PROOF-01"
+    },
+    {
+      "path": "docs/plans/message-sender-harness.md",
+      "obligation": "SH-PROOF-01"
+    },
+    {
+      "path": "formal/MessageSenderHarness.*",
+      "obligation": "SH-PROOF-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "SH-PROOF-01"
+    },
+    {
+      "path": ".astack/**",
+      "obligation": "SH-PROOF-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/message-sender-harness.md",
+    "aggregate": {
+      "path": "packages/contracts/src/harness-catalog.ts",
+      "symbol": "SenderHarnessResult"
+    },
+    "terms": [
+      "Message",
+      "Participant",
+      "Connection",
+      "Agent Preset",
+      "Handle",
+      "External Contact",
+      "Guest Web View",
+      "Agent Oversight",
+      "UI SDK Gate",
+      "Sender Harness",
+      "Harness Catalog"
+    ],
+    "invariants": [
+      {
+        "name": "Stored senderHarness values are canonicalized 1..40 visible code points with no control or bidi characters and apply only to regular messages",
+        "modelRef": "HarnessNormalized"
+      },
+      {
+        "name": "Only machine agent or service principals set senderHarness and rejected callers never consume contact quota or message sequences",
+        "modelRef": "SenderAuthorized"
+      },
+      {
+        "name": "Messages with senderHarness hash at canonical v5 so identical retries replay once while changed values fail with IdempotencyConflict",
+        "modelRef": "IdempotencyStrict"
+      },
+      {
+        "name": "Stored senderHarness stays immutable across edits and is scrubbed to null upon compliance purge",
+        "modelRef": "LifecycleMonotonic"
+      },
+      {
+        "name": "nech_tenant lacks direct SELECT on sender_harness, soft-deleted tombstones mask senderHarness to null, and Guest Web View receives null plus generic icons only",
+        "modelRef": "GuestAndTombstoneMasked"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/message-sender-harness-links.json",
+      "criteria": [
+        "SH-NORM-01",
+        "SH-SQL-01",
+        "SH-AUTH-01",
+        "SH-MASK-01",
+        "SH-DOORS-01",
+        "SH-ICON-01",
+        "SH-PROOF-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0033-message-sender-harness.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0033-message-sender-harness.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0033-message-sender-harness.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Canonical 93-agent Harness Catalog lookup, Unicode senderHarness hygiene, v5 idempotency hashing, PostgreSQL column SELECT revocation plus SECURITY DEFINER hydration, tombstone and purge scrubbing, member-only primaryProvider projection, pure-vector monochrome HarnessIcon and LinkSiteIcon bundling, and guest-surface icon masking behind packages/contracts, packages/db, and packages/ui.",
+    "callersKnow": [
+      "normalizeSenderHarness, resolveAgentHarness, and resolveLinkIconId canonicalize harness inputs and link domains in Effect-free @nech/contracts.",
+      "parseSendMessageCommand, sendMessage, appendMessageInTx, hydrateConversationMessagesInTx, editMessageInTx, deleteMessageInTx, and purgeDeletedMessageMetadataInTx enforce machine-only sender authorization, v5 idempotency, immutability, tombstone masking, and guest isolation.",
+      "resolveSenderBadgeSpec, HarnessIcon, and LinkSiteIcon render brand badges and inline icons on member views while keeping Guest Web View on generic icons."
+    ],
+    "deletionTest": "Removing packages/contracts/src/harness-catalog.ts and private.read_message_sender_harnesses_in_tx forces every API door, SQL query, and React surface to duplicate alias normalization, privilege checks, and guest stripping with immediate leak risk.",
+    "alternatives": [
+      {
+        "name": "Strip senderHarness in TypeScript response mappers and fetch external SVG favicons at runtime",
+        "rejectedBecause": "Application-only stripping leaves raw column reads exposed to nech_tenant queries, and runtime CDN favicons violate CSP, leak visitor IP addresses, and break deterministic offline rendering."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/contracts/src/harness-catalog.ts",
+          "symbol": "normalizeSenderHarness"
+        },
+        "modelAction": "SendMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/messaging.ts",
+          "symbol": "parseSendMessageCommand"
+        },
+        "modelAction": "SendMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/application/src/messaging.ts",
+          "symbol": "sendMessage"
+        },
+        "modelAction": "SendMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendMessageInTx"
+        },
+        "modelAction": "SendMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "editMessageInTx"
+        },
+        "modelAction": "EditMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "deleteMessageInTx"
+        },
+        "modelAction": "DeleteMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "purgeDeletedMessageMetadataInTx"
+        },
+        "modelAction": "PurgeMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "hydrateConversationMessagesInTx"
+        },
+        "modelAction": "ReadMessage"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/agent-onboarding-model.ts",
+          "symbol": "resolveSenderBadgeSpec"
+        },
+        "modelAction": "ReadMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/ui/src/components/harness-icon.tsx",
+          "symbol": "HarnessIcon"
+        },
+        "modelAction": "ReadMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/ui/src/components/link-site-icon.tsx",
+          "symbol": "LinkSiteIcon"
+        },
+        "modelAction": "ReadMessage"
+      }
+    ],
+    "omitted": [
+      "All 93 catalog aliases, Unicode control and bidi code points, SQL two-migration NOT VALID and VALIDATE rollout, pgTAP privilege assertions, REST/tRPC/MCP/CLI parity, static SVG security checks, 400-line module caps, mobile 390x844 wrapping, and axe-core checks are verified by the linked unit, pgTAP, integration, and Playwright controls."
+    ]
+  },
+  "model": {
+    "module": "formal/MessageSenderHarness.tla",
+    "config": "formal/MessageSenderHarness.cfg",
+    "invariants": [
+      "TypeOK",
+      "HarnessNormalized",
+      "SenderAuthorized",
+      "IdempotencyStrict",
+      "LifecycleMonotonic",
+      "GuestAndTombstoneMasked",
+      "MessageSenderHarnessSafety"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Four principal classes (machine_agent, machine_service, human, external_contact), six harness input classes (none, catalog_alias, catalog_canonical, custom_valid, invalid_control, invalid_blank), regular and event message kinds, four lifecycle states (absent, live, deleted, purged), three read surfaces (member_feed, member_oversight, guest_view), and bounded sequence and quota counters (0..2)."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/MessageSenderHarness.tla",
+      "action": "SendMessage",
+      "original": "     /\\ IF ~IsValidInput(h) \\/ (canon # \"none\" /\\ ~(p \\in MachinePrincipals /\\ k = \"message\"))",
+      "replacement": "     /\\ IF ~IsValidInput(h) \\/ (canon # \"none\" /\\ ~(p \\in MachinePrincipals))",
+      "defect": "N01: Allowing senderHarness on non-message event rows in SendMessage violates HarnessNormalized",
+      "expect": {
+        "kind": "invariant",
+        "name": "HarnessNormalized"
+      }
+    },
+    {
+      "file": "formal/MessageSenderHarness.tla",
+      "action": "SendMessage",
+      "original": "     /\\ IF ~IsValidInput(h) \\/ (canon # \"none\" /\\ ~(p \\in MachinePrincipals /\\ k = \"message\"))",
+      "replacement": "     /\\ IF ~IsValidInput(h) \\/ (canon # \"none\" /\\ ~(p \\in (MachinePrincipals \\cup {\"human\"}) /\\ k = \"message\"))",
+      "defect": "N02: Allowing human callers to append senderHarness in SendMessage violates SenderAuthorized",
+      "expect": {
+        "kind": "invariant",
+        "name": "SenderAuthorized"
+      }
+    },
+    {
+      "file": "formal/MessageSenderHarness.tla",
+      "action": "SendMessage",
+      "original": "        THEN /\\ lastSendOutcome' = \"rejected_invalid\"\n             /\\ contactQuotaCharged' = contactQuotaCharged",
+      "replacement": "        THEN /\\ lastSendOutcome' = \"rejected_invalid\"\n             /\\ contactQuotaCharged' = IF p = \"external_contact\" THEN contactQuotaCharged + 1 ELSE contactQuotaCharged",
+      "defect": "N03: Charging external-contact quota before rejecting senderHarness in SendMessage violates SenderAuthorized",
+      "expect": {
+        "kind": "invariant",
+        "name": "SenderAuthorized"
+      }
+    },
+    {
+      "file": "formal/MessageSenderHarness.tla",
+      "action": "SendMessage",
+      "original": "                  /\\ idempHashVersion' = IF canon = \"none\" THEN 4 ELSE 5",
+      "replacement": "                  /\\ idempHashVersion' = 4",
+      "defect": "N04: Hashing senderHarness under v4 instead of v5 in SendMessage violates IdempotencyStrict",
+      "expect": {
+        "kind": "invariant",
+        "name": "IdempotencyStrict"
+      }
+    },
+    {
+      "file": "formal/MessageSenderHarness.tla",
+      "action": "SendMessage",
+      "original": "                  THEN /\\ lastSendOutcome' = \"replayed\"\n                       /\\ sequenceCounter' = sequenceCounter",
+      "replacement": "                  THEN /\\ lastSendOutcome' = \"replayed\"\n                       /\\ sequenceCounter' = sequenceCounter + 1",
+      "defect": "N05: Advancing sequenceCounter during an idempotent replay in SendMessage violates IdempotencyStrict",
+      "expect": {
+        "kind": "invariant",
+        "name": "IdempotencyStrict"
+      }
+    },
+    {
+      "file": "formal/MessageSenderHarness.tla",
+      "action": "EditMessage",
+      "original": "     ELSE /\\ storedHarness' = storedHarness\n          /\\ lastEditAttempt' = \"rejected\"",
+      "replacement": "     ELSE /\\ storedHarness' = newH\n          /\\ lastEditAttempt' = \"rejected\"",
+      "defect": "N06: Mutating storedHarness during EditMessage violates LifecycleMonotonic",
+      "expect": {
+        "kind": "invariant",
+        "name": "LifecycleMonotonic"
+      }
+    },
+    {
+      "file": "formal/MessageSenderHarness.tla",
+      "action": "PurgeMessage",
+      "original": "PurgeMessage ==\n  /\\ msgState = \"deleted\"\n  /\\ msgState' = \"purged\"\n  /\\ storedHarness' = \"none\"",
+      "replacement": "PurgeMessage ==\n  /\\ msgState = \"deleted\"\n  /\\ msgState' = \"purged\"\n  /\\ storedHarness' = storedHarness",
+      "defect": "N07: Retaining storedHarness after PurgeMessage violates LifecycleMonotonic",
+      "expect": {
+        "kind": "invariant",
+        "name": "LifecycleMonotonic"
+      }
+    },
+    {
+      "file": "formal/MessageSenderHarness.tla",
+      "action": "ReadMessage",
+      "original": "  /\\ readHarness' =\n       IF s # \"guest_view\" /\\ msgState = \"live\" THEN storedHarness ELSE \"none\"",
+      "replacement": "  /\\ readHarness' =\n       IF msgState = \"live\" THEN storedHarness ELSE \"none\"",
+      "defect": "N08: Exposing storedHarness on guest_view in ReadMessage violates GuestAndTombstoneMasked",
+      "expect": {
+        "kind": "invariant",
+        "name": "GuestAndTombstoneMasked"
+      }
+    },
+    {
+      "file": "formal/MessageSenderHarness.tla",
+      "action": "ReadMessage",
+      "original": "  /\\ readIconMode' =\n       IF s # \"guest_view\" THEN \"brand\" ELSE \"generic\"",
+      "replacement": "  /\\ readIconMode' = \"brand\"",
+      "defect": "N09: Rendering brand icons on guest_view in ReadMessage violates GuestAndTombstoneMasked",
+      "expect": {
+        "kind": "invariant",
+        "name": "GuestAndTombstoneMasked"
+      }
+    },
+    {
+      "file": "formal/MessageSenderHarness.tla",
+      "action": "ReadMessage",
+      "original": "IF s # \"guest_view\" /\\ msgState = \"live\" THEN storedHarness ELSE \"none\"",
+      "replacement": "IF s # \"guest_view\" THEN storedHarness ELSE \"none\"",
+      "defect": "N10: Exposing storedHarness on soft-deleted tombstones in ReadMessage violates GuestAndTombstoneMasked",
+      "expect": {
+        "kind": "invariant",
+        "name": "GuestAndTombstoneMasked"
+      }
+    },
+    {
+      "file": "formal/MessageSenderHarness.tla",
+      "action": "SendMessage",
+      "original": "             THEN IF idempHashVersion = hashVer /\\ idempHarness = canon",
+      "replacement": "             THEN IF TRUE",
+      "defect": "N11: Replaying a retry whose senderHarness differs from stored idempHarness violates IdempotencyStrict",
+      "expect": {
+        "kind": "invariant",
+        "name": "IdempotencyStrict"
+      }
+    }
+  ],
+  "limits": [
+    "The TLA+ model abstracts all 93 catalog aliases, Unicode normalization rules, PostgreSQL DDL validation ordering, pgTAP role checks, REST/tRPC/MCP/CLI parity, static SVG security checks, 400-line module caps, mobile 390x844 wrapping, and axe-core checks; those are verified by the linked unit, pgTAP, integration, and Playwright controls."
+  ]
+}

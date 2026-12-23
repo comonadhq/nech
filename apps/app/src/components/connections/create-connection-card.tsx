@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  AGENT_PRESETS,
+  AGENT_HARNESS_CATALOG,
   type AgentPresetSlug,
   type AgentPresetTransport,
 } from "@nech/contracts";
@@ -18,6 +18,7 @@ import {
   Field,
   FieldDescription,
   FieldLabel,
+  HarnessIcon,
   Input,
   Select,
   SelectContent,
@@ -190,17 +191,29 @@ export function CreateConnectionCard(
                   Provider
                 </SelectLabel>
                 <SelectTrigger disabled={props.creating}>
-                  <SelectValue placeholder="Provider" />
+                  <span className="inline-flex min-w-0 items-center gap-2">
+                    <HarnessIcon
+                      harness={props.provider}
+                      className="h-3.5 w-3.5"
+                    />
+                    <SelectValue placeholder="Provider" />
+                  </span>
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="max-h-72 overflow-y-auto">
                   <SelectList>
-                    {AGENT_PRESETS.map((preset) => (
+                    {AGENT_HARNESS_CATALOG.map((entry) => (
                       <SelectItem
-                        key={preset.slug}
-                        value={preset.slug}
-                        label={preset.displayName}
+                        key={entry.slug}
+                        value={entry.slug}
+                        label={entry.displayName}
+                        leading={
+                          <HarnessIcon
+                            iconId={entry.iconId}
+                            className="h-3.5 w-3.5"
+                          />
+                        }
                       >
-                        {preset.displayName}
+                        {entry.displayName}
                       </SelectItem>
                     ))}
                   </SelectList>

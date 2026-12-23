@@ -1,6 +1,6 @@
 begin;
 
-select plan(1049);
+select plan(1078);
 
 select is(
   (
@@ -7872,10 +7872,11 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.message_wakes_participant(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_delivery_writer,nech_adapter_writer}'::text[]),
     ('private.consume_policy_bucket(uuid, text, uuid, uuid, integer, timestamptz)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_delivery_writer}'::text[]),
     ('private.enforce_send_policy(uuid, uuid, uuid, uuid, text, uuid, uuid, uuid, timestamptz)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer}'::text[]),
-    ('private.append_message_core_with_refs_in_tx(uuid, uuid, uuid, text, text, jsonb, text, uuid, uuid, uuid, uuid, uuid, boolean, uuid[], uuid, uuid[], uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_request_writer,nech_handoff_writer,nech_knowledge_writer,nech_governance_writer}'::text[]),
+    ('private.append_message_core_with_refs_in_tx(uuid, uuid, uuid, text, text, jsonb, text, uuid, uuid, uuid, uuid, uuid, boolean, uuid[], uuid, uuid[], uuid, uuid, text)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_request_writer,nech_handoff_writer,nech_knowledge_writer,nech_governance_writer}'::text[]),
     ('private.append_message_core_in_tx(uuid, uuid, uuid, text, text, jsonb, text, uuid, uuid, uuid, uuid, boolean, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_request_writer}'::text[]),
-    ('private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.read_message_sender_harnesses_in_tx(uuid, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.create_request_in_tx(uuid, uuid, text, text, jsonb, boolean, integer, uuid, uuid, text, boolean, text[])'::regprocedure, 'nech_request_writer', true, '{nech_request_writer,nech_tenant}'::text[]),
     ('private.lock_governance_principal(uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer}'::text[]),
     ('private.set_policy_in_tx(text, uuid, uuid, uuid, integer, jsonb)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant}'::text[]),
@@ -10060,6 +10061,285 @@ select is(
   '[control:workspace-rename-auth] rename_workspace_in_tx lets active human JWT owner rename workspace'
 );
 reset role;
+
+select is(
+  has_column_privilege('nech_tenant', 'public.messages', 'sender_harness', 'SELECT'),
+  false,
+  '[control:sh-sql-priv] nech_tenant lacks direct SELECT privilege on public.messages.sender_harness'
+);
+
+insert into public.workspaces (id, slug, name) values
+  ('10000000-0000-4000-8000-000000000095', 'pgtap-sh-a', 'Sender Harness Workspace');
+
+insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+  ('20000000-0000-4000-8000-000000000095', '10000000-0000-4000-8000-000000000095', 'human', 'owner', '30000000-0000-4000-8000-000000000095', 'SH Human'),
+  ('20000000-0000-4000-8000-000000000096', '10000000-0000-4000-8000-000000000095', 'agent', 'member', null, 'SH Agent'),
+  ('20000000-0000-4000-8000-000000000097', '10000000-0000-4000-8000-000000000095', 'external_contact', 'contact', null, 'SH Guest'),
+  ('20000000-0000-4000-8000-000000000098', '10000000-0000-4000-8000-000000000095', 'human', 'member', '30000000-0000-4000-8000-000000000098', 'SH NonMember');
+
+insert into public.connections (id, workspace_id, participant_id, transport, provider) values
+  ('40000000-0000-4000-8000-000000000095', '10000000-0000-4000-8000-000000000095', '20000000-0000-4000-8000-000000000096', 'mcp', 'custom');
+
+insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
+  ('50000000-0000-4000-8000-000000000095', '10000000-0000-4000-8000-000000000095', '20000000-0000-4000-8000-000000000097', 'sh-guest@external.test', array['messages:send', 'messages:read']);
+
+insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
+  ('60000000-0000-4000-8000-000000000095', '10000000-0000-4000-8000-000000000095', '20000000-0000-4000-8000-000000000096', '40000000-0000-4000-8000-000000000095', null, 'machine', repeat('a', 63) || '1', array['messages:send', 'messages:read']),
+  ('60000000-0000-4000-8000-000000000096', '10000000-0000-4000-8000-000000000095', '20000000-0000-4000-8000-000000000096', '40000000-0000-4000-8000-000000000095', null, 'machine', repeat('a', 63) || '2', array['messages:send']),
+  ('60000000-0000-4000-8000-000000000097', '10000000-0000-4000-8000-000000000095', '20000000-0000-4000-8000-000000000097', null, '50000000-0000-4000-8000-000000000095', 'external-contact', repeat('a', 63) || '3', array['messages:send', 'messages:read']);
+
+insert into public.conversations (id, workspace_id, kind, last_sequence) values
+  ('70000000-0000-4000-8000-000000000095', '10000000-0000-4000-8000-000000000095', 'public_channel', 0);
+
+insert into public.channels (conversation_id, workspace_id, slug, name) values
+  ('70000000-0000-4000-8000-000000000095', '10000000-0000-4000-8000-000000000095', 'sh-channel', 'Sender Harness');
+
+insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+  ('10000000-0000-4000-8000-000000000095', '70000000-0000-4000-8000-000000000095', '20000000-0000-4000-8000-000000000095', 'owner'),
+  ('10000000-0000-4000-8000-000000000095', '70000000-0000-4000-8000-000000000095', '20000000-0000-4000-8000-000000000096', 'member'),
+  ('10000000-0000-4000-8000-000000000095', '70000000-0000-4000-8000-000000000095', '20000000-0000-4000-8000-000000000097', 'member');
+
+select is(private.is_valid_sender_harness('Google Antigravity'), true, '[control:sh-sql-check] is_valid_sender_harness accepts canonical label');
+select is(private.is_valid_sender_harness(''), false, '[control:sh-sql-check] is_valid_sender_harness rejects empty string');
+select is(private.is_valid_sender_harness('Claude  Code'), false, '[control:sh-sql-check] is_valid_sender_harness rejects double spaces');
+select is(private.is_valid_sender_harness(repeat('a', 41)), false, '[control:sh-sql-check] is_valid_sender_harness rejects over 40 code points');
+select is(private.is_valid_sender_harness(U&'Claude\200BCode'), false, '[control:sh-sql-check] is_valid_sender_harness rejects zero-width space');
+select is(private.is_valid_sender_harness(U&'\FE0F\FE0E'), false, '[control:sh-sql-check] is_valid_sender_harness rejects variation-selector-only string');
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000095', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000095', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000095', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
+
+set local role nech_tenant;
+select throws_ok(
+  $$select sender_harness from public.messages limit 1$$,
+  '42501',
+  null,
+  '[control:sh-sql-priv] direct SELECT of public.messages.sender_harness throws 42501 for nech_tenant'
+);
+select is(
+  (select outcome from private.append_message_in_tx(
+    '70000000-0000-4000-8000-000000000095'::uuid, 'sh-human-reject', repeat('b', 64),
+    '[{"type":"text","text":"hi"}]'::jsonb, null, false, '{}'::uuid[], null, null, null, '{}'::uuid[], null, null, 'Codex'
+  )),
+  'invalid_input',
+  '[control:sh-sql-auth] human caller passing sender_harness returns invalid_input'
+);
+reset role;
+
+select is(
+  (select last_sequence from public.conversations where id = '70000000-0000-4000-8000-000000000095'),
+  0::bigint,
+  '[control:sh-sql-auth] rejected human sender_harness does not increment conversation sequence'
+);
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000097', true);
+select set_config('nech.principal_kind', 'external-contact', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000097', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '50000000-0000-4000-8000-000000000095', true);
+select set_config('nech.auth_mode', 'contact-token', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.append_message_in_tx(
+    '70000000-0000-4000-8000-000000000095'::uuid, 'sh-guest-reject', repeat('c', 64),
+    '[{"type":"text","text":"guest"}]'::jsonb, null, false, '{}'::uuid[], null, null, null, '{}'::uuid[], null, null, 'Codex'
+  )),
+  'invalid_input',
+  '[control:sh-sql-auth] external-contact passing sender_harness returns invalid_input'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000096', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000095', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000095', true);
+select set_config('nech.contact_id', '', true);
+select set_config('nech.auth_mode', 'pat', true);
+set local role nech_tenant;
+select set_config(
+  'pgtap.sh_msg_id',
+  (select message_id::text from private.append_message_in_tx(
+    '70000000-0000-4000-8000-000000000095'::uuid, 'sh-agent-ok', repeat('d', 64),
+    '[{"type":"text","text":"hello from antigravity"}]'::jsonb, null, false, '{}'::uuid[], null, null, null, '{}'::uuid[], null, null, 'Google Antigravity'
+  )),
+  true
+);
+select is(
+  (select sender_harness from private.read_message_sender_harnesses_in_tx(
+    '10000000-0000-4000-8000-000000000095'::uuid,
+    array[current_setting('pgtap.sh_msg_id')::uuid]
+  )),
+  'Google Antigravity',
+  '[control:sh-sql-read] active machine member with messages:read hydrates sender_harness'
+);
+reset role;
+
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000096', true);
+set local role nech_tenant;
+select is(
+  (select count(*)::integer from private.read_message_sender_harnesses_in_tx(
+    '10000000-0000-4000-8000-000000000095'::uuid,
+    array[current_setting('pgtap.sh_msg_id')::uuid]
+  )),
+  0,
+  '[control:sh-sql-read] messages:send-only machine token receives 0 rows from read_message_sender_harnesses_in_tx'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000095', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000095', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
+set local role nech_tenant;
+select is(
+  (select sender_harness from private.read_message_sender_harnesses_in_tx(
+    '10000000-0000-4000-8000-000000000095'::uuid,
+    array[current_setting('pgtap.sh_msg_id')::uuid]
+  )),
+  'Google Antigravity',
+  '[control:sh-sql-read] active human member hydrates sender_harness'
+);
+select is(
+  (select count(*)::integer from private.read_message_sender_harnesses_in_tx(
+    '10000000-0000-4000-8000-000000000091'::uuid,
+    array[current_setting('pgtap.sh_msg_id')::uuid]
+  )),
+  0,
+  '[control:sh-sql-read] wrong workspace_id returns 0 rows from read_message_sender_harnesses_in_tx'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000098', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000098', true);
+set local role nech_tenant;
+select is(
+  (select count(*)::integer from private.read_message_sender_harnesses_in_tx(
+    '10000000-0000-4000-8000-000000000095'::uuid,
+    array[current_setting('pgtap.sh_msg_id')::uuid]
+  )),
+  0,
+  '[control:sh-sql-read] non-member human returns 0 rows from read_message_sender_harnesses_in_tx'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000097', true);
+select set_config('nech.principal_kind', 'external-contact', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000097', true);
+select set_config('nech.contact_id', '50000000-0000-4000-8000-000000000095', true);
+select set_config('nech.auth_mode', 'contact-token', true);
+set local role nech_tenant;
+select is(
+  (select count(*)::integer from private.read_message_sender_harnesses_in_tx(
+    '10000000-0000-4000-8000-000000000095'::uuid,
+    array[current_setting('pgtap.sh_msg_id')::uuid]
+  )),
+  0,
+  '[control:sh-sql-mask] external-contact receives 0 rows from read_message_sender_harnesses_in_tx'
+);
+reset role;
+
+select throws_ok(
+  $$do $inner$ begin
+    set local role nech_message_writer;
+    update public.messages set sender_harness = 'Codex' where id = current_setting('pgtap.sh_msg_id')::uuid;
+  end $inner$ $$,
+  '42501',
+  null,
+  '[control:sh-sql-immutable] guard_message_update blocks changing sender_harness'
+);
+
+select throws_ok(
+  $$insert into public.messages (
+      id, workspace_id, conversation_id, sender_participant_id, sender_harness,
+      sequence, idempotency_key, payload_hash, blocks, kind
+    ) values (
+      '80000000-0000-4000-8000-000000000095',
+      '10000000-0000-4000-8000-000000000095',
+      '70000000-0000-4000-8000-000000000095',
+      '20000000-0000-4000-8000-000000000096',
+      'Codex', 99, 'sh-req-invalid', repeat('e', 64), '[]'::jsonb, 'request'
+    )$$,
+  '23514',
+  null,
+  '[control:sh-sql-check] messages_sender_harness_check rejects sender_harness on non-message kinds'
+);
+
+update public.messages
+   set deleted_at = clock_timestamp() - interval '60 days',
+       deleted_by_participant_id = '20000000-0000-4000-8000-000000000095',
+       blocks = '[]'::jsonb
+ where id = current_setting('pgtap.sh_msg_id')::uuid;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000095', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000095', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.contact_id', '', true);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
+set local role nech_tenant;
+select is(
+  (select count(*)::integer from private.read_message_sender_harnesses_in_tx(
+    '10000000-0000-4000-8000-000000000095'::uuid,
+    array[current_setting('pgtap.sh_msg_id')::uuid]
+  )),
+  0,
+  '[control:sh-sql-tombstone] soft-deleted message returns 0 rows from read_message_sender_harnesses_in_tx'
+);
+reset role;
+
+select is(
+  (select outcome from private.purge_deleted_message_metadata_in_tx('10000000-0000-4000-8000-000000000095'::uuid, 50)),
+  'purged',
+  '[control:sh-sql-purge] purge_deleted_message_metadata_in_tx purges expired deleted message'
+);
+select is(
+  (select sender_harness is null from public.messages where id = current_setting('pgtap.sh_msg_id')::uuid),
+  true,
+  '[control:sh-sql-purge] purge_deleted_message_metadata_in_tx scrubs sender_harness to null'
+);
+
+select is(
+  private.is_valid_sender_harness(U&'\FE00'),
+  false,
+  '[control:sh-sql-check] is_valid_sender_harness rejects standalone variation selector U+FE00'
+);
+select is(
+  private.is_valid_sender_harness(U&'\+0E0100'),
+  false,
+  '[control:sh-sql-check] is_valid_sender_harness rejects standalone variation selector supplement U+E0100'
+);
+select is(
+  private.is_valid_sender_harness(U&'\+0E0061'),
+  false,
+  '[control:sh-sql-check] is_valid_sender_harness rejects standalone Unicode tag U+E0061'
+);
+select is(
+  private.is_valid_sender_harness(U&'\+01BCA0'),
+  false,
+  '[control:sh-sql-check] is_valid_sender_harness rejects standalone format control U+1BCA0'
+);
+select is(
+  private.is_valid_sender_harness(U&'\2699\FE0F'),
+  true,
+  '[control:sh-sql-check] is_valid_sender_harness allows visible emoji with variation selector'
+);
+
+select is(
+  (select count(*)::integer from pg_constraint where conrelid = 'public.messages'::regclass and conname in ('messages_sender_harness_check', 'messages_sender_harness_purged_check') and convalidated = true),
+  2,
+  '[control:sh-sql-validate] migration 31 validated both sender_harness constraints'
+);
 
 select * from finish();
 

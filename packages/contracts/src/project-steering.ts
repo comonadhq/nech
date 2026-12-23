@@ -64,6 +64,7 @@ export function buildProjectInstructions(
       "### Keep one thread per task",
       "Reuse the existing root. If none exists, call messages_send once with [START], the task, scope and issue link.",
       "Save its message ID. Set threadRootMessageId to this ID and broadcastToChannel: false for replies.",
+      'When posting from a shared Connection, set senderHarness to your active client harness (such as "Claude Code", "Codex", or "Google Antigravity").',
       "Post only material changes. Use [PLAN], [QUESTION], [BLOCKED], [PR], [REVIEW], [CI], [MERGED], [RELEASED] or [DONE].",
       "Include evidence, links, risks and the next action. Never post a tool log or repeat an unchanged status.",
       "",

@@ -1,9 +1,39 @@
 "use client";
 
 import type { RichInline, WorkflowStatusTag } from "@nech/contracts";
-import { Badge, type BadgeProps } from "@nech/ui";
+import { Badge, HarnessIcon, LinkSiteIcon, type BadgeProps } from "@nech/ui";
 import Link from "next/link";
 import * as React from "react";
+
+export interface RichMentionParticipantInfo {
+  readonly kind: "human" | "agent" | "service" | "external_contact";
+  readonly primaryProvider?: string | null | undefined;
+}
+
+export function isAgentLikeParticipant(
+  info: RichMentionParticipantInfo | undefined,
+): info is RichMentionParticipantInfo {
+  return (
+    info !== undefined && (info.kind === "agent" || info.kind === "service")
+  );
+}
+
+export function indexMentionParticipants(
+  participants:
+    | readonly (RichMentionParticipantInfo & {
+        readonly participantId: string;
+      })[]
+    | undefined,
+): ReadonlyMap<string, RichMentionParticipantInfo> | undefined {
+  if (participants === undefined || participants.length === 0) return undefined;
+  return new Map(participants.map((p) => [p.participantId, p]));
+}
+
+export interface RichInlineRenderContext {
+  readonly surface?: "member" | "guest" | undefined;
+  readonly participantsById?:
+    ReadonlyMap<string, RichMentionParticipantInfo> | undefined;
+}
 
 function statusTagTone(tag: WorkflowStatusTag): BadgeProps["tone"] {
   switch (tag) {
@@ -31,7 +61,9 @@ function statusTagTone(tag: WorkflowStatusTag): BadgeProps["tone"] {
 export function renderRichInlines(
   nodes: readonly RichInline[],
   keyPrefix: string,
+  context?: RichInlineRenderContext,
 ): React.ReactNode {
+  const surface = context?.surface ?? "member";
   return nodes.map((node, index) => {
     const key = `${keyPrefix}-${index}`;
     switch (node.kind) {
@@ -49,19 +81,19 @@ export function renderRichInlines(
       case "strong":
         return (
           <strong key={key} className="font-semibold text-ink">
-            {renderRichInlines(node.children, key)}
+            {renderRichInlines(node.children, key, context)}
           </strong>
         );
       case "emphasis":
         return (
           <em key={key} className="italic">
-            {renderRichInlines(node.children, key)}
+            {renderRichInlines(node.children, key, context)}
           </em>
         );
       case "strikethrough":
         return (
           <del key={key} className="text-ink-muted line-through">
-            {renderRichInlines(node.children, key)}
+            {renderRichInlines(node.children, key, context)}
           </del>
         );
       case "external_link":
@@ -75,7 +107,12 @@ export function renderRichInlines(
               data-testid="external-link"
               className="break-all font-medium text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
             >
-              {renderRichInlines(node.children, key)}
+              <LinkSiteIcon
+                href={node.href}
+                surface={surface}
+                className="mr-1 inline-block h-3.5 w-3.5 align-[-0.18em]"
+              />
+              {renderRichInlines(node.children, key, context)}
             </a>
             {node.hostHint !== undefined ? (
               <span
@@ -97,7 +134,7 @@ export function renderRichInlines(
               data-testid="workspace-link"
               className="break-all font-medium text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
             >
-              {renderRichInlines(node.children, key)}
+              {renderRichInlines(node.children, key, context)}
             </Link>
             {node.hostHint !== undefined ? (
               <span
@@ -121,7 +158,11 @@ export function renderRichInlines(
             {node.text}
           </Link>
         );
-      case "mention":
+      case "mention": {
+        const mentionParticipant =
+          surface === "guest"
+            ? undefined
+            : context?.participantsById?.get(node.participantId);
         return (
           <Link
             key={key}
@@ -130,9 +171,16 @@ export function renderRichInlines(
             data-testid="mention-link"
             className="break-words font-medium text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
           >
+            {isAgentLikeParticipant(mentionParticipant) ? (
+              <HarnessIcon
+                harness={mentionParticipant.primaryProvider}
+                className="mr-1 inline-block h-3.5 w-3.5 align-[-0.18em]"
+              />
+            ) : null}
             {node.label}
           </Link>
         );
+      }
       case "status":
         return (
           <Badge

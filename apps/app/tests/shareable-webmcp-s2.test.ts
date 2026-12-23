@@ -2840,4 +2840,67 @@ describe("shareable-webmcp-links S2", () => {
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
   });
+
+  test("[control:sh-guest-ui-mask] [control:sender-harness-guest-mask] masks Sender Harness, provider badges, and link brand icons to generic icons in GuestMessagesPanel", () => {
+    const guestHtml = renderToStaticMarkup(
+      React.createElement(GuestMessagesPanel, {
+        session: SAMPLE_PUBLIC_VIEW,
+        messages: [
+          {
+            id: PINNED_ROOT_ID,
+            conversationId: CONVERSATION_ID,
+            senderParticipantId: PARTICIPANT_ID,
+            senderDisplayName: "Internal Agent",
+            senderHandle: "internal-agent",
+            senderKind: "agent",
+            senderPrimaryProvider: "claude-code",
+            senderHarness: "Google Antigravity",
+            sequence: "2",
+            postedAt: "2026-12-23T09:00:00.000Z",
+            threadRootMessageId: null,
+            broadcastToChannel: false,
+            replyCount: 0,
+            latestReplyAt: null,
+            status: "live",
+            revisionCount: 0,
+            editedAt: null,
+            deletedAt: null,
+            kind: "message",
+            requestId: null,
+            handoffId: null,
+            knowledgeRequestId: null,
+            correlationId: null,
+            causationId: null,
+            blocks: [
+              {
+                type: "text",
+                text: "See https://t3.codes/ and https://cohere.com/ or mailto:ops@example.org",
+              },
+            ],
+            mentions: [],
+            latestReply: null,
+          },
+        ],
+        pinnedRoot: null,
+        activeThreadRootId: PINNED_ROOT_ID,
+        loading: false,
+        sending: false,
+        error: null,
+        attachableArtefacts: [],
+        onSelectThread: () => undefined,
+        onSendMessage: async () => true,
+      }),
+    );
+
+    expect(guestHtml).toContain('data-testid="sender-badge"');
+    expect(guestHtml).toContain(">Agent<");
+    expect(guestHtml).not.toContain("Google Antigravity");
+    expect(guestHtml).not.toContain("Claude Code");
+    expect(guestHtml).not.toContain("data-harness-icon=");
+    expect(guestHtml).not.toContain("data-sender-harness=");
+    expect(guestHtml).toContain('data-link-icon="globe"');
+    expect(guestHtml).toContain('data-link-icon="mail"');
+    expect(guestHtml).not.toContain('data-link-icon="t3-code"');
+    expect(guestHtml).not.toContain('data-link-icon="cohere"');
+  });
 });

@@ -606,6 +606,7 @@ function validate(op: CliOperation, body: Fields, flags: Flags) {
     purpose: 1000,
     reason: 2000,
     claim: 4000,
+    senderHarness: 120,
   })) {
     const value = body[field];
     if (typeof value === "string" && (!value.trim() || [...value].length > max))

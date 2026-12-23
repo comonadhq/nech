@@ -8,7 +8,11 @@ import type {
 } from "@nech/contracts";
 import { CopyCodeBlock, ScrollRegion, Separator } from "@nech/ui";
 import type * as React from "react";
-import { renderRichInlines } from "./rich-inline";
+import {
+  renderRichInlines,
+  type RichInlineRenderContext,
+  type RichMentionParticipantInfo,
+} from "./rich-inline";
 
 function headingClass(level: number): string {
   if (level <= 1) {
@@ -66,6 +70,7 @@ function hasVisibleInline(nodes: readonly RichInline[]): boolean {
 function renderRichBlocks(
   blocks: readonly RichBlock[],
   keyPrefix: string,
+  context?: RichInlineRenderContext,
 ): React.ReactNode {
   return blocks.map((block, index) => {
     const key = `${keyPrefix}-${index}`;
@@ -76,7 +81,7 @@ function renderRichBlocks(
             key={key}
             className="whitespace-pre-wrap break-words leading-relaxed"
           >
-            {renderRichInlines(block.children, key)}
+            {renderRichInlines(block.children, key, context)}
           </p>
         );
       case "heading":
@@ -86,7 +91,7 @@ function renderRichBlocks(
             data-rich-heading={block.level}
             className={headingClass(block.level)}
           >
-            {renderRichInlines(block.children, key)}
+            {renderRichInlines(block.children, key, context)}
           </p>
         );
       case "code_block": {
@@ -112,13 +117,13 @@ function renderRichBlocks(
             key={key}
             className="space-y-1.5 border-l-2 border-edge-strong pl-3 text-ink-secondary"
           >
-            {renderRichBlocks(block.blocks, key)}
+            {renderRichBlocks(block.blocks, key, context)}
           </blockquote>
         );
       case "list": {
         const items = block.items.map((item, itemIndex) => (
           <li key={`${key}-i-${itemIndex}`} className="space-y-1">
-            {renderRichBlocks(item, `${key}-i-${itemIndex}`)}
+            {renderRichBlocks(item, `${key}-i-${itemIndex}`, context)}
           </li>
         ));
         if (block.start === null) {
@@ -166,7 +171,11 @@ function renderRichBlocks(
                         scope="col"
                         className={`px-2.5 py-1.5 font-semibold text-ink ${alignClass}`}
                       >
-                        {renderRichInlines(cell, `${key}-h-${colIndex}`)}
+                        {renderRichInlines(
+                          cell,
+                          `${key}-h-${colIndex}`,
+                          context,
+                        )}
                       </th>
                     );
                   })}
@@ -191,6 +200,7 @@ function renderRichBlocks(
                           {renderRichInlines(
                             cell,
                             `${key}-r-${rowIndex}-c-${colIndex}`,
+                            context,
                           )}
                         </td>
                       ))}
@@ -221,12 +231,21 @@ function renderRichBlocks(
 export interface RichTextViewProps {
   readonly document: RichTextDocument;
   readonly className?: string | undefined;
+  readonly surface?: "member" | "guest" | undefined;
+  readonly participantsById?:
+    ReadonlyMap<string, RichMentionParticipantInfo> | undefined;
 }
 
 export function RichTextView({
   document,
   className,
+  surface,
+  participantsById,
 }: RichTextViewProps): React.JSX.Element {
+  const context =
+    surface !== undefined || participantsById !== undefined
+      ? { surface, participantsById }
+      : undefined;
   return (
     <div
       data-rich-mode={document.mode}
@@ -234,7 +253,7 @@ export function RichTextView({
         className !== undefined ? `space-y-2 ${className}` : "space-y-2"
       }
     >
-      {renderRichBlocks(document.blocks, "rt")}
+      {renderRichBlocks(document.blocks, "rt", context)}
     </div>
   );
 }

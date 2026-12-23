@@ -242,7 +242,7 @@ const cases = [
   `messages list ${conversation}`,
   `messages thread ${id} ${conversation} --after 1 --limit 3`,
   write(
-    `${send} --thread ${id} --broadcast --mention ${id} --mention ${second}`,
+    `${send} --thread ${id} --broadcast --mention ${id} --mention ${second} --sender-harness claude-code`,
   ),
   write("messages send --conversation #general --text-stdin --mention @Alex"),
   `messages search plan ${conversation} --sender @Alex --limit 10`,

@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { AGENT_PRESET_SLUGS, getShareImage } from "@nech/contracts";
+import {
+  AGENT_PRESET_SLUGS,
+  getShareImage,
+  resolveHarnessIconId,
+} from "@nech/contracts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { decodePngPixels, type PngPixels } from "../../../tests/png-pixels";
@@ -246,19 +250,15 @@ describe("[control:share-images] the images of the website and the portal", () =
       const cord = AGENT_CORDS[slug];
       const logoInk = ["marigold", "mist", "bone"].includes(cord) ? INK : WHITE;
       expect({
-        logos: [...markup.matchAll(/<symbol id="([^"]+)"/g)].map(
-          ([, id]) => id,
-        ),
-        shown: [...markup.matchAll(/<use href="([^"]+)"/g)].map(
-          ([, href]) => href,
+        logos: [...markup.matchAll(/data-harness-icon="([^"]+)"/g)].map(
+          ([, id]) => id ?? null,
         ),
         tile: pixels.colorAt(848, 226),
         plug: pixels.colorAt(1050, 504),
         board: pixels.colorAt(780, 600),
         socket: pixels.colorAt(1023, 470),
       }).toEqual({
-        logos: [`logo-${slug}`],
-        shown: [`#logo-${slug}`],
+        logos: [resolveHarnessIconId(slug)],
         tile: `${CORD_COLORS[cord]}ff`,
         plug: `${CORD_COLORS[cord]}ff`,
         board: INK,
@@ -270,6 +270,13 @@ describe("[control:share-images] the images of the website and the portal", () =
       ).toBeGreaterThan(MIN_LOGO_PIXELS);
     },
   );
+
+  test.each(IMAGE_NAMES)("the Nech mark stands alone in %s", (name) => {
+    const plain = colorsAround(pictureOf("docs").pixels, 120, 120, 120);
+    const corner = colorsAround(pictureOf(name).pixels, 120, 120, 120);
+    const changed = corner.filter((color, index) => color !== plain[index]);
+    expect(changed.length).toBe(0);
+  });
 
   test.each([
     [

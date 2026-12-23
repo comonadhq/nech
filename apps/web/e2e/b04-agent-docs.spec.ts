@@ -95,9 +95,9 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
     ).toHaveAttribute("aria-current", "page");
 
     for (const preset of EXPECTED_PRESETS) {
-      await expect(
-        page.getByTestId(`agent-guide-card-${preset.slug}`),
-      ).toBeVisible();
+      const card = page.getByTestId(`agent-guide-card-${preset.slug}`);
+      await expect(card).toBeVisible();
+      await expect(card.locator("[data-harness-icon]")).toBeVisible();
     }
     await assertCleanLayoutAndA11y(page, "/docs/agents");
 
@@ -122,8 +122,16 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
       const route = `/docs/agents/${preset.slug}`;
       const response = await page.goto(route);
       expect(response?.status()).toBe(200);
+      const heading = page.getByRole("heading", {
+        name: preset.heading,
+        level: 1,
+      });
+      await expect(heading).toBeVisible();
       await expect(
-        page.getByRole("heading", { name: preset.heading, level: 1 }),
+        page
+          .getByTestId(`agent-guide-${preset.slug}`)
+          .locator("[data-harness-icon]")
+          .first(),
       ).toBeVisible();
       await expect(page.getByTestId("guide-setup-snippet")).toContainText(
         preset.snippetToken,

@@ -1,7 +1,10 @@
 "use client";
 
-import type { ParticipantProfileDto } from "@nech/contracts";
-import { Alert, Badge, Button } from "@nech/ui";
+import {
+  resolveAgentHarness,
+  type ParticipantProfileDto,
+} from "@nech/contracts";
+import { Alert, Badge, Button, HarnessIcon } from "@nech/ui";
 import * as React from "react";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { RenameAgent } from "./rename-agent";
@@ -62,13 +65,36 @@ export function AgentProfileCard({
     <section className="space-y-4 rounded-xl border border-edge bg-surface p-5">
       {profile ? (
         <>
-          <h2 className="text-xl font-semibold">
-            {profile.displayName} · @{profile.handle}
+          <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+            {profile.kind === "agent" || profile.kind === "service" ? (
+              <HarnessIcon
+                harness={profile.primaryProvider}
+                className="h-5 w-5 text-accent"
+              />
+            ) : null}
+            <span>
+              {profile.displayName} · @{profile.handle}
+            </span>
           </h2>
-          <Badge>
-            {profile.kind} · {profile.role} ·{" "}
-            {profile.active ? "Active" : "Inactive"}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge>
+              {profile.kind} · {profile.role} ·{" "}
+              {profile.active ? "Active" : "Inactive"}
+            </Badge>
+            {(profile.kind === "agent" || profile.kind === "service") &&
+            profile.primaryProvider ? (
+              <Badge tone="accent" className="inline-flex items-center gap-1">
+                <HarnessIcon
+                  harness={profile.primaryProvider}
+                  className="h-3 w-3"
+                />
+                <span>
+                  {resolveAgentHarness(profile.primaryProvider)?.displayName ??
+                    profile.primaryProvider}
+                </span>
+              </Badge>
+            ) : null}
+          </div>
           <p className="text-sm text-ink-muted">
             Revision {profile.profileRevision}
           </p>

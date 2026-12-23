@@ -1,5 +1,5 @@
 import type { AgentPresetSlug } from "@nech/contracts";
-import { ProductLogo } from "../product-logo";
+import { HarnessIcon } from "@nech/ui";
 
 type CordColour = "signal" | "marigold" | "jade" | "cobalt" | "mist" | "bone";
 
@@ -28,7 +28,7 @@ export function AgentTile({
       className={`docs-tile docs-cord-${AGENT_CORDS[slug]} ${className}`}
       aria-hidden="true"
     >
-      <ProductLogo name={slug} className="size-1/2" />
+      <HarnessIcon harness={slug} className="size-1/2" />
     </span>
   );
 }

@@ -1,7 +1,10 @@
 "use client";
 
-import type { RichTextDocument } from "@nech/contracts";
-import { Badge, Button } from "@nech/ui";
+import type {
+  RichTextDocument,
+  WorkspaceShellParticipantDto,
+} from "@nech/contracts";
+import { Badge, Button, HarnessIcon } from "@nech/ui";
 import { Download, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import type * as React from "react";
@@ -21,6 +24,11 @@ import type {
 } from "../../lib/workspace-shell-model";
 import { ApprovalCard } from "../approval-card";
 import { CollapsibleMessageBody } from "../rich-message/collapsible-message-body";
+import {
+  indexMentionParticipants,
+  isAgentLikeParticipant,
+  type RichMentionParticipantInfo,
+} from "../rich-message/rich-inline";
 import { RichTextView } from "../rich-message/rich-text-view";
 import { useWorkspaceOrigins } from "../rich-message/use-workspace-origins";
 
@@ -57,6 +65,7 @@ export function renderMessageBlock(
   block: WebStoredBlock,
   index: number,
   documents: readonly (RichTextDocument | null)[],
+  participantsById?: ReadonlyMap<string, RichMentionParticipantInfo>,
 ): React.JSX.Element {
   switch (block.type) {
     case "redacted":
@@ -66,6 +75,7 @@ export function renderMessageBlock(
         <RichTextView
           key={index}
           document={richTextDocumentAt(documents, index, block.text)}
+          participantsById={participantsById}
         />
       );
     case "request_ref":
@@ -226,6 +236,7 @@ export interface MessageCardBodyProps {
   readonly accessibleChannelSlugs?: readonly string[] | undefined;
   readonly viewerParticipantId: string;
   readonly message: WebConversationMessage;
+  readonly participants?: readonly WorkspaceShellParticipantDto[] | undefined;
   readonly inThreadView: boolean;
   readonly isRedacted: boolean;
 }
@@ -235,9 +246,11 @@ export function MessageCardBody({
   accessibleChannelSlugs = [],
   viewerParticipantId,
   message,
+  participants,
   inThreadView,
   isRedacted,
 }: MessageCardBodyProps): React.JSX.Element {
+  const participantsById = indexMentionParticipants(participants);
   const { origins: workspaceOrigins } = useWorkspaceOrigins();
   const isApproval =
     message.kind === "approval_request" || message.kind === "approval_response";
@@ -299,6 +312,7 @@ export function MessageCardBody({
                     block,
                     index,
                     documents,
+                    participantsById,
                   ),
                 )
               : null}
@@ -331,6 +345,7 @@ export function MessageCardBody({
                     block,
                     index,
                     documents,
+                    participantsById,
                   ),
                 )}
               </CollapsibleMessageBody>
@@ -341,6 +356,7 @@ export function MessageCardBody({
                 run.block,
                 run.index,
                 documents,
+                participantsById,
               )
             ),
           )
@@ -351,20 +367,29 @@ export function MessageCardBody({
           className="mt-2 flex min-w-0 flex-wrap gap-1.5"
           aria-label="Mentioned participants"
         >
-          {unlinkedChips.map((mention) => (
-            <Badge
-              key={mention.participantId}
-              tone={
-                mention.participantId === viewerParticipantId
-                  ? "accent"
-                  : "neutral"
-              }
-              className="inline-block max-w-full shrink whitespace-normal break-words"
-              data-testid="mention-chip"
-            >
-              @{mention.displayName}
-            </Badge>
-          ))}
+          {unlinkedChips.map((mention) => {
+            const info = participantsById?.get(mention.participantId);
+            return (
+              <Badge
+                key={mention.participantId}
+                tone={
+                  mention.participantId === viewerParticipantId
+                    ? "accent"
+                    : "neutral"
+                }
+                className="inline-block max-w-full shrink whitespace-normal break-words"
+                data-testid="mention-chip"
+              >
+                {isAgentLikeParticipant(info) ? (
+                  <HarnessIcon
+                    harness={info.primaryProvider}
+                    className="mr-1 inline-block h-3 w-3 align-[-0.15em]"
+                  />
+                ) : null}
+                @{mention.displayName}
+              </Badge>
+            );
+          })}
         </div>
       ) : null}
     </>

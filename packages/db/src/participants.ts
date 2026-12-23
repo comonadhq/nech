@@ -6,7 +6,16 @@ import {
   type Result,
   type WorkspaceId,
 } from "@nech/auth";
-import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import {
   isRecord,
   readPgErrorCode,
@@ -15,7 +24,7 @@ import {
   type RlsTx,
   type StorageFailure,
 } from "./rls";
-import { participants } from "./schema/workspaces";
+import { connections, participants } from "./schema/workspaces";
 
 export const DEFAULT_PARTICIPANT_DISCOVERY_LIMIT = 50;
 export const MAX_PARTICIPANT_DISCOVERY_LIMIT = 50;
@@ -44,6 +53,7 @@ export interface ParticipantProfileRecord {
   readonly knowledgeDomains: readonly string[];
   readonly profileRevision: number;
   readonly active: boolean;
+  readonly primaryProvider?: string | null | undefined;
 }
 
 export interface KnowledgeSourceProfileRecord extends ParticipantProfileRecord {
@@ -392,6 +402,65 @@ export async function selectProfileRowInTx(
   }
 }
 
+export async function loadPrimaryProvidersByParticipantIdsInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  participantIds: readonly string[],
+): Promise<Result<ReadonlyMap<string, string>, StorageFailure>> {
+  const byParticipantId = new Map<string, string>();
+  if (principal.kind === "external-contact" || participantIds.length === 0) {
+    return { ok: true, value: byParticipantId };
+  }
+  const uniqueIds = [...new Set(participantIds)];
+  try {
+    const rows = await tx
+      .selectDistinctOn([connections.participantId], {
+        participantId: connections.participantId,
+        provider: connections.provider,
+      })
+      .from(connections)
+      .where(
+        and(
+          eq(connections.workspaceId, principal.workspaceId),
+          inArray(connections.participantId, uniqueIds),
+          eq(connections.status, "active"),
+          isNull(connections.revokedAt),
+        ),
+      )
+      .orderBy(
+        asc(connections.participantId),
+        desc(connections.createdAt),
+        desc(connections.id),
+      );
+
+    for (const row of rows) {
+      if (row.provider !== null) {
+        byParticipantId.set(row.participantId, row.provider);
+      }
+    }
+    return { ok: true, value: byParticipantId };
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+}
+
+function attachPrimaryProviderToProfile(
+  principal: ParticipantPrincipal,
+  profile: ParticipantProfileRecord,
+  providersByParticipantId: ReadonlyMap<string, string>,
+): ParticipantProfileRecord {
+  const isAgentOrService =
+    profile.kind === "agent" || profile.kind === "service";
+  const primaryProvider =
+    principal.kind !== "external-contact" && isAgentOrService
+      ? (providersByParticipantId.get(profile.participantId) ?? null)
+      : null;
+  return {
+    ...profile,
+    primaryProvider,
+  };
+}
+
 export async function getParticipantInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
@@ -434,7 +503,24 @@ export async function getParticipantInTx(
       },
     };
   }
-  return { ok: true, value: selected.value };
+  const providerIds =
+    selected.value.kind === "agent" || selected.value.kind === "service"
+      ? [selected.value.participantId]
+      : [];
+  const providersResult = await loadPrimaryProvidersByParticipantIdsInTx(
+    tx,
+    principal,
+    providerIds,
+  );
+  if (!providersResult.ok) return providersResult;
+  return {
+    ok: true,
+    value: attachPrimaryProviderToProfile(
+      principal,
+      selected.value,
+      providersResult.value,
+    ),
+  };
 }
 
 export async function getSelfProfileInTx(
@@ -474,7 +560,24 @@ export async function getSelfProfileInTx(
       error: inactiveSelfFailure(principal),
     };
   }
-  return { ok: true, value: selected.value };
+  const providerIds =
+    selected.value.kind === "agent" || selected.value.kind === "service"
+      ? [selected.value.participantId]
+      : [];
+  const providersResult = await loadPrimaryProvidersByParticipantIdsInTx(
+    tx,
+    principal,
+    providerIds,
+  );
+  if (!providersResult.ok) return providersResult;
+  return {
+    ok: true,
+    value: attachPrimaryProviderToProfile(
+      principal,
+      selected.value,
+      providersResult.value,
+    ),
+  };
 }
 
 export async function getSelfProfile(
@@ -585,15 +688,27 @@ export async function findAgentsInTx(
 
     const hasMore = rows.length > query.limit;
     const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
-    const agents: ParticipantProfileRecord[] = [];
+    const parsedAgents: ParticipantProfileRecord[] = [];
     for (const row of pageRows) {
       const parsed = parseParticipantProfileFromRow({
         ...row,
         active: row.revokedAt === null,
       });
       if (!parsed.ok) return storageFailure(parsed.error);
-      agents.push(parsed.value);
+      parsedAgents.push(parsed.value);
     }
+
+    const providersResult = await loadPrimaryProvidersByParticipantIdsInTx(
+      tx,
+      principal,
+      parsedAgents
+        .filter((agent) => agent.kind === "agent" || agent.kind === "service")
+        .map((agent) => agent.participantId),
+    );
+    if (!providersResult.ok) return providersResult;
+    const agents = parsedAgents.map((agent) =>
+      attachPrimaryProviderToProfile(principal, agent, providersResult.value),
+    );
 
     const last = agents[agents.length - 1];
     const nextCursor: HandleListCursorRecord | null =
@@ -709,7 +824,7 @@ export async function findKnowledgeSourcesInTx(
 
     const hasMore = rows.length > query.limit;
     const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
-    const sources: KnowledgeSourceProfileRecord[] = [];
+    const parsedSources: KnowledgeSourceProfileRecord[] = [];
     for (const row of pageRows) {
       const parsed = parseParticipantProfileFromRow({
         ...row,
@@ -719,11 +834,32 @@ export async function findKnowledgeSourcesInTx(
       const matchedDomains = parsed.value.knowledgeDomains.filter((tag) =>
         domainFilterSet.has(tag),
       );
-      sources.push({
+      parsedSources.push({
         ...parsed.value,
         matchedDomains,
       });
     }
+
+    const providersResult = await loadPrimaryProvidersByParticipantIdsInTx(
+      tx,
+      principal,
+      parsedSources
+        .filter(
+          (source) => source.kind === "agent" || source.kind === "service",
+        )
+        .map((source) => source.participantId),
+    );
+    if (!providersResult.ok) return providersResult;
+    const sources: KnowledgeSourceProfileRecord[] = parsedSources.map(
+      (source) => ({
+        ...attachPrimaryProviderToProfile(
+          principal,
+          source,
+          providersResult.value,
+        ),
+        matchedDomains: source.matchedDomains,
+      }),
+    );
 
     const last = sources[sources.length - 1];
     const nextCursor: HandleListCursorRecord | null =

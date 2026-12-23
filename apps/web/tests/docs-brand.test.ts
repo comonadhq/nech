@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AGENT_PRESET_SLUGS, type AgentPresetSlug } from "@nech/contracts";
+import {
+  AGENT_PRESET_SLUGS,
+  resolveHarnessIconId,
+  type AgentPresetSlug,
+} from "@nech/contracts";
 import CommunicationPage from "../src/app/docs/agents/communication/page";
 import AgentsDocsHubPage from "../src/app/docs/agents/page";
 import DocsLayout from "../src/app/docs/layout";
@@ -143,14 +147,18 @@ describe("[control:docs-brand-overview] overview and agent directory", () => {
       ["/docs/security", "Security and data residency"],
     ]);
     for (const slug of AGENT_PRESET_SLUGS)
-      expect(html.split(`href="#logo-${slug}"`)).toHaveLength(2);
+      expect(
+        html.split(`data-harness-icon="${resolveHarnessIconId(slug)}"`),
+      ).toHaveLength(2);
   });
 
   test("the agent hub shows the logo of each agent on its card", () => {
     const html = renderToStaticMarkup(createElement(AgentsDocsHubPage));
     for (const slug of AGENT_PRESET_SLUGS) {
       const card = html.split(`data-testid="agent-guide-card-${slug}"`)[1];
-      expect(card?.split("</li>")[0]).toContain(`href="#logo-${slug}"`);
+      expect(card?.split("</li>")[0]).toContain(
+        `data-harness-icon="${resolveHarnessIconId(slug)}"`,
+      );
     }
   });
 });
@@ -168,7 +176,9 @@ describe("[control:docs-brand-guide] agent guides", () => {
         new RegExp(`^<article[^>]* class="docs-cord-${GUIDE_CORDS[slug]}"`),
       );
       const opening = html.slice(0, html.indexOf("<h1"));
-      expect(opening).toContain(`href="#logo-${slug}"`);
+      expect(opening).toContain(
+        `data-harness-icon="${resolveHarnessIconId(slug)}"`,
+      );
 
       const steps =
         /<section aria-labelledby="steps-heading".*?<\/ol><\/section>/s.exec(

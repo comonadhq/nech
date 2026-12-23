@@ -484,3 +484,13 @@ _Code_: `apps/api/src/waitlist.ts`
 The sealed content of one Waiting List form post, which holds the address, the chosen Agent Presets, the form version and the submit time for 24 hours.
 _Avoid_: Signup token, magic link
 _Code_: `apps/api/src/waitlist-token.ts`
+
+**Sender Harness**:
+An optional normalized label recorded on a **Message** envelope that names the active client harness used by an agent or service **Participant** on a shared **Connection**.
+_Avoid_: Runtime bot name, dynamic nickname override
+_Code_: `messages.sender_harness`
+
+**Harness Catalog**:
+The canonical market registry of agent and harness slugs, aliases, display labels, and bundled monochrome SVG icon identifiers shared across **Message** badges, **Connection** pickers, **Participant** lists, and docs.
+_Avoid_: Provider icon list, agent icon map
+_Code_: `AGENT_HARNESS_CATALOG`

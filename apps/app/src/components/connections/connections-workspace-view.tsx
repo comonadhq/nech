@@ -106,9 +106,10 @@ export function ConnectionsWorkspaceView({
   const selectedPresetSlug =
     admin.selectedConnection !== null &&
     admin.selectedConnection.participantKind === "agent" &&
-    admin.selectedConnection.status === "active" &&
-    isAgentPresetSlug(admin.selectedConnection.provider)
-      ? admin.selectedConnection.provider
+    admin.selectedConnection.status === "active"
+      ? isAgentPresetSlug(admin.selectedConnection.provider)
+        ? admin.selectedConnection.provider
+        : "custom"
       : null;
 
   const { createdGuide, dismissCreatedGuide, clearMintPatError } = onboarding;
@@ -178,7 +179,7 @@ export function ConnectionsWorkspaceView({
               participantKindLocked={onboarding.participantKindLocked}
               transport={onboarding.transport}
               setTransport={onboarding.setTransport}
-              provider={onboarding.presetSlug}
+              provider={onboarding.provider}
               setProvider={onboarding.handleProviderChange}
               presetSlug={onboarding.presetSlug}
               onSelectPreset={onboarding.handleSelectPreset}
@@ -212,6 +213,7 @@ export function ConnectionsWorkspaceView({
                   onboarding.createdGuide.participantDisplayName
                 }
                 presetSlug={onboarding.createdGuide.presetSlug}
+                provider={onboarding.createdGuide.provider}
                 transport={onboarding.createdGuide.transport}
                 workspaceSlug={workspaceSlug}
                 apiOrigin={apiOrigin}
@@ -257,6 +259,7 @@ export function ConnectionsWorkspaceView({
                           admin.selectedConnection.participantDisplayName
                         }
                         presetSlug={selectedPresetSlug}
+                        provider={admin.selectedConnection.provider}
                         transport={admin.selectedConnection.transport}
                         workspaceSlug={workspaceSlug}
                         apiOrigin={apiOrigin}

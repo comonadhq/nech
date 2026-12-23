@@ -356,6 +356,32 @@ export {
   type AgentPresetTransport,
 } from "./agent-presets";
 export {
+  SITE_ICON_IDS,
+  isSiteIconId,
+  resolveLinkIconId,
+  type LinkIconId,
+  type SiteIconId,
+} from "./link-icons";
+export {
+  AGENT_HARNESS_CATALOG,
+  AGENT_HARNESS_SLUGS,
+  HARNESS_ICON_IDS,
+  MAX_SENDER_HARNESS_CODE_POINTS,
+  getAgentHarness,
+  isAgentHarnessSlug,
+  isHarnessIconId,
+  normalizeSenderHarness,
+  resolveAgentHarness,
+  resolveHarnessIconId,
+  type AgentHarnessCatalogEntry,
+  type AgentHarnessCategory,
+  type AgentHarnessEntry,
+  type AgentHarnessSlug,
+  type HarnessIconId,
+  type SenderHarnessRejection,
+  type SenderHarnessResult,
+} from "./harness-catalog";
+export {
   scanInlineMentions,
   inlineMentionTokens,
   RESERVED_MENTION_HANDLES,

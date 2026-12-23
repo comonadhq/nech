@@ -87,6 +87,7 @@ export default async function WorkspaceOversightConversationPage({
       accessibleChannelSlugs={chrome.view.channels.map(
         (channel) => channel.slug,
       )}
+      participants={chrome.view.participants}
       initialDetail={detailRes.data}
       initialMessages={messagesRes.data}
     />

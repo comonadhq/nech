@@ -4,10 +4,9 @@ import {
   type ShareImageId,
   type ShareSceneId,
 } from "@nech/contracts";
-import { Children, isValidElement, type ReactNode } from "react";
+import { HarnessIcon } from "@nech/ui";
+import type { ReactNode } from "react";
 import { AGENT_CORDS } from "../components/docs/agent-tile";
-import { productLogoId } from "../components/product-logo";
-import { ProductLogoSprite } from "../components/product-logo-sprite";
 import { drawPlug } from "../components/marketing/cord-plug";
 import {
   createRope,
@@ -243,12 +242,16 @@ function oneCurve(): ReactNode {
   );
 }
 
-function logo(slug: AgentPresetSlug): ReactNode {
-  const id = productLogoId(slug);
-  return Children.toArray(ProductLogoSprite().props.children).find(
-    (symbol) =>
-      isValidElement<{ id?: string }>(symbol) && symbol.props.id === id,
-  );
+function logo(slug: AgentPresetSlug, place: Point, size: number): ReactNode {
+  return [
+    <symbol
+      {...HarnessIcon({ harness: slug }).props}
+      key="drawing"
+      id="agent-logo"
+      className={undefined}
+    />,
+    <use key="logo" href="#agent-logo" {...place} width={size} height={size} />,
+  ];
 }
 
 function pluggedTile(slug: AgentPresetSlug): ReactNode {
@@ -277,15 +280,7 @@ function pluggedTile(slug: AgentPresetSlug): ReactNode {
       fill={CORD_COLORS[cordName]}
     />,
     <g key="logo" style={{ color: ink }}>
-      {logo(slug)}
-      <use
-        href={`#${productLogoId(slug)}`}
-        x={872}
-        y={164}
-        width={124}
-        height={124}
-        fill={ink}
-      />
+      {logo(slug, { x: 872, y: 164 }, 124)}
     </g>,
   ];
 }

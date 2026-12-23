@@ -7411,6 +7411,12 @@ export const REFERENCE = {
                       },
                       "maxItems": 40,
                       "description": "at most 10 deduplicated artefact version attachments"
+                    },
+                    "senderHarness": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "description": "senderHarness must normalize to 1..40 visible characters without control, bidi, or separator characters"
                     }
                   },
                   "required": [
@@ -9164,6 +9170,18 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -9399,6 +9417,18 @@ export const REFERENCE = {
                                       "type": "string",
                                       "minLength": 1,
                                       "maxLength": 64
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
                                     },
                                     {
                                       "type": "null"
@@ -10400,6 +10430,18 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
+                              "senderHarness": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 40
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "latestReply": {
                                 "anyOf": [
                                   {
@@ -10635,6 +10677,18 @@ export const REFERENCE = {
                                     "type": "string",
                                     "minLength": 1,
                                     "maxLength": 64
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "senderHarness": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 40
                                   },
                                   {
                                     "type": "null"
@@ -11516,6 +11570,18 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -11751,6 +11817,18 @@ export const REFERENCE = {
                                       "type": "string",
                                       "minLength": 1,
                                       "maxLength": 64
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
                                     },
                                     {
                                       "type": "null"
@@ -14928,6 +15006,18 @@ export const REFERENCE = {
                                 "member",
                                 "contact"
                               ]
+                            },
+                            "primaryProvider": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -15314,6 +15404,18 @@ export const REFERENCE = {
                                         "member",
                                         "guest"
                                       ]
+                                    },
+                                    "primaryProvider": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 64
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -15479,6 +15581,18 @@ export const REFERENCE = {
                                         "owner",
                                         "member",
                                         "guest"
+                                      ]
+                                    },
+                                    "primaryProvider": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 64
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
                                       ]
                                     }
                                   },
@@ -16291,6 +16405,18 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -16526,6 +16652,18 @@ export const REFERENCE = {
                                       "type": "string",
                                       "minLength": 1,
                                       "maxLength": 64
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
                                     },
                                     {
                                       "type": "null"
@@ -22273,6 +22411,18 @@ export const REFERENCE = {
                                         }
                                       ]
                                     },
+                                    "senderHarness": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 40
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
                                     "latestReply": {
                                       "anyOf": [
                                         {
@@ -22508,6 +22658,18 @@ export const REFERENCE = {
                                           "type": "string",
                                           "minLength": 1,
                                           "maxLength": 64
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "senderHarness": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 40
                                         },
                                         {
                                           "type": "null"
@@ -42217,6 +42379,18 @@ export const REFERENCE = {
                             },
                             "active": {
                               "type": "boolean"
+                            },
+                            "primaryProvider": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -42406,6 +42580,18 @@ export const REFERENCE = {
                           },
                           "active": {
                             "type": "boolean"
+                          },
+                          "primaryProvider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -42626,6 +42812,18 @@ export const REFERENCE = {
                           },
                           "active": {
                             "type": "boolean"
+                          },
+                          "primaryProvider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -42853,6 +43051,18 @@ export const REFERENCE = {
                             "active": {
                               "type": "boolean"
                             },
+                            "primaryProvider": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "matchedDomains": {
                               "type": "array",
                               "items": {
@@ -43047,6 +43257,18 @@ export const REFERENCE = {
                           },
                           "active": {
                             "type": "boolean"
+                          },
+                          "primaryProvider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -43267,6 +43489,18 @@ export const REFERENCE = {
                           },
                           "active": {
                             "type": "boolean"
+                          },
+                          "primaryProvider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -43474,6 +43708,18 @@ export const REFERENCE = {
                           },
                           "active": {
                             "type": "boolean"
+                          },
+                          "primaryProvider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -55960,6 +56206,18 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -56195,6 +56453,18 @@ export const REFERENCE = {
                                       "type": "string",
                                       "minLength": 1,
                                       "maxLength": 64
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
                                     },
                                     {
                                       "type": "null"
@@ -57207,6 +57477,18 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
+                              "senderHarness": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 40
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "latestReply": {
                                 "anyOf": [
                                   {
@@ -57442,6 +57724,18 @@ export const REFERENCE = {
                                     "type": "string",
                                     "minLength": 1,
                                     "maxLength": 64
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "senderHarness": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 40
                                   },
                                   {
                                     "type": "null"
@@ -58323,6 +58617,18 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -58558,6 +58864,18 @@ export const REFERENCE = {
                                       "type": "string",
                                       "minLength": 1,
                                       "maxLength": 64
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
                                     },
                                     {
                                       "type": "null"
@@ -62511,6 +62829,12 @@ export const REFERENCE = {
             },
             "maxItems": 40,
             "description": "at most 10 deduplicated artefact version attachments"
+          },
+          "senderHarness": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "senderHarness must normalize to 1..40 visible characters without control, bidi, or separator characters"
           }
         },
         "required": [
@@ -67348,7 +67672,8 @@ export const REFERENCE = {
         "blocks",
         "threadRootMessageId",
         "broadcastToChannel",
-        "mentionParticipantIds"
+        "mentionParticipantIds",
+        "senderHarness"
       ],
       "readsOutputFields": [],
       "idempotencyKey": true

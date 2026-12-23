@@ -86,6 +86,7 @@ export interface SelectItemProps<T = string> extends Omit<
   "className" | "children"
 > {
   readonly className?: string | undefined;
+  readonly leading?: React.ReactNode;
   readonly children?: React.ReactNode;
 }
 
@@ -101,6 +102,7 @@ function extractSelectItemText(node: React.ReactNode): string {
 
 export function SelectItem<T = string>({
   className,
+  leading,
   children,
   label,
   ...props
@@ -121,7 +123,14 @@ export function SelectItem<T = string>({
       {...(resolvedLabel !== undefined ? { label: resolvedLabel } : {})}
       {...props}
     >
-      <UiSelectItemText>{textChild}</UiSelectItemText>
+      {leading !== undefined ? (
+        <span className="inline-flex min-w-0 items-center gap-2">
+          {leading}
+          <UiSelectItemText>{textChild}</UiSelectItemText>
+        </span>
+      ) : (
+        <UiSelectItemText>{textChild}</UiSelectItemText>
+      )}
       <UiSelectItemIndicator>
         <Check className="h-4 w-4 text-accent" aria-hidden="true" />
       </UiSelectItemIndicator>
