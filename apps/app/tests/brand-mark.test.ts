@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ConnectPage from "../src/app/connect/[token]/page";
 import ForbiddenPage from "../src/app/forbidden";
 import GuestPage from "../src/app/guest/page";
+import NotFoundPage from "../src/app/not-found";
 import WorkspaceNotFound from "../src/app/w/[workspaceSlug]/not-found";
 import { ConnectRedeemClient } from "../src/components/connect-redeem-client";
 import { InviteAcceptView } from "../src/components/invite-accept-view";
@@ -94,6 +95,7 @@ describe("a person who is new or signed out sees the Nech mark with the name", (
     ],
     ["guest view", createElement(GuestPage)],
     ["forbidden page", createElement(ForbiddenPage)],
+    ["not found page", createElement(NotFoundPage)],
     ["workspace not found page", createElement(WorkspaceNotFound)],
     [
       "workspace unavailable page",
@@ -104,6 +106,16 @@ describe("a person who is new or signed out sees the Nech mark with the name", (
       icons: ["/icon.svg"],
       nameAfterIcon: "Nech",
     });
+  });
+
+  test("a dead link says what to do next and offers sign in", () => {
+    const html = renderPage(createElement(NotFoundPage));
+    expect(html).toContain("Ask the person who sent it for a new one.");
+    expect(
+      [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/g)].map(
+        ([, href, label]) => [label, href],
+      ),
+    ).toEqual([["Sign in", "/login"]]);
   });
 
   test("agent connect link while the invitation service is down", async () => {
