@@ -1,3 +1,5 @@
+import { PORTAL_PREVIEWS } from "@nech/contracts";
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Alert, AlertDescription, AlertTitle } from "@nech/ui";
@@ -10,9 +12,10 @@ import { getCanonicalWebOrigin } from "../../../lib/origin";
 import { readApiError } from "../../../lib/shared";
 
 export const dynamic = "force-dynamic";
-export function generateMetadata() {
-  return { title: "Connect an agent", robots: { index: false, follow: false } };
-}
+export const metadata: Metadata = {
+  ...PORTAL_PREVIEWS.connect,
+  robots: { index: false, follow: false },
+};
 
 export default async function ConnectPage() {
   const requestHeaders = await headers();
