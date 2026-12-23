@@ -43,6 +43,13 @@ async function openRestingBoard(page: Page): Promise<void> {
   await page.goto("/", { waitUntil: "networkidle" });
   await board(page).scrollIntoViewIfNeeded();
   await expect.poll(() => readLitSockets(page)).toEqual([2, 3, 4]);
+  await expect
+    .poll(async () => {
+      const plugged = await centreOf(plug(page, "codex"));
+      const socket = await socketCentre(page, 2);
+      return Math.hypot(plugged.x - socket.x, plugged.y - socket.y);
+    })
+    .toBeLessThan(20);
   let last = "";
   await expect
     .poll(async () => {
