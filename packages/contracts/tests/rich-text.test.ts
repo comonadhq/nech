@@ -2657,6 +2657,13 @@ describe("rich text parser and link policy", () => {
         "[info@аpple.com](mailto:info@аpple.com)",
         "[info@apple.com](mailto:info@аpple.com)",
         "[info@bücher.example](mailto:other@bücher.example)",
+        "[info@例え。テスト](mailto:info@例え。テスト)",
+        "[info@例え．テスト](mailto:info@例え．テスト)",
+        "[info@例え｡テスト](mailto:info@例え｡テスト)",
+        "[info@xn--r8jz45g.xn--zckzah](mailto:info@例え。テスト)",
+        "[例え。テスト](https://例え。テスト/)",
+        "[例え．テスト](https://例え．テスト/)",
+        "[例え｡テスト](https://例え｡テスト/)",
       ].join("\n"),
       policy,
     });
@@ -2782,6 +2789,47 @@ describe("rich text parser and link policy", () => {
         href: "mailto:other@xn--bcher-kva.example",
         hostHint: "mailto:other@xn--bcher-kva.example",
         children: [{ kind: "text", text: "info@bücher.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:info@xn--r8jz45g.xn--zckzah",
+        hostHint: "mailto:info@xn--r8jz45g.xn--zckzah",
+        children: [{ kind: "text", text: "info@例え。テスト" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:info@xn--r8jz45g.xn--zckzah",
+        hostHint: "mailto:info@xn--r8jz45g.xn--zckzah",
+        children: [{ kind: "text", text: "info@例え．テスト" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:info@xn--r8jz45g.xn--zckzah",
+        hostHint: "mailto:info@xn--r8jz45g.xn--zckzah",
+        children: [{ kind: "text", text: "info@例え｡テスト" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:info@xn--r8jz45g.xn--zckzah",
+        children: [{ kind: "text", text: "info@xn--r8jz45g.xn--zckzah" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://xn--r8jz45g.xn--zckzah/",
+        hostHint: "xn--r8jz45g.xn--zckzah",
+        children: [{ kind: "text", text: "例え。テスト" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://xn--r8jz45g.xn--zckzah/",
+        hostHint: "xn--r8jz45g.xn--zckzah",
+        children: [{ kind: "text", text: "例え．テスト" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://xn--r8jz45g.xn--zckzah/",
+        hostHint: "xn--r8jz45g.xn--zckzah",
+        children: [{ kind: "text", text: "例え｡テスト" }],
       },
     ]);
 

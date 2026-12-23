@@ -168,7 +168,12 @@ const RAW_MENTION_IN_URL_PATTERN =
   /nech(?:\\?:|%3[aA])p(?:\\?:|%3[aA])[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}/;
 const HOST_LABEL_PART =
   /^[a-z0-9\u00A0-\uFFFF](?:[a-z0-9\u00A0-\uFFFF-]{0,61}[a-z0-9\u00A0-\uFFFF])?$/i;
+const DOMAIN_SEPARATOR = /[.\u3002\uFF0E\uFF61]/;
 const IPV6_LITERAL_HOST = /^\[[0-9a-f:.]+\]$/i;
+
+function isDomainSeparator(ch: string | undefined): boolean {
+  return ch === "." || ch === "\u3002" || ch === "\uFF0E" || ch === "\uFF61";
+}
 const WEB_SCHEME_PREFIX = /^https?:\/\//i;
 const MAILTO_SCHEME_PREFIX = /^mailto:/i;
 const PORT_DIGITS = /^\d{1,5}$/;
@@ -208,7 +213,7 @@ function safeDecodeSegment(segment: string): string | null {
 function normalizeHost(hostname: string): string {
   const lower = hostname.toLowerCase();
   let end = lower.length;
-  while (end > 0 && lower[end - 1] === ".") {
+  while (end > 0 && isDomainSeparator(lower[end - 1])) {
     end -= 1;
   }
   const trimmed = end === lower.length ? lower : lower.slice(0, end);
@@ -498,7 +503,7 @@ export function shortenUrlLabel(url: string): string {
 }
 
 const LABEL_TOKEN_LEADING_PUNCT = /^[([{<"'`«“‘]+/;
-const LABEL_TOKEN_TRAILING_PUNCT = /[}>"'`»”’.,;:!?。，、]/;
+const LABEL_TOKEN_TRAILING_PUNCT = /[}>"'`»”’.,;:!?。\uFF0E\uFF61，、]/;
 
 function trimLabelToken(token: string): string {
   const withoutLead = token.replace(LABEL_TOKEN_LEADING_PUNCT, "");
@@ -548,7 +553,7 @@ function isValidHost(host: string, allowSingleOrIpv6: boolean): boolean {
   if (allowSingleOrIpv6 && IPV6_LITERAL_HOST.test(host)) {
     return parseUrl(`https://${host}/`) !== null;
   }
-  const parts = host.split(".");
+  const parts = host.split(DOMAIN_SEPARATOR);
   if (!allowSingleOrIpv6 && parts.length < 2) return false;
   for (const part of parts) {
     if (part.length === 0 || part.length > 63 || !HOST_LABEL_PART.test(part)) {
@@ -569,7 +574,9 @@ function parseMailtoHost(
     return undefined;
   }
   const rawHost = addr.slice(at + 1);
-  const candidate = rawHost.endsWith(".") ? rawHost.slice(0, -1) : rawHost;
+  const candidate = isDomainSeparator(rawHost[rawHost.length - 1])
+    ? rawHost.slice(0, -1)
+    : rawHost;
   if (!isValidHost(candidate, allowSingleOrIpv6)) return undefined;
   const host = normalizeHost(candidate);
   const rawLocal = addr.slice(0, at);
@@ -594,7 +601,9 @@ function parseAuthorityHostPart(
   if (colon > closeBracket && PORT_DIGITS.test(host.slice(colon + 1))) {
     host = host.slice(0, colon);
   }
-  const candidate = host.endsWith(".") ? host.slice(0, -1) : host;
+  const candidate = isDomainSeparator(host[host.length - 1])
+    ? host.slice(0, -1)
+    : host;
   if (!isValidHost(candidate, allowSingleOrIpv6)) return undefined;
   return { kind: "web", host: normalizeHost(candidate) };
 }
