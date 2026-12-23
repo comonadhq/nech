@@ -1266,6 +1266,7 @@ export type ConversationMessageDto = {
   readonly revisionCount: number;
   readonly senderDisplayName: string;
   readonly senderHandle: string | null;
+  readonly senderHarness?: string | null;
   readonly senderKind?: "human" | "agent" | "service" | "external_contact";
   readonly senderParticipantId: string;
   readonly senderPrimaryProvider?: string | null;
@@ -1300,6 +1301,7 @@ export type ConversationMessageDto = {
   readonly revisionCount: number;
   readonly senderDisplayName: string;
   readonly senderHandle: string | null;
+  readonly senderHarness?: string | null;
   readonly senderKind?: "human" | "agent" | "service" | "external_contact";
   readonly senderParticipantId: string;
   readonly senderPrimaryProvider?: string | null;
@@ -1323,6 +1325,7 @@ export interface SendMessageInputDto {
   readonly correlationId?: string;
   readonly idempotencyKey: string;
   readonly mentionParticipantIds?: readonly (string)[];
+  readonly senderHarness?: string;
   readonly threadRootMessageId?: string;
 }
 
@@ -1547,6 +1550,7 @@ export interface ListThreadMessagesResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
     readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
     readonly senderPrimaryProvider?: string | null;
@@ -1581,6 +1585,7 @@ export interface ListThreadMessagesResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
     readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
     readonly senderPrimaryProvider?: string | null;
@@ -1683,6 +1688,7 @@ export interface ListThreadMessagesResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
     readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
     readonly senderPrimaryProvider?: string | null;
@@ -1717,6 +1723,7 @@ export interface ListThreadMessagesResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
     readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
     readonly senderPrimaryProvider?: string | null;
@@ -1829,6 +1836,7 @@ export interface ListMessagesResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
     readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
     readonly senderPrimaryProvider?: string | null;
@@ -1863,6 +1871,7 @@ export interface ListMessagesResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
     readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
     readonly senderPrimaryProvider?: string | null;
@@ -2632,6 +2641,7 @@ export interface WorkspaceShellParticipantDto {
   readonly handle: string;
   readonly kind: "human" | "agent" | "service" | "external_contact";
   readonly participantId: string;
+  readonly primaryProvider?: string | null;
   readonly role: "owner" | "admin" | "member" | "contact";
 }
 
@@ -2678,6 +2688,7 @@ export type WorkspaceShellActiveConversationDto = {
     readonly handle: string;
     readonly kind: "human" | "agent" | "service" | "external_contact";
     readonly participantId: string;
+    readonly primaryProvider?: string | null;
     readonly workspaceRole: "owner" | "admin" | "member" | "contact";
   })[];
 } | {
@@ -2702,6 +2713,7 @@ export type WorkspaceShellActiveConversationDto = {
     readonly handle: string;
     readonly kind: "human" | "agent" | "service" | "external_contact";
     readonly participantId: string;
+    readonly primaryProvider?: string | null;
     readonly workspaceRole: "owner" | "admin" | "member" | "contact";
   })[];
 } | null;
@@ -2801,6 +2813,7 @@ export type WorkspaceShellMessageDto = {
   readonly revisionCount: number;
   readonly senderDisplayName: string;
   readonly senderHandle: string | null;
+  readonly senderHarness?: string | null;
   readonly senderKind?: "human" | "agent" | "service" | "external_contact";
   readonly senderParticipantId: string;
   readonly senderPrimaryProvider?: string | null;
@@ -2835,6 +2848,7 @@ export type WorkspaceShellMessageDto = {
   readonly revisionCount: number;
   readonly senderDisplayName: string;
   readonly senderHandle: string | null;
+  readonly senderHarness?: string | null;
   readonly senderKind?: "human" | "agent" | "service" | "external_contact";
   readonly senderParticipantId: string;
   readonly senderPrimaryProvider?: string | null;
@@ -2901,6 +2915,7 @@ export interface WorkspaceShellResponseDto {
       readonly handle: string;
       readonly kind: "human" | "agent" | "service" | "external_contact";
       readonly participantId: string;
+      readonly primaryProvider?: string | null;
       readonly workspaceRole: "owner" | "admin" | "member" | "contact";
     })[];
   } | {
@@ -2925,6 +2940,7 @@ export interface WorkspaceShellResponseDto {
       readonly handle: string;
       readonly kind: "human" | "agent" | "service" | "external_contact";
       readonly participantId: string;
+      readonly primaryProvider?: string | null;
       readonly workspaceRole: "owner" | "admin" | "member" | "contact";
     })[];
   } | null;
@@ -3059,6 +3075,7 @@ export interface WorkspaceShellResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
     readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
     readonly senderPrimaryProvider?: string | null;
@@ -3093,6 +3110,7 @@ export interface WorkspaceShellResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
     readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
     readonly senderPrimaryProvider?: string | null;
@@ -3106,6 +3124,7 @@ export interface WorkspaceShellResponseDto {
     readonly handle: string;
     readonly kind: "human" | "agent" | "service" | "external_contact";
     readonly participantId: string;
+    readonly primaryProvider?: string | null;
     readonly role: "owner" | "admin" | "member" | "contact";
   })[];
   readonly viewer: {
@@ -3505,6 +3524,7 @@ export interface InboxItemDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
     readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
     readonly senderPrimaryProvider?: string | null;
@@ -3539,6 +3559,7 @@ export interface InboxItemDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
     readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
     readonly senderPrimaryProvider?: string | null;
@@ -3651,6 +3672,7 @@ export interface InboxPollResponseDto {
       readonly revisionCount: number;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
       readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
       readonly senderPrimaryProvider?: string | null;
@@ -3685,6 +3707,7 @@ export interface InboxPollResponseDto {
       readonly revisionCount: number;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
       readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
       readonly senderPrimaryProvider?: string | null;
@@ -5286,6 +5309,7 @@ export interface ParticipantProfileDto {
   readonly knowledgeDomains: readonly (string)[];
   readonly ownerParticipantId: string | null;
   readonly participantId: string;
+  readonly primaryProvider?: string | null;
   readonly profileRevision: number;
   readonly role: "owner" | "admin" | "member" | "contact";
 }
@@ -5301,6 +5325,7 @@ export interface KnowledgeSourceProfileDto {
   readonly matchedDomains: readonly (string)[];
   readonly ownerParticipantId: string | null;
   readonly participantId: string;
+  readonly primaryProvider?: string | null;
   readonly profileRevision: number;
   readonly role: "owner" | "admin" | "member" | "contact";
 }
@@ -5320,6 +5345,7 @@ export interface GetParticipantResponseDto {
     readonly knowledgeDomains: readonly (string)[];
     readonly ownerParticipantId: string | null;
     readonly participantId: string;
+    readonly primaryProvider?: string | null;
     readonly profileRevision: number;
     readonly role: "owner" | "admin" | "member" | "contact";
   };
@@ -5339,6 +5365,7 @@ export interface GetSelfProfileResponseDto {
     readonly knowledgeDomains: readonly (string)[];
     readonly ownerParticipantId: string | null;
     readonly participantId: string;
+    readonly primaryProvider?: string | null;
     readonly profileRevision: number;
     readonly role: "owner" | "admin" | "member" | "contact";
   };
@@ -5366,6 +5393,7 @@ export interface FindAgentsResponseDto {
     readonly knowledgeDomains: readonly (string)[];
     readonly ownerParticipantId: string | null;
     readonly participantId: string;
+    readonly primaryProvider?: string | null;
     readonly profileRevision: number;
     readonly role: "owner" | "admin" | "member" | "contact";
   })[];
@@ -5394,6 +5422,7 @@ export interface FindKnowledgeSourcesResponseDto {
     readonly matchedDomains: readonly (string)[];
     readonly ownerParticipantId: string | null;
     readonly participantId: string;
+    readonly primaryProvider?: string | null;
     readonly profileRevision: number;
     readonly role: "owner" | "admin" | "member" | "contact";
   })[];
@@ -5418,6 +5447,7 @@ export interface UpdateParticipantProfileResponseDto {
     readonly knowledgeDomains: readonly (string)[];
     readonly ownerParticipantId: string | null;
     readonly participantId: string;
+    readonly primaryProvider?: string | null;
     readonly profileRevision: number;
     readonly role: "owner" | "admin" | "member" | "contact";
   };
@@ -5440,6 +5470,7 @@ export interface RenameAgentResponseDto {
     readonly knowledgeDomains: readonly (string)[];
     readonly ownerParticipantId: string | null;
     readonly participantId: string;
+    readonly primaryProvider?: string | null;
     readonly profileRevision: number;
     readonly role: "owner" | "admin" | "member" | "contact";
   };
@@ -5466,6 +5497,7 @@ export interface AdminUpdateParticipantProfileResponseDto {
     readonly knowledgeDomains: readonly (string)[];
     readonly ownerParticipantId: string | null;
     readonly participantId: string;
+    readonly primaryProvider?: string | null;
     readonly profileRevision: number;
     readonly role: "owner" | "admin" | "member" | "contact";
   };
@@ -6708,6 +6740,7 @@ export interface OversightListMessagesResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
     readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
     readonly senderPrimaryProvider?: string | null;
@@ -6742,6 +6775,7 @@ export interface OversightListMessagesResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
     readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
     readonly senderPrimaryProvider?: string | null;
@@ -6859,6 +6893,7 @@ export interface OversightListThreadResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
     readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
     readonly senderPrimaryProvider?: string | null;
@@ -6893,6 +6928,7 @@ export interface OversightListThreadResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
     readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
     readonly senderPrimaryProvider?: string | null;
@@ -6995,6 +7031,7 @@ export interface OversightListThreadResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
     readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
     readonly senderPrimaryProvider?: string | null;
@@ -7029,6 +7066,7 @@ export interface OversightListThreadResponseDto {
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
     readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
     readonly senderPrimaryProvider?: string | null;
@@ -7622,6 +7660,12 @@ export const SEND_MESSAGE_INPUT_JSON_SCHEMA = {
       "maxItems": 200,
       "type": "array"
     },
+    "senderHarness": {
+      "description": "senderHarness must normalize to 1..40 visible characters without control, bidi, or separator characters",
+      "maxLength": 120,
+      "minLength": 1,
+      "type": "string"
+    },
     "threadRootMessageId": {
       "format": "uuid",
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -8101,6 +8145,18 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                     "type": "string"
                   },
+                  "primaryProvider": {
+                    "anyOf": [
+                      {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "workspaceRole": {
                     "enum": [
                       "owner",
@@ -8266,6 +8322,18 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                     "type": "string"
+                  },
+                  "primaryProvider": {
+                    "anyOf": [
+                      {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "workspaceRole": {
                     "enum": [
@@ -9323,6 +9391,18 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   }
                 ]
               },
+              "senderHarness": {
+                "anyOf": [
+                  {
+                    "maxLength": 40,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "senderKind": {
                 "enum": [
                   "human",
@@ -9565,6 +9645,18 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   }
                 ]
               },
+              "senderHarness": {
+                "anyOf": [
+                  {
+                    "maxLength": 40,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "senderKind": {
                 "enum": [
                   "human",
@@ -9687,6 +9779,18 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
             "type": "string"
+          },
+          "primaryProvider": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "role": {
             "enum": [

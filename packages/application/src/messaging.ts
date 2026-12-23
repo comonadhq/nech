@@ -1,6 +1,6 @@
 import { chargeContactMessage } from "./agent-connect";
 import type { ConversationId, ParticipantPrincipal } from "@nech/auth";
-import { Forbidden } from "@nech/domain";
+import { Forbidden, InvalidInput } from "@nech/domain";
 import type {
   AddConversationMemberCommand,
   AppendFailure,
@@ -19,7 +19,6 @@ import type {
   EditMessageCommand,
   InboxPollQuery,
   InboxPollSnapshot,
-  InvalidInput,
   InviteUnavailable,
   IssuedWorkspaceInviteSnapshot,
   IssueWorkspaceInviteCommand,
@@ -237,6 +236,17 @@ export function sendMessage(
   return Effect.gen(function* () {
     const invocation = yield* ParticipantInvocation;
     const principal = yield* invocation.currentPrincipal;
+    if (command.senderHarness !== undefined && principal.kind !== "machine") {
+      return yield* Effect.fail(
+        new InvalidInput({
+          reason:
+            "senderHarness is only allowed for machine agent or service principals",
+          issues: [
+            "senderHarness is only allowed for machine agent or service principals",
+          ],
+        }),
+      );
+    }
     yield* chargeContactMessage(principal);
     if (
       command.artefactVersionIds !== undefined &&

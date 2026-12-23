@@ -312,4 +312,105 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
       }
     }
   });
+
+  test("[control:sh-app-pre-quota] rejects senderHarness from human and external-contact callers with InvalidInput before charging contact quota or opening a transaction", async () => {
+    const conv = parseConversationId(randomUUID());
+    const key = parseIdempotencyKey("app-sh-deny");
+    const ws = parseWorkspaceId(randomUUID());
+    expect(conv.ok && key.ok && ws.ok).toBe(true);
+    if (!conv.ok || !key.ok || !ws.ok) return;
+
+    const command: SendMessage = {
+      _tag: "SendMessage",
+      conversationId: conv.value,
+      idempotencyKey: key.value,
+      blocks: [{ type: "text", text: "Attempt spoof" }],
+      senderHarness: "Claude Code",
+    };
+
+    const contactToken = `nech_contact_${randomUUID()}`;
+    const contactHash = hashBearerToken(contactToken);
+    const contactStore: CredentialLookupStore = {
+      async consumeContactBudget() {
+        return { ok: true, value: { _tag: "Allowed" } };
+      },
+      async lookupCredentialByHash(tokenHash) {
+        if (tokenHash !== contactHash) return { ok: true, value: undefined };
+        return {
+          ok: true,
+          value: {
+            credentialId: randomUUID(),
+            workspaceId: ws.value,
+            participantId: randomUUID(),
+            connectionId: randomUUID(),
+            contactId: randomUUID(),
+            principalKind: "external-contact",
+            contactStatus: "active",
+            scopes: ["messages:send", "messages:read"],
+            revokedAt: null,
+            expiresAt: null,
+          },
+        };
+      },
+      async lookupHumanParticipant() {
+        return { ok: true, value: undefined };
+      },
+      async lookupOAuthAccessCredentialByHash() {
+        return { ok: true, value: undefined };
+      },
+      async listHumanWorkspaces() {
+        return { ok: true, value: [] };
+      },
+      async lookupOutboxForWorker() {
+        return { ok: true, value: undefined };
+      },
+      async consumeStreamTicket() {
+        return { ok: true, value: undefined };
+      },
+    };
+    const contactAuth = await authenticateBearerToken(
+      contactStore,
+      contactToken,
+      ws.value,
+    );
+    expect(contactAuth.ok).toBe(true);
+    if (!contactAuth.ok) return;
+
+    let txCalls = 0;
+    let budgetCalls = 0;
+    const uow = Layer.succeed(UnitOfWork, {
+      transaction: () => {
+        txCalls += 1;
+        return Effect.die(new Error("unexpected transaction"));
+      },
+      readSnapshot: () => Effect.die(new Error("unexpected readSnapshot")),
+    });
+    const budget = Layer.succeed(ContactBudget, {
+      now: () => new Date(0),
+      consume: () => {
+        budgetCalls += 1;
+        return Effect.die(new Error("unexpected contact charge"));
+      },
+    });
+
+    const contactExit = await Effect.runPromiseExit(
+      sendMessage(command).pipe(
+        Effect.provide(uow),
+        Effect.provide(budget),
+        Effect.provideService(ParticipantInvocation, {
+          currentPrincipal: Effect.succeed(contactAuth.value),
+        }),
+      ),
+    );
+    expect(Exit.isFailure(contactExit)).toBe(true);
+    expect(budgetCalls).toBe(0);
+    expect(txCalls).toBe(0);
+    if (Exit.isFailure(contactExit)) {
+      const failure = Cause.findFail(contactExit.cause);
+      expect(failure._tag).toBe("Success");
+      if (failure._tag === "Success") {
+        expect(failure.success.error._tag).toBe("InvalidInput");
+      }
+    }
+  });
 });

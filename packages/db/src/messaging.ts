@@ -3,6 +3,10 @@ import { finishAdapterEvent, type AdapterEvent } from "./adapters";
 import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
 import { createHash } from "node:crypto";
 import {
+  MAX_SENDER_HARNESS_CODE_POINTS,
+  normalizeSenderHarness,
+} from "@nech/contracts";
+import {
   parseConversationId,
   parseMessageId,
   parseMessageRevisionId,
@@ -269,6 +273,7 @@ interface HydratedMessageRecordFields {
   readonly senderHandle: string | null;
   readonly senderKind?: MessageSenderKind | undefined;
   readonly senderPrimaryProvider?: string | null | undefined;
+  readonly senderHarness?: string | null | undefined;
   readonly latestReply: ThreadReplyPreviewRecord | null;
 }
 
@@ -309,6 +314,7 @@ export interface MessageToAppend {
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
   readonly artefactVersionIds?: readonly ArtefactVersionId[] | undefined;
+  readonly senderHarness?: string | undefined;
   readonly adapterEvent?: AdapterEvent;
   readonly webhookEvent?: WebhookEventToClaim | undefined;
 }
@@ -484,6 +490,7 @@ export interface MessagePayloadHashOptions {
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
   readonly artefactVersionIds?: readonly ArtefactVersionId[] | undefined;
+  readonly senderHarness?: string | undefined;
 }
 
 function normalizeMentionIds(
@@ -525,6 +532,24 @@ export function hashMessagePayload(
 
   const causationId = options?.causationId?.toLowerCase() ?? null;
   const correlationId = options?.correlationId?.toLowerCase() ?? null;
+  const senderHarness = options?.senderHarness;
+  if (senderHarness !== undefined) {
+    return createHash("sha256")
+      .update(
+        JSON.stringify({
+          v: 5,
+          blocks: canonicalBlocks,
+          threadRootMessageId: rootId,
+          broadcastToChannel: broadcast,
+          mentionParticipantIds: mentions,
+          artefactVersionIds: artefactVersions,
+          causationId,
+          correlationId,
+          senderHarness,
+        }),
+      )
+      .digest("hex");
+  }
   if (causationId !== null || correlationId !== null) {
     return createHash("sha256")
       .update(
@@ -1281,6 +1306,7 @@ export function attachThreadPreviews(
   records: readonly DeliveryMessageRecord[],
   rows: readonly RawHydrationRow[],
   latestByRoot: ReadonlyMap<string, ThreadReplyPreviewRecord>,
+  senderHarnessById?: ReadonlyMap<string, string> | undefined,
 ): readonly ConversationMessageRecord[] {
   const rowById = new Map(rows.map((row) => [row.id, row]));
   return records.map((record) => {
@@ -1295,17 +1321,62 @@ export function attachThreadPreviews(
         : senderKind !== undefined
           ? null
           : undefined;
+    const senderHarness =
+      senderHarnessById !== undefined
+        ? record.status === "deleted"
+          ? null
+          : (senderHarnessById.get(record.id) ?? null)
+        : undefined;
     return {
       ...record,
       senderHandle: row?.senderHandle ?? null,
       ...(senderKind !== undefined ? { senderKind } : {}),
       ...(senderPrimaryProvider !== undefined ? { senderPrimaryProvider } : {}),
+      ...(senderHarness !== undefined ? { senderHarness } : {}),
       latestReply:
         record.threadRootMessageId === null
           ? (latestByRoot.get(record.id) ?? null)
           : null,
     };
   });
+}
+
+async function loadMessageSenderHarnessesInTx(
+  tx: RlsTx,
+  workspaceId: WorkspaceId,
+  liveMessageIds: readonly string[],
+): Promise<Result<ReadonlyMap<string, string>, StorageFailure>> {
+  const byMessageId = new Map<string, string>();
+  if (liveMessageIds.length === 0) {
+    return { ok: true, value: byMessageId };
+  }
+  const idLiteral = toPgUuidArrayLiteral(liveMessageIds);
+  const rows = await tx.execute(
+    sql`select
+      message_id::text as message_id,
+      sender_harness
+    from private.read_message_sender_harnesses_in_tx(
+      ${workspaceId}::uuid,
+      ${idLiteral}::uuid[]
+    )`,
+  );
+  for (const row of rows) {
+    if (
+      !isRecord(row) ||
+      typeof row.message_id !== "string" ||
+      typeof row.sender_harness !== "string"
+    ) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "corrupt message sender harness row",
+        },
+      };
+    }
+    byMessageId.set(row.message_id, row.sender_harness);
+  }
+  return { ok: true, value: byMessageId };
 }
 
 async function loadLatestRepliesByRootInTx(
@@ -1478,6 +1549,13 @@ export async function hydrateConversationMessagesInTx(
   );
   if (!mentionsResult.ok) return mentionsResult;
 
+  const senderHarnessesResult = await loadMessageSenderHarnessesInTx(
+    tx,
+    workspaceId,
+    liveIds,
+  );
+  if (!senderHarnessesResult.ok) return senderHarnessesResult;
+
   const authCheck = await assertMessageReadActiveInTx(tx);
   if (!authCheck.ok) return authCheck;
 
@@ -1502,7 +1580,12 @@ export async function hydrateConversationMessagesInTx(
 
   return {
     ok: true,
-    value: attachThreadPreviews(assembled.value, rawRows, latestResult.value),
+    value: attachThreadPreviews(
+      assembled.value,
+      rawRows,
+      latestResult.value,
+      senderHarnessesResult.value,
+    ),
   };
 }
 
@@ -1750,6 +1833,31 @@ export async function appendMessageInTx(
     };
   }
 
+  let normalizedSenderHarness: string | undefined;
+  if (input.senderHarness !== undefined) {
+    if (principal.kind !== "machine") {
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason:
+            "senderHarness is only allowed for machine agent or service principals",
+        },
+      };
+    }
+    const normalizedHarness = normalizeSenderHarness(input.senderHarness);
+    if (!normalizedHarness.ok) {
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: `senderHarness must normalize to 1..${MAX_SENDER_HARNESS_CODE_POINTS} visible characters without control, bidi, or separator characters`,
+        },
+      };
+    }
+    normalizedSenderHarness = normalizedHarness.value;
+  }
+
   const payloadHash = hashMessagePayload(input.blocks, {
     causationId: input.causationId,
     correlationId: input.correlationId,
@@ -1757,6 +1865,7 @@ export async function appendMessageInTx(
     broadcastToChannel,
     mentionParticipantIds: normalizedMentions,
     artefactVersionIds: normalizedArtefactVersions,
+    senderHarness: normalizedSenderHarness,
   });
 
   const blocksJson = JSON.stringify(
@@ -1795,7 +1904,8 @@ export async function appendMessageInTx(
         ${input.webhookEvent?.eventId ?? null}::text,
         ${artefactVersionLiteral}::uuid[],
         ${input.causationId ?? null}::uuid,
-        ${input.correlationId ?? null}::uuid
+        ${input.correlationId ?? null}::uuid,
+        ${normalizedSenderHarness ?? null}::text
       )`,
     );
   } catch (error) {
@@ -1959,6 +2069,23 @@ export async function appendMessageInTx(
           _tag: "ArtefactUnavailable",
           reason:
             "attached artefact version must be clean, unrevoked, unrestricted, and in this conversation",
+        },
+      };
+    case "invalid_sender_harness":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: `senderHarness must normalize to 1..${MAX_SENDER_HARNESS_CODE_POINTS} visible characters without control, bidi, or separator characters`,
+        },
+      };
+    case "forbidden_sender_harness":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason:
+            "senderHarness is only allowed for machine agent or service principals",
         },
       };
     case "invalid_blocks":
@@ -2238,6 +2365,23 @@ export async function editMessageInTx(
         error: {
           _tag: "InvalidInput",
           reason: `at most ${MAX_MESSAGE_MENTIONS} mentions are allowed per message`,
+        },
+      };
+    case "invalid_sender_harness":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: `senderHarness must normalize to 1..${MAX_SENDER_HARNESS_CODE_POINTS} visible characters without control, bidi, or separator characters`,
+        },
+      };
+    case "forbidden_sender_harness":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason:
+            "senderHarness is only allowed for machine agent or service principals",
         },
       };
     case "invalid_blocks":

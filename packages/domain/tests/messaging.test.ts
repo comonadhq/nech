@@ -816,4 +816,106 @@ describe("packages/domain messaging contracts and aggregate", () => {
       ),
     ).toBe(true);
   });
+
+  test("[control:sh-domain-parse] canonicalizes optional senderHarness on SendMessage and projects it on ConversationMessage without altering DeliveryMessage", async () => {
+    const conversationId = randomUUID();
+    const parsed = await Effect.runPromise(
+      Schema.decodeUnknownEffect(SendMessageInputSchema)(
+        {
+          conversationId,
+          idempotencyKey: "req-sh-1",
+          blocks: [{ type: "text", text: "Shipped" }],
+          senderHarness: "  claude-code  ",
+        },
+        { onExcessProperty: "error" },
+      ).pipe(Effect.flatMap(parseSendMessageCommand)),
+    );
+    expect(parsed.senderHarness).toBe("Claude Code");
+
+    const parsedT3 = await Effect.runPromise(
+      Schema.decodeUnknownEffect(SendMessageInputSchema)(
+        {
+          conversationId,
+          idempotencyKey: "req-sh-t3",
+          blocks: [{ type: "text", text: "From T3" }],
+          senderHarness: "t3code",
+        },
+        { onExcessProperty: "error" },
+      ).pipe(Effect.flatMap(parseSendMessageCommand)),
+    );
+    expect(parsedT3.senderHarness).toBe("T3 Code");
+
+    for (const bad of ["", "   ", "\uFE0F", "Codex\u202E", "a".repeat(41)]) {
+      const schemaExit = await Effect.runPromiseExit(
+        Schema.decodeUnknownEffect(SendMessageInputSchema)(
+          {
+            conversationId,
+            idempotencyKey: "req-sh-bad",
+            blocks: [{ type: "text", text: "Bad" }],
+            senderHarness: bad,
+          },
+          { onExcessProperty: "error" },
+        ),
+      );
+      expect(Exit.isFailure(schemaExit), JSON.stringify(bad)).toBe(true);
+
+      const cmdExit = await Effect.runPromiseExit(
+        parseSendMessageCommand({
+          conversationId,
+          idempotencyKey: "req-sh-bad",
+          blocks: [{ type: "text", text: "Bad" }],
+          senderHarness: bad,
+        }),
+      );
+      expect(Exit.isFailure(cmdExit), JSON.stringify(bad)).toBe(true);
+    }
+
+    const msgId = parseMessageId(randomUUID());
+    const convId = parseConversationId(randomUUID());
+    const senderId = parseParticipantId(randomUUID());
+    expect(msgId.ok && convId.ok && senderId.ok).toBe(true);
+    if (!msgId.ok || !convId.ok || !senderId.ok) return;
+
+    const hydrated: LiveConversationMessageSnapshot = {
+      status: "live",
+      id: msgId.value,
+      conversationId: convId.value,
+      senderParticipantId: senderId.value,
+      senderDisplayName: "CoCode Bot",
+      sequence: 9n,
+      kind: "message",
+      requestId: null,
+      handoffId: null,
+      knowledgeRequestId: null,
+      correlationId: null,
+      causationId: null,
+      postedAt: new Date("2026-12-23T09:00:00.000Z"),
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 0,
+      latestReplyAt: null,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      blocks: [{ type: "text", text: "Ready" }],
+      mentions: [],
+      senderHandle: "cocode-bot",
+      senderKind: "agent",
+      senderPrimaryProvider: "custom",
+      senderHarness: "Claude Code",
+      latestReply: null,
+    };
+
+    const wire = toConversationMessageWireRecord(hydrated);
+    expect(wire.senderHarness).toBe("Claude Code");
+    expect(
+      Exit.isSuccess(
+        Schema.decodeUnknownExit(ConversationMessageSchema)(wire, {
+          onExcessProperty: "error",
+        }),
+      ),
+    ).toBe(true);
+    const delivery = toDeliveryMessageWireRecord(hydrated);
+    expect("senderHarness" in delivery).toBe(false);
+  });
 });
