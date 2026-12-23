@@ -11,7 +11,7 @@ test("status.nech.ai is no longer rewritten onto the marketing app", async () =>
   expect(rewrites.beforeFiles ?? []).toEqual([]);
 });
 
-test("www.nech.ai, docs.nech.ai, /updates and /status permanently redirect to the canonical host", async () => {
+test("www.nech.ai, docs.nech.ai, /updates/starting and /status permanently redirect to the canonical host", async () => {
   expect(config.redirects).toBeDefined();
   const redirects = await config.redirects?.();
   expect(redirects).toEqual(
@@ -52,8 +52,11 @@ test("www.nech.ai, docs.nech.ai, /updates and /status permanently redirect to th
         destination: "https://nech.ai/docs/:path*",
         statusCode: 301,
       },
-      { source: "/updates", destination: "/", statusCode: 301 },
-      { source: "/updates/:path*", destination: "/", statusCode: 301 },
+      {
+        source: "/updates/starting",
+        destination: "/updates",
+        statusCode: 301,
+      },
       {
         source: "/status",
         destination: "https://status.nech.ai",

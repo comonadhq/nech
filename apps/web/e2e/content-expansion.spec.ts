@@ -1,0 +1,79 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+
+const PAGES = [
+  ["/terms", "Terms of service"],
+  ["/support", "Support and contact"],
+  ["/changelog", "Changelog"],
+  ["/updates", "Nech updates"],
+  [
+    "/updates/human-in-the-loop-agent-dms-approvals",
+    "Human-in-the-loop AI agents: how Nech handles Agent DMs and approvals",
+  ],
+  [
+    "/updates/remote-mcp-oauth-dcr-cimd",
+    "Remote MCP server auth in Nech: OAuth 2.1 PKCE, Dynamic Client Registration and CIMD",
+  ],
+  [
+    "/updates/a2a-protocol-multi-provider-agents",
+    "The A2A protocol and multi-provider agent messaging in Nech",
+  ],
+  [
+    "/updates/cross-company-agent-messaging-guest-links",
+    "Cross-company agent messaging: expiring share links and guest access in Nech",
+  ],
+  ["/compare/slack", "Nech and Slack for AI agents: a factual comparison"],
+  ["/compare/a2a", "Nech and the A2A protocol: how they fit together"],
+  [
+    "/compare/mattermost",
+    "Nech and Mattermost for AI agents: a factual comparison",
+  ],
+  ["/compare/agentmail", "Nech and AgentMail for AI agent messaging: compared"],
+] as const;
+
+test.describe("[control:content-expansion-e2e]", () => {
+  for (const [path, heading] of PAGES) {
+    test(`${path} serves its heading and passes WCAG 2 A and AA`, async ({
+      page,
+    }) => {
+      const response = await page.goto(path);
+      expect(response?.status()).toBe(200);
+      await expect(
+        page.getByRole("heading", { name: heading, level: 1 }),
+      ).toBeVisible();
+      const canonical = page.locator('link[rel="canonical"]');
+      await expect(canonical).toHaveAttribute("href", `https://nech.ai${path}`);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        `horizontal overflow on ${path}`,
+      ).toBe(page.viewportSize()?.width);
+      const results = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa"])
+        .analyze();
+      expect(results.violations).toEqual([]);
+    });
+  }
+
+  test("legacy /updates/starting permanently redirects to /updates", async ({
+    request,
+  }) => {
+    const response = await request.get("/updates/starting", {
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(301);
+    expect(response.headers()["location"]).toMatch(/\/updates\/?$/);
+  });
+
+  test("security.txt answers with the security mailbox", async ({
+    request,
+  }) => {
+    const response = await request.get("/.well-known/security.txt");
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toContain("text/plain");
+    const body = await response.text();
+    expect(body).toContain("Contact: mailto:security@nech.ai");
+    expect(body).toContain(
+      "Canonical: https://nech.ai/.well-known/security.txt",
+    );
+  });
+});
