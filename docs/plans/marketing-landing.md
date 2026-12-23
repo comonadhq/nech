@@ -162,7 +162,7 @@ Waiting list contract. Each row is one test table in step 2, 4, 7 or 16.
 | WL-EMAIL-01 | One ASCII address of 254 characters or fewer, trimmed and in lower case. All other input gets 400 | `waitlist-intake` |
 | WL-UNSUB-01 | An old link never subscribes a person who left, by the Contact or by the news Topic, and never tells that person that they are on the list. With the list closed, a dead link offers no form | `waitlist-consent-plan`, `waitlist-left-person`, `waitlist-dead-link-closed` |
 | WL-LIMIT-01 | The limiter runs first and uses the trusted client IP. A Redis outage uses the local budget. A body over 4,096 bytes gets 400 | `waitlist-ip-budget` |
-| WL-DAILY-01 | One fixed key counts each email that Resend can have accepted, by the UTC day of its request, also when the answer is lost. A duplicate or refused send gives its charge back. Send 81 gives 503 and 0 vendor calls | `waitlist-daily-budget` |
+| WL-DAILY-01 | One fixed key counts each post of the first form, by the UTC day of its request, whatever Resend answers. Post 81 gives 503 and 0 vendor calls | `waitlist-daily-budget` |
 | WL-UA-01 | Each Resend request has a fixed `User-Agent`, the key, and a JSON content type with a body | `waitlist-request-headers` |
 | WL-ORIGIN-01 | A missing or foreign Origin gets 403 with 0 vendor calls. Each reply, also 4xx and 503, sends `Vary: Origin` | `waitlist-origin` |
 | WL-READ-01 | The marker parser accepts only the documented property shape. Any other shape gives 503 and writes nothing | `waitlist-contact-read` |

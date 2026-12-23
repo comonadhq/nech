@@ -36,7 +36,8 @@ The time of the reply can still differ, because the number of Resend calls diffe
 
 ### D4. Limit the posts, not only the emails
 
-All networks together can send 1,000 posts of the new form in one day, so they add 1,000 people at most. Each post counts, also for a known address. A place that came back would show who is on the list. The limits for each network stay. The 80 emails a day of `ADR 0034 D2` now hold only for the first form.
+All networks together can send 1,000 posts of the new form in one day, so they add 1,000 people at most. Each post with a valid address counts, also for a known address. A place that came back would show who is on the list. The limits for each network stay.
+The 80 emails a day of `ADR 0034 D2` now hold only for the first form. Each post of that form counts too, also when Resend sends no second email. Otherwise the count shows that a person who left already got an email from the new form.
 
 ### D5. Keep the promise of the first form
 

@@ -26,6 +26,7 @@ const JOINED = {
 const CREATE = "POST /contacts";
 const EMAIL = "POST /emails";
 const WRITES = UPDATE_PLAN.slice(1, -1);
+const MARKER = { waitlist_submitted_at: { value: NOW, type: "number" } };
 
 function open(resend: FakeResend) {
   const api = createApi({ waitlist: resend.service });
@@ -86,31 +87,66 @@ test("[control:waitlist-join-uniform-reply] a new, a known, a trapped and a retu
   expect(resend.labels().at(-1)).toBe(EMAIL);
 });
 
-test("[control:waitlist-join-no-shared-count] the email to a person who left changes no limit that another person can see", async () => {
-  const last = async (prepare: (resend: FakeResend) => void) => {
-    const resend = new FakeResend();
-    const api = open(resend);
-    const oldForm = (index: number) =>
-      api.join(
-        { formVersion: "2026-12-23", email: `p${index}@example.com` },
+const PEOPLE = {
+  unknown: () => {},
+  "on another list": (resend: FakeResend) => {
+    resend.contact = {};
+  },
+  "on the list": (resend: FakeResend) => {
+    resend.contact = MARKER;
+  },
+  "without news": (resend: FakeResend) => {
+    resend.contact = MARKER;
+    resend.newsChoice = "opt_out";
+  },
+  unsubscribed: (resend: FakeResend) => {
+    resend.contact = MARKER;
+    resend.hasLeft = true;
+  },
+};
+
+async function attack(
+  forms: readonly ("new" | "first")[],
+  prepare: (resend: FakeResend) => void,
+) {
+  const resend = new FakeResend();
+  prepare(resend);
+  const api = open(resend);
+  const first = { formVersion: "2026-12-23" } as const;
+  const replies = [];
+  for (const form of forms)
+    replies.push(await api.join(form === "new" ? {} : first));
+  for (let index = 1; index <= WAITLIST_LIMITS.emailsPerDay + 1; index += 1)
+    replies.push(
+      await api.join(
+        { ...first, email: `p${index}@example.com` },
         `198.51.100.${index}`,
-      );
-    await api.join();
-    prepare(resend);
-    api.clock.now = NOW + DAY_MS;
-    for (let index = 1; index < WAITLIST_LIMITS.emailsPerDay; index += 1)
-      await oldForm(index);
-    await api.join();
-    const replies = [await oldForm(80), await oldForm(81)];
-    return replies.map(({ status }) => status);
-  };
-  const onTheList = await last(() => {});
-  expect(onTheList).toEqual([202, 503]);
-  expect(await last((resend) => (resend.hasLeft = true))).toEqual(onTheList);
-  expect(await last((resend) => (resend.newsChoice = "opt_out"))).toEqual(
-    onTheList,
-  );
-});
+      ),
+    );
+  return replies;
+}
+
+test.each([
+  [["new"], 1],
+  [["first"], 2],
+  [["new", "first"], 2],
+  [["first", "new"], 2],
+  [["new", "new", "first"], 2],
+  [["new", "first", "first"], 3],
+] as const)(
+  "[control:waitlist-join-no-shared-count] the forms %p with the address of another person never show who that person is",
+  async (forms, refusals) => {
+    const expected = await attack(forms, PEOPLE.unknown);
+    expect(expected.filter(({ status }) => status === 503)).toHaveLength(
+      refusals,
+    );
+    for (const [person, prepare] of Object.entries(PEOPLE))
+      expect([person, await attack(forms, prepare)]).toEqual([
+        person,
+        expected,
+      ]);
+  },
+);
 
 test("[control:waitlist-join-news-read] an unreadable news choice gives unavailable and sends no email", async () => {
   const resend = new FakeResend();

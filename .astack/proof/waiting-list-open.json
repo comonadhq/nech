@@ -56,6 +56,10 @@
       "obligation": "WL-JOIN-01"
     },
     {
+      "path": "apps/web/tests/marketing-hero.test.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
       "path": "apps/web/tests/marketing-legal.test.ts",
       "obligation": "ML-LEGAL-01"
     },
@@ -516,8 +520,8 @@
     {
       "file": "formal/WaitlistConsent.tla",
       "action": "SendEmail",
-      "original": "IF duplicate \\/ outcome = \"refused\"",
-      "replacement": "IF duplicate \\/ outcome # \"written\"",
+      "original": "  /\\ UNCHANGED <<now, charges, contact, press, form, confirmed, history>>",
+      "replacement": "  /\\ charges' = IF outcome = \"written\"\n                   THEN charges\n                   ELSE [charges EXCEPT ![signup[address] \\div Day] = @ - 1]\n  /\\ UNCHANGED <<now, contact, press, form, confirmed, history>>",
       "defect": "N15: the charge is given back after a lost answer",
       "expect": {
         "kind": "invariant",
@@ -605,9 +609,9 @@
   "limits": [
     "The model does not hold the idempotency key of the Event. The control waitlist-event-key covers it.",
     "WL2LeftPersonStaysOut and the first part of L4RetrySendsOnlyEvent exclude the states in which an older claim overwrote a newer marker. Resend has no conditional write, so two overlapped writes for one address can do that.",
-    "The gate runs one press on Confirm. One run with two presses and one form post was clean too, with 2,204,548 distinct states. It is too slow for the gate.",
+    "The gate runs one press on Confirm. One run with two presses and one form post was clean too, with 2,204,548 distinct states. It is too slow for the gate. It ran before the first form counted every post. That change only removes steps from the model, so it adds no state.",
     "The model has no choice for the news Topic alone. The controls waitlist-join-left-person and waitlist-left-person cover it. ADR 0036 records the rest: a failed last write plus a later opt-out of the news only.",
-    "The model does not hold the limit of 1,000 posts a day or the equal reply. The controls waitlist-join-daily-budget, waitlist-join-uniform-reply and waitlist-join-no-shared-count cover them.",
+    "The model does not hold the limit of 1,000 posts a day, the equal reply or the rule that no shared count shows who left. The controls waitlist-join-daily-budget, waitlist-join-uniform-reply and waitlist-join-no-shared-count cover them.",
     "The refusal for a person who left ends the press with no change, as the action FailContactRead does. The model has no rule about the words of that reply. The control waitlist-left-person covers them.",
     "The daily budget counts by the UTC day of the request. When Redis is out, each API machine uses its own local budget.",
     "The model assumes the documented Resend behaviour of idempotency keys, Contact properties and Topics. Two runs of the API code and one run of the live site used the real Resend with test addresses on 23 December 2026. No automatic test does.",

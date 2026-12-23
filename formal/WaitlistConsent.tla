@@ -138,20 +138,14 @@ SendEmail(address, outcome) ==
   /\ signup[address] # Nothing
   /\ LET keyHeld == \E email \in emails :
            email.address = address /\ now - email.acceptedAt < Day
-         duplicate == keyHeld /\ outcome = "written"
-         day == signup[address] \div Day
      IN
-     /\ emails' =
-          IF outcome \in TakesEffect /\ ~keyHeld
-            THEN emails \cup
-                   {[address |-> address, claim |-> signup[address], acceptedAt |-> now]}
-            ELSE emails
-     /\ charges' =
-          IF duplicate \/ outcome = "refused"
-            THEN [charges EXCEPT ![day] = @ - 1]
-            ELSE charges
+     emails' =
+       IF outcome \in TakesEffect /\ ~keyHeld
+         THEN emails \cup
+                {[address |-> address, claim |-> signup[address], acceptedAt |-> now]}
+         ELSE emails
   /\ signup' = [signup EXCEPT ![address] = Nothing]
-  /\ UNCHANGED <<now, contact, press, form, confirmed, history>>
+  /\ UNCHANGED <<now, charges, contact, press, form, confirmed, history>>
 
 MailedClaims == {email.claim : email \in {sent \in emails : sent.address = Listed}}
 
