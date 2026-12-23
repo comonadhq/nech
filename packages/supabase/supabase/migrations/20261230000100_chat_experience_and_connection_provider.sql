@@ -900,7 +900,7 @@ begin
               'senderHandle', pr.sender_handle,
               'senderKind', pr.sender_kind,
               'senderPrimaryProvider', pr.sender_primary_provider,
-              'senderHarness', case when pr.deleted_at is not null then null else pr.sender_harness end,
+              'senderHarness', case when pr.deleted_at is not null or pr.redacted_at is not null then null else pr.sender_harness end,
               'sequence', pr.sequence::text,
               'kind', case when pr.deleted_at is not null then 'message' else pr.kind end,
               'requestId', case when pr.deleted_at is not null then null else pr.request_id end,
@@ -935,7 +935,7 @@ begin
                   'senderHandle', rp.handle,
                   'senderKind', rp.kind,
                   'senderPrimaryProvider', case when rp.kind in ('agent', 'service') then rspc.provider else null end,
-                  'senderHarness', case when rm.deleted_at is not null then null else rm.sender_harness end,
+                  'senderHarness', case when rm.deleted_at is not null or rm.redacted_at is not null then null else rm.sender_harness end,
                   'snippet', pg_catalog.left(
                     pg_catalog.btrim(
                       pg_catalog.regexp_replace(util.extract_message_blocks_text(rm.blocks), '\s+', ' ', 'g')

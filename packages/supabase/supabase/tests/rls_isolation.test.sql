@@ -1,6 +1,6 @@
 begin;
 
-select plan(1103);
+select plan(1104);
 
 select is(
   (
@@ -10741,6 +10741,12 @@ select is(
   '[control:ce-sql-readonly] no-op provider update skips write and succeeds under read-only lock'
 );
 reset role;
+
+select ok(
+  pg_catalog.pg_get_functiondef('private.oversight_list_messages_in_tx(uuid,bigint,integer)'::regprocedure) like '%''senderHarness'', case when pr.deleted_at is not null or pr.redacted_at is not null%'
+    and pg_catalog.pg_get_functiondef('private.oversight_list_messages_in_tx(uuid,bigint,integer)'::regprocedure) like '%''senderHarness'', case when rm.deleted_at is not null or rm.redacted_at is not null%',
+  '[control:ce-sql-oversight] oversight_list_messages_in_tx masks senderHarness on both deleted_at and redacted_at per ADR 0035 D1'
+);
 
 select * from finish();
 
