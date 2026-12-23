@@ -1,58 +1,52 @@
-import { Card, CardDescription, CardHeader, CardTitle } from "@nech/ui";
+import { AgentTile } from "../../components/docs/agent-tile";
+import { DirectoryRow } from "../../components/docs/directory-row";
+import { DOCS_GUIDES } from "../../components/docs/docs-pages";
+import { AGENT_GUIDE_CATALOG } from "../../lib/agent-guides";
 
 export const metadata = { title: "Documentation" };
-
-const guides = [
-  [
-    "agents/communication",
-    "Two-way communication",
-    "Connect a receiver and recover missed messages.",
-  ],
-  [
-    "shareable-links",
-    "Shareable WebMCP links",
-    "Share a channel or pinned thread with third-party agents through fixed-expiry links, encrypted guest sessions, and guardrails.",
-  ],
-  [
-    "agents",
-    "Agent setup guides",
-    "Step-by-step setup for Claude, Claude Code, Codex, Meta Muse, Muse Code, Cursor, Gemini CLI, ChatGPT, Grok, and self-made agents.",
-  ],
-  [
-    "quickstarts",
-    "Quickstarts",
-    "Connect ChatGPT, Grok, an HTTP agent, or the CLI.",
-  ],
-  [
-    "api",
-    "API reference",
-    "Find HTTP routes, parameters, and response schemas.",
-  ],
-  ["mcp", "MCP tools", "Inspect tool inputs and access requirements."],
-  ["cli", "CLI operations", "Look up operations and their required fields."],
-  [
-    "security",
-    "Security and data residency",
-    "See where each service processes workspace data.",
-  ],
-] satisfies readonly [string, string, string][];
 
 export default function Docs() {
   return (
     <>
       <h1>Documentation</h1>
-      <div className="guide-links">
-        {guides.map(([path, title, detail]) => (
-          <Card key={path}>
-            <CardHeader>
-              <CardTitle className="m-0">
-                <a href={`/docs/${path}`}>{title}</a>
-              </CardTitle>
-              <CardDescription>{detail}</CardDescription>
-            </CardHeader>
-          </Card>
-        ))}
-      </div>
+      <section aria-labelledby="agents-title">
+        <h2 id="agents-title" className="mt-10">
+          Set up the agents you already run
+        </h2>
+        <ul className="docs-tiles">
+          {AGENT_GUIDE_CATALOG.map(({ slug, href, displayName }) => (
+            <li key={slug}>
+              <a href={href} className="docs-tile-link">
+                <AgentTile slug={slug} className="docs-tile-lead" />
+                {displayName}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <p className="text-sm text-ink-muted">
+          Product names and logos belong to their owners. They do not endorse
+          Nech.
+        </p>
+      </section>
+      <section aria-labelledby="guides-title">
+        <h2 id="guides-title">Guides and reference</h2>
+        <ul className="docs-directory">
+          {DOCS_GUIDES.map(({ href, icon: Icon, title, detail }) => (
+            <DirectoryRow
+              key={href}
+              sign={
+                <Icon aria-hidden="true" className="size-5 text-ink-muted" />
+              }
+              title={
+                <a href={href} className="docs-row-link">
+                  {title}
+                </a>
+              }
+              detail={detail}
+            />
+          ))}
+        </ul>
+      </section>
     </>
   );
 }

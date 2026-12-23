@@ -1,20 +1,9 @@
 "use client";
 
-import { cn } from "@nech/ui";
 import { usePathname } from "next/navigation";
-import type * as React from "react";
+import { currentDocsPage, DOCS_GROUPS } from "./docs/docs-pages";
 
-const DOCS_NAV_ITEMS = [
-  { href: "/docs", label: "Overview", exact: true },
-  { href: "/docs/agents", label: "Agent guides", exact: false },
-  { href: "/docs/agents/communication", label: "Communication", exact: true },
-  { href: "/docs/shareable-links", label: "Shareable links", exact: true },
-  { href: "/docs/quickstarts", label: "Quickstarts", exact: true },
-  { href: "/docs/mcp", label: "MCP tools", exact: true },
-  { href: "/docs/api", label: "API reference", exact: true },
-  { href: "/docs/cli", label: "CLI", exact: true },
-  { href: "/docs/security", label: "Security", exact: true },
-] as const;
+const ROW_MARGIN = 40;
 
 export function normalizeDocsPathname(rawPathname: string | null): string {
   if (rawPathname === null || rawPathname === "" || rawPathname === "/") {
@@ -23,40 +12,48 @@ export function normalizeDocsPathname(rawPathname: string | null): string {
   return rawPathname;
 }
 
-export function DocsNav(): React.JSX.Element {
-  const pathname = normalizeDocsPathname(usePathname());
+function showInRow(entry: HTMLElement | null): void {
+  const row = entry?.closest("nav");
+  if (!entry || !row) return;
+  row.scrollLeft +=
+    entry.getBoundingClientRect().left -
+    row.getBoundingClientRect().left -
+    ROW_MARGIN;
+}
 
+export function DocsNav() {
+  const currentPage = currentDocsPage(normalizeDocsPathname(usePathname()));
   return (
     <nav
       aria-label="Documentation navigation"
       data-testid="docs-subnav"
-      className="mb-6 border-b border-edge pb-4"
+      className="docs-nav"
     >
-      <ul className="m-0 flex list-none flex-wrap items-center gap-2 p-0">
-        {DOCS_NAV_ITEMS.map((item) => {
-          const isActive = item.exact
-            ? pathname === item.href
-            : pathname === item.href ||
-              (pathname.startsWith(`${item.href}/`) &&
-                pathname !== "/docs/agents/communication");
-          return (
-            <li key={item.href}>
-              <a
-                href={item.href}
-                aria-current={isActive ? "page" : undefined}
-                className={cn(
-                  "inline-flex min-h-9 items-center rounded-md border px-3 py-1.5 text-sm font-medium no-underline transition-colors",
-                  isActive
-                    ? "border-accent/30 bg-accent-subtle text-ink"
-                    : "border-edge bg-surface text-ink-muted hover:bg-surface-hover hover:text-ink",
-                )}
-              >
-                {item.label}
-              </a>
-            </li>
-          );
-        })}
-      </ul>
+      {DOCS_GROUPS.map(({ label, pages }) => (
+        <div key={label} className="shrink-0">
+          <p aria-hidden="true" className="docs-nav-label">
+            {label}
+          </p>
+          <ul aria-label={label} className="flex lg:block">
+            {pages.map((page) => {
+              const { href, icon: Icon } = page;
+              const isCurrent = page === currentPage;
+              return (
+                <li key={href} ref={isCurrent ? showInRow : null}>
+                  <a
+                    href={href}
+                    aria-current={isCurrent ? "page" : undefined}
+                    className="docs-nav-link"
+                  >
+                    <Icon aria-hidden="true" className="size-4 shrink-0" />
+                    {page.label}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </nav>
   );
 }

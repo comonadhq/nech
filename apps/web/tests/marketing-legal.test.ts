@@ -258,7 +258,7 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
 
   test("a missing page offers the home page and the docs", () => {
     const html = renderToStaticMarkup(createElement(NotFound));
-    const main = /<main>.*<\/main>/.exec(html)?.[0] ?? "";
+    const main = /<main.*<\/main>/.exec(html)?.[0] ?? "";
     expect(main.match(/<h1/g)).toHaveLength(1);
     expect(linksIn(main).map(([, href]) => href)).toEqual(["/", "/docs"]);
   });

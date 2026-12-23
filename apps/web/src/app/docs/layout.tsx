@@ -9,9 +9,9 @@ export default function DocsLayout({
 }) {
   return (
     <SiteShell>
-      <div className="min-w-0">
+      <div className="docs-layout">
         <DocsNav />
-        <div className="min-w-0">{children}</div>
+        <div className="docs-content">{children}</div>
       </div>
     </SiteShell>
   );

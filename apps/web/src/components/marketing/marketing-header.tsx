@@ -21,12 +21,15 @@ const LINKS = [
   },
 ] as const;
 
-const JOIN_LINK = { label: "Join the waiting list", href: "#join" } as const;
 const DOCS_LINK = { label: "Read the docs", href: "/docs" } as const;
 
-export function MarketingHeader() {
+export function MarketingHeader({
+  joinHref = "#join",
+}: {
+  readonly joinHref?: "#join" | "/#join";
+}) {
   const mainLink = isWaitlistOpen(process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN)
-    ? JOIN_LINK
+    ? { label: "Join the waiting list", href: joinHref }
     : DOCS_LINK;
   const textLinks = LINKS.filter(({ href }) => href !== mainLink.href);
   return (

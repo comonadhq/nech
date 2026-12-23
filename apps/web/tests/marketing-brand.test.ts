@@ -1,11 +1,16 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import DocsLayout from "../src/app/docs/layout";
+import NotFound from "../src/app/not-found";
+import PrivacyNotice from "../src/app/privacy/page";
 import StatusLayout from "../src/app/status/layout";
 import { BrandMark } from "../src/components/brand-mark";
+import { AGENT_CORDS } from "../src/components/docs/agent-tile";
+import { BOARD_AGENTS } from "../src/components/marketing/agents";
+import { MarketingHeader } from "../src/components/marketing/marketing-header";
 
 interface CssRule {
   readonly context: readonly string[];
@@ -213,36 +218,111 @@ describe("marketing brand layer", () => {
   });
 });
 
-describe("site shell", () => {
-  test("element styles apply only inside the shell and keep element specificity", () => {
-    const baseRules = siteRules.filter((rule) =>
-      rule.context.includes("@layer base"),
+const CORDS = ["signal", "marigold", "jade", "cobalt", "mist", "bone"] as const;
+
+function docsColour(classList: string, name: string): string {
+  const value = cascadedDeclarations(siteRules, classList).get(name) ?? "";
+  const token = /^var\((--[a-z-]+)\)$/.exec(value)?.[1];
+  return token === undefined ? value : docsColour("marketing", token);
+}
+
+describe("documentation colours", () => {
+  test.each(CORDS)("a logo on the %s tile stays visible at 3:1", (cord) => {
+    const tile = `docs-cord-${cord}`;
+    expect(
+      contrastRatio(
+        docsColour(tile, "--docs-tile-ink"),
+        docsColour(tile, "--docs-tile"),
+      ),
+    ).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("agent cords", () => {
+  test("a guide keeps the cord colour that its agent has on the landing board", () => {
+    const boardCords = BOARD_AGENTS.flatMap(({ id, cord }) =>
+      id === "northwind" ? [] : [[id, cord] as const],
     );
-    expect(baseRules.map((rule) => rule.selector).sort()).toEqual([
-      "a",
-      "code",
-      "h1",
-      "h2",
-      "main",
-      "p",
-      "pre",
-    ]);
-    for (const rule of baseRules)
-      expect(rule.context).toEqual(["@layer base", ":where(.site-shell)"]);
+    expect(boardCords).toHaveLength(5);
+    for (const [id, cord] of boardCords)
+      expect(docsColour(`docs-cord-${AGENT_CORDS[id]}`, "--docs-cord")).toBe(
+        cord,
+      );
+  });
+});
+
+describe("site shell", () => {
+  const baseRules = siteRules.filter((rule) =>
+    rule.context.includes("@layer base"),
+  );
+
+  test("element styles apply only inside the shell and keep element specificity", () => {
+    expect(baseRules.length).toBeGreaterThan(5);
+    for (const rule of baseRules) {
+      expect(rule.selector).toMatch(/^[a-z][a-z0-9]*$/);
+      expect(rule.context).toEqual(["@layer base", ":where(.site-page)"]);
+    }
+  });
+
+  test("the shell sets its headings in the display type of the landing page", () => {
+    for (const heading of ["h1", "h2"]) {
+      const rule = baseRules.find(({ selector }) => selector === heading);
+      expect(rule?.declarations.get("font-family")).toBe(
+        "var(--mk-font-display)",
+      );
+      expect(rule?.declarations.get("font-weight")).toBe("600");
+    }
+  });
+
+  test("the root layout gives every page one brand scope, its fonts and one logo sheet", async () => {
+    await mock.module("next/font/local", () => ({
+      default: ({ variable }: { readonly variable: string }) => ({
+        variable: `loads${variable}`,
+      }),
+    }));
+    const { default: RootLayout } = await import("../src/app/layout");
+    const html = renderToStaticMarkup(
+      createElement(RootLayout, null, "Page body"),
+    );
+    const bodyClasses = /<body class="([^"]*)"/.exec(html)?.[1]?.split(" ");
+    expect(bodyClasses).toEqual(
+      expect.arrayContaining([
+        "marketing",
+        "loads--font-familjen-grotesk",
+        "loads--font-geist-sans",
+        "loads--font-geist-mono",
+      ]),
+    );
+    expect(html.match(/<symbol id="logo-codex"/g)).toHaveLength(1);
   });
 
   test.each([
     ["docs", createElement(DocsLayout, null, "Page body")],
     ["status", createElement(StatusLayout, null, "Page body")],
-  ] as const)("%s keeps the site header above its main area", (_name, page) => {
-    const html = renderToStaticMarkup(page);
-    expect(html).toContain(
-      '<div class="site-shell"><header class="site-header">',
-    );
-    expect(html.match(/<nav aria-label="Main navigation">/g)).toHaveLength(1);
-    expect(html).toContain("</nav></header><main>");
-    expect(html.match(/<main>/g)).toHaveLength(1);
-  });
+    ["privacy", createElement(PrivacyNotice)],
+    ["a missing page", createElement(NotFound)],
+  ] as const)(
+    "%s has the landing header, whose pill leads to the form on the home page",
+    (_name, page) => {
+      const before = process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN;
+      process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN = "true";
+      try {
+        const html = renderToStaticMarkup(page);
+        const landingHeader = renderToStaticMarkup(
+          createElement(MarketingHeader),
+        );
+        expect(landingHeader).toContain('href="#join"');
+        expect(html.match(/<header.*?<\/header>/g)).toEqual([
+          landingHeader.replace('href="#join"', 'href="/#join"'),
+        ]);
+        expect(html.match(/<main/g)).toHaveLength(1);
+      } finally {
+        if (before === undefined)
+          delete process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN;
+        else process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN = before;
+      }
+    },
+  );
 });
 
 test("the wordmark reads as one word with a decorative mark", () => {

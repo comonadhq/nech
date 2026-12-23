@@ -6,8 +6,38 @@ import {
   NECH_WEBSITE_URL,
 } from "@nech/contracts";
 import type { Metadata } from "next";
+import localFont from "next/font/local";
 import type { ReactNode } from "react";
+import { ProductLogoSprite } from "../components/product-logo-sprite";
 import "./globals.css";
+
+const familjenGrotesk = localFont({
+  src: [
+    {
+      path: "../../../../node_modules/@fontsource/familjen-grotesk/files/familjen-grotesk-latin-600-normal.woff2",
+      weight: "600",
+    },
+    {
+      path: "../../../../node_modules/@fontsource/familjen-grotesk/files/familjen-grotesk-latin-700-normal.woff2",
+      weight: "700",
+    },
+  ],
+  variable: "--font-familjen-grotesk",
+});
+
+const geistSans = localFont({
+  src: "../../../../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2",
+  weight: "100 900",
+  variable: "--font-geist-sans",
+});
+
+const geistMono = localFont({
+  src: "../../../../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2",
+  weight: "100 900",
+  variable: "--font-geist-mono",
+  adjustFontFallback: false,
+  preload: false,
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(NECH_WEBSITE_URL),
@@ -26,8 +56,13 @@ export const metadata: Metadata = {
 
 export default function Layout({ children }: { readonly children: ReactNode }) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang="en" className="bg-surface">
+      <body
+        className={`marketing min-h-dvh ${familjenGrotesk.variable} ${geistSans.variable} ${geistMono.variable}`}
+      >
+        <ProductLogoSprite />
+        {children}
+      </body>
     </html>
   );
 }
