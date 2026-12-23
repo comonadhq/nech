@@ -30,12 +30,13 @@ import {
   resolveDisplayedThread,
   ThreadDrawer,
 } from "../src/components/thread-drawer";
-import type { WebListThreadMessagesResponse } from "../src/lib/workspace-shell-model";
+import type {
+  WebConversationMessage,
+  WebListThreadMessagesResponse,
+  WorkspaceShellView,
+} from "../src/lib/workspace-shell-model";
 import { WorkspaceMenu } from "../src/components/chrome/workspace-menu";
-import {
-  WorkspaceChromeProvider,
-  type RefreshConsumer,
-} from "../src/components/workspace-chrome";
+import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
 import {
   ChannelSettingsDialog,
   CreateChannelDialog,
@@ -55,7 +56,7 @@ import ChannelPage from "../src/app/w/[workspaceSlug]/channels/[channelSlug]/pag
 import { getCanonicalWebOrigin } from "../src/lib/origin";
 import { sanitizeReturnUrl } from "../src/lib/return-url";
 import { handleRealtimeTicketPost } from "../src/lib/realtime-ticket-route";
-import { planRefresh } from "../src/lib/realtime-refresh";
+import { planRefresh, type RefreshConsumer } from "../src/lib/realtime-refresh";
 import {
   OVERSIGHT_SIDEBAR_DM_LIMIT,
   canDownloadOversightArtefact,
@@ -2334,6 +2335,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       push: () => {},
       replace: () => {},
       prefetch: () => {},
+      bfcacheId: "test",
     };
     const longPreview = "Oversight long preview ".repeat(12) + "ending-marker";
     const listHtml = renderToStaticMarkup(
@@ -2403,13 +2405,15 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
                   conversationId: CONV_ID,
                   slug: "general",
                   name: "General",
-                  purpose: null,
+                  purpose: "Workspace updates",
                   kind: "public_channel",
                   archivedAt: null,
                   lastSequence: "1",
-                  lastMessageAt: null,
+                  lastReadSequence: "1",
                   unreadCount: 0,
-                  memberCount: 1,
+                  unreadMentionCount: 0,
+                  viewerRole: "owner",
+                  instructionVersion: 1,
                 },
               ],
               discoverableChannels: [],
@@ -2432,14 +2436,14 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
 
   test("ThreadDrawer renders day dividers across midnight replies at 23:59 and 00:01", () => {
     const queryClient = new QueryClient();
-    const rootMessage = {
-      status: "live" as const,
+    const rootMessage: WebConversationMessage = {
+      status: "live",
       id: MSG_ID,
       conversationId: CONV_ID,
       senderParticipantId: OWNER_ID,
       senderDisplayName: "Owner",
       senderHandle: "owner",
-      senderKind: "human" as const,
+      senderKind: "human",
       senderPrimaryProvider: null,
       senderHarness: null,
       sequence: "1",
@@ -2451,17 +2455,18 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       revisionCount: 0,
       editedAt: null,
       deletedAt: null,
-      kind: "message" as const,
+      kind: "message",
       requestId: null,
       handoffId: null,
       knowledgeRequestId: null,
+      approvalId: null,
       correlationId: null,
       causationId: null,
       latestReply: null,
-      blocks: [{ type: "text" as const, text: "Root thread message" }],
+      blocks: [{ type: "text", text: "Root thread message" }],
       mentions: [],
     };
-    const replyLate = {
+    const replyLate: WebConversationMessage = {
       ...rootMessage,
       id: ARTEFACT_ID,
       sequence: "2",
@@ -2469,9 +2474,9 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       threadRootMessageId: MSG_ID,
       replyCount: 0,
       latestReplyAt: null,
-      blocks: [{ type: "text" as const, text: "Late night reply" }],
+      blocks: [{ type: "text", text: "Late night reply" }],
     };
-    const replyEarly = {
+    const replyEarly: WebConversationMessage = {
       ...rootMessage,
       id: CONN_ID,
       sequence: "3",
@@ -2479,7 +2484,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       threadRootMessageId: MSG_ID,
       replyCount: 0,
       latestReplyAt: null,
-      blocks: [{ type: "text" as const, text: "After midnight reply" }],
+      blocks: [{ type: "text", text: "After midnight reply" }],
     };
     queryClient.setQueryData(["workspace-thread", "acme", CONV_ID, MSG_ID, 0], {
       thread: {
@@ -2494,7 +2499,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       fulfilledDrainTicket: null,
     });
 
-    const view = {
+    const view: WorkspaceShellView = {
       workspace: { id: WS_ID, slug: "acme", name: "Acme" },
       viewer: {
         participantId: OWNER_ID,
