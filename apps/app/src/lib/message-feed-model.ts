@@ -64,10 +64,6 @@ export function useClientTimeContext(): ClientTimeContext {
   return context;
 }
 
-export function useClientTimeZone(): string {
-  return useClientTimeContext().timeZone;
-}
-
 export function getCalendarDayKey(
   isoString: string,
   timeZone: string,
