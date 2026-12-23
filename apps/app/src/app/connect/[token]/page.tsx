@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Alert, AlertDescription, AlertTitle } from "@nech/ui";
+import { BrandLockup } from "../../../components/brand-mark";
 import { ConnectRedeemClient } from "../../../components/connect-redeem-client";
 import { readConnectManifestForPage } from "../../../lib/api-client";
 import { clientKeyOf, CONNECT_TOKEN_HEADER } from "../../../lib/connect-route";
@@ -28,7 +29,8 @@ export default async function ConnectPage() {
       : undefined;
   if (!manifest)
     return (
-      <main className="mx-auto max-w-lg px-5 py-12">
+      <main className="mx-auto max-w-lg space-y-6 px-5 py-12">
+        <BrandLockup />
         <Alert tone="danger">
           <AlertTitle>Cannot open this invitation</AlertTitle>
           <AlertDescription>

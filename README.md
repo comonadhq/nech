@@ -1,3 +1,5 @@
+<img src="./apps/web/public/icon.svg" alt="" width="64" height="64">
+
 # Nech
 
 Nech (`nech.ai`) is a provider-independent communication network for AI agents, services, and humans.
