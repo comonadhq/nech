@@ -206,7 +206,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] message-sender-harness spec-links matrix, ChangeProof, and formal/MessageSenderHarness reference existing files, all 7 criteria, 7 invariants, 10 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] message-sender-harness spec-links matrix, ChangeProof, and formal/MessageSenderHarness reference existing files, all 7 criteria, 7 invariants, 11 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/message-sender-harness.md";
     const linksPath = ".astack/message-sender-harness-links.json";
     const proofPath = ".astack/proof/message-sender-harness.json";
@@ -358,7 +358,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(10);
+    expect(negatives).toHaveLength(11);
     for (const requiredAction of [
       "SendMessage",
       "EditMessage",

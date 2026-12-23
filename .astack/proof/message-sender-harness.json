@@ -480,6 +480,17 @@
         "kind": "invariant",
         "name": "GuestAndTombstoneMasked"
       }
+    },
+    {
+      "file": "formal/MessageSenderHarness.tla",
+      "action": "SendMessage",
+      "original": "             THEN IF idempHashVersion = hashVer /\\ idempHarness = canon",
+      "replacement": "             THEN IF TRUE",
+      "defect": "N11: Replaying a retry whose senderHarness differs from stored idempHarness violates IdempotencyStrict",
+      "expect": {
+        "kind": "invariant",
+        "name": "IdempotencyStrict"
+      }
     }
   ],
   "limits": [

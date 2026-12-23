@@ -24,6 +24,7 @@ VARIABLES
   contactQuotaCharged,
   sequenceCounter,
   lastSendOutcome,
+  lastSendHarness,
   lastEditAttempt,
   readSurface,
   readHarness,
@@ -33,7 +34,7 @@ VARIABLES
 
 storage == <<msgState, msgKind, authorPrincipal, storedHarness>>
 idempotency == <<idempKeyUsed, idempHashVersion, idempHarness>>
-counters == <<contactQuotaCharged, sequenceCounter, lastSendOutcome, lastEditAttempt>>
+counters == <<contactQuotaCharged, sequenceCounter, lastSendOutcome, lastSendHarness, lastEditAttempt>>
 projection == <<readSurface, readHarness, readPrimaryProvider, readIconMode, tenantDirectSelectAllowed>>
 vars == <<storage, idempotency, counters, projection>>
 
@@ -57,6 +58,7 @@ TypeOK ==
   /\ contactQuotaCharged \in 0..2
   /\ sequenceCounter \in 0..2
   /\ lastSendOutcome \in {"idle", "appended", "replayed", "rejected_invalid", "rejected_conflict"}
+  /\ lastSendHarness \in StoredHarnesses
   /\ lastEditAttempt \in {"none", "kept", "rejected"}
   /\ readSurface \in ReadSurfaces \cup {"none"}
   /\ readHarness \in StoredHarnesses
@@ -75,6 +77,7 @@ Init ==
   /\ contactQuotaCharged = 0
   /\ sequenceCounter = 0
   /\ lastSendOutcome = "idle"
+  /\ lastSendHarness = "none"
   /\ lastEditAttempt = "none"
   /\ readSurface = "none"
   /\ readHarness = "none"
@@ -91,14 +94,16 @@ SendMessage(p, k, h, retry) ==
         THEN /\ lastSendOutcome' = "rejected_invalid"
              /\ contactQuotaCharged' = contactQuotaCharged
              /\ sequenceCounter' = sequenceCounter
-             /\ UNCHANGED <<storage, idempotency, lastEditAttempt, projection>>
+             /\ UNCHANGED <<storage, idempotency, lastSendHarness, lastEditAttempt, projection>>
         ELSE IF retry /\ idempKeyUsed
              THEN IF idempHashVersion = hashVer /\ idempHarness = canon
                   THEN /\ lastSendOutcome' = "replayed"
                        /\ sequenceCounter' = sequenceCounter
+                       /\ lastSendHarness' = canon
                        /\ UNCHANGED <<storage, idempotency, contactQuotaCharged, lastEditAttempt, projection>>
                   ELSE /\ lastSendOutcome' = "rejected_conflict"
                        /\ sequenceCounter' = sequenceCounter
+                       /\ lastSendHarness' = canon
                        /\ UNCHANGED <<storage, idempotency, contactQuotaCharged, lastEditAttempt, projection>>
              ELSE /\ ~retry
                   /\ msgState = "absent"
@@ -113,6 +118,7 @@ SendMessage(p, k, h, retry) ==
                        IF p = "external_contact" THEN contactQuotaCharged + 1 ELSE contactQuotaCharged
                   /\ sequenceCounter' = sequenceCounter + 1
                   /\ lastSendOutcome' = "appended"
+                  /\ lastSendHarness' = canon
                   /\ UNCHANGED <<lastEditAttempt, projection>>
 
 EditMessage(newH) ==
@@ -122,7 +128,7 @@ EditMessage(newH) ==
           /\ lastEditAttempt' = "kept"
      ELSE /\ storedHarness' = storedHarness
           /\ lastEditAttempt' = "rejected"
-  /\ UNCHANGED <<msgState, msgKind, authorPrincipal, idempotency, contactQuotaCharged, sequenceCounter, lastSendOutcome, projection>>
+  /\ UNCHANGED <<msgState, msgKind, authorPrincipal, idempotency, contactQuotaCharged, sequenceCounter, lastSendOutcome, lastSendHarness, projection>>
 
 DeleteMessage ==
   /\ msgState = "live"
@@ -176,7 +182,8 @@ SenderAuthorized ==
 
 IdempotencyStrict ==
   /\ (idempKeyUsed => idempHashVersion = IF idempHarness = "none" THEN 4 ELSE 5)
-  /\ (lastSendOutcome = "replayed" => sequenceCounter = 1)
+  /\ (lastSendOutcome = "replayed" => sequenceCounter = 1 /\ lastSendHarness = idempHarness)
+  /\ (lastSendOutcome = "rejected_conflict" => sequenceCounter = 1 /\ lastSendHarness # idempHarness)
 
 LifecycleMonotonic ==
   /\ (msgState = "purged" => storedHarness = "none")
