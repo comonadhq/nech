@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { boardAgent } from "../src/components/marketing/app-preview-rooms";
 import {
   AgentPicksProvider,
   agentsOnTheLine,
@@ -25,25 +26,19 @@ import { Switchboard } from "../src/components/marketing/switchboard";
 
 const DESKTOP: BoardArea = { width: 804, height: 271, cordWidth: 12 };
 
-function agentCalled(id: BoardAgentId) {
-  const agent = BOARD_AGENTS.find((candidate) => candidate.id === id);
-  if (agent === undefined) throw new Error(`no agent on the board: ${id}`);
-  return agent;
-}
-
 function press(id: BoardAgentId): BoardAction {
-  return { kind: "press", agent: agentCalled(id) };
+  return { kind: "press", agent: boardAgent(id) };
 }
 
 function place(id: BoardAgentId, to: CordPlace): BoardAction {
-  return { kind: "place", agent: agentCalled(id), place: to };
+  return { kind: "place", agent: boardAgent(id), place: to };
 }
 
 function pull(
   id: BoardAgentId,
   aim: Extract<BoardAction, { kind: "pull" }>["aim"],
 ): BoardAction {
-  return { kind: "pull", agent: agentCalled(id), aim };
+  return { kind: "pull", agent: boardAgent(id), aim };
 }
 
 function actionOf(

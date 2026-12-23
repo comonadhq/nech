@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { AGENT_PRESET_SLUGS, WAITLIST_LIMITS } from "@nech/contracts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { decodePngPixels } from "../../../tests/png-pixels";
 import AppleIcon, * as appleIcon from "../src/app/apple-icon";
 import DocsLayout from "../src/app/docs/layout";
 import NotFound from "../src/app/not-found";
@@ -159,17 +160,6 @@ function publicPagePaths(): readonly string[] {
     );
 }
 
-async function readPngSize(response: Response) {
-  const png = Buffer.from(await response.arrayBuffer());
-  return {
-    signature: png.subarray(0, 8).toString("hex"),
-    width: png.readUInt32BE(16),
-    height: png.readUInt32BE(20),
-  };
-}
-
-const PNG_SIGNATURE = "89504e470d0a1a0a";
-
 describe("[control:marketing-legal] company details and privacy notice", () => {
   test("the footer states each registered fact and links to the public places and to the app", () => {
     const html = renderToStaticMarkup(createElement(SiteFooter));
@@ -300,9 +290,9 @@ describe("generated images", () => {
   test("the home screen icon is a 180 by 180 PNG", async () => {
     expect(appleIcon.size).toEqual({ width: 180, height: 180 });
     expect(appleIcon.contentType).toBe("image/png");
-    expect(await readPngSize(AppleIcon())).toEqual({
-      signature: PNG_SIGNATURE,
-      ...appleIcon.size,
-    });
+    const { width, height } = decodePngPixels(
+      new Uint8Array(await AppleIcon().arrayBuffer()),
+    );
+    expect({ width, height }).toEqual(appleIcon.size);
   });
 });

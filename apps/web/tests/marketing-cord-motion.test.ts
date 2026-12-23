@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { boardAgent } from "../src/components/marketing/app-preview-rooms";
 import {
   BOARD_AGENTS,
   cordLength,
@@ -40,12 +41,6 @@ const PHONE: DrawnArea = { width: 358, height: 175, cordWidth: 7, floor: 292 };
 const STILL: Point = { x: 0, y: 0 };
 const LONGEST_MOTION_TICKS = 600;
 
-function agentCalled(id: BoardAgentId) {
-  const agent = BOARD_AGENTS.find((candidate) => candidate.id === id);
-  if (agent === undefined) throw new Error(`no agent on the board: ${id}`);
-  return agent;
-}
-
 function distanceBetween(from: Point, to: Point): number {
   return Math.hypot(to.x - from.x, to.y - from.y);
 }
@@ -57,7 +52,7 @@ function carriedCord(
 ): LiveCord {
   return hands.reduce(
     (cord, hand) => tickCord(carryCord(cord, hand), DESKTOP),
-    hungCord(agentCalled(id), from, DESKTOP),
+    hungCord(boardAgent(id), from, DESKTOP),
   );
 }
 
@@ -94,7 +89,7 @@ function ripplesIn({ nodes }: Rope): number {
 
 describe("[control:marketing-cord-motion] the motion of a pulled cord", () => {
   test("a quick pull and the way back bend the cord in smooth curves, not in ripples", () => {
-    let cord = finishCord(hungCord(agentCalled("codex"), 2, DESKTOP));
+    let cord = finishCord(hungCord(boardAgent("codex"), 2, DESKTOP));
     for (const hand of straightPath(
       { x: 335, y: 271 },
       { x: 700, y: 130 },
@@ -108,7 +103,7 @@ describe("[control:marketing-cord-motion] the motion of a pulled cord", () => {
   });
 
   test("the plug starts from its place without a jump, and then stays at the pointer in each frame", () => {
-    const rest = hungCord(agentCalled("cursor"), "loose", DESKTOP);
+    const rest = hungCord(boardAgent("cursor"), "loose", DESKTOP);
     const grabbedAt = { x: rest.plug.x + 9, y: rest.plug.y + 14 };
     const taken = carryCord(rest, grabbedAt);
     expect(distanceBetween(taken.plug, rest.plug)).toBeLessThan(1e-9);
@@ -199,7 +194,7 @@ describe("[control:marketing-cord-motion] the motion of a pulled cord", () => {
   test("with reduced motion the plug is at the pointer, and then at its final place, with no motion left", () => {
     const hand = { x: 230, y: 240 };
     const held = finishCord(
-      carryCord(hungCord(agentCalled("cursor"), "loose", DESKTOP), hand),
+      carryCord(hungCord(boardAgent("cursor"), "loose", DESKTOP), hand),
     );
     expect(isCordAtRest(held)).toBe(true);
     expect(pointAt(held.rope, 1)).toEqual(hand);

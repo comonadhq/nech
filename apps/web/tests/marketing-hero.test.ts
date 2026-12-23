@@ -5,6 +5,7 @@ import { AGENT_PRESET_SLUGS } from "@nech/contracts";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { compile } from "tailwindcss";
+import { boardAgent } from "../src/components/marketing/app-preview-rooms";
 import {
   AgentPicksProvider,
   agentsOnTheLine,
@@ -32,6 +33,7 @@ import { Switchboard } from "../src/components/marketing/switchboard";
 import { WaitlistForm } from "../src/components/marketing/waitlist-form";
 import { ProductLogoSprite } from "../src/components/product-logo-sprite";
 import { pointAt } from "../src/lib/rope";
+import { contrastRatio } from "./site-styles";
 
 const DESKTOP: DrawnArea = {
   width: 804,
@@ -58,32 +60,11 @@ function visibleText(html: string): string {
     .trim();
 }
 
-function agentCalled(id: BoardAgentId) {
-  const agent = BOARD_AGENTS.find((candidate) => candidate.id === id);
-  if (agent === undefined) throw new Error(`no agent on the board: ${id}`);
-  return agent;
-}
-
 function choicesAfter(...presses: readonly BoardAgentId[]): AgentChoices {
   return presses.reduce(
-    (board, id) => nextBoard(board, { kind: "press", agent: agentCalled(id) }),
+    (board, id) => nextBoard(board, { kind: "press", agent: boardAgent(id) }),
     UNTOUCHED_BOARD,
   ).choices;
-}
-
-function luminance(hex: string): number {
-  const channel = (start: number) => {
-    const value = Number.parseInt(hex.slice(start, start + 2), 16) / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
-}
-
-function contrast(first: string, second: string): number {
-  const [darker, lighter] = [luminance(first), luminance(second)].sort(
-    (a, b) => a - b,
-  );
-  return ((lighter ?? 0) + 0.05) / ((darker ?? 0) + 0.05);
 }
 
 test("[control:marketing-hero-static] the server sends the finished board: 3 cords in their jacks and 6 agents", () => {
@@ -200,7 +181,7 @@ test("the board grows with its feed, so all 6 messages stay in view", async () =
 
 test("each tile shows its logo at 3:1 or better and each cord is a brand colour", () => {
   for (const { cord, tile, tileText } of BOARD_AGENTS) {
-    expect(contrast(tile, tileText)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(tile, tileText)).toBeGreaterThanOrEqual(3);
     expect(STYLESHEET).toMatch(new RegExp(`--mk-cord-[a-z]+: ${cord};`));
   }
 });
@@ -228,7 +209,7 @@ test.each([
 );
 
 test("with reduced motion a press puts the plug in its jack at once", () => {
-  const agent = agentCalled("cursor");
+  const agent = boardAgent("cursor");
   const loose = hungCord(agent, "loose", DESKTOP);
   const cord = finishCord(aimCord(loose, agent.homeSocket, DESKTOP));
   expect(isCordAtRest(cord)).toBe(true);
