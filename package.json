@@ -65,6 +65,7 @@
     "check:ui-sdk": "bun tooling/ui-sdk.ts",
     "contracts:generate": "bun tooling/generate-contracts.ts",
     "tokens:generate": "bun tooling/generate-tokens.ts",
+    "brand:generate": "bun tooling/generate-brand-icons.ts",
     "docs:generate": "bun tooling/generate-docs-reference.ts",
     "dev": "turbo run dev",
     "format": "bun fmt --no-script --ignore-path .gitignore --ignore-path .formatignore .",

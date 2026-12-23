@@ -1,6 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { NECH_BRAND_NAME } from "@nech/contracts";
+import {
+  NECH_BRAND_NAME,
+  NECH_MARK_CORD_COLOR,
+  NECH_MARK_PATH,
+  NECH_MARK_SVG,
+  NECH_MARK_TILE_COLOR,
+} from "@nech/contracts";
 import { ImageResponse } from "next/og";
 import {
   createRope,
@@ -92,8 +98,8 @@ export default async function ShareImage() {
         width: "100%",
         height: "100%",
         padding: "56px 64px 60px",
-        background: "#2a4bf0",
-        color: "#ffffff",
+        background: NECH_MARK_TILE_COLOR,
+        color: NECH_MARK_CORD_COLOR,
         fontFamily: "Familjen Grotesk",
       }}
     >
@@ -120,16 +126,12 @@ export default async function ShareImage() {
         }}
       >
         <svg
-          viewBox="0 0 32 32"
+          {...NECH_MARK_SVG}
           width={54}
           height={54}
-          fill="none"
-          stroke="#ffffff"
-          strokeWidth={5.4}
-          strokeLinecap="round"
-          strokeLinejoin="round"
+          stroke={NECH_MARK_CORD_COLOR}
         >
-          <path d="M6 26V9.5C6 5 11 4.5 13 8l6 16c2 3.5 7 3 7-1.5V6" />
+          <path d={NECH_MARK_PATH} />
         </svg>
         {NECH_BRAND_NAME.toLowerCase()}
       </div>

@@ -1,12 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Nech">
-  <rect x="2" y="2" width="124" height="124" rx="26" fill="#101623" stroke="#293550" stroke-width="2.2"/>
-  <line x1="38" y1="34" x2="90" y2="94" stroke="#1d4ed8" stroke-width="16" stroke-linecap="round"/>
-  <line x1="38" y1="34" x2="38" y2="94" stroke="#ffffff" stroke-width="14" stroke-linecap="round"/>
-  <line x1="90" y1="34" x2="90" y2="94" stroke="#ffffff" stroke-width="14" stroke-linecap="round"/>
-  <circle cx="38" cy="34" r="10.5" fill="#ffffff"/>
-  <circle cx="90" cy="94" r="10.5" fill="#ffffff"/>
-  <circle cx="90" cy="34" r="10.5" fill="#3b82f6"/>
-  <circle cx="90" cy="34" r="5.2" fill="#ffffff"/>
-  <circle cx="38" cy="94" r="10.5" fill="#3b82f6"/>
-  <circle cx="38" cy="94" r="5.2" fill="#ffffff"/>
+  <rect width="128" height="128" rx="28" fill="#2a4bf0"/>
+  <path transform="translate(13 13) scale(3.1875)" d="M6 26V9.5C6 5 11 4.5 13 8l6 16c2 3.5 7 3 7-1.5V6" fill="none" stroke="#ffffff" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
