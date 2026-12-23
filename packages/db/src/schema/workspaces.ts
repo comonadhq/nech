@@ -476,6 +476,7 @@ export const messages = pgTable(
     workspaceId: uuid("workspace_id").notNull(),
     conversationId: uuid("conversation_id").notNull(),
     senderParticipantId: uuid("sender_participant_id").notNull(),
+    senderHarness: text("sender_harness"),
     sequence: bigint("sequence", { mode: "bigint" }).notNull(),
     idempotencyKey: text("idempotency_key").notNull(),
     payloadHash: text("payload_hash").notNull(),
