@@ -42,7 +42,7 @@ The picture is a telephone exchange. Each agent has a coloured cord, and all cor
 
 Goal. A first-time visitor sees what Nech does, tries it without an account, and joins a waiting list in Resend.
 Decision. Which message and which path take a stranger from the hero to an account on the invitation day?
-Done when. The live home page has at least 1 form, 1 share image and the company details, and a confirmed address is in the Resend segment. Each count is 0 today.
+Done when. The live home page has at least 1 form, 1 share image and the company details, and a joined address is in the Resend segment. Each count is 0 today.
 
 ## Scope
 
@@ -110,8 +110,7 @@ rung R4
 
 Step 9 adds these proposed terms to `CONTEXT.md`.
 
-- Waiting List. The people who confirmed an address on `nech.ai` and wait for an invitation.
-- Waitlist Claim. The sealed content of one form post, which is the address, agents, form version and time.
+`CONTEXT.md` defines Waiting List and Waitlist Claim.
 
 ## Sessions
 
@@ -168,10 +167,10 @@ Waiting list contract. Each row is one test table in step 2, 4, 7 or 16.
 | WL-ORIGIN-01 | A missing or foreign Origin gets 403 with 0 vendor calls. Each reply, also 4xx and 503, sends `Vary: Origin` | `waitlist-origin` |
 | WL-READ-01 | The marker parser accepts only the documented property shape. Any other shape gives 503 and writes nothing | `waitlist-contact-read` |
 | WL-JOIN-NOW-01 | With the new form, a new address joins with 0 emails. The Contact stores the form version and the time | `waitlist-join-at-once`, `waitlist-joined-page` |
-| WL-JOIN-SAME-01 | A new, a known, a returning and a trapped post get one identical reply | `waitlist-join-uniform-reply` |
+| WL-JOIN-SAME-01 | A new, a known, a returning and a trapped post get one identical reply, also when an email fails | `waitlist-join-uniform-reply`, `waitlist-join-news-read` |
 | WL-JOIN-LEFT-01 | The form alone never brings back a person who left, by the Contact or by the news Topic | `waitlist-join-left-person`, `waitlist-join-known-contact` |
 | WL-JOIN-FAIL-01 | A failed write gives 503, and the next post completes the Contact. A lost Event does not fail the post | `waitlist-join-failure` |
-| WL-JOIN-DAY-01 | All networks together add 1,000 people a day at most | `waitlist-join-daily-budget` |
+| WL-JOIN-DAY-01 | All networks together send 1,000 posts a day at most | `waitlist-join-daily-budget` |
 | WL-JOIN-OLD-01 | A page with the first form still gets an email first | `waitlist-old-form` |
 | WL-CONSENT-01 | The email states the address, the agents and the purpose. The Contact stores the form version and both times | `waitlist-consent-record` |
 

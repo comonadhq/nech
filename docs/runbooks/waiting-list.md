@@ -42,15 +42,16 @@ Do these steps before you set the key. The confirm step fails when an object is 
 4. Put `{{{RESEND_UNSUBSCRIBE_URL}}}` in the text as a link. Add the company line from the site footer.
 5. Send a test to your own address. Press the unsubscribe link, and make sure that Resend shows the change.
 6. Nobody confirmed these addresses. Read the list and delete clear typing errors, such as `gmial.com`.
-7. Send the Broadcast to a second Segment with about 50 people first. Resend can pause the account above 4% of bounces or 0.08% of complaints, and that account also sends the mail of other products.
-8. When both rates stay low for one hour, send the Broadcast to the full Segment.
+7. Move about 50 people out of the waiting list Segment into a second Segment, so that nobody gets two invitations. Send the Broadcast to the second Segment first. Resend can pause the account above 4% of bounces or 0.08% of complaints, and that account also sends the mail of other products.
+8. When both rates stay low for one hour, send the Broadcast to the waiting list Segment.
 9. Examine both rates again after the first hour. Send no more mail while Resend shows a warning for one of them.
 
 ## Delete the list
 
-Delete the Contacts of the Segment 12 months after the invitation. The privacy notice states this period.
+Delete the Contacts of both Segments 12 months after the invitation. The privacy notice states this period.
 When one person asks for deletion, delete that Contact in Resend on the same day.
-If that person joined less than 24 hours before, look again after 24 hours. Until then the old link can create the Contact again.
+Tell that person that anyone can add a deleted address again with the form. Offer to keep the address as an unsubscribed Contact with no agents.
+If that person got a confirmation email less than 24 hours before, look again after 24 hours. Until then the old link can create the Contact again.
 
 ## Verify
 

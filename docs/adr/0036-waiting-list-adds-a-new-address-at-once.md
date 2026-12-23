@@ -30,11 +30,12 @@ Without this rule, anyone who knows the address can undo the choice.
 ### D3. Give each post the same reply
 
 A new, a known, a returning and a trapped post get `joined` with the same status, headers and body. The page tells a person who left before to press the link in the email.
+A full email budget or a refused email does not change the reply, because only a person who left needs an email. The log shows the failure.
 The time of the reply can still differ, because the number of Resend calls differs.
 
 ### D4. Limit the posts, not only the emails
 
-All networks together can add 1,000 people in one day. The limits for each network and the 80 emails a day of `ADR 0034 D2` stay.
+All networks together can send 1,000 posts of the new form in one day, so they add 1,000 people at most. Each post counts, also for a known address. A place that came back would show who is on the list. The limits for each network and the 80 emails a day of `ADR 0034 D2` stay.
 
 ### D5. Keep the promise of the first form
 
@@ -45,6 +46,8 @@ The Contact stores the form version, so the record shows which promise each pers
 
 - The proof of consent is the form version, the time and the text of that version. It does not show who typed the address.
 - The first Broadcast can have more bounces than a confirmed list. The runbook gives the limit and the order.
+- A Contact of another list can get the news Topic and no marker when the last write fails. If that person then turns off only the news, a later post turns it on again.
+- A deleted address is a new address. Anyone can add it again with the form.
 - The privacy notice tells a person what to do when another person typed the address.
 
 ## Rejected
