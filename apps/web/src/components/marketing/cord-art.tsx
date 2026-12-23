@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  MAX_PIXEL_DENSITY,
   createRope,
   drawCordShadow,
   drawWovenCord,
@@ -25,7 +26,6 @@ export interface CanvasSize {
 }
 
 const FALLBACK_SIZE: CanvasSize = { width: 1344, height: 660 };
-const MAX_PIXEL_DENSITY = 2;
 
 export function cordOf(id: BoardAgentId, width: number): CordStyle {
   return { color: boardAgent(id).cord, width };

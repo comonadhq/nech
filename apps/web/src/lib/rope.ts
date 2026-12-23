@@ -10,6 +10,8 @@ const REST_STEPS = 30;
 const SETTLE_STEP_LIMIT = 2000;
 const SEPARATION = 1e-6;
 
+export const MAX_PIXEL_DENSITY = 2;
+
 export interface Point {
   readonly x: number;
   readonly y: number;

@@ -1,4 +1,9 @@
-import { drawBraidedCord, drawCordShadow, type Point } from "../../lib/rope";
+import {
+  MAX_PIXEL_DENSITY,
+  drawBraidedCord,
+  drawCordShadow,
+  type Point,
+} from "../../lib/rope";
 import {
   freeSocketsFor,
   placeOf,
@@ -34,7 +39,6 @@ import { drawPlug } from "./cord-plug";
 const TICKS_PER_FRAME_LIMIT = 4;
 const FIRST_PLUG_TICKS = 24;
 const NEXT_PLUG_TICKS = 42;
-const PIXEL_RATIO_LIMIT = 2;
 const MOUSE_REACH = 56;
 const TOUCH_REACH = 76;
 
@@ -99,7 +103,7 @@ function fitCanvas(
   pen: CanvasRenderingContext2D,
   { width, floor }: DrawnArea,
 ): void {
-  const ratio = Math.min(PIXEL_RATIO_LIMIT, window.devicePixelRatio);
+  const ratio = Math.min(MAX_PIXEL_DENSITY, window.devicePixelRatio);
   pen.canvas.width = Math.round((width + SIDE_BLEED * 2) * ratio);
   pen.canvas.height = Math.round(floor * ratio);
   pen.canvas.style.height = `${floor}px`;
