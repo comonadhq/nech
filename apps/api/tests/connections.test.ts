@@ -754,7 +754,7 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     expect([401, 403]).toContain(crossWsRes.status);
   });
 
-  test("[control:ce-conn-provider-api] updates provider across REST and tRPC, enforces 409 inbound_verify lock with atomic rollback, and blocks non-owners", async () => {
+  test("[control:ce-conn-provider-api] [control:connection-provider-update-auth] updates provider across REST and tRPC, enforces 409 inbound_verify lock with atomic rollback, and blocks non-owners", async () => {
     const createRes = await app.fetch(
       new Request("http://localhost/v1/connections", {
         method: "POST",

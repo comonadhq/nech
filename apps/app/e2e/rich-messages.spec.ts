@@ -1069,4 +1069,291 @@ test.describe("Rich message presentation E2E", () => {
       await guestContext.close();
     }
   });
+
+  test("[control:ce-e2e-chat-ux-avatars] renders dual-layer avatars, smart links, 5-minute grouping across non-UTC midnight without hydration errors, clickable plain latestReply, compact thread header, mobile 390x844 touch, and Guest View isolation", async ({
+    board,
+    browser,
+  }) => {
+    const { alice, sql } = board;
+    const claudeBotId = randomUUID();
+    const sharedBotId = randomUUID();
+    const claudeConnId = randomUUID();
+    const sharedConnId = randomUUID();
+    const claudePat = `nech_pat_${randomUUID().replaceAll("-", "")}${randomUUID().replaceAll("-", "")}`;
+    const sharedPat = `nech_pat_${randomUUID().replaceAll("-", "")}${randomUUID().replaceAll("-", "")}`;
+    const { hashBearerToken } = await import("@nech/auth");
+
+    await sql`insert into public.participants(id,workspace_id,kind,role,user_id,display_name,handle) values
+      (${claudeBotId},${board.id},'agent','member',null,'Claude Runner','claude-runner'),
+      (${sharedBotId},${board.id},'agent','member',null,'Shared Runner','shared-runner')`;
+    await sql`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values
+      (${board.id},${board.general},${claudeBotId},'member'),
+      (${board.id},${board.general},${sharedBotId},'member')`;
+    await sql`insert into public.connections(id,workspace_id,participant_id,transport,provider) values
+      (${claudeConnId},${board.id},${claudeBotId},'mcp','claude-code'),
+      (${sharedConnId},${board.id},${sharedBotId},'mcp','custom')`;
+    await sql`insert into private.credentials(id,workspace_id,participant_id,connection_id,principal_kind,token_hash,scopes) values
+      (${randomUUID()},${board.id},${claudeBotId},${claudeConnId},'machine',${hashBearerToken(claudePat)},${["messages:read", "messages:send"]}::text[]),
+      (${randomUUID()},${board.id},${sharedBotId},${sharedConnId},'machine',${hashBearerToken(sharedPat)},${["messages:read", "messages:send"]}::text[])`;
+
+    async function sendMachine(
+      token: string,
+      text: string,
+      extra: Readonly<Record<string, unknown>> = {},
+    ): Promise<string> {
+      const res = await fetch(`${apiOrigin}/v1/messages`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+          "x-nech-workspace-id": board.id,
+        },
+        body: JSON.stringify({
+          conversationId: board.general,
+          blocks: [{ type: "text", text }],
+          idempotencyKey: randomUUID(),
+          ...extra,
+        }),
+      });
+      expect(res.status).toBe(201);
+      return field(await res.json());
+    }
+
+    const humanFirstId = await alice.message(
+      "Check https://github.com/comonadhq/nech/pull/64 and https://linear.app/nech/issue/NECH-42/avatars and http://localhost:3700/status and [https://a.com/login](https://b.com/phish) with @claude-runner",
+    );
+    const humanSecondId = await alice.message(
+      "Grouped follow-up within five minutes before edit.",
+    );
+
+    const agentDualId = await sendMachine(
+      claudePat,
+      "Dual-layer check with **bold** and [docs](https://t3.codes/) for search preview verification.",
+      { senderHarness: "Codex" },
+    );
+    await sendMachine(
+      sharedPat,
+      "**Shipped** clean [PR #73](https://github.com/comonadhq/nech/pull/73) with `zero` raw Markdown.",
+      { threadRootMessageId: agentDualId, senderHarness: "T3 Code" },
+    );
+    const customPromotedId = await sendMachine(
+      sharedPat,
+      "Promoted custom agent check with Google Antigravity.",
+      { senderHarness: "Google Antigravity" },
+    );
+
+    await sql`update public.messages set posted_at = '2026-12-23T07:58:00.000Z' where id = ${humanFirstId}`;
+    await sql`update public.messages set posted_at = '2026-12-23T08:01:00.000Z', revision_count = 1, edited_at = '2026-12-23T08:01:30.000Z' where id = ${humanSecondId}`;
+    await sql`update public.messages set posted_at = '2026-12-23T08:02:00.000Z' where id = ${agentDualId}`;
+    await sql`update public.messages set posted_at = '2026-12-23T08:03:00.000Z' where id = ${customPromotedId}`;
+
+    const laContext = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      timezoneId: "America/Los_Angeles",
+    });
+    const laErrors: string[] = [];
+    const laConsoleErrors: string[] = [];
+    try {
+      const page = await laContext.newPage();
+      page.on("pageerror", (error) => laErrors.push(error.message));
+      page.on("console", (msg) => {
+        if (msg.type() === "error") laConsoleErrors.push(msg.text());
+      });
+
+      await alice.login(page, "channels/general");
+      const feed = page.getByTestId("message-feed");
+      await expect(feed.getByTestId("feed-day-divider")).toHaveCount(2);
+
+      const firstCard = feed.locator(`[data-message-id="${humanFirstId}"]`);
+      const secondCard = feed.locator(`[data-message-id="${humanSecondId}"]`);
+      await expect(firstCard).toHaveAttribute("data-grouped", "false");
+      await expect(secondCard).toHaveAttribute("data-grouped", "false");
+      await expect(
+        firstCard.locator('[data-avatar-variant="human"]'),
+      ).toHaveAttribute("data-avatar-shape", "circle");
+      await expect(secondCard.getByTestId("edited-badge")).toHaveText("Edited");
+
+      await expect(
+        firstCard.locator('[data-smart-link="github_pr"]'),
+      ).toContainText("github.com/comonadhq/nech#64");
+      await expect(
+        firstCard.locator('[data-smart-link="linear_issue"]'),
+      ).toContainText("linear.app/NECH-42");
+      await expect(firstCard.getByTestId("link-host-hint")).toHaveText(
+        "(b.com)",
+      );
+      await expect(firstCard.getByTestId("mention-link")).toContainText(
+        "@claude-runner",
+      );
+
+      const dualCard = feed.locator(`[data-message-id="${agentDualId}"]`);
+      await expect(
+        dualCard.locator('[data-avatar-base-icon="claude-code"]'),
+      ).toHaveAttribute("data-avatar-corner-icon", "codex");
+      const replyBar = dualCard.getByTestId("latest-reply-bar");
+      await expect(replyBar).toBeVisible();
+      await expect(dualCard.getByTestId("latest-reply")).toContainText(
+        "Shared Runner · Shipped clean PR #73 with zero raw Markdown.",
+      );
+      await expect(dualCard.getByTestId("latest-reply")).not.toContainText(
+        "**",
+      );
+      await expect(
+        replyBar.locator('[data-avatar-base-icon="t3-code"]'),
+      ).toBeVisible();
+
+      const promotedCard = feed.locator(
+        `[data-message-id="${customPromotedId}"]`,
+      );
+      await expect(
+        promotedCard.locator('[data-avatar-base-icon="antigravity"]'),
+      ).toBeVisible();
+      await expect(
+        promotedCard.locator("[data-avatar-corner-badge]"),
+      ).toHaveCount(0);
+
+      await replyBar.click();
+      const drawer = page.getByTestId("thread-drawer");
+      await expect(drawer).toBeVisible();
+      await expect(
+        drawer.getByRole("button", { name: "Extract memories" }),
+      ).toBeVisible();
+      await expect(
+        drawer.getByRole("button", { name: "Save as memory" }),
+      ).toBeVisible();
+      await assertZeroAxeViolations(page, "Chat UX desktop thread drawer");
+      await page.getByRole("button", { name: "Close thread" }).click();
+
+      await page.getByTestId("open-search-button").click();
+      const searchDialog = page.getByRole("dialog");
+      await searchDialog.getByLabel("Search query").fill("verification");
+      await searchDialog
+        .getByRole("button", { name: "Search", exact: true })
+        .click();
+      const hit = searchDialog.getByTestId("search-hit").first();
+      await expect(hit).toContainText(
+        "Dual-layer check with bold and docs for search preview verification.",
+      );
+      await expect(hit).not.toContainText("**bold**");
+      await searchDialog.getByRole("button", { name: "Close" }).click();
+
+      expect(laErrors).toEqual([]);
+      expect(
+        laConsoleErrors.filter(
+          (entry) =>
+            entry.includes("#418") ||
+            entry.includes("#425") ||
+            entry.toLowerCase().includes("hydration"),
+        ),
+      ).toEqual([]);
+      await assertZeroAxeViolations(page, "Chat UX desktop LA timezone");
+    } finally {
+      await laContext.close();
+    }
+
+    const tokyoMobileCtx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      timezoneId: "Asia/Tokyo",
+    });
+    const tokyoErrors: string[] = [];
+    const tokyoConsoleErrors: string[] = [];
+    try {
+      const mobilePage = await tokyoMobileCtx.newPage();
+      mobilePage.on("pageerror", (error) => tokyoErrors.push(error.message));
+      mobilePage.on("console", (msg) => {
+        if (msg.type() === "error") tokyoConsoleErrors.push(msg.text());
+      });
+
+      await alice.login(mobilePage, "channels/general");
+      const feed = mobilePage.getByTestId("message-feed");
+      await expect(feed.getByTestId("feed-day-divider")).toHaveCount(1);
+      const secondCard = feed.locator(`[data-message-id="${humanSecondId}"]`);
+      await expect(secondCard).toHaveAttribute("data-grouped", "true");
+      await expect(secondCard.getByTestId("edited-badge")).toHaveText("Edited");
+      await assertNoHorizontalOverflow(
+        mobilePage,
+        "Chat UX 390x844 touch Tokyo",
+      );
+      await assertZeroAxeViolations(mobilePage, "Chat UX 390x844 touch Tokyo");
+      expect(tokyoErrors).toEqual([]);
+      expect(
+        tokyoConsoleErrors.filter(
+          (entry) =>
+            entry.includes("#418") ||
+            entry.includes("#425") ||
+            entry.toLowerCase().includes("hydration"),
+        ),
+      ).toEqual([]);
+
+      const inviteRes = await mobilePage.request.post(
+        `${webOrigin}${board.base}invitations`,
+        {
+          headers: {
+            origin: webOrigin,
+            "x-nech-expected-workspace-id": board.id,
+          },
+          data: {
+            conversationId: board.general,
+            accessMode: "web_view",
+            historyMode: "none",
+            scopes: ["messages:read"],
+            requireApproval: false,
+            credentialTtlSeconds: 3600,
+            expiresInSeconds: 3600,
+          },
+        },
+      );
+      expect(inviteRes.status()).toBe(201);
+      const share = parseCreatedInvitation(await inviteRes.json());
+      if (share === undefined) throw new Error("Expected guest invitation");
+      const guestCtx = await browser.newContext();
+      try {
+        const guestPage = await guestCtx.newPage();
+        await guestPage.goto(share.url);
+        await guestPage.getByLabel("Display name").fill("Avatar Guest");
+        await guestPage
+          .getByLabel("External identifier")
+          .fill("avatar-guest@example.test");
+        await guestPage
+          .getByRole("button", { name: "Redeem and open Guest Web View" })
+          .click();
+        await guestPage.waitForURL((url) => url.pathname === "/guest");
+        await expect(
+          guestPage.getByTestId("guest-messages-panel"),
+        ).toBeVisible();
+
+        const guestMsgId = await sendMachine(
+          claudePat,
+          "Guest avatar check https://github.com/comonadhq/nech/pull/64",
+          { senderHarness: "Codex" },
+        );
+        await sendMachine(sharedPat, "Guest thread reply **masked** check.", {
+          threadRootMessageId: guestMsgId,
+          senderHarness: "T3 Code",
+        });
+
+        const guestList = guestPage.getByTestId("guest-message-list");
+        await expect(guestList).toContainText("Guest avatar check");
+        await expect(
+          guestList.locator('[data-avatar-surface="guest"]').first(),
+        ).toBeVisible();
+        await expect(
+          guestList.locator("[data-avatar-corner-badge]"),
+        ).toHaveCount(0);
+        await expect(guestList.locator("[data-harness-icon]")).toHaveCount(0);
+        await expect(
+          guestList.locator('[data-color-mode="brand"]'),
+        ).toHaveCount(0);
+        await expect(guestList).not.toContainText("Codex");
+        await expect(guestList).not.toContainText("T3 Code");
+        await assertZeroAxeViolations(guestPage, "Chat UX Guest View");
+      } finally {
+        await guestCtx.close();
+      }
+    } finally {
+      await tokyoMobileCtx.close();
+    }
+  });
 });

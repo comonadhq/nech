@@ -1370,7 +1370,7 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
     }
   });
 
-  test("[control:ce-mcp-clientinfo-fallback] fills omitted machine senderHarness from stateful MCP clientInfo at v5, keeps explicit and blank/null semantics, survives provider edit, and ignores humans/guests/custom", async () => {
+  test("[control:ce-mcp-clientinfo-fallback] [control:mcp-clientinfo-harness-fallback] fills omitted machine senderHarness from stateful MCP clientInfo at v5, keeps explicit and blank/null semantics, survives provider edit, and ignores humans/guests/custom", async () => {
     const connRes = await app.fetch(
       new Request(`${PUBLIC_API_ORIGIN}/v1/connections`, {
         method: "POST",

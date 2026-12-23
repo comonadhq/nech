@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] marketing-landing spec-links matrix, ChangeProof, and formal/WaitlistDoubleOptIn reference existing files, all 7 criteria, 10 invariants, 16 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/marketing-landing.md";
-    const linksPath = ".astack/marketing-landing-links.json";
-    const proofPath = ".astack/proof/marketing-landing.json";
+  test("[control:spec-trace-valid] chat-experience-and-avatars spec-links matrix, ChangeProof, and formal/ChatExperienceAndAvatars reference existing files, all 7 criteria, 6 invariants, 10 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/chat-experience-and-avatars.md";
+    const linksPath = ".astack/chat-experience-and-avatars-links.json";
+    const proofPath = ".astack/proof/chat-experience-and-avatars.json";
     for (const path of [
       planPath,
       linksPath,
@@ -225,6 +225,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/nech-project-channel-agents-md.json",
       ".astack/archive/rich-message-presentation.json",
       ".astack/archive/message-sender-harness.json",
+      ".astack/archive/marketing-landing.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -245,6 +246,9 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(false);
     expect(
       existsSync(join(REPO_ROOT, ".astack/proof/message-sender-harness.json")),
+    ).toBe(false);
+    expect(
+      existsSync(join(REPO_ROOT, ".astack/proof/marketing-landing.json")),
     ).toBe(false);
     expect(existsSync(join(REPO_ROOT, "CLAUDE.md"))).toBe(false);
     const agentsMd = read("AGENTS.md");
@@ -294,15 +298,15 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "waitlist-double-opt-in",
-      "waitlist-consent-plan",
-      "waitlist-uniform-reply",
-      "waitlist-confirm-retry",
+      "chat-ux-avatar-links-previews",
+      "connection-provider-update-auth",
+      "mcp-clientinfo-harness-fallback",
+      "connection-provider-update-tx",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
-    expect(exemptions).toHaveLength(17);
+    expect(exemptions).toHaveLength(77);
     const exempt = exemptions.map((entry) => {
       const id = textValue(entry.control);
       expect(entry.kind).toBe("regression");
@@ -318,38 +322,38 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("marketing-landing");
-    expect(proof.base).toBe("d6dde30149ee8764b0feb0ec2bb58b85c989d915");
+    expect(proof.change).toBe("chat-experience-and-avatars");
+    expect(proof.base).toBe("33fe261dc6b74d293c7a8f75cdd3a8393e777c46");
     const domain = record(proof.domain);
-    expect(domain.context).toBe("Protocols");
+    expect(domain.context).toBe("Communication");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "packages/protocols/src/resend-waitlist.ts",
-      symbol: "WaitlistClaim",
+      path: "packages/contracts/src/participant-avatar.ts",
+      symbol: "ParticipantAvatarSpec",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/WaitlistDoubleOptIn.tla");
-    expect(model.config).toBe("formal/WaitlistDoubleOptIn.cfg");
+    expect(model.module).toBe("formal/ChatExperienceAndAvatars.tla");
+    expect(model.config).toBe("formal/ChatExperienceAndAvatars.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(10);
+    expect(invariants).toHaveLength(6);
     expect(invariants[0]).toBe("TypeOK");
-    expect(invariants.at(-1)).toBe("WaitlistDoubleOptInSafety");
+    expect(invariants.at(-1)).toBe("ChatExperienceSafety");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
       (match) => textValue(match[1]),
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter(
-      (id) => id !== "TypeOK" && id !== "WaitlistDoubleOptInSafety",
+      (id) => id !== "TypeOK" && id !== "ChatExperienceSafety",
     );
-    expect(safety).toHaveLength(8);
+    expect(safety).toHaveLength(4);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -362,13 +366,13 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(16);
+    expect(negatives).toHaveLength(10);
     for (const requiredAction of [
-      "ReceiveRequest",
-      "PlanConfirm",
-      "ApplyCall",
-      "SendEmail",
-      "Leave",
+      "OpenMcpSession",
+      "SendMcpMessage",
+      "UpdateConnectionProvider",
+      "ReadSurface",
+      "FormatLinkAndPreview",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -433,39 +437,59 @@ describe("PR CI workflow security and pin invariants", () => {
       }),
     ).toEqual([
       {
-        modelAction: "ReceiveRequest",
-        path: "apps/api/src/waitlist.ts",
-        symbol: "mountWaitlistRoutes",
+        modelAction: "OpenMcpSession",
+        path: "packages/contracts/src/harness-catalog.ts",
+        symbol: "resolveMcpClientInfoHarness",
       },
       {
-        modelAction: "ReceiveRequest",
-        path: "apps/api/src/waitlist-token.ts",
-        symbol: "openWaitlistToken",
+        modelAction: "SendMcpMessage",
+        path: "apps/api/src/mcp.ts",
+        symbol: "applyMcpToolDefaultArguments",
       },
       {
-        modelAction: "PlanConfirm",
-        path: "packages/protocols/src/resend-waitlist.ts",
-        symbol: "parseContactLookup",
+        modelAction: "SendMcpMessage",
+        path: "packages/db/src/messaging.ts",
+        symbol: "appendMessageInTx",
       },
       {
-        modelAction: "PlanConfirm",
-        path: "packages/protocols/src/resend-waitlist.ts",
-        symbol: "planWaitlistConfirm",
+        modelAction: "UpdateConnectionProvider",
+        path: "packages/domain/src/connections.ts",
+        symbol: "parseUpdateConnectionCommand",
       },
       {
-        modelAction: "FailContactRead",
-        path: "packages/protocols/src/resend-waitlist.ts",
-        symbol: "parseNewsChoice",
+        modelAction: "UpdateConnectionProvider",
+        path: "packages/db/src/connections.ts",
+        symbol: "updateConnectionProviderInTx",
       },
       {
-        modelAction: "ApplyCall",
-        path: "packages/protocols/src/resend-waitlist.ts",
-        symbol: "readResendWrite",
+        modelAction: "ReadSurface",
+        path: "packages/contracts/src/participant-avatar.ts",
+        symbol: "resolveParticipantAvatarSpec",
       },
       {
-        modelAction: "SendEmail",
-        path: "packages/protocols/src/resend-waitlist.ts",
-        symbol: "buildConfirmationEmail",
+        modelAction: "ReadSurface",
+        path: "packages/ui/src/components/participant-avatar.tsx",
+        symbol: "ParticipantAvatar",
+      },
+      {
+        modelAction: "ReadSurface",
+        path: "packages/ui/src/components/harness-icons/brand-colors.ts",
+        symbol: "getBrandIconTheme",
+      },
+      {
+        modelAction: "ReadSurface",
+        path: "packages/db/src/messaging.ts",
+        symbol: "hydrateConversationMessagesInTx",
+      },
+      {
+        modelAction: "FormatLinkAndPreview",
+        path: "packages/contracts/src/rich-text-links.ts",
+        symbol: "formatSmartLinkLabel",
+      },
+      {
+        modelAction: "FormatLinkAndPreview",
+        path: "packages/contracts/src/rich-text-preview.ts",
+        symbol: "toPlainMessagePreview",
       },
     ]);
 

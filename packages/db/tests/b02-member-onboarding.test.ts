@@ -1729,7 +1729,7 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
     }
   }, 60_000);
 
-  test("[control:ce-db-provider-and-previews] updates provider without realtime drop, masks guest latestReply, and strips Markdown across all five #63 previews", async () => {
+  test("[control:ce-db-provider-and-previews] [control:connection-provider-update-tx] updates provider without realtime drop, masks guest latestReply, and strips Markdown across all five #63 previews", async () => {
     const fx = await createOnboardingFixture();
     const listener = postgres(ADMIN_URL, {
       max: 1,
