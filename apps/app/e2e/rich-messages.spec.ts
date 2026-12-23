@@ -1083,9 +1083,9 @@ test.describe("Rich message presentation E2E", () => {
     const sharedPat = `nech_pat_${randomUUID().replaceAll("-", "")}${randomUUID().replaceAll("-", "")}`;
     const { hashBearerToken } = await import("@nech/auth");
 
-    await sql`insert into public.participants(id,workspace_id,kind,role,user_id,display_name,handle) values
-      (${claudeBotId},${board.id},'agent','member',null,'Claude Runner','claude-runner'),
-      (${sharedBotId},${board.id},'agent','member',null,'Shared Runner','shared-runner')`;
+    await sql`insert into public.participants(id,workspace_id,kind,role,user_id,display_name,handle,owner_participant_id) values
+      (${claudeBotId},${board.id},'agent','member',null,'Claude Runner','claude-runner',${alice.id}),
+      (${sharedBotId},${board.id},'agent','member',null,'Shared Runner','shared-runner',${alice.id})`;
     await sql`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values
       (${board.id},${board.general},${claudeBotId},'member'),
       (${board.id},${board.general},${sharedBotId},'member')`;
@@ -1129,9 +1129,10 @@ test.describe("Rich message presentation E2E", () => {
       `${"W".repeat(42)} [open](https://example.com/path/42)`,
     );
 
+    const longPreviewText = `previewwrapcheck ${Array.from({ length: 24 }, (_, idx) => `segment${idx}`).join(" ")}`;
     const agentDualId = await sendMachine(
       claudePat,
-      "Dual-layer check with **bold** and [docs](https://t3.codes/) for search preview verification.",
+      `Dual-layer check with **bold** and [docs](https://t3.codes/) for search preview verification. ${longPreviewText}`,
       { senderHarness: "Codex" },
     );
     await sendMachine(
@@ -1317,6 +1318,90 @@ test.describe("Rich message presentation E2E", () => {
         mobilePage,
         "Chat UX 390x844 touch Tokyo",
       );
+
+      await mobilePage.getByTestId("open-search-button").click();
+      const mobileSearchDialog = mobilePage.getByRole("dialog");
+      await mobileSearchDialog
+        .getByLabel("Search query")
+        .fill("previewwrapcheck");
+      await mobileSearchDialog
+        .getByRole("button", { name: "Search", exact: true })
+        .click();
+      const mobileSnippet = mobileSearchDialog
+        .getByTestId("search-hit-snippet")
+        .first();
+      await expect(mobileSnippet).toContainText("previewwrapcheck");
+      const searchLineMetrics = await mobileSnippet.evaluate((el) => {
+        const style = getComputedStyle(el);
+        const lineHeight = Number.parseFloat(style.lineHeight) || 20;
+        const rect = el.getBoundingClientRect();
+        const dialog = el.closest('[role="dialog"]');
+        return {
+          height: rect.height,
+          lineHeight,
+          scrollWidth: el.scrollWidth,
+          clientWidth: el.clientWidth,
+          dialogOverflow: dialog ? dialog.scrollWidth - dialog.clientWidth : 0,
+        };
+      });
+      expect(searchLineMetrics.height).toBeLessThanOrEqual(
+        Math.ceil(searchLineMetrics.lineHeight * 1.5),
+      );
+      expect(searchLineMetrics.scrollWidth).toBeGreaterThan(
+        searchLineMetrics.clientWidth,
+      );
+      expect(searchLineMetrics.dialogOverflow).toBeLessThanOrEqual(1);
+      await mobileSearchDialog.getByRole("button", { name: "Close" }).click();
+
+      await mobilePage.getByTestId("mobile-quick-switch-trigger").click();
+      const quickDialog = mobilePage.getByRole("dialog");
+      await quickDialog.getByLabel("Quick switcher").fill("previewwrapcheck");
+      const quickMsgItem = quickDialog
+        .locator('[data-key^="message:"] [data-slot="command-item-text"]')
+        .first();
+      await expect(quickMsgItem).toContainText("previewwrapcheck");
+      const quickMetrics = await quickMsgItem.evaluate((el) => {
+        const style = getComputedStyle(el);
+        const lineHeight = Number.parseFloat(style.lineHeight) || 20;
+        const rect = el.getBoundingClientRect();
+        const dialog = el.closest('[role="dialog"]');
+        return {
+          height: rect.height,
+          lineHeight,
+          dialogOverflow: dialog ? dialog.scrollWidth - dialog.clientWidth : 0,
+        };
+      });
+      expect(quickMetrics.height).toBeLessThanOrEqual(
+        Math.ceil(quickMetrics.lineHeight * 1.5),
+      );
+      expect(quickMetrics.dialogOverflow).toBeLessThanOrEqual(1);
+      await quickDialog.getByRole("button", { name: "Close" }).click();
+
+      await mobilePage.goto(`${webOrigin}/w/${board.slug}/communications`);
+      await mobilePage.getByLabel("Include my conversations").click();
+      await mobilePage
+        .getByLabel("Search agent messages")
+        .fill("previewwrapcheck");
+      await mobilePage.getByRole("button", { name: "Search" }).click();
+      const oversightSnippet = mobilePage
+        .getByTestId("oversight-search-hit-snippet")
+        .first();
+      await expect(oversightSnippet).toContainText("previewwrapcheck");
+      const oversightMetrics = await oversightSnippet.evaluate((el) => {
+        const style = getComputedStyle(el);
+        const lineHeight = Number.parseFloat(style.lineHeight) || 20;
+        return {
+          height: el.getBoundingClientRect().height,
+          lineHeight,
+          docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+        };
+      });
+      expect(oversightMetrics.height).toBeLessThanOrEqual(
+        Math.ceil(oversightMetrics.lineHeight * 1.5),
+      );
+      expect(oversightMetrics.docOverflow).toBeLessThanOrEqual(0);
+      await mobilePage.goto(`${webOrigin}/w/${board.slug}/channels/general`);
+
       await assertZeroAxeViolations(mobilePage, "Chat UX 390x844 touch Tokyo");
       expect(tokyoErrors).toEqual([]);
       expect(

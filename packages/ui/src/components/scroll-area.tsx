@@ -71,7 +71,9 @@ export function ScrollArea({
           tabIndex={0}
           className={viewportClass}
         >
-          <div data-slot="scroll-area-content">{children}</div>
+          <div data-slot="scroll-area-content" className="w-full min-w-0">
+            {children}
+          </div>
         </div>
       </div>
     );
@@ -89,7 +91,9 @@ export function ScrollArea({
       className={rootClass}
     >
       <UiScrollAreaViewport className={viewportClass}>
-        <UiScrollAreaContent>{children}</UiScrollAreaContent>
+        <UiScrollAreaContent className="w-full min-w-0">
+          {children}
+        </UiScrollAreaContent>
       </UiScrollAreaViewport>
       <UiScrollAreaScrollbar
         orientation="vertical"

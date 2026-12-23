@@ -15,7 +15,11 @@ import { loadOAuthWorkspaces } from "../src/lib/oauth-workspaces";
 import { buildAdminProfilePatch } from "../src/lib/m5-client-model";
 import { OAuthConsentClient } from "../src/components/oauth-consent-client";
 import { MemberConnectionsClient } from "../src/components/member-connections-client";
-import { workspaceViews } from "../src/components/quick-switcher";
+import {
+  QuickSwitcher,
+  workspaceViews,
+} from "../src/components/quick-switcher";
+import { CommunicationsListClient } from "../src/components/oversight/communications-list-client";
 import { SearchDialog } from "../src/components/search-dialog";
 import { DEFAULT_WORKSPACE_ORIGINS } from "@nech/contracts";
 import {
@@ -775,7 +779,9 @@ describe("B03 oversight and member connection BFF routes", () => {
 
         const emptySearch = await searchOversightRoute(
           makeRequest("oversight/search?query=%20"),
-          { params: Promise.resolve({ workspaceSlug: "team" }) },
+          {
+            params: Promise.resolve({ workspaceSlug: "team" }),
+          },
         );
         expect(emptySearch.status).toBe(400);
 
@@ -2313,5 +2319,110 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
     expect(html).toContain("Shared Runner · Clean oversight reply preview");
     expect(html).toContain('data-avatar-base-icon="t3-code"');
     expect(html).toContain('data-color-mode="brand"');
+  });
+
+  test("secondary preview items in QuickSwitcher and CommunicationsListClient enforce single-line truncation without flex overflow", () => {
+    const queryClient = new QueryClient();
+    const router: AppRouterInstance = {
+      back: () => {},
+      forward: () => {},
+      refresh: () => {},
+      push: () => {},
+      replace: () => {},
+      prefetch: () => {},
+    };
+    const longPreview = "Oversight long preview ".repeat(12) + "ending-marker";
+    const listHtml = renderToStaticMarkup(
+      React.createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        React.createElement(
+          NuqsTestingAdapter,
+          null,
+          React.createElement(CommunicationsListClient, {
+            workspaceSlug: "acme",
+            ownedAgents: [],
+            initialList: {
+              conversations: [
+                makeConversation(1, {
+                  latestMessagePreview: {
+                    messageId: MSG_ID,
+                    sequence: "1",
+                    senderParticipantId: AGENT_ID,
+                    senderDisplayName: "Scout Bot",
+                    senderHandle: "scout",
+                    postedAt: "2026-12-23T09:00:00.000Z",
+                    snippet: longPreview,
+                  },
+                }),
+              ],
+              hasMore: false,
+              nextCursor: null,
+            },
+          }),
+        ),
+      ),
+    );
+    expect(listHtml).toMatch(
+      /class="[^"]*\bmin-w-0\b[^"]*\bflex-1\b[^"]*\btruncate\b[^"]*"[^>]*data-testid="oversight-latest-preview"|data-testid="oversight-latest-preview"[^>]*class="[^"]*\bmin-w-0\b[^"]*\bflex-1\b[^"]*\btruncate\b/,
+    );
+
+    const switcherHtml = renderToStaticMarkup(
+      React.createElement(
+        AppRouterContext.Provider,
+        { value: router },
+        React.createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          React.createElement(QuickSwitcher, {
+            open: true,
+            onOpenChange: () => {},
+            view: {
+              workspace: { id: WS_ID, slug: "acme", name: "Acme" },
+              viewer: {
+                participantId: OWNER_ID,
+                displayName: "Owner",
+                handle: "owner",
+                kind: "human",
+                role: "owner",
+                canCreateChannel: true,
+                canCreateDm: true,
+                canManageWorkspace: true,
+                canSend: true,
+                capabilities: [],
+                description: null,
+                knowledgeDomains: [],
+                profileRevision: 1,
+              },
+              channels: [
+                {
+                  conversationId: CONV_ID,
+                  slug: "general",
+                  name: "General",
+                  purpose: null,
+                  kind: "public_channel",
+                  archivedAt: null,
+                  lastSequence: "1",
+                  lastMessageAt: null,
+                  unreadCount: 0,
+                  memberCount: 1,
+                },
+              ],
+              discoverableChannels: [],
+              directMessages: [],
+              participants: [],
+              activeChannel: null,
+              activeConversation: null,
+              messages: [],
+              nextBeforeSequence: null,
+              memberships: [],
+            },
+          }),
+        ),
+      ),
+    );
+    expect(switcherHtml).toMatch(
+      /data-slot="command-item-text"[^>]*class="[^"]*\btruncate\b|class="[^"]*\btruncate\b[^"]*"[^>]*data-slot="command-item-text"/,
+    );
   });
 });
