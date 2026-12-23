@@ -1516,6 +1516,24 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     expect(
       inferOAuthProviderSlug("Google Antigravity", "http://127.0.0.1/cb"),
     ).toBe("antigravity");
+    expect(
+      inferOAuthProviderSlug("Customized MCP Client", "http://127.0.0.1/cb"),
+    ).toBe("custom");
+    expect(
+      inferOAuthProviderSlug("Authorized Agent", "http://127.0.0.1/cb"),
+    ).toBe("custom");
+    expect(inferOAuthProviderSlug("Amuse Bot", "http://127.0.0.1/cb")).toBe(
+      "custom",
+    );
+    expect(inferOAuthProviderSlug("Zed Editor", "http://127.0.0.1/cb")).toBe(
+      "zed",
+    );
+    expect(
+      inferOAuthProviderSlug("T3 Code Desktop", "http://127.0.0.1/cb"),
+    ).toBe("t3-code");
+    expect(
+      inferOAuthProviderSlug("Claude Code CLI", "http://127.0.0.1/cb"),
+    ).toBe("claude-code");
 
     const parsedHarness = parseConversationMessage({
       id: DELIVERY_ID,

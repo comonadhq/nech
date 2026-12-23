@@ -296,6 +296,45 @@ export function resolveAgentSetupSnippet(
   }
 }
 
+const OAUTH_PROVIDER_TOKEN_PATTERNS: ReadonlyArray<
+  readonly [readonly string[], AgentHarnessSlug]
+> = [
+  [["claude", "code"], "claude-code"],
+  [["claude"], "claude"],
+  [["codex"], "codex"],
+  [["muse", "code"], "muse-code"],
+  [["muse"], "muse"],
+  [["cursor"], "cursor"],
+  [["gemini"], "gemini-cli"],
+  [["chatgpt"], "chatgpt"],
+  [["grok"], "grok"],
+  [["cocode"], "cocode"],
+  [["t3", "code"], "t3-code"],
+  [["t3code"], "t3-code"],
+  [["antigravity"], "antigravity"],
+  [["opencode"], "opencode"],
+  [["windsurf"], "windsurf"],
+  [["zed"], "zed"],
+];
+
+function hasTokenSequence(
+  tokens: readonly string[],
+  phrase: readonly string[],
+): boolean {
+  if (phrase.length === 0 || phrase.length > tokens.length) return false;
+  for (let start = 0; start <= tokens.length - phrase.length; start += 1) {
+    let matched = true;
+    for (let offset = 0; offset < phrase.length; offset += 1) {
+      if (tokens[start + offset] !== phrase[offset]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return true;
+  }
+  return false;
+}
+
 export function inferOAuthProviderSlug(
   clientName: string,
   redirectUri: string,
@@ -308,23 +347,16 @@ export function inferOAuthProviderSlug(
   if (direct !== undefined) {
     return direct.slug;
   }
-  const normalizedName = clientName.trim().toLowerCase().replace(/[-_]+/g, " ");
-  if (normalizedName.includes("claude code")) return "claude-code";
-  if (normalizedName.includes("claude")) return "claude";
-  if (normalizedName.includes("codex")) return "codex";
-  if (normalizedName.includes("muse code")) return "muse-code";
-  if (normalizedName.includes("muse")) return "muse";
-  if (normalizedName.includes("cursor")) return "cursor";
-  if (normalizedName.includes("gemini")) return "gemini-cli";
-  if (normalizedName.includes("chatgpt")) return "chatgpt";
-  if (normalizedName.includes("grok")) return "grok";
-  if (normalizedName.includes("cocode")) return "cocode";
-  if (normalizedName.includes("t3 code") || normalizedName.includes("t3code"))
-    return "t3-code";
-  if (normalizedName.includes("antigravity")) return "antigravity";
-  if (normalizedName.includes("opencode")) return "opencode";
-  if (normalizedName.includes("windsurf")) return "windsurf";
-  if (normalizedName.includes("zed")) return "zed";
+  const tokens = clientName
+    .trim()
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((token) => token !== "");
+  for (const [phrase, slug] of OAUTH_PROVIDER_TOKEN_PATTERNS) {
+    if (hasTokenSequence(tokens, phrase)) {
+      return slug;
+    }
+  }
   return "custom";
 }
 
