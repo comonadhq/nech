@@ -149,11 +149,25 @@ describe("Step 1 Harness Catalog and Sender Harness normalization", () => {
       ok: true,
       value: "🚀".repeat(40),
     });
+    expect(normalizeSenderHarness("\u2699\uFE0F")).toEqual({
+      ok: true,
+      value: "\u2699\uFE0F",
+    });
 
     const rejectedCases: ReadonlyArray<readonly [string, string]> = [
       ["empty", ""],
       ["spaces only", "   \u00A0\u2003  "],
       ["variation selectors only", "\uFE0F\uFE0E"],
+      ["variation selector VS1", "\uFE00"],
+      ["variation selector VS14", "\uFE0D"],
+      ["Mongolian variation selector", "\u180B"],
+      ["Mongolian vowel separator", "\u180E"],
+      ["variation selector supplement start", "\u{E0100}"],
+      ["variation selector supplement end", "\u{E01EF}"],
+      ["soft hyphen only", "\u00AD"],
+      ["word joiner only", "\u2060"],
+      ["braille blank only", "\u2800"],
+      ["hangul filler only", "\u3164"],
       ["over max code points", "a".repeat(MAX_SENDER_HARNESS_CODE_POINTS + 1)],
       ["over max astral code points", "🚀".repeat(41)],
       ["C0 NUL", "Codex\u0000"],

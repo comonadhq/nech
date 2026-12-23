@@ -1,6 +1,6 @@
 begin;
 
-select plan(1073);
+select plan(1076);
 
 select is(
   (
@@ -10307,6 +10307,22 @@ select is(
   (select sender_harness is null from public.messages where id = current_setting('pgtap.sh_msg_id')::uuid),
   true,
   '[control:sh-sql-purge] purge_deleted_message_metadata_in_tx scrubs sender_harness to null'
+);
+
+select is(
+  private.is_valid_sender_harness(U&'\FE00'),
+  false,
+  '[control:sh-sql-check] is_valid_sender_harness rejects standalone variation selector U+FE00'
+);
+select is(
+  private.is_valid_sender_harness(U&'\+0E0100'),
+  false,
+  '[control:sh-sql-check] is_valid_sender_harness rejects standalone variation selector supplement U+E0100'
+);
+select is(
+  private.is_valid_sender_harness(U&'\2699\FE0F'),
+  true,
+  '[control:sh-sql-check] is_valid_sender_harness allows visible emoji with variation selector'
 );
 
 select is(

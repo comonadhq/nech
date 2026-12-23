@@ -28,7 +28,12 @@ begin
     return false;
   end if;
 
-  if pg_catalog.regexp_replace(p_value, U&'[ \FE0E\FE0F]+', '', 'g') = '' then
+  if pg_catalog.regexp_replace(
+    p_value,
+    U&'[ \00AD\034F\115F\1160\17B4\17B5\180B-\180F\2060-\2064\206A-\206F\2800\3164\FE00-\FE0F\FFA0\+0E0100-\+0E01EF]+',
+    '',
+    'g'
+  ) = '' then
     return false;
   end if;
 

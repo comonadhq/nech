@@ -941,13 +941,22 @@ function hasDisallowedSenderHarnessChar(value: string): boolean {
   return false;
 }
 
+const INVISIBLE_CODE_POINTS: ReadonlySet<number> = new Set([
+  0x20, 0x00ad, 0x034f, 0x115f, 0x1160, 0x17b4, 0x17b5, 0x2800, 0x3164, 0xffa0,
+]);
+
 function hasVisibleSenderHarnessChar(value: string): boolean {
   for (const ch of value) {
     const cp = ch.codePointAt(0);
     if (cp === undefined) continue;
-    if (cp !== 0x20 && cp !== 0xfe0e && cp !== 0xfe0f) {
-      return true;
-    }
+    const invisible =
+      INVISIBLE_CODE_POINTS.has(cp) ||
+      (cp >= 0x180b && cp <= 0x180f) ||
+      (cp >= 0x2060 && cp <= 0x2064) ||
+      (cp >= 0x206a && cp <= 0x206f) ||
+      (cp >= 0xfe00 && cp <= 0xfe0f) ||
+      (cp >= 0xe0100 && cp <= 0xe01ef);
+    if (!invisible) return true;
   }
   return false;
 }
