@@ -1,6 +1,6 @@
 begin;
 
-select plan(1076);
+select plan(1078);
 
 select is(
   (
@@ -10318,6 +10318,16 @@ select is(
   private.is_valid_sender_harness(U&'\+0E0100'),
   false,
   '[control:sh-sql-check] is_valid_sender_harness rejects standalone variation selector supplement U+E0100'
+);
+select is(
+  private.is_valid_sender_harness(U&'\+0E0061'),
+  false,
+  '[control:sh-sql-check] is_valid_sender_harness rejects standalone Unicode tag U+E0061'
+);
+select is(
+  private.is_valid_sender_harness(U&'\+01BCA0'),
+  false,
+  '[control:sh-sql-check] is_valid_sender_harness rejects standalone format control U+1BCA0'
 );
 select is(
   private.is_valid_sender_harness(U&'\2699\FE0F'),

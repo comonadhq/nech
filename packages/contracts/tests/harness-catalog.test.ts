@@ -194,6 +194,19 @@ describe("Step 1 Harness Catalog and Sender Harness normalization", () => {
       const result = normalizeSenderHarness(input);
       expect(result.ok, label).toBe(false);
     }
+
+    const invisiblePropertyRe =
+      /^(?:\p{Default_Ignorable_Code_Point}|\p{Format})$/u;
+    for (let cp = 0; cp <= 0x10ffff; cp += 1) {
+      if (cp >= 0xd800 && cp <= 0xdfff) continue;
+      const ch = String.fromCodePoint(cp);
+      if (invisiblePropertyRe.test(ch)) {
+        expect(
+          normalizeSenderHarness(ch).ok,
+          `U+${cp.toString(16).toUpperCase()}`,
+        ).toBe(false);
+      }
+    }
   });
 
   test("[control:sh-link-icon-resolver] maps harness and dev site domains to bundled icons and falls back to globe or mail", () => {

@@ -943,7 +943,8 @@ function hasDisallowedSenderHarnessChar(value: string): boolean {
 }
 
 const INVISIBLE_CODE_POINTS: ReadonlySet<number> = new Set([
-  0x20, 0x00ad, 0x034f, 0x115f, 0x1160, 0x17b4, 0x17b5, 0x2800, 0x3164, 0xffa0,
+  0x20, 0x00ad, 0x034f, 0x06dd, 0x070f, 0x08e2, 0x115f, 0x1160, 0x17b4, 0x17b5,
+  0x2800, 0x3164, 0xffa0, 0x110bd, 0x110cd,
 ]);
 
 function hasVisibleSenderHarnessChar(value: string): boolean {
@@ -952,11 +953,16 @@ function hasVisibleSenderHarnessChar(value: string): boolean {
     if (cp === undefined) continue;
     const invisible =
       INVISIBLE_CODE_POINTS.has(cp) ||
+      (cp >= 0x0600 && cp <= 0x0605) ||
+      (cp >= 0x0890 && cp <= 0x0891) ||
       (cp >= 0x180b && cp <= 0x180f) ||
-      (cp >= 0x2060 && cp <= 0x2064) ||
-      (cp >= 0x206a && cp <= 0x206f) ||
+      (cp >= 0x2060 && cp <= 0x206f) ||
       (cp >= 0xfe00 && cp <= 0xfe0f) ||
-      (cp >= 0xe0100 && cp <= 0xe01ef);
+      (cp >= 0xfff0 && cp <= 0xfffb) ||
+      (cp >= 0x13430 && cp <= 0x1343f) ||
+      (cp >= 0x1bca0 && cp <= 0x1bca3) ||
+      (cp >= 0x1d173 && cp <= 0x1d17a) ||
+      (cp >= 0xe0000 && cp <= 0xe0fff);
     if (!invisible) return true;
   }
   return false;
