@@ -23,7 +23,7 @@ import {
   AGENT_GUIDES_BY_SLUG,
   type AgentGuide,
 } from "../src/lib/agent-guides";
-import { selectorList, siteRules } from "./site-styles";
+import { cascadedDeclarations, selectorList, siteRules } from "./site-styles";
 
 const GUIDE_CORDS = {
   claude: "signal",
@@ -317,6 +317,13 @@ test("no documentation page joins words with a middle dot or an arrow", () => {
     expect(textOf(renderToStaticMarkup(createElement(page)))).not.toMatch(
       / · |→/,
     );
+});
+
+test("the lamps of all services share one column, whatever word follows", () => {
+  const columns = (name: string) =>
+    cascadedDeclarations(siteRules, name).get("grid-template-columns");
+  expect(columns("docs-lamps")).toBe("minmax(0, 1fr) auto");
+  expect(columns("docs-lamp-row")).toBe("subgrid");
 });
 
 test("[control:docs-brand-status] a lamp is lit only for a service that is operational, and the word follows it", async () => {

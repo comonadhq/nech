@@ -129,6 +129,9 @@
   }
 
   .docs-lamps {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 1.5rem;
     max-width: 48rem;
     margin-top: 2.5rem;
     padding: 0.75rem clamp(1.25rem, 3vw, 2rem);
@@ -137,11 +140,10 @@
   }
 
   .docs-lamp-row {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem 1.5rem;
     padding-block: 1.25rem;
   }
 

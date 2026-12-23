@@ -17,7 +17,7 @@ export default async function StatusPage() {
         <dl className="marketing-bakelite docs-lamps">
           {components.map(({ name, status }) => (
             <div key={name} className="docs-lamp-row">
-              <dt className="min-w-0 font-medium">{name}</dt>
+              <dt className="min-w-0 font-medium wrap-anywhere">{name}</dt>
               <dd className="flex items-center gap-3">
                 <span
                   aria-hidden="true"
