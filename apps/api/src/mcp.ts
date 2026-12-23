@@ -39,7 +39,11 @@ import {
   requestBodyTooLargeMessage,
 } from "@modelcontextprotocol/sdk/server/requestBody.js";
 import type { ParticipantPrincipal } from "@nech/auth";
-import { buildMcpServerInfo, type NechMcpServerInfo } from "@nech/contracts";
+import {
+  buildMcpInstructions,
+  buildMcpServerInfo,
+  type NechMcpServerInfo,
+} from "@nech/contracts";
 import {
   MCP_EVENT_CALLBACK_ERROR_CODE,
   MCP_EVENTS_EXTENSION_URI,
@@ -206,6 +210,7 @@ type NechInitializeResult = {
   readonly protocolVersion: string;
   readonly capabilities: NechMcpCapabilities;
   readonly serverInfo: NechMcpServerInfo;
+  readonly instructions: string;
 };
 
 type NechServerResult =
@@ -340,7 +345,8 @@ function registerNechMcpHandlers(
   context: (info: AuthInfo | undefined) => McpRequestContext,
   subscriptions?: McpSubscriptions,
 ) {
-  server.setRequestHandler(InitializeRequestSchema, async (request) => {
+  server.setRequestHandler(InitializeRequestSchema, async (request, extra) => {
+    const { principal } = context(extra.authInfo);
     const requestedVersion = request.params.protocolVersion;
     const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(
       requestedVersion,
@@ -354,6 +360,9 @@ function registerNechMcpHandlers(
         events: {},
       },
       serverInfo,
+      instructions: buildMcpInstructions(
+        principal.kind === "external-contact" ? "external_contact" : "member",
+      ),
     };
   });
   server.fallbackRequestHandler = async (request, extra) => {
