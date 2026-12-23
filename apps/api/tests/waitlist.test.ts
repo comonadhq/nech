@@ -105,6 +105,13 @@ test("[control:waitlist-ip-budget] a Redis outage still limits each network befo
     expect((await api.post(path, "{", "2001:db8:1:3::1")).status).toBe(400);
   }
 
+  const direct = createApi({ waitlist: resend.service, trustProxy: false });
+  for (let host = 1; host <= 11; host += 1)
+    expect([
+      host,
+      (await direct.post(SIGNUP, "{", `198.51.100.${host}`)).status,
+    ]).toEqual([host, host <= 10 ? 400 : 429]);
+
   const body = JSON.stringify(form).padEnd(WAITLIST_LIMITS.bodyBytes);
   expect((await api.post(SIGNUP, `${body} `)).status).toBe(400);
   expect(resend.calls).toEqual([]);
