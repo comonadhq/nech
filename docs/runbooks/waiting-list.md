@@ -41,7 +41,7 @@ Do these steps before you set the key. The confirm step fails when an object is 
 3. Write one Broadcast for the waiting list Segment. Select the news Topic. A Broadcast with no Topic ignores the Topic choice of each person.
 4. Put `{{{RESEND_UNSUBSCRIBE_URL}}}` in the text as a link. Add the company line from the site footer.
 5. Send a test to your own address. Press the unsubscribe link, and make sure that Resend shows the change.
-6. Nobody confirmed these addresses. Read the list and delete clear typing errors, such as `gmial.com`.
+6. Only a Contact with `waitlist_confirmed_at` has a confirmed address. Read the others and delete clear typing errors, such as `gmial.com`.
 7. Move about 50 people out of the waiting list Segment into a second Segment, so that nobody gets two invitations. Send the Broadcast to the second Segment first. Resend can pause the account above 4% of bounces or 0.08% of complaints, and that account also sends the mail of other products.
 8. When both rates stay low for one hour, send the Broadcast to the waiting list Segment.
 9. Examine both rates again after the first hour. Send no more mail while Resend shows a warning for one of them.
