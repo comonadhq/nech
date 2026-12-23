@@ -211,7 +211,12 @@ export function MessageFeed({
     void refreshLoadedHistory();
   });
 
-  const timeContext = useClientTimeContext();
+  const latestViewMessage = view.messages[view.messages.length - 1];
+  const timeRefreshKey =
+    latestViewMessage !== undefined
+      ? `${view.messages.length}:${latestViewMessage.id}:${latestViewMessage.postedAt}`
+      : "empty";
+  const timeContext = useClientTimeContext(timeRefreshKey);
   const { history, loading, error } = feedState;
   const older = history.conversationId === conversation ? history.items : [];
   const cursor = resolveFeedHistoryCursor(

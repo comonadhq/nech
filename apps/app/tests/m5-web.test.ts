@@ -47,6 +47,8 @@ import {
   formatDayDividerLabel,
   formatMessageTimestamp,
   getCalendarDayKey,
+  msUntilNextLocalMidnight,
+  reconcileClientTimeContext,
 } from "../src/lib/message-feed-model";
 import {
   parseConversationMessage,
@@ -358,7 +360,9 @@ describe("[control:b16-error-details] API to BFF to browser", () => {
     try {
       globalThis.fetch = Object.assign(
         async () => Response.json({ error }, { status }),
-        { preconnect: original.preconnect },
+        {
+          preconnect: original.preconnect,
+        },
       );
       const result = await listWorkspaces("test");
       const response = relayApiResult(result, headers);
@@ -580,6 +584,47 @@ describe("[control:b16-error-details] API to BFF to browser", () => {
       "message",
     ]);
 
+    expect(
+      msUntilNextLocalMidnight(
+        Date.parse("2026-12-23T07:59:50.000Z"),
+        "America/Los_Angeles",
+      ),
+    ).toBe(10_250);
+    expect(
+      msUntilNextLocalMidnight(
+        Date.parse("2026-12-23T12:00:00.000Z"),
+        "America/Los_Angeles",
+      ),
+    ).toBe(60 * 60 * 1000);
+
+    const beforeMidnight = reconcileClientTimeContext(
+      DEFAULT_CLIENT_TIME_CONTEXT,
+      Date.parse("2026-12-23T07:59:50.000Z"),
+      "America/Los_Angeles",
+    );
+    expect(
+      formatDayDividerLabel("2026-12-23T07:58:00.000Z", beforeMidnight),
+    ).toBe("Today");
+    const sameDayLater = reconcileClientTimeContext(
+      beforeMidnight,
+      Date.parse("2026-12-23T07:59:55.000Z"),
+      "America/Los_Angeles",
+    );
+    expect(sameDayLater).toBe(beforeMidnight);
+
+    const afterMidnight = reconcileClientTimeContext(
+      beforeMidnight,
+      Date.parse("2026-12-23T08:00:05.000Z"),
+      "America/Los_Angeles",
+    );
+    expect(afterMidnight).not.toBe(beforeMidnight);
+    expect(
+      formatDayDividerLabel("2026-12-23T07:58:00.000Z", afterMidnight),
+    ).toBe("Yesterday");
+    expect(
+      formatDayDividerLabel("2026-12-23T08:00:05.000Z", afterMidnight),
+    ).toBe("Today");
+
     const parsedReplyIdentity = parseConversationMessage({
       ...m6WithReplies,
       latestReply: {
@@ -694,7 +739,10 @@ describe("[control:b16-bff-contracts] M5 typed web requests and responses", () =
     const source = { ...profile, matchedDomains: ["docs"] };
     expect(
       m5.parseFindKnowledgeSourcesResponse({ ...page, sources: [source] }),
-    ).toEqual({ ...page, sources: [source] });
+    ).toEqual({
+      ...page,
+      sources: [source],
+    });
     const self = {
       participant: profile,
       workspaceId: bobId,
@@ -979,7 +1027,10 @@ describe("[control:b16-bff-contracts] M5 typed web requests and responses", () =
       ).toEqual(head);
       expect(
         m5.parseMemoryActionBody(m5.buildMemoryEditBody(edited, [])),
-      ).toEqual({ ...head, sources });
+      ).toEqual({
+        ...head,
+        sources,
+      });
       expect(m5.buildMemoryEditBody({ ...edited, sources: [] }, [])).toEqual({
         ...head,
         sources: [],
@@ -1054,7 +1105,10 @@ describe("M5 write intent and recovery", () => {
   test("the profile patch sends only edited fields on the observed revision", () => {
     expect(
       m5.buildProfilePatch(profile, { ...profile, description: "Docs" }),
-    ).toEqual({ expectedRevision: 0, description: "Docs" });
+    ).toEqual({
+      expectedRevision: 0,
+      description: "Docs",
+    });
     expect(
       m5.buildProfilePatch(profile, {
         ...profile,
@@ -1086,7 +1140,10 @@ describe("M5 write intent and recovery", () => {
     ).toEqual({ action: "release", leaseToken: 5, idempotencyKey: key });
     expect(
       m5.buildPoolActionBody({ action: "claim", idempotencyKey: key }, null),
-    ).toEqual({ action: "claim", idempotencyKey: key });
+    ).toEqual({
+      action: "claim",
+      idempotencyKey: key,
+    });
   });
   test("replacement confirmation uses the two observed versions and rejects a missing or wrong target", () => {
     const proposal = {
@@ -1167,7 +1224,10 @@ describe("M5 write intent and recovery", () => {
     ).toBeUndefined();
     expect(
       m5.parseReleaseRequestResponse({ ...transition, responseId: null }),
-    ).toEqual({ ...transition, responseId: null });
+    ).toEqual({
+      ...transition,
+      responseId: null,
+    });
     expect(
       m5.parseReleaseRequestResponse({
         ...transition,

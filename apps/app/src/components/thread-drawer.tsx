@@ -1055,7 +1055,12 @@ export function ThreadDrawer({
     })();
   }
 
-  const timeContext = useClientTimeContext();
+  const latestReplyMessage = thread?.replies[thread.replies.length - 1];
+  const timeRefreshKey =
+    latestReplyMessage !== undefined
+      ? `${thread?.replies.length ?? 0}:${latestReplyMessage.id}:${latestReplyMessage.postedAt}`
+      : (thread?.root.id ?? "empty");
+  const timeContext = useClientTimeContext(timeRefreshKey);
   const rootDeleted = thread?.root.status === "deleted";
   const canReply = view.viewer.canSend && !isArchived && !rootDeleted;
   const replyRows =

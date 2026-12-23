@@ -48,18 +48,125 @@ function resolveBrowserTimeZone(): string {
   return "UTC";
 }
 
-export function useClientTimeContext(): ClientTimeContext {
+const MAX_MIDNIGHT_TIMER_MS = 60 * 60 * 1000;
+const MIDNIGHT_BUFFER_MS = 250;
+
+export function msUntilNextLocalMidnight(
+  nowMs: number,
+  timeZone: string,
+): number {
+  if (!Number.isFinite(nowMs)) return MAX_MIDNIGHT_TIMER_MS;
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+      timeZone,
+    }).formatToParts(new Date(nowMs));
+    let hour = 0;
+    let minute = 0;
+    let second = 0;
+    for (const part of parts) {
+      if (part.type === "hour") hour = Number(part.value);
+      else if (part.type === "minute") minute = Number(part.value);
+      else if (part.type === "second") second = Number(part.value);
+    }
+    if (
+      !Number.isFinite(hour) ||
+      !Number.isFinite(minute) ||
+      !Number.isFinite(second)
+    ) {
+      return MAX_MIDNIGHT_TIMER_MS;
+    }
+    const normalizedHour = hour === 24 ? 0 : hour;
+    const msIntoSecond = ((nowMs % 1000) + 1000) % 1000;
+    const elapsedTodayMs =
+      ((normalizedHour * 60 + minute) * 60 + second) * 1000 + msIntoSecond;
+    const remainingMs = 24 * 60 * 60 * 1000 - elapsedTodayMs;
+    const targetMs = Math.max(1000, remainingMs + MIDNIGHT_BUFFER_MS);
+    return Math.min(MAX_MIDNIGHT_TIMER_MS, targetMs);
+  } catch {
+    return MAX_MIDNIGHT_TIMER_MS;
+  }
+}
+
+export function reconcileClientTimeContext(
+  previous: ClientTimeContext,
+  nowMs: number,
+  timeZone: string,
+): ClientTimeContext {
+  const nextIso = new Date(nowMs).toISOString();
+  if (
+    previous.isLocal &&
+    previous.timeZone === timeZone &&
+    previous.nowIso !== null &&
+    getCalendarDayKey(previous.nowIso, previous.timeZone) ===
+      getCalendarDayKey(nextIso, timeZone)
+  ) {
+    return previous;
+  }
+  return {
+    timeZone,
+    isLocal: true,
+    nowIso: nextIso,
+  };
+}
+
+export function useClientTimeContext(
+  refreshKey?: string | number | null,
+): ClientTimeContext {
   const [context, setContext] = React.useState<ClientTimeContext>(
     DEFAULT_CLIENT_TIME_CONTEXT,
   );
 
-  React.useEffect(() => {
-    setContext({
-      timeZone: resolveBrowserTimeZone(),
-      isLocal: true,
-      nowIso: new Date().toISOString(),
-    });
+  const syncNow = React.useCallback(() => {
+    const tz = resolveBrowserTimeZone();
+    const nowMs = Date.now();
+    setContext((prev) => reconcileClientTimeContext(prev, nowMs, tz));
   }, []);
+
+  React.useEffect(() => {
+    syncNow();
+  }, [syncNow, refreshKey]);
+
+  React.useEffect(() => {
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    const scheduleNext = (): void => {
+      const tz = resolveBrowserTimeZone();
+      const delayMs = msUntilNextLocalMidnight(Date.now(), tz);
+      timerId = setTimeout(() => {
+        syncNow();
+        scheduleNext();
+      }, delayMs);
+    };
+    scheduleNext();
+
+    const handleVisibility = (): void => {
+      if (
+        typeof document === "undefined" ||
+        document.visibilityState !== "hidden"
+      ) {
+        syncNow();
+      }
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("focus", syncNow);
+    }
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibility);
+    }
+
+    return () => {
+      if (timerId !== null) clearTimeout(timerId);
+      if (typeof window !== "undefined") {
+        window.removeEventListener("focus", syncNow);
+      }
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleVisibility);
+      }
+    };
+  }, [syncNow]);
 
   return context;
 }

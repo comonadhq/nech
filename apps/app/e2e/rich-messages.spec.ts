@@ -1287,6 +1287,24 @@ test.describe("Rich message presentation E2E", () => {
       await expect(hit).not.toContainText("**bold**");
       await searchDialog.getByRole("button", { name: "Close" }).click();
 
+      const midnightPage = await laContext.newPage();
+      await midnightPage.clock.install({
+        time: new Date("2026-12-23T07:59:50.000Z"),
+      });
+      await midnightPage.goto(`${webOrigin}/w/${board.slug}/channels/general`);
+      const midnightFeed = midnightPage.getByTestId("message-feed");
+      const dec22Divider = midnightFeed.locator(
+        '[data-testid="feed-day-divider"][data-day-key="2026-12-22"]',
+      );
+      const dec23Divider = midnightFeed.locator(
+        '[data-testid="feed-day-divider"][data-day-key="2026-12-23"]',
+      );
+      await expect(dec22Divider).toContainText("Today");
+      await midnightPage.clock.fastForward(15_000);
+      await expect(dec22Divider).toContainText("Yesterday");
+      await expect(dec23Divider).toContainText("Today");
+      await midnightPage.close();
+
       expect(laErrors).toEqual([]);
       expect(
         laConsoleErrors.filter(
