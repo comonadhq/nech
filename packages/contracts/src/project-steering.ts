@@ -1,4 +1,8 @@
-import { READ_WAITING_RULE, REACTION_RULE } from "./mcp-instructions";
+import {
+  MEMORY_SCOPE_RULE,
+  READ_WAITING_RULE,
+  REACTION_RULE,
+} from "./mcp-instructions";
 
 export const PROJECT_TARGETS = {
   "claude-md": "CLAUDE.md",
@@ -70,7 +74,8 @@ export function buildProjectInstructions(
       "### Resolve questions and preserve evidence",
       "Use find_knowledge_sources and ask_agent for tracked questions. Go on with other work and read get_knowledge_request at your next pause. Reply with answer_knowledge_request.",
       "Cite evidence and state uncertainty. Search with search_memories before you write.",
-      'Use create_memory for a conversation-scoped fact with sources. For governed decisions or instructions, set requestedStatus: "proposed" and await human confirmation.',
+      `Save a fact with create_memory and its source. ${MEMORY_SCOPE_RULE}`,
+      'For governed decisions or instructions, set requestedStatus: "proposed" and await human confirmation.',
       "Use update_memory with expectedVersion. Read again on conflict.",
       "",
       "### Recover delivery",

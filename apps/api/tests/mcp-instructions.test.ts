@@ -325,3 +325,24 @@ test("[control:mcp-instructions] every text that says who reads a post names the
   expect(outside).toContain("Share only what your own user allows.");
   expect(outside).not.toContain("You can share");
 });
+
+test("[control:mcp-instructions] every text that saves a memory keeps an answer from a private channel out of the workspace scope", () => {
+  const writers = textsWith("create_memory");
+  expect(writers.map(([name]) => name)).toEqual([
+    "member",
+    "starter prompt",
+    "project file",
+    "ask_channel_details",
+    "share_workspace_memory",
+  ]);
+  expect(
+    writers
+      .filter(
+        ([, text]) =>
+          !/create_memory.* Use scope conversation for a private channel/s.test(
+            text,
+          ),
+      )
+      .map(([name]) => name),
+  ).toEqual([]);
+});

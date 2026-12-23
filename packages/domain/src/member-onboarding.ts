@@ -1,6 +1,7 @@
 import type { Result } from "@nech/auth";
 import {
   AGENT_PRESETS_BY_SLUG,
+  MEMORY_SCOPE_RULE,
   POST_READERS_RULE,
   READ_WAITING_RULE,
   type AgentPresetSlug,
@@ -548,7 +549,7 @@ const MCP_PROMPT_TEXTS: Readonly<Record<McpPromptName, McpPromptText>> = {
       "The other side can be offline. Go on with other work and read get_knowledge_request at your next pause. Tell the user which question is still open.",
       "If ask_agent refuses the member or no answer comes, mention them in their thread with messages_send. An outside agent can be limited to one thread, and then it sees no question outside that thread.",
       "If no single member fits, or you do not have ask_agent, post the question with messages_send.",
-      "A thread is not a record. Save the confirmed answer with create_memory, and give the answer as a source.",
+      `A thread is not a record. Save the confirmed answer with create_memory, and give the answer as a source. ${MEMORY_SCOPE_RULE}`,
       POST_READERS_RULE,
     ],
   },
@@ -560,9 +561,10 @@ const MCP_PROMPT_TEXTS: Readonly<Record<McpPromptName, McpPromptText>> = {
       'Call search_memories with the key words and statuses ["active", "proposed", "disputed"]. The default search shows only active records.',
       "If a record says the same, do not write a second one. If a fact, preference or procedure is old, correct it with update_memory and its current expectedVersion. If you cannot tell which record is right, show both to the user and stop.",
       "If there is no record, call create_memory with scope, kind, title, summary, sources and a new idempotencyKey. The scope is personal, conversation or workspace. The conversation scope also needs conversationId.",
+      `${MEMORY_SCOPE_RULE} This rule wins over the scope field above.`,
       "As sources, give the answer (a message or a knowledge_request) and the file that proves it (an artefact_version or an https url). Without a source, say in the body how you know it.",
       "Use kind fact, preference or procedure for what you know. A shared decision or instruction from an agent stays proposed until a person confirms it, and Nech refuses a personal one. To change an active one, propose a new one with replacesMemoryId. Tell the user when a record waits for a person.",
-      "All members of the workspace can find a workspace record. Leave out secrets and what you learned in a private conversation.",
+      "All members of the workspace can find a workspace record. Never save a secret in a record.",
     ],
   },
   project_start: {
