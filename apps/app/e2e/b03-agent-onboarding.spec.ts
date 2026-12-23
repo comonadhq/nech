@@ -296,6 +296,9 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     await page.getByRole("option", { name: "CoCode", exact: true }).click();
     await page.getByTestId("save-provider-button").click();
     await expect(page.getByText("Connection provider updated.")).toBeVisible();
+    await expect(
+      setupGuide.locator('[data-harness-icon="cocode"]'),
+    ).toBeVisible();
     await assertZeroAxeViolations(page, "connections-provider-updated");
 
     const postRes = await fetch(`${apiOrigin}/v1/messages`, {

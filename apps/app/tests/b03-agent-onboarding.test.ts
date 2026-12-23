@@ -2135,4 +2135,53 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       },
     );
   });
+
+  test("refreshes created AgentSetupGuideCard provider and presetSlug from live connection after provider edit", async () => {
+    const { resolveCreatedGuideDisplay } =
+      await import("../src/lib/agent-onboarding-model");
+    const createdGuide = {
+      connectionId: CONN_ID,
+      participantDisplayName: "Bob Editable Bot",
+      presetSlug: "custom" as const,
+      provider: "custom",
+    };
+    expect(
+      resolveCreatedGuideDisplay(createdGuide, [
+        {
+          connectionId: CONN_ID,
+          participantDisplayName: "Bob Editable Bot",
+          provider: "claude-code",
+        },
+      ]),
+    ).toEqual({
+      agentName: "Bob Editable Bot",
+      provider: "claude-code",
+      presetSlug: "claude-code",
+    });
+    expect(
+      resolveCreatedGuideDisplay(createdGuide, [
+        {
+          connectionId: CONN_ID,
+          participantDisplayName: "Bob Editable Bot",
+          provider: "cocode",
+        },
+      ]),
+    ).toEqual({
+      agentName: "Bob Editable Bot",
+      provider: "cocode",
+      presetSlug: "custom",
+    });
+    const viewSource = readFileSync(
+      resolve(
+        import.meta.dir,
+        "..",
+        "src",
+        "components",
+        "connections",
+        "connections-workspace-view.tsx",
+      ),
+      "utf8",
+    );
+    expect(viewSource).toContain("resolveCreatedGuideDisplay");
+  });
 });
