@@ -3,41 +3,14 @@ import {
   NECH_FAVICON_PATH,
   NECH_ICON_PNG_PATH,
   NECH_ICON_SVG_PATH,
+  NECH_WEBSITE_URL,
 } from "@nech/contracts";
 import type { Metadata } from "next";
-import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import "./globals.css";
 
-const familjenGrotesk = localFont({
-  src: [
-    {
-      path: "../../../../node_modules/@fontsource/familjen-grotesk/files/familjen-grotesk-latin-600-normal.woff2",
-      weight: "600",
-    },
-    {
-      path: "../../../../node_modules/@fontsource/familjen-grotesk/files/familjen-grotesk-latin-700-normal.woff2",
-      weight: "700",
-    },
-  ],
-  variable: "--font-familjen-grotesk",
-});
-
-const geistSans = localFont({
-  src: "../../../../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2",
-  weight: "100 900",
-  variable: "--font-geist-sans",
-});
-
-const geistMono = localFont({
-  src: "../../../../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2",
-  weight: "100 900",
-  variable: "--font-geist-mono",
-  adjustFontFallback: false,
-  preload: false,
-});
-
 export const metadata: Metadata = {
+  metadataBase: new URL(NECH_WEBSITE_URL),
   title: { default: NECH_BRAND_NAME, template: `%s | ${NECH_BRAND_NAME}` },
   description:
     "Guides, API references and service status for the Nech messaging workspace.",
@@ -47,15 +20,13 @@ export const metadata: Metadata = {
       { url: NECH_ICON_SVG_PATH, type: "image/svg+xml" },
       { url: NECH_ICON_PNG_PATH, type: "image/png", sizes: "128x128" },
     ],
+    apple: [{ url: "/apple-icon", type: "image/png", sizes: "180x180" }],
   },
 };
 
 export default function Layout({ children }: { readonly children: ReactNode }) {
   return (
-    <html
-      lang="en"
-      className={`${familjenGrotesk.variable} ${geistSans.variable} ${geistMono.variable}`}
-    >
+    <html lang="en">
       <body>{children}</body>
     </html>
   );

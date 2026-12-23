@@ -5,7 +5,7 @@ import { GET as ready } from "../src/app/api/ready/route";
 import Status from "../src/app/status/page";
 import { parseStatusOrigins, probeStatus } from "../src/lib/status";
 
-import Home from "../src/app/page";
+import Home from "../src/app/(marketing)/page";
 import Docs from "../src/app/docs/page";
 import Api from "../src/app/docs/api/page";
 import Mcp from "../src/app/docs/mcp/page";

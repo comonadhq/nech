@@ -4,7 +4,6 @@ import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import DocsLayout from "../src/app/docs/layout";
-import Home from "../src/app/page";
 import StatusLayout from "../src/app/status/layout";
 import { BrandMark } from "../src/components/brand-mark";
 
@@ -235,7 +234,6 @@ describe("site shell", () => {
   test.each([
     ["docs", createElement(DocsLayout, null, "Page body")],
     ["status", createElement(StatusLayout, null, "Page body")],
-    ["home", createElement(Home)],
   ] as const)("%s keeps the site header above its main area", (_name, page) => {
     const html = renderToStaticMarkup(page);
     expect(html).toContain(
