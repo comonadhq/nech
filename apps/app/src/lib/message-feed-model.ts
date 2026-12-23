@@ -209,16 +209,14 @@ export function canGroupFeedMessages(
 export function buildMessageFeedRows(
   messages: readonly WebConversationMessage[],
   context: ClientTimeContext,
-  options?: { readonly includeDayDividers?: boolean | undefined },
 ): readonly MessageFeedRow[] {
-  const includeDayDividers = options?.includeDayDividers ?? true;
   const rows: MessageFeedRow[] = [];
   let lastDayKey: string | null = null;
   let previousMessage: WebConversationMessage | null = null;
 
   for (const message of messages) {
     const dayKey = getCalendarDayKey(message.postedAt, context.timeZone);
-    if (includeDayDividers && dayKey !== null && dayKey !== lastDayKey) {
+    if (dayKey !== null && dayKey !== lastDayKey) {
       rows.push({
         kind: "day_divider",
         dayKey,

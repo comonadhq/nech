@@ -96,3 +96,31 @@ export function MessageCardHeader({
     </div>
   );
 }
+
+export function FeedDayDivider({
+  dayKey,
+  label,
+}: {
+  readonly dayKey: string;
+  readonly label: string;
+}): React.JSX.Element {
+  return (
+    <li
+      data-testid="feed-day-divider"
+      data-day-key={dayKey}
+      className="py-3 first:pt-1"
+    >
+      <div
+        role="separator"
+        aria-label={label}
+        className="flex items-center gap-3"
+      >
+        <span aria-hidden="true" className="h-px flex-1 bg-edge" />
+        <span className="rounded-full border border-edge bg-surface px-2.5 py-0.5 text-xs font-medium text-ink-muted">
+          {label}
+        </span>
+        <span aria-hidden="true" className="h-px flex-1 bg-edge" />
+      </div>
+    </li>
+  );
+}

@@ -50,6 +50,7 @@ import {
 } from "../lib/workspace-shell-model";
 import { ThreadMemoryActions } from "./memory-client";
 import { MessageComposer, type ActiveMemberOption } from "./message-composer";
+import { FeedDayDivider } from "./feed/message-card-header";
 import { MessageCard } from "./message-feed";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
 import { useOptionalWorkspaceId, usePendingThreadReply } from "./providers";
@@ -1058,11 +1059,7 @@ export function ThreadDrawer({
   const rootDeleted = thread?.root.status === "deleted";
   const canReply = view.viewer.canSend && !isArchived && !rootDeleted;
   const replyRows =
-    thread !== null
-      ? buildMessageFeedRows(thread.replies, timeContext, {
-          includeDayDividers: false,
-        })
-      : [];
+    thread !== null ? buildMessageFeedRows(thread.replies, timeContext) : [];
 
   const panelBody = (
     <aside
@@ -1149,22 +1146,37 @@ export function ThreadDrawer({
                 </p>
               ) : (
                 <ol aria-label="Thread replies" className="space-y-0.5">
-                  {replyRows.map((row) =>
-                    row.kind === "message" ? (
-                      <MessageCard
-                        key={row.message.id}
-                        workspaceSlug={workspaceSlug}
-                        view={view}
-                        message={row.message}
-                        members={members}
-                        inThreadView
-                        grouped={row.grouped}
-                        timeContext={timeContext}
-                        onOpenRevisions={onOpenRevisions}
-                        onMutated={refreshBoth}
-                      />
-                    ) : null,
-                  )}
+                  {replyRows.map((row) => {
+                    switch (row.kind) {
+                      case "day_divider":
+                        return (
+                          <FeedDayDivider
+                            key={`day-${row.dayKey}`}
+                            dayKey={row.dayKey}
+                            label={row.label}
+                          />
+                        );
+                      case "message":
+                        return (
+                          <MessageCard
+                            key={row.message.id}
+                            workspaceSlug={workspaceSlug}
+                            view={view}
+                            message={row.message}
+                            members={members}
+                            inThreadView
+                            grouped={row.grouped}
+                            timeContext={timeContext}
+                            onOpenRevisions={onOpenRevisions}
+                            onMutated={refreshBoth}
+                          />
+                        );
+                      default: {
+                        const unhandled: never = row;
+                        return unhandled;
+                      }
+                    }
+                  })}
                 </ol>
               )}
               {loadMoreError !== null ? (

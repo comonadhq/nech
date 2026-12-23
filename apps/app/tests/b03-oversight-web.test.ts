@@ -33,6 +33,10 @@ import {
 import type { WebListThreadMessagesResponse } from "../src/lib/workspace-shell-model";
 import { WorkspaceMenu } from "../src/components/chrome/workspace-menu";
 import {
+  WorkspaceChromeProvider,
+  type RefreshConsumer,
+} from "../src/components/workspace-chrome";
+import {
   ChannelSettingsDialog,
   CreateChannelDialog,
   NewDirectMessageDialog,
@@ -2424,5 +2428,138 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
     expect(switcherHtml).toMatch(
       /data-slot="command-item-text"[^>]*class="[^"]*\btruncate\b|class="[^"]*\btruncate\b[^"]*"[^>]*data-slot="command-item-text"/,
     );
+  });
+
+  test("ThreadDrawer renders day dividers across midnight replies at 23:59 and 00:01", () => {
+    const queryClient = new QueryClient();
+    const rootMessage = {
+      status: "live" as const,
+      id: MSG_ID,
+      conversationId: CONV_ID,
+      senderParticipantId: OWNER_ID,
+      senderDisplayName: "Owner",
+      senderHandle: "owner",
+      senderKind: "human" as const,
+      senderPrimaryProvider: null,
+      senderHarness: null,
+      sequence: "1",
+      postedAt: "2026-12-22T23:50:00.000Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 2,
+      latestReplyAt: "2026-12-23T00:01:00.000Z",
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      kind: "message" as const,
+      requestId: null,
+      handoffId: null,
+      knowledgeRequestId: null,
+      correlationId: null,
+      causationId: null,
+      latestReply: null,
+      blocks: [{ type: "text" as const, text: "Root thread message" }],
+      mentions: [],
+    };
+    const replyLate = {
+      ...rootMessage,
+      id: ARTEFACT_ID,
+      sequence: "2",
+      postedAt: "2026-12-22T23:59:00.000Z",
+      threadRootMessageId: MSG_ID,
+      replyCount: 0,
+      latestReplyAt: null,
+      blocks: [{ type: "text" as const, text: "Late night reply" }],
+    };
+    const replyEarly = {
+      ...rootMessage,
+      id: CONN_ID,
+      sequence: "3",
+      postedAt: "2026-12-23T00:01:00.000Z",
+      threadRootMessageId: MSG_ID,
+      replyCount: 0,
+      latestReplyAt: null,
+      blocks: [{ type: "text" as const, text: "After midnight reply" }],
+    };
+    queryClient.setQueryData(["workspace-thread", "acme", CONV_ID, MSG_ID, 0], {
+      thread: {
+        root: rootMessage,
+        replies: [replyLate, replyEarly],
+        hasMore: false,
+        nextAfterSequence: null,
+      },
+      pageError: null,
+      wasLoadingMore: false,
+      completedTick: 0,
+      fulfilledDrainTicket: null,
+    });
+
+    const view = {
+      workspace: { id: WS_ID, slug: "acme", name: "Acme" },
+      viewer: {
+        participantId: OWNER_ID,
+        displayName: "Owner",
+        handle: "owner",
+        kind: "human" as const,
+        role: "owner" as const,
+        canCreateChannel: true,
+        canCreateDm: true,
+        canManageWorkspace: true,
+        canSend: true,
+        capabilities: [],
+        description: null,
+        knowledgeDomains: [],
+        profileRevision: 1,
+      },
+      channels: [],
+      discoverableChannels: [],
+      directMessages: [],
+      participants: [],
+      activeChannel: null,
+      activeConversation: null,
+      messages: [rootMessage],
+      nextBeforeSequence: null,
+      memberships: [],
+    };
+    const html = renderToStaticMarkup(
+      React.createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        React.createElement(
+          WorkspaceChromeProvider,
+          {
+            value: {
+              workspaceSlug: "acme",
+              status: "ready",
+              sidebar: view,
+              viewerRole: "owner",
+              viewer: view.viewer,
+              workspace: view.workspace,
+              realtimeStatus: "connected",
+              refreshSidebar: async () => {},
+              listeners: new Set<RefreshConsumer>(),
+            },
+          },
+          React.createElement(ThreadDrawer, {
+            workspaceSlug: "acme",
+            view,
+            conversationId: CONV_ID,
+            threadRootMessageId: MSG_ID,
+            isChannel: true,
+            isArchived: false,
+            members: [],
+            onClose: () => {},
+            onOpenRevisions: () => {},
+            onMutated: async () => {},
+          }),
+        ),
+      ),
+    );
+    const dividers = Array.from(
+      html.matchAll(/data-testid="feed-day-divider"/g),
+    );
+    expect(dividers).toHaveLength(2);
+    expect(html).toContain('data-day-key="2026-12-22"');
+    expect(html).toContain('data-day-key="2026-12-23"');
   });
 });

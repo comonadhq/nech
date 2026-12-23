@@ -1135,7 +1135,12 @@ test.describe("Rich message presentation E2E", () => {
       `Dual-layer check with **bold** and [docs](https://t3.codes/) for search preview verification. ${longPreviewText}`,
       { senderHarness: "Codex" },
     );
-    await sendMachine(
+    const threadReplyEarlyId = await sendMachine(
+      sharedPat,
+      "Midnight boundary reply before rollover.",
+      { threadRootMessageId: agentDualId, senderHarness: "T3 Code" },
+    );
+    const threadReplyLateId = await sendMachine(
       sharedPat,
       "**Shipped** clean [PR #73](https://github.com/comonadhq/nech/pull/73) with `zero` raw Markdown.",
       { threadRootMessageId: agentDualId, senderHarness: "T3 Code" },
@@ -1150,6 +1155,8 @@ test.describe("Rich message presentation E2E", () => {
     await sql`update public.messages set posted_at = '2026-12-23T08:01:00.000Z', revision_count = 1, edited_at = '2026-12-23T08:01:30.000Z' where id = ${humanSecondId}`;
     await sql`update public.messages set posted_at = '2026-12-23T08:01:30.000Z' where id = ${groupedLinkId}`;
     await sql`update public.messages set posted_at = '2026-12-23T08:02:00.000Z' where id = ${agentDualId}`;
+    await sql`update public.messages set posted_at = '2026-12-23T07:59:00.000Z' where id = ${threadReplyEarlyId}`;
+    await sql`update public.messages set posted_at = '2026-12-23T08:01:00.000Z' where id = ${threadReplyLateId}`;
     await sql`update public.messages set posted_at = '2026-12-23T08:03:00.000Z' where id = ${customPromotedId}`;
 
     const laContext = await browser.newContext({
@@ -1257,6 +1264,7 @@ test.describe("Rich message presentation E2E", () => {
       await replyBar.click();
       const drawer = page.getByTestId("thread-drawer");
       await expect(drawer).toBeVisible();
+      await expect(drawer.getByTestId("feed-day-divider")).toHaveCount(2);
       await expect(
         drawer.getByRole("button", { name: "Extract memories" }),
       ).toBeVisible();

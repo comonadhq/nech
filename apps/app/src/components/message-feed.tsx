@@ -23,6 +23,7 @@ import type {
 } from "../lib/workspace-shell-model";
 import { ArtefactAttachmentPicker } from "./feed/artefact-attachment-picker";
 import { MessageCard } from "./feed/message-card";
+import { FeedDayDivider } from "./feed/message-card-header";
 import type { ActiveMemberOption } from "./message-composer";
 import { useWorkspaceEvent } from "./workspace-chrome";
 
@@ -266,24 +267,11 @@ export function MessageFeed({
           switch (row.kind) {
             case "day_divider":
               return (
-                <li
+                <FeedDayDivider
                   key={`day-${row.dayKey}`}
-                  data-testid="feed-day-divider"
-                  data-day-key={row.dayKey}
-                  className="py-3 first:pt-1"
-                >
-                  <div
-                    role="separator"
-                    aria-label={row.label}
-                    className="flex items-center gap-3"
-                  >
-                    <span aria-hidden="true" className="h-px flex-1 bg-edge" />
-                    <span className="rounded-full border border-edge bg-surface px-2.5 py-0.5 text-xs font-medium text-ink-muted">
-                      {row.label}
-                    </span>
-                    <span aria-hidden="true" className="h-px flex-1 bg-edge" />
-                  </div>
-                </li>
+                  dayKey={row.dayKey}
+                  label={row.label}
+                />
               );
             case "message":
               return (
