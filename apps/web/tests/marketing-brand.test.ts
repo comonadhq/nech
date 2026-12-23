@@ -153,6 +153,15 @@ describe("documentation colours", () => {
   });
 });
 
+test("a warning on a docs page has Ink text on a Marigold tint", () => {
+  const page = colorTokens(siteRules, "marketing site-page");
+  expect(page.get("warning")).toBe("#1d1311");
+  expect(page.get("warning-subtle")).toBe("#fadfa4");
+  expect(
+    pairsBelow(page, [["warning", "warning-subtle"]], TEXT_CONTRAST_MINIMUM),
+  ).toEqual([]);
+});
+
 test("code on Bakelite keeps its text and controls at 4.5:1", () => {
   const ground = colorTokens(siteRules, "marketing-bakelite docs-code");
   expect(ground.get("surface-subtle")).toBe("#241613");

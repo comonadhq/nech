@@ -1,4 +1,9 @@
 @layer components {
+  .site-page {
+    --nech-color-warning: #1d1311;
+    --nech-color-warning-subtle: #fadfa4;
+  }
+
   .docs-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
