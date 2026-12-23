@@ -372,6 +372,7 @@ export * from "./mcp-prompts";
 export * from "./brand-mark";
 export * from "./mcp-identity";
 export * from "./company";
+export * from "./share-images";
 export * from "./waitlist";
 export {
   countCodePoints,
