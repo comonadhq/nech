@@ -548,6 +548,35 @@ test.describe("Rich message presentation E2E", () => {
     expect(mountedLiveRegions.afterCount).toBe(mountedLiveRegions.beforeCount);
     expect(mountedLiveRegions.allSameNodes).toBe(true);
 
+    const getterErrors: string[] = [];
+    const recordGetterError = (error: Error): void => {
+      getterErrors.push(error.message);
+    };
+    page.on("pageerror", recordGetterError);
+    try {
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          get() {
+            throw new DOMException("blocked", "NotAllowedError");
+          },
+        });
+      });
+      await expect(copyBtn).toHaveText("Copied");
+      await copyBtn.click();
+      await waitAnimationFrames(4);
+      expect(
+        getterErrors,
+        `throwing clipboard getter caused page errors: ${getterErrors.join("; ")}`,
+      ).toEqual([]);
+      await expect(longCopyStatus).toContainText(
+        "Clipboard unavailable. Select and copy manually.",
+      );
+      await expect(copyBtn).toHaveText("Copy");
+    } finally {
+      page.off("pageerror", recordGetterError);
+    }
+
     await toggle.click();
     await expect(clippedRegion).toHaveAttribute("data-clipped", "true");
     await expect(toggle).toHaveText("Show more");

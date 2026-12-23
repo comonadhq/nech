@@ -102,24 +102,27 @@ export function CopyCodeBlock({
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    if (
-      typeof navigator === "undefined" ||
-      navigator.clipboard === undefined ||
-      typeof navigator.clipboard.writeText !== "function"
-    ) {
-      if (mountedRef.current && attemptIdRef.current === attemptId) {
-        setStatus((current) => ({
-          kind: "failed",
-          revision: current.revision + 1,
-          keepInView: true,
-        }));
-      }
-      return;
-    }
-    const inputWatcher = watchUserInputDuringAsyncAction();
-    pendingInputWatcherRef.current = inputWatcher;
+    let inputWatcher: UserInputWatcher | null = null;
     try {
-      await navigator.clipboard.writeText(code);
+      const clipboard =
+        typeof navigator === "undefined" ? undefined : navigator.clipboard;
+      if (
+        clipboard === undefined ||
+        clipboard === null ||
+        typeof clipboard.writeText !== "function"
+      ) {
+        if (mountedRef.current && attemptIdRef.current === attemptId) {
+          setStatus((current) => ({
+            kind: "failed",
+            revision: current.revision + 1,
+            keepInView: true,
+          }));
+        }
+        return;
+      }
+      inputWatcher = watchUserInputDuringAsyncAction();
+      pendingInputWatcherRef.current = inputWatcher;
+      await clipboard.writeText(code);
       if (!mountedRef.current || attemptIdRef.current !== attemptId) {
         return;
       }
@@ -144,7 +147,8 @@ export function CopyCodeBlock({
       }, 2000);
     } catch {
       if (mountedRef.current && attemptIdRef.current === attemptId) {
-        const keepInView = !inputWatcher.hasUserInteracted();
+        const keepInView =
+          inputWatcher === null || !inputWatcher.hasUserInteracted();
         setStatus((current) => ({
           kind: "failed",
           revision: current.revision + 1,
@@ -152,9 +156,11 @@ export function CopyCodeBlock({
         }));
       }
     } finally {
-      inputWatcher.stop();
-      if (pendingInputWatcherRef.current === inputWatcher) {
-        pendingInputWatcherRef.current = null;
+      if (inputWatcher !== null) {
+        inputWatcher.stop();
+        if (pendingInputWatcherRef.current === inputWatcher) {
+          pendingInputWatcherRef.current = null;
+        }
       }
     }
   }
