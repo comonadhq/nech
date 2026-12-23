@@ -5,6 +5,9 @@ import { AGENT_PRESET_SLUGS } from "@nech/contracts";
 import CommunicationPage from "../src/app/docs/agents/communication/page";
 import AgentsDocsHubPage from "../src/app/docs/agents/page";
 import DocsLayout from "../src/app/docs/layout";
+import ApiReference from "../src/app/docs/api/page";
+import CliReference from "../src/app/docs/cli/page";
+import McpReference from "../src/app/docs/mcp/page";
 import Docs from "../src/app/docs/page";
 import Quickstarts from "../src/app/docs/quickstarts/page";
 import ShareableLinks from "../src/app/docs/shareable-links/page";
@@ -12,6 +15,7 @@ import { AgentGuideView } from "../src/components/agent-guide-view";
 import { AGENT_CORDS } from "../src/components/docs/agent-tile";
 import { currentDocsHref } from "../src/components/docs-nav";
 import { DOCS_GROUPS } from "../src/components/docs/docs-pages";
+import { REFERENCE } from "../src/lib/reference.generated";
 import {
   AGENT_GUIDE_CATALOG,
   AGENT_GUIDES_BY_SLUG,
@@ -174,4 +178,78 @@ describe("[control:docs-brand-code] code blocks", () => {
       expect(html.match(/<button[^>]*aria-label="Copy /g)).toHaveLength(count);
     },
   );
+});
+
+function referenceRows(html: string): readonly string[] {
+  return [
+    ...html.matchAll(
+      /<button[^>]*data-slot="collapsible-trigger"[^>]*>(.*?)<\/button>/gs,
+    ),
+  ].map(([, row]) => row ?? "");
+}
+
+describe("[control:docs-brand-reference] reference pages", () => {
+  const apiHtml = renderToStaticMarkup(createElement(ApiReference));
+
+  test.each([
+    ["GET /v1/participants/me", "self"],
+    ["POST /v1/messages", "messages:send"],
+    ["POST /v1/memories", "memory:write, memory:read"],
+    ["GET /v1/audit", "workspace-admin (owner, admin)"],
+    ["GET /v1/deliveries", "human"],
+    ["POST /v1/realtime/tickets", "bearerAuth"],
+    ["GET /connect/{token}", "no bearer token"],
+  ])("the closed row of %s names the access %s", (operation, access) => {
+    expect(referenceRows(apiHtml).map(textOf)).toContain(
+      `${operation} ${access}`,
+    );
+  });
+
+  test("each API operation has one coloured method label", () => {
+    const methods = Object.values(REFERENCE.openapi.paths).flatMap((path) =>
+      Object.keys(path),
+    );
+    const labels = [
+      ...apiHtml.matchAll(
+        /class="docs-method docs-method-([a-z]+)">([A-Z]+)</g,
+      ),
+    ];
+    expect(labels.map(([, colour]) => colour)).toEqual(methods);
+    expect(labels.map(([, , label]) => label?.toLowerCase())).toEqual(methods);
+  });
+
+  test("each closed MCP and CLI row shows the scopes that its entry needs", () => {
+    const mcp = referenceRows(
+      renderToStaticMarkup(createElement(McpReference)),
+    ).map(textOf);
+    expect(mcp).toEqual(
+      REFERENCE.mcpTools.map(
+        ({ name, scope }) => `${name} ${scope.join(", ")}`,
+      ),
+    );
+    const cli = referenceRows(
+      renderToStaticMarkup(createElement(CliReference)),
+    ).map(textOf);
+    expect(cli).toEqual(
+      REFERENCE.cliOperations.map(({ id, scopes }) =>
+        [id, scopes.join(", ")].join(" ").trim(),
+      ),
+    );
+  });
+});
+
+test("no documentation page joins words with a middle dot or an arrow", () => {
+  for (const page of [
+    Docs,
+    AgentsDocsHubPage,
+    ApiReference,
+    CliReference,
+    McpReference,
+    Quickstarts,
+    CommunicationPage,
+    ShareableLinks,
+  ])
+    expect(textOf(renderToStaticMarkup(createElement(page)))).not.toMatch(
+      / · |→/,
+    );
 });

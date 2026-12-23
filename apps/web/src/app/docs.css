@@ -130,6 +130,37 @@
     color: #f3efe8;
   }
 
+  .docs-method {
+    flex: none;
+    width: 4rem;
+    padding-block: 0.1875rem;
+    border-radius: 0.375rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+  }
+
+  .docs-method-get {
+    background: var(--mk-cord-jade);
+    color: #ffffff;
+  }
+
+  .docs-method-post {
+    background: #2a4bf0;
+    color: #ffffff;
+  }
+
+  .docs-method-patch {
+    background: var(--mk-cord-marigold);
+    color: #1d1311;
+  }
+
+  .docs-method-delete {
+    background: var(--mk-cord-signal);
+    color: #1d1311;
+  }
+
   .docs-code {
     --nech-color-surface-subtle: #241613;
   }

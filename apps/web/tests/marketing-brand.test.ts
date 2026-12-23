@@ -227,6 +227,19 @@ function docsColour(classList: string, name: string): string {
 }
 
 describe("documentation colours", () => {
+  test.each(["get", "post", "patch", "delete"])(
+    "the %s label keeps its text at 4.5:1",
+    (method) => {
+      const label = `docs-method-${method}`;
+      expect(
+        contrastRatio(
+          docsColour(label, "color"),
+          docsColour(label, "background"),
+        ),
+      ).toBeGreaterThanOrEqual(TEXT_CONTRAST_MINIMUM);
+    },
+  );
+
   test.each(CORDS)("a logo on the %s tile stays visible at 3:1", (cord) => {
     const tile = `docs-cord-${cord}`;
     expect(
