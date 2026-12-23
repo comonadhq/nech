@@ -369,6 +369,7 @@ export {
 export * from "./project-steering";
 export * from "./mcp-prompts";
 export * from "./mcp-identity";
+export * from "./waitlist";
 export {
   countCodePoints,
   describeWorkspaceNamingRejection,

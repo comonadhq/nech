@@ -1,0 +1,212 @@
+import { createHash } from "node:crypto";
+import {
+  AGENT_PRESETS_BY_SLUG,
+  WAITLIST_LIMITS,
+  type WaitlistSignup,
+} from "@nech/contracts";
+import { isRecord } from "@nech/runtime";
+
+export interface ResendCall {
+  readonly method: "GET" | "POST" | "PATCH";
+  readonly path: string;
+  readonly body?: unknown;
+  readonly idempotencyKey?: string;
+}
+
+export type ResendWriteOutcome = "accepted" | "duplicate" | "refused";
+
+export interface WaitlistDestination {
+  readonly segmentId: string;
+  readonly newsTopicId: string;
+}
+
+export interface WaitlistClaim extends WaitlistSignup {
+  readonly submittedAtMs: number;
+}
+
+export interface WaitlistContact {
+  readonly appliedClaimMs: number | null;
+}
+
+export interface WaitlistConfirmInput {
+  readonly contact: WaitlistContact | "absent";
+  readonly claim: WaitlistClaim;
+  readonly destination: WaitlistDestination;
+  readonly confirmedAtMs: number;
+}
+
+const JOINED_EVENT = "waitlist.joined";
+const CLAIM_MARKER = "waitlist_submitted_at";
+const REPEATED_KEY_ERRORS: ReadonlySet<unknown> = new Set([
+  "invalid_idempotent_request",
+  "concurrent_idempotent_requests",
+]);
+const HTML_ESCAPES: Readonly<Record<string, string>> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+function sha256Hex(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char] ?? char);
+}
+
+function toHtmlParagraph(text: string): string {
+  return `<p>${escapeHtml(text)}</p>`;
+}
+
+function contactPath(email: string): string {
+  return `/contacts/${encodeURIComponent(email)}`;
+}
+
+function listOrNone(items: readonly string[], separator: string): string {
+  return items.length === 0 ? "none" : items.join(separator);
+}
+
+function describeClaim({ email, agents }: WaitlistClaim): readonly string[] {
+  const names = agents.map((slug) => AGENT_PRESETS_BY_SLUG[slug].displayName);
+  return [
+    `Someone asked to add ${email} to the Nech waiting list.`,
+    "If you confirm, you get news about Nech from Comonad Limited and your invitation to sign up. You can unsubscribe any time.",
+    `Agents chosen on the form: ${listOrNone(names, ", ")}.`,
+  ];
+}
+
+export function buildConfirmationEmail(input: {
+  readonly from: string;
+  readonly confirmUrl: string;
+  readonly claim: WaitlistClaim;
+}): ResendCall {
+  const { from, confirmUrl, claim } = input;
+  const facts = describeClaim(claim);
+  const action = "Open this page and press Confirm";
+  const lifetimeHours = WAITLIST_LIMITS.linkLifetimeMs / 3_600_000;
+  const closing = `The link works for ${lifetimeHours} hours. If you did not ask for this, ignore this email and you do not join the list.`;
+  return {
+    method: "POST",
+    path: "/emails",
+    idempotencyKey: `waitlist.confirm/${sha256Hex(claim.email)}`,
+    body: {
+      from,
+      to: [claim.email],
+      subject: "Confirm your place on the Nech waiting list",
+      text: [...facts, `${action}:\n${confirmUrl}`, closing].join("\n\n"),
+      html: [
+        ...facts.map(toHtmlParagraph),
+        `<p><a href="${escapeHtml(confirmUrl)}">${action}</a></p>`,
+        toHtmlParagraph(closing),
+      ].join("\n"),
+    },
+  };
+}
+
+export function readResendWrite(
+  status: number,
+  body: unknown,
+): ResendWriteOutcome {
+  if (!isRecord(body)) return "refused";
+  if (status >= 200 && status < 300) return "accepted";
+  return status === 409 && REPEATED_KEY_ERRORS.has(body.name)
+    ? "duplicate"
+    : "refused";
+}
+
+export function buildContactLookup(email: string): ResendCall {
+  return { method: "GET", path: contactPath(email) };
+}
+
+function isEpochMs(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+export function parseContactLookup(
+  status: number,
+  body: unknown,
+): WaitlistContact | "absent" | "unreadable" {
+  if (!isRecord(body)) return "unreadable";
+  if (status === 404 && body.name === "not_found") return "absent";
+  if (status !== 200 || body.object !== "contact" || !isRecord(body.properties))
+    return "unreadable";
+  const marker = body.properties[CLAIM_MARKER];
+  if (marker === undefined) return { appliedClaimMs: null };
+  return isRecord(marker) && marker.type === "number" && isEpochMs(marker.value)
+    ? { appliedClaimMs: marker.value }
+    : "unreadable";
+}
+
+function buildConsentRecord({ claim, confirmedAtMs }: WaitlistConfirmInput) {
+  return {
+    [CLAIM_MARKER]: claim.submittedAtMs,
+    waitlist_confirmed_at: new Date(confirmedAtMs).toISOString(),
+    waitlist_form_version: claim.formVersion,
+    waitlist_agents: listOrNone(claim.agents, ","),
+  };
+}
+
+function buildNewsOptIn({ destination }: WaitlistConfirmInput) {
+  return [{ id: destination.newsTopicId, subscription: "opt_in" }];
+}
+
+function buildContactCreate(input: WaitlistConfirmInput): ResendCall {
+  return {
+    method: "POST",
+    path: "/contacts",
+    body: {
+      email: input.claim.email,
+      segments: [{ id: input.destination.segmentId }],
+      topics: buildNewsOptIn(input),
+      properties: buildConsentRecord(input),
+    },
+  };
+}
+
+function buildContactUpdates(
+  input: WaitlistConfirmInput,
+): readonly ResendCall[] {
+  const path = contactPath(input.claim.email);
+  const segmentId = encodeURIComponent(input.destination.segmentId);
+  return [
+    { method: "POST", path: `${path}/segments/${segmentId}` },
+    { method: "PATCH", path: `${path}/topics`, body: buildNewsOptIn(input) },
+    {
+      method: "PATCH",
+      path,
+      body: { unsubscribed: false, properties: buildConsentRecord(input) },
+    },
+  ];
+}
+
+function buildJoinedEvent({
+  email,
+  agents,
+  submittedAtMs,
+}: WaitlistClaim): ResendCall {
+  return {
+    method: "POST",
+    path: "/events/send",
+    idempotencyKey: `${JOINED_EVENT}/${sha256Hex(`${submittedAtMs}/${email}`)}`,
+    body: {
+      event: JOINED_EVENT,
+      email,
+      payload: { agents: listOrNone(agents, ",") },
+    },
+  };
+}
+
+export function planWaitlistConfirm(
+  input: WaitlistConfirmInput,
+): readonly ResendCall[] {
+  const { contact, claim } = input;
+  const joined = buildJoinedEvent(claim);
+  if (contact === "absent") return [buildContactCreate(input), joined];
+  const { appliedClaimMs } = contact;
+  if (appliedClaimMs === null || appliedClaimMs < claim.submittedAtMs)
+    return [...buildContactUpdates(input), joined];
+  return appliedClaimMs === claim.submittedAtMs ? [joined] : [];
+}
