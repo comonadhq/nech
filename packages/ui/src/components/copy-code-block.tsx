@@ -123,7 +123,7 @@ export function CopyCodeBlock({
           {status === "copied" ? "Copied" : "Copy"}
         </Button>
       </div>
-      <pre className="m-0 max-w-full overflow-x-hidden whitespace-pre-wrap break-words rounded-none bg-surface-subtle p-3 font-mono text-xs leading-relaxed text-ink">
+      <pre className="m-0 max-w-full overflow-x-hidden whitespace-pre-wrap break-words wrap-anywhere rounded-none bg-surface-subtle p-3 font-mono text-xs leading-relaxed text-ink">
         <code>{code}</code>
       </pre>
       <div
@@ -131,11 +131,12 @@ export function CopyCodeBlock({
         data-testid={
           testId !== undefined ? `${testId}-status` : "copy-code-status"
         }
-        className={
+        className={cn(
+          "wrap-anywhere",
           status === "idle"
             ? "sr-only"
-            : "border-t border-edge bg-surface px-3 py-1.5 text-xs text-ink-muted"
-        }
+            : "border-t border-edge bg-surface px-3 py-1.5 text-xs text-ink-muted",
+        )}
       >
         {status === "copied"
           ? `${label} copied to clipboard.`

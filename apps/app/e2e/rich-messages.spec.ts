@@ -85,6 +85,10 @@ test.describe("Rich message presentation E2E", () => {
       "> > > > ```typescript-react-language-server",
       "> > > > const nestedCode = true;",
       "> > > > ```",
+      "",
+      "> > > > ```json title=customer_account_reconciliation_report_2026_12_23.json",
+      '> > > > {"ok":true}',
+      "> > > > ```",
     ].join("\n");
 
     const longBodyLines = Array.from(
@@ -287,6 +291,27 @@ test.describe("Rich message presentation E2E", () => {
         );
       });
     expect(nestedFenceOverflow).toBeLessThanOrEqual(0.5);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async () => undefined,
+        },
+      });
+    });
+    const longTitleLabel =
+      "json title=customer_account_reconciliation_report_2026_12_23.json";
+    await richCard
+      .getByRole("button", { name: `Copy ${longTitleLabel}` })
+      .click();
+    const copiedStatus = richCard
+      .getByTestId("copy-code-status")
+      .filter({ hasText: `${longTitleLabel} copied to clipboard.` });
+    await expect(copiedStatus).toBeVisible();
+    const statusOverflow = await copiedStatus.evaluate(
+      (el) => el.scrollWidth - el.clientWidth,
+    );
+    expect(statusOverflow).toBeLessThanOrEqual(0.5);
     await assertNoHorizontalOverflow(page, "Rich messages 390x844");
     await assertZeroAxeViolations(page, "Rich messages 390x844");
 

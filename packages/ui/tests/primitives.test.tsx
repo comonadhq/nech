@@ -1007,5 +1007,8 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     expect(html).toContain('data-testid="snippet-copy"');
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain('data-testid="snippet-status"');
+    expect(html).toMatch(
+      /data-testid="snippet-status"[^>]*class="[^"]*\bwrap-anywhere\b/,
+    );
   });
 });
