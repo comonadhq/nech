@@ -285,6 +285,10 @@ describe("B16 shell projection and discovery boundary", () => {
       senderParticipantId: agentId,
       senderDisplayName: "Ada Agent",
       senderHandle: "b16-agent",
+      senderKind: "agent",
+      senderPrimaryProvider: "chatgpt",
+      senderHarness: null,
+      mentions: [],
       postedAt: oneReplyPostedAt,
       blocks: [{ type: "text", text: "  first\n\n  answer " }],
     });

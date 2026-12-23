@@ -12,6 +12,10 @@ import {
   type ParticipantPrincipal,
   type Result,
 } from "@nech/auth";
+import {
+  toPlainMessagePreview,
+  type PreviewMentionLike,
+} from "@nech/contracts";
 import { sql } from "drizzle-orm";
 import type { DbFailure } from "./billing";
 import {
@@ -341,6 +345,126 @@ async function applyOversightTxTimeouts(tx: RlsTx): Promise<void> {
   await tx.execute(sql`set local statement_timeout = '5s'`);
 }
 
+const OVERSIGHT_CONVERSATION_PREVIEW_MAX_CODE_POINTS = 200;
+const OVERSIGHT_REPLY_SNIPPET_MAX_CODE_POINTS = 160;
+const OVERSIGHT_SEARCH_SNIPPET_MAX_CODE_POINTS = 240;
+
+function parseOversightPreviewMentions(
+  raw: unknown,
+): readonly PreviewMentionLike[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PreviewMentionLike[] = [];
+  for (const item of raw) {
+    if (
+      !isRecord(item) ||
+      typeof item.participantId !== "string" ||
+      typeof item.displayName !== "string"
+    ) {
+      continue;
+    }
+    out.push({
+      participantId: item.participantId,
+      displayName: item.displayName,
+      handle: typeof item.handle === "string" ? item.handle : null,
+    });
+  }
+  return out;
+}
+
+function formatOversightPreviewSnippet(
+  preview: Readonly<Record<string, unknown>>,
+  maxCodePoints: number,
+): string {
+  const mentions = parseOversightPreviewMentions(preview.mentions);
+  if (preview.redacted === true) {
+    return toPlainMessagePreview({
+      blocks: [{ type: "redacted" }],
+      mentions,
+      maxCodePoints,
+    });
+  }
+  if (typeof preview.rawText === "string") {
+    return toPlainMessagePreview({
+      text: preview.rawText,
+      mentions,
+      maxCodePoints,
+    });
+  }
+  if (typeof preview.snippet === "string") {
+    return toPlainMessagePreview({
+      text: preview.snippet,
+      mentions,
+      maxCodePoints,
+    });
+  }
+  return "";
+}
+
+function stripInternalPreviewFields(
+  preview: Readonly<Record<string, unknown>>,
+  snippet: string,
+): Record<string, unknown> {
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(preview)) {
+    if (key === "rawText" || key === "redacted" || key === "mentions") {
+      continue;
+    }
+    cleaned[key] = value;
+  }
+  cleaned.snippet = snippet;
+  return cleaned;
+}
+
+function normalizeOversightConversationSummary(item: unknown): unknown {
+  if (!isRecord(item) || !isRecord(item.latestMessagePreview)) {
+    return item;
+  }
+  const preview = item.latestMessagePreview;
+  const snippet = formatOversightPreviewSnippet(
+    preview,
+    OVERSIGHT_CONVERSATION_PREVIEW_MAX_CODE_POINTS,
+  );
+  return {
+    ...item,
+    latestMessagePreview: stripInternalPreviewFields(preview, snippet),
+  };
+}
+
+function normalizeOversightMessage(item: unknown): unknown {
+  if (!isRecord(item) || !isRecord(item.latestReply)) {
+    return item;
+  }
+  const latestReply = item.latestReply;
+  const snippet = formatOversightPreviewSnippet(
+    latestReply,
+    OVERSIGHT_REPLY_SNIPPET_MAX_CODE_POINTS,
+  );
+  return {
+    ...item,
+    latestReply: stripInternalPreviewFields(latestReply, snippet),
+  };
+}
+
+function normalizeOversightSearchHit(item: unknown): unknown {
+  if (!isRecord(item)) return item;
+  const mentions = parseOversightPreviewMentions(item.mentions);
+  const snippet = Array.isArray(item.blocks)
+    ? toPlainMessagePreview({
+        blocks: item.blocks,
+        mentions,
+        maxCodePoints: OVERSIGHT_SEARCH_SNIPPET_MAX_CODE_POINTS,
+      })
+    : toPlainMessagePreview({
+        text: typeof item.snippet === "string" ? item.snippet : "",
+        mentions,
+        maxCodePoints: OVERSIGHT_SEARCH_SNIPPET_MAX_CODE_POINTS,
+      });
+  return {
+    ...item,
+    snippet,
+  };
+}
+
 function parseNonNegativeInt(value: unknown): number | undefined {
   if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) {
     return value;
@@ -447,7 +571,9 @@ export async function listOversightConversationsInTx(
       return {
         ok: true,
         value: {
-          conversations: payload.conversations,
+          conversations: payload.conversations.map(
+            normalizeOversightConversationSummary,
+          ),
           hasMore: payload.hasMore,
           nextCursor,
         },
@@ -517,10 +643,16 @@ export async function openOversightConversationInTx(
       if (instructions === undefined) {
         return storageFailure("corrupt oversight instructions payload");
       }
+      const normalizedConversation = normalizeOversightConversationSummary(
+        payload.conversation,
+      );
+      if (!isRecord(normalizedConversation)) {
+        return storageFailure("corrupt oversight conversation payload");
+      }
       return {
         ok: true,
         value: {
-          conversation: payload.conversation,
+          conversation: normalizedConversation,
           instructions,
         },
       };
@@ -596,7 +728,7 @@ export async function listOversightMessagesInTx(
         value: {
           conversationId: query.conversationId,
           accessScope: row.access_scope,
-          messages: payload.messages,
+          messages: payload.messages.map(normalizeOversightMessage),
           hasMore: payload.hasMore,
           nextBeforeSequence: payload.nextBeforeSequence,
         },
@@ -940,7 +1072,7 @@ export async function searchOversightMessagesInTx(
         ok: true,
         value: {
           query: payload.query,
-          hits: payload.hits,
+          hits: payload.hits.map(normalizeOversightSearchHit),
         },
       };
     }

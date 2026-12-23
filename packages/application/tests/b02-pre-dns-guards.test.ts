@@ -104,6 +104,7 @@ function makeStubScope(
     createConnection: overrides.createConnection ?? unexpected,
     listConnections: unexpected,
     setPayloadMode: unexpected,
+    updateConnectionProvider: overrides.updateConnectionProvider ?? unexpected,
     updateConnection: overrides.updateConnection ?? unexpected,
     revokeConnection: unexpected,
     issueCredential: unexpected,
