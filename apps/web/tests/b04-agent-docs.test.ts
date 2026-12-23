@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { AGENT_PRESET_SLUGS } from "@nech/contracts";
 import * as React from "react";
-import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "react-dom/server";
 import nextConfig from "../next.config";
 import AgentGuidePage, {
   dynamicParams,
@@ -28,12 +28,7 @@ import {
   listAgentGuides,
   resolveAgentGuide,
 } from "../src/lib/agent-guides";
-
-async function serverHtml(element: React.ReactElement): Promise<string> {
-  const stream = await renderToReadableStream(element);
-  await stream.allReady;
-  return new Response(stream).text();
-}
+import { serverHtml } from "./server-html";
 
 describe("B04 agent onboarding documentation catalog", () => {
   test("[control:b04-agent-guides-catalog] resolves all 10 canonical presets exhaustively, rejects unknown slugs, includes PAT workspace headers and self-made recipes, and stays Effect-free", () => {
@@ -181,7 +176,7 @@ describe("B04 agent onboarding documentation catalog", () => {
       const pageElement = await AgentGuidePage({
         params: Promise.resolve({ slug }),
       });
-      const html = renderToStaticMarkup(pageElement);
+      const html = await serverHtml(pageElement);
       expect(html).toContain(`data-testid="agent-guide-${slug}"`);
       expect(html).toContain(AGENT_GUIDES_BY_SLUG[slug].displayName);
       expect(html).toContain('data-testid="guide-setup-snippet"');

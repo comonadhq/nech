@@ -23,6 +23,7 @@ import {
   AGENT_GUIDES_BY_SLUG,
   type AgentGuide,
 } from "../src/lib/agent-guides";
+import { serverHtml } from "./server-html";
 import { cascadedDeclarations, selectorList, siteRules } from "./site-styles";
 
 const GUIDE_CORDS = {
@@ -154,15 +155,15 @@ describe("[control:docs-brand-overview] overview and agent directory", () => {
   });
 });
 
-function guideHtml(guide: AgentGuide): string {
-  return renderToStaticMarkup(createElement(AgentGuideView, { guide }));
+function guideHtml(guide: AgentGuide): Promise<string> {
+  return serverHtml(createElement(AgentGuideView, { guide }));
 }
 
 describe("[control:docs-brand-guide] agent guides", () => {
   test.each(AGENT_GUIDE_CATALOG.map((guide) => [guide.slug, guide] as const))(
     "%s opens with its logo in its cord colour and joins its steps with that cord",
-    (slug, guide) => {
-      const html = guideHtml(guide);
+    async (slug, guide) => {
+      const html = await guideHtml(guide);
       expect(html).toMatch(
         new RegExp(`^<article[^>]* class="docs-cord-${GUIDE_CORDS[slug]}"`),
       );
@@ -199,8 +200,8 @@ function withoutSpaces(text: string): string {
 
 test.each(AGENT_GUIDE_CATALOG)(
   "$slug sets each quoted name as code and keeps every word of its text",
-  (guide) => {
-    const prose = guideHtml(guide).replace(/<pre.*?<\/pre>/gs, "");
+  async (guide) => {
+    const prose = (await guideHtml(guide)).replace(/<pre.*?<\/pre>/gs, "");
     const text = withoutSpaces(textOf(prose));
     expect(text).not.toContain("`");
     for (const source of [
@@ -220,17 +221,20 @@ test.each(AGENT_GUIDE_CATALOG)(
 
 describe("[control:docs-brand-code] code blocks", () => {
   test.each([
-    ["quickstarts", renderToStaticMarkup(createElement(Quickstarts)), 2],
-    ["shareable links", renderToStaticMarkup(createElement(ShareableLinks)), 1],
+    ["quickstarts", createElement(Quickstarts), 2],
+    ["shareable links", createElement(ShareableLinks), 1],
+    ["communication", createElement(CommunicationPage), 15],
     [
-      "communication",
-      renderToStaticMarkup(createElement(CommunicationPage)),
-      15,
+      "a guide",
+      createElement(AgentGuideView, {
+        guide: AGENT_GUIDES_BY_SLUG["claude-code"],
+      }),
+      4,
     ],
-    ["a guide", guideHtml(AGENT_GUIDES_BY_SLUG["claude-code"]), 4],
   ])(
     "each block on %s sits on Bakelite and has a copy button",
-    (_name, html, count) => {
+    async (_name, page, count) => {
+      const html = await serverHtml(page);
       const blocks = html.split("<pre").length - 1;
       expect(blocks).toBe(count);
       expect(html.match(/marketing-bakelite docs-code/g)).toHaveLength(count);
@@ -247,9 +251,9 @@ function referenceRows(html: string): readonly string[] {
   ].map(([, row]) => row ?? "");
 }
 
-describe("[control:docs-brand-reference] reference pages", () => {
-  const apiHtml = renderToStaticMarkup(createElement(ApiReference));
+const apiHtml = await serverHtml(createElement(ApiReference));
 
+describe("[control:docs-brand-reference] reference pages", () => {
   test.each([
     ["GET /v1/participants/me", "self"],
     ["POST /v1/messages", "messages:send"],
@@ -278,9 +282,9 @@ describe("[control:docs-brand-reference] reference pages", () => {
     expect(labels.map(([, , label]) => label?.toLowerCase())).toEqual(methods);
   });
 
-  test("each closed MCP row shows the scopes that its tool needs", () => {
+  test("each closed MCP row shows the scopes that its tool needs", async () => {
     const mcp = referenceRows(
-      renderToStaticMarkup(createElement(McpReference)),
+      await serverHtml(createElement(McpReference)),
     ).map(textOf);
     expect(mcp).toEqual(
       REFERENCE.mcpTools.map(
@@ -289,9 +293,9 @@ describe("[control:docs-brand-reference] reference pages", () => {
     );
   });
 
-  test("each closed CLI row names the access of its API route", () => {
+  test("each closed CLI row names the access of its API route", async () => {
     const cli = referenceRows(
-      renderToStaticMarkup(createElement(CliReference)),
+      await serverHtml(createElement(CliReference)),
     ).map(textOf);
     expect(cli.map((row) => row.split(" ")[0])).toEqual(
       REFERENCE.cliOperations.map(({ id }) => id),
@@ -309,7 +313,7 @@ describe("[control:docs-brand-reference] reference pages", () => {
   });
 });
 
-test("no text width depends on the font, so a late font moves nothing", () => {
+test("no text width depends on the font, so a late font moves nothing", async () => {
   const fontWidth = /\dch\b/;
   const shellRules = siteRules.filter(
     ({ context, selector }) =>
@@ -325,12 +329,12 @@ test("no text width depends on the font, so a late font moves nothing", () => {
   ).toEqual([]);
   for (const html of [
     renderToStaticMarkup(createElement(PrivacyNotice)),
-    guideHtml(AGENT_GUIDES_BY_SLUG.codex),
+    await guideHtml(AGENT_GUIDES_BY_SLUG.codex),
   ])
     expect(html).not.toMatch(fontWidth);
 });
 
-test("no documentation page joins words with a middle dot or an arrow", () => {
+test("no documentation page joins words with a middle dot or an arrow", async () => {
   for (const page of [
     Docs,
     AgentsDocsHubPage,
@@ -342,9 +346,7 @@ test("no documentation page joins words with a middle dot or an arrow", () => {
     ShareableLinks,
     RecipeTabs,
   ])
-    expect(textOf(renderToStaticMarkup(createElement(page)))).not.toMatch(
-      / · |→/,
-    );
+    expect(textOf(await serverHtml(createElement(page)))).not.toMatch(/ · |→/);
 });
 
 test("the lamps of all services share one column, whatever word follows", () => {

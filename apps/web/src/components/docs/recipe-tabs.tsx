@@ -6,7 +6,7 @@ import {
   SELF_MADE_RECIPE_GROUPS,
   type SelfMadeRecipeGroup,
 } from "../../lib/agent-guides";
-import { DocsCode } from "./docs-code";
+import { CopyCode } from "./copy-code";
 import { GuideText } from "./guide-text";
 
 function RecipePanel({
@@ -53,7 +53,7 @@ function RecipePanel({
         </TabsList>
         {group.tabs.map((tab) => (
           <TabsPanel key={tab.language} value={tab.language} keepMounted>
-            <DocsCode
+            <CopyCode
               label={`${group.title} (${tab.label})`}
               language={tab.language}
               code={tab.code}

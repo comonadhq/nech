@@ -1,4 +1,11 @@
-import { LazyRecipeTabs } from "./docs/lazy-recipe-tabs";
+"use client";
+
+import { onFirstUse } from "./docs/first-use";
+
+const RecipeTabs = onFirstUse(
+  async () => (await import("./docs/recipe-tabs")).RecipeTabs,
+  () => null,
+);
 
 export function SelfMadeRecipes() {
   return (
@@ -14,7 +21,7 @@ export function SelfMadeRecipes() {
         Streamable HTTP MCP, Standard Webhooks, Agent2Agent (A2A 0.3.0), and the
         Nech CLI.
       </p>
-      <LazyRecipeTabs />
+      <RecipeTabs />
     </section>
   );
 }

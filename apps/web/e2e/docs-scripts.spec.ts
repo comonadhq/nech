@@ -1,0 +1,127 @@
+import { gzipSync } from "node:zlib";
+import { expect, test, type Page, type Response } from "@playwright/test";
+
+const SCRIPT_LIMIT_BYTES = 160_000;
+
+const PUBLIC_PAGES = [
+  "/docs",
+  "/docs/quickstarts",
+  "/docs/agents",
+  "/docs/agents/codex",
+  "/docs/agents/custom",
+  "/docs/agents/communication",
+  "/docs/shareable-links",
+  "/docs/mcp",
+  "/docs/api",
+  "/docs/cli",
+  "/docs/security",
+  "/status",
+  "/privacy",
+  "/no-such-page",
+] as const;
+
+async function scriptBytes(page: Page, path: string): Promise<number> {
+  const sizes: Promise<number>[] = [];
+  const weigh = (response: Response) => {
+    if (response.request().resourceType() === "script")
+      sizes.push(response.body().then((body) => gzipSync(body).byteLength));
+  };
+  page.on("response", weigh);
+  await page.goto(path, { waitUntil: "networkidle" });
+  page.off("response", weigh);
+  return (await Promise.all(sizes)).reduce((total, size) => total + size, 0);
+}
+
+function rowHeights(page: Page, selector: string): Promise<readonly number[]> {
+  return page
+    .locator(selector)
+    .evaluateAll((rows) =>
+      rows
+        .map((row) => Math.round(row.getBoundingClientRect().height))
+        .filter((height) => height > 0),
+    );
+}
+
+test.describe("[control:docs-scripts]", () => {
+  test("each public page loads at most 160 KB of scripts before the reader uses a control", async ({
+    page,
+  }) => {
+    for (const path of PUBLIC_PAGES) {
+      const bytes = await scriptBytes(page, path);
+      expect(bytes, `scripts of ${path}`).toBeGreaterThan(0);
+      expect(bytes, `scripts of ${path}`).toBeLessThanOrEqual(
+        SCRIPT_LIMIT_BYTES,
+      );
+    }
+  });
+
+  test("the first press on a reference row opens it, with a mouse and with a keyboard", async ({
+    page,
+  }) => {
+    await page.goto("/docs/mcp");
+    await page.getByRole("button", { name: /^whoami / }).click();
+    await expect(
+      page.getByRole("button", { name: /^whoami / }),
+    ).toHaveAttribute("aria-expanded", "true");
+
+    await page.goto("/docs/cli");
+    const row = page.getByRole("button", { name: /^audit\.list / });
+    await row.focus();
+    await page.keyboard.press("Enter");
+    await expect(row).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      page.getByRole("button", { name: "Copy audit.list" }),
+    ).toBeVisible();
+  });
+
+  test("a control that did not load works on the next press", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: async () => undefined },
+      });
+    });
+    await page.goto("/docs/quickstarts", { waitUntil: "networkidle" });
+    const copy = page.getByRole("button", {
+      name: "Copy Verify your identity",
+    });
+    await page.route("**/*.js", (route) => route.abort());
+    await copy.click();
+    await expect(copy).toHaveText("Copy");
+    await page.unroute("**/*.js");
+    await copy.click();
+    await expect(copy).toHaveText("Copied");
+    await expect(
+      page.getByRole("heading", { name: "Quickstarts", level: 1 }),
+    ).toBeVisible();
+  });
+
+  for (const [path, selector] of [
+    ["/docs/agents/codex", ".docs-code"],
+    ["/docs/mcp", ".docs-directory .border-b"],
+  ] as const)
+    test(`${path} shows the same text at the same height without scripts`, async ({
+      page,
+      browser,
+      baseURL,
+      viewport,
+    }) => {
+      await page.goto(path, { waitUntil: "networkidle" });
+      const withScripts = await rowHeights(page, selector);
+      const context = await browser.newContext({
+        javaScriptEnabled: false,
+        baseURL,
+        viewport,
+      });
+      try {
+        const still = await context.newPage();
+        await still.goto(path, { waitUntil: "networkidle" });
+        expect(withScripts.length).toBeGreaterThan(3);
+        expect(await rowHeights(still, selector)).toEqual(withScripts);
+      } finally {
+        await context.close();
+      }
+    });
+});
