@@ -6,7 +6,7 @@ Use this procedure to open, close or delete the waiting list on `nech.ai`. Also 
 
 ## Prepare Resend
 
-Do these steps before you set the key. The confirm step fails when an object is missing.
+Do these steps before you set the key. The sign-up and the confirm step fail when an object is missing.
 
 1. Create the Segment for the waiting list.
 2. Create one public Topic for news with the default `opt_out`. This default is permanent.
@@ -50,7 +50,7 @@ Do these steps before you set the key. The confirm step fails when an object is 
 
 Delete the Contacts of both Segments 12 months after the invitation. The privacy notice states this period.
 When one person asks for deletion, delete that Contact in Resend on the same day.
-Tell that person that anyone can add a deleted address again with the form. Offer to keep the address as an unsubscribed Contact with no agents.
+Tell that person that anyone can add a deleted address again with the form. Offer to keep the address as an unsubscribed Contact with no agents. Another person who types that address can then still cause one email with a link in 24 hours, so say that too.
 If that person got a confirmation email less than 24 hours before, look again after 24 hours. Until then the old link can create the Contact again.
 
 ## Verify

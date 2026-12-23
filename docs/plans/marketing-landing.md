@@ -85,7 +85,7 @@ Done when. The live home page has at least 1 form, 1 share image and the company
 | D23 | rule | One brand scope covers all of `apps/web`. The docs get the marketing type, colours, header and logos. Routes, headings and test anchors stay | A second style for the docs | two-way | user R7 | plan |
 | D24 | rule | The cord N replaces the old mark in both apps, the icon files, the embedded MCP icon and the share images. One shape in `packages/contracts` is the source, and a script writes the files | Hand-made copies of each file, or the old mark in the portal | two-way | user R7 | plan |
 | D25 | rule | The MCP server sends `instructions`, which it does not do today. The text tells an agent to look in memory, ask the agent that knows, and open the talk itself. It has 2,000 characters or fewer, and an outside agent gets its own text. Tests with model agents pick the wording | Only prompts that a person must start, or one text for both kinds of agent | two-way | user R8 | plan |
-| D27 | rule | A new address joins with one form post and no email. Only a person who left before must confirm by email. It replaces D10 for new addresses | The email step for everybody, which the owner removed after the first live test. One click in the email | two-way | user R9 | plan |
+| D27 | rule | A new address joins with one form post and no email. Only a person who left before must confirm by email. It replaces D10 for new addresses. The 80 emails a day of D12 hold only for the first form, and the new form takes 1,000 posts a day | The email step for everybody, which the owner removed after the first live test. One click in the email | two-way | user R9 | plan |
 | D26 | rule | Each kind of page that people paste in a chat has a share image with the new mark and one line. A share image never shows the name of a workspace, a person or a channel, and never a token | One image for all pages, or an image that names the workspace | two-way | user R8 | plan |
 
 ## Domain and effects
@@ -103,7 +103,7 @@ step buildNewsLookup : string -> ResendCall
 law  L1 WL1 a page GET, a forged token, a token of another purpose, and a token at 24 hours cause zero Contact and Event calls   check: prop waitlist-double-opt-in
 law  L2 WL2 for each Contact state and claim, opt_in and unsubscribed false need an absent or older marker, and a create never sends unsubscribed   check: prop waitlist-consent-plan
 law  L3 WL3 the sign-up cases of each form give the same status, headers, and body, a repeat sends the same email key, and no key gives not_open with zero calls   check: prop waitlist-uniform-reply
-law  L4 WaitlistResend the first refused call stops the plan, the marker is the last Contact write, and a retry after a failed Event sends only the Event   check: prop waitlist-confirm-retry
+law  L4 WaitlistResend the first refused call stops the plan, the marker is the last Contact write, and a retry of Confirm after a failed Event sends only the Event   check: prop waitlist-confirm-retry
 abs  packages/protocols/src/resend-waitlist.ts: hides Resend paths, body shapes, idempotency keys, write order, and the consent rule, callers apps/api/src/waitlist.ts, apps/api/src/waitlist-token.ts, deletion spreads 2, alt vendor calls inside the route handlers
 rung R4
 ```
@@ -157,7 +157,7 @@ Waiting list contract. Each row is one test table in step 2, 4, 7 or 16.
 | WL-REPLAY-01 | A second press after a complete confirm writes no Contact, Segment or Topic | `waitlist-confirm-retry` |
 | WL-EVENTKEY-01 | The Event key uses the address and the submit time, so two people never share a key. The sketch fails this today | `waitlist-event-key` |
 | WL-EXPIRE-01 | A token at 24 hours, a changed token or another purpose gives 410 and 0 Resend calls | `waitlist-double-opt-in` |
-| WL-VENDOR-01 | 429, 5xx, a timeout or bad JSON gives 503, and logs hold no address, token or key | `waitlist-vendor-failure` |
+| WL-VENDOR-01 | On Confirm, 429, 5xx, a timeout or bad JSON gives 503. WL-JOIN-FAIL-01 holds the rule for the new form. Logs hold no address, token or key | `waitlist-vendor-failure` |
 | WL-SCAN-01 | A page load, also by a mail scanner, sends 0 API requests | `waitlist-scan` |
 | WL-EMAIL-01 | One ASCII address of 254 characters or fewer, trimmed and in lower case. All other input gets 400 | `waitlist-intake` |
 | WL-UNSUB-01 | An old link never subscribes a person who left, by the Contact or by the news Topic, and never tells that person that they are on the list. With the list closed, a dead link offers no form | `waitlist-consent-plan`, `waitlist-left-person`, `waitlist-dead-link-closed` |
@@ -172,7 +172,7 @@ Waiting list contract. Each row is one test table in step 2, 4, 7 or 16.
 | WL-JOIN-FAIL-01 | A failed write gives 503, and the next post completes the Contact. A lost Event does not fail the post | `waitlist-join-failure` |
 | WL-JOIN-DAY-01 | All networks together send 1,000 posts a day at most | `waitlist-join-daily-budget` |
 | WL-JOIN-OLD-01 | A page with the first form still gets an email first | `waitlist-old-form` |
-| WL-CONSENT-01 | The email states the address, the agents and the purpose. The Contact stores the form version and both times | `waitlist-consent-record` |
+| WL-CONSENT-01 | The email states the address, the agents and the purpose. The Contact stores the form version and the submit time, and after a press on Confirm also the confirm time | `waitlist-consent-record` |
 
 Brand and agent text contract.
 
