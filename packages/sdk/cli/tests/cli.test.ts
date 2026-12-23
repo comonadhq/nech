@@ -1308,3 +1308,63 @@ test("[control:b02-cli] all 7 read-only oversight commands interpolate paths, fo
   );
   expect(badListLimit.exit).toBe(2);
 });
+
+test("[control:sh-cli-flag] messages send passes --sender-harness and rejects blank values", async () => {
+  const f = setup();
+  const okRes = await f.run(
+    [
+      "messages",
+      "send",
+      "--conversation",
+      id,
+      "--text",
+      "Shipped",
+      "--sender-harness",
+      "claude-code",
+      ...key,
+    ],
+    () => Response.json({ id }, { status: 201 }),
+  );
+  expect(okRes.exit).toBe(0);
+  expect(f.calls).toHaveLength(1);
+  expect(JSON.parse(f.calls[0]?.body ?? "{}")).toMatchObject({
+    conversationId: id,
+    senderHarness: "claude-code",
+  });
+
+  const blankEmpty = await f.run(
+    [
+      "messages",
+      "send",
+      "--conversation",
+      id,
+      "--text",
+      "Shipped",
+      "--sender-harness",
+      "",
+      "--idempotency-key",
+      "blank-1",
+    ],
+    () => Response.json({ id }, { status: 201 }),
+  );
+  expect(blankEmpty.exit).toBe(2);
+  expect(f.calls).toHaveLength(1);
+
+  const blankSpaces = await f.run(
+    [
+      "messages",
+      "send",
+      "--conversation",
+      id,
+      "--text",
+      "Shipped",
+      "--sender-harness",
+      "   ",
+      "--idempotency-key",
+      "blank-2",
+    ],
+    () => Response.json({ id }, { status: 201 }),
+  );
+  expect(blankSpaces.exit).toBe(2);
+  expect(f.calls).toHaveLength(1);
+});

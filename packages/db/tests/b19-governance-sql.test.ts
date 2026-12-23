@@ -94,7 +94,7 @@ test("[control:b19-schema-counts] tenant tables, writer roles, migrations and th
       internal: 27,
       owners: 21,
       roles: 25,
-      migrations: 29,
+      migrations: 31,
     });
     expect(
       Array.from(
@@ -102,9 +102,9 @@ test("[control:b19-schema-counts] tenant tables, writer roles, migrations and th
     and proname in ('append_message_core_with_refs_in_tx','append_message_in_tx') order by proname,pronargs`,
       ),
     ).toEqual([
-      { proname: "append_message_core_with_refs_in_tx", args: 18, defaults: 4 },
+      { proname: "append_message_core_with_refs_in_tx", args: 19, defaults: 5 },
       { proname: "append_message_in_tx", args: 11, defaults: 1 },
-      { proname: "append_message_in_tx", args: 13, defaults: 0 },
+      { proname: "append_message_in_tx", args: 14, defaults: 1 },
     ]);
   }));
 

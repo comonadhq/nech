@@ -13,6 +13,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  HarnessIcon,
   Select,
   SelectContent,
   SelectItem,
@@ -26,6 +27,7 @@ import { LogOut, Shield, UserMinus, UserPlus } from "lucide-react";
 import * as React from "react";
 import { initialsFor } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { SenderBadge } from "../feed/sender-badge";
 import { InviteAgentDialog } from "../invite-agent-dialog";
 import {
   submitAddConversationMember,
@@ -207,6 +209,15 @@ export function ConversationMembersPanel({
                         <SelectItem
                           key={participant.participantId}
                           value={participant.participantId}
+                          leading={
+                            participant.kind === "agent" ||
+                            participant.kind === "service" ? (
+                              <HarnessIcon
+                                harness={participant.primaryProvider}
+                                className="h-3.5 w-3.5"
+                              />
+                            ) : undefined
+                          }
                         >
                           {participant.displayName} ({participant.kind})
                         </SelectItem>
@@ -292,6 +303,10 @@ export function ConversationMembersPanel({
                       </p>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                         <Badge tone="neutral">{member.kind}</Badge>
+                        <SenderBadge
+                          senderKind={member.kind}
+                          senderPrimaryProvider={member.primaryProvider}
+                        />
                         <Badge
                           tone={
                             member.conversationRole === "owner"

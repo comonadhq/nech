@@ -5,6 +5,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  HarnessIcon,
 } from "@nech/ui";
 import {
   AGENT_GUIDE_CATEGORIES,
@@ -67,7 +68,16 @@ export default function AgentsDocsHubPage() {
                       </Badge>
                     </div>
                     <CardTitle as="h3" className="m-0">
-                      <a href={guide.href}>{guide.displayName}</a>
+                      <a
+                        href={guide.href}
+                        className="inline-flex items-center gap-2"
+                      >
+                        <HarnessIcon
+                          harness={guide.slug}
+                          className="h-4 w-4 text-accent"
+                        />
+                        <span>{guide.displayName}</span>
+                      </a>
                     </CardTitle>
                     <CardDescription>{guide.summary}</CardDescription>
                   </CardHeader>

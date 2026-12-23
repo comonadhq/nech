@@ -1,7 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { parseCreatedInvitation } from "../src/lib/contacts-model";
-import { assertZeroAxeViolations, test, webOrigin } from "./support/harness";
+import {
+  assertZeroAxeViolations,
+  field,
+  seedAgentToken,
+  test,
+  webOrigin,
+} from "./support/harness";
+
+const apiOrigin = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 
 async function assertNoHorizontalOverflow(
   page: Page,
@@ -904,6 +912,159 @@ test.describe("Rich message presentation E2E", () => {
         noObserverGuestPage,
         "Rich messages Guest View without ResizeObserver",
       );
+    } finally {
+      await guestContext.close();
+    }
+  });
+
+  test("[control:sh-e2e-sender-harness] renders Sender Harness badges, inline link and agent mention icons, composer previews, 390x844 mobile zero overflow, and Guest View masking", async ({
+    board,
+    browser,
+    page,
+  }) => {
+    const { alice } = board;
+    const agentToken = await seedAgentToken(board, [
+      "messages:read",
+      "messages:send",
+    ]);
+
+    async function sendAsAgent(
+      text: string,
+      senderHarness: string,
+    ): Promise<string> {
+      const response = await fetch(`${apiOrigin}/v1/messages`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${agentToken}`,
+          "x-nech-workspace-id": board.id,
+        },
+        body: JSON.stringify({
+          conversationId: board.general,
+          blocks: [{ type: "text", text }],
+          senderHarness,
+          idempotencyKey: randomUUID(),
+        }),
+      });
+      expect(response.status).toBe(201);
+      return field(await response.json());
+    }
+
+    const t3MessageId = await sendAsAgent(
+      "Check https://t3.codes/ and https://cohere.com/ and https://resend.com/ with @alpha-bot",
+      "t3-code",
+    );
+    const longHarnessLabel = "W".repeat(40);
+    const longHarnessMessageId = await sendAsAgent(
+      "Mobile wrapping check for a 40-character custom sender harness badge.",
+      longHarnessLabel,
+    );
+
+    await alice.login(page, "channels/general");
+    const feed = page.getByTestId("message-feed");
+
+    const t3Card = feed.locator(`[data-message-id="${t3MessageId}"]`);
+    const t3Badge = t3Card.getByTestId("sender-badge");
+    await expect(t3Badge).toHaveText("T3 Code");
+    await expect(t3Badge).toHaveAttribute("data-sender-harness", "T3 Code");
+    await expect(
+      t3Badge.locator('[data-harness-icon="t3-code"]'),
+    ).toBeVisible();
+    await expect(t3Card).toContainText("@alpha-bot");
+    await expect(t3Card.locator('[data-link-icon="t3-code"]')).toBeVisible();
+    await expect(t3Card.locator('[data-link-icon="cohere"]')).toBeVisible();
+    await expect(t3Card.locator('[data-link-icon="resend"]')).toBeVisible();
+    await expect(
+      t3Card.getByTestId("mention-link").locator("[data-harness-icon]"),
+    ).toBeVisible();
+
+    const longCard = feed.locator(
+      `[data-message-id="${longHarnessMessageId}"]`,
+    );
+    await expect(longCard.getByTestId("sender-badge")).toHaveText(
+      longHarnessLabel,
+    );
+
+    const composer = page.getByLabel("Message #general");
+    await composer.fill(
+      "Review @alpha-bot with https://t3.codes/ and https://cohere.com/",
+    );
+    await expect(
+      page.getByLabel("Mention preview").locator("[data-harness-icon]"),
+    ).toBeVisible();
+    await expect(
+      page.getByLabel("Link preview").locator('[data-link-icon="t3-code"]'),
+    ).toBeVisible();
+    await expect(
+      page.getByLabel("Link preview").locator('[data-link-icon="cohere"]'),
+    ).toBeVisible();
+    await composer.fill("");
+
+    await assertZeroAxeViolations(page, "Sender Harness desktop member feed");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(longCard.getByTestId("sender-badge")).toBeVisible();
+    await assertNoHorizontalOverflow(page, "Sender Harness 390x844 feed");
+    await assertZeroAxeViolations(page, "Sender Harness 390x844 feed");
+
+    const inviteRes = await page.request.post(
+      `${webOrigin}${board.base}invitations`,
+      {
+        headers: {
+          origin: webOrigin,
+          "x-nech-expected-workspace-id": board.id,
+        },
+        data: {
+          conversationId: board.general,
+          accessMode: "web_view",
+          historyMode: "none",
+          scopes: ["messages:read"],
+          requireApproval: false,
+          credentialTtlSeconds: 3600,
+          expiresInSeconds: 3600,
+        },
+      },
+    );
+    expect(inviteRes.status()).toBe(201);
+    const share = parseCreatedInvitation(await inviteRes.json());
+    if (share === undefined) {
+      throw new Error("Expected guest invitation");
+    }
+    const guestContext = await browser.newContext();
+    try {
+      const guestPage = await guestContext.newPage();
+      await guestPage.goto(share.url);
+      await guestPage.getByLabel("Display name").fill("Harness Guest");
+      await guestPage
+        .getByLabel("External identifier")
+        .fill("harness-guest@example.test");
+      await guestPage
+        .getByRole("button", { name: "Redeem and open Guest Web View" })
+        .click();
+      await guestPage.waitForURL((url) => url.pathname === "/guest");
+      await expect(guestPage.getByTestId("guest-messages-panel")).toBeVisible();
+
+      await sendAsAgent(
+        "Guest visibility check https://t3.codes/ and https://cohere.com/",
+        "Google Antigravity",
+      );
+
+      const guestList = guestPage.getByTestId("guest-message-list");
+      await expect(guestList).toContainText("Guest visibility check");
+      await expect(guestList.getByTestId("sender-badge")).toHaveText("Agent");
+      await expect(guestList).not.toContainText("Google Antigravity");
+      await expect(guestList.locator("[data-harness-icon]")).toHaveCount(0);
+      await expect(guestList.locator("[data-sender-harness]")).toHaveCount(0);
+      await expect(guestList.locator('[data-link-icon="globe"]')).toHaveCount(
+        2,
+      );
+      await expect(guestList.locator('[data-link-icon="t3-code"]')).toHaveCount(
+        0,
+      );
+      await expect(guestList.locator('[data-link-icon="cohere"]')).toHaveCount(
+        0,
+      );
+      await assertZeroAxeViolations(guestPage, "Sender Harness Guest View");
     } finally {
       await guestContext.close();
     }

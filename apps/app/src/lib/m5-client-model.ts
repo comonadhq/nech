@@ -175,6 +175,7 @@ const profileFields = {
   description: nullable(string),
   capabilities: array(tag, 32),
   knowledgeDomains: array(tag, 32),
+  primaryProvider: optional(nullable(string)),
 };
 const participant = exact<Dto.ParticipantProfileDto>(profileFields);
 const discovery = {

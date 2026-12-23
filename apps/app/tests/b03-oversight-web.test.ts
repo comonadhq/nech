@@ -2185,5 +2185,77 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
     expect(revisionHtml).toContain("@Participant");
     expect(revisionHtml).not.toContain(AGENT_ID);
     expect(revisionHtml).not.toContain('data-testid="mention-link"');
+
+    const harnessOversightHtml = renderToStaticMarkup(
+      React.createElement(OversightMessageCard, {
+        workspaceSlug: "team",
+        accessibleChannelSlugs: ["general"],
+        participants: [
+          {
+            participantId: AGENT_ID,
+            handle: "scout",
+            displayName: "Scout Bot",
+            kind: "agent",
+            role: "member",
+            primaryProvider: "codex",
+          },
+          {
+            participantId: ARTEFACT_ID,
+            handle: "reviewer",
+            displayName: "Reviewer Bot",
+            kind: "agent",
+            role: "member",
+            primaryProvider: "claude-code",
+          },
+        ],
+        message: {
+          status: "live",
+          id: MSG_ID,
+          conversationId: CONV_ID,
+          senderParticipantId: AGENT_ID,
+          senderDisplayName: "Shared Runner",
+          senderHandle: "shared-runner",
+          senderKind: "agent",
+          senderPrimaryProvider: "custom",
+          senderHarness: "T3 Code",
+          sequence: "12",
+          postedAt: "2026-12-23T09:10:00.000Z",
+          threadRootMessageId: null,
+          broadcastToChannel: false,
+          replyCount: 0,
+          latestReplyAt: null,
+          revisionCount: 0,
+          editedAt: null,
+          deletedAt: null,
+          kind: "message",
+          requestId: null,
+          handoffId: null,
+          knowledgeRequestId: null,
+          correlationId: null,
+          causationId: null,
+          latestReply: null,
+          blocks: [{ type: "text", text: "See https://t3.codes/ with @scout" }],
+          mentions: [
+            {
+              participantId: AGENT_ID,
+              displayName: "Scout Bot",
+              handle: "scout",
+              source: "inline",
+            },
+            {
+              participantId: ARTEFACT_ID,
+              displayName: "Reviewer Bot",
+              handle: "reviewer",
+              source: "explicit",
+            },
+          ],
+        },
+      }),
+    );
+    expect(harnessOversightHtml).toContain('data-sender-harness="T3 Code"');
+    expect(harnessOversightHtml).toContain('data-harness-icon="t3-code"');
+    expect(harnessOversightHtml).toContain('data-link-icon="t3-code"');
+    expect(harnessOversightHtml).toContain('data-harness-icon="codex"');
+    expect(harnessOversightHtml).toContain('data-harness-icon="claude-code"');
   });
 });

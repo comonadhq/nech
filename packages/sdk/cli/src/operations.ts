@@ -320,7 +320,12 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
     "/v1/messages",
     ["messages:send"],
     ["conversationId", "idempotencyKey", "blocks"],
-    ["threadRootMessageId", "broadcastToChannel", "mentionParticipantIds"],
+    [
+      "threadRootMessageId",
+      "broadcastToChannel",
+      "mentionParticipantIds",
+      "senderHarness",
+    ],
   ),
   door(
     "messages.search",

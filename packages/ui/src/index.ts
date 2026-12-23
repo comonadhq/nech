@@ -54,6 +54,17 @@ export {
   type InputProps,
 } from "./components/input";
 export { Label, type LabelProps } from "./components/label";
+export { HarnessIcon, type HarnessIconProps } from "./components/harness-icon";
+export {
+  LinkSiteIcon,
+  type LinkSiteIconProps,
+} from "./components/link-site-icon";
+export {
+  HARNESS_ICONS,
+  SITE_ICONS,
+  type HarnessSvgDefinition,
+  type HarnessSvgElement,
+} from "./components/harness-icons";
 export {
   CopyCodeBlock,
   type CopyCodeBlockProps,

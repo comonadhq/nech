@@ -1,11 +1,17 @@
 "use client";
 import {
+  parseRichMessageBlocks,
   scanInlineMentions,
+  type RichBlock,
+  type RichInline,
+  type RichMentionAtom,
   type WorkspaceShellActiveConversationDto,
 } from "@nech/contracts";
 import {
   Alert,
   Badge,
+  HarnessIcon,
+  LinkSiteIcon,
   TriggerMenu,
   TriggerMenuInput,
   TriggerMenuContent,
@@ -14,6 +20,10 @@ import {
   TriggerMenuEmpty,
 } from "@nech/ui";
 import * as React from "react";
+import { useWorkspaceOrigins } from "./rich-message/use-workspace-origins";
+
+const EMPTY_CHANNEL_SLUGS: ReadonlySet<string> = new Set();
+const EMPTY_MENTION_ATOMS: readonly RichMentionAtom[] = [];
 
 export type ActiveMemberOption =
   NonNullable<WorkspaceShellActiveConversationDto>["members"][number];
@@ -25,6 +35,93 @@ interface ComposerProps {
   readonly disabled: boolean;
   readonly placeholder?: string;
 }
+function formatComposerLinkLabel(href: string): string {
+  try {
+    const parsed = new URL(href);
+    if (parsed.protocol === "mailto:") {
+      return parsed.pathname || href;
+    }
+    return parsed.hostname || href;
+  } catch {
+    return href;
+  }
+}
+
+function collectComposerLinks(
+  text: string,
+  workspaceOrigins: readonly string[],
+): readonly { readonly href: string; readonly label: string }[] {
+  if (!text.includes("://") && !text.toLowerCase().includes("mailto:")) {
+    return [];
+  }
+  const docs = parseRichMessageBlocks([
+    {
+      text,
+      policy: {
+        allowInternalWorkspaceLinks: true,
+        workspaceOrigins,
+        workspaceSlug: "",
+        accessibleChannelSlugs: EMPTY_CHANNEL_SLUGS,
+        mentions: EMPTY_MENTION_ATOMS,
+      },
+    },
+  ]);
+  const first = docs[0];
+  if (first === undefined) return [];
+  const results: { readonly href: string; readonly label: string }[] = [];
+  const seen = new Set<string>();
+  const visitInlines = (nodes: readonly RichInline[]): void => {
+    for (const node of nodes) {
+      if (node.kind === "external_link") {
+        if (!seen.has(node.href) && results.length < 8) {
+          seen.add(node.href);
+          results.push({
+            href: node.href,
+            label: formatComposerLinkLabel(node.href),
+          });
+        }
+      } else if (
+        node.kind === "strong" ||
+        node.kind === "emphasis" ||
+        node.kind === "strikethrough"
+      ) {
+        visitInlines(node.children);
+      }
+    }
+  };
+  const visitBlocks = (blocks: readonly RichBlock[]): void => {
+    for (const block of blocks) {
+      switch (block.kind) {
+        case "paragraph":
+        case "heading":
+          visitInlines(block.children);
+          break;
+        case "quote":
+          visitBlocks(block.blocks);
+          break;
+        case "list":
+          for (const item of block.items) visitBlocks(item);
+          break;
+        case "table":
+          for (const cell of block.header) visitInlines(cell);
+          for (const row of block.rows) {
+            for (const cell of row) visitInlines(cell);
+          }
+          break;
+        case "code_block":
+        case "rule":
+          break;
+        default: {
+          const unhandled: never = block;
+          return unhandled;
+        }
+      }
+    }
+  };
+  visitBlocks(first.blocks);
+  return results;
+}
+
 export function MessageComposer({
   members,
   value,
@@ -53,6 +150,11 @@ export function MessageComposer({
     );
     if (member) preview.add(member);
   }
+  const { origins: workspaceOrigins } = useWorkspaceOrigins();
+  const linkPreviews = React.useMemo(
+    () => collectComposerLinks(value, workspaceOrigins),
+    [value, workspaceOrigins],
+  );
   return (
     <>
       <TriggerMenu
@@ -86,6 +188,12 @@ export function MessageComposer({
                 value={member.handle}
                 label={member.handle}
               >
+                {member.kind === "agent" || member.kind === "service" ? (
+                  <HarnessIcon
+                    harness={member.primaryProvider}
+                    className="mr-1.5 inline-block h-3.5 w-3.5 align-[-0.18em]"
+                  />
+                ) : null}
                 @{member.handle} · {member.displayName} · {member.kind}
               </TriggerMenuItem>
             ))}
@@ -97,7 +205,31 @@ export function MessageComposer({
         <div aria-label="Mention preview" className="flex flex-wrap gap-1">
           {[...preview].map((member) => (
             <Badge key={member.participantId} tone="accent">
+              {member.kind === "agent" || member.kind === "service" ? (
+                <HarnessIcon
+                  harness={member.primaryProvider}
+                  className="mr-1 inline-block h-3 w-3 align-[-0.15em]"
+                />
+              ) : null}
               @{member.handle}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+      {linkPreviews.length > 0 ? (
+        <div aria-label="Link preview" className="flex flex-wrap gap-1">
+          {linkPreviews.map((link) => (
+            <Badge
+              key={link.href}
+              tone="neutral"
+              className="inline-block max-w-full shrink whitespace-normal break-all"
+              data-testid="composer-link-preview"
+            >
+              <LinkSiteIcon
+                href={link.href}
+                className="mr-1 inline-block h-3 w-3 align-[-0.15em]"
+              />
+              {link.label}
             </Badge>
           ))}
         </div>

@@ -71,6 +71,7 @@ export type WebConversationMessage =
       readonly senderHandle: string | null;
       readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderPrimaryProvider?: string | null;
+      readonly senderHarness?: string | null;
       readonly latestReply: WebThreadReplyPreview | null;
     }
   | {
@@ -100,6 +101,7 @@ export type WebConversationMessage =
       readonly senderHandle: string | null;
       readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderPrimaryProvider?: string | null;
+      readonly senderHarness?: string | null;
       readonly latestReply: WebThreadReplyPreview | null;
     };
 
@@ -622,7 +624,9 @@ function isShellParticipant(
     typeof value.handle === "string" &&
     typeof value.displayName === "string" &&
     isParticipantKind(value.kind) &&
-    isWorkspaceRole(value.role)
+    isWorkspaceRole(value.role) &&
+    (value.primaryProvider === undefined ||
+      isNullableString(value.primaryProvider))
   );
 }
 
@@ -691,7 +695,9 @@ function isConversationMember(value: unknown): value is WebConversationMember {
     typeof value.displayName === "string" &&
     isParticipantKind(value.kind) &&
     isWorkspaceRole(value.workspaceRole) &&
-    isConversationMemberRole(value.conversationRole)
+    isConversationMemberRole(value.conversationRole) &&
+    (value.primaryProvider === undefined ||
+      isNullableString(value.primaryProvider))
   );
 }
 
@@ -766,6 +772,8 @@ export function parseConversationMessage(
     (value.senderKind !== undefined && !isParticipantKind(value.senderKind)) ||
     (value.senderPrimaryProvider !== undefined &&
       !isNullableString(value.senderPrimaryProvider)) ||
+    (value.senderHarness !== undefined &&
+      !isNullableString(value.senderHarness)) ||
     (value.latestReply !== null && !isThreadReplyPreview(value.latestReply))
   ) {
     return undefined;
@@ -773,6 +781,7 @@ export function parseConversationMessage(
   const senderHandle = value.senderHandle;
   const senderKind = value.senderKind;
   const senderPrimaryProvider = value.senderPrimaryProvider;
+  const senderHarness = value.senderHarness;
   const latestReply = value.latestReply;
 
   const kind = parseMessageKind(value.kind);
@@ -839,6 +848,7 @@ export function parseConversationMessage(
       senderHandle,
       ...(senderKind === undefined ? {} : { senderKind }),
       ...(senderPrimaryProvider === undefined ? {} : { senderPrimaryProvider }),
+      ...(senderHarness === undefined ? {} : { senderHarness }),
       latestReply,
     };
   }
@@ -886,6 +896,7 @@ export function parseConversationMessage(
       senderHandle,
       ...(senderKind === undefined ? {} : { senderKind }),
       ...(senderPrimaryProvider === undefined ? {} : { senderPrimaryProvider }),
+      ...(senderHarness === undefined ? {} : { senderHarness }),
       latestReply,
     };
   }

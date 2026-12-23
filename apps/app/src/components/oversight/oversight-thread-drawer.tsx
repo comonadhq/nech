@@ -1,5 +1,6 @@
 "use client";
 
+import type { WorkspaceShellParticipantDto } from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -28,6 +29,7 @@ import { OversightMessageCard } from "./oversight-message-blocks";
 interface OversightThreadDrawerProps {
   readonly workspaceSlug: string;
   readonly accessibleChannelSlugs?: readonly string[] | undefined;
+  readonly participants?: readonly WorkspaceShellParticipantDto[] | undefined;
   readonly conversationId: string;
   readonly threadRootMessageId: string;
   readonly targetMessageId: string | null;
@@ -56,6 +58,7 @@ export function isOversightThreadAccessLoss(
 export function OversightThreadDrawer({
   workspaceSlug,
   accessibleChannelSlugs = [],
+  participants,
   conversationId,
   threadRootMessageId,
   targetMessageId,
@@ -236,6 +239,7 @@ export function OversightThreadDrawer({
               <OversightMessageCard
                 workspaceSlug={workspaceSlug}
                 accessibleChannelSlugs={accessibleChannelSlugs}
+                participants={participants}
                 message={root}
                 inThreadView
                 isHighlighted={targetMessageId === root.id}
@@ -258,6 +262,7 @@ export function OversightThreadDrawer({
                       key={reply.id}
                       workspaceSlug={workspaceSlug}
                       accessibleChannelSlugs={accessibleChannelSlugs}
+                      participants={participants}
                       message={reply}
                       inThreadView
                       isHighlighted={targetMessageId === reply.id}

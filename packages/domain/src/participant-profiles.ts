@@ -19,6 +19,7 @@ import {
   MAX_INT4,
   MIN_HANDLE_LENGTH,
   OutputEncodingFailure,
+  PrimaryProviderSchema,
   RESERVED_HANDLE_SET,
   RESERVED_HANDLES,
   StorageUnavailable,
@@ -192,6 +193,7 @@ export const ParticipantProfileSchema = Schema.Struct({
   ),
   profileRevision: NonNegativeIntSchema,
   active: Schema.Boolean,
+  primaryProvider: Schema.optionalKey(Schema.NullOr(PrimaryProviderSchema)),
 });
 
 export const KnowledgeSourceProfileSchema = Schema.Struct({
@@ -210,6 +212,7 @@ export const KnowledgeSourceProfileSchema = Schema.Struct({
   ),
   profileRevision: NonNegativeIntSchema,
   active: Schema.Boolean,
+  primaryProvider: Schema.optionalKey(Schema.NullOr(PrimaryProviderSchema)),
   matchedDomains: Schema.Array(TagSchema).check(
     Schema.isMaxLength(MAX_DISCOVERY_FILTER_TAGS),
   ),
@@ -504,6 +507,7 @@ export interface ParticipantProfileSnapshot {
   readonly knowledgeDomains: readonly string[];
   readonly profileRevision: number;
   readonly active: boolean;
+  readonly primaryProvider?: string | null | undefined;
 }
 
 export interface SelfProfileSnapshot {
@@ -846,6 +850,9 @@ export function toParticipantProfileWireRecord(
     knowledgeDomains: [...snapshot.knowledgeDomains],
     profileRevision: snapshot.profileRevision,
     active: snapshot.active,
+    ...(snapshot.primaryProvider !== undefined
+      ? { primaryProvider: snapshot.primaryProvider }
+      : {}),
   };
 }
 

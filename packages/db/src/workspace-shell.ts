@@ -23,7 +23,10 @@ import {
   parseBigIntString,
   type ConversationMessageRecord,
 } from "./messaging";
-import { selectProfileRowInTx } from "./participants";
+import {
+  loadPrimaryProvidersByParticipantIdsInTx,
+  selectProfileRowInTx,
+} from "./participants";
 import {
   isRecord,
   withRlsTransaction,
@@ -78,6 +81,7 @@ export interface WorkspaceShellParticipantRecord {
   readonly displayName: string;
   readonly kind: ShellParticipantKind;
   readonly role: ShellParticipantRole;
+  readonly primaryProvider?: string | null | undefined;
 }
 
 export interface WorkspaceShellConversationMemberRecord {
@@ -87,6 +91,7 @@ export interface WorkspaceShellConversationMemberRecord {
   readonly kind: ShellParticipantKind;
   readonly workspaceRole: ShellParticipantRole;
   readonly conversationRole: ConversationMemberRole;
+  readonly primaryProvider?: string | null | undefined;
 }
 
 export interface WorkspaceShellDirectMessageRecord {
@@ -806,6 +811,57 @@ export async function loadWorkspaceShellInTx(
     nextBeforeSequence = feed.value.nextBeforeSequence;
   }
 
+  const agentParticipantIds: string[] = [];
+  if (principal.kind !== "external-contact") {
+    for (const participant of visibleParticipants) {
+      if (participant.kind === "agent" || participant.kind === "service") {
+        agentParticipantIds.push(participant.participantId);
+      }
+    }
+    for (const member of activeConversation?.members ?? []) {
+      if (member.kind === "agent" || member.kind === "service") {
+        agentParticipantIds.push(member.participantId);
+      }
+    }
+  }
+  const providersResult = await loadPrimaryProvidersByParticipantIdsInTx(
+    tx,
+    principal,
+    agentParticipantIds,
+  );
+  if (!providersResult.ok) return providersResult;
+  const providerByParticipantId = providersResult.value;
+  const resolvePrimaryProvider = (
+    participantId: ParticipantId,
+    kind: ShellParticipantKind,
+  ): string | null =>
+    principal.kind !== "external-contact" &&
+    (kind === "agent" || kind === "service")
+      ? (providerByParticipantId.get(participantId) ?? null)
+      : null;
+
+  const enrichedParticipants: WorkspaceShellParticipantRecord[] =
+    visibleParticipants.map((participant) => ({
+      ...participant,
+      primaryProvider: resolvePrimaryProvider(
+        participant.participantId,
+        participant.kind,
+      ),
+    }));
+  const enrichedActiveConversation: WorkspaceShellActiveConversationRecord | null =
+    activeConversation === null
+      ? null
+      : {
+          ...activeConversation,
+          members: activeConversation.members.map((member) => ({
+            ...member,
+            primaryProvider: resolvePrimaryProvider(
+              member.participantId,
+              member.kind,
+            ),
+          })),
+        };
+
   return {
     ok: true,
     value: {
@@ -834,9 +890,9 @@ export async function loadWorkspaceShellInTx(
       channels: parsedChannels,
       discoverableChannels: discoverableResult.value,
       directMessages,
-      participants: visibleParticipants,
+      participants: enrichedParticipants,
       activeChannel,
-      activeConversation,
+      activeConversation: enrichedActiveConversation,
       messages: loadedMessages,
       nextBeforeSequence,
     },

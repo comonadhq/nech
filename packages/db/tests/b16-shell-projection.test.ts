@@ -234,6 +234,7 @@ describe("B16 shell projection and discovery boundary", () => {
         displayName: "Ada Agent",
         kind: "agent",
         role: "member",
+        primaryProvider: "chatgpt",
       },
       {
         participantId: ownerId,
@@ -241,6 +242,7 @@ describe("B16 shell projection and discovery boundary", () => {
         displayName: "Olive Owner",
         kind: "human",
         role: "owner",
+        primaryProvider: null,
       },
       {
         participantId: readerId,
@@ -248,6 +250,7 @@ describe("B16 shell projection and discovery boundary", () => {
         displayName: "Rex Reader",
         kind: "agent",
         role: "member",
+        primaryProvider: "chatgpt",
       },
     ]);
     expect(shell.activeConversation?.members.map((m) => m.handle)).toEqual([
@@ -383,6 +386,7 @@ describe("B16 shell projection and discovery boundary", () => {
         "handle",
         "kind",
         "participantId",
+        "primaryProvider",
         "role",
       ]);
     }
@@ -393,6 +397,7 @@ describe("B16 shell projection and discovery boundary", () => {
         "handle",
         "kind",
         "participantId",
+        "primaryProvider",
         "workspaceRole",
       ]);
     }

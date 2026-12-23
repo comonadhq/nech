@@ -255,6 +255,7 @@ export function MessageCard({
             <SenderBadge
               senderKind={message.senderKind}
               senderPrimaryProvider={message.senderPrimaryProvider}
+              senderHarness={message.senderHarness}
             />
             <span className="font-mono text-xs text-ink-muted">
               {message.senderHandle
@@ -306,6 +307,7 @@ export function MessageCard({
               )}
               viewerParticipantId={view.viewer.participantId}
               message={message}
+              participants={view.participants}
               inThreadView={inThreadView}
               isRedacted={isRedacted}
             />
