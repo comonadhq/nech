@@ -27,6 +27,7 @@ export interface WaitlistClaim extends WaitlistSignup {
 
 export interface WaitlistContact {
   readonly appliedClaimMs: number | null;
+  readonly isUnsubscribed: boolean;
 }
 
 export interface WaitlistConfirmInput {
@@ -144,10 +145,11 @@ export function parseContactLookup(
   if (status === 404 && body.name === "not_found") return "absent";
   if (status !== 200 || body.object !== "contact" || !isRecord(body.properties))
     return "unreadable";
+  const isUnsubscribed = body.unsubscribed === true;
   const marker = body.properties[CLAIM_MARKER];
-  if (marker === undefined) return { appliedClaimMs: null };
+  if (marker === undefined) return { appliedClaimMs: null, isUnsubscribed };
   return isRecord(marker) && marker.type === "number" && isEpochMs(marker.value)
-    ? { appliedClaimMs: marker.value }
+    ? { appliedClaimMs: marker.value, isUnsubscribed }
     : "unreadable";
 }
 
@@ -208,6 +210,17 @@ function buildJoinedEvent({
       payload: { agents: listOrNone(agents, ",") },
     },
   };
+}
+
+export function hasLeftSinceClaim(
+  { appliedClaimMs, isUnsubscribed }: WaitlistContact,
+  claim: WaitlistClaim,
+): boolean {
+  return (
+    isUnsubscribed &&
+    appliedClaimMs !== null &&
+    appliedClaimMs >= claim.submittedAtMs
+  );
 }
 
 export function planWaitlistConfirm(

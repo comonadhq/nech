@@ -97,7 +97,7 @@ test("[control:waitlist-consent-plan] only a claim newer than the stored marker 
   ] as const)
     expect([
       appliedClaimMs,
-      plan({ contact: { appliedClaimMs } }),
+      plan({ contact: { appliedClaimMs, isUnsubscribed: false } }),
     ]).toStrictEqual([appliedClaimMs, expected]);
 });
 
@@ -114,7 +114,7 @@ test("[control:waitlist-event-key] two people never share an Event key, and one 
   ).toBe(3);
   expect(
     plan({
-      contact: { appliedClaimMs: SUBMITTED_AT_MS },
+      contact: { appliedClaimMs: SUBMITTED_AT_MS, isUnsubscribed: false },
       confirmedAtMs: CONFIRMED_AT_MS + 60_000,
     }),
   ).toStrictEqual([joinedEvent]);
@@ -151,13 +151,14 @@ test("[control:waitlist-contact-read] reads only the documented Resend answers",
 
   expect(parseContactLookup(200, marker(SUBMITTED_AT_MS))).toStrictEqual({
     appliedClaimMs: SUBMITTED_AT_MS,
+    isUnsubscribed: true,
   });
   expect(
     parseContactLookup(
       200,
       contact({ company_name: { value: "Acme Corp", type: "string" } }),
     ),
-  ).toStrictEqual({ appliedClaimMs: null });
+  ).toStrictEqual({ appliedClaimMs: null, isUnsubscribed: true });
   expect(parseContactLookup(404, { name: "not_found" })).toBe("absent");
 
   const unreadable: readonly (readonly [number, unknown])[] = [

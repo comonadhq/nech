@@ -99,6 +99,7 @@ export class FakeResend {
   readonly calls: ResendCall[] = [];
   readonly delivered: ResendCall[] = [];
   contact: Readonly<Record<string, unknown>> | undefined;
+  hasLeft = false;
   answer = (_index: number, apply: () => ResendAnswer) => apply();
   readonly service: WaitlistService = {
     from: ENV.NECH_WAITLIST_FROM,
@@ -119,11 +120,20 @@ export class FakeResend {
     if (call.idempotencyKey !== undefined) return this.deliver(call);
     if (call.method !== "GET") {
       this.contact = { ...this.contact, ...storedProperties(call) };
+      if (isRecord(call.body) && call.body.unsubscribed === false)
+        this.hasLeft = false;
       return accepted();
     }
     return this.contact === undefined
       ? { status: 404, body: { name: "not_found" } }
-      : { status: 200, body: { object: "contact", properties: this.contact } };
+      : {
+          status: 200,
+          body: {
+            object: "contact",
+            unsubscribed: this.hasLeft,
+            properties: this.contact,
+          },
+        };
   }
 
   private deliver(call: ResendCall): ResendAnswer {

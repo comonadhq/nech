@@ -220,3 +220,25 @@ test("a claim with the longest address and every agent fits in one sealed link",
   const token = sealWaitlistToken(cipher, longest);
   expect(openWaitlistToken(cipher, token, NOW)).toEqual(longest);
 });
+
+test("[control:waitlist-left-person] an old link never tells a person who left that they are on the list, and a new link brings them back", async () => {
+  const resend = new FakeResend();
+  const api = createApi({ waitlist: resend.service });
+  const link = (submittedAtMs: number) =>
+    sealWaitlistToken(cipher, { ...claim, submittedAtMs });
+  expect((await api.confirm(link(NOW))).status).toBe(200);
+  resend.hasLeft = true;
+
+  const before = resend.calls.length;
+  for (const submittedAtMs of [NOW, NOW - 1])
+    expect(await api.confirm(link(submittedAtMs))).toMatchObject({
+      status: 410,
+      reply: { status: "link_expired" },
+    });
+  expect(resend.labels(before)).toEqual([READ, READ]);
+
+  api.clock.now = NOW + 1;
+  expect((await api.confirm(link(NOW + 1))).status).toBe(200);
+  expect(resend.labels(before + 2)).toEqual(UPDATE_PLAN);
+  expect(resend.hasLeft).toBe(false);
+});

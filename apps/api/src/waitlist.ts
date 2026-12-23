@@ -15,6 +15,7 @@ import type { createLogger } from "@nech/observability/logger";
 import {
   buildConfirmationEmail,
   buildContactLookup,
+  hasLeftSinceClaim,
   parseContactLookup,
   planWaitlistConfirm,
   readResendWrite,
@@ -255,6 +256,8 @@ async function confirmWaitlistClaim(
 ): Promise<WaitlistConfirmReply> {
   const contact = await readWaitlistContact(request, claim.email);
   if (contact === "unreadable") return { status: "unavailable" };
+  if (contact !== "absent" && hasLeftSinceClaim(contact, claim))
+    return { status: "link_expired" };
   const calls = planWaitlistConfirm({
     contact,
     claim,
