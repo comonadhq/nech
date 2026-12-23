@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import type { FocusEvent, ReactNode } from "react";
 
 const ROW_MARGIN = 40;
 
@@ -45,6 +45,10 @@ function showInRow(entry: HTMLElement | null): void {
     ROW_MARGIN;
 }
 
+function showWhenTabbedTo({ currentTarget }: FocusEvent<HTMLElement>): void {
+  if (currentTarget.matches(":focus-visible")) showInRow(currentTarget);
+}
+
 export function DocsNav({
   groups,
 }: {
@@ -74,6 +78,7 @@ export function DocsNav({
                     href={page.href}
                     aria-current={isCurrent ? "page" : undefined}
                     className="docs-nav-link"
+                    onFocus={showWhenTabbedTo}
                   >
                     {page.icon}
                     {page.label}

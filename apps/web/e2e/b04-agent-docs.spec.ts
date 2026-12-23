@@ -324,6 +324,20 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
     }
   });
 
+  test("[control:docs-brand-focus] the keyboard brings each docs entry fully into view", async ({
+    page,
+  }) => {
+    await page.goto("/docs");
+    const entries = page.getByTestId("docs-subnav").getByRole("link");
+    await expect(entries).toHaveCount(9);
+    await entries.first().focus();
+    for (const entry of (await entries.all()).slice(1)) {
+      await page.keyboard.press("Tab");
+      await expect(entry).toBeFocused();
+      await expect(entry).toBeInViewport({ ratio: 1 });
+    }
+  });
+
   test("[control:docs-brand-shift] a late font does not move the text", async ({
     page,
   }) => {
