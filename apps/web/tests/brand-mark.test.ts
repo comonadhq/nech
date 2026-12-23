@@ -5,8 +5,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { decodePngPixels } from "../../../tests/png-pixels";
 import AppleIcon from "../src/app/apple-icon";
-import ShareImage from "../src/app/opengraph-image";
 import { BrandMark } from "../src/components/brand-mark";
+import { renderShareImage } from "../src/lib/share-image";
 
 const WEB_ROOT = resolve(import.meta.dir, "..");
 const COBALT = "#2a4bf0ff";
@@ -61,7 +61,11 @@ describe("each web surface draws the whole mark", () => {
 
   test.each([
     ["home screen icon", AppleIcon, { left: 25, top: 25, size: 130 }],
-    ["share image", ShareImage, { left: 64, top: 56, size: 54 }],
+    [
+      "share image",
+      () => renderShareImage("home"),
+      { left: 64, top: 56, size: 54 },
+    ],
   ] as const)(
     "the %s shows the white cord on Cobalt",
     async (_name, render, box) => {

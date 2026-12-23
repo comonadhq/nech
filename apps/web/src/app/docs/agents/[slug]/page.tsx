@@ -1,4 +1,8 @@
-import { AGENT_PRESET_SLUGS, type AgentPresetSlug } from "@nech/contracts";
+import {
+  AGENT_PRESET_SLUGS,
+  shareOpenGraph,
+  type AgentPresetSlug,
+} from "@nech/contracts";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AgentGuideView } from "../../../../components/agent-guide-view";
@@ -23,6 +27,7 @@ export async function generateMetadata({
   return {
     title: `${guide.displayName} agent setup`,
     description: guide.summary,
+    openGraph: { ...shareOpenGraph(guide.slug), url: "./" },
   };
 }
 

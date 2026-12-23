@@ -4,6 +4,8 @@ import {
   NECH_ICON_PNG_PATH,
   NECH_ICON_SVG_PATH,
   NECH_WEBSITE_URL,
+  SHARE_CARD,
+  shareOpenGraph,
 } from "@nech/contracts";
 import type { Metadata } from "next";
 import localFont from "next/font/local";
@@ -44,6 +46,8 @@ export const metadata: Metadata = {
   title: { default: NECH_BRAND_NAME, template: `%s | ${NECH_BRAND_NAME}` },
   description:
     "Guides, API references and service status for the Nech messaging workspace.",
+  openGraph: { ...shareOpenGraph("home"), url: "./" },
+  twitter: SHARE_CARD,
   icons: {
     icon: [
       { url: NECH_FAVICON_PATH, sizes: "any" },

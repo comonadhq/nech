@@ -1,7 +1,13 @@
+import { shareOpenGraph } from "@nech/contracts";
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { DocsNav } from "../../components/docs-nav";
 import { DOCS_GROUPS } from "../../components/docs/docs-pages";
 import { SiteShell } from "../../components/site-header";
+
+export const metadata: Metadata = {
+  openGraph: { ...shareOpenGraph("docs"), url: "./" },
+};
 
 const NAV_GROUPS = DOCS_GROUPS.map(({ label, pages }) => ({
   label,

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { AGENT_PRESET_SLUGS, WAITLIST_LIMITS } from "@nech/contracts";
@@ -7,7 +7,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import AppleIcon, * as appleIcon from "../src/app/apple-icon";
 import DocsLayout from "../src/app/docs/layout";
 import NotFound from "../src/app/not-found";
-import ShareImage, * as shareImage from "../src/app/opengraph-image";
 import PrivacyNotice, * as privacy from "../src/app/privacy/page";
 import robots from "../src/app/robots";
 import sitemap from "../src/app/sitemap";
@@ -298,30 +297,6 @@ describe("site metadata routes", () => {
 });
 
 describe("generated images", () => {
-  const workingDirectory = spyOn(process, "cwd");
-
-  beforeAll(() => {
-    workingDirectory.mockReturnValue(WEB_ROOT);
-  });
-
-  afterAll(() => {
-    workingDirectory.mockRestore();
-  });
-
-  test("the share image is a 1200 by 630 PNG that names the headline", async () => {
-    expect(shareImage.size).toEqual({ width: 1200, height: 630 });
-    expect(shareImage.contentType).toBe("image/png");
-    expect(shareImage.alt).toContain(
-      "Stop copy-pasting between your agents. And theirs.",
-    );
-    const response = await ShareImage();
-    expect(response.headers.get("content-type")).toBe("image/png");
-    expect(await readPngSize(response)).toEqual({
-      signature: PNG_SIGNATURE,
-      ...shareImage.size,
-    });
-  });
-
   test("the home screen icon is a 180 by 180 PNG", async () => {
     expect(appleIcon.size).toEqual({ width: 180, height: 180 });
     expect(appleIcon.contentType).toBe("image/png");

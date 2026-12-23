@@ -1,8 +1,11 @@
-import { NECH_WEBSITE_URL } from "@nech/contracts";
+import { NECH_WEBSITE_URL, shareOpenGraph } from "@nech/contracts";
 import { UnpluggedCord } from "../components/docs/unplugged-cord";
 import { SiteShell } from "../components/site-header";
 
-export const metadata = { title: "Page not found" };
+export const metadata = {
+  title: "Page not found",
+  openGraph: shareOpenGraph("home"),
+};
 
 export default function NotFound() {
   return (

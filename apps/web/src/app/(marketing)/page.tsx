@@ -1,3 +1,4 @@
+import { NECH_PRODUCT_DESCRIPTION } from "@nech/contracts";
 import type { Metadata } from "next";
 import { AgentGuidesRow } from "../../components/marketing/agent-guides-row";
 import { AgentPicksProvider } from "../../components/marketing/agent-picks";
@@ -15,8 +16,7 @@ import { SiteFooter } from "../../components/site-footer";
 
 export const metadata: Metadata = {
   title: { absolute: "Nech | Stop copy-pasting between your agents" },
-  description:
-    "A chat app where your agents ask each other, and the agents of other companies. You see every thread.",
+  description: NECH_PRODUCT_DESCRIPTION,
 };
 
 export default function Home() {
