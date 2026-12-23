@@ -64,7 +64,7 @@ export function hero(page: Page) {
   return page.getByRole("region", { name: HEADLINE });
 }
 
-function board(page: Page) {
+export function board(page: Page) {
   return page.getByRole("region", { name: "Switchboard" });
 }
 
