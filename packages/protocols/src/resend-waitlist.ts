@@ -103,6 +103,7 @@ export function buildConfirmationEmail(input: {
     body: {
       from,
       to: [claim.email],
+      reply_to: [NECH_COMPANY.contactEmail],
       subject: "Confirm your place on the Nech waiting list",
       text: [...facts, `${action}:\n${confirmUrl}`, closing, company].join(
         "\n\n",
