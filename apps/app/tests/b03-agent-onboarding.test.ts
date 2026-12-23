@@ -891,6 +891,11 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       join(appComponentsRoot, "feed", "sender-badge.tsx"),
       join(appComponentsRoot, "feed", "message-card.tsx"),
       join(appComponentsRoot, "agents-client.tsx"),
+      join(appComponentsRoot, "oversight", "oversight-conversation-client.tsx"),
+      join(appComponentsRoot, "oversight", "oversight-conversation-views.tsx"),
+      join(appComponentsRoot, "oversight", "use-oversight-conversation.ts"),
+      join(appComponentsRoot, "oversight", "oversight-message-blocks.tsx"),
+      join(appComponentsRoot, "oversight", "oversight-thread-drawer.tsx"),
     ];
     for (const file of b03Modules) {
       const lines = readFileSync(file, "utf8").split("\n").length;
