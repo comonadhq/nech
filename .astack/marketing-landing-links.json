@@ -61,6 +61,7 @@
       "criterion": "ML-A11Y-01",
       "controls": [
         "marketing-a11y-e2e",
+        "marketing-header-e2e",
         "marketing-brand",
         "docs-brand-e2e",
         "docs-brand-focus",
