@@ -52,12 +52,12 @@ test.each([
   [
     { status: "not_open" },
     "Confirm my address",
-    "The waiting list is not open yet. Your address is not on it.",
+    "The waiting list is not open now. We did not change anything.",
   ],
   [
     { status: "unavailable" },
     "Confirm my address",
-    "We could not add your address. Press the button again.",
+    "We could not finish this step. Press the button again.",
   ],
 ] satisfies readonly (readonly [ConfirmState, string, string | null])[])(
   "a link in state %j asks for one press and explains a failure",

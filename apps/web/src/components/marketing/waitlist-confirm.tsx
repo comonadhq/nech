@@ -19,8 +19,8 @@ export type ConfirmState =
 
 const RETRY_TEXT = {
   rate_limited: "Too many tries came from your network. Try again in an hour.",
-  not_open: "The waiting list is not open yet. Your address is not on it.",
-  unavailable: "We could not add your address. Press the button again.",
+  not_open: "The waiting list is not open now. We did not change anything.",
+  unavailable: "We could not finish this step. Press the button again.",
 } as const;
 
 function focusOnMount(heading: HTMLElement | null): void {
