@@ -20,8 +20,8 @@ Do these steps before you set the key. The confirm step fails when an object is 
 1. Make sure that `https://nech.ai/privacy` answers 200 and names Resend and the United States.
 2. Set `NECH_RESEND_API_KEY`, `NECH_WAITLIST_FROM`, `NECH_WAITLIST_SEGMENT_ID` and `NECH_WAITLIST_NEWS_TOPIC_ID` on the API in one command. The API refuses to start with only part of these values.
 3. Make sure that `POST /v1/waitlist` no longer answers `not_open`.
-4. Set `NEXT_PUBLIC_NECH_WAITLIST_OPEN=true` on the web project. Deploy the web app.
-5. Join with your own address and press Confirm in the email.
+4. Set `NEXT_PUBLIC_NECH_WAITLIST_OPEN=true` on the web project. Build the web app again with `vercel redeploy <production URL> --target production`, because a build holds the flag.
+5. Join with `delivered+<word>@resend.dev`. Read the email in Resend, open its link and press Confirm. Delete that Contact after the test.
 
 ## Change the form text
 
