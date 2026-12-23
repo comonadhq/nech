@@ -1,4 +1,5 @@
 import { createRope, pointAt, ropeToSvgPath, settleRope } from "../../lib/rope";
+import { BRASS, PLUG_BODY, PLUG_EDGE } from "../marketing/cord-plug";
 import { CORD_STRANDS } from "./cord-strands";
 
 const AREA = { width: 1440, height: 340 };
@@ -13,28 +14,33 @@ const TIP = pointAt(ROPE, 1);
 const NECK = pointAt(ROPE, 0.96);
 const PLUG_ANGLE = (Math.atan2(TIP.y - NECK.y, TIP.x - NECK.x) * 180) / Math.PI;
 
+function PlugPart({
+  shape: { left, top, length, height, radius },
+  className,
+}: {
+  readonly shape: typeof PLUG_BODY;
+  readonly className: string;
+}) {
+  return (
+    <rect
+      x={left}
+      y={top}
+      width={length}
+      height={height}
+      rx={radius}
+      className={className}
+    />
+  );
+}
+
 function Plug() {
   return (
     <g
       transform={`translate(${TIP.x.toFixed(1)} ${TIP.y.toFixed(1)}) rotate(${PLUG_ANGLE.toFixed(1)}) scale(${CORD_WIDTH})`}
     >
-      <rect x={-0.1} y={-0.26} width={0.9} height={0.52} fill="#d9b05c" />
-      <rect
-        x={-2.7}
-        y={-0.85}
-        width={2.8}
-        height={1.7}
-        rx={0.45}
-        className="docs-plug-edge"
-      />
-      <rect
-        x={-2.6}
-        y={-0.72}
-        width={2.6}
-        height={1.2}
-        rx={0.4}
-        className="docs-plug-body"
-      />
+      <rect x={-0.1} y={-0.26} width={0.9} height={0.52} fill={BRASS} />
+      <PlugPart shape={PLUG_EDGE} className="docs-plug-edge" />
+      <PlugPart shape={PLUG_BODY} className="docs-plug-body" />
     </g>
   );
 }

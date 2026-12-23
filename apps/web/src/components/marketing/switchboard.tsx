@@ -16,7 +16,7 @@ import {
 } from "./agents";
 import { ChannelPreview } from "./channel-preview";
 import { CordCanvas } from "./cord-canvas";
-import { BRASS } from "./cord-plug";
+import { BRASS, PLUG_BODY, PLUG_EDGE } from "./cord-plug";
 
 const DRAWN_AREA: BoardArea = { width: 804, height: 271, cordWidth: 12 };
 
@@ -93,11 +93,13 @@ function FinishedPlug({ agent, rope }: FinishedCordProps) {
       style={{ strokeWidth: cordWidths(thickness) }}
     />
   );
+  const shell = ({ left, length, height }: typeof PLUG_BODY, color: string) =>
+    part(left, left + length, height, color);
   return (
     <g>
       {part(0, 0.9, 0.52, BRASS)}
-      {part(-2.7, 0.1, 1.7, shade(agent.cord, -0.42))}
-      {part(-2.6, 0, 1.2, agent.cord)}
+      {shell(PLUG_EDGE, shade(agent.cord, -0.42))}
+      {shell(PLUG_BODY, agent.cord)}
     </g>
   );
 }
