@@ -236,7 +236,6 @@ describe("Step 1 Harness Catalog and Sender Harness normalization", () => {
   });
 
   test("[control:ce-mcp-clientinfo] resolves MCP initialize clientInfo with name-over-title precedence, hygiene checks, and custom exclusion", () => {
-    expect(MAX_MCP_CLIENT_INFO_LENGTH).toBe(128);
     expect(resolveMcpClientInfoHarness({ name: "claude-code" })).toBe(
       "Claude Code",
     );
@@ -270,9 +269,15 @@ describe("Step 1 Harness Catalog and Sender Harness normalization", () => {
     expect(
       resolveMcpClientInfoHarness({ name: "custom", title: "self-made" }),
     ).toBeUndefined();
+    const paddedAtLimit = `${" ".repeat(MAX_MCP_CLIENT_INFO_LENGTH - "Claude Code".length)}Claude Code`;
+    expect([...paddedAtLimit].length).toBe(MAX_MCP_CLIENT_INFO_LENGTH);
+    expect(resolveMcpClientInfoHarness({ name: paddedAtLimit })).toBe(
+      "Claude Code",
+    );
+    const paddedOverLimit = ` ${paddedAtLimit}`;
     expect(
       resolveMcpClientInfoHarness({
-        name: `${"a".repeat(MAX_MCP_CLIENT_INFO_LENGTH + 1)}`,
+        name: paddedOverLimit,
         title: "   ",
       }),
     ).toBeUndefined();

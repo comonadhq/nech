@@ -1006,7 +1006,12 @@ export interface McpClientInfoLike {
 
 function resolveMcpClientInfoCandidate(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
-  if ([...raw].length > MAX_MCP_CLIENT_INFO_LENGTH) return undefined;
+  if (
+    raw.length > MAX_MCP_CLIENT_INFO_LENGTH * 2 ||
+    [...raw].length > MAX_MCP_CLIENT_INFO_LENGTH
+  ) {
+    return undefined;
+  }
   if (hasDisallowedSenderHarnessChar(raw)) return undefined;
   const collapsed = raw.replace(HORIZONTAL_SPACE_RE, " ").trim();
   if (collapsed === "" || !hasVisibleSenderHarnessChar(collapsed)) {
