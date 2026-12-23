@@ -1,6 +1,10 @@
 "use client";
 
-import type { AgentPresetSlug, WaitlistConfirmReply } from "@nech/contracts";
+import {
+  WAITLIST_LINK_HOURS,
+  type AgentPresetSlug,
+  type WaitlistConfirmReply,
+} from "@nech/contracts";
 import { Button } from "@nech/ui";
 import { BookOpen } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -74,7 +78,7 @@ function Expired() {
     <>
       <ResultHeading>This link does not work any more.</ResultHeading>
       <p className="max-w-[28.75em] text-xl/snug text-ink-muted">
-        A link works for 24 hours. Join again and we send you a new one.
+        {`A link works for ${WAITLIST_LINK_HOURS} hours. Join again and we send you a new one.`}
       </p>
       <p>
         <a href="/#join" className="font-medium underline underline-offset-4">

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import {
   AGENT_PRESETS_BY_SLUG,
   NECH_COMPANY,
-  WAITLIST_LIMITS,
+  WAITLIST_LINK_HOURS,
   type WaitlistSignup,
 } from "@nech/contracts";
 import { isRecord } from "@nech/runtime";
@@ -94,8 +94,7 @@ export function buildConfirmationEmail(input: {
   const { from, confirmUrl, claim } = input;
   const facts = describeClaim(claim);
   const action = "Open this page and press Confirm";
-  const lifetimeHours = WAITLIST_LIMITS.linkLifetimeMs / 3_600_000;
-  const closing = `The link works for ${lifetimeHours} hours. If you did not ask for this, ignore this email and you do not join the list.`;
+  const closing = `The link works for ${WAITLIST_LINK_HOURS} hours. If you did not ask for this, ignore this email and you do not join the list.`;
   const company = describeCompany();
   return {
     method: "POST",

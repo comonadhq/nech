@@ -14,6 +14,8 @@ export const WAITLIST_LIMITS = {
   emailsPerDay: 80,
 } as const;
 
+export const WAITLIST_LINK_HOURS = WAITLIST_LIMITS.linkLifetimeMs / 3_600_000;
+
 export type WaitlistFormVersion = (typeof WAITLIST_FORM_VERSIONS)[number];
 
 export interface WaitlistSignup {

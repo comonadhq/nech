@@ -1,4 +1,4 @@
-import { NECH_COMPANY, WAITLIST_LIMITS } from "@nech/contracts";
+import { NECH_COMPANY, WAITLIST_LINK_HOURS } from "@nech/contracts";
 import type { ReactNode } from "react";
 import { ManualSection } from "../../components/docs/manual-section";
 import { SiteShell } from "../../components/site-header";
@@ -9,7 +9,6 @@ export const metadata = {
     "How Comonad Limited uses personal data on nech.ai and on the waiting list.",
 };
 
-const LINK_LIFETIME_HOURS = WAITLIST_LIMITS.linkLifetimeMs / 3_600_000;
 const COMPLAINT_URL = "https://ico.org.uk/make-a-complaint/";
 const RESEND_AGREEMENT_URL = "https://resend.com/legal/dpa";
 const VERCEL_AGREEMENT_URL = "https://vercel.com/legal/dpa";
@@ -160,7 +159,7 @@ function Retention() {
     <ManualSection title="How long we keep it">
       <NoticeList>
         <li>
-          {`An address that you do not confirm joins no list. The link in our email holds it in encrypted form, and the link stops working after ${LINK_LIFETIME_HOURS} hours.`}
+          {`An address that you do not confirm joins no list. The link in our email holds it in encrypted form, and the link stops working after ${WAITLIST_LINK_HOURS} hours.`}
         </li>
         <li>Resend keeps a copy of each email that it sent for 30 days.</li>
         <li>

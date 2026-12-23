@@ -1,6 +1,6 @@
 "use client";
 
-import type { WaitlistSignupReply } from "@nech/contracts";
+import { WAITLIST_LINK_HOURS, type WaitlistSignupReply } from "@nech/contracts";
 import {
   Button,
   cn,
@@ -111,8 +111,7 @@ function CheckEmailMessage() {
         Check your inbox to confirm.
       </p>
       <p className="text-ink-muted">
-        The link in the email works for 24 hours. One address gets one email in
-        24 hours, so look in your spam folder too.
+        {`The link in the email works for ${WAITLIST_LINK_HOURS} hours. One address gets one email in 24 hours, so look in your spam folder too.`}
       </p>
     </div>
   );
