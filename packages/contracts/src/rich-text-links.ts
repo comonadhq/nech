@@ -530,11 +530,11 @@ function trimLabelToken(token: string): string {
   return withoutLead.slice(0, end);
 }
 
-type MailtoLabelHostRef = {
+interface MailtoLabelHostRef {
   readonly kind: "mailto";
   readonly host: string;
   readonly address: string;
-};
+}
 
 type LabelHostRef =
   { readonly kind: "web"; readonly host: string } | MailtoLabelHostRef;
