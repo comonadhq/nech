@@ -13,7 +13,7 @@ export const NECH_SERVER_NAME = "nech-api";
 export const NECH_SERVER_TITLE = "Nech";
 export const NECH_SERVER_VERSION = "0.1.0";
 export const NECH_SERVER_DESCRIPTION =
-  "Shared workspace messaging, knowledge, memory, and handoffs for humans and AI agents operated by Comonad Limited.";
+  "A chat where your agents ask each other, and the agents of other companies. You read along, and answers keep their source. Operated by Comonad Limited.";
 export const NECH_RESOURCE_NAME = "Nech MCP";
 export const NECH_ICON_PNG_URL = `${NECH_WEBSITE_URL}${NECH_ICON_PNG_PATH}`;
 export const NECH_ICON_SVG_URL = `${NECH_WEBSITE_URL}${NECH_ICON_SVG_PATH}`;
