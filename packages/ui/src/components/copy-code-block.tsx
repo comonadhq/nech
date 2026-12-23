@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { cn } from "../lib/cn";
 import { Badge } from "./badge";
 import { Button } from "./button";
@@ -25,9 +26,16 @@ export function CopyCodeBlock({
   const [status, setStatus] = React.useState<"idle" | "copied" | "failed">(
     "idle",
   );
+  const [portalTarget, setPortalTarget] = React.useState<HTMLElement | null>(
+    null,
+  );
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = React.useRef(true);
   const attemptIdRef = React.useRef(0);
+
+  React.useEffect(() => {
+    setPortalTarget(document.body);
+  }, []);
 
   React.useEffect(() => {
     attemptIdRef.current += 1;
@@ -88,6 +96,13 @@ export function CopyCodeBlock({
     }
   }
 
+  const statusText =
+    status === "copied"
+      ? `${label} copied to clipboard.`
+      : status === "failed"
+        ? "Clipboard unavailable. Select and copy manually."
+        : "";
+
   return (
     <div
       data-testid={testId}
@@ -127,7 +142,7 @@ export function CopyCodeBlock({
         <code>{code}</code>
       </pre>
       <div
-        aria-live="polite"
+        aria-live={portalTarget === null ? "polite" : undefined}
         data-testid={
           testId !== undefined ? `${testId}-status` : "copy-code-status"
         }
@@ -138,12 +153,16 @@ export function CopyCodeBlock({
             : "border-t border-edge bg-surface px-3 py-1.5 text-xs text-ink-muted",
         )}
       >
-        {status === "copied"
-          ? `${label} copied to clipboard.`
-          : status === "failed"
-            ? "Clipboard unavailable. Select and copy manually."
-            : ""}
+        {statusText}
       </div>
+      {portalTarget !== null
+        ? createPortal(
+            <div aria-live="polite" className="sr-only">
+              {statusText}
+            </div>,
+            portalTarget,
+          )
+        : null}
     </div>
   );
 }
