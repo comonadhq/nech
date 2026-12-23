@@ -43,7 +43,7 @@ The form has one stated purpose, which is news about Nech and one invitation to 
 A sign-up sends one email and stores nothing. The email link holds a sealed claim that is valid for 24 hours.
 A page load writes nothing. Only a press on Confirm writes the Contact, the Segment, the news Topic and the `waitlist.joined` Event.
 The marker `waitlist_submitted_at` is in the last Contact write. A second press therefore sends only the Event.
-Only a claim that is newer than the marker can subscribe a person again. An old link never undoes an unsubscribe.
+Only a claim that is newer than the marker can subscribe a person again. An old link never undoes an unsubscribe. A person can leave with the Contact or with the news Topic only. In both cases the old link gets the reply of an expired link.
 No database table holds an address.
 
 ### D4. Accept Resend storage in the United States for the waiting list only

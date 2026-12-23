@@ -15,10 +15,13 @@ import type { createLogger } from "@nech/observability/logger";
 import {
   buildConfirmationEmail,
   buildContactLookup,
-  hasLeftSinceClaim,
+  buildNewsLookup,
+  isClaimApplied,
   parseContactLookup,
+  parseNewsChoice,
   planWaitlistConfirm,
   readResendWrite,
+  type NewsChoice,
   type ResendCall,
   type ResendWriteOutcome,
   type WaitlistClaim,
@@ -220,6 +223,17 @@ async function readWaitlistContact(
   return contact;
 }
 
+async function readNewsChoice(
+  request: AdmittedRequest,
+  email: string,
+): Promise<NewsChoice | "unreadable"> {
+  const { answer } = await askResend(request, buildNewsLookup(email));
+  const { newsTopicId } = request.service.destination;
+  const choice = parseNewsChoice(answer.status, answer.body, newsTopicId);
+  if (choice === "unreadable") logRefusal(request, answer);
+  return choice;
+}
+
 async function applyWaitlistCalls(
   request: AdmittedRequest,
   calls: readonly ResendCall[],
@@ -256,8 +270,13 @@ async function confirmWaitlistClaim(
 ): Promise<WaitlistConfirmReply> {
   const contact = await readWaitlistContact(request, claim.email);
   if (contact === "unreadable") return { status: "unavailable" };
-  if (contact !== "absent" && hasLeftSinceClaim(contact, claim))
-    return { status: "link_expired" };
+  if (contact !== "absent" && isClaimApplied(contact, claim)) {
+    const choice = contact.isUnsubscribed
+      ? "opt_out"
+      : await readNewsChoice(request, claim.email);
+    if (choice === "unreadable") return { status: "unavailable" };
+    if (choice === "opt_out") return { status: "link_expired" };
+  }
   const calls = planWaitlistConfirm({
     contact,
     claim,

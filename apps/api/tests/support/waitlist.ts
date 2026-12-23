@@ -38,6 +38,7 @@ export const claim: WaitlistClaim = {
   submittedAtMs: NOW,
 };
 export const READ = "GET /contacts/ada%40example.com";
+export const READ_NEWS = `${READ}/topics?limit=100`;
 export const EVENT = "POST /events/send";
 export const CREATE_PLAN = [READ, "POST /contacts", EVENT];
 export const UPDATE_PLAN = [
@@ -100,6 +101,7 @@ export class FakeResend {
   readonly delivered: ResendCall[] = [];
   contact: Readonly<Record<string, unknown>> | undefined;
   hasLeft = false;
+  newsChoice = "opt_in";
   answer = (_index: number, apply: () => ResendAnswer) => apply();
   readonly service: WaitlistService = {
     from: ENV.NECH_WAITLIST_FROM,
@@ -122,8 +124,18 @@ export class FakeResend {
       this.contact = { ...this.contact, ...storedProperties(call) };
       if (isRecord(call.body) && call.body.unsubscribed === false)
         this.hasLeft = false;
+      if (call.path.endsWith("/topics")) this.newsChoice = "opt_in";
       return accepted();
     }
+    if (call.path.endsWith("/topics?limit=100"))
+      return {
+        status: 200,
+        body: {
+          object: "list",
+          has_more: false,
+          data: [{ id: "topic-1", subscription: this.newsChoice }],
+        },
+      };
     return this.contact === undefined
       ? { status: 404, body: { name: "not_found" } }
       : {

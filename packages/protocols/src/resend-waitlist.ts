@@ -132,6 +132,31 @@ export function buildContactLookup(email: string): ResendCall {
   return { method: "GET", path: contactPath(email) };
 }
 
+export type NewsChoice = "opt_in" | "opt_out";
+
+export function buildNewsLookup(email: string): ResendCall {
+  return { method: "GET", path: `${contactPath(email)}/topics?limit=100` };
+}
+
+export function parseNewsChoice(
+  status: number,
+  body: unknown,
+  newsTopicId: string,
+): NewsChoice | "unreadable" {
+  if (
+    status !== 200 ||
+    !isRecord(body) ||
+    body.object !== "list" ||
+    !Array.isArray(body.data)
+  )
+    return "unreadable";
+  const topics: readonly unknown[] = body.data;
+  const news = topics.filter(isRecord).find(({ id }) => id === newsTopicId);
+  return news?.subscription === "opt_in" || news?.subscription === "opt_out"
+    ? news.subscription
+    : "unreadable";
+}
+
 function isEpochMs(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
@@ -211,15 +236,11 @@ function buildJoinedEvent({
   };
 }
 
-export function hasLeftSinceClaim(
-  { appliedClaimMs, isUnsubscribed }: WaitlistContact,
+export function isClaimApplied(
+  { appliedClaimMs }: WaitlistContact,
   claim: WaitlistClaim,
 ): boolean {
-  return (
-    isUnsubscribed &&
-    appliedClaimMs !== null &&
-    appliedClaimMs >= claim.submittedAtMs
-  );
+  return appliedClaimMs !== null && appliedClaimMs >= claim.submittedAtMs;
 }
 
 export function planWaitlistConfirm(
@@ -228,8 +249,7 @@ export function planWaitlistConfirm(
   const { contact, claim } = input;
   const joined = buildJoinedEvent(claim);
   if (contact === "absent") return [buildContactCreate(input), joined];
-  const { appliedClaimMs } = contact;
-  if (appliedClaimMs === null || appliedClaimMs < claim.submittedAtMs)
+  if (!isClaimApplied(contact, claim))
     return [...buildContactUpdates(input), joined];
-  return appliedClaimMs === claim.submittedAtMs ? [joined] : [];
+  return contact.appliedClaimMs === claim.submittedAtMs ? [joined] : [];
 }

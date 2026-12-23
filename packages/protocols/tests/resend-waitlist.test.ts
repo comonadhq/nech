@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import {
   buildConfirmationEmail,
   buildContactLookup,
+  buildNewsLookup,
   parseContactLookup,
+  parseNewsChoice,
   planWaitlistConfirm,
   readResendWrite,
   type ResendCall,
@@ -180,6 +182,28 @@ test("[control:waitlist-contact-read] reads only the documented Resend answers",
       status,
       body,
       "unreadable",
+    ]);
+
+  expect(buildNewsLookup("ada+x/y@example.com")).toStrictEqual({
+    method: "GET",
+    path: "/contacts/ada%2Bx%2Fy%40example.com/topics?limit=100",
+  });
+  const topics = (data: unknown) => ({ object: "list", has_more: false, data });
+  const news = (subscription: unknown) => ({ id: "topic-1", subscription });
+  const other = { id: "topic-2", subscription: "opt_out" };
+  for (const [status, body, choice] of [
+    [200, topics([other, news("opt_in")]), "opt_in"],
+    [200, topics([news("opt_out")]), "opt_out"],
+    [200, topics([other]), "unreadable"],
+    [200, topics([news("paused")]), "unreadable"],
+    [200, topics(null), "unreadable"],
+    [200, { ...topics([news("opt_in")]), object: "contact" }, "unreadable"],
+    [200, null, "unreadable"],
+    [500, topics([news("opt_in")]), "unreadable"],
+  ] as const)
+    expect([body, parseNewsChoice(status, body, "topic-1")]).toStrictEqual([
+      body,
+      choice,
     ]);
 
   const writes: readonly (readonly [number, unknown])[] = [

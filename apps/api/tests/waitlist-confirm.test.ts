@@ -29,6 +29,7 @@ import {
   linkToken,
   NOW,
   READ,
+  READ_NEWS,
   UNAVAILABLE,
   UPDATE_PLAN,
 } from "./support/waitlist";
@@ -107,14 +108,15 @@ test("[control:waitlist-confirm-retry] the first refused call stops the plan, an
     expect(resend.labels()).toEqual(plan.slice(0, failedAt + 1));
 
     const markerStored = applied >= plan.length - 1;
-    const retry = markerStored ? [READ, EVENT] : plan;
+    const retry = markerStored ? [READ, READ_NEWS, EVENT] : plan;
     expect((await api.confirm(token)).status).toBe(200);
     expect(resend.labels(failedAt + 1)).toEqual(retry);
 
     const before = resend.calls.length;
-    resend.answer = (index, apply) => (index > before ? busyKey() : apply());
+    resend.answer = (index, apply) =>
+      index > before + 1 ? busyKey() : apply();
     expect((await api.confirm(token)).status).toBe(200);
-    expect(resend.labels(before)).toEqual([READ, EVENT]);
+    expect(resend.labels(before)).toEqual([READ, READ_NEWS, EVENT]);
     expect(resend.delivered).toHaveLength(1);
   }
 });
@@ -227,18 +229,31 @@ test("[control:waitlist-left-person] an old link never tells a person who left t
   const link = (submittedAtMs: number) =>
     sealWaitlistToken(cipher, { ...claim, submittedAtMs });
   expect((await api.confirm(link(NOW))).status).toBe(200);
+
+  const pressOldLinks = async () => {
+    const before = resend.calls.length;
+    for (const submittedAtMs of [NOW, NOW - 1])
+      expect(await api.confirm(link(submittedAtMs))).toMatchObject({
+        status: 410,
+        reply: { status: "link_expired" },
+      });
+    return resend.labels(before);
+  };
+  resend.newsChoice = "opt_out";
+  expect(await pressOldLinks()).toEqual([READ, READ_NEWS, READ, READ_NEWS]);
   resend.hasLeft = true;
+  expect(await pressOldLinks()).toEqual([READ, READ]);
 
   const before = resend.calls.length;
-  for (const submittedAtMs of [NOW, NOW - 1])
-    expect(await api.confirm(link(submittedAtMs))).toMatchObject({
-      status: 410,
-      reply: { status: "link_expired" },
-    });
-  expect(resend.labels(before)).toEqual([READ, READ]);
-
   api.clock.now = NOW + 1;
   expect((await api.confirm(link(NOW + 1))).status).toBe(200);
-  expect(resend.labels(before + 2)).toEqual(UPDATE_PLAN);
-  expect(resend.hasLeft).toBe(false);
+  expect(resend.labels(before)).toEqual(UPDATE_PLAN);
+  expect([resend.hasLeft, resend.newsChoice]).toEqual([false, "opt_in"]);
+
+  resend.answer = (_index, apply) => {
+    const answer = apply();
+    return resend.labels().at(-1) === READ_NEWS ? broken() : answer;
+  };
+  expect(await api.confirm(link(NOW + 1))).toMatchObject(UNAVAILABLE);
+  expect(resend.labels().at(-1)).toBe(READ_NEWS);
 });
