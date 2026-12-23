@@ -1587,6 +1587,22 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
       expect(guestThread.root.senderHarness).toBeNull();
       expect(guestThread.replies[0]?.senderHarness).toBeNull();
 
+      const guestCorrelated = must(
+        await withRlsTransaction(fx.rlsDb, guestPrincipal, (tx) =>
+          listCorrelatedMessagesInTx(
+            tx,
+            guestPrincipal,
+            { conversationId: fx.generalId, limit: 50 },
+            firstSend.id,
+          ),
+        ),
+      );
+      const guestCorrelatedReply = guestCorrelated.messages.find(
+        (m) => m.id === replySend.id,
+      );
+      expect(guestCorrelatedReply?.id).toBe(replySend.id);
+      expect(guestCorrelatedReply?.senderHarness).toBeNull();
+
       const guestInbox = must(
         await pollInbox(fx.rlsDb, guestPrincipal, {
           afterCursor: 0n,

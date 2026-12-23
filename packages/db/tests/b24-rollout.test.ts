@@ -114,7 +114,10 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
     );
     await apply(addWorkspaceIdentity);
     await apply(addSenderHarness);
-    const senderHarnessConstraints = ["messages_sender_harness_check"];
+    const senderHarnessConstraints = [
+      "messages_sender_harness_check",
+      "messages_sender_harness_purged_check",
+    ];
     const afterM30 = await db<
       { readonly conname: string; readonly convalidated: boolean }[]
     >`select conname, convalidated from pg_constraint where conrelid = 'public.messages'::regclass and conname in ${db(senderHarnessConstraints)} order by conname`;
