@@ -1,3 +1,4 @@
+import { routeAccess } from "../../../components/docs/api-operation";
 import { DocsCode } from "../../../components/docs/docs-code";
 import { ReferenceEntry } from "../../../components/docs/reference-entry";
 import { REFERENCE } from "../../../lib/reference.generated";
@@ -17,7 +18,7 @@ export default function CliReference() {
           <ReferenceEntry
             key={operation.id}
             name={<span className="min-w-0 wrap-anywhere">{operation.id}</span>}
-            access={operation.scopes.join(", ")}
+            access={routeAccess(operation)}
           >
             <p>
               <code>

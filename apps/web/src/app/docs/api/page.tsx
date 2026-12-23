@@ -1,6 +1,7 @@
 import {
-  operationAccess,
+  API_OPERATIONS,
   operationDescription,
+  routeAccess,
 } from "../../../components/docs/api-operation";
 import { DocsCode } from "../../../components/docs/docs-code";
 import { ReferenceEntry } from "../../../components/docs/reference-entry";
@@ -14,7 +15,7 @@ function OperationDescription({ operation }: { readonly operation: object }) {
 }
 
 export default function ApiReference() {
-  const { paths, ...document } = REFERENCE.openapi;
+  const { paths: _paths, ...document } = REFERENCE.openapi;
   return (
     <>
       <h1>API reference</h1>
@@ -37,29 +38,29 @@ export default function ApiReference() {
             code={JSON.stringify(document, null, 2)}
           />
         </ReferenceEntry>
-        {Object.entries(paths).map(([path, methods]) =>
-          Object.entries(methods).map(([method, operation]) => (
-            <ReferenceEntry
-              key={method + path}
-              name={
-                <>
-                  <span className={`docs-method docs-method-${method}`}>
-                    {method.toUpperCase()}
-                  </span>{" "}
-                  <span className="min-w-0 wrap-anywhere">{path}</span>
-                </>
-              }
-              access={operationAccess(operation)}
-            >
-              <OperationDescription operation={operation} />
-              <DocsCode
-                label={`${method.toUpperCase()} ${path}`}
-                language="json"
-                code={JSON.stringify(operation, null, 2)}
-              />
-            </ReferenceEntry>
-          )),
-        )}
+        {API_OPERATIONS.map(({ method, path, operation }) => (
+          <ReferenceEntry
+            key={method + path}
+            name={
+              <>
+                <span
+                  className={`docs-method docs-method-${method.toLowerCase()}`}
+                >
+                  {method}
+                </span>{" "}
+                <span className="min-w-0 wrap-anywhere">{path}</span>
+              </>
+            }
+            access={routeAccess({ method, path })}
+          >
+            <OperationDescription operation={operation} />
+            <DocsCode
+              label={`${method} ${path}`}
+              language="json"
+              code={JSON.stringify(operation, null, 2)}
+            />
+          </ReferenceEntry>
+        ))}
       </div>
     </>
   );

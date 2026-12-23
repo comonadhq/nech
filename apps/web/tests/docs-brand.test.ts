@@ -199,6 +199,7 @@ describe("[control:docs-brand-reference] reference pages", () => {
     ["POST /v1/memories", "memory:write, memory:read"],
     ["GET /v1/audit", "workspace-admin (owner, admin)"],
     ["GET /v1/deliveries", "human"],
+    ["GET /v1/realtime/events", "messages:read"],
     ["POST /v1/realtime/tickets", "bearerAuth"],
     ["GET /connect/{token}", "no bearer token"],
   ])("the closed row of %s names the access %s", (operation, access) => {
@@ -220,7 +221,7 @@ describe("[control:docs-brand-reference] reference pages", () => {
     expect(labels.map(([, , label]) => label?.toLowerCase())).toEqual(methods);
   });
 
-  test("each closed MCP and CLI row shows the scopes that its entry needs", () => {
+  test("each closed MCP row shows the scopes that its tool needs", () => {
     const mcp = referenceRows(
       renderToStaticMarkup(createElement(McpReference)),
     ).map(textOf);
@@ -229,13 +230,24 @@ describe("[control:docs-brand-reference] reference pages", () => {
         ({ name, scope }) => `${name} ${scope.join(", ")}`,
       ),
     );
+  });
+
+  test("each closed CLI row names the access of its API route", () => {
     const cli = referenceRows(
       renderToStaticMarkup(createElement(CliReference)),
     ).map(textOf);
+    expect(cli.map((row) => row.split(" ")[0])).toEqual(
+      REFERENCE.cliOperations.map(({ id }) => id),
+    );
+    expect(cli.filter((row) => !row.includes(" "))).toEqual([]);
     expect(cli).toEqual(
-      REFERENCE.cliOperations.map(({ id, scopes }) =>
-        [id, scopes.join(", ")].join(" ").trim(),
-      ),
+      expect.arrayContaining([
+        "audit.list workspace-admin (owner, admin)",
+        "workspaces.rename workspace-admin (owner)",
+        "policies.list human",
+        "messages.send messages:send",
+        "realtime.events messages:read",
+      ]),
     );
   });
 });
