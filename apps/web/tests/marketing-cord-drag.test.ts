@@ -50,7 +50,7 @@ function dragOn() {
   return { handle, captured, drops, page, report, send, pressKey, stop };
 }
 
-describe("the pointer on a grab area", () => {
+describe("[control:marketing-cord-drag] the pointer on a grab area", () => {
   afterEach(removeFakeGlobals);
 
   test("a hold starts at the pointerdown with the pointer captured, turns into a pull after a small movement and ends as a drop", () => {

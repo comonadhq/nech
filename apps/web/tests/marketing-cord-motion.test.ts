@@ -92,7 +92,7 @@ function ripplesIn({ nodes }: Rope): number {
     .length;
 }
 
-describe("the motion of a pulled cord", () => {
+describe("[control:marketing-cord-motion] the motion of a pulled cord", () => {
   test("a quick pull and the way back bend the cord in smooth curves, not in ripples", () => {
     let cord = finishCord(hungCord(agentCalled("codex"), 2, DESKTOP));
     for (const hand of straightPath(

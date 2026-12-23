@@ -38,7 +38,7 @@ async function readMarkColors(response: Response, box: MarkBox) {
   };
 }
 
-describe("each web surface draws the whole mark", () => {
+describe("[control:brand-mark-website] each web surface draws the whole mark", () => {
   test("the wordmark draws the cord as an open stroke with round ends", () => {
     const html = renderToStaticMarkup(createElement(BrandMark));
     const [, openingTag = ""] = /<svg ([^>]*)>/.exec(html) ?? [];

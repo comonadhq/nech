@@ -215,7 +215,7 @@ function movedBy({ x, y }: Point, across: number, down: number): Point {
 
 afterEach(removeFakeGlobals);
 
-describe("a plug between the pointer and the state of the board", () => {
+describe("[control:marketing-cord-board] a plug between the pointer and the state of the board", () => {
   test.each([
     ["a mouse", "mouse", 40, "near", 1, { x: 201, y: 271 }],
     ["a finger", "touch", 66, "near", 1, { x: 201, y: 271 }],

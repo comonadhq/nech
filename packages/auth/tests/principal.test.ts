@@ -944,7 +944,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
     ).toBe(false);
   });
 
-  test("a waitlist claim opens only for its own purpose and while its key stays in the ring", () => {
+  test("[control:waitlist-claim-purpose] a waitlist claim opens only for its own purpose and while its key stays in the ring", () => {
     const workspace = parseWorkspaceId(WORKSPACE_A);
     if (!workspace.ok) throw new Error("invalid test workspace");
     const oldKey = ["k1", Buffer.alloc(32, 1)] as const;

@@ -41,7 +41,7 @@ function brandBlock(html: string): {
   };
 }
 
-describe("a person who is new or signed out sees the Nech mark with the name", () => {
+describe("[control:brand-mark-portal] a person who is new or signed out sees the Nech mark with the name", () => {
   test.each([
     [
       "sign in",

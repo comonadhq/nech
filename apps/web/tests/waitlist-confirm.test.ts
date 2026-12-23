@@ -69,7 +69,7 @@ test.each([
   },
 );
 
-test("a confirmed address gets the guides of its own agents and the full list", () => {
+test("[control:waitlist-confirm-page] a confirmed address gets the guides of its own agents and the full list", () => {
   const html = confirmHtml({
     status: "confirmed",
     agents: ["codex", "claude-code"],
@@ -95,7 +95,7 @@ test.each([{ status: "link_expired" }, { status: "invalid_request" }] as const)(
   },
 );
 
-test("the page offers the form only when the build flag opens the list", () => {
+test("[control:waitlist-flag] the page offers the form only when the build flag opens the list", () => {
   const html = renderToStaticMarkup(
     createElement(WaitlistAction, { tone: "light" }),
   );

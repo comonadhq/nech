@@ -81,7 +81,7 @@ async function previewOf(file: string, pathname: string) {
   return resolveSharePreview(segments, pathname);
 }
 
-describe("[control:share-images] the preview of each portal page", () => {
+describe("[control:share-images-portal] the preview of each portal page", () => {
   test("each page with its own text exists", () => {
     expect(PORTAL_PAGES).toEqual(
       expect.arrayContaining([...OWN_PREVIEWS.keys()]),
@@ -152,7 +152,7 @@ async function visitAsRobot<Page>(
   }
 }
 
-describe("[control:share-images] a preview robot that accepts any type", () => {
+describe("[control:share-images-robot] a preview robot that accepts any type", () => {
   const anonKeyBefore = process.env.SUPABASE_ANON_KEY;
 
   beforeAll(() => {

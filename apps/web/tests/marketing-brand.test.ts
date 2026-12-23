@@ -66,7 +66,7 @@ function pairsBelow(
   });
 }
 
-describe("marketing brand layer", () => {
+describe("[control:marketing-brand] marketing brand layer", () => {
   test("the contrast formula gives the published brand ratios", () => {
     expect(contrastRatio("#ffffff", "#2a4bf0").toFixed(2)).toBe("6.24");
     expect(contrastRatio("#1d1311", "#2a4bf0").toFixed(2)).toBe("2.92");

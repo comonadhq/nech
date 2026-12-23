@@ -67,7 +67,7 @@ async function previewOf({ file, pathname, slug }: PageCase) {
   return resolveSharePreview(segments, pathname);
 }
 
-describe("[control:share-images] the preview of each website page", () => {
+describe("[control:share-images-website] the preview of each website page", () => {
   beforeAll(async () => {
     await mock.module("next/font/local", () => ({
       default: ({ variable }: { readonly variable: string }) => ({

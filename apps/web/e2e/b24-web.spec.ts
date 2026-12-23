@@ -152,7 +152,7 @@ test.describe("[control:b24-web-e2e]", () => {
     }
   });
 
-  test("[control:share-images] the root of each host gives a chat the address of the page that it shows", async ({
+  test("[control:share-images-e2e] the root of each host gives a chat the address of the page that it shows", async ({
     request,
   }) => {
     for (const [host, address] of [

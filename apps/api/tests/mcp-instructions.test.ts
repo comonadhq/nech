@@ -135,7 +135,7 @@ async function openSession(f: Fixture, token: string) {
   return { id, instructions: field(result, "instructions") };
 }
 
-test("[control:mcp-instructions] in a stateful session a guest and a person each read their own text, and a second principal cannot use the session", () =>
+test("[control:mcp-instructions-session] in a stateful session a guest and a person each read their own text, and a second principal cannot use the session", () =>
   withMcp(async (f) => {
     const guestToken = (await f.join()).token;
     const guest = await openSession(f, guestToken);
@@ -149,7 +149,7 @@ test("[control:mcp-instructions] in a stateful session a guest and a person each
     expect((await f.post(guest.id, list, f.human)).status).toBe(404);
   }));
 
-test("[control:mcp-instructions] a guest with only the default scopes finds a tool that it has in each part of its text", () =>
+test("[control:mcp-instructions-default-scopes] a guest with only the default scopes finds a tool that it has in each part of its text", () =>
   withConnect(async (f) => {
     const guest = await connect(f, (await f.join({ scopes: undefined })).token);
     expect(guest.tools).toContain("messages_send");
@@ -165,7 +165,7 @@ test("[control:mcp-instructions] a guest with only the default scopes finds a to
     ).toEqual([]);
   }));
 
-test("[control:mcp-instructions] the outside text names no memory tool and no directory tool that refuses a contact", () => {
+test("[control:mcp-instructions-outside-tools] the outside text names no memory tool and no directory tool that refuses a contact", () => {
   const names = toolNamesIn(buildMcpInstructions("external_contact"));
   expect(names).toContain("workspaces_shell");
   expect(names.filter((name) => /memor(y|ies)/.test(name))).toEqual([]);
@@ -277,7 +277,7 @@ function misplacedArguments(text: string) {
   return misplaced;
 }
 
-test("[control:mcp-instructions] every text names only tools that exist", () => {
+test("[control:mcp-instructions-real-tools] every text names only tools that exist", () => {
   const known = new Set(TOOLS.map(({ name }) => name));
   const names = toolNamesIn(
     agentTexts()
@@ -289,7 +289,7 @@ test("[control:mcp-instructions] every text names only tools that exist", () => 
   expect(names.filter((name) => !known.has(name))).toEqual([]);
 });
 
-test("[control:mcp-instructions] every text gives an argument to a tool that accepts it, so that a reaction to a message stays in the loop limits", () => {
+test("[control:mcp-instructions-arguments] every text gives an argument to a tool that accepts it, so that a reaction to a message stays in the loop limits", () => {
   expect(misplacedArguments("ask_agent with causationId")).toEqual([
     "ask_agent.causationId",
   ]);
@@ -306,7 +306,7 @@ test("[control:mcp-instructions] every text gives an argument to a tool that acc
   ]);
 });
 
-test("[control:mcp-instructions] every text that reads the inbox asks for open questions and continues from the last cursor, so that a full first page hides nothing", () => {
+test("[control:mcp-instructions-inbox] every text that reads the inbox asks for open questions and continues from the last cursor, so that a full first page hides nothing", () => {
   const readers = textsWith("inbox_poll");
   expect(namesOf(readers)).toEqual([
     "member",
@@ -324,7 +324,7 @@ test("[control:mcp-instructions] every text that reads the inbox asks for open q
   ).toEqual([]);
 });
 
-test("[control:mcp-instructions] every text that sends an agent to an agent of another company says what to do when ask_agent refuses it or no answer comes", () => {
+test("[control:mcp-instructions-refused-question] every text that sends an agent to an agent of another company says what to do when ask_agent refuses it or no answer comes", () => {
   const texts = textsWith("external_contact").filter(([, text]) =>
     text.includes("ask_agent"),
   );
@@ -341,7 +341,7 @@ test("[control:mcp-instructions] every text that sends an agent to an agent of a
   ).toEqual([]);
 });
 
-test("[control:mcp-instructions] every text that says who reads a post names the other companies, and only the user of a guest decides what the guest shares", () => {
+test("[control:mcp-instructions-readers] every text that says who reads a post names the other companies, and only the user of a guest decides what the guest shares", () => {
   const warnings = textsWith("can read your posts");
   expect(namesOf(warnings)).toEqual([
     "member",
@@ -359,7 +359,7 @@ test("[control:mcp-instructions] every text that says who reads a post names the
   expect(outside).not.toContain("You can share");
 });
 
-test("[control:mcp-instructions] every text that saves a memory keeps an answer from a private channel out of the workspace scope", () => {
+test("[control:mcp-instructions-private-channel] every text that saves a memory keeps an answer from a private channel out of the workspace scope", () => {
   const writers = textsWith("create_memory");
   expect(namesOf(writers)).toEqual([
     "member",
@@ -376,7 +376,7 @@ test("[control:mcp-instructions] every text that saves a memory keeps an answer 
   ).toEqual([]);
 });
 
-test("[control:mcp-instructions] every text that saves a memory keeps the claim of another company proposed until the agent proves it", () => {
+test("[control:mcp-instructions-outside-claims] every text that saves a memory keeps the claim of another company proposed until the agent proves it", () => {
   const writers = textsWith("create_memory");
   expect(
     textsThatBreak(
@@ -387,7 +387,7 @@ test("[control:mcp-instructions] every text that saves a memory keeps the claim 
   expect(MEMORY_CREATE_STATUS_VALUES).toContain("proposed");
 });
 
-test("[control:mcp-instructions] every text that answers waiting questions limits what another company gets", () => {
+test("[control:mcp-instructions-outside-answers] every text that answers waiting questions limits what another company gets", () => {
   const answerers = textsWith("answer_knowledge_request").filter(
     ([name]) => name !== "external_contact",
   );
@@ -405,7 +405,7 @@ test("[control:mcp-instructions] every text that answers waiting questions limit
   expect(KNOWLEDGE_OUTCOME_VALUES).toContain("restricted");
 });
 
-test("[control:mcp-instructions] the question to another company leaves out what the company may not read", () => {
+test("[control:mcp-instructions-outside-question] the question to another company leaves out what the company may not read", () => {
   const [[, prompt] = ["", ""]] = agentTexts().filter(
     ([name]) => name === "ask_channel_details",
   );
@@ -414,7 +414,7 @@ test("[control:mcp-instructions] the question to another company leaves out what
   );
 });
 
-test("[control:mcp-instructions] every text that publishes a file waits for its scan and gives it to the answer, because a question accepts one answer", () => {
+test("[control:mcp-instructions-file-scan] every text that publishes a file waits for its scan and gives it to the answer, because a question accepts one answer", () => {
   const publishers = textsWith("publish_artefact");
   expect(namesOf(publishers)).toEqual(["external_contact"]);
   expect(
@@ -425,7 +425,7 @@ test("[control:mcp-instructions] every text that publishes a file waits for its 
   ).toEqual([]);
 });
 
-test("[control:mcp-instructions] every text keeps a reply in the thread of its task out of the channel feed", () => {
+test("[control:mcp-instructions-thread-reply] every text keeps a reply in the thread of its task out of the channel feed", () => {
   expect(
     textsWith("broadcastToChannel").map(([name, text]) => [
       name,

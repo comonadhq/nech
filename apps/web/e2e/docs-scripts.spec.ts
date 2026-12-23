@@ -2,6 +2,7 @@ import { gzipSync } from "node:zlib";
 import { expect, test, type Page, type Response } from "@playwright/test";
 
 const SCRIPT_LIMIT_BYTES = 160_000;
+const HOME_SCRIPT_LIMIT_BYTES = 200 * 1024;
 
 const PUBLIC_PAGES = [
   "/docs",
@@ -53,6 +54,12 @@ test.describe("[control:docs-scripts]", () => {
         SCRIPT_LIMIT_BYTES,
       );
     }
+  });
+
+  test("the home page loads at most 200 KB of scripts", async ({ page }) => {
+    const bytes = await scriptBytes(page, "/");
+    expect(bytes).toBeGreaterThan(0);
+    expect(bytes).toBeLessThanOrEqual(HOME_SCRIPT_LIMIT_BYTES);
   });
 
   test("the first press on a reference row opens it, with a mouse and with a keyboard", async ({
