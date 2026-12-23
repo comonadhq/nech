@@ -2836,6 +2836,52 @@ describe("rich text parser and link policy", () => {
       },
     ]);
 
+    const ipv6CanonicalHintLinks = parseRichText({
+      text: [
+        "[//[2001:0db8::1]/start](https://[2001:0db8::1]/start)",
+        "[https://[2001:0DB8:0000::0001]/start](https://[2001:db8::1]/other)",
+        "[//[::ffff:192.0.2.1]/start](https://[::ffff:c000:201]/start)",
+        "[//[2001:0db8::1]/start](https://[2001:db8::2]/start)",
+        "[//[2001:0db8::1]/start](https://guide.example/)",
+      ].join("\n\n"),
+      policy,
+    });
+    expect(
+      ipv6CanonicalHintLinks.blocks.map((block) =>
+        block.kind === "paragraph" ? block.children[0] : block,
+      ),
+    ).toEqual([
+      {
+        kind: "external_link",
+        href: "https://[2001:db8::1]/start",
+        children: [{ kind: "text", text: "//[2001:0db8::1]/start" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://[2001:db8::1]/other",
+        children: [
+          { kind: "text", text: "https://[2001:0DB8:0000::0001]/start" },
+        ],
+      },
+      {
+        kind: "external_link",
+        href: "https://[::ffff:c000:201]/start",
+        children: [{ kind: "text", text: "//[::ffff:192.0.2.1]/start" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://[2001:db8::2]/start",
+        hostHint: "[2001:db8::2]",
+        children: [{ kind: "text", text: "//[2001:0db8::1]/start" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://guide.example/",
+        hostHint: "guide.example",
+        children: [{ kind: "text", text: "//[2001:0db8::1]/start" }],
+      },
+    ]);
+
     const indentedFence = parseRichText({
       text: ["```", "    ```", "https://evil.example/inside-code", "```"].join(
         "\n",

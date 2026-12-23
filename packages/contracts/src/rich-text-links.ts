@@ -211,7 +211,14 @@ function normalizeHost(hostname: string): string {
   while (end > 0 && lower[end - 1] === ".") {
     end -= 1;
   }
-  return end === lower.length ? lower : lower.slice(0, end);
+  const trimmed = end === lower.length ? lower : lower.slice(0, end);
+  if (IPV6_LITERAL_HOST.test(trimmed)) {
+    const parsed = parseUrl(`https://${trimmed}/`);
+    if (parsed !== null) {
+      return parsed.hostname;
+    }
+  }
+  return trimmed;
 }
 
 function extractRawPath(raw: string): string {
@@ -538,7 +545,9 @@ function cutBeforeQueryOrHash(value: string): string {
 
 function isValidHost(host: string, allowSingleOrIpv6: boolean): boolean {
   if (host === "") return false;
-  if (allowSingleOrIpv6 && IPV6_LITERAL_HOST.test(host)) return true;
+  if (allowSingleOrIpv6 && IPV6_LITERAL_HOST.test(host)) {
+    return parseUrl(`https://${host}/`) !== null;
+  }
   const parts = host.split(".");
   if (!allowSingleOrIpv6 && parts.length < 2) return false;
   for (const part of parts) {
