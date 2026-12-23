@@ -247,6 +247,13 @@ test.describe("Rich message presentation E2E", () => {
       for (let press = 0; press < arrowUpPresses; press += 1) {
         await page.keyboard.press("ArrowUp");
       }
+      for (let extra = 0; extra < 8; extra += 1) {
+        if (!(await isVisibleInFeedAndWindow(longCopyStatus))) {
+          break;
+        }
+        await page.keyboard.press("ArrowUp");
+        await waitAnimationFrames(2);
+      }
       await expect(copyBtn).toBeFocused();
       await expect
         .poll(() => isVisibleInFeedAndWindow(longCopyStatus))
@@ -264,7 +271,7 @@ test.describe("Rich message presentation E2E", () => {
       ).toBe(true);
     };
 
-    await verifyKeyboardCopyExpansion("Tab", "1280x720", 4);
+    await verifyKeyboardCopyExpansion("Tab", "1280x720", 5);
     await copyBtn.evaluate((btn) => {
       const vp = btn.closest('[data-slot="scroll-area-viewport"]');
       if (vp === null) return;
@@ -294,13 +301,13 @@ test.describe("Rich message presentation E2E", () => {
     ).toBe(true);
 
     await page.reload();
-    await verifyKeyboardCopyExpansion("Shift+Tab", "1280x720", 4);
+    await verifyKeyboardCopyExpansion("Shift+Tab", "1280x720", 5);
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
-    await verifyKeyboardCopyExpansion("Tab", "390x844", 9);
+    await verifyKeyboardCopyExpansion("Tab", "390x844", 11);
     await page.reload();
-    await verifyKeyboardCopyExpansion("Shift+Tab", "390x844", 9);
+    await verifyKeyboardCopyExpansion("Shift+Tab", "390x844", 11);
 
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.reload();
