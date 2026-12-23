@@ -6,6 +6,7 @@ import {
   AGENT_PRESETS_BY_SLUG,
   buildMcpInstructions,
   buildProjectInstructions,
+  DEFAULT_AGENT_COLLABORATION_SCOPES,
   MCP_INSTRUCTIONS_MAX_CHARS,
   NECH_MCP_PROMPT_METADATA,
 } from "@nech/contracts";
@@ -41,7 +42,10 @@ function toolNamesIn(text: string) {
   );
 }
 
-async function agentToken(f: ConnectFixture) {
+async function agentToken(
+  f: ConnectFixture,
+  scopes: readonly string[] = PARTICIPANT_SCOPES,
+) {
   const connection = await f.request("/v1/connections", f.human, "POST", {
     displayName: "Build Agent",
     participantKind: "agent",
@@ -54,7 +58,7 @@ async function agentToken(f: ConnectFixture) {
     "POST",
     {
       connectionId: field(record(await connection.json()), "connectionId"),
-      scopes: PARTICIPANT_SCOPES,
+      scopes,
     },
   );
   return field(record(await credential.json()), "rawToken");
@@ -163,6 +167,24 @@ test("[control:mcp-instructions-default-scopes] a guest with only the default sc
             !toolNamesIn(part).includes("messages_send"),
         ),
     ).toEqual([]);
+  }));
+
+test("[control:mcp-instructions-member-scopes] a member agent with fewer scopes reads what to do without a tool, and it has the tool that the text offers instead", () =>
+  withConnect(async (f) => {
+    for (const scopes of [
+      ["messages:read", "messages:send"],
+      DEFAULT_AGENT_COLLABORATION_SCOPES,
+    ]) {
+      const member = await connect(f, await agentToken(f, scopes));
+      const missing = toolNamesIn(member.instructions).filter(
+        (name) => !member.tools.includes(name),
+      );
+      expect(missing).toContain("approvals_request");
+      expect(member.tools).toContain("messages_send");
+      expect(member.instructions).toContain(
+        "If you lack a tool, use messages_send or ask your user.",
+      );
+    }
   }));
 
 test("[control:mcp-instructions-outside-tools] the outside text names no memory tool and no directory tool that refuses a contact", () => {
