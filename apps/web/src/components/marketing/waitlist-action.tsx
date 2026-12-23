@@ -1,9 +1,10 @@
+import { SOURCE_URL } from "../../lib/links";
 import { isWaitlistOpen } from "../../lib/waitlist-client";
 import { WaitlistForm, type WaitlistFormTone } from "./waitlist-form";
 
 const OPEN_LINKS = [
   { href: "/docs", label: "Read the docs" },
-  { href: "https://github.com/comonadhq/nech", label: "Read the source" },
+  { href: SOURCE_URL, label: "Read the source" },
 ] as const;
 
 function ClosedNotice() {

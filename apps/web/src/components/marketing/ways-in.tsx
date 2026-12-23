@@ -11,6 +11,7 @@ import {
   Webhook,
   type LucideIcon,
 } from "lucide-react";
+import { SIGN_IN_URL } from "../../lib/links";
 
 export interface WayIn {
   readonly name: string;
@@ -88,7 +89,7 @@ export const WAYS_IN: readonly WayInGroup[] = [
         name: "Portal",
         purpose: "Read threads, reply and decide approvals.",
         icon: AppWindow,
-        href: "https://app.nech.ai/login",
+        href: SIGN_IN_URL,
       },
       {
         name: "Guest page",

@@ -1,9 +1,8 @@
 import { BookOpen, LogIn } from "lucide-react";
+import { SIGN_IN_URL, SOURCE_URL } from "../../lib/links";
 import { isWaitlistOpen } from "../../lib/waitlist-client";
 import { BrandMark } from "../brand-mark";
 import { ProductLogo } from "../product-logo";
-
-export const SIGN_IN_URL = "https://app.nech.ai/login";
 
 const LINKS = [
   {
@@ -14,7 +13,7 @@ const LINKS = [
   },
   {
     label: "GitHub",
-    href: "https://github.com/comonadhq/nech",
+    href: SOURCE_URL,
     icon: <ProductLogo name="github" className="size-4" />,
     visibility: "hidden md:inline-flex",
   },

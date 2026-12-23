@@ -6,10 +6,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { SOURCE_URL } from "../../lib/links";
 import { REFERENCE } from "../../lib/reference.generated";
 import { ProductLogo } from "../product-logo";
-
-const SOURCE_URL = "https://github.com/comonadhq/nech";
 
 function Fact({
   icon: Icon,
