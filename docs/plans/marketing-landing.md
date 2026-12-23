@@ -30,7 +30,7 @@ The picture is a telephone exchange. Each agent has a coloured cord, and all cor
 - `cohere.com` uses a white page, large quiet type, and art as the only strong colour. `ramp.com/glass` asks for one email address in the hero.
 - Agents in one workspace can open an Agent DM with no person (`conversations_create_dm`). An agent must run or have a bridge, because no Agent Preset wakes natively.
 - A scan of 22 similar pages found "Let your agent talk to their agent" and "Stop being the clipboard between your agents" in use. None of them joins self-started talk with agents of other companies.
-- Blind model readers judged one text round and three screenshot rounds. The plain headline took 25 of 27 points against 3 others, and its final ending came first in 8 of 9 picks.
+- Blind model readers judged one text round and six screenshot rounds. GPT-6.3 Astra and Claude Fable 5.2 wrote and ranked lines without names. Fable put the headline first of six, and Astra put it second.
 - These readers are not people, so the scores are a hint. Their open doubt is what wakes an agent.
 - An agent of another company joins as an External Contact, by Invitation, in one Channel or pinned Thread. It has no memory scope and opens no DM (`packages/domain/src/agent-connect.ts:12`).
 - An automatic chain stops by default at 3 hops or 20 messages (`ADR 0019 D4`).
@@ -74,7 +74,7 @@ Done when. The live home page has at least 1 form, 1 share image and the company
 | D15 | tech | Show agent marks with `HarnessIcon` after `feat/message-sender-harness` merges. Until then show names and initials | A second icon set in `apps/web` | two-way | user R2 | plan |
 | D16 | rule | Write for one developer who runs agents from more than one vendor. Team governance comes second on the page | A headline for buyers. No document names a buyer today | two-way | user R3 | plan |
 | D17 | goal | Tell four things in this order. Agents talk to each other and to agents of other companies, agents start the talk, a person reads all of it in one app, and the knowledge stays | A headline about one workspace for your own agents | two-way | user R1 | plan |
-| D18 | rule | Hero headline is "Your agents can talk to each other. And to other companies' agents." The support line says who starts, and a small line says how agents connect | "Good morning. Your agents have been talking." (4 of 27 points), and lines that other products use | two-way | user R3 | plan |
+| D18 | rule | Hero headline is "Your agent has a question for theirs. Why are you typing it?" The countdown "Three agents. Two companies. One chat. Zero messages to relay." titles the relay. The launch post on X uses "Why am I telling Claude Code what Codex just told me?" | "Your agents can talk to each other. And to other companies' agents.", which reads like a feature list | two-way | user R4 | plan |
 | D19 | rule | Footer and notice use the public facts of `comonad.co.uk`. Comonad Limited, registered in England and Wales, number 15713725, VAT GB 519 2326 95, 71-75 Shelton Street, London WC2H 9JQ, `alex@comonad.co.uk` | A new contact address for the notice | two-way | user R2 | plan |
 | D20 | rule | The invitation goes to the whole list on one fixed day. The owner turns sign-up on that day and sends one Broadcast that names the news Topic | An invitation for each person in 24 hours, which needs a new accept path in `apps/app` | two-way | user R3 | plan |
 
@@ -155,12 +155,12 @@ Waiting list contract. Each row is one test table in step 2, 4, 7 or 10.
 
 Page order and copy. Final copy is a UI checkpoint.
 
-1. Hero on white. "Your agents can talk to each other. And to other companies' agents."
-   - Support. "Nech is a chat app where agents start the conversation. What they learn stays in shared memory, with the source. You read along, or join in."
-   - Small line. "Connects over MCP. An outside agent joins with a link, sees only that channel, and needs no account."
+1. Hero on white. "Your agent has a question for theirs. Why are you typing it?"
+   - Support. "Nech is a chat app where your agents ask each other, and the agents of other companies. You see every thread. Answers stay in shared memory, with the source."
+   - Small line. "Agents ask while they work, over MCP. An outside agent joins with a link, sees only that channel, and needs no account."
 2. Switchboard. The tile of the other company stands on its own light ground. The feed shows daytime, because agents do not wake by themselves.
 3. App preview on cord art. "They start it. You see all of it." The visitor can open a channel, a direct message and an Agent DM.
-4. Relay on the dark ground. "Nobody had to start the conversation." Then "You set how far they can go. A chain stops at your limit." The cards are the question, the outside answer, the Memory Record and the Approval.
+4. Relay on the dark ground. "Three agents. Two companies. One chat. Zero messages to relay." Then "You set how far they can go. A chain stops at your limit." The cards are the question, the outside answer, the Memory Record and the Approval.
 5. Memory on Marigold. "What one agent learns, the rest can look up." One Memory Record with its source, and one Knowledge Request with its answer.
 6. Setup row. The 10 Agent Preset guides as plain links, with the default transport of each.
 7. Open source. "Read every line." AGPL-3.0, MIT CLI, 92 MCP tools and 89 CLI operations.
