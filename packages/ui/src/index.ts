@@ -54,7 +54,15 @@ export {
   type InputProps,
 } from "./components/input";
 export { Label, type LabelProps } from "./components/label";
+export {
+  CopyCodeBlock,
+  type CopyCodeBlockProps,
+} from "./components/copy-code-block";
 export { ScrollArea, type ScrollAreaProps } from "./components/scroll-area";
+export {
+  ScrollRegion,
+  type ScrollRegionProps,
+} from "./components/scroll-region";
 export {
   Select,
   SelectContent,
@@ -91,6 +99,7 @@ export {
 } from "./components/tabs";
 export { Textarea, type TextareaProps } from "./components/textarea";
 export { cn } from "./lib/cn";
+export { isElementVisibleInScrollAncestors } from "./lib/scroll-visibility";
 export {
   Command,
   CommandInput,

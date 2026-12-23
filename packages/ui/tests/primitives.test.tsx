@@ -54,6 +54,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CopyCodeBlock,
   createOverlays,
   createToaster,
   Dialog,
@@ -112,6 +113,7 @@ import {
   ResizablePanel,
   resolveDrawerContentClass,
   ScrollArea,
+  ScrollRegion,
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
@@ -844,6 +846,172 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     expect(collapsedHtml).not.toContain("md:grid-cols-[4rem_minmax(0,1fr)]");
     expect(collapsedHtml).not.toContain(
       "md:grid-cols-[var(--nech-space-sidebar-width)_minmax(0,1fr)]",
+    );
+  });
+
+  test("[control:ui-scroll-region] ScrollRegion renders hydration-safe horizontal landmark markup on SSR regardless of ResizeObserver", () => {
+    const html = renderToStaticMarkup(
+      <ScrollRegion
+        label="Wide table"
+        data-testid="table-scroll"
+        title="Table container"
+        aria-describedby="table-help"
+      >
+        <table>
+          <tbody>
+            <tr>
+              <td>Cell</td>
+            </tr>
+          </tbody>
+        </table>
+      </ScrollRegion>,
+    );
+    expect(html).toContain('data-slot="scroll-area"');
+    expect(html).toContain('data-testid="table-scroll"');
+    expect(html).toContain('title="Table container"');
+    expect(html).toContain('aria-describedby="table-help"');
+    expect(html).toContain('data-slot="scroll-area-viewport"');
+    expect(html).not.toContain('data-slot="scroll-area-scrollbar"');
+    expect(html).toContain('role="region"');
+    expect(html).toContain('aria-label="Wide table"');
+    expect(html).toContain('tabindex="0"');
+    expect(html).toContain("focus-visible:outline-offset-[-2px]");
+    expect(html).not.toContain("focus-visible:outline-offset-2");
+    expect(html).toContain("overflow-x-auto");
+    expect(html).toContain("max-w-full");
+    expect(html).toContain("Cell");
+
+    const overrideProps = {
+      label: "Wide table",
+      role: "group",
+      "aria-label": "Other",
+      tabIndex: -1,
+    };
+    const hardenedHtml = renderToStaticMarkup(
+      <ScrollRegion {...overrideProps}>
+        <div>Content</div>
+      </ScrollRegion>,
+    );
+    expect(hardenedHtml).toContain('data-slot="scroll-area-viewport"');
+    expect(hardenedHtml).toContain('role="region"');
+    expect(hardenedHtml).toContain('aria-label="Wide table"');
+    expect(hardenedHtml).toContain('tabindex="0"');
+    expect(hardenedHtml).not.toContain('role="group"');
+    expect(hardenedHtml).not.toContain('aria-label="Other"');
+    expect(hardenedHtml).not.toContain('tabindex="-1"');
+
+    const prevWindowDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "window",
+    );
+    const prevObserverDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "ResizeObserver",
+    );
+    Object.defineProperty(globalThis, "window", {
+      value: {},
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(globalThis, "ResizeObserver", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      const noObserverRegionHtml = renderToStaticMarkup(
+        <ScrollRegion
+          label="Wide table"
+          data-testid="table-scroll"
+          title="Table container"
+          aria-describedby="table-help"
+        >
+          <table>
+            <tbody>
+              <tr>
+                <td>Cell</td>
+              </tr>
+            </tbody>
+          </table>
+        </ScrollRegion>,
+      );
+      expect(noObserverRegionHtml).toBe(html);
+
+      const fallbackAreaHtml = renderToStaticMarkup(
+        <ScrollArea
+          data-testid="feed-scroll"
+          className="max-h-80 pr-2"
+          title="Feed list"
+          aria-describedby="feed-help"
+          type="always"
+          stickToEnd
+        >
+          <div>Feed message</div>
+        </ScrollArea>,
+      );
+      expect(fallbackAreaHtml).toContain('data-slot="scroll-area"');
+      expect(fallbackAreaHtml).toContain('data-testid="feed-scroll"');
+      expect(fallbackAreaHtml).toContain('title="Feed list"');
+      expect(fallbackAreaHtml).toContain('aria-describedby="feed-help"');
+      expect(fallbackAreaHtml).not.toContain("stickToEnd");
+      expect(fallbackAreaHtml).not.toContain('type="always"');
+      expect(fallbackAreaHtml).toContain("flex-col");
+      expect(fallbackAreaHtml).toContain("min-h-0");
+      expect(fallbackAreaHtml).toContain('data-slot="scroll-area-viewport"');
+      expect(fallbackAreaHtml).toContain('tabindex="0"');
+      expect(fallbackAreaHtml).toContain("focus-visible:outline-offset-[-2px]");
+      expect(fallbackAreaHtml).toContain("flex-auto");
+      expect(fallbackAreaHtml).toContain("overflow-y-auto");
+      expect(fallbackAreaHtml).toContain("Feed message");
+      expect(fallbackAreaHtml).not.toContain(
+        'data-slot="scroll-area-scrollbar"',
+      );
+    } finally {
+      if (prevWindowDescriptor !== undefined) {
+        Object.defineProperty(globalThis, "window", prevWindowDescriptor);
+      } else {
+        Reflect.deleteProperty(globalThis, "window");
+      }
+      if (prevObserverDescriptor !== undefined) {
+        Object.defineProperty(
+          globalThis,
+          "ResizeObserver",
+          prevObserverDescriptor,
+        );
+      } else {
+        Reflect.deleteProperty(globalThis, "ResizeObserver");
+      }
+    }
+  });
+
+  test("[control:ui-copy-code-block] CopyCodeBlock renders label, language badge, copy button, code body, and polite live status", () => {
+    const html = renderToStaticMarkup(
+      <CopyCodeBlock
+        label="Example snippet"
+        language="typescript-react-language-server"
+        code="const ok = true;"
+        testId="snippet"
+      />,
+    );
+    expect(html).toContain("Example snippet");
+    expect(html).toContain("break-all");
+    expect(html).toContain(">typescript-react-language-server<");
+    expect(html).toMatch(
+      /class="[^"]*\binline-block\b[^"]*\bmax-w-full\b[^"]*\bwhitespace-normal\b[^"]*\bbreak-all\b[^"]*">typescript-react-language-server</,
+    );
+    expect(html).not.toMatch(
+      /class="[^"]*\bwhitespace-nowrap\b[^"]*">typescript-react-language-server</,
+    );
+    expect(html).toContain("const ok = true;");
+    expect(html).toContain('aria-label="Copy Example snippet"');
+    expect(html).toContain('data-testid="snippet-copy"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain('data-testid="snippet-status"');
+    expect(html.indexOf('data-testid="snippet-status"')).toBeLessThan(
+      html.indexOf("<pre"),
+    );
+    expect(html).toMatch(
+      /data-testid="snippet-status"[^>]*class="[^"]*\bwrap-anywhere\b/,
     );
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ArtefactListItemDto } from "@nech/contracts";
+import type { ArtefactListItemDto, RichTextDocument } from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -26,12 +26,18 @@ import {
   type GuestSessionPublicView,
 } from "../../lib/guest-session-model";
 import { formatByteSize } from "../../lib/m4-client-model";
+import {
+  buildRichMessageView,
+  richTextDocumentAt,
+} from "../../lib/rich-message";
 import { formatUtcDateTime } from "../../lib/shared";
 import type {
   WebConversationMessage,
   WebStoredBlock,
 } from "../../lib/workspace-shell-model";
 import { SenderBadge } from "../feed/sender-badge";
+import { RichTextView } from "../rich-message/rich-text-view";
+import { useWorkspaceOrigins } from "../rich-message/use-workspace-origins";
 
 export interface GuestMessagesPanelProps {
   readonly session: GuestSessionPublicView;
@@ -54,16 +60,16 @@ function renderGuestBlock(
   block: WebStoredBlock,
   contactId: string,
   index: number,
+  documents: readonly (RichTextDocument | null)[],
 ): React.JSX.Element {
   switch (block.type) {
     case "text":
       return (
-        <p
+        <RichTextView
           key={index}
-          className="whitespace-pre-wrap break-words text-sm text-ink"
-        >
-          {block.text}
-        </p>
+          document={richTextDocumentAt(documents, index, block.text)}
+          className="text-sm text-ink"
+        />
       );
     case "artefact_ref":
       return (
@@ -101,19 +107,31 @@ function renderGuestBlock(
       );
     case "request_ref":
       return (
-        <Badge key={index} tone="neutral">
+        <Badge
+          key={index}
+          tone="neutral"
+          className="inline-block max-w-full shrink whitespace-normal break-words"
+        >
           Request {block.action} ({block.status})
         </Badge>
       );
     case "handoff_ref":
       return (
-        <Badge key={index} tone="neutral">
+        <Badge
+          key={index}
+          tone="neutral"
+          className="inline-block max-w-full shrink whitespace-normal break-words"
+        >
           Handoff {block.action} ({block.status})
         </Badge>
       );
     case "knowledge_ref":
       return (
-        <Badge key={index} tone="neutral">
+        <Badge
+          key={index}
+          tone="neutral"
+          className="inline-block max-w-full shrink whitespace-normal break-words"
+        >
           Knowledge {block.action} ({block.status})
         </Badge>
       );
@@ -142,6 +160,8 @@ export function GuestMessagesPanel({
   onSelectThread,
   onSendMessage,
 }: GuestMessagesPanelProps): React.JSX.Element {
+  const { origins: workspaceOrigins, hasResolvedOrigin } =
+    useWorkspaceOrigins();
   const [draft, setDraft] = React.useState("");
   const [selectedVersionIds, setSelectedVersionIds] = React.useState<
     readonly string[]
@@ -234,6 +254,19 @@ export function GuestMessagesPanel({
             {displayedMessages.map((msg) => {
               const isRoot =
                 isThreadOnly && msg.id === session.pinnedThreadRootId;
+              const guestRich =
+                msg.status !== "deleted"
+                  ? buildRichMessageView({
+                      cacheId: `guest:${msg.id}:${msg.revisionCount}`,
+                      blocks: msg.blocks,
+                      mentions: msg.mentions,
+                      surface: {
+                        kind: "guest",
+                        workspaceOrigins,
+                        hasResolvedOrigin,
+                      },
+                    })
+                  : { documents: [], unlinkedChips: [] };
               return (
                 <li
                   key={msg.id}
@@ -267,7 +300,12 @@ export function GuestMessagesPanel({
                       </p>
                     ) : (
                       msg.blocks.map((block, index) =>
-                        renderGuestBlock(block, session.contactId, index),
+                        renderGuestBlock(
+                          block,
+                          session.contactId,
+                          index,
+                          guestRich.documents,
+                        ),
                       )
                     )}
                   </div>

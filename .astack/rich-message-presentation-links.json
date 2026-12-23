@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/rich-message-presentation.md"],
+  "tests": [
+    "packages/contracts/tests/rich-text.test.ts",
+    "packages/ui/tests/primitives.test.tsx",
+    "apps/app/tests/rich-message.test.ts",
+    "apps/app/tests/b03-oversight-web.test.ts",
+    "apps/app/tests/shareable-webmcp-s2.test.ts",
+    "apps/app/e2e/rich-messages.spec.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "RM-PARSE-01",
+      "controls": ["rich-text-grammar", "rich-text-linear"]
+    },
+    {
+      "criterion": "RM-LINK-01",
+      "controls": ["rich-text-link-policy"]
+    },
+    {
+      "criterion": "RM-GUEST-01",
+      "controls": ["rich-text-guest-isolation", "rich-message-guest-ssr"]
+    },
+    {
+      "criterion": "RM-MENTION-01",
+      "controls": ["rich-text-mention-parity", "rich-text-mention-chips"]
+    },
+    {
+      "criterion": "RM-UI-01",
+      "controls": [
+        "ui-scroll-region",
+        "ui-copy-code-block",
+        "rich-message-render",
+        "rich-message-surfaces"
+      ]
+    },
+    {
+      "criterion": "RM-COLLAPSE-01",
+      "controls": ["rich-message-collapse", "rich-message-e2e"]
+    },
+    {
+      "criterion": "RM-PROOF-01",
+      "controls": ["spec-trace-valid"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b01-token-fix",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/ui/tests/primitives.test.tsx."
+    },
+    {
+      "control": "b01-ui-primitives",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/ui/tests/primitives.test.tsx."
+    },
+    {
+      "control": "b01-ui-ssr",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/ui/tests/primitives.test.tsx."
+    },
+    {
+      "control": "b01-ui-responsive-primitives",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/ui/tests/primitives.test.tsx."
+    },
+    {
+      "control": "b03-shell-sidebar-modes",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/ui/tests/primitives.test.tsx."
+    },
+    {
+      "control": "b03-oversight-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-return-url",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-oversight-bff",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-member-connections-bff",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-realtime-oversight",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-member-oauth-ui",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-member-connections-ui",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-sidebar-agent-dms",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-oversight-redirects",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-shell-refactor",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "sl-cookie-crypto",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/shareable-webmcp-s2.test.ts."
+    },
+    {
+      "control": "sl-guest-bff",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/shareable-webmcp-s2.test.ts."
+    },
+    {
+      "control": "sl-webmcp-bridge",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/shareable-webmcp-s2.test.ts."
+    },
+    {
+      "control": "sl-guardrails-ui",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/shareable-webmcp-s2.test.ts."
+    },
+    {
+      "control": "sl-share-ui",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/shareable-webmcp-s2.test.ts."
+    },
+    {
+      "control": "sl-s2-transitions",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/shareable-webmcp-s2.test.ts."
+    },
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

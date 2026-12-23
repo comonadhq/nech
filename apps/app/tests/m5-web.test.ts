@@ -1,15 +1,22 @@
 import * as renameRoute from "../src/app/api/workspaces/[workspaceSlug]/participants/[participantId]/rename/route";
 import { describe, expect, test, spyOn } from "bun:test";
-import type { MessageMentionDto, MemorySourceViewDto } from "@nech/contracts";
+import {
+  DEFAULT_WORKSPACE_ORIGINS,
+  type MessageMentionDto,
+  type MemorySourceViewDto,
+} from "@nech/contracts";
 import * as ui from "@nech/ui";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as m5 from "../src/lib/m5-client-model";
 import {
   segmentMessageText,
-  unlinkedMentionChips,
   renderMessageMentions,
 } from "../src/lib/mention-render";
+import {
+  buildRichMessageView,
+  type RichMessageSurfaceInput,
+} from "../src/lib/rich-message";
 import {
   bindCursor,
   computeThreadRefreshTarget,
@@ -149,7 +156,7 @@ describe("[control:b16-mention-linkify] only stored visible targets link", () =>
       [plain("`@alice` @alice")],
     ]);
   });
-  test("the 51st token can link and only unlinked explicit mentions need chips", () => {
+  test("the 51st token can link and unlinked stored mentions receive chips", () => {
     const prefix = Array.from({ length: 50 }, (_, i) => `@user${i} `).join("");
     const blocks = [textBlock(prefix + "@alice")];
     const mentions = [alice, bob];
@@ -157,12 +164,29 @@ describe("[control:b16-mention-linkify] only stored visible targets link", () =>
     expect(segments).toEqual([
       [plain(prefix), link("@alice", aliceId, "@alice")],
     ]);
-    expect(unlinkedMentionChips(mentions, segments)).toEqual([bob]);
+    const surface = {
+      kind: "workspace",
+      workspaceSlug: "alex",
+      workspaceOrigins: DEFAULT_WORKSPACE_ORIGINS,
+      accessibleChannelSlugs: [],
+      linkMentions: true,
+    } satisfies RichMessageSurfaceInput;
     expect(
-      unlinkedMentionChips(
+      buildRichMessageView({ blocks, mentions, surface }).unlinkedChips,
+    ).toEqual([bob]);
+    expect(
+      buildRichMessageView({
+        blocks: [textBlock("[@alice](https://example.com) @bob")],
         mentions,
-        segmentMessageText({ blocks: [textBlock("@bob")], mentions }),
-      ),
+        surface,
+      }).unlinkedChips,
+    ).toEqual([alice]);
+    expect(
+      buildRichMessageView({
+        blocks: [textBlock("@alice @bob")],
+        mentions,
+        surface,
+      }).unlinkedChips,
     ).toEqual([]);
     expect(segmentMessageText({ blocks, mentions: [] })).toEqual([
       [plain(prefix + "@alice")],

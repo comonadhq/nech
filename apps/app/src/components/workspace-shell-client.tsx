@@ -1071,6 +1071,7 @@ export function WorkspaceShellClient({
       {activeConvId !== null ? (
         <MessageRevisionsDialog
           workspaceSlug={workspaceSlug}
+          accessibleChannelSlugs={view.channels.map((channel) => channel.slug)}
           conversationId={activeConvId}
           messageId={revisionsMessageId}
           refreshTick={revisionsRefreshTick}

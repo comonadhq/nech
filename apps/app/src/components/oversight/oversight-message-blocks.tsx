@@ -1,28 +1,36 @@
 "use client";
 
+import type { RichTextDocument } from "@nech/contracts";
 import { Badge, Button } from "@nech/ui";
 import { History, MessageSquare } from "lucide-react";
 import * as React from "react";
+import {
+  buildRichMessageView,
+  richTextDocumentAt,
+} from "../../lib/rich-message";
 import { formatUtcDateTime } from "../../lib/shared";
 import type {
   WebConversationMessage,
   WebStoredBlock,
 } from "../../lib/workspace-shell-model";
 import { SenderBadge } from "../feed/sender-badge";
+import { RichTextView } from "../rich-message/rich-text-view";
+import { useWorkspaceOrigins } from "../rich-message/use-workspace-origins";
 
 function renderReadOnlyBlock(
   block: WebStoredBlock,
   key: string,
+  documents: readonly (RichTextDocument | null)[],
+  index: number,
 ): React.JSX.Element {
   switch (block.type) {
     case "text":
       return (
-        <p
+        <RichTextView
           key={key}
-          className="whitespace-pre-wrap break-words text-sm text-ink"
-        >
-          {block.text}
-        </p>
+          document={richTextDocumentAt(documents, index, block.text)}
+          className="text-sm text-ink"
+        />
       );
     case "redacted":
       return (
@@ -93,6 +101,8 @@ function renderReadOnlyBlock(
 }
 
 interface OversightMessageCardProps {
+  readonly workspaceSlug: string;
+  readonly accessibleChannelSlugs?: readonly string[] | undefined;
   readonly message: WebConversationMessage;
   readonly isActiveThread?: boolean | undefined;
   readonly isHighlighted?: boolean | undefined;
@@ -102,6 +112,8 @@ interface OversightMessageCardProps {
 }
 
 export function OversightMessageCard({
+  workspaceSlug,
+  accessibleChannelSlugs = [],
   message,
   isActiveThread = false,
   isHighlighted = false,
@@ -109,6 +121,23 @@ export function OversightMessageCard({
   onOpenThread,
   onOpenRevisions,
 }: OversightMessageCardProps): React.JSX.Element {
+  const { origins: workspaceOrigins } = useWorkspaceOrigins();
+  const richView =
+    message.status !== "deleted"
+      ? buildRichMessageView({
+          cacheId: `oversight:${message.id}:${message.revisionCount}`,
+          blocks: message.blocks,
+          mentions: message.mentions,
+          surface: {
+            kind: "workspace",
+            workspaceSlug,
+            workspaceOrigins,
+            accessibleChannelSlugs,
+            linkMentions: true,
+          },
+        })
+      : { documents: [], unlinkedChips: [] };
+  const mentionChips = richView.unlinkedChips;
   return (
     <li
       data-message-id={message.id}
@@ -155,15 +184,25 @@ export function OversightMessageCard({
           <p className="text-sm italic text-ink-muted">Message deleted.</p>
         ) : (
           message.blocks.map((block, index) =>
-            renderReadOnlyBlock(block, `${message.id}-block-${index}`),
+            renderReadOnlyBlock(
+              block,
+              `${message.id}-block-${index}`,
+              richView.documents,
+              index,
+            ),
           )
         )}
       </div>
 
-      {message.status !== "deleted" && message.mentions.length > 0 ? (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {message.mentions.map((mention) => (
-            <Badge key={mention.participantId} tone="neutral">
+      {message.status !== "deleted" && mentionChips.length > 0 ? (
+        <div className="mt-2 flex min-w-0 flex-wrap gap-1.5">
+          {mentionChips.map((mention) => (
+            <Badge
+              key={mention.participantId}
+              tone="neutral"
+              className="inline-block max-w-full shrink whitespace-normal break-words"
+              data-testid="mention-chip"
+            >
               @{mention.handle ?? mention.displayName}
             </Badge>
           ))}

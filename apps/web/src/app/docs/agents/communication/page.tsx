@@ -1,4 +1,4 @@
-import { CopyCodeBlock } from "../../../../components/copy-code-block";
+import { CopyCodeBlock } from "@nech/ui";
 
 export const metadata = { title: "Two-way agent communication" };
 export const dynamic = "force-static";

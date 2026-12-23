@@ -206,15 +206,14 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] workspace-urls-and-switching spec-links matrix, ChangeProof, and formal/WorkspaceIdentity reference existing files, all 7 criteria, 6 invariants, 8 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/workspace-urls-and-switching.md";
-    const linksPath = ".astack/workspace-urls-and-switching-links.json";
-    const proofPath = ".astack/archive/workspace-urls-and-switching.json";
+  test("[control:spec-trace-valid] rich-message-presentation spec-links matrix, ChangeProof, and formal/RichMessagePresentation reference existing files, all 7 criteria, 7 invariants, 8 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/rich-message-presentation.md";
+    const linksPath = ".astack/rich-message-presentation-links.json";
+    const proofPath = ".astack/proof/rich-message-presentation.json";
     for (const path of [
       planPath,
       linksPath,
       proofPath,
-      ".astack/proof/nech-project-channel-agents-md.json",
       ".astack/archive/shareable-webmcp-links-s1.json",
       ".astack/archive/shareable-webmcp-links-s2.json",
       ".astack/archive/agent-identity.json",
@@ -222,12 +221,19 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/mutation-cache-secrets.json",
       ".astack/archive/mcp-connection-metadata.json",
       ".astack/archive/oauth-cimd.json",
+      ".astack/archive/workspace-urls-and-switching.json",
+      ".astack/archive/nech-project-channel-agents-md.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
     expect(
       existsSync(
         join(REPO_ROOT, ".astack/proof/workspace-urls-and-switching.json"),
+      ),
+    ).toBe(false);
+    expect(
+      existsSync(
+        join(REPO_ROOT, ".astack/proof/nech-project-channel-agents-md.json"),
       ),
     ).toBe(false);
     expect(existsSync(join(REPO_ROOT, "CLAUDE.md"))).toBe(false);
@@ -243,7 +249,7 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(flyToml).toMatch(/memory\s*=\s*"1gb"/);
 
     const plan = read(planPath);
-    const criteria = [...plan.matchAll(/\[criterion:(WS-[A-Z0-9-]+)\]/g)]
+    const criteria = [...plan.matchAll(/\[criterion:(RM-[A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
     expect(criteria).toHaveLength(7);
@@ -278,15 +284,15 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "workspace-naming-parity",
-      "workspace-rename-races",
-      "active-workspace-entry",
-      "workspace-rename-auth",
+      "rich-text-link-policy",
+      "rich-text-guest-isolation",
+      "rich-text-mention-parity",
+      "rich-message-collapse",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
-    expect(exemptions).toHaveLength(60);
+    expect(exemptions).toHaveLength(25);
     const exempt = exemptions.map((entry) => {
       const id = textValue(entry.control);
       expect(entry.kind).toBe("regression");
@@ -302,38 +308,38 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("workspace-urls-and-switching");
-    expect(proof.base).toBe("5124883255d4032744156e69e1a9b723aa83f305");
+    expect(proof.change).toBe("rich-message-presentation");
+    expect(proof.base).toBe("f35d4ee5656efbc2867a2e267456bea45d69ed11");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Communication");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "packages/contracts/src/workspace-naming.ts",
-      symbol: "NormalizedWorkspaceNaming",
+      path: "packages/contracts/src/rich-text.ts",
+      symbol: "RichTextDocument",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/WorkspaceIdentity.tla");
-    expect(model.config).toBe("formal/WorkspaceIdentity.cfg");
+    expect(model.module).toBe("formal/RichMessagePresentation.tla");
+    expect(model.config).toBe("formal/RichMessagePresentation.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(6);
+    expect(invariants).toHaveLength(7);
     expect(invariants[0]).toBe("TypeOK");
-    expect(invariants.at(-1)).toBe("WorkspaceIdentitySafety");
+    expect(invariants.at(-1)).toBe("RichMessagePresentationSafety");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
       (match) => textValue(match[1]),
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter(
-      (id) => id !== "TypeOK" && id !== "WorkspaceIdentitySafety",
+      (id) => id !== "TypeOK" && id !== "RichMessagePresentationSafety",
     );
-    expect(safety).toHaveLength(4);
+    expect(safety).toHaveLength(5);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -348,14 +354,11 @@ describe("PR CI workflow security and pin invariants", () => {
     const negatives = rows(proof.negative);
     expect(negatives).toHaveLength(8);
     for (const requiredAction of [
-      "ValidateNaming",
-      "CreateWorkspace",
-      "RenameWorkspace",
-      "ToggleWorkspaceLock",
-      "DemoteOrRevokeCaller",
-      "OpenTab",
-      "StaleTabMutation",
-      "ResolveRootEntry",
+      "ParseRichText",
+      "MeasureBody",
+      "ToggleBody",
+      "ChangeMembership",
+      "EditMessage",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -420,59 +423,49 @@ describe("PR CI workflow security and pin invariants", () => {
       }),
     ).toEqual([
       {
-        modelAction: "ValidateNaming",
-        path: "packages/contracts/src/workspace-naming.ts",
-        symbol: "parseWorkspaceNaming",
+        modelAction: "ParseRichText",
+        path: "packages/contracts/src/rich-text.ts",
+        symbol: "parseRichText",
       },
       {
-        modelAction: "ValidateNaming",
-        path: "packages/domain/src/workspaces.ts",
-        symbol: "parseCreateWorkspaceCommand",
+        modelAction: "ParseRichText",
+        path: "packages/contracts/src/rich-text-links.ts",
+        symbol: "resolveRichLink",
       },
       {
-        modelAction: "ValidateNaming",
-        path: "packages/domain/src/workspaces.ts",
-        symbol: "parseRenameWorkspaceCommand",
+        modelAction: "ParseRichText",
+        path: "packages/contracts/src/rich-text-links.ts",
+        symbol: "shortenUrlLabel",
       },
       {
-        modelAction: "CreateWorkspace",
-        path: "packages/db/src/workspaces.ts",
-        symbol: "createWorkspaceWithGeneral",
+        modelAction: "ParseRichText",
+        path: "apps/app/src/lib/rich-message.ts",
+        symbol: "buildRichMessageView",
       },
       {
-        modelAction: "RenameWorkspace",
-        path: "packages/db/src/workspaces.ts",
-        symbol: "renameWorkspaceInTx",
+        modelAction: "ParseRichText",
+        path: "apps/app/src/lib/mention-render.ts",
+        symbol: "unlinkedStoredMentions",
       },
       {
-        modelAction: "RenameWorkspace",
-        path: "packages/application/src/workspaces.ts",
-        symbol: "WorkspaceServiceLive",
+        modelAction: "MeasureBody",
+        path: "apps/app/src/components/rich-message/collapsible-message-body.tsx",
+        symbol: "computeCollapseDisplay",
       },
       {
-        modelAction: "RenameWorkspace",
-        path: "apps/app/src/lib/workspace-rename-route.ts",
-        symbol: "handleRenameWorkspacePatch",
+        modelAction: "ToggleBody",
+        path: "apps/app/src/components/rich-message/collapsible-message-body.tsx",
+        symbol: "CollapsibleMessageBody",
       },
       {
-        modelAction: "OpenTab",
-        path: "apps/app/src/components/chrome/workspace-menu.tsx",
-        symbol: "WorkspaceMenu",
+        modelAction: "ChangeMembership",
+        path: "apps/app/src/components/feed/message-block-renderer.tsx",
+        symbol: "MessageCardBody",
       },
       {
-        modelAction: "StaleTabMutation",
-        path: "apps/app/src/lib/route-helpers.ts",
-        symbol: "checkExpectedWorkspaceId",
-      },
-      {
-        modelAction: "ResolveRootEntry",
-        path: "apps/app/src/lib/active-workspace.ts",
-        symbol: "resolveWorkspaceEntry",
-      },
-      {
-        modelAction: "ResolveRootEntry",
-        path: "apps/app/src/lib/active-workspace.ts",
-        symbol: "resolveLastConversationPath",
+        modelAction: "EditMessage",
+        path: "apps/app/src/lib/rich-message.ts",
+        symbol: "createRichMessageBuilder",
       },
     ]);
 

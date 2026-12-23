@@ -2759,4 +2759,85 @@ describe("shareable-webmcp-links S2", () => {
       }
     }
   });
+
+  test("[control:rich-message-guest-ssr] GuestMessagesPanel SSR renders Markdown and external links with zero workspace href targets and zero raw mention UUIDs", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(GuestMessagesPanel, {
+        session: SAMPLE_PUBLIC_VIEW,
+        messages: [
+          {
+            id: PINNED_ROOT_ID,
+            conversationId: CONVERSATION_ID,
+            senderParticipantId: PARTICIPANT_ID,
+            senderDisplayName: "External Partner",
+            senderHandle: "partner",
+            senderKind: "external_contact",
+            senderPrimaryProvider: null,
+            sequence: "1",
+            postedAt: "2030-01-01T20:05:00.000Z",
+            threadRootMessageId: null,
+            broadcastToChannel: false,
+            replyCount: 0,
+            latestReplyAt: null,
+            status: "live",
+            revisionCount: 0,
+            editedAt: null,
+            deletedAt: null,
+            kind: "message",
+            requestId: null,
+            handoffId: null,
+            knowledgeRequestId: null,
+            correlationId: null,
+            causationId: null,
+            blocks: [
+              {
+                type: "text",
+                text: [
+                  "[START] **Partner update** for #general",
+                  `Ping @[nech:p:${PARTICIPANT_ID}]`,
+                  "[Secret](https://app.nech.ai/w/alex/channels/general)",
+                  "[Slashes](https://app.nech.ai//w/alex/channels/general)",
+                  "[Custom](https://custom-deploy.example/w/alex/channels/general)",
+                  "[Encoded](/%77/alex/channels/general)",
+                  "[Wiki](https://en.wikipedia.org/w/index.php?title=Nech)",
+                ].join("\n"),
+              },
+            ],
+            mentions: [
+              {
+                participantId: PARTICIPANT_ID,
+                displayName: "External Partner",
+                handle: "partner",
+                source: "inline",
+              },
+            ],
+            latestReply: null,
+          },
+        ],
+        pinnedRoot: null,
+        activeThreadRootId: PINNED_ROOT_ID,
+        loading: false,
+        sending: false,
+        error: null,
+        attachableArtefacts: [],
+        onSelectThread: () => undefined,
+        onSendMessage: async () => true,
+      }),
+    );
+
+    expect(html).toContain('data-testid="status-tag"');
+    expect(html).toContain(">Partner update</strong>");
+    expect(html).toContain("@partner");
+    expect(html).not.toContain(PARTICIPANT_ID);
+    expect(html).not.toContain('data-testid="channel-link"');
+    expect(html).not.toContain('data-testid="mention-link"');
+    expect(html).not.toContain('data-testid="workspace-link"');
+    expect(html).not.toMatch(/href="[^"]*\/w\/alex/);
+    expect(html).not.toContain('href="/w/');
+    expect(html).toContain(
+      'href="https://en.wikipedia.org/w/index.php?title=Nech"',
+    );
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
+  });
 });

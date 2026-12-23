@@ -84,6 +84,9 @@ export default async function WorkspaceOversightConversationPage({
   return (
     <OversightConversationClient
       workspaceSlug={workspaceSlug}
+      accessibleChannelSlugs={chrome.view.channels.map(
+        (channel) => channel.slug,
+      )}
       initialDetail={detailRes.data}
       initialMessages={messagesRes.data}
     />
