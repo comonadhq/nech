@@ -2132,6 +2132,29 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           }),
         });
         expect(blankRes.status).toBe(400);
+
+        const emptyReq = new NextRequest(
+          `${origin}/api/workspaces/team/connections/${CONN_ID}`,
+          {
+            method: "PATCH",
+            headers: { origin, "content-type": "application/json" },
+            body: JSON.stringify({}),
+          },
+        );
+        const emptyRes = await patchConnectionRoute(emptyReq, {
+          params: Promise.resolve({
+            workspaceSlug: "team",
+            connectionId: CONN_ID,
+          }),
+        });
+        expect(emptyRes.status).toBe(400);
+        expect(await emptyRes.json()).toEqual({
+          error: {
+            code: "INVALID_INPUT",
+            message:
+              "provide a destinationUrl, deliveryPayloadMode, or provider",
+          },
+        });
       },
     );
   });

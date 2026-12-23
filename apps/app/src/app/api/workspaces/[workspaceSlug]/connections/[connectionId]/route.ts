@@ -65,12 +65,20 @@ export async function PATCH(
   const normalizedProvider =
     typeof rawProvider === "string" ? rawProvider.trim() : undefined;
   if (
-    (body.destinationUrl === undefined &&
-      mode === undefined &&
-      normalizedProvider === undefined) ||
-    (body.destinationUrl !== undefined &&
-      body.destinationUrl !== null &&
-      typeof body.destinationUrl !== "string")
+    body.destinationUrl === undefined &&
+    mode === undefined &&
+    normalizedProvider === undefined
+  ) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "provide a destinationUrl, deliveryPayloadMode, or provider",
+    );
+  }
+  if (
+    body.destinationUrl !== undefined &&
+    body.destinationUrl !== null &&
+    typeof body.destinationUrl !== "string"
   ) {
     return jsonError(
       400,
