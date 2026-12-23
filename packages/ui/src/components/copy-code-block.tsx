@@ -3,7 +3,11 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../lib/cn";
-import { keepElementsVisibleInScrollAncestors } from "../lib/scroll-visibility";
+import {
+  keepElementsVisibleInScrollAncestors,
+  watchUserInputDuringAsyncAction,
+  type UserInputWatcher,
+} from "../lib/scroll-visibility";
 import { Badge } from "./badge";
 import { Button } from "./button";
 
@@ -22,9 +26,14 @@ export interface CopyCodeBlockProps {
 interface CopyStatusState {
   readonly kind: "idle" | "copied" | "failed";
   readonly revision: number;
+  readonly keepInView: boolean;
 }
 
-const IDLE_COPY_STATUS: CopyStatusState = { kind: "idle", revision: 0 };
+const IDLE_COPY_STATUS: CopyStatusState = {
+  kind: "idle",
+  revision: 0,
+  keepInView: false,
+};
 
 export function CopyCodeBlock({
   label,
@@ -41,6 +50,7 @@ export function CopyCodeBlock({
   const headerRef = React.useRef<HTMLDivElement | null>(null);
   const statusRef = React.useRef<HTMLDivElement | null>(null);
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingInputWatcherRef = React.useRef<UserInputWatcher | null>(null);
   const mountedRef = React.useRef(true);
   const attemptIdRef = React.useRef(0);
 
@@ -49,18 +59,20 @@ export function CopyCodeBlock({
   }, []);
 
   useIsomorphicLayoutEffect(() => {
-    if (status.kind === "idle") return;
+    if (status.kind === "idle" || !status.keepInView) return;
     const notice = statusRef.current;
     if (notice === null) return;
     return keepElementsVisibleInScrollAncestors(notice, headerRef.current);
-  }, [status.kind, status.revision]);
+  }, [status.kind, status.revision, status.keepInView]);
 
   React.useEffect(() => {
     attemptIdRef.current += 1;
+    pendingInputWatcherRef.current?.stop();
+    pendingInputWatcherRef.current = null;
     setStatus((current) =>
       current.kind === "idle"
         ? current
-        : { kind: "idle", revision: current.revision },
+        : { kind: "idle", revision: current.revision, keepInView: false },
     );
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current);
@@ -73,6 +85,8 @@ export function CopyCodeBlock({
     return () => {
       mountedRef.current = false;
       attemptIdRef.current += 1;
+      pendingInputWatcherRef.current?.stop();
+      pendingInputWatcherRef.current = null;
       if (timerRef.current !== null) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
@@ -82,31 +96,38 @@ export function CopyCodeBlock({
 
   async function handleCopy(): Promise<void> {
     const attemptId = ++attemptIdRef.current;
+    pendingInputWatcherRef.current?.stop();
+    pendingInputWatcherRef.current = null;
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    try {
-      if (
-        typeof navigator === "undefined" ||
-        navigator.clipboard === undefined ||
-        typeof navigator.clipboard.writeText !== "function"
-      ) {
-        if (mountedRef.current && attemptIdRef.current === attemptId) {
-          setStatus((current) => ({
-            kind: "failed",
-            revision: current.revision + 1,
-          }));
-        }
-        return;
+    if (
+      typeof navigator === "undefined" ||
+      navigator.clipboard === undefined ||
+      typeof navigator.clipboard.writeText !== "function"
+    ) {
+      if (mountedRef.current && attemptIdRef.current === attemptId) {
+        setStatus((current) => ({
+          kind: "failed",
+          revision: current.revision + 1,
+          keepInView: true,
+        }));
       }
+      return;
+    }
+    const inputWatcher = watchUserInputDuringAsyncAction();
+    pendingInputWatcherRef.current = inputWatcher;
+    try {
       await navigator.clipboard.writeText(code);
       if (!mountedRef.current || attemptIdRef.current !== attemptId) {
         return;
       }
+      const keepInView = !inputWatcher.hasUserInteracted();
       setStatus((current) => ({
         kind: "copied",
         revision: current.revision + 1,
+        keepInView,
       }));
       if (timerRef.current !== null) {
         clearTimeout(timerRef.current);
@@ -116,16 +137,24 @@ export function CopyCodeBlock({
           setStatus((current) => ({
             kind: "idle",
             revision: current.revision,
+            keepInView: false,
           }));
         }
         timerRef.current = null;
       }, 2000);
     } catch {
       if (mountedRef.current && attemptIdRef.current === attemptId) {
+        const keepInView = !inputWatcher.hasUserInteracted();
         setStatus((current) => ({
           kind: "failed",
           revision: current.revision + 1,
+          keepInView,
         }));
+      }
+    } finally {
+      inputWatcher.stop();
+      if (pendingInputWatcherRef.current === inputWatcher) {
+        pendingInputWatcherRef.current = null;
       }
     }
   }

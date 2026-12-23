@@ -309,6 +309,156 @@ test.describe("Rich message presentation E2E", () => {
     await page.reload();
     await verifyKeyboardCopyExpansion("Shift+Tab", "390x844", 11);
 
+    const readScrollPositions = async (): Promise<{
+      readonly feedScrollTop: number;
+      readonly windowScrollY: number;
+    }> =>
+      copyBtn.evaluate((btn) => {
+        const vp = btn.closest('[data-slot="scroll-area-viewport"]');
+        return {
+          feedScrollTop: vp?.scrollTop ?? 0,
+          windowScrollY: window.scrollY,
+        };
+      });
+
+    const installDeferredClipboard = async (): Promise<void> => {
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: {
+            writeText: () =>
+              new Promise<void>((resolve, reject) => {
+                window.addEventListener(
+                  "nech-test-settle-clipboard",
+                  (event) => {
+                    if (
+                      event instanceof CustomEvent &&
+                      event.detail === "resolve"
+                    ) {
+                      resolve();
+                    } else {
+                      reject(new Error("delayed denied"));
+                    }
+                  },
+                  { once: true },
+                );
+              }),
+          },
+        });
+      });
+    };
+
+    const verifyDeferredCopyRespectsManualScroll = async (options: {
+      readonly width: number;
+      readonly height: number;
+      readonly input: "wheel" | "PageUp";
+      readonly outcome: "resolve" | "reject";
+    }): Promise<void> => {
+      const label = `${options.width}x${options.height} ${options.input} ${options.outcome}`;
+      await page.setViewportSize({
+        width: options.width,
+        height: options.height,
+      });
+      await page.reload();
+      await expect(clippedRegion).toHaveAttribute("data-clipped", "true");
+      await installDeferredClipboard();
+      await toggle.focus();
+      await page.keyboard.press("Shift+Tab");
+      await expect(copyBtn).toBeFocused();
+      await expect(clippedRegion).toHaveAttribute("data-clipped", "false");
+      const beforeScroll = await readScrollPositions();
+      await page.keyboard.press("Enter");
+
+      if (options.input === "wheel") {
+        const vpBox = await feed
+          .locator("..")
+          .locator('[data-slot="scroll-area-viewport"]')
+          .or(page.locator('[data-slot="scroll-area-viewport"]').first())
+          .first()
+          .boundingBox();
+        const visibleLeft = vpBox !== null ? Math.max(0, vpBox.x) : 0;
+        const visibleRight =
+          vpBox !== null
+            ? Math.min(options.width, vpBox.x + vpBox.width)
+            : options.width;
+        const visibleTop = vpBox !== null ? Math.max(0, vpBox.y) : 0;
+        const visibleBottom =
+          vpBox !== null
+            ? Math.min(options.height, vpBox.y + vpBox.height)
+            : options.height;
+        const cx =
+          visibleRight > visibleLeft
+            ? (visibleLeft + visibleRight) / 2
+            : options.width / 2;
+        const cy =
+          visibleBottom > visibleTop
+            ? (visibleTop + visibleBottom) / 2
+            : options.height / 2;
+        await page.mouse.move(cx, cy);
+        await page.mouse.wheel(0, -800);
+        await waitAnimationFrames(10);
+      } else {
+        await page.keyboard.press("PageUp");
+        await waitAnimationFrames(24);
+      }
+
+      const userScroll = await readScrollPositions();
+      const movedUp =
+        userScroll.feedScrollTop < beforeScroll.feedScrollTop - 50 ||
+        userScroll.windowScrollY < beforeScroll.windowScrollY - 50;
+      expect(movedUp, `manual scroll did not move up on ${label}`).toBe(true);
+
+      await page.evaluate((targetOutcome) => {
+        window.dispatchEvent(
+          new CustomEvent("nech-test-settle-clipboard", {
+            detail: targetOutcome,
+          }),
+        );
+      }, options.outcome);
+
+      await expect(longCopyStatus).toContainText(
+        options.outcome === "resolve"
+          ? "rollout-check copied to clipboard."
+          : "Clipboard unavailable. Select and copy manually.",
+      );
+      await waitAnimationFrames(24);
+
+      const afterScroll = await readScrollPositions();
+      expect(
+        Math.abs(afterScroll.feedScrollTop - userScroll.feedScrollTop),
+        `delayed copy moved feed scroll on ${label}: user=${userScroll.feedScrollTop} after=${afterScroll.feedScrollTop}`,
+      ).toBeLessThanOrEqual(2);
+      expect(
+        Math.abs(afterScroll.windowScrollY - userScroll.windowScrollY),
+        `delayed copy moved window scroll on ${label}: user=${userScroll.windowScrollY} after=${afterScroll.windowScrollY}`,
+      ).toBeLessThanOrEqual(2);
+    };
+
+    await verifyDeferredCopyRespectsManualScroll({
+      width: 1280,
+      height: 720,
+      input: "wheel",
+      outcome: "reject",
+    });
+    await verifyDeferredCopyRespectsManualScroll({
+      width: 1280,
+      height: 720,
+      input: "PageUp",
+      outcome: "resolve",
+    });
+    await verifyDeferredCopyRespectsManualScroll({
+      width: 390,
+      height: 844,
+      input: "wheel",
+      outcome: "resolve",
+    });
+    await verifyDeferredCopyRespectsManualScroll({
+      width: 390,
+      height: 844,
+      input: "PageUp",
+      outcome: "reject",
+    });
+
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.reload();
     await expect(clippedRegion).toHaveAttribute("data-clipped", "true");

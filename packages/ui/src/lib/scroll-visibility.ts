@@ -83,6 +83,48 @@ function alignElementsInView(
   }
 }
 
+const USER_SCROLL_CANCEL_EVENTS = [
+  "keydown",
+  "wheel",
+  "pointerdown",
+  "touchstart",
+] as const;
+
+export interface UserInputWatcher {
+  readonly hasUserInteracted: () => boolean;
+  readonly stop: () => void;
+}
+
+export function watchUserInputDuringAsyncAction(): UserInputWatcher {
+  let interacted = false;
+  let stopped = false;
+
+  function stop(): void {
+    if (stopped) return;
+    stopped = true;
+    if (typeof window === "undefined") return;
+    for (const eventName of USER_SCROLL_CANCEL_EVENTS) {
+      window.removeEventListener(eventName, markInteracted, true);
+    }
+  }
+
+  function markInteracted(): void {
+    interacted = true;
+    stop();
+  }
+
+  if (typeof window !== "undefined") {
+    for (const eventName of USER_SCROLL_CANCEL_EVENTS) {
+      window.addEventListener(eventName, markInteracted, true);
+    }
+  }
+
+  return {
+    hasUserInteracted: () => interacted,
+    stop,
+  };
+}
+
 export function keepElementsVisibleInScrollAncestors(
   primary: HTMLElement,
   secondary: HTMLElement | null,
@@ -96,15 +138,19 @@ export function keepElementsVisibleInScrollAncestors(
     window,
     document,
   ];
-  const cancelEvents = [
-    "keydown",
-    "wheel",
-    "pointerdown",
-    "touchstart",
-  ] as const;
 
   let rafId: number | null = null;
   let timerId: ReturnType<typeof setTimeout> | null = null;
+
+  const reconcile = (): void => {
+    if (disposed || reconciling) return;
+    reconciling = true;
+    try {
+      alignElementsInView(primary, secondary);
+    } finally {
+      reconciling = false;
+    }
+  };
 
   const cleanup = (): void => {
     if (disposed) return;
@@ -118,31 +164,17 @@ export function keepElementsVisibleInScrollAncestors(
       timerId = null;
     }
     for (const target of scrollTargets) {
-      target.removeEventListener("scrollend", handleScrollEnd);
+      target.removeEventListener("scrollend", reconcile);
     }
-    for (const eventName of cancelEvents) {
+    for (const eventName of USER_SCROLL_CANCEL_EVENTS) {
       window.removeEventListener(eventName, cleanup, true);
     }
   };
 
-  const reconcile = (): void => {
-    if (disposed || reconciling) return;
-    reconciling = true;
-    try {
-      alignElementsInView(primary, secondary);
-    } finally {
-      reconciling = false;
-    }
-  };
-
-  const handleScrollEnd = (): void => {
-    reconcile();
-  };
-
   for (const target of scrollTargets) {
-    target.addEventListener("scrollend", handleScrollEnd);
+    target.addEventListener("scrollend", reconcile);
   }
-  for (const eventName of cancelEvents) {
+  for (const eventName of USER_SCROLL_CANCEL_EVENTS) {
     window.addEventListener(eventName, cleanup, true);
   }
   rafId = requestAnimationFrame(() => {
