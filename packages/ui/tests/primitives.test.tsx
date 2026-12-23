@@ -986,14 +986,20 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     const html = renderToStaticMarkup(
       <CopyCodeBlock
         label="Example snippet"
-        language="ts"
+        language="typescript-react-language-server"
         code="const ok = true;"
         testId="snippet"
       />,
     );
     expect(html).toContain("Example snippet");
     expect(html).toContain("break-all");
-    expect(html).toContain(">ts<");
+    expect(html).toContain(">typescript-react-language-server<");
+    expect(html).toMatch(
+      /class="[^"]*\binline-block\b[^"]*\bmax-w-full\b[^"]*\bwhitespace-normal\b[^"]*\bbreak-all\b[^"]*">typescript-react-language-server</,
+    );
+    expect(html).not.toMatch(
+      /class="[^"]*\bwhitespace-nowrap\b[^"]*">typescript-react-language-server</,
+    );
     expect(html).toContain("const ok = true;");
     expect(html).toContain('aria-label="Copy Example snippet"');
     expect(html).toContain('data-testid="snippet-copy"');

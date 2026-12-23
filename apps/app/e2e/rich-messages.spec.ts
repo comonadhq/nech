@@ -81,6 +81,10 @@ test.describe("Rich message presentation E2E", () => {
       "| Service | Region | Latency | Status | Owner |",
       "| :--- | :---: | ---: | :--- | :--- |",
       "| api-gateway-eu-west | lhr1-primary-edge | 12ms | healthy | alice-platform-team |",
+      "",
+      "> > > > ```typescript-react-language-server",
+      "> > > > const nestedCode = true;",
+      "> > > > ```",
     ].join("\n");
 
     const longBodyLines = Array.from(
@@ -271,6 +275,17 @@ test.describe("Rich message presentation E2E", () => {
         '[data-slot="scroll-area-scrollbar"][data-orientation="horizontal"]',
       ),
     ).toHaveCount(1);
+    const nestedFenceOverflow = await richCard
+      .getByText("typescript-react-language-server", { exact: true })
+      .evaluate((badge) => {
+        const card = badge.closest("div.overflow-hidden");
+        if (!card) return Number.POSITIVE_INFINITY;
+        return (
+          badge.getBoundingClientRect().right -
+          card.getBoundingClientRect().right
+        );
+      });
+    expect(nestedFenceOverflow).toBeLessThanOrEqual(0.5);
     await assertNoHorizontalOverflow(page, "Rich messages 390x844");
     await assertZeroAxeViolations(page, "Rich messages 390x844");
 
