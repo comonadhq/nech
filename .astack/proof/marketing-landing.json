@@ -974,7 +974,7 @@
       {
         "concrete": {
           "path": "packages/protocols/src/resend-waitlist.ts",
-          "symbol": "hasLeftSinceClaim"
+          "symbol": "parseNewsChoice"
         },
         "modelAction": "FailContactRead"
       },
