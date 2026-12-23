@@ -526,6 +526,73 @@ describe("rich text parser and link policy", () => {
       },
     ]);
 
+    const escapedPipeNotTable = parseRichText({
+      text: [
+        "Use `yes\\|no`",
+        "---",
+        "More details",
+        "",
+        "| Use `yes\\|no` |",
+        "---",
+        "After piped heading",
+        "",
+        "Use `yes\\|no`",
+        "| --- |",
+        "After plain header",
+        "",
+        "| Use `yes\\|no` |",
+        "| --- |",
+        "| ok |",
+      ].join("\n"),
+      policy: workspacePolicy(),
+    });
+    expect(escapedPipeNotTable.blocks).toEqual([
+      {
+        kind: "heading",
+        level: 2,
+        children: [
+          { kind: "text", text: "Use " },
+          { kind: "code", text: "yes\\|no" },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "More details" }],
+      },
+      {
+        kind: "heading",
+        level: 2,
+        children: [
+          { kind: "text", text: "| Use " },
+          { kind: "code", text: "yes\\|no" },
+          { kind: "text", text: " |" },
+        ],
+      },
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "After piped heading" }],
+      },
+      {
+        kind: "paragraph",
+        children: [
+          { kind: "text", text: "Use " },
+          { kind: "code", text: "yes\\|no" },
+          { kind: "text", text: "\n| --- |\nAfter plain header" },
+        ],
+      },
+      {
+        kind: "table",
+        align: [null],
+        header: [
+          [
+            { kind: "text", text: "Use " },
+            { kind: "code", text: "yes|no" },
+          ],
+        ],
+        rows: [[[{ kind: "text", text: "ok" }]]],
+      },
+    ]);
+
     const setextHeadings = parseRichText({
       text: ["Release", "===", "", "Notes", "---", "", "Body", "", "---"].join(
         "\n",

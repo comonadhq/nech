@@ -245,6 +245,14 @@ function startsNonTableBlock(line: BlockLine): boolean {
   );
 }
 
+function hasUnescapedPipe(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === "\\") i += 1;
+    else if (text[i] === "|") return true;
+  }
+  return false;
+}
+
 function tableAt(
   lines: readonly BlockLine[],
   i: number,
@@ -256,7 +264,8 @@ function tableAt(
     below === undefined ||
     line.lazy === true ||
     below.lazy === true ||
-    !line.text.includes("|") ||
+    !hasUnescapedPipe(line.text) ||
+    !below.text.includes("|") ||
     !/^[ \t|:-]+$/.test(below.text)
   ) {
     return null;
