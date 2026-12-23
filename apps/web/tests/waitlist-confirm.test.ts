@@ -13,10 +13,11 @@ const GUIDES: readonly GuideLink[] = AGENT_GUIDE_CATALOG.map(
   ({ slug, displayName, href }) => ({ slug, name: displayName, href }),
 );
 
-function confirmHtml(state: ConfirmState): string {
+function confirmHtml(state: ConfirmState, isOpen = true): string {
   return renderToStaticMarkup(
     createElement(WaitlistConfirmView, {
       state,
+      isOpen,
       guides: GUIDES,
       onConfirm: () => {
         throw new Error("a render must not confirm");
@@ -97,6 +98,15 @@ test.each([{ status: "link_expired" }, { status: "invalid_request" }] as const)(
     );
   },
 );
+
+test("[control:waitlist-dead-link-closed] a dead link offers the form only while the list is open", () => {
+  const deadLink = (isOpen: boolean) =>
+    confirmHtml({ status: "link_expired" }, isOpen);
+  expect(linksOf(deadLink(true))).toEqual(["/#join"]);
+  expect(linksOf(deadLink(false))).toEqual([]);
+  expect(deadLink(false)).toContain("The waiting list is closed now.");
+  expect(deadLink(false)).not.toContain("join again");
+});
 
 test("[control:waitlist-flag] the page offers the form only when the build flag opens the list", () => {
   const html = renderToStaticMarkup(
