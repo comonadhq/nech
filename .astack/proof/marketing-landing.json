@@ -12,6 +12,10 @@
       "obligation": "WL-SAFE-01"
     },
     {
+      "path": ".astack/proof/marketing-landing.json",
+      "obligation": "WL-SAFE-01"
+    },
+    {
       "path": ".astack/proof/message-sender-harness.json",
       "obligation": "WL-SAFE-01"
     },
@@ -770,6 +774,10 @@
     {
       "path": "packages/protocols/tests/resend-waitlist.test.ts",
       "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "packages/protocols/tsconfig.json",
+      "obligation": "WL-SAFE-01"
     },
     {
       "path": "packages/runtime/src/egress.ts",
