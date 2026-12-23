@@ -185,6 +185,9 @@ describe("Step 1 Harness Catalog and Sender Harness normalization", () => {
       ["LRI bidi isolate", "Claude\u2066Code"],
       ["PDI bidi isolate", "Claude\u2069Code"],
       ["BOM", "\uFEFFCodex"],
+      ["lone high surrogate", "\uD800"],
+      ["lone low surrogate", "Codex\uDC00"],
+      ["reversed surrogate pair", "\uDC00\uD800"],
     ];
 
     for (const [label, input] of rejectedCases) {

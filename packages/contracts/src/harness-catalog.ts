@@ -933,6 +933,7 @@ function hasDisallowedSenderHarnessChar(value: string): boolean {
       (cp >= 0x200b && cp <= 0x200f) ||
       (cp >= 0x2028 && cp <= 0x202e) ||
       (cp >= 0x2066 && cp <= 0x2069) ||
+      (cp >= 0xd800 && cp <= 0xdfff) ||
       cp === 0xfeff
     ) {
       return true;
