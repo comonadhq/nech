@@ -39,7 +39,11 @@ import {
   requestBodyTooLargeMessage,
 } from "@modelcontextprotocol/sdk/server/requestBody.js";
 import type { ParticipantPrincipal } from "@nech/auth";
-import { buildMcpServerInfo, type NechMcpServerInfo } from "@nech/contracts";
+import {
+  buildMcpServerInfo,
+  resolveMcpClientInfoHarness,
+  type NechMcpServerInfo,
+} from "@nech/contracts";
 import {
   MCP_EVENT_CALLBACK_ERROR_CODE,
   MCP_EVENTS_EXTENSION_URI,
@@ -113,6 +117,49 @@ export interface McpHandlerDeps {
 export interface McpSubscriptions {
   readonly subscribe: (uri: string) => SubscribeDecision;
   readonly unsubscribe: (uri: string) => void;
+}
+
+export interface McpSessionClientState {
+  readonly initialized: boolean;
+  readonly fallbackSenderHarness: string | undefined;
+}
+
+export interface MutableMcpSessionClientState {
+  initialized: boolean;
+  fallbackSenderHarness: string | undefined;
+}
+
+export function createMcpSessionClientState(): MutableMcpSessionClientState {
+  return {
+    initialized: false,
+    fallbackSenderHarness: undefined,
+  };
+}
+
+export function applyMcpToolDefaultArguments(
+  toolName: string,
+  principal: ParticipantPrincipal,
+  rawArguments: unknown,
+  sessionClientState?: McpSessionClientState,
+): unknown {
+  if (
+    toolName !== "messages_send" ||
+    principal.kind !== "machine" ||
+    sessionClientState?.fallbackSenderHarness === undefined ||
+    !isRecord(rawArguments)
+  ) {
+    return rawArguments;
+  }
+  if (
+    Object.hasOwn(rawArguments, "senderHarness") &&
+    rawArguments.senderHarness !== undefined
+  ) {
+    return rawArguments;
+  }
+  return {
+    ...rawArguments,
+    senderHarness: sessionClientState.fallbackSenderHarness,
+  };
 }
 
 interface McpRequestContext {
@@ -339,8 +386,15 @@ function registerNechMcpHandlers(
   { doors }: McpHandlerDeps,
   context: (info: AuthInfo | undefined) => McpRequestContext,
   subscriptions?: McpSubscriptions,
+  clientState?: MutableMcpSessionClientState,
 ) {
   server.setRequestHandler(InitializeRequestSchema, async (request) => {
+    if (clientState !== undefined && !clientState.initialized) {
+      clientState.initialized = true;
+      clientState.fallbackSenderHarness = resolveMcpClientInfoHarness(
+        request.params.clientInfo,
+      );
+    }
     const requestedVersion = request.params.protocolVersion;
     const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(
       requestedVersion,
@@ -435,7 +489,7 @@ function registerNechMcpHandlers(
     };
   });
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
-    const { procedureContext, retryAfter } = context(extra.authInfo);
+    const { principal, procedureContext, retryAfter } = context(extra.authInfo);
     const door = doorsByToolName.get(request.params.name);
     if (door === undefined) {
       const errorPayload = {
@@ -451,9 +505,15 @@ function registerNechMcpHandlers(
     }
 
     try {
+      const effectiveArguments = applyMcpToolDefaultArguments(
+        request.params.name,
+        principal,
+        request.params.arguments ?? {},
+        clientState,
+      );
       const output = await door.invoke(
         { ...procedureContext, doorTransport: "mcp" },
-        request.params.arguments ?? {},
+        effectiveArguments,
       );
       const structured = isRecord(output) ? { ...output } : { result: output };
       return {
@@ -610,6 +670,7 @@ export function createMcpEndpoint(
   transport: WebStandardStreamableHTTPServerTransport,
   handlers: McpHandlerDeps,
   subscriptions?: McpSubscriptions,
+  clientState?: MutableMcpSessionClientState,
 ) {
   const contexts = new WeakMap<AuthInfo, McpRequestContext>();
   function context(info: AuthInfo | undefined) {
@@ -640,6 +701,7 @@ export function createMcpEndpoint(
     handlers,
     context,
     subscriptions,
+    clientState,
   );
   async function connect() {
     await server.connect(transport);
@@ -717,11 +779,17 @@ export async function runRequestTransport(
   handlers: McpHandlerDeps,
   subscriptions?: McpSubscriptions,
   closed?: Promise<Response>,
+  clientState?: MutableMcpSessionClientState,
 ) {
   const transport = new WebStandardStreamableHTTPServerTransport({
     enableJsonResponse: true,
   });
-  const endpoint = createMcpEndpoint(transport, handlers, subscriptions);
+  const endpoint = createMcpEndpoint(
+    transport,
+    handlers,
+    subscriptions,
+    clientState,
+  );
   try {
     await endpoint.connect();
     const response = endpoint.post(input);
