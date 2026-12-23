@@ -101,6 +101,10 @@ function CollectedData() {
         </li>
       </NoticeList>
       <p>
+        While you are on the list, a new sign-up with your address changes
+        nothing in your record.
+      </p>
+      <p>
         Another person can type your address in the form. If you did not join,
         use the unsubscribe link in our news email, and we send you no more
         news. To have your address deleted, write to <ContactLink />.

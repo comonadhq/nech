@@ -189,12 +189,12 @@ test("the trap field is out of reach of a keyboard and a screen reader", () => {
   );
 });
 
-test("[control:waitlist-joined-page] joined replaces the form, links the guides of the pressed agents, and says what a person who left before must do", () => {
+test("[control:waitlist-joined-page] joined replaces the form, links the guides of the pressed agents, and says what happens to a person who joined or left before", () => {
   const html = formHtml("joined", [CODEX, CURSOR]);
   expect(html).not.toContain("<form");
   expect(visibleText(html)).toContain("You are on the list.");
   expect(visibleText(html)).toContain(
-    "If you unsubscribed before, first press the link in our email. One address gets one email in 24 hours.",
+    "If you were on the list already, your details stay the same. If you unsubscribed before, first press the link in our email. One address gets one email in 24 hours.",
   );
   const guides = (page: string) =>
     [...page.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)</g)].map(
@@ -218,21 +218,21 @@ test("check_email replaces the form and gives the 24 hour limit", () => {
 
 test.each([
   [[], null],
-  [[CODEX], "Goes with your address: Codex."],
-  [[CODEX, CURSOR], "Goes with your address: Codex and Cursor."],
+  [[CODEX], "Sent with your address: Codex."],
+  [[CODEX, CURSOR], "Sent with your address: Codex and Cursor."],
   [
     [CODEX, CURSOR, CHATGPT],
-    "Goes with your address: Codex, Cursor and ChatGPT.",
+    "Sent with your address: Codex, Cursor and ChatGPT.",
   ],
 ])("the picks %p give the line %p", (picks, line) => {
   const text = visibleText(formHtml("idle", picks));
-  if (line === null) expect(text).not.toContain("Goes with your address");
+  if (line === null) expect(text).not.toContain("Sent with your address");
   else expect(text).toContain(line);
 });
 
 test("the first pick fills a line that the form already holds, so the board below stays in place", () => {
   expect(
-    formHtml("idle", [CODEX]).replace("Goes with your address: Codex.", ""),
+    formHtml("idle", [CODEX]).replace("Sent with your address: Codex.", ""),
   ).toBe(formHtml("idle"));
 });
 

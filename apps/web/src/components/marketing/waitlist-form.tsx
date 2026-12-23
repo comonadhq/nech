@@ -121,7 +121,7 @@ function JoinedMessage({ picks }: { readonly picks: readonly AgentPick[] }) {
         You are on the list.
       </p>
       <p className="text-ink-muted">
-        {`Your invitation comes to this address. If you unsubscribed before, first press the link in our email. One address gets one email in ${WAITLIST_LINK_HOURS} hours.`}
+        {`Your invitation comes to this address. If you were on the list already, your details stay the same. If you unsubscribed before, first press the link in our email. One address gets one email in ${WAITLIST_LINK_HOURS} hours.`}
       </p>
       <p className="flex flex-wrap gap-x-5 gap-y-1">
         {(guides.length === 0 ? [ALL_GUIDES] : guides).map(
@@ -245,7 +245,7 @@ function PickedAgentsLine({ names }: { readonly names: readonly string[] }) {
     <p className="min-h-10 text-sm font-medium text-ink sm:min-h-5">
       {names.length === 0
         ? null
-        : `Goes with your address: ${NAME_LIST.format(names)}.`}
+        : `Sent with your address: ${NAME_LIST.format(names)}.`}
     </p>
   );
 }
