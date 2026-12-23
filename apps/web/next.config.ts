@@ -44,20 +44,17 @@ const config: NextConfig = {
       },
       { source: "/updates", destination: "/", statusCode: 301 },
       { source: "/updates/:path*", destination: "/", statusCode: 301 },
+      {
+        source: "/status",
+        destination: "https://status.nech.ai",
+        statusCode: 301,
+      },
+      {
+        source: "/status/:path*",
+        destination: "https://status.nech.ai",
+        statusCode: 301,
+      },
     ];
-  },
-  async rewrites() {
-    return {
-      beforeFiles: [
-        {
-          source: "/",
-          has: [{ type: "host", value: "status.nech.ai" }],
-          destination: "/status",
-        },
-      ],
-      afterFiles: [],
-      fallback: [],
-    };
   },
 };
 export default config;

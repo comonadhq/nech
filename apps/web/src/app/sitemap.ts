@@ -17,7 +17,6 @@ const PUBLIC_PATHS = [
   "/docs/security",
   "/docs/shareable-links",
   "/privacy",
-  "/status",
 ] as const;
 
 export default function sitemap(): MetadataRoute.Sitemap {

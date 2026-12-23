@@ -116,7 +116,7 @@ test("[control:b24-status-page] probes configured origins once with bounded unca
 test("[control:b24-web-site] readers can reach every guide and inspect the complete references", async () => {
   const home = renderToStaticMarkup(Home());
   expect(home).toContain('href="/docs"');
-  expect(home).toContain('href="/status"');
+  expect(home).toContain('href="https://status.nech.ai"');
   const hub = renderToStaticMarkup(Docs());
   for (const section of [
     "api",

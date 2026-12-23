@@ -18,11 +18,15 @@ const targetPaths = [
 
 function targetReply(path: string) {
   if (path === "/openapi.json") return Response.json({ openapi: "3.1.0" });
-  if (path === "/docs" || path === "/status")
-    return new Response(
-      "<h1>" + (path === "/docs" ? "Documentation" : "System status") + "</h1>",
-      { headers: { "content-type": "text/html" } },
-    );
+  if (path === "/docs")
+    return new Response("<h1>Documentation</h1>", {
+      headers: { "content-type": "text/html" },
+    });
+  if (path === "/status")
+    return new Response(null, {
+      status: 301,
+      headers: { location: "https://status.nech.ai" },
+    });
   if (path === "/mcp") return new Response(null, { status: 401 });
   if (path === rateProbe)
     return new Response(null, { status: 429, headers: { "Retry-After": "7" } });

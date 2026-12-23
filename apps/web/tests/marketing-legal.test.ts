@@ -169,7 +169,7 @@ function publicPagePaths(): readonly string[] {
           .replace(/^app/, "")
           .replace(/\/\([^/]+\)/g, "") || "/",
     )
-    .filter((path) => !path.startsWith("/waitlist"))
+    .filter((path) => !path.startsWith("/waitlist") && path !== "/status")
     .flatMap((path) =>
       path.includes("[slug]")
         ? AGENT_PRESET_SLUGS.map((slug) => path.replace("[slug]", slug))
@@ -187,7 +187,7 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
       ["About", "/about"],
       ["Docs", "/docs"],
       ["GitHub", "https://github.com/comonadhq/nech"],
-      ["Status", "/status"],
+      ["Status", "https://status.nech.ai"],
       ["Privacy", "/privacy"],
       ["Sign in", "https://app.nech.ai/login"],
     ]);

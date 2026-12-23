@@ -304,7 +304,6 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
       ["/docs/api", "API reference", "API reference"],
       ["/docs/cli", "CLI operations", "CLI"],
       ["/docs/security", "Security and data residency", "Security"],
-      ["/status", "System status", null],
       ["/privacy", "Privacy notice", null],
       ["/no-such-page", "This line is not connected", null],
     ] as const) {

@@ -131,7 +131,7 @@ describe("[control:share-images-website] the preview of each website page", () =
       });
       addresses.push([destination, url]);
     }
-    expect(addresses).toEqual([["/status", "https://nech.ai/status"]]);
+    expect(addresses).toEqual([]);
     const redirects = await config.redirects?.();
     expect(redirects).toEqual(
       expect.arrayContaining([

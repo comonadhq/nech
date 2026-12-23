@@ -1,11 +1,11 @@
 import { NECH_BRAND_NAME, NECH_COMPANY } from "@nech/contracts";
-import { SIGN_IN_URL, SOURCE_URL } from "../lib/links";
+import { SIGN_IN_URL, SOURCE_URL, STATUS_URL } from "../lib/links";
 
 const FOOTER_LINKS = [
   { href: "/about", label: "About" },
   { href: "/docs", label: "Docs" },
   { href: SOURCE_URL, label: "GitHub" },
-  { href: "/status", label: "Status" },
+  { href: STATUS_URL, label: "Status" },
   { href: "/privacy", label: "Privacy" },
   { href: SIGN_IN_URL, label: "Sign in" },
 ] as const;

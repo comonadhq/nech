@@ -10,7 +10,6 @@ test.describe("[control:b24-web-e2e]", () => {
     ["/docs/cli", "CLI operations", "inbox.poll"],
     ["/docs/quickstarts", "Quickstarts"],
     ["/docs/security", "Security and data residency"],
-    ["/status", "System status"],
   ] as const) {
     test(`${path} serves its content and passes WCAG 2 A and AA`, async ({
       page,
@@ -28,16 +27,6 @@ test.describe("[control:b24-web-e2e]", () => {
         });
         await detail.locator('[data-slot="collapsible-trigger"]').click();
         await expect(detail.locator("pre")).toBeVisible();
-      }
-      if (path === "/status") {
-        const probe = await page.request.get(
-          new URL("/ready", process.env.NECH_API_URL ?? "http://127.0.0.1:3701")
-            .href,
-        );
-        expect(probe.status()).toBe(200);
-        expect(await probe.json()).toMatchObject({ ok: true });
-        await expect(page.getByRole("term")).toHaveText("API");
-        await expect(page.getByRole("definition")).toHaveText("operational");
       }
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
@@ -150,10 +139,7 @@ test.describe("[control:b24-web-e2e]", () => {
   test("[control:share-images-e2e] the root of each host gives a chat the address of the page that it shows", async ({
     request,
   }) => {
-    for (const [host, address] of [
-      ["nech.ai", "https://nech.ai"],
-      ["status.nech.ai", "https://nech.ai/status"],
-    ] as const) {
+    for (const [host, address] of [["nech.ai", "https://nech.ai"]] as const) {
       const response = await request.get("/", {
         headers: {
           host,
@@ -175,6 +161,11 @@ test.describe("[control:b24-web-e2e]", () => {
     });
     expect(docsRoot.status()).toBe(301);
     expect(docsRoot.headers()["location"]).toBe("https://nech.ai/docs");
+    const statusPage = await request.get("/status", { maxRedirects: 0 });
+    expect(statusPage.status()).toBe(301);
+    expect(["https://status.nech.ai", "https://status.nech.ai/"]).toContain(
+      statusPage.headers()["location"],
+    );
     const docsPage = await request.get("/docs", {
       headers: {
         host: "nech.ai",

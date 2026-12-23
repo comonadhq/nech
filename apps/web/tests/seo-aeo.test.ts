@@ -226,6 +226,9 @@ describe("[control:seo-aeo] host, copy, structured data and analytics", () => {
     expect(entries.map((entry) => entry.url)).toContain(
       "https://nech.ai/about",
     );
+    expect(entries.map((entry) => entry.url)).not.toContain(
+      "https://nech.ai/status",
+    );
     for (const entry of entries) {
       expect(entry.lastModified, entry.url).toBeDefined();
     }
@@ -237,6 +240,10 @@ describe("[control:seo-aeo] host, copy, structured data and analytics", () => {
     expect(text).toContain("provider-independent");
     expect(text).toContain("https://nech.ai/docs");
     expect(text).toContain("https://github.com/comonadhq/nech");
+    expect(text).toContain("https://status.nech.ai");
+    expect(text).toContain("Live uptime monitoring and service status");
+    expect(text).not.toContain("https://nech.ai/status");
+    expect(text).not.toMatch(/multi-region|global probe/i);
     expect(text).toContain("Comonad Limited");
     expect(DASHES.test(text)).toBe(false);
   });
