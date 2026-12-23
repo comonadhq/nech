@@ -4,6 +4,8 @@ import { expect, test, type Page, type Response } from "@playwright/test";
 const SCRIPT_LIMIT_BYTES = 160_000;
 const HOME_SCRIPT_LIMIT_BYTES = 200 * 1024;
 
+const PRESS_DELAYS_MS = [0, 5, 10, 15, 20, 40, 80] as const;
+
 const PUBLIC_PAGES = [
   "/docs",
   "/docs/quickstarts",
@@ -79,6 +81,26 @@ test.describe("[control:docs-scripts]", () => {
     await expect(
       page.getByRole("button", { name: "Copy audit.list" }),
     ).toBeVisible();
+  });
+
+  test("one press opens a row once, also when it comes while the page gets ready", async ({
+    page,
+  }) => {
+    const states: string[] = [];
+    for (const delay of PRESS_DELAYS_MS) {
+      await page.goto("/docs/mcp", { waitUntil: "networkidle" });
+      const row = page.getByRole("button", { name: /^whoami / });
+      await row.evaluate(async (button, wait) => {
+        button.dispatchEvent(
+          new PointerEvent("pointerover", { bubbles: true }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        if (button instanceof HTMLElement) button.click();
+      }, delay);
+      await page.waitForTimeout(500);
+      states.push(`${delay} ms ${await row.getAttribute("aria-expanded")}`);
+    }
+    expect(states).toEqual(PRESS_DELAYS_MS.map((delay) => `${delay} ms true`));
   });
 
   test("a control that did not load works on the next press", async ({

@@ -41,10 +41,14 @@ export function onFirstUse<Props extends object>(
         return;
       }
       const listening = new AbortController();
-      const onUse = ({ type, target }: Event) => {
+      const onUse = (event: Event) => {
+        const { type, target } = event;
         if (!(target instanceof Element) || !region.current?.contains(target))
           return;
-        if (type === "click") pressed.current = target.closest("button");
+        if (type === "click") {
+          pressed.current = target.closest("button");
+          if (pressed.current) event.stopImmediatePropagation();
+        }
         void load().then(markUsed, (error: unknown) => {
           pressed.current = null;
           throw error;
