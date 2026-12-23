@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, expect, mock, test } from "bun:test";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -11,12 +9,12 @@ import { BrandMark } from "../src/components/brand-mark";
 import { AGENT_CORDS } from "../src/components/docs/agent-tile";
 import { BOARD_AGENTS } from "../src/components/marketing/agents";
 import { MarketingHeader } from "../src/components/marketing/marketing-header";
-
-interface CssRule {
-  readonly context: readonly string[];
-  readonly selector: string;
-  readonly declarations: ReadonlyMap<string, string>;
-}
+import {
+  cascadedDeclarations,
+  colorTokens,
+  contrastRatio,
+  siteRules,
+} from "./site-styles";
 
 const TEXT_CONTRAST_MINIMUM = 4.5;
 const FOCUS_RING_CONTRAST_MINIMUM = 3;
@@ -54,100 +52,6 @@ const FOCUS_RING_PAIRS = [
   ["focus-ring", "surface-subtle"],
 ] as const;
 
-function readAppStylesheet(file: string): string {
-  return readFileSync(
-    resolve(import.meta.dir, "..", "src", "app", file),
-    "utf8",
-  ).replace(/@import "\.\/([^"]+)";/g, (_statement, imported: string) =>
-    readAppStylesheet(imported),
-  );
-}
-
-function parseDeclarations(body: string): ReadonlyMap<string, string> {
-  return new Map(
-    body
-      .split(";")
-      .map((line) => line.trim())
-      .filter((line) => line.includes(":"))
-      .map((line) => {
-        const colon = line.indexOf(":");
-        return [
-          line.slice(0, colon).trim(),
-          line.slice(colon + 1).trim(),
-        ] as const;
-      }),
-  );
-}
-
-function parseCssRules(css: string): readonly CssRule[] {
-  const rules: CssRule[] = [];
-  const context: string[] = [];
-  let pending = "";
-  for (const char of css) {
-    if (char === "{") {
-      context.push(pending.slice(pending.lastIndexOf(";") + 1).trim());
-      pending = "";
-    } else if (char === "}") {
-      const declarations = parseDeclarations(pending);
-      const selector = context.pop() ?? "";
-      if (declarations.size > 0)
-        rules.push({ context: [...context], selector, declarations });
-      pending = "";
-    } else {
-      pending += char;
-    }
-  }
-  return rules;
-}
-
-function selectorList(rule: CssRule): readonly string[] {
-  return rule.selector.split(",").map((selector) => selector.trim());
-}
-
-function cascadedDeclarations(
-  rules: readonly CssRule[],
-  classList: string,
-): ReadonlyMap<string, string> {
-  const selectors = classList.split(" ").map((name) => `.${name}`);
-  return new Map(
-    rules
-      .filter((rule) =>
-        selectorList(rule).some((selector) => selectors.includes(selector)),
-      )
-      .flatMap((rule) => [...rule.declarations]),
-  );
-}
-
-function colorTokens(
-  rules: readonly CssRule[],
-  classList: string,
-): ReadonlyMap<string, string> {
-  const prefix = "--nech-color-";
-  return new Map(
-    [...cascadedDeclarations(rules, classList)]
-      .filter(([name]) => name.startsWith(prefix))
-      .map(([name, value]) => [name.slice(prefix.length), value] as const),
-  );
-}
-
-function linearChannel(value: number): number {
-  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-}
-
-function relativeLuminance(hex: string): number {
-  if (!/^#[0-9a-f]{6}$/i.test(hex))
-    throw new Error(`expected a six digit hex colour, received "${hex}"`);
-  const channel = (start: number) =>
-    linearChannel(Number.parseInt(hex.slice(start, start + 2), 16) / 255);
-  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
-}
-
-function contrastRatio(first: string, second: string): number {
-  const lighter = Math.max(relativeLuminance(first), relativeLuminance(second));
-  const darker = Math.min(relativeLuminance(first), relativeLuminance(second));
-  return (lighter + 0.05) / (darker + 0.05);
-}
-
 function pairsBelow(
   tokens: ReadonlyMap<string, string>,
   pairs: ReadonlyArray<readonly [string, string]>,
@@ -161,8 +65,6 @@ function pairsBelow(
     return ratio < minimum ? [`${front} on ${back} ${ratio.toFixed(2)}`] : [];
   });
 }
-
-const siteRules = parseCssRules(readAppStylesheet("globals.css"));
 
 describe("marketing brand layer", () => {
   test("the contrast formula gives the published brand ratios", () => {

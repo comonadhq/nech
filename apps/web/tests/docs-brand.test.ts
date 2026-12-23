@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AGENT_PRESET_SLUGS } from "@nech/contracts";
+import { AGENT_PRESET_SLUGS, type AgentPresetSlug } from "@nech/contracts";
 import CommunicationPage from "../src/app/docs/agents/communication/page";
 import AgentsDocsHubPage from "../src/app/docs/agents/page";
 import DocsLayout from "../src/app/docs/layout";
@@ -13,7 +13,6 @@ import Quickstarts from "../src/app/docs/quickstarts/page";
 import ShareableLinks from "../src/app/docs/shareable-links/page";
 import StatusPage from "../src/app/status/page";
 import { AgentGuideView } from "../src/components/agent-guide-view";
-import { AGENT_CORDS } from "../src/components/docs/agent-tile";
 import { currentDocsHref } from "../src/components/docs-nav";
 import { DOCS_GROUPS } from "../src/components/docs/docs-pages";
 import { RecipeTabs } from "../src/components/docs/recipe-tabs";
@@ -23,6 +22,26 @@ import {
   AGENT_GUIDES_BY_SLUG,
   type AgentGuide,
 } from "../src/lib/agent-guides";
+import { selectorList, siteRules } from "./site-styles";
+
+const GUIDE_CORDS = {
+  claude: "signal",
+  "claude-code": "signal",
+  codex: "jade",
+  muse: "cobalt",
+  "muse-code": "cobalt",
+  cursor: "marigold",
+  "gemini-cli": "cobalt",
+  chatgpt: "mist",
+  grok: "bone",
+  custom: "marigold",
+} as const satisfies Record<AgentPresetSlug, string>;
+
+function rulesFor(selectorPart: string) {
+  return siteRules.filter((rule) =>
+    selectorList(rule).some((selector) => selector.includes(selectorPart)),
+  );
+}
 
 function textOf(html: string): string {
   return html
@@ -90,8 +109,17 @@ describe("[control:docs-brand-nav] documentation navigation", () => {
     expect(currentDocsHref(pathname, DOCS_GROUPS)).toBe(expected);
   });
 
-  test("only the current page carries aria-current", () => {
+  test("only the current page carries aria-current and the cobalt cord", () => {
     expect(nav.match(/aria-current="page"/g)).toHaveLength(1);
+    const cords = rulesFor("docs-nav-link").filter(({ declarations }) =>
+      declarations.get("background")?.includes("--mk-cord-cobalt"),
+    );
+    expect(
+      cords.map(({ selector, declarations }) => [
+        selector,
+        declarations.get("content"),
+      ]),
+    ).toEqual([['.docs-nav-link[aria-current="page"]::before', '""']]);
   });
 });
 
@@ -135,7 +163,7 @@ describe("[control:docs-brand-guide] agent guides", () => {
     (slug, guide) => {
       const html = guideHtml(guide);
       expect(html).toMatch(
-        new RegExp(`^<article[^>]* class="docs-cord-${AGENT_CORDS[slug]}"`),
+        new RegExp(`^<article[^>]* class="docs-cord-${GUIDE_CORDS[slug]}"`),
       );
       const opening = html.slice(0, html.indexOf("<h1"));
       expect(opening).toContain(`href="#logo-${slug}"`);
@@ -302,4 +330,10 @@ test("[control:docs-brand-status] a lamp is lit only for a service that is opera
     else process.env.NECH_STATUS_ORIGINS = before;
     await Promise.all(servers.map((server) => server.stop(true)));
   }
+  const litRules = rulesFor("docs-lamp").filter(({ declarations }) =>
+    declarations.get("background")?.includes("--mk-cord-marigold"),
+  );
+  expect(litRules.map(({ selector }) => selector)).toEqual([
+    '.docs-lamp[data-lit="true"]',
+  ]);
 });
