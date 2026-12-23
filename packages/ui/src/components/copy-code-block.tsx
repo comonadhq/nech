@@ -6,6 +6,32 @@ import { cn } from "../lib/cn";
 import { Badge } from "./badge";
 import { Button } from "./button";
 
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect;
+
+function isNoticeVisibleInScrollAncestors(target: HTMLElement): boolean {
+  const rect = target.getBoundingClientRect();
+  if (rect.top < 0 || rect.bottom > window.innerHeight) {
+    return false;
+  }
+  let ancestor = target.parentElement;
+  while (ancestor !== null) {
+    const overflowY = getComputedStyle(ancestor).overflowY;
+    if (
+      overflowY === "auto" ||
+      overflowY === "scroll" ||
+      overflowY === "hidden"
+    ) {
+      const bounds = ancestor.getBoundingClientRect();
+      if (rect.top < bounds.top || rect.bottom > bounds.bottom) {
+        return false;
+      }
+    }
+    ancestor = ancestor.parentElement;
+  }
+  return true;
+}
+
 export interface CopyCodeBlockProps {
   readonly label: string;
   readonly code: string;
@@ -29,6 +55,7 @@ export function CopyCodeBlock({
   const [portalTarget, setPortalTarget] = React.useState<HTMLElement | null>(
     null,
   );
+  const statusRef = React.useRef<HTMLDivElement | null>(null);
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = React.useRef(true);
   const attemptIdRef = React.useRef(0);
@@ -36,6 +63,19 @@ export function CopyCodeBlock({
   React.useEffect(() => {
     setPortalTarget(document.body);
   }, []);
+
+  useIsomorphicLayoutEffect(() => {
+    if (status === "idle") return;
+    const notice = statusRef.current;
+    if (
+      notice !== null &&
+      notice.isConnected &&
+      typeof notice.scrollIntoView === "function" &&
+      !isNoticeVisibleInScrollAncestors(notice)
+    ) {
+      notice.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [status]);
 
   React.useEffect(() => {
     attemptIdRef.current += 1;
@@ -138,10 +178,8 @@ export function CopyCodeBlock({
           {status === "copied" ? "Copied" : "Copy"}
         </Button>
       </div>
-      <pre className="m-0 max-w-full overflow-x-hidden whitespace-pre-wrap break-words wrap-anywhere rounded-none bg-surface-subtle p-3 font-mono text-xs leading-relaxed text-ink">
-        <code>{code}</code>
-      </pre>
       <div
+        ref={statusRef}
         aria-live={portalTarget === null ? "polite" : undefined}
         data-testid={
           testId !== undefined ? `${testId}-status` : "copy-code-status"
@@ -150,11 +188,14 @@ export function CopyCodeBlock({
           "wrap-anywhere",
           status === "idle"
             ? "sr-only"
-            : "border-t border-edge bg-surface px-3 py-1.5 text-xs text-ink-muted",
+            : "border-b border-edge bg-surface px-3 py-1.5 text-xs text-ink-muted",
         )}
       >
         {statusText}
       </div>
+      <pre className="m-0 max-w-full overflow-x-hidden whitespace-pre-wrap break-words wrap-anywhere rounded-none bg-surface-subtle p-3 font-mono text-xs leading-relaxed text-ink">
+        <code>{code}</code>
+      </pre>
       {portalTarget !== null
         ? createPortal(
             <div aria-live="polite" className="sr-only">

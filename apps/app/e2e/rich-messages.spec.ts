@@ -95,13 +95,17 @@ test.describe("Rich message presentation E2E", () => {
       { length: 48 },
       (_, idx) => `Detailed release verification line number ${idx + 1}`,
     );
+    const longCodeLines = Array.from(
+      { length: 24 },
+      (_, idx) => `const item${idx} = ${idx};`,
+    );
     const longMessage = [
       "[PLAN] Long rollout report",
       "",
       ...longBodyLines,
       "",
       "```ts title=rollout-check",
-      "const rolloutReady = true;",
+      ...longCodeLines,
       "```",
     ].join("\n");
 
@@ -161,51 +165,86 @@ test.describe("Rich message presentation E2E", () => {
     await expect(toggle).toHaveText("Show more");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
 
-    await page.evaluate(() => {
-      Object.defineProperty(navigator, "clipboard", {
-        configurable: true,
-        value: {
-          writeText: async () => {
-            throw new Error("denied");
+    const denyClipboard = async (): Promise<void> => {
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: {
+            writeText: async () => {
+              throw new Error("denied");
+            },
           },
-        },
+        });
       });
-    });
+    };
+
+    const isVisibleInFeedAndWindow = async (
+      locator: ReturnType<typeof longCard.getByTestId>,
+    ): Promise<boolean> =>
+      locator.evaluate((el) => {
+        const vp = el.closest('[data-slot="scroll-area-viewport"]');
+        const rect = el.getBoundingClientRect();
+        const vpRect = vp?.getBoundingClientRect();
+        return (
+          rect.height > 0 &&
+          rect.top >= 0 &&
+          rect.bottom <= window.innerHeight &&
+          (vpRect === undefined ||
+            (rect.top >= vpRect.top && rect.bottom <= vpRect.bottom))
+        );
+      });
 
     const copyBtn = longCard.getByTestId("copy-code-button");
-    await copyBtn.focus();
+    const longCopyStatus = longCard.getByTestId("copy-code-status");
+
+    const verifyKeyboardCopyExpansion = async (
+      direction: "Tab" | "Shift+Tab",
+      viewportLabel: string,
+    ): Promise<void> => {
+      await expect(clippedRegion).toHaveAttribute("data-clipped", "true");
+      await expect(toggle).toHaveText("Show more");
+      await denyClipboard();
+      if (direction === "Tab") {
+        await richCard.getByRole("button", { name: "Delete" }).focus();
+        await page.keyboard.press("Tab");
+      } else {
+        await toggle.focus();
+        await page.keyboard.press("Shift+Tab");
+      }
+      await expect(copyBtn).toBeFocused();
+      await expect(clippedRegion).toHaveAttribute("data-clipped", "false");
+      await expect(toggle).toHaveText("Show less");
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      expect(
+        await isVisibleInFeedAndWindow(copyBtn),
+        `copy button clipped on ${viewportLabel} ${direction}`,
+      ).toBe(true);
+      await page.keyboard.press("Enter");
+      await expect(longCopyStatus).toContainText(
+        "Clipboard unavailable. Select and copy manually.",
+      );
+      expect(
+        await isVisibleInFeedAndWindow(longCopyStatus),
+        `copy notice clipped on ${viewportLabel} ${direction}`,
+      ).toBe(true);
+    };
+
+    await verifyKeyboardCopyExpansion("Tab", "1280x720");
+    await page.reload();
+    await verifyKeyboardCopyExpansion("Shift+Tab", "1280x720");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await verifyKeyboardCopyExpansion("Tab", "390x844");
+    await page.reload();
+    await verifyKeyboardCopyExpansion("Shift+Tab", "390x844");
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.reload();
+    await expect(clippedRegion).toHaveAttribute("data-clipped", "true");
+    await toggle.click();
     await expect(clippedRegion).toHaveAttribute("data-clipped", "false");
     await expect(toggle).toHaveText("Show less");
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const focusedBtnInView = await copyBtn.evaluate((btn) => {
-      const vp = btn.closest('[data-slot="scroll-area-viewport"]');
-      const rect = btn.getBoundingClientRect();
-      const vpRect = vp?.getBoundingClientRect();
-      return (
-        rect.top >= 0 &&
-        rect.bottom <= window.innerHeight &&
-        (vpRect === undefined ||
-          (rect.top >= vpRect.top && rect.bottom <= vpRect.bottom))
-      );
-    });
-    expect(focusedBtnInView).toBe(true);
-    await page.keyboard.press("Enter");
-    const longCopyStatus = longCard.getByTestId("copy-code-status");
-    await expect(longCopyStatus).toContainText(
-      "Clipboard unavailable. Select and copy manually.",
-    );
-    const statusInView = await longCopyStatus.evaluate((el) => {
-      const vp = el.closest('[data-slot="scroll-area-viewport"]');
-      const rect = el.getBoundingClientRect();
-      const vpRect = vp?.getBoundingClientRect();
-      return (
-        rect.top >= 0 &&
-        rect.bottom <= window.innerHeight &&
-        (vpRect === undefined ||
-          (rect.top >= vpRect.top && rect.bottom <= vpRect.bottom))
-      );
-    });
-    expect(statusInView).toBe(true);
 
     await toggle.click();
     await expect(clippedRegion).toHaveAttribute("data-clipped", "true");
