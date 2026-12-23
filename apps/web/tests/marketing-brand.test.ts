@@ -238,6 +238,13 @@ describe("documentation colours", () => {
   });
 });
 
+test("code on Bakelite keeps its text and controls at 4.5:1", () => {
+  const ground = colorTokens(siteRules, "marketing-bakelite docs-code");
+  expect(ground.get("surface-subtle")).toBe("#241613");
+  expect(ground.get("ink")).toBe("#f3efe8");
+  expect(pairsBelow(ground, TEXT_PAIRS, TEXT_CONTRAST_MINIMUM)).toEqual([]);
+});
+
 describe("agent cords", () => {
   test("a guide keeps the cord colour that its agent has on the landing board", () => {
     const boardCords = BOARD_AGENTS.flatMap(({ id, cord }) =>

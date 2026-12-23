@@ -1,15 +1,39 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { currentDocsPage, DOCS_GROUPS } from "./docs/docs-pages";
+import type { ReactNode } from "react";
 
 const ROW_MARGIN = 40;
+
+interface DocsNavGroup {
+  readonly label: string;
+  readonly pages: readonly {
+    readonly href: string;
+    readonly label: string;
+    readonly icon: ReactNode;
+  }[];
+}
 
 export function normalizeDocsPathname(rawPathname: string | null): string {
   if (rawPathname === null || rawPathname === "" || rawPathname === "/") {
     return "/docs";
   }
   return rawPathname;
+}
+
+export function currentDocsHref(
+  pathname: string,
+  groups: readonly {
+    readonly pages: readonly { readonly href: string }[];
+  }[],
+): string {
+  return groups
+    .flatMap(({ pages }) => pages.map(({ href }) => href))
+    .filter((href) => `${pathname}/`.startsWith(`${href}/`))
+    .reduce(
+      (deepest, href) => (href.length > deepest.length ? href : deepest),
+      "",
+    );
 }
 
 function showInRow(entry: HTMLElement | null): void {
@@ -21,31 +45,37 @@ function showInRow(entry: HTMLElement | null): void {
     ROW_MARGIN;
 }
 
-export function DocsNav() {
-  const currentPage = currentDocsPage(normalizeDocsPathname(usePathname()));
+export function DocsNav({
+  groups,
+}: {
+  readonly groups: readonly DocsNavGroup[];
+}) {
+  const currentHref = currentDocsHref(
+    normalizeDocsPathname(usePathname()),
+    groups,
+  );
   return (
     <nav
       aria-label="Documentation navigation"
       data-testid="docs-subnav"
       className="docs-nav"
     >
-      {DOCS_GROUPS.map(({ label, pages }) => (
+      {groups.map(({ label, pages }) => (
         <div key={label} className="shrink-0">
           <p aria-hidden="true" className="docs-nav-label">
             {label}
           </p>
           <ul aria-label={label} className="flex lg:block">
             {pages.map((page) => {
-              const { href, icon: Icon } = page;
-              const isCurrent = page === currentPage;
+              const isCurrent = page.href === currentHref;
               return (
-                <li key={href} ref={isCurrent ? showInRow : null}>
+                <li key={page.href} ref={isCurrent ? showInRow : null}>
                   <a
-                    href={href}
+                    href={page.href}
                     aria-current={isCurrent ? "page" : undefined}
                     className="docs-nav-link"
                   >
-                    <Icon aria-hidden="true" className="size-4 shrink-0" />
+                    {page.icon}
                     {page.label}
                   </a>
                 </li>

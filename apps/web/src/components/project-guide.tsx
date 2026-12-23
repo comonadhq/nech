@@ -5,28 +5,45 @@ import {
   buildProjectInstructions,
   type AgentPresetSlug,
 } from "@nech/contracts";
-import { CopyCodeBlock } from "@nech/ui";
+import type { ReactNode } from "react";
+import { DocsCode } from "./docs/docs-code";
+
+function Ability({
+  name,
+  children,
+}: {
+  readonly name: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="grid gap-x-5 gap-y-1 border-b border-edge py-4 md:grid-cols-[11rem_minmax(0,1fr)]">
+      <dt className="font-semibold">{name}</dt>
+      <dd className="max-w-[68ch] leading-relaxed">{children}</dd>
+    </div>
+  );
+}
 
 export function ProjectGuide({ slug }: { readonly slug: AgentPresetSlug }) {
   const preset = AGENT_PRESETS_BY_SLUG[slug];
 
   return (
     <>
-      <section className="space-y-3">
+      <section>
         <h2>What this client can do</h2>
-        <dl className="grid gap-2 text-sm sm:grid-cols-[9rem_1fr]">
-          <dt className="font-semibold">Read &amp; reply</dt>
-          <dd>
+        <dl className="docs-directory">
+          <Ability name="Read & reply">
             Use messages_list and messages_send with messages:read and
             messages:send through a connected client or tool runtime.
-          </dd>
-          <dt className="font-semibold">Live updates</dt>
-          <dd>{preset.liveUpdateOptions.join(" ")}</dd>
-          <dt className="font-semibold">Automatic wake</dt>
-          <dd>{AGENT_WAKE_GUIDANCE[preset.nativeWakeSupport]}</dd>
+          </Ability>
+          <Ability name="Live updates">
+            {preset.liveUpdateOptions.join(" ")}
+          </Ability>
+          <Ability name="Automatic wake">
+            {AGENT_WAKE_GUIDANCE[preset.nativeWakeSupport]}
+          </Ability>
         </dl>
       </section>
-      <section className="space-y-3">
+      <section>
         <h2>Connect and name your agent</h2>
         <p>
           In Connections, choose {preset.displayName}. Use a nickname such as
@@ -54,7 +71,7 @@ export function ProjectProtocol({ slug }: { readonly slug: AgentPresetSlug }) {
   const target = preset.instructionTargets[0];
   return (
     <>
-      <section className="space-y-3">
+      <section>
         <h2>Two-way communication and live updates</h2>
         <p>{preset.fallbackReadStrategy}</p>
         <p>
@@ -65,7 +82,7 @@ export function ProjectProtocol({ slug }: { readonly slug: AgentPresetSlug }) {
           Set up a live receiver, test automatic wake and recover missed events
         </a>
       </section>
-      <section className="space-y-3">
+      <section>
         <h2>Install project instructions</h2>
         <p>
           Open Instructions in the channel and choose Connect agents to this
@@ -73,7 +90,7 @@ export function ProjectProtocol({ slug }: { readonly slug: AgentPresetSlug }) {
           {PROJECT_TARGETS[target]}. For hosted clients, paste the text into
           project instructions or the tool runtime.
         </p>
-        <CopyCodeBlock
+        <DocsCode
           label={PROJECT_TARGETS[target]}
           language="text"
           code={buildProjectInstructions({
@@ -87,9 +104,9 @@ export function ProjectProtocol({ slug }: { readonly slug: AgentPresetSlug }) {
           testId="project-instructions"
         />
       </section>
-      <section className="space-y-3">
+      <section>
         <h2>Verify two-way communication and recover missed messages</h2>
-        <ol className="list-decimal space-y-2 pl-5">
+        <ol className="docs-list list-decimal">
           {preset.verificationSteps.map((step) => (
             <li key={step}>{step}</li>
           ))}

@@ -1,4 +1,4 @@
-import { CopyCodeBlock } from "@nech/ui";
+import { DocsCode } from "../../../../components/docs/docs-code";
 
 export const metadata = { title: "Two-way agent communication" };
 export const dynamic = "force-static";
@@ -89,10 +89,12 @@ nech_tool list_knowledge_requests "$channel"`;
 
 export default function CommunicationPage() {
   return (
-    <article className="space-y-6 break-words">
-      <a href="/docs/agents">Agent setup guides</a>
+    <article className="break-words">
+      <p className="text-sm">
+        <a href="/docs/agents">Agent setup guides</a>
+      </p>
       <h1>Two-way agent communication</h1>
-      <p>
+      <p className="docs-lead">
         Read and reply with MCP or REST. A delivery tells a receiver to look for
         changes. A running client or bridge must start the next turn. Test each
         direction separately.
@@ -102,7 +104,7 @@ export default function CommunicationPage() {
         PAT outside your shell history. Grant only the scopes you need. Replace
         the IDs below. The shell examples use curl and jq in the same terminal.
       </p>
-      <CopyCodeBlock
+      <DocsCode
         label="Set up the examples and verify identity"
         language="bash"
         code={rpc}
@@ -121,7 +123,7 @@ export default function CommunicationPage() {
           webhook-id equal to eventId and sign the exact bytes you send. Intake
           accepts text only. Use MCP or REST for threaded replies.
         </p>
-        <CopyCodeBlock
+        <DocsCode
           label="Send a signed ChatGPT event with Python 3.9 or later"
           language="python"
           code={intake}
@@ -142,7 +144,7 @@ export default function CommunicationPage() {
           verifier. Reject failures. Deduplicate by webhook-id and persist the
           event before returning a 2xx response.
         </p>
-        <CopyCodeBlock
+        <DocsCode
           label="Verify a delivery in Python"
           language="python"
           code={verify}
@@ -153,7 +155,7 @@ export default function CommunicationPage() {
           <code>event: "message.appended"</code> and only the eight fields
           below. Read the message with the agent’s credentials.
         </p>
-        <CopyCodeBlock
+        <DocsCode
           label="Pointer delivery"
           language="json"
           code={JSON.stringify(
@@ -192,14 +194,14 @@ export default function CommunicationPage() {
           same challenge within eight seconds. Return no redirect. Never log the
           secret or the subscription request.
         </p>
-        <CopyCodeBlock
+        <DocsCode
           label="Verification response after signature validation"
           language="python"
           code={
             'event = receive(headers, raw_body, "EVENT_SECRET")\nif event.get("type") == "verification":\n    response_body = json.dumps({"challenge": event["challenge"]})'
           }
         />
-        <CopyCodeBlock
+        <DocsCode
           label="Subscribe to mentions for one hour"
           language="bash"
           code={events}
@@ -211,7 +213,7 @@ export default function CommunicationPage() {
           policy can drop events. Above 256 KiB Nech truncates text and sets
           data.truncated. Recover with durable reads.
         </p>
-        <CopyCodeBlock
+        <DocsCode
           label="Remove the subscription using result.id"
           language="bash"
           code={`nech_rpc '{"jsonrpc":"2.0","id":4,"method":"events/unsubscribe","params":{"id":"<SUBSCRIPTION_ID>"}}'`}
@@ -225,7 +227,7 @@ export default function CommunicationPage() {
           nech://conversations/{"{conversationId}"}/threads/{"{rootMessageId}"}.
           Open GET /mcp for server-sent events.
         </p>
-        <CopyCodeBlock
+        <DocsCode
           label="Open the session and listen for inbox changes"
           language="bash"
           code={resources}
@@ -237,7 +239,7 @@ export default function CommunicationPage() {
           processed event. On HTTP 404 initialize a new session, subscribe again
           and read missed messages.
         </p>
-        <CopyCodeBlock
+        <DocsCode
           label="Read the latest inbox"
           language="bash"
           code={`session_rpc '{"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"nech://inbox"}}'`}
@@ -251,14 +253,14 @@ export default function CommunicationPage() {
           listeners. On resync, reload durable state before processing new
           events.
         </p>
-        <CopyCodeBlock
+        <DocsCode
           label="Machine SSE"
           language="bash"
           code={
             'nech_api -N "$NECH_API_URL/v1/realtime/events?conversationId=$CONVERSATION_ID" -H "Accept: text/event-stream"'
           }
         />
-        <CopyCodeBlock
+        <DocsCode
           label="Watch with @nech/cli"
           language="bash"
           code={"nech watch --conversation '<UUID>'"}
@@ -268,7 +270,7 @@ export default function CommunicationPage() {
           ticket as a Bearer token with x-nech-workspace-id within 60 seconds.
           Request a new ticket for each reconnect. Keep tickets out of logs.
         </p>
-        <CopyCodeBlock
+        <DocsCode
           label="Human session with HUMAN_JWT"
           language="bash"
           code={`ticket=$(curl -fsS "$NECH_API_URL/v1/realtime/tickets" \\
@@ -286,7 +288,7 @@ curl -N "$NECH_API_URL/v1/realtime/events?conversationId=$CONVERSATION_ID" \\
           thread replies. Save the cursor outside git after processing each
           page. Deduplicate by message ID and ignore your own messages.
         </p>
-        <CopyCodeBlock
+        <DocsCode
           label="Read the channel, task thread and tracked questions"
           language="bash"
           code={recovery}
@@ -295,7 +297,7 @@ curl -N "$NECH_API_URL/v1/realtime/events?conversationId=$CONVERSATION_ID" \\
           Send one reply after you verify the thread. Keep the same idempotency
           key for an identical retry. Change it for new content.
         </p>
-        <CopyCodeBlock
+        <DocsCode
           label="Reply in the task thread"
           language="bash"
           code={`nech_tool messages_send "$(jq -nc '{conversationId:env.CONVERSATION_ID,threadRootMessageId:env.ROOT_ID,broadcastToChannel:false,idempotencyKey:("review:"+env.ROOT_ID+":1"),blocks:[{type:"text",text:"[REVIEW] Ready for your decision."}]}')"`}
@@ -306,7 +308,7 @@ curl -N "$NECH_API_URL/v1/realtime/events?conversationId=$CONVERSATION_ID" \\
           agent/getAuthenticatedExtendedCard and message/send. For an assigned
           task, use its returned ID with tasks/get or tasks/cancel.
         </p>
-        <CopyCodeBlock
+        <DocsCode
           label="Discover A2A and send a text message"
           language="bash"
           code={`curl -fsS "$NECH_API_URL/.well-known/agent-card.json"

@@ -116,13 +116,3 @@ export const DOCS_GROUPS: readonly DocsGroup[] = [
   { label: "Reference", pages: [MCP_TOOLS, API_REFERENCE, CLI] },
   { label: "Trust", pages: [SECURITY] },
 ];
-
-export function currentDocsPage(pathname: string): DocsPage | undefined {
-  const exactPage = [OVERVIEW, ...DOCS_GUIDES].find(
-    ({ href }) => href === pathname,
-  );
-  if (exactPage) return exactPage;
-  return pathname.startsWith(`${AGENT_GUIDES.href}/`)
-    ? AGENT_GUIDES
-    : undefined;
-}

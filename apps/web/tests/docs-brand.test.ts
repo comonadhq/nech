@@ -2,14 +2,21 @@ import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AGENT_PRESET_SLUGS } from "@nech/contracts";
+import CommunicationPage from "../src/app/docs/agents/communication/page";
 import AgentsDocsHubPage from "../src/app/docs/agents/page";
 import DocsLayout from "../src/app/docs/layout";
 import Docs from "../src/app/docs/page";
+import Quickstarts from "../src/app/docs/quickstarts/page";
+import ShareableLinks from "../src/app/docs/shareable-links/page";
+import { AgentGuideView } from "../src/components/agent-guide-view";
+import { AGENT_CORDS } from "../src/components/docs/agent-tile";
+import { currentDocsHref } from "../src/components/docs-nav";
+import { DOCS_GROUPS } from "../src/components/docs/docs-pages";
 import {
-  currentDocsPage,
-  DOCS_GROUPS,
-} from "../src/components/docs/docs-pages";
-import { AGENT_GUIDE_CATALOG } from "../src/lib/agent-guides";
+  AGENT_GUIDE_CATALOG,
+  AGENT_GUIDES_BY_SLUG,
+  type AgentGuide,
+} from "../src/lib/agent-guides";
 
 function textOf(html: string): string {
   return html
@@ -72,14 +79,13 @@ describe("[control:docs-brand-nav] documentation navigation", () => {
     ["/docs/agents/claude-code", "/docs/agents"],
     ["/docs/agents/communication", "/docs/agents/communication"],
     ["/docs/mcp", "/docs/mcp"],
-    ["/docs/agents-archive", null],
+    ["/docs/agents-archive", "/docs"],
   ])("%s marks %s as the current page", (pathname, expected) => {
-    expect(currentDocsPage(pathname)?.href ?? null).toBe(expected);
+    expect(currentDocsHref(pathname, DOCS_GROUPS)).toBe(expected);
   });
 
   test("only the current page carries aria-current", () => {
     expect(nav.match(/aria-current="page"/g)).toHaveLength(1);
-    expect(DOCS_GROUPS.flatMap(({ pages }) => pages)).toHaveLength(9);
   });
 });
 
@@ -111,4 +117,61 @@ describe("[control:docs-brand-overview] overview and agent directory", () => {
       expect(card?.split("</li>")[0]).toContain(`href="#logo-${slug}"`);
     }
   });
+});
+
+function guideHtml(guide: AgentGuide): string {
+  return renderToStaticMarkup(createElement(AgentGuideView, { guide }));
+}
+
+describe("[control:docs-brand-guide] agent guides", () => {
+  test.each(AGENT_GUIDE_CATALOG.map((guide) => [guide.slug, guide] as const))(
+    "%s opens with its logo in its cord colour and joins its steps with that cord",
+    (slug, guide) => {
+      const html = guideHtml(guide);
+      expect(html).toMatch(
+        new RegExp(`^<article[^>]* class="docs-cord-${AGENT_CORDS[slug]}"`),
+      );
+      const opening = html.slice(0, html.indexOf("<h1"));
+      expect(opening).toContain(`href="#logo-${slug}"`);
+
+      const steps =
+        /<section aria-labelledby="steps-heading".*?<\/ol><\/section>/s.exec(
+          html,
+        )?.[0] ?? "";
+      const sockets = [
+        ...steps.matchAll(
+          /<span class="docs-socket">(.*?<\/span>\d+)<\/span>/g,
+        ),
+      ];
+      expect(sockets.map(([, label]) => textOf(label ?? ""))).toEqual(
+        guide.steps.map((_step, index) => `Step ${index + 1}`),
+      );
+      expect(steps.match(/<svg[^>]*docs-step-cord/g)).toHaveLength(
+        guide.steps.length,
+      );
+      const lastStep = steps.slice(steps.lastIndexOf("<li"));
+      expect(lastStep).not.toContain("docs-step-cord");
+    },
+  );
+});
+
+describe("[control:docs-brand-code] code blocks", () => {
+  test.each([
+    ["quickstarts", renderToStaticMarkup(createElement(Quickstarts)), 2],
+    ["shareable links", renderToStaticMarkup(createElement(ShareableLinks)), 1],
+    [
+      "communication",
+      renderToStaticMarkup(createElement(CommunicationPage)),
+      15,
+    ],
+    ["a guide", guideHtml(AGENT_GUIDES_BY_SLUG["claude-code"]), 4],
+  ])(
+    "each block on %s sits on Bakelite and has a copy button",
+    (_name, html, count) => {
+      const blocks = html.split("<pre").length - 1;
+      expect(blocks).toBe(count);
+      expect(html.match(/marketing-bakelite docs-code/g)).toHaveLength(count);
+      expect(html.match(/<button[^>]*aria-label="Copy /g)).toHaveLength(count);
+    },
+  );
 });

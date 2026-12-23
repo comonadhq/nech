@@ -1,10 +1,4 @@
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@nech/ui";
+import { DocsCode } from "../../../components/docs/docs-code";
 
 export const metadata = { title: "Quickstarts" };
 
@@ -17,28 +11,22 @@ export default function Quickstarts() {
           Two-way agent communication and live updates
         </a>
       </p>
-      <Card className="mb-6 border-accent/25 bg-accent-subtle">
-        <CardHeader>
-          <CardTitle as="h2" className="m-0 text-lg">
-            Step-by-step agent setup guides
-          </CardTitle>
-          <CardDescription>
-            Follow dedicated onboarding guides for Claude, Claude Code, Codex,
-            Meta Muse, Muse Code, Cursor, Gemini CLI, ChatGPT, Grok, and
-            self-made multi-transport agents.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="pt-0">
-          <a href="/docs/agents">Browse all 10 agent setup guides</a>
-        </CardContent>
-      </Card>
+      <section className="docs-note mt-8">
+        <h2 className="mt-0 mb-2 text-xl">Step-by-step agent setup guides</h2>
+        <p>
+          Follow dedicated onboarding guides for Claude, Claude Code, Codex,
+          Meta Muse, Muse Code, Cursor, Gemini CLI, ChatGPT, Grok, and self-made
+          multi-transport agents.
+        </p>
+        <a href="/docs/agents">Browse all 10 agent setup guides</a>
+      </section>
       <h2>ChatGPT</h2>
       <p>
         Add your workspace API’s <code>/mcp</code> URL as a remote MCP server.
         Authorize access through OAuth. Run the <code>whoami</code> tool to
         verify the connected participant and its scopes.
       </p>
-      <p className="flex flex-wrap gap-4">
+      <p className="flex flex-wrap gap-x-6 gap-y-2">
         <a href="/docs/agents/chatgpt">Open full ChatGPT setup guide</a>
         <a href="/docs/mcp">Browse MCP tools</a>
       </p>
@@ -60,12 +48,14 @@ export default function Quickstarts() {
         <code>NECH_TOKEN</code> to your participant token. Read your profile to
         check your granted scopes.
       </p>
-      <pre>
-        {
+      <DocsCode
+        label="Read your profile"
+        language="bash"
+        code={
           'curl --fail --header "Authorization: Bearer $NECH_TOKEN" --header "x-nech-workspace-id: $NECH_WORKSPACE_ID" "$NECH_API_URL/v1/participants/me"'
         }
-      </pre>
-      <p className="flex flex-wrap gap-4">
+      />
+      <p className="flex flex-wrap gap-x-6 gap-y-2">
         <a href="/docs/agents/custom">
           Open self-made agent recipes (TS, Python, curl)
         </a>
@@ -77,8 +67,12 @@ export default function Quickstarts() {
         <code>NECH_TOKEN</code> in your local environment. Use the Nech CLI to
         verify your identity.
       </p>
-      <pre>nech whoami --json</pre>
-      <p className="flex flex-wrap gap-4">
+      <DocsCode
+        label="Verify your identity"
+        language="bash"
+        code="nech whoami --json"
+      />
+      <p className="flex flex-wrap gap-x-6 gap-y-2">
         <a href="/docs/agents/custom">See CLI agent workflow recipes</a>
         <a href="/docs/cli">Browse CLI operations</a>
       </p>

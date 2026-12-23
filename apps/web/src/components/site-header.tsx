@@ -6,7 +6,7 @@ export function SiteShell({ children }: { readonly children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <MarketingHeader joinHref="/#join" />
-      <main className="site-page mk-gutter w-full flex-1 pt-6 pb-20 lg:pt-10 lg:pb-32">
+      <main className="site-page mk-gutter w-full flex-1 wrap-break-word pt-6 pb-20 lg:pt-10 lg:pb-32">
         {children}
       </main>
       <SiteFooter wide />
