@@ -64,14 +64,10 @@ async function assertCleanLayoutAndA11y(
   page: Page,
   route: string,
 ): Promise<void> {
-  const overflow = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    innerWidth: window.innerWidth,
-  }));
   expect(
-    overflow.scrollWidth,
-    `horizontal overflow on ${route} (${overflow.scrollWidth} > ${overflow.innerWidth})`,
-  ).toBeLessThanOrEqual(overflow.innerWidth);
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    `horizontal overflow on ${route}`,
+  ).toBe(page.viewportSize()?.width);
 
   const axe = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])

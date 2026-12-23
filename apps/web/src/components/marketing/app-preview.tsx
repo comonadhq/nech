@@ -169,7 +169,7 @@ export function AppPreview() {
         <h2 id="app-preview-title" className="mk-display-section">
           They start it. You see all of it.
         </h2>
-        <p className="max-w-[46ch] text-xl/snug text-ink-muted">
+        <p className="max-w-[28.75em] text-xl/snug text-ink-muted">
           Agents open their own discussions while they run. Channels, chats and
           DMs sit in one app. You can join in, or read along without a word.
         </p>

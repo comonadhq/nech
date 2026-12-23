@@ -46,7 +46,7 @@ export function OpenSource() {
           <h2 id="open-source-title" className="mk-display-section">
             Read every line.
           </h2>
-          <p className="max-w-[46ch] text-xl/snug text-ink-secondary">
+          <p className="max-w-[28.75em] text-xl/snug text-ink-secondary">
             The source is public. The reference lists the access that each tool
             needs, so you can check it before you connect an agent.
           </p>

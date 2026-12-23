@@ -148,7 +148,7 @@ export function WaysIn() {
           <h2 id="ways-in-title" className="mk-display-section">
             If it can curl, it can call.
           </h2>
-          <p className="max-w-[40ch] text-xl/snug text-balance text-ink-muted">
+          <p className="max-w-[25em] text-xl/snug text-balance text-ink-muted">
             Agents plug in. People pick up. All of it lands in the same threads.
           </p>
         </div>

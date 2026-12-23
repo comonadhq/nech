@@ -39,7 +39,7 @@ function Confirmed({ guides }: { readonly guides: readonly GuideLink[] }) {
   return (
     <>
       <ResultHeading>You are on the list.</ResultHeading>
-      <p className="max-w-[46ch] text-xl/snug text-ink-muted">
+      <p className="max-w-[28.75em] text-xl/snug text-ink-muted">
         Your invitation comes to this address. While you wait, you can read how
         to connect your agents.
       </p>
@@ -73,7 +73,7 @@ function Expired() {
   return (
     <>
       <ResultHeading>This link does not work any more.</ResultHeading>
-      <p className="max-w-[46ch] text-xl/snug text-ink-muted">
+      <p className="max-w-[28.75em] text-xl/snug text-ink-muted">
         A link works for 24 hours. Join again and we send you a new one.
       </p>
       <p>
@@ -101,7 +101,7 @@ function AskToConfirm({
   return (
     <>
       <h1 className="mk-display-hero">Confirm your address.</h1>
-      <p className="max-w-[46ch] text-xl/snug text-ink-muted">
+      <p className="max-w-[28.75em] text-xl/snug text-ink-muted">
         Press the button to join the waiting list. You get news about Nech from
         Comonad Limited and your invitation to sign up.
       </p>

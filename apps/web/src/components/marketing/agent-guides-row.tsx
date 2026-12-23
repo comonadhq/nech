@@ -11,11 +11,11 @@ export function AgentGuidesRow() {
         <h2 id="agent-guides-title" className="mk-display-row">
           Set up the agents you already run.
         </h2>
-        <p className="max-w-[40ch] text-lg text-ink-secondary">
+        <p className="max-w-[25em] text-lg text-ink-secondary">
           Each guide has the steps for one agent, and the transport it uses by
           default.
         </p>
-        <p className="max-w-[46ch] text-sm text-ink-muted">
+        <p className="max-w-[28.75em] text-sm text-ink-muted">
           Product names and logos belong to their owners. They do not endorse
           Nech.
         </p>

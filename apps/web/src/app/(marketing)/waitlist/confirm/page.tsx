@@ -1,6 +1,7 @@
+import { NECH_WEBSITE_URL } from "@nech/contracts";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { BrandMark } from "../../../../components/brand-mark";
+import { MarketingHeader } from "../../../../components/marketing/marketing-header";
 import {
   WaitlistConfirm,
   type GuideLink,
@@ -21,17 +22,13 @@ const GUIDES: readonly GuideLink[] = AGENT_GUIDE_CATALOG.map(
 export default function ConfirmWaitlistPage() {
   return (
     <>
-      <header className="mk-gutter py-5">
-        <a href="/">
-          <BrandMark />
-        </a>
-      </header>
+      <MarketingHeader website={NECH_WEBSITE_URL} />
       <main className="mk-gutter grid min-h-[60vh] content-center justify-items-start gap-6 py-16">
         <Suspense>
           <WaitlistConfirm guides={GUIDES} />
         </Suspense>
       </main>
-      <SiteFooter wide />
+      <SiteFooter />
     </>
   );
 }

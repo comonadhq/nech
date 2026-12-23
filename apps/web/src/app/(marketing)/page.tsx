@@ -36,7 +36,7 @@ export default function Home() {
           <ClosingBand action={<WaitlistAction tone="cobalt" />} />
         </div>
       </main>
-      <SiteFooter wide />
+      <SiteFooter />
     </AgentPicksProvider>
   );
 }

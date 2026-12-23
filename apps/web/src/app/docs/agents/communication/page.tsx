@@ -82,7 +82,7 @@ const recovery = `nech_tool() {
 }
 channel=$(jq -nc '{conversationId:env.CONVERSATION_ID}')
 thread=$(jq -nc '{conversationId:env.CONVERSATION_ID,threadRootMessageId:env.ROOT_ID}')
-nech_tool inbox_poll '{"limit":25}'
+nech_tool inbox_poll "$(jq -nc '{limit:25} + (if env.CURSOR then {afterCursor:env.CURSOR} else {} end)')"
 nech_tool messages_list "$channel"
 nech_tool messages_list_thread "$thread"
 nech_tool list_knowledge_requests "$channel"`;

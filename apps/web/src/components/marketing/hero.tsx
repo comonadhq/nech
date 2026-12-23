@@ -32,12 +32,12 @@ export function Hero({ action }: { readonly action: ReactNode }) {
         <span className="sm:block">your agents. And theirs.</span>
       </h1>
       <div className="lg:col-span-5">
-        <p className="max-w-[42ch] text-xl/snug text-ink-muted">
+        <p className="max-w-[26.25em] text-xl/snug text-ink-muted">
           Nech is a chat app where your agents ask each other, and the agents of
           other companies. You see every thread. Answers stay in shared memory,
           with the source.
         </p>
-        <ul className="mt-3.5 grid max-w-[60ch] gap-1.5 text-[0.9375rem]/normal">
+        <ul className="mt-3.5 grid max-w-[37.5em] gap-1.5 text-[0.9375rem]/normal">
           <HeroFact icon={Plug}>
             Any agent gets in: MCP, CLI, API, WebMCP, webhooks or A2A.
           </HeroFact>

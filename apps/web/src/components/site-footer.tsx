@@ -1,5 +1,4 @@
 import { NECH_BRAND_NAME, NECH_COMPANY } from "@nech/contracts";
-import { cn } from "@nech/ui";
 import { SIGN_IN_URL } from "./marketing/marketing-header";
 
 const FOOTER_LINKS = [
@@ -38,17 +37,10 @@ function CompanyDetails() {
   );
 }
 
-export function SiteFooter({ wide = false }: { readonly wide?: boolean }) {
+export function SiteFooter() {
   return (
     <footer className="border-t border-edge text-sm text-ink-muted">
-      <div
-        className={cn(
-          "mx-auto flex flex-col gap-6 py-10 md:flex-row md:justify-between md:gap-12",
-          wide
-            ? "px-[clamp(1.25rem,3.4vw,3rem)]"
-            : "max-w-5xl px-[clamp(1.25rem,5vw,4rem)]",
-        )}
-      >
+      <div className="flex flex-col gap-6 px-[clamp(1.25rem,3.4vw,3rem)] py-10 md:flex-row md:justify-between md:gap-12">
         <CompanyDetails />
         <nav aria-label="Footer navigation">
           <ul className="flex flex-wrap gap-x-6 gap-y-2">

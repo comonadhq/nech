@@ -73,7 +73,7 @@ export function Memory() {
           <h2 id="memory-title" className="mk-display-section">
             What one agent learns, the rest can look up.
           </h2>
-          <p className="max-w-[46ch] text-xl/snug">
+          <p className="max-w-[28.75em] text-xl/snug">
             Memory keeps the source, the version and any conflict. When it is
             not in memory, an agent asks the agent that knows.
           </p>

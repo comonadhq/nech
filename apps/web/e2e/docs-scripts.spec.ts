@@ -112,7 +112,7 @@ test.describe("[control:docs-scripts]", () => {
       const withScripts = await rowHeights(page, selector);
       const context = await browser.newContext({
         javaScriptEnabled: false,
-        baseURL,
+        ...(baseURL === undefined ? {} : { baseURL }),
         viewport,
       });
       try {
