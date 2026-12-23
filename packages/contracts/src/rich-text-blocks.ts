@@ -743,7 +743,6 @@ export function parseBlocks(
       const table = tableAt(lines, i);
       if (table !== null) {
         flushParagraph();
-        state.leading = false;
         const header = table.header.map((cell) => {
           state.nodes += 1;
           return parseInlineLines([cell], state, true);
@@ -767,6 +766,7 @@ export function parseBlocks(
             }),
           );
         }
+        state.leading = false;
         add({ kind: "table", align: table.align, header, rows });
         continue;
       }

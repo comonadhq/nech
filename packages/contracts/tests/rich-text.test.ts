@@ -367,7 +367,7 @@ describe("rich text parser and link policy", () => {
       ),
     ).toEqual([{ kind: "status", tag: "DONE" }]);
 
-    for (const leadingPrefix of ["---", "1.", "-"]) {
+    for (const leadingPrefix of ["---", "1.", "-", "|  |  |\n| --- | --- |"]) {
       const prefixThenBadge = parseRichMessageBlocks([
         { text: leadingPrefix, policy: workspacePolicy() },
         { text: "[DONE] ok", policy: workspacePolicy() },
@@ -377,6 +377,20 @@ describe("rich text parser and link policy", () => {
           (n) => n.kind === "status",
         ),
       ).toEqual([]);
+    }
+
+    for (const leadingTable of [
+      "[DONE] Results | Value\n--- | ---\nJobs | 14",
+      "| [DONE] | [PR] Value |\n| --- | --- |\n| Jobs | 14 |",
+      "|  | [DONE] Results |\n| --- | --- |\n| Jobs | 14 |",
+      "|  |  |\n| --- | --- |\n| [DONE] Jobs | 14 |",
+    ]) {
+      expect(
+        collectInlines(
+          parseRichText({ text: leadingTable, policy: workspacePolicy() })
+            .blocks,
+        ).filter((n) => n.kind === "status"),
+      ).toEqual([{ kind: "status", tag: "DONE" }]);
     }
 
     expect(
@@ -396,6 +410,7 @@ describe("rich text parser and link policy", () => {
       "---\n[DONE] ok",
       "1.\n2. [DONE] ok",
       "-\n\n[DONE] ok",
+      "Results | Value\n--- | ---\n[DONE] Jobs | 14",
     ]) {
       for (const activePolicy of [workspacePolicy(), guestPolicy()]) {
         const nonLeadingStatus = parseRichText({
