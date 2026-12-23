@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { LazyRecipeTabs } from "./docs/lazy-recipe-tabs";
 
 export function SelfMadeRecipes() {
@@ -15,9 +14,7 @@ export function SelfMadeRecipes() {
         Streamable HTTP MCP, Standard Webhooks, Agent2Agent (A2A 0.3.0), and the
         Nech CLI.
       </p>
-      <Suspense>
-        <LazyRecipeTabs />
-      </Suspense>
+      <LazyRecipeTabs />
     </section>
   );
 }

@@ -281,4 +281,59 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
     );
     await assertCleanLayoutAndA11y(page, "/docs/shareable-links");
   });
+
+  test("[control:docs-brand-e2e] each public page keeps the brand, and each docs page keeps its current entry in view", async ({
+    page,
+  }) => {
+    for (const [route, heading, entry] of [
+      ["/docs", "Documentation", "Overview"],
+      ["/docs/quickstarts", "Quickstarts", "Quickstarts"],
+      ["/docs/agents", "Agent setup guides", "Agent guides"],
+      ["/docs/agents/codex", "Codex", "Agent guides"],
+      [
+        "/docs/agents/communication",
+        "Two-way agent communication",
+        "Communication",
+      ],
+      ["/docs/shareable-links", "Shareable WebMCP Links", "Shareable links"],
+      ["/docs/mcp", "MCP tools", "MCP tools"],
+      ["/docs/api", "API reference", "API reference"],
+      ["/docs/cli", "CLI operations", "CLI"],
+      ["/docs/security", "Security and data residency", "Security"],
+      ["/status", "System status", null],
+      ["/privacy", "Privacy notice", null],
+      ["/no-such-page", "This line is not connected", null],
+    ] as const) {
+      await page.goto(route);
+      const title = page.getByRole("heading", { name: heading, level: 1 });
+      await expect(title).toHaveCSS("font-family", /familjenGrotesk/);
+      await expect(page.locator("body")).toHaveCSS("font-family", /geistSans/);
+      await expect(
+        page.getByRole("navigation", { name: "Main navigation" }),
+      ).toBeVisible();
+      if (entry !== null) {
+        const current = page
+          .getByTestId("docs-subnav")
+          .locator('[aria-current="page"]');
+        await expect(current).toHaveText(entry);
+        await expect(current).toBeInViewport({ ratio: 1 });
+      }
+      await assertCleanLayoutAndA11y(page, route);
+    }
+  });
+
+  test("[control:docs-brand-sidebar] the sidebar stays on screen while a wide page scrolls", async ({
+    page,
+    isMobile,
+  }) => {
+    await page.goto("/docs/mcp");
+    await page.mouse.wheel(0, 2000);
+    await expect
+      .poll(() => page.evaluate(() => window.scrollY))
+      .toBeGreaterThan(500);
+    const nav = expect(page.getByTestId("docs-subnav"));
+    await (isMobile
+      ? nav.not.toBeInViewport()
+      : nav.toBeInViewport({ ratio: 1 }));
+  });
 });

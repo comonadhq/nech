@@ -21,7 +21,11 @@ function RecipePanel({
     <TabsPanel value={group.id} keepMounted className="mt-6">
       <h3>{group.title}</h3>
       <p className="mt-1">{group.summary}</p>
-      <p className="docs-handle mb-1">{group.endpointSummary}</p>
+      <ul className="docs-handle mb-3 space-y-1">
+        {group.endpointSummary.split(" · ").map((endpoint) => (
+          <li key={endpoint}>{endpoint}</li>
+        ))}
+      </ul>
       <p className="text-ink-muted">{group.authNote}</p>
       <Tabs
         defaultValue="typescript"

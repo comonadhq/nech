@@ -1,8 +1,15 @@
 "use client";
 
-import { lazy } from "react";
+import { lazy, Suspense } from "react";
 
-export const LazyRecipeTabs = lazy(async () => {
-  const { RecipeTabs } = await import("./recipe-tabs");
-  return { default: RecipeTabs };
-});
+const RecipeTabs = lazy(async () => ({
+  default: (await import("./recipe-tabs")).RecipeTabs,
+}));
+
+export function LazyRecipeTabs() {
+  return (
+    <Suspense>
+      <RecipeTabs />
+    </Suspense>
+  );
+}

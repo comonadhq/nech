@@ -16,6 +16,7 @@ import { AgentGuideView } from "../src/components/agent-guide-view";
 import { AGENT_CORDS } from "../src/components/docs/agent-tile";
 import { currentDocsHref } from "../src/components/docs-nav";
 import { DOCS_GROUPS } from "../src/components/docs/docs-pages";
+import { RecipeTabs } from "../src/components/docs/recipe-tabs";
 import { REFERENCE } from "../src/lib/reference.generated";
 import {
   AGENT_GUIDE_CATALOG,
@@ -249,6 +250,7 @@ test("no documentation page joins words with a middle dot or an arrow", () => {
     Quickstarts,
     CommunicationPage,
     ShareableLinks,
+    RecipeTabs,
   ])
     expect(textOf(renderToStaticMarkup(createElement(page)))).not.toMatch(
       / · |→/,
