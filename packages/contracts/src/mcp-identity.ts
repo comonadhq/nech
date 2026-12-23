@@ -1,8 +1,8 @@
+import { NECH_ICON_PNG_PATH, NECH_ICON_SVG_PATH } from "./brand-mark";
 import { NECH_INLINE_ICON_DATA_URI } from "./mcp-identity-icon";
 
 export { NECH_INLINE_ICON_DATA_URI };
 
-export const NECH_BRAND_NAME = "Nech";
 export const NECH_OPERATOR_NAME = "Comonad Limited";
 export const NECH_OPERATOR_COUNTRY = "England and Wales";
 export const NECH_COMPANY_NUMBER = "15713725";
@@ -15,9 +15,6 @@ export const NECH_SERVER_VERSION = "0.1.0";
 export const NECH_SERVER_DESCRIPTION =
   "Shared workspace messaging, knowledge, memory, and handoffs for humans and AI agents operated by Comonad Limited.";
 export const NECH_RESOURCE_NAME = "Nech MCP";
-export const NECH_ICON_PNG_PATH = "/icon-128.png";
-export const NECH_ICON_SVG_PATH = "/icon.svg";
-export const NECH_FAVICON_PATH = "/favicon.ico";
 export const NECH_ICON_PNG_URL = `${NECH_WEBSITE_URL}${NECH_ICON_PNG_PATH}`;
 export const NECH_ICON_SVG_URL = `${NECH_WEBSITE_URL}${NECH_ICON_SVG_PATH}`;
 

@@ -1,10 +1,14 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import {
   appendFileSync,
+  cpSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -23,6 +27,8 @@ const REPO_ROOT = resolve(import.meta.dir, "..");
 const CLEAR = "#00000000";
 const COBALT = "#2a4bf0ff";
 const WHITE = "#ffffffff";
+const GENERATOR = "tooling/generate-brand-icons.ts";
+const INLINE_ICON_SOURCE = "packages/contracts/src/mcp-identity-icon.ts";
 
 function decodeInlinePngBytes(): Uint8Array {
   const prefix = "data:image/png;base64,";
@@ -30,6 +36,37 @@ function decodeInlinePngBytes(): Uint8Array {
   return new Uint8Array(
     Buffer.from(NECH_INLINE_ICON_DATA_URI.slice(prefix.length), "base64"),
   );
+}
+
+function copyGeneratorTree(parent: string): string {
+  const copy = mkdtempSync(join(parent, "copy-"));
+  for (const path of [GENERATOR, "packages/contracts"]) {
+    cpSync(resolve(REPO_ROOT, path), join(copy, path), { recursive: true });
+  }
+  mkdirSync(join(copy, "node_modules/@nech"), { recursive: true });
+  for (const name of ["next", "react"]) {
+    symlinkSync(
+      resolve(REPO_ROOT, "node_modules", name),
+      join(copy, "node_modules", name),
+    );
+  }
+  symlinkSync(
+    join(copy, "packages/contracts"),
+    join(copy, "node_modules/@nech/contracts"),
+  );
+  return copy;
+}
+
+function runGenerator(
+  root: string,
+  flags: readonly string[],
+): { readonly exitCode: number; readonly stderr: string } {
+  const { exitCode, stderr } = Bun.spawnSync([
+    process.execPath,
+    join(root, GENERATOR),
+    ...flags,
+  ]);
+  return { exitCode, stderr: stderr.toString() };
 }
 
 describe("Nech brand icon and favicon asset parity", () => {
@@ -148,6 +185,29 @@ describe("one shape makes every icon file", () => {
       "apps/web/public/icon.svg",
     ]);
   });
+
+  test.each([
+    [
+      "holds merge conflict markers",
+      (file: string) =>
+        writeFileSync(file, "<<<<<<< ours\n=======\n>>>>>>> theirs\n"),
+    ],
+    ["is missing", (file: string) => unlinkSync(file)],
+  ] as const)(
+    "the generator names and repairs an inline icon source that %s",
+    async (_name, damage) => {
+      const copy = copyGeneratorTree(scratch);
+      await writeBrandIcons(copy);
+      damage(join(copy, INLINE_ICON_SOURCE));
+
+      expect(runGenerator(copy, ["--check"])).toEqual({
+        exitCode: 1,
+        stderr: `FAIL brand: ${INLINE_ICON_SOURCE} differ from the mark; run bun run brand:generate\n`,
+      });
+      expect(runGenerator(copy, [])).toEqual({ exitCode: 0, stderr: "" });
+      expect(await findStaleBrandIcons(copy)).toEqual([]);
+    },
+  );
 
   test("only the contracts source and the generated SVG files hold the path", () => {
     const files = new Bun.Glob("**/*.{ts,tsx,js,mjs,css,svg,html,md,json}");

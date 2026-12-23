@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { ImageResponse } from "next/og";
+import { createElement } from "react";
 import {
   NECH_BRAND_NAME,
   NECH_FAVICON_PATH,
@@ -10,9 +12,7 @@ import {
   NECH_MARK_SIZE,
   NECH_MARK_SVG,
   NECH_MARK_TILE_COLOR,
-} from "@nech/contracts";
-import { ImageResponse } from "next/og";
-import { createElement } from "react";
+} from "../packages/contracts/src/brand-mark";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 const PUBLIC_DIRS = ["apps/app/public", "apps/web/public"] as const;
