@@ -453,6 +453,11 @@ describe("PR CI workflow security and pin invariants", () => {
         symbol: "planWaitlistConfirm",
       },
       {
+        modelAction: "FailContactRead",
+        path: "packages/protocols/src/resend-waitlist.ts",
+        symbol: "hasLeftSinceClaim",
+      },
+      {
         modelAction: "ApplyCall",
         path: "packages/protocols/src/resend-waitlist.ts",
         symbol: "readResendWrite",

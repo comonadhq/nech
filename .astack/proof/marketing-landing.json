@@ -528,6 +528,14 @@
       "obligation": "WL-SAFE-01"
     },
     {
+      "path": "apps/web/src/lib/cord-colors.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/lib/links.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
       "path": "apps/web/src/lib/rope.ts",
       "obligation": "ML-HERO-01"
     },
@@ -966,6 +974,13 @@
       {
         "concrete": {
           "path": "packages/protocols/src/resend-waitlist.ts",
+          "symbol": "hasLeftSinceClaim"
+        },
+        "modelAction": "FailContactRead"
+      },
+      {
+        "concrete": {
+          "path": "packages/protocols/src/resend-waitlist.ts",
           "symbol": "readResendWrite"
         },
         "modelAction": "ApplyCall"
@@ -1183,6 +1198,7 @@
   "limits": [
     "The model does not hold the idempotency key of the Event. The control waitlist-event-key covers it.",
     "WL2LeftPersonStaysOut excludes the states in which two different claims of one address overlap. These are 42 percent of the distinct states. In that window an older claim can win the race, because Resend has no conditional write.",
+    "The refusal for a person who left ends the press with no change, as the action FailContactRead does. The model has no rule about the words of that reply. The control waitlist-left-person covers them.",
     "The daily budget counts by the UTC day of the request. When Redis is out, each API machine uses its own local budget.",
     "The model assumes the documented Resend behaviour of idempotency keys, Contact properties and Topics. No test called the live Resend API.",
     "The brand, the pages, the cords, the share images and the MCP text have no formal model. The linked unit, render and Playwright controls check them, and Playwright ran only in Chromium."
