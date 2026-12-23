@@ -197,6 +197,16 @@ test.describe("Rich message presentation E2E", () => {
     const copyBtn = longCard.getByTestId("copy-code-button");
     const longCopyStatus = longCard.getByTestId("copy-code-status");
 
+    const waitAnimationFrames = async (count: number): Promise<void> => {
+      await page.evaluate(async (frames) => {
+        for (let frame = 0; frame < frames; frame += 1) {
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => resolve()),
+          );
+        }
+      }, count);
+    };
+
     const verifyKeyboardCopyExpansion = async (
       direction: "Tab" | "Shift+Tab",
       viewportLabel: string,
@@ -224,6 +234,7 @@ test.describe("Rich message presentation E2E", () => {
       await expect(longCopyStatus).toContainText(
         "Clipboard unavailable. Select and copy manually.",
       );
+      await waitAnimationFrames(24);
       expect(
         await isVisibleInFeedAndWindow(copyBtn),
         `copy button clipped after first Enter on ${viewportLabel} ${direction}`,
@@ -241,6 +252,7 @@ test.describe("Rich message presentation E2E", () => {
         .poll(() => isVisibleInFeedAndWindow(longCopyStatus))
         .toBe(false);
       await page.keyboard.press("Enter");
+      await waitAnimationFrames(24);
       await expect(copyBtn).toBeFocused();
       expect(
         await isVisibleInFeedAndWindow(copyBtn),
@@ -253,6 +265,34 @@ test.describe("Rich message presentation E2E", () => {
     };
 
     await verifyKeyboardCopyExpansion("Tab", "1280x720", 4);
+    await copyBtn.evaluate((btn) => {
+      const vp = btn.closest('[data-slot="scroll-area-viewport"]');
+      if (vp === null) return;
+      const vpRect = vp.getBoundingClientRect();
+      const btnRect = btn.getBoundingClientRect();
+      vp.scrollTop += btnRect.bottom - vpRect.top + 2;
+    });
+    await expect(copyBtn).toBeFocused();
+    expect(
+      await isVisibleInFeedAndWindow(copyBtn),
+      "expected copy button clipped above feed top before third Enter",
+    ).toBe(false);
+    expect(
+      await isVisibleInFeedAndWindow(longCopyStatus),
+      "expected copy notice visible while button sits above feed top",
+    ).toBe(true);
+    await page.keyboard.press("Enter");
+    await waitAnimationFrames(24);
+    await expect(copyBtn).toBeFocused();
+    expect(
+      await isVisibleInFeedAndWindow(copyBtn),
+      "copy button clipped after third Enter when notice was already visible",
+    ).toBe(true);
+    expect(
+      await isVisibleInFeedAndWindow(longCopyStatus),
+      "copy notice clipped after third Enter when button started above feed",
+    ).toBe(true);
+
     await page.reload();
     await verifyKeyboardCopyExpansion("Shift+Tab", "1280x720", 4);
 

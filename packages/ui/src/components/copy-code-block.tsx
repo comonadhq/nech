@@ -3,7 +3,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../lib/cn";
-import { isElementVisibleInScrollAncestors } from "../lib/scroll-visibility";
+import { keepElementsVisibleInScrollAncestors } from "../lib/scroll-visibility";
 import { Badge } from "./badge";
 import { Button } from "./button";
 
@@ -51,18 +51,8 @@ export function CopyCodeBlock({
   useIsomorphicLayoutEffect(() => {
     if (status.kind === "idle") return;
     const notice = statusRef.current;
-    if (
-      notice !== null &&
-      notice.isConnected &&
-      typeof notice.scrollIntoView === "function" &&
-      !isElementVisibleInScrollAncestors(notice)
-    ) {
-      notice.scrollIntoView({ block: "nearest", inline: "nearest" });
-      const header = headerRef.current;
-      if (header !== null && !isElementVisibleInScrollAncestors(header)) {
-        notice.scrollIntoView({ block: "center", inline: "nearest" });
-      }
-    }
+    if (notice === null) return;
+    return keepElementsVisibleInScrollAncestors(notice, headerRef.current);
   }, [status.kind, status.revision]);
 
   React.useEffect(() => {
