@@ -112,7 +112,7 @@ function Purposes() {
   return (
     <ManualSection title="Why we use it">
       <p>Each purpose has its own lawful basis under the UK GDPR.</p>
-      <dl className="max-w-[68ch] space-y-4 leading-relaxed">
+      <dl className="max-w-[42.5em] space-y-4 leading-relaxed">
         {PURPOSES.map(({ purpose, basis }) => (
           <div key={purpose}>
             <dt className="font-semibold">{purpose}</dt>

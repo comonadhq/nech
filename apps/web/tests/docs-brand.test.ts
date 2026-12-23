@@ -11,6 +11,7 @@ import McpReference from "../src/app/docs/mcp/page";
 import Docs from "../src/app/docs/page";
 import Quickstarts from "../src/app/docs/quickstarts/page";
 import ShareableLinks from "../src/app/docs/shareable-links/page";
+import PrivacyNotice from "../src/app/privacy/page";
 import StatusPage from "../src/app/status/page";
 import { AgentGuideView } from "../src/components/agent-guide-view";
 import { currentDocsHref } from "../src/components/docs-nav";
@@ -278,6 +279,27 @@ describe("[control:docs-brand-reference] reference pages", () => {
       ]),
     );
   });
+});
+
+test("no text width depends on the font, so a late font moves nothing", () => {
+  const fontWidth = /\dch\b/;
+  const shellRules = siteRules.filter(
+    ({ context, selector }) =>
+      selector.includes(".docs-") || context.includes(":where(.site-page)"),
+  );
+  expect(shellRules.length).toBeGreaterThan(50);
+  expect(
+    shellRules
+      .filter(({ declarations }) =>
+        [...declarations.values()].some((value) => fontWidth.test(value)),
+      )
+      .map(({ selector }) => selector),
+  ).toEqual([]);
+  for (const html of [
+    renderToStaticMarkup(createElement(PrivacyNotice)),
+    guideHtml(AGENT_GUIDES_BY_SLUG.codex),
+  ])
+    expect(html).not.toMatch(fontWidth);
 });
 
 test("no documentation page joins words with a middle dot or an arrow", () => {

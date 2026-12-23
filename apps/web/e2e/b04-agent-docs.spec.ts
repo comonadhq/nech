@@ -324,6 +324,39 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
     }
   });
 
+  test("[control:docs-brand-shift] a late font does not move the text", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      new PerformanceObserver((list) => {
+        const total = list
+          .getEntries()
+          .reduce(
+            (sum, entry) => sum + Number(Reflect.get(entry, "value")),
+            Number(Reflect.get(window, "__nechShift") ?? 0),
+          );
+        Reflect.set(window, "__nechShift", total);
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+    await page.route("**/*.woff2", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.continue();
+    });
+    for (const path of [
+      "/docs/shareable-links",
+      "/docs/quickstarts",
+      "/docs/security",
+    ]) {
+      await page.goto(path);
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(500);
+      const shift = await page.evaluate(() =>
+        Number(Reflect.get(window, "__nechShift") ?? 0),
+      );
+      expect(shift, `layout shift on ${path}`).toBeLessThan(0.05);
+    }
+  });
+
   test("[control:docs-brand-sidebar] the sidebar stays on screen while a wide page scrolls", async ({
     page,
     isMobile,

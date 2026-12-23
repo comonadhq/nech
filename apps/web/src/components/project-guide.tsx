@@ -18,7 +18,7 @@ function Ability({
   return (
     <div className="grid gap-x-5 gap-y-1 border-b border-edge py-4 md:grid-cols-[11rem_minmax(0,1fr)]">
       <dt className="font-semibold">{name}</dt>
-      <dd className="max-w-[68ch] leading-relaxed">{children}</dd>
+      <dd className="max-w-[42.5em] leading-relaxed">{children}</dd>
     </div>
   );
 }

@@ -11,7 +11,7 @@
   }
 
   .docs-lead {
-    max-width: 44ch;
+    max-width: 36rem;
     font-size: 1.25rem;
     line-height: 1.45;
     color: var(--nech-color-ink-secondary);
@@ -69,7 +69,7 @@
   .docs-list {
     display: grid;
     gap: 0.5rem;
-    max-width: 68ch;
+    max-width: 42.5em;
     padding-left: 1.25rem;
     line-height: 1.65;
   }
