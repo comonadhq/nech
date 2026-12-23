@@ -130,6 +130,30 @@ test.describe("[control:marketing-a11y-e2e]", () => {
   }
 });
 
+test("[control:marketing-header-e2e] the header stays in one row on a phone that is 360 px wide", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const path of ["/", "/docs"]) {
+    await page.goto(path);
+    await page.evaluate(() => document.fonts.ready);
+    const links = page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link");
+    const middles = await links.evaluateAll((items) =>
+      items.map((item) => {
+        const { top, height } = item.getBoundingClientRect();
+        return Math.round(top + height / 2);
+      }),
+    );
+    expect(middles.length).toBeGreaterThan(1);
+    expect(
+      Math.max(...middles) - Math.min(...middles),
+      `rows of the header on ${path}`,
+    ).toBeLessThan(10);
+  }
+});
+
 test("[control:marketing-layout-shift-e2e] the home page stays still and fits the screen while it loads and scrolls", async ({
   page,
 }) => {
