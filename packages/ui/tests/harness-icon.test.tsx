@@ -106,6 +106,14 @@ describe("Step 5 bundled monochrome HarnessIcon vectors", () => {
         );
       }
     }
+
+    const notice = readFileSync(
+      resolve(import.meta.dir, "..", "..", "..", "NOTICE.md"),
+      "utf8",
+    );
+    expect(notice).toContain("Copyright (c) 2023 LobeHub");
+    expect(notice).toContain("Derivative Works a copy of this License");
+    expect(notice).not.toContain("vscode-codicons");
   });
 
   test("[control:sh-link-site-icons] renders bundled icons for catalog and dev links while masking guests to generic globe or mail", () => {
