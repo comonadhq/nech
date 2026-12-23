@@ -209,7 +209,7 @@ describe("PR CI workflow security and pin invariants", () => {
   test("[control:spec-trace-valid] marketing-landing spec-links matrix, ChangeProof, and formal/WaitlistDoubleOptIn reference existing files, all 7 criteria, 10 invariants, 16 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/marketing-landing.md";
     const linksPath = ".astack/marketing-landing-links.json";
-    const proofPath = ".astack/proof/marketing-landing.json";
+    const proofPath = ".astack/proof/waiting-list-open.json";
     for (const path of [
       planPath,
       linksPath,
@@ -225,6 +225,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/nech-project-channel-agents-md.json",
       ".astack/archive/rich-message-presentation.json",
       ".astack/archive/message-sender-harness.json",
+      ".astack/archive/marketing-landing.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -245,6 +246,9 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(false);
     expect(
       existsSync(join(REPO_ROOT, ".astack/proof/message-sender-harness.json")),
+    ).toBe(false);
+    expect(
+      existsSync(join(REPO_ROOT, ".astack/proof/marketing-landing.json")),
     ).toBe(false);
     expect(existsSync(join(REPO_ROOT, "CLAUDE.md"))).toBe(false);
     const agentsMd = read("AGENTS.md");
@@ -318,8 +322,8 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("marketing-landing");
-    expect(proof.base).toBe("d6dde30149ee8764b0feb0ec2bb58b85c989d915");
+    expect(proof.change).toBe("waiting-list-open");
+    expect(proof.base).toBe("33fe261dc6b74d293c7a8f75cdd3a8393e777c46");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Protocols");
     expect(domain.glossary).toBe("CONTEXT.md");

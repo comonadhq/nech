@@ -160,7 +160,7 @@ Waiting list contract. Each row is one test table in step 2, 4, 7 or 16.
 | WL-VENDOR-01 | 429, 5xx, a timeout or bad JSON gives 503, and logs hold no address, token or key | `waitlist-vendor-failure` |
 | WL-SCAN-01 | A page load, also by a mail scanner, sends 0 API requests | `waitlist-scan` |
 | WL-EMAIL-01 | One ASCII address of 254 characters or fewer, trimmed and in lower case. All other input gets 400 | `waitlist-intake` |
-| WL-UNSUB-01 | An old link never subscribes a person who left, by the Contact or by the news Topic, and never tells that person that they are on the list | `waitlist-consent-plan`, `waitlist-left-person` |
+| WL-UNSUB-01 | An old link never subscribes a person who left, by the Contact or by the news Topic, and never tells that person that they are on the list. With the list closed, a dead link offers no form | `waitlist-consent-plan`, `waitlist-left-person`, `waitlist-dead-link-closed` |
 | WL-LIMIT-01 | The limiter runs first and uses the trusted client IP. A Redis outage uses the local budget. A body over 4,096 bytes gets 400 | `waitlist-ip-budget` |
 | WL-DAILY-01 | One fixed key counts each email that Resend can have accepted, by the UTC day of its request, also when the answer is lost. A duplicate or refused send gives its charge back. Send 81 gives 503 and 0 vendor calls | `waitlist-daily-budget` |
 | WL-UA-01 | Each Resend request has a fixed `User-Agent`, the key, and a JSON content type with a body | `waitlist-request-headers` |
