@@ -46,7 +46,12 @@ export type ParticipantAvatarSpec =
     };
 
 const GRAPHEME_CLUSTER_RE =
-  /(?:\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*|[^\p{Control}\s]\p{Mark}*)/gu;
+  /(?:[\u{1F1E6}-\u{1F1FF}]{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*|[^\p{Control}\p{Format}\p{Mark}\s]\p{Mark}*)/gu;
+const VISIBLE_CLUSTER_RE = /[^\p{Control}\p{Format}\p{Mark}\s]/u;
+const GRAPHEME_SEGMENTER =
+  typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter("en", { granularity: "grapheme" })
+    : null;
 
 function stripDisallowedInitialsChars(raw: string): string {
   let out = "";
@@ -75,25 +80,25 @@ function stripDisallowedInitialsChars(raw: string): string {
 }
 
 function splitGraphemes(word: string): readonly string[] {
-  const matches = word.match(GRAPHEME_CLUSTER_RE);
-  if (matches !== null && matches.length > 0) {
-    return matches;
-  }
-  return Array.from(word);
+  const rawClusters =
+    GRAPHEME_SEGMENTER !== null
+      ? Array.from(GRAPHEME_SEGMENTER.segment(word), (part) => part.segment)
+      : (word.match(GRAPHEME_CLUSTER_RE) ?? Array.from(word));
+  return rawClusters.filter((cluster) => VISIBLE_CLUSTER_RE.test(cluster));
 }
 
 export function extractAvatarInitials(displayName: string): string {
   const cleaned = stripDisallowedInitialsChars(displayName).trim();
   if (cleaned === "") return "?";
-  const words = cleaned.split(/\s+/).filter((part) => part.length > 0);
+  const words = cleaned
+    .split(/\s+/)
+    .map(splitGraphemes)
+    .filter((clusters) => clusters.length > 0);
   if (words.length === 0) return "?";
-  const firstWord = words[0];
-  if (firstWord === undefined) return "?";
-  const firstClusters = splitGraphemes(firstWord);
+  const firstClusters = words[0];
+  if (firstClusters === undefined) return "?";
   if (words.length >= 2) {
-    const secondWord = words[1];
-    const secondClusters =
-      secondWord === undefined ? [] : splitGraphemes(secondWord);
+    const secondClusters = words[1] ?? [];
     const a = firstClusters[0] ?? "";
     const b = secondClusters[0] ?? "";
     const combined = `${a}${b}`.toUpperCase();

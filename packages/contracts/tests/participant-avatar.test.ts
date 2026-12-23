@@ -245,18 +245,18 @@ describe("Step 1 ParticipantAvatar pure resolution and Unicode initials", () => 
       ["\u202eEvil", "EV"],
       ["\u200b\uFEFF", "?"],
       ["🚀 Alex", "🚀A"],
+      ["🇬🇧 Alex", "🇬🇧A"],
       ["🧑‍💻", "🧑‍💻"],
+      ["\u200D", "?"],
+      ["\uFE0F", "?"],
+      ["\u0301", "?"],
       ["أحمد علي", "أع"],
     ];
 
     for (const [input, expected] of cases) {
       const actual = extractAvatarInitials(input);
       expect(actual, JSON.stringify(input)).toBe(expected);
-      expect(
-        /[\uD800-\uDFFF]/.test(
-          actual.replace(/\p{Extended_Pictographic}/gu, ""),
-        ),
-      ).toBe(false);
+      expect(actual.isWellFormed()).toBe(true);
     }
   });
 });
