@@ -26,7 +26,7 @@ export function OAuthConsentClient({
             alt={`${NECH_BRAND_NAME} logo`}
             width={44}
             height={44}
-            className="h-11 w-11 rounded-xl shadow-card"
+            className="shrink-0"
           />
           <div className="space-y-0.5">
             <p className="text-base font-semibold text-ink">

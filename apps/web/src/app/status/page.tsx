@@ -1,7 +1,11 @@
-import { Badge } from "@nech/ui";
+import { shareOpenGraph } from "@nech/contracts";
+import type { Metadata } from "next";
 import { parseStatusOrigins, probeStatus } from "../../lib/status";
 
-export const metadata = { title: "System status" };
+export const metadata: Metadata = {
+  title: "System status",
+  openGraph: { ...shareOpenGraph("home"), url: "/status" },
+};
 export const dynamic = "force-dynamic";
 
 export default async function StatusPage() {
@@ -13,19 +17,21 @@ export default async function StatusPage() {
     <>
       <h1>System status</h1>
       {components.length === 0 ? (
-        <p>Component status is unavailable.</p>
+        <p className="docs-lead">Component status is unavailable.</p>
       ) : (
-        <dl className="divide-y divide-edge">
+        <dl className="marketing-bakelite docs-lamps">
           {components.map(({ name, status }) => (
-            <div
-              key={name}
-              className="flex flex-wrap items-center justify-between gap-2 py-4"
-            >
-              <dt className="min-w-0 break-words">{name}</dt>
-              <dd>
-                <Badge tone={status === "operational" ? "success" : "neutral"}>
+            <div key={name} className="docs-lamp-row">
+              <dt className="min-w-0 font-medium wrap-anywhere">{name}</dt>
+              <dd className="flex items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="docs-lamp"
+                  data-lit={status === "operational"}
+                />
+                <span className="inline-block first-letter:uppercase">
                   {status}
-                </Badge>
+                </span>
               </dd>
             </div>
           ))}

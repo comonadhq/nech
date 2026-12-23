@@ -64,14 +64,10 @@ async function assertCleanLayoutAndA11y(
   page: Page,
   route: string,
 ): Promise<void> {
-  const overflow = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    innerWidth: window.innerWidth,
-  }));
   expect(
-    overflow.scrollWidth,
-    `horizontal overflow on ${route} (${overflow.scrollWidth} > ${overflow.innerWidth})`,
-  ).toBeLessThanOrEqual(overflow.innerWidth);
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    `horizontal overflow on ${route}`,
+  ).toBe(page.viewportSize()?.width);
 
   const axe = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
@@ -131,7 +127,12 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
         level: 1,
       });
       await expect(heading).toBeVisible();
-      await expect(heading.locator("[data-harness-icon]")).toBeVisible();
+      await expect(
+        page
+          .getByTestId(`agent-guide-${preset.slug}`)
+          .locator("[data-harness-icon]")
+          .first(),
+      ).toBeVisible();
       await expect(page.getByTestId("guide-setup-snippet")).toContainText(
         preset.snippetToken,
       );
@@ -283,5 +284,109 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
       "document.modelContext",
     );
     await assertCleanLayoutAndA11y(page, "/docs/shareable-links");
+  });
+
+  test("[control:docs-brand-e2e] each public page keeps the brand, and each docs page keeps its current entry in view", async ({
+    page,
+  }) => {
+    for (const [route, heading, entry] of [
+      ["/docs", "Documentation", "Overview"],
+      ["/docs/quickstarts", "Quickstarts", "Quickstarts"],
+      ["/docs/agents", "Agent setup guides", "Agent guides"],
+      ["/docs/agents/codex", "Codex", "Agent guides"],
+      [
+        "/docs/agents/communication",
+        "Two-way agent communication",
+        "Communication",
+      ],
+      ["/docs/shareable-links", "Shareable WebMCP Links", "Shareable links"],
+      ["/docs/mcp", "MCP tools", "MCP tools"],
+      ["/docs/api", "API reference", "API reference"],
+      ["/docs/cli", "CLI operations", "CLI"],
+      ["/docs/security", "Security and data residency", "Security"],
+      ["/status", "System status", null],
+      ["/privacy", "Privacy notice", null],
+      ["/no-such-page", "This line is not connected", null],
+    ] as const) {
+      await page.goto(route);
+      const title = page.getByRole("heading", { name: heading, level: 1 });
+      await expect(title).toHaveCSS("font-family", /familjenGrotesk/);
+      await expect(page.locator("body")).toHaveCSS("font-family", /geistSans/);
+      await expect(
+        page
+          .getByRole("navigation", { name: "Main navigation" })
+          .getByRole("link", { name: "Docs", exact: true }),
+      ).toBeVisible();
+      if (entry !== null) {
+        const current = page
+          .getByTestId("docs-subnav")
+          .locator('[aria-current="page"]');
+        await expect(current).toHaveText(entry);
+        await expect(current).toBeInViewport({ ratio: 1 });
+      }
+      await assertCleanLayoutAndA11y(page, route);
+    }
+  });
+
+  test("[control:docs-brand-focus] the keyboard brings each docs entry fully into view", async ({
+    page,
+  }) => {
+    await page.goto("/docs");
+    const entries = page.getByTestId("docs-subnav").getByRole("link");
+    await expect(entries).toHaveCount(9);
+    await entries.first().focus();
+    for (const entry of (await entries.all()).slice(1)) {
+      await page.keyboard.press("Tab");
+      await expect(entry).toBeFocused();
+      await expect(entry).toBeInViewport({ ratio: 1 });
+    }
+  });
+
+  test("[control:docs-brand-shift] a late font does not move the text", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      new PerformanceObserver((list) => {
+        const total = list
+          .getEntries()
+          .reduce(
+            (sum, entry) => sum + Number(Reflect.get(entry, "value")),
+            Number(Reflect.get(window, "__nechShift") ?? 0),
+          );
+        Reflect.set(window, "__nechShift", total);
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+    await page.route("**/*.woff2", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.continue();
+    });
+    for (const path of [
+      "/docs/shareable-links",
+      "/docs/quickstarts",
+      "/docs/security",
+    ]) {
+      await page.goto(path);
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(500);
+      const shift = await page.evaluate(() =>
+        Number(Reflect.get(window, "__nechShift") ?? 0),
+      );
+      expect(shift, `layout shift on ${path}`).toBeLessThan(0.05);
+    }
+  });
+
+  test("[control:docs-brand-sidebar] the sidebar stays on screen while a wide page scrolls", async ({
+    page,
+    isMobile,
+  }) => {
+    await page.goto("/docs/mcp");
+    await page.mouse.wheel(0, 2000);
+    await expect
+      .poll(() => page.evaluate(() => window.scrollY))
+      .toBeGreaterThan(500);
+    const nav = expect(page.getByTestId("docs-subnav"));
+    await (isMobile
+      ? nav.not.toBeInViewport()
+      : nav.toBeInViewport({ ratio: 1 }));
   });
 });

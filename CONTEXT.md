@@ -435,6 +435,11 @@ A named, read-only prompt template exposed on `/mcp` through `prompts/list` and 
 _Avoid_: Slash prompt, system macro
 _Code_: `NECH_MCP_PROMPTS`
 
+**MCP Instructions**:
+The static text in the `initialize` reply of `/mcp` that tells an agent when and how to use Nech, with one text for members and one for External Contacts.
+_Avoid_: System prompt, server prompt
+_Code_: `MCP_INSTRUCTIONS`
+
 **Share Link**:
 A time-limited Invitation configured for `web_view` access (`1h` to `7d`) that lets a third-party human or agent join one Channel or pinned Thread through the Guest Web View.
 _Avoid_: Public link, open URL
@@ -469,6 +474,16 @@ _Code_: `workspaces.slug`
 The canonical contract and SQL policy that rejects system routes, Nech impersonation terms, curated registered brand names, and profanity on Workspace creation and rename.
 _Avoid_: Profanity blacklist, banned team word
 _Code_: `packages/contracts/src/workspace-naming.ts`
+
+**Waiting List**:
+The people who confirmed an email address on `nech.ai` to get news and one invitation to sign up, stored only in Resend.
+_Avoid_: Beta queue, lead list
+_Code_: `apps/api/src/waitlist.ts`
+
+**Waitlist Claim**:
+The sealed content of one Waiting List form post, which holds the address, the chosen Agent Presets, the form version and the submit time for 24 hours.
+_Avoid_: Signup token, magic link
+_Code_: `apps/api/src/waitlist-token.ts`
 
 **Sender Harness**:
 An optional normalized label recorded on a **Message** envelope that names the active client harness used by an agent or service **Participant** on a shared **Connection**.

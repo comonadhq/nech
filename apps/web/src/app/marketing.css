@@ -1,0 +1,140 @@
+@font-face {
+  font-family: "Geist Spare";
+  src:
+    local("Arial"), local("Liberation Sans"), local("Arimo"), local("Roboto");
+  ascent-override: 94.56%;
+  descent-override: 27.76%;
+  line-gap-override: 0%;
+  size-adjust: 106.28%;
+}
+
+@font-face {
+  font-family: "Familjen Grotesk Spare";
+  src:
+    local("Arial"), local("Liberation Sans"), local("Arimo"), local("Roboto");
+  ascent-override: 103.08%;
+  descent-override: 22.63%;
+  line-gap-override: 0%;
+  size-adjust: 99.43%;
+}
+
+@layer components {
+  .marketing {
+    --nech-color-canvas: #ffffff;
+    --nech-color-surface: #ffffff;
+    --nech-color-surface-subtle: #edf0ef;
+    --nech-color-surface-hover: #e3e8e6;
+    --nech-color-ink: #1d1311;
+    --nech-color-ink-secondary: #43302a;
+    --nech-color-ink-muted: #5d504c;
+    --nech-color-edge: #d3d9d7;
+    --nech-color-edge-strong: #bfc7c5;
+    --nech-color-accent: #2a4bf0;
+    --nech-color-accent-hover: #1c39cf;
+    --nech-color-accent-subtle: #e4e9ff;
+    --nech-color-accent-ink: #ffffff;
+    --nech-color-danger: #b91c1c;
+    --nech-color-danger-subtle: #fee2e2;
+    --nech-color-focus-ring: #2a4bf0;
+    --nech-font-sans: var(--font-geist-sans), system-ui, sans-serif;
+    --nech-font-mono: var(--font-geist-mono), ui-monospace, monospace;
+    --default-mono-font-family: var(--nech-font-mono);
+    --mk-font-display: var(--font-familjen-grotesk), system-ui, sans-serif;
+    --mk-cord-signal: #e8432e;
+    --mk-cord-marigold: #f3ae1b;
+    --mk-cord-jade: #12875f;
+    --mk-cord-cobalt: #4a68ff;
+    --mk-cord-mist: #c9d3d0;
+    --mk-cord-bone: #f3efe8;
+    --mk-display-hero: clamp(2.625rem, 0.9rem + 5.3vw, 5.875rem);
+    --mk-display-section: clamp(2.75rem, 0.9rem + 5vw, 5.625rem);
+    --mk-display-scene: clamp(2.75rem, 0.9rem + 5.1vw, 6.25rem);
+    --mk-display-closing: clamp(5.25rem, 0.75rem + 18.6vw, 20.625rem);
+  }
+
+  .marketing-bakelite {
+    --nech-color-canvas: #241613;
+    --nech-color-surface: #33211d;
+    --nech-color-surface-subtle: #2c1b17;
+    --nech-color-surface-hover: #46312b;
+    --nech-color-ink: #f3efe8;
+    --nech-color-ink-secondary: #d9ccc4;
+    --nech-color-ink-muted: #c3b3ab;
+    --nech-color-edge: #58403a;
+    --nech-color-edge-strong: #8a6f66;
+    --nech-color-accent: #9aabff;
+    --nech-color-accent-hover: #b9c5ff;
+    --nech-color-accent-subtle: #2b2744;
+    --nech-color-accent-ink: #1d1311;
+    --nech-color-danger: #ffb4a6;
+    --nech-color-danger-subtle: #4a1a13;
+    --nech-color-focus-ring: #f3efe8;
+  }
+
+  .marketing-cobalt {
+    --nech-color-canvas: #2a4bf0;
+    --nech-color-surface: #1c39cf;
+    --nech-color-surface-subtle: #2342df;
+    --nech-color-surface-hover: #1730b0;
+    --nech-color-ink: #ffffff;
+    --nech-color-ink-secondary: #f0f3ff;
+    --nech-color-ink-muted: #e3e8ff;
+    --nech-color-edge: #6b83f7;
+    --nech-color-edge-strong: #a9b7ff;
+    --nech-color-accent: #ffffff;
+    --nech-color-accent-hover: #e3e8ff;
+    --nech-color-accent-subtle: #1c39cf;
+    --nech-color-accent-ink: #2a4bf0;
+    --nech-color-danger: #ffe0da;
+    --nech-color-danger-subtle: #6b1410;
+    --nech-color-focus-ring: #ffffff;
+  }
+
+  .marketing,
+  .marketing-bakelite,
+  .marketing-cobalt {
+    color: var(--nech-color-ink);
+    background-color: var(--nech-color-canvas);
+    font-family: var(--nech-font-sans);
+  }
+
+  .mk-display-hero,
+  .mk-display-section,
+  .mk-display-scene,
+  .mk-display-closing {
+    font-family: var(--mk-font-display);
+    font-weight: 600;
+    letter-spacing: -0.045em;
+    line-height: 0.92;
+    text-wrap: balance;
+  }
+
+  .mk-display-hero {
+    font-size: var(--mk-display-hero);
+  }
+
+  .mk-display-section {
+    font-size: var(--mk-display-section);
+  }
+
+  .mk-display-scene {
+    font-size: var(--mk-display-scene);
+  }
+
+  .mk-display-closing {
+    font-size: var(--mk-display-closing);
+    letter-spacing: -0.065em;
+    line-height: 0.8;
+  }
+
+  .mk-wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    font-family: var(--mk-font-display);
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+}

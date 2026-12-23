@@ -26,5 +26,6 @@ export {
 } from "./webhook";
 export * from "./a2a";
 export * from "./email";
+export * from "./resend-waitlist";
 export * from "./telegram";
 export * from "./stripe";

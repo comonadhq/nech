@@ -1,31 +1,34 @@
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@nech/ui";
+import { routeAccess } from "../../../components/docs/api-operation";
+import { ReferenceDirectory } from "../../../components/docs/reference-directory";
 import { REFERENCE } from "../../../lib/reference.generated";
 
 export const metadata = { title: "CLI operations" };
+
+const ENTRIES = REFERENCE.cliOperations.map((operation) => ({
+  label: operation.id,
+  name: <span className="min-w-0 wrap-anywhere">{operation.id}</span>,
+  access: routeAccess(operation),
+  detail: (
+    <p>
+      <code>
+        {operation.method} {operation.path}
+      </code>
+    </p>
+  ),
+  code: JSON.stringify(operation, null, 2),
+}));
 
 export default function CliReference() {
   return (
     <>
       <h1>CLI operations</h1>
-      <p>
+      <p className="docs-lead mb-10">
         {REFERENCE.cliOperations.length} operations. Use{" "}
         <code>nech --help</code> to find the command for an operation.
       </p>
-      {REFERENCE.cliOperations.map((operation) => (
-        <Collapsible key={operation.id} defaultOpen={false}>
-          <CollapsibleTrigger>
-            <code>{operation.id}</code>
-          </CollapsibleTrigger>
-          <CollapsiblePanel keepMounted>
-            <p>
-              <code>
-                {operation.method} {operation.path}
-              </code>
-            </p>
-            <pre>{JSON.stringify(operation, null, 2)}</pre>
-          </CollapsiblePanel>
-        </Collapsible>
-      ))}
+      <div className="docs-directory">
+        <ReferenceDirectory entries={ENTRIES} />
+      </div>
     </>
   );
 }

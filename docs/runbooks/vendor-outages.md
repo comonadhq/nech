@@ -14,6 +14,7 @@ Use this procedure when requests to an external service fail.
 6. Keep pending and quarantined files closed to downloads. Never set `NECH_AV_LOCAL_ONLY=1` in production.
 7. If Sentry or the OTLP collector fails, use the structured service logs. Examine the configured endpoint against the [residency rules](../residency.md).
 8. If Supabase Storage fails, inspect `storage` in `/ready`. Restore access to the private buckets before you resume file operations.
+9. If Resend fails, the waiting list answers `unavailable`. A sign-up stores nothing. A confirm that stops part way can leave the Contact in Resend, and a second press on a valid link completes it. The API does not retry and `/ready` does not change. Each sign-up with a lost answer uses one of the 80 daily emails, so sign-up can stay `unavailable` until the next UTC day. For a long outage, close the list with the [waiting list runbook](./waiting-list.md).
 
 ## Verify
 
