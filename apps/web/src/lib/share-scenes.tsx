@@ -8,9 +8,9 @@ import { Children, isValidElement, type ReactNode } from "react";
 import { AGENT_CORDS } from "../components/docs/agent-tile";
 import { productLogoId } from "../components/product-logo";
 import { ProductLogoSprite } from "../components/product-logo-sprite";
+import { drawPlug } from "../components/marketing/cord-plug";
 import {
   createRope,
-  drawPlug,
   drawWovenCord,
   pointAt,
   ropeToSvgPath,
