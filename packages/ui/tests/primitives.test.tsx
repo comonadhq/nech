@@ -851,7 +851,12 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
 
   test("[control:ui-scroll-region] ScrollRegion renders hydration-safe horizontal landmark markup on SSR regardless of ResizeObserver", () => {
     const html = renderToStaticMarkup(
-      <ScrollRegion label="Wide table" data-testid="table-scroll">
+      <ScrollRegion
+        label="Wide table"
+        data-testid="table-scroll"
+        title="Table container"
+        aria-describedby="table-help"
+      >
         <table>
           <tbody>
             <tr>
@@ -863,6 +868,8 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     );
     expect(html).toContain('data-slot="scroll-area"');
     expect(html).toContain('data-testid="table-scroll"');
+    expect(html).toContain('title="Table container"');
+    expect(html).toContain('aria-describedby="table-help"');
     expect(html).toContain('data-slot="scroll-area-viewport"');
     expect(html).not.toContain('data-slot="scroll-area-scrollbar"');
     expect(html).toContain('role="region"');
@@ -913,7 +920,12 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     });
     try {
       const noObserverRegionHtml = renderToStaticMarkup(
-        <ScrollRegion label="Wide table" data-testid="table-scroll">
+        <ScrollRegion
+          label="Wide table"
+          data-testid="table-scroll"
+          title="Table container"
+          aria-describedby="table-help"
+        >
           <table>
             <tbody>
               <tr>
@@ -926,12 +938,23 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
       expect(noObserverRegionHtml).toBe(html);
 
       const fallbackAreaHtml = renderToStaticMarkup(
-        <ScrollArea data-testid="feed-scroll" className="max-h-80 pr-2">
+        <ScrollArea
+          data-testid="feed-scroll"
+          className="max-h-80 pr-2"
+          title="Feed list"
+          aria-describedby="feed-help"
+          type="always"
+          stickToEnd
+        >
           <div>Feed message</div>
         </ScrollArea>,
       );
       expect(fallbackAreaHtml).toContain('data-slot="scroll-area"');
       expect(fallbackAreaHtml).toContain('data-testid="feed-scroll"');
+      expect(fallbackAreaHtml).toContain('title="Feed list"');
+      expect(fallbackAreaHtml).toContain('aria-describedby="feed-help"');
+      expect(fallbackAreaHtml).not.toContain("stickToEnd");
+      expect(fallbackAreaHtml).not.toContain('type="always"');
       expect(fallbackAreaHtml).toContain("flex-col");
       expect(fallbackAreaHtml).toContain("min-h-0");
       expect(fallbackAreaHtml).toContain('data-slot="scroll-area-viewport"');

@@ -11,7 +11,17 @@ import * as React from "react";
 import { cn } from "../lib/cn";
 
 type UiScrollAreaProps = React.ComponentProps<typeof UiScrollArea>;
-export interface ScrollAreaProps extends Omit<UiScrollAreaProps, "className"> {
+type ScrollAreaSdkOptionKey =
+  "controller" | "debug" | "scrollHideDelay" | "stickToEnd" | "type";
+type ScrollAreaSdkOptions = Pick<UiScrollAreaProps, ScrollAreaSdkOptionKey>;
+type ScrollAreaDomProps = Omit<
+  React.ComponentPropsWithRef<"div">,
+  "children" | "className"
+>;
+
+export interface ScrollAreaProps
+  extends ScrollAreaDomProps, ScrollAreaSdkOptions {
+  readonly children?: React.ReactNode;
   readonly className?: string | undefined;
   readonly "data-testid"?: string | undefined;
 }
@@ -32,9 +42,13 @@ export function useCanObserveResize(): boolean {
 export function ScrollArea({
   className,
   children,
-  "data-testid": testId,
   id,
-  ...props
+  controller,
+  debug,
+  scrollHideDelay,
+  stickToEnd,
+  type,
+  ...domProps
 }: ScrollAreaProps): React.ReactElement | null {
   const canObserve = useCanObserveResize();
   const rootClass = cn(
@@ -46,15 +60,13 @@ export function ScrollArea({
   if (!canObserve) {
     return (
       <div
+        {...domProps}
+        {...(id !== undefined ? { id } : {})}
         data-slot="scroll-area"
-        data-testid={testId}
-        id={id}
         className={rootClass}
       >
         <div data-slot="scroll-area-viewport" className={viewportClass}>
-          <div data-slot="scroll-area-content">
-            {typeof children === "function" ? null : children}
-          </div>
+          <div data-slot="scroll-area-content">{children}</div>
         </div>
       </div>
     );
@@ -62,9 +74,13 @@ export function ScrollArea({
 
   return (
     <UiScrollArea
-      {...props}
+      {...domProps}
       {...(id !== undefined ? { id } : {})}
-      {...(testId !== undefined ? { "data-testid": testId } : {})}
+      {...(controller !== undefined ? { controller } : {})}
+      {...(debug !== undefined ? { debug } : {})}
+      {...(scrollHideDelay !== undefined ? { scrollHideDelay } : {})}
+      {...(stickToEnd !== undefined ? { stickToEnd } : {})}
+      {...(type !== undefined ? { type } : {})}
       className={rootClass}
     >
       <UiScrollAreaViewport className={viewportClass}>

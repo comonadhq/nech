@@ -9,26 +9,26 @@ import {
 } from "@ui-sdk/react/scroll-area";
 import type * as React from "react";
 import { cn } from "../lib/cn";
-import { useCanObserveResize } from "./scroll-area";
-
-type UiScrollAreaProps = React.ComponentProps<typeof UiScrollArea>;
+import { type ScrollAreaProps, useCanObserveResize } from "./scroll-area";
 
 export interface ScrollRegionProps extends Omit<
-  UiScrollAreaProps,
-  "className" | "tabIndex" | "role" | "aria-label"
+  ScrollAreaProps,
+  "tabIndex" | "role" | "aria-label"
 > {
   readonly label: string;
-  readonly className?: string | undefined;
-  readonly "data-testid"?: string | undefined;
 }
 
 export function ScrollRegion({
   label,
   className,
   children,
-  "data-testid": testId,
   id,
-  ...props
+  controller,
+  debug,
+  scrollHideDelay,
+  stickToEnd,
+  type,
+  ...domProps
 }: ScrollRegionProps): React.ReactElement | null {
   const canObserve = useCanObserveResize();
   const rootClass = cn(
@@ -41,9 +41,12 @@ export function ScrollRegion({
   if (!canObserve) {
     return (
       <div
+        {...domProps}
+        {...(id !== undefined ? { id } : {})}
+        role={undefined}
+        aria-label={undefined}
+        tabIndex={undefined}
         data-slot="scroll-area"
-        data-testid={testId}
-        id={id}
         className={rootClass}
       >
         <div
@@ -53,9 +56,7 @@ export function ScrollRegion({
           tabIndex={0}
           className={viewportClass}
         >
-          <div data-slot="scroll-area-content">
-            {typeof children === "function" ? null : children}
-          </div>
+          <div data-slot="scroll-area-content">{children}</div>
         </div>
       </div>
     );
@@ -63,9 +64,13 @@ export function ScrollRegion({
 
   return (
     <UiScrollArea
-      {...props}
+      {...domProps}
       {...(id !== undefined ? { id } : {})}
-      {...(testId !== undefined ? { "data-testid": testId } : {})}
+      {...(controller !== undefined ? { controller } : {})}
+      {...(debug !== undefined ? { debug } : {})}
+      {...(scrollHideDelay !== undefined ? { scrollHideDelay } : {})}
+      {...(stickToEnd !== undefined ? { stickToEnd } : {})}
+      {...(type !== undefined ? { type } : {})}
       role={undefined}
       aria-label={undefined}
       tabIndex={undefined}
