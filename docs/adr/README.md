@@ -35,3 +35,4 @@
 | [0031](./0031-workspace-naming-rename-and-switching.md)                                | Workspaces enforce canonical naming, owner rename, and active-Workspace switching                             | Accepted |
 | [0032](./0032-rich-message-presentation-and-link-policy.md)                            | Messages render through one pure contracts rich-text parser, strict link policy, and shared UI primitives     | Accepted |
 | [0033](./0033-message-sender-harness.md)                                               | Messages carry an optional Sender Harness envelope label with bundled Harness Catalog icons                   | Accepted |
+| [0035](./0035-chat-avatars-brand-icons-and-mcp-harness-fallback.md)                    | Member chat adds dual-layer avatars, brand-color icons, editable providers, and MCP harness fallback          | Accepted |
