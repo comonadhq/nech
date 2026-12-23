@@ -112,6 +112,7 @@
         "waitlist-left-person",
         "waitlist-dead-link-closed",
         "waitlist-join-uniform-reply",
+        "waitlist-join-no-shared-count",
         "waitlist-join-news-read",
         "waitlist-join-left-person",
         "waitlist-join-known-contact",
