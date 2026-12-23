@@ -22,7 +22,7 @@ Two API shapes were compiled and compared. An independent judge picked the API r
 Each ground maps its own ink, muted ink, accent and focus ring. `packages/design-tokens`, `apps/app` and the UI SDK Gate do not change (`ADR 0027`).
 `apps/web` adds two `OFL-1.1` font packages, `geist` and `@fontsource/familjen-grotesk` (amends `0024 D8`, permitted by `0001 D2`).
 The cord engine is first-party code. The page adds no animation package.
-The server sends one sheet of 11 product logos, and each tile refers to it. The page does not load the 93 vectors of `ADR 0033 D3` in the browser.
+The server sends one sheet of 11 product logos, and each marketing tile refers to it. The docs tiles draw the shared `HarnessIcon` inline. The page does not load the 93 vectors of `ADR 0033 D3` in the browser.
 
 ### D2. Write the waiting list from two explicit public routes in apps/api
 
