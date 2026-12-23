@@ -1,0 +1,459 @@
+{
+  "version": 1,
+  "change": "chat-experience-and-avatars",
+  "base": "18f7d414d6d070d8dcbd3a09601f8bf20906ef37",
+  "scope": [
+    {
+      "path": "packages/design-tokens/src/*",
+      "obligation": "CE-AVATAR-01"
+    },
+    {
+      "path": "packages/contracts/src/participant-avatar.ts",
+      "obligation": "CE-AVATAR-01"
+    },
+    {
+      "path": "packages/contracts/src/harness-catalog.ts",
+      "obligation": "CE-MCP-01"
+    },
+    {
+      "path": "packages/contracts/src/rich-text-inline.ts",
+      "obligation": "CE-LINK-01"
+    },
+    {
+      "path": "packages/contracts/src/rich-text-links.ts",
+      "obligation": "CE-LINK-01"
+    },
+    {
+      "path": "packages/contracts/src/rich-text-preview.ts",
+      "obligation": "CE-LINK-01"
+    },
+    {
+      "path": "packages/contracts/src/rich-text.ts",
+      "obligation": "CE-LINK-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "CE-AVATAR-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "CE-CONN-01"
+    },
+    {
+      "path": "packages/contracts/tests/*",
+      "obligation": "CE-AVATAR-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20261230000100_chat_experience_and_connection_provider.sql",
+      "obligation": "CE-CONN-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99m_chat_experience_and_connection_provider.sql",
+      "obligation": "CE-CONN-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "CE-CONN-01"
+    },
+    {
+      "path": "packages/domain/src/*",
+      "obligation": "CE-CONN-01"
+    },
+    {
+      "path": "packages/domain/tests/*",
+      "obligation": "CE-LINK-01"
+    },
+    {
+      "path": "packages/application/src/connections.ts",
+      "obligation": "CE-CONN-01"
+    },
+    {
+      "path": "packages/application/tests/*",
+      "obligation": "CE-CONN-01"
+    },
+    {
+      "path": "packages/db/src/*",
+      "obligation": "CE-CONN-01"
+    },
+    {
+      "path": "packages/db/tests/*",
+      "obligation": "CE-CONN-01"
+    },
+    {
+      "path": "packages/runtime/src/*",
+      "obligation": "CE-CONN-01"
+    },
+    {
+      "path": "packages/runtime/tests/*",
+      "obligation": "CE-CONN-01"
+    },
+    {
+      "path": "apps/api/src/*",
+      "obligation": "CE-MCP-01"
+    },
+    {
+      "path": "apps/api/tests/*",
+      "obligation": "CE-MCP-01"
+    },
+    {
+      "path": "packages/ui/src/**",
+      "obligation": "CE-ICON-01"
+    },
+    {
+      "path": "packages/ui/tests/*",
+      "obligation": "CE-ICON-01"
+    },
+    {
+      "path": "apps/app/src/**",
+      "obligation": "CE-UI-01"
+    },
+    {
+      "path": "apps/app/tests/*",
+      "obligation": "CE-UI-01"
+    },
+    {
+      "path": "apps/app/e2e/*",
+      "obligation": "CE-PROOF-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "CE-CONN-01"
+    },
+    {
+      "path": "docs/adr/*",
+      "obligation": "CE-PROOF-01"
+    },
+    {
+      "path": "docs/plans/chat-experience-and-avatars.md",
+      "obligation": "CE-PROOF-01"
+    },
+    {
+      "path": "formal/ChatExperienceAndAvatars.*",
+      "obligation": "CE-PROOF-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "CE-PROOF-01"
+    },
+    {
+      "path": ".astack/**",
+      "obligation": "CE-PROOF-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/chat-experience-and-avatars.md",
+    "aggregate": {
+      "path": "packages/contracts/src/participant-avatar.ts",
+      "symbol": "ParticipantAvatarSpec"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Thread",
+      "Mention",
+      "External Contact",
+      "Guest Web View",
+      "Agent Oversight",
+      "MCP Session",
+      "UI SDK Gate",
+      "Agent Preset",
+      "Sender Harness",
+      "Harness Catalog"
+    ],
+    "invariants": [
+      {
+        "name": "Dual-layer avatars promote catalog senderHarness over custom, deduplicate corner pips, and isolate Guest Web View to generic monochrome icons and null harness fields",
+        "modelRef": "AvatarAndGuestIsolated"
+      },
+      {
+        "name": "Active owners, admins, and agent-owning members update provider only on active non-contact connections without active inbound_verify lock while keeping credentials and MCP sessions alive",
+        "modelRef": "ProviderUpdateAuthorized"
+      },
+      {
+        "name": "Stateful MCP clientInfo is captured once on openSession and fills omitted machine senderHarness at v5 without overriding explicit, blank, human, guest, custom, or stateless calls",
+        "modelRef": "McpFallbackStrict"
+      },
+      {
+        "name": "Smart link pills preserve exact normalized hosts and ADR 0032 D2 mismatch hints while AST plain previews strip Markdown syntax and raw mention UUIDs across all five #63 surfaces",
+        "modelRef": "LinksAndPreviewsSafe"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/chat-experience-and-avatars-links.json",
+      "criteria": [
+        "CE-AVATAR-01",
+        "CE-ICON-01",
+        "CE-LINK-01",
+        "CE-CONN-01",
+        "CE-MCP-01",
+        "CE-UI-01",
+        "CE-PROOF-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0035-chat-avatars-brand-icons-and-mcp-harness-fallback.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0035-chat-avatars-brand-icons-and-mcp-harness-fallback.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0033-message-sender-harness.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0033-message-sender-harness.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Dual-layer ParticipantAvatar resolution, WCAG-verified 117-icon BRAND_ICON_THEMES palette, atomic SQL and Effect connection provider updates with active inbound_verify locking, stateful MCP Session clientInfo fallback at v5, host-preserving smart link labels, AST-backed plain previews, and SSR-safe UTC-then-local feed grouping behind packages/contracts, packages/db, packages/ui, apps/api, and apps/app.",
+    "callersKnow": [
+      "resolveParticipantAvatarSpec, extractAvatarInitials, resolveMcpClientInfoHarness, formatSmartLinkLabel, and toPlainMessagePreview live in Effect-free @nech/contracts.",
+      "parseUpdateConnectionCommand, updateConnectionProviderInTx, applyMcpToolDefaultArguments, appendMessageInTx, and hydrateConversationMessagesInTx enforce atomic provider updates, stateful MCP v5 fallback, guest masking, and clean previews.",
+      "ParticipantAvatar, HarnessIcon, LinkSiteIcon, and getBrandIconTheme render WCAG >= 3.0:1 brand colors for members and monochrome generics for guests."
+    ],
+    "deletionTest": "Removing resolveParticipantAvatarSpec, updateConnectionProviderInTx, applyMcpToolDefaultArguments, and toPlainMessagePreview forces every door, SQL view, and React component to duplicate guest masking, inbound-secret lock checks, v5 fallback hashing, and Markdown stripping with immediate isolation and parity regressions.",
+    "alternatives": [
+      {
+        "name": "Store custom avatars in SQL, fetch runtime favicons from third-party CDNs, and strip Markdown with client regexes",
+        "rejectedBecause": "External favicon fetches violate CSP and leak visitor IPs, client regex stripping leaves server search and latestReply snippets corrupted, and immutable connection providers leave existing custom MCP agents permanently mislabeled."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/contracts/src/harness-catalog.ts",
+          "symbol": "resolveMcpClientInfoHarness"
+        },
+        "modelAction": "OpenMcpSession"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/mcp.ts",
+          "symbol": "applyMcpToolDefaultArguments"
+        },
+        "modelAction": "SendMcpMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendMessageInTx"
+        },
+        "modelAction": "SendMcpMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/connections.ts",
+          "symbol": "parseUpdateConnectionCommand"
+        },
+        "modelAction": "UpdateConnectionProvider"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "updateConnectionProviderInTx"
+        },
+        "modelAction": "UpdateConnectionProvider"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/participant-avatar.ts",
+          "symbol": "resolveParticipantAvatarSpec"
+        },
+        "modelAction": "ReadSurface"
+      },
+      {
+        "concrete": {
+          "path": "packages/ui/src/components/participant-avatar.tsx",
+          "symbol": "ParticipantAvatar"
+        },
+        "modelAction": "ReadSurface"
+      },
+      {
+        "concrete": {
+          "path": "packages/ui/src/components/harness-icons/brand-colors.ts",
+          "symbol": "getBrandIconTheme"
+        },
+        "modelAction": "ReadSurface"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "hydrateConversationMessagesInTx"
+        },
+        "modelAction": "ReadSurface"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/rich-text-links.ts",
+          "symbol": "formatSmartLinkLabel"
+        },
+        "modelAction": "FormatLinkAndPreview"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/rich-text-preview.ts",
+          "symbol": "toPlainMessagePreview"
+        },
+        "modelAction": "FormatLinkAndPreview"
+      }
+    ],
+    "omitted": [
+      "All 117 WCAG >= 3.0:1 luminance calculations across four surfaces, Unicode ZWJ grapheme cluster initials, SQL privilege and read-only lock NB402 checks, non-UTC midnight grouping across America/Los_Angeles and Asia/Tokyo, 400-line module caps, mobile 390x844 overflow checks, and axe-core audits are verified by the linked unit, pgTAP, integration, and Playwright controls."
+    ]
+  },
+  "model": {
+    "module": "formal/ChatExperienceAndAvatars.tla",
+    "config": "formal/ChatExperienceAndAvatars.cfg",
+    "invariants": [
+      "TypeOK",
+      "AvatarAndGuestIsolated",
+      "ProviderUpdateAuthorized",
+      "McpFallbackStrict",
+      "LinksAndPreviewsSafe",
+      "ChatExperienceSafety"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Two MCP session lifecycle states (closed, open) with four clientInfo classes (none, catalog, custom, invalid), three caller principals (machine, human, guest), three transports (stateful_mcp, stateless_mcp, rest), three explicit inputs (omitted, explicit_valid, explicit_blank), two connection lifecycle states (active, revoked), target participant active boolean, contact boolean, three inbound secret states (none, active, expired), three connection providers (custom, cocode, chatgpt), four actor roles, two read surfaces (member, guest), three provider/harness classes, and three link/preview modes."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ChatExperienceAndAvatars.tla",
+      "action": "OpenMcpSession",
+      "original": "          /\\ mcpClientInfo' = mcpClientInfo",
+      "replacement": "          /\\ mcpClientInfo' = info",
+      "defect": "N01: Mutating mcpClientInfo on a duplicate initialize call in OpenMcpSession violates McpFallbackStrict",
+      "expect": {
+        "kind": "invariant",
+        "name": "McpFallbackStrict"
+      }
+    },
+    {
+      "file": "formal/ChatExperienceAndAvatars.tla",
+      "action": "SendMcpMessage",
+      "original": "     ELSE IF tr = \"stateful_mcp\" /\\ mcpState = \"open\" /\\ p = \"machine\" /\\ mcpClientInfo = \"catalog\"",
+      "replacement": "     ELSE IF mcpState = \"open\" /\\ p = \"machine\" /\\ mcpClientInfo = \"catalog\"",
+      "defect": "N02: Injecting stateful MCP clientInfo fallback on stateless or REST sends violates McpFallbackStrict",
+      "expect": {
+        "kind": "invariant",
+        "name": "McpFallbackStrict"
+      }
+    },
+    {
+      "file": "formal/ChatExperienceAndAvatars.tla",
+      "action": "SendMcpMessage",
+      "original": "     THEN /\\ mcpOutcome' = \"fallback_catalog\"\n          /\\ mcpHashVer' = 5",
+      "replacement": "     THEN /\\ mcpOutcome' = \"fallback_catalog\"\n          /\\ mcpHashVer' = 4",
+      "defect": "N03: Hashing stateful MCP fallback at v4 instead of v5 violates McpFallbackStrict",
+      "expect": {
+        "kind": "invariant",
+        "name": "McpFallbackStrict"
+      }
+    },
+    {
+      "file": "formal/ChatExperienceAndAvatars.tla",
+      "action": "SendMcpMessage",
+      "original": "  /\\ IF inp = \"explicit_blank\"\n     THEN /\\ mcpOutcome' = \"rejected\"\n          /\\ mcpHashVer' = 0",
+      "replacement": "  /\\ IF inp = \"explicit_blank\"\n     THEN /\\ mcpOutcome' = \"none\"\n          /\\ mcpHashVer' = 4",
+      "defect": "N04: Treating explicit blank senderHarness as omitted instead of rejecting violates McpFallbackStrict",
+      "expect": {
+        "kind": "invariant",
+        "name": "McpFallbackStrict"
+      }
+    },
+    {
+      "file": "formal/ChatExperienceAndAvatars.tla",
+      "action": "UpdateConnectionProvider",
+      "original": "  /\\ IF ~(actor \\in {\"owner\", \"owning_member\"}) \\/ connStatus # \"active\" \\/ ~targetParticipantActive \\/ connIsContact",
+      "replacement": "  /\\ IF ~(actor \\in {\"owner\", \"owning_member\", \"other_member\"}) \\/ connStatus # \"active\" \\/ ~targetParticipantActive \\/ connIsContact",
+      "defect": "N05: Permitting a non-owning member to update connection provider violates ProviderUpdateAuthorized",
+      "expect": {
+        "kind": "invariant",
+        "name": "ProviderUpdateAuthorized"
+      }
+    },
+    {
+      "file": "formal/ChatExperienceAndAvatars.tla",
+      "action": "UpdateConnectionProvider",
+      "original": "     ELSE IF connInboundSecret = \"active\" /\\ (connProvider = \"chatgpt\" \\/ nextP = \"chatgpt\")",
+      "replacement": "     ELSE IF FALSE",
+      "defect": "N06: Ignoring the active inbound_verify secret lock for chatgpt violates ProviderUpdateAuthorized",
+      "expect": {
+        "kind": "invariant",
+        "name": "ProviderUpdateAuthorized"
+      }
+    },
+    {
+      "file": "formal/ChatExperienceAndAvatars.tla",
+      "action": "UpdateConnectionProvider",
+      "original": "          /\\ connProvider' = nextP\n  /\\ connCredsActive' = TRUE\n  /\\ connRealtimeDropped' = FALSE",
+      "replacement": "          /\\ connProvider' = nextP\n  /\\ connCredsActive' = TRUE\n  /\\ connRealtimeDropped' = (lastProviderOutcome' = \"updated\")",
+      "defect": "N07: Dropping active realtime MCP sessions on connection provider update violates ProviderUpdateAuthorized",
+      "expect": {
+        "kind": "invariant",
+        "name": "ProviderUpdateAuthorized"
+      }
+    },
+    {
+      "file": "formal/ChatExperienceAndAvatars.tla",
+      "action": "ReadSurface",
+      "original": "        THEN /\\ readAvatarBase' = \"generic_bot\"\n             /\\ readAvatarCorner' = \"none\"\n             /\\ readIconMode' = \"monochrome\"\n             /\\ readReplyHarness' = \"none\"",
+      "replacement": "        THEN /\\ readAvatarBase' = \"generic_bot\"\n             /\\ readAvatarCorner' = \"none\"\n             /\\ readIconMode' = \"brand\"\n             /\\ readReplyHarness' = \"none\"",
+      "defect": "N08: Rendering brand-color icons on Guest Web View violates AvatarAndGuestIsolated",
+      "expect": {
+        "kind": "invariant",
+        "name": "AvatarAndGuestIsolated"
+      }
+    },
+    {
+      "file": "formal/ChatExperienceAndAvatars.tla",
+      "action": "ReadSurface",
+      "original": "                  IF catProv # \"none\" /\\ catHar # \"none\" /\\ catHar # catProv\n                  THEN catHar\n                  ELSE \"none\"",
+      "replacement": "                  IF catProv # \"none\" /\\ catHar # \"none\"\n                  THEN catHar\n                  ELSE \"none\"",
+      "defect": "N09: Emitting a duplicate corner harness pip when provider and harness match violates AvatarAndGuestIsolated",
+      "expect": {
+        "kind": "invariant",
+        "name": "AvatarAndGuestIsolated"
+      }
+    },
+    {
+      "file": "formal/ChatExperienceAndAvatars.tla",
+      "action": "FormatLinkAndPreview",
+      "original": "  /\\ linkHasHostHint' = (k = \"explicit_deceptive\")",
+      "replacement": "  /\\ linkHasHostHint' = FALSE",
+      "defect": "N10: Omitting the ADR 0032 D2 host mismatch hint on deceptive explicit links violates LinksAndPreviewsSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "LinksAndPreviewsSafe"
+      }
+    },
+    {
+      "file": "formal/ChatExperienceAndAvatars.tla",
+      "action": "UpdateConnectionProvider",
+      "original": "  /\\ IF ~(actor \\in {\"owner\", \"owning_member\"}) \\/ connStatus # \"active\" \\/ ~targetParticipantActive \\/ connIsContact",
+      "replacement": "  /\\ IF ~(actor \\in {\"owner\", \"owning_member\"}) \\/ connStatus # \"active\" \\/ connIsContact",
+      "defect": "N11: Allowing connection provider updates when targetParticipantActive is false violates ProviderUpdateAuthorized",
+      "expect": {
+        "kind": "invariant",
+        "name": "ProviderUpdateAuthorized"
+      }
+    }
+  ],
+  "limits": [
+    "The TLA+ model abstracts all 117 WCAG >= 3.0:1 luminance calculations, Unicode ZWJ and flag grapheme initials, URL parser host preservation and Markdown preview stripping details beyond deceptive host-hint enforcement, SQL privilege and NB402 read-only lock checks, non-UTC midnight calendar grouping across America/Los_Angeles and Asia/Tokyo, 400-line module caps, mobile 390x844 overflow checks, and axe-core audits; those are verified by the linked unit, pgTAP, integration, and Playwright controls."
+  ]
+}

@@ -280,6 +280,7 @@ import {
   setConnectionPayloadModeInTx,
   getWorkspaceConnectionInTx,
   updateConnectionDestinationInTx,
+  updateConnectionProviderInTx,
   updateParticipantProfileInTx,
   withRlsTransaction,
   type AppendFailure as DbAppendFailure,
@@ -1384,6 +1385,15 @@ function createConnectionAdminScope(
           command.connectionId,
         );
       }, mapConnectionAdminFailure),
+    updateConnectionProvider: (command) =>
+      runDbCall(
+        () =>
+          updateConnectionProviderInTx(rlsTx, principal, {
+            connectionId: command.connectionId,
+            provider: command.provider,
+          }),
+        mapConnectionAdminFailure,
+      ),
     updateConnection: (command) =>
       runDbCall(
         () =>

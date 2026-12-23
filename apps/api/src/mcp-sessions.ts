@@ -28,12 +28,14 @@ import {
 } from "@nech/domain";
 import {
   createMcpEndpoint,
+  createMcpSessionClientState,
   initializesSession,
   runRequestTransport,
   mcpHttpError,
   type AuthenticatedMcpRequest,
   type McpHandlerDeps,
   type McpSubscriptions,
+  type MutableMcpSessionClientState,
 } from "./mcp";
 import { matchesAuthNotification, type RealtimeBroker } from "./realtime";
 
@@ -100,6 +102,7 @@ interface Session {
   readonly endpoint: ReturnType<typeof createMcpEndpoint>;
   readonly transport: WebStandardStreamableHTTPServerTransport;
   readonly subscriptions: McpSubscriptions;
+  readonly clientState: MutableMcpSessionClientState;
   readonly closeWaiters: Set<() => void>;
   state: McpSessionState;
   pending: Pending;
@@ -630,6 +633,7 @@ export function createMcpSessionManager(
         handlers,
         session.subscriptions,
         promise,
+        session.clientState,
       );
       if (session.closed) return sessionNotFound();
       response.headers.set("Mcp-Session-Id", session.id);
@@ -800,6 +804,7 @@ export function createMcpSessionManager(
           session.state = removeSubscription(session.state, uri);
         },
       };
+      const clientState = createMcpSessionClientState();
       const session: Session = {
         id,
         principalKey: key,
@@ -813,9 +818,15 @@ export function createMcpSessionManager(
         closed: false,
         streamOpen: false,
         getInFlight: false,
-        endpoint: createMcpEndpoint(transport, handlers, subscriptions),
+        endpoint: createMcpEndpoint(
+          transport,
+          handlers,
+          subscriptions,
+          clientState,
+        ),
         transport,
         subscriptions,
+        clientState,
         state: emptyMcpSessionState(),
         pending: new Map(),
         flushing: false,

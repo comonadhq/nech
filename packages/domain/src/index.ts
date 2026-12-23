@@ -132,6 +132,7 @@ export {
   type SigningSecretStatus,
   type UpdateConnectionCommand,
   type UpdateConnectionInput,
+  type UpdateConnectionProviderCommand,
   type UpdateConnectionResponse,
   type UpdatedConnectionSnapshot,
 } from "./connections";

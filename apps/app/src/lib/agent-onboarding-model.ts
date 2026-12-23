@@ -486,3 +486,41 @@ export function resolveSenderBadgeSpec(
     tone: "neutral",
   };
 }
+
+export function resolveCreatedGuideDisplay(
+  createdGuide: {
+    readonly connectionId: string;
+    readonly participantDisplayName: string;
+    readonly presetSlug: AgentPresetSlug;
+    readonly provider: string;
+  },
+  connections: readonly {
+    readonly connectionId: string;
+    readonly participantDisplayName: string;
+    readonly provider: string;
+  }[],
+): {
+  readonly agentName: string;
+  readonly provider: string;
+  readonly presetSlug: AgentPresetSlug;
+} {
+  const live = connections.find(
+    (item) => item.connectionId === createdGuide.connectionId,
+  );
+  if (live === undefined) {
+    return {
+      agentName: createdGuide.participantDisplayName,
+      provider: createdGuide.provider,
+      presetSlug: createdGuide.presetSlug,
+    };
+  }
+  const provider = live.provider;
+  const presetSlug: AgentPresetSlug = isAgentPresetSlug(provider)
+    ? provider
+    : (resolveAgentHarness(provider)?.presetSlug ?? "custom");
+  return {
+    agentName: live.participantDisplayName,
+    provider,
+    presetSlug,
+  };
+}

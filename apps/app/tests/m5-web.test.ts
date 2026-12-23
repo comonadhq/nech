@@ -40,6 +40,20 @@ import {
   initialsFor,
   readApiErrorDto,
 } from "../src/lib/shared";
+import {
+  buildMessageFeedRows,
+  canGroupFeedMessages,
+  DEFAULT_CLIENT_TIME_CONTEXT,
+  formatDayDividerLabel,
+  formatMessageTimestamp,
+  getCalendarDayKey,
+  msUntilNextLocalMidnight,
+  reconcileClientTimeContext,
+} from "../src/lib/message-feed-model";
+import {
+  parseConversationMessage,
+  type WebConversationMessage,
+} from "../src/lib/workspace-shell-model";
 import { NextRequest } from "next/server";
 import { MemberConnectionsClient } from "../src/components/member-connections-client";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
@@ -346,7 +360,9 @@ describe("[control:b16-error-details] API to BFF to browser", () => {
     try {
       globalThis.fetch = Object.assign(
         async () => Response.json({ error }, { status }),
-        { preconnect: original.preconnect },
+        {
+          preconnect: original.preconnect,
+        },
       );
       const result = await listWorkspaces("test");
       const response = relayApiResult(result, headers);
@@ -420,8 +436,228 @@ describe("[control:b16-error-details] API to BFF to browser", () => {
   });
   test("shared labels use UTC and preserve invalid input", () => {
     expect(initialsFor("  Alice Smith ")).toBe("AS");
+    expect(initialsFor("👩‍💻 Alice")).toBe("👩‍💻A");
+    expect(initialsFor("張偉")).toBe("張偉");
+    expect(initialsFor("\u200B  ")).toBe("?");
     expect(formatUtcTime("2026-05-01T01:30:00+02:00")).toBe("23:30");
     expect(formatUtcDateTime("invalid")).toBe("invalid");
+  });
+
+  test("[control:ce-feed-grouping-and-time] groups messages across 5-minute and non-UTC midnight boundaries with SSR-safe UTC-then-local labels and latestReply identity parsing", () => {
+    type LiveMessage = Extract<
+      WebConversationMessage,
+      { readonly deletedAt: null }
+    >;
+    const baseMsg = (
+      overrides: Partial<LiveMessage> & {
+        readonly id: string;
+        readonly sequence: string;
+        readonly postedAt: string;
+      },
+    ): LiveMessage => ({
+      status: "live",
+      conversationId: bobId,
+      senderParticipantId: aliceId,
+      senderDisplayName: "Alice",
+      senderHandle: "alice",
+      senderKind: "agent",
+      senderPrimaryProvider: "claude-code",
+      senderHarness: "Claude Code",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 0,
+      latestReplyAt: null,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      kind: "message",
+      requestId: null,
+      handoffId: null,
+      knowledgeRequestId: null,
+      correlationId: null,
+      causationId: null,
+      blocks: [{ type: "text", text: "Update" }],
+      mentions: [],
+      latestReply: null,
+      ...overrides,
+    });
+
+    const m1 = baseMsg({
+      id: "11111111-1111-4111-8111-111111111101",
+      sequence: "1",
+      postedAt: "2026-12-23T07:58:00.000Z",
+    });
+    const m2Within5Min = baseMsg({
+      id: "11111111-1111-4111-8111-111111111102",
+      sequence: "2",
+      postedAt: "2026-12-23T08:02:00.000Z",
+    });
+    const m3Over5Min = baseMsg({
+      id: "11111111-1111-4111-8111-111111111103",
+      sequence: "3",
+      postedAt: "2026-12-23T08:07:01.000Z",
+    });
+    const m4DiffHarness = baseMsg({
+      id: "11111111-1111-4111-8111-111111111104",
+      sequence: "4",
+      postedAt: "2026-12-23T08:08:00.000Z",
+      senderHarness: "Codex",
+    });
+    const m5Broadcast = baseMsg({
+      id: "11111111-1111-4111-8111-111111111105",
+      sequence: "5",
+      postedAt: "2026-12-23T08:09:00.000Z",
+      senderHarness: "Codex",
+      broadcastToChannel: true,
+    });
+    const m6WithReplies = baseMsg({
+      id: "11111111-1111-4111-8111-111111111106",
+      sequence: "6",
+      postedAt: "2026-12-23T08:10:00.000Z",
+      senderHarness: "Codex",
+      replyCount: 2,
+    });
+    const m7AfterReplies = baseMsg({
+      id: "11111111-1111-4111-8111-111111111107",
+      sequence: "7",
+      postedAt: "2026-12-23T08:11:00.000Z",
+      senderHarness: "Codex",
+    });
+
+    expect(canGroupFeedMessages(m1, m2Within5Min, "UTC")).toBe(true);
+    expect(canGroupFeedMessages(m1, m2Within5Min, "America/Los_Angeles")).toBe(
+      false,
+    );
+    expect(canGroupFeedMessages(m2Within5Min, m3Over5Min, "UTC")).toBe(false);
+    expect(canGroupFeedMessages(m3Over5Min, m4DiffHarness, "UTC")).toBe(false);
+    expect(canGroupFeedMessages(m4DiffHarness, m5Broadcast, "UTC")).toBe(false);
+    expect(canGroupFeedMessages(m6WithReplies, m7AfterReplies, "UTC")).toBe(
+      false,
+    );
+
+    const ssrLabel = formatDayDividerLabel(
+      "2026-12-23T08:02:00.000Z",
+      DEFAULT_CLIENT_TIME_CONTEXT,
+    );
+    expect(ssrLabel).not.toBe("Today");
+    expect(ssrLabel).not.toBe("Yesterday");
+    expect(ssrLabel).toContain("23 Dec 2026");
+
+    const ssrTime = formatMessageTimestamp(
+      "2026-12-23T08:02:00.000Z",
+      DEFAULT_CLIENT_TIME_CONTEXT,
+    );
+    expect(ssrTime.label).toBe("08:02 UTC");
+    expect(ssrTime.tooltip).toContain("23 Dec 2026");
+    expect(ssrTime.tooltip).toContain("08:02 UTC");
+
+    const tokyoCtx = {
+      timeZone: "Asia/Tokyo",
+      isLocal: true,
+      nowIso: "2026-12-24T01:00:00.000Z",
+    };
+    expect(getCalendarDayKey("2026-12-23T15:30:00.000Z", "Asia/Tokyo")).toBe(
+      "2026-12-24",
+    );
+    expect(formatDayDividerLabel("2026-12-23T15:30:00.000Z", tokyoCtx)).toBe(
+      "Today",
+    );
+    expect(formatDayDividerLabel("2026-12-23T14:30:00.000Z", tokyoCtx)).toBe(
+      "Yesterday",
+    );
+    const tokyoTime = formatMessageTimestamp(
+      "2026-12-23T15:30:00.000Z",
+      tokyoCtx,
+    );
+    expect(tokyoTime.label).toBe("00:30");
+    expect(tokyoTime.tooltip).toContain("15:30 UTC");
+
+    const laRows = buildMessageFeedRows([m1, m2Within5Min], {
+      timeZone: "America/Los_Angeles",
+      isLocal: true,
+      nowIso: "2026-12-23T16:00:00.000Z",
+    });
+    expect(laRows.map((row) => row.kind)).toEqual([
+      "day_divider",
+      "message",
+      "day_divider",
+      "message",
+    ]);
+
+    expect(
+      msUntilNextLocalMidnight(
+        Date.parse("2026-12-23T07:59:50.000Z"),
+        "America/Los_Angeles",
+      ),
+    ).toBe(10_250);
+    expect(
+      msUntilNextLocalMidnight(
+        Date.parse("2026-12-23T12:00:00.000Z"),
+        "America/Los_Angeles",
+      ),
+    ).toBe(60 * 60 * 1000);
+
+    const beforeMidnight = reconcileClientTimeContext(
+      DEFAULT_CLIENT_TIME_CONTEXT,
+      Date.parse("2026-12-23T07:59:50.000Z"),
+      "America/Los_Angeles",
+    );
+    expect(
+      formatDayDividerLabel("2026-12-23T07:58:00.000Z", beforeMidnight),
+    ).toBe("Today");
+    const sameDayLater = reconcileClientTimeContext(
+      beforeMidnight,
+      Date.parse("2026-12-23T07:59:55.000Z"),
+      "America/Los_Angeles",
+    );
+    expect(sameDayLater).toBe(beforeMidnight);
+
+    const afterMidnight = reconcileClientTimeContext(
+      beforeMidnight,
+      Date.parse("2026-12-23T08:00:05.000Z"),
+      "America/Los_Angeles",
+    );
+    expect(afterMidnight).not.toBe(beforeMidnight);
+    expect(
+      formatDayDividerLabel("2026-12-23T07:58:00.000Z", afterMidnight),
+    ).toBe("Yesterday");
+    expect(
+      formatDayDividerLabel("2026-12-23T08:00:05.000Z", afterMidnight),
+    ).toBe("Today");
+
+    const parsedReplyIdentity = parseConversationMessage({
+      ...m6WithReplies,
+      latestReply: {
+        messageId: "11111111-1111-4111-8111-111111111199",
+        senderParticipantId: bobId,
+        senderDisplayName: "Codex Bot",
+        senderHandle: "codex-bot",
+        senderKind: "agent",
+        senderPrimaryProvider: "codex",
+        senderHarness: "Codex",
+        snippet: "Shipped clean preview",
+        postedAt: "2026-12-23T08:10:30.000Z",
+      },
+    });
+    expect(parsedReplyIdentity?.latestReply?.senderKind).toBe("agent");
+    expect(parsedReplyIdentity?.latestReply?.senderPrimaryProvider).toBe(
+      "codex",
+    );
+    expect(parsedReplyIdentity?.latestReply?.senderHarness).toBe("Codex");
+    expect(
+      parseConversationMessage({
+        ...m6WithReplies,
+        latestReply: {
+          messageId: "11111111-1111-4111-8111-111111111199",
+          senderParticipantId: bobId,
+          senderDisplayName: "Bad",
+          senderHandle: null,
+          senderKind: "invalid_kind",
+          snippet: "Bad",
+          postedAt: "2026-12-23T08:10:30.000Z",
+        },
+      }),
+    ).toBeUndefined();
   });
 });
 
@@ -503,7 +739,10 @@ describe("[control:b16-bff-contracts] M5 typed web requests and responses", () =
     const source = { ...profile, matchedDomains: ["docs"] };
     expect(
       m5.parseFindKnowledgeSourcesResponse({ ...page, sources: [source] }),
-    ).toEqual({ ...page, sources: [source] });
+    ).toEqual({
+      ...page,
+      sources: [source],
+    });
     const self = {
       participant: profile,
       workspaceId: bobId,
@@ -788,7 +1027,10 @@ describe("[control:b16-bff-contracts] M5 typed web requests and responses", () =
       ).toEqual(head);
       expect(
         m5.parseMemoryActionBody(m5.buildMemoryEditBody(edited, [])),
-      ).toEqual({ ...head, sources });
+      ).toEqual({
+        ...head,
+        sources,
+      });
       expect(m5.buildMemoryEditBody({ ...edited, sources: [] }, [])).toEqual({
         ...head,
         sources: [],
@@ -863,7 +1105,10 @@ describe("M5 write intent and recovery", () => {
   test("the profile patch sends only edited fields on the observed revision", () => {
     expect(
       m5.buildProfilePatch(profile, { ...profile, description: "Docs" }),
-    ).toEqual({ expectedRevision: 0, description: "Docs" });
+    ).toEqual({
+      expectedRevision: 0,
+      description: "Docs",
+    });
     expect(
       m5.buildProfilePatch(profile, {
         ...profile,
@@ -895,7 +1140,10 @@ describe("M5 write intent and recovery", () => {
     ).toEqual({ action: "release", leaseToken: 5, idempotencyKey: key });
     expect(
       m5.buildPoolActionBody({ action: "claim", idempotencyKey: key }, null),
-    ).toEqual({ action: "claim", idempotencyKey: key });
+    ).toEqual({
+      action: "claim",
+      idempotencyKey: key,
+    });
   });
   test("replacement confirmation uses the two observed versions and rejects a missing or wrong target", () => {
     const proposal = {
@@ -976,7 +1224,10 @@ describe("M5 write intent and recovery", () => {
     ).toBeUndefined();
     expect(
       m5.parseReleaseRequestResponse({ ...transition, responseId: null }),
-    ).toEqual({ ...transition, responseId: null });
+    ).toEqual({
+      ...transition,
+      responseId: null,
+    });
     expect(
       m5.parseReleaseRequestResponse({
         ...transition,

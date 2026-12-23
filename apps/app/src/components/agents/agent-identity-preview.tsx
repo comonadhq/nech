@@ -96,7 +96,11 @@ export function AgentIdentityPreview({
       <div className="flex flex-wrap items-center gap-2 break-all">
         <strong>{name.trim() || "Nech coder"}</strong>
         <Badge tone="neutral" className="inline-flex items-center gap-1">
-          <HarnessIcon harness={provider} className="h-3 w-3" />
+          <HarnessIcon
+            harness={provider}
+            colorMode="brand"
+            className="h-3 w-3"
+          />
           <span>{resolveAgentHarness(provider)?.displayName ?? provider}</span>
         </Badge>
         <span className="text-ink-muted">

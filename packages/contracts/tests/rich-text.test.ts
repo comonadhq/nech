@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 import {
   collectRenderedMentionIds,
   DEFAULT_WORKSPACE_ORIGINS,
+  formatSmartLinkLabel,
   parseRichMessageBlocks,
   parseRichText,
   resolveRichLink,
   scanInlineMentions,
   shortenUrlLabel,
+  toPlainMessagePreview,
   WORKFLOW_STATUS_TAGS,
   type RichBlock,
   type RichInline,
@@ -730,6 +732,7 @@ describe("rich text parser and link policy", () => {
             kind: "external_link",
             href: "https://example.com/",
             children: [{ kind: "text", text: "https://example.com" }],
+            bare: true,
           },
         ],
       },
@@ -755,6 +758,7 @@ describe("rich text parser and link policy", () => {
             kind: "external_link",
             href: "https://example.com/list",
             children: [{ kind: "text", text: "https://example.com/list" }],
+            bare: true,
           },
         ],
       },
@@ -910,6 +914,7 @@ describe("rich text parser and link policy", () => {
             kind: "external_link",
             href: "https://example.com/",
             children: [{ kind: "text", text: "https://example.com" }],
+            bare: true,
           },
         ],
       },
@@ -1039,6 +1044,7 @@ describe("rich text parser and link policy", () => {
             kind: "external_link",
             href: "https://example.com/tab",
             children: [{ kind: "text", text: "https://example.com/tab" }],
+            bare: true,
           },
         ],
       },
@@ -1528,6 +1534,7 @@ describe("rich text parser and link policy", () => {
             kind: "external_link",
             href: "https://example.com/",
             children: [{ kind: "text", text: "https://example.com" }],
+            bare: true,
           },
           { kind: "text", text: " " },
           {
@@ -2400,6 +2407,7 @@ describe("rich text parser and link policy", () => {
             text: "https://en.wikipedia.org/wiki/Markdown_(markup_language)",
           },
         ],
+        bare: true,
       },
       {
         kind: "external_link",
@@ -2410,6 +2418,7 @@ describe("rich text parser and link policy", () => {
             text: "https://[2001:db8::1]",
           },
         ],
+        bare: true,
       },
       {
         kind: "external_link",
@@ -2607,6 +2616,7 @@ describe("rich text parser and link policy", () => {
         children: [
           { kind: "text", text: "https://xn--bcher-kva.example/catalog" },
         ],
+        bare: true,
       },
       {
         kind: "external_link",
@@ -2738,11 +2748,13 @@ describe("rich text parser and link policy", () => {
         kind: "external_link",
         href: "mailto:info@xn--bcher-kva.example",
         children: [{ kind: "text", text: "mailto:info@xn--bcher-kva.example" }],
+        bare: true,
       },
       {
         kind: "external_link",
         href: "mailto:info@xn--bcher-kva.example",
         children: [{ kind: "text", text: "mailto:info@xn--bcher-kva.example" }],
+        bare: true,
       },
       {
         kind: "external_link",
@@ -3024,11 +3036,13 @@ describe("rich text parser and link policy", () => {
         kind: "external_link",
         href: "https://example.com/docs",
         children: [{ kind: "text", text: "https://example.com/docs" }],
+        bare: true,
       },
       {
         kind: "external_link",
         href: "https://example.com/",
         children: [{ kind: "text", text: "https://example.com" }],
+        bare: true,
       },
     ]);
 
@@ -3207,6 +3221,7 @@ describe("rich text parser and link policy", () => {
             kind: "external_link",
             href: "https://portal.example/",
             children: [{ kind: "text", text: "https://portal.example" }],
+            bare: true,
           },
           { kind: "text", text: ")" },
         ],
@@ -3847,6 +3862,7 @@ describe("rich text parser and link policy", () => {
         kind: "external_link",
         href: "https://example.org/",
         children: [{ kind: "text", text: "https://example.org" }],
+        bare: true,
       },
     ]);
 
@@ -3871,6 +3887,7 @@ describe("rich text parser and link policy", () => {
         kind: "external_link",
         href: "https://example.com/doc",
         children: [{ kind: "text", text: "https://example.com/doc" }],
+        bare: true,
       },
     ]);
 
@@ -3909,7 +3926,205 @@ describe("rich text parser and link policy", () => {
         kind: "external_link",
         href: "https://bar.com/",
         children: [{ kind: "text", text: "https://bar.com" }],
+        bare: true,
       },
     ]);
+  });
+
+  test("[control:ce-smart-link-label] formats compact smart link labels while keeping exact hosts, http schemes, custom ports, and refusal safety", () => {
+    expect(
+      formatSmartLinkLabel("https://github.com/comonadhq/nech/pull/64"),
+    ).toEqual({
+      label: "github.com/comonadhq/nech#64",
+      kind: "github_pr",
+      compact: true,
+    });
+    expect(
+      formatSmartLinkLabel("https://github.com/comonadhq/nech/issues/63"),
+    ).toEqual({
+      label: "github.com/comonadhq/nech#63",
+      kind: "github_issue",
+      compact: true,
+    });
+    expect(
+      formatSmartLinkLabel(
+        "https://github.com/comonadhq/nech/commit/d6dde30149ee8764b0feb0ec2bb58b85c989d915",
+      ),
+    ).toEqual({
+      label: "github.com/comonadhq/nech@d6dde30",
+      kind: "github_commit",
+      compact: true,
+    });
+    expect(
+      formatSmartLinkLabel(
+        "https://gitlab.com/org/team/repo/-/merge_requests/12",
+      ),
+    ).toEqual({
+      label: "gitlab.com/org/team/repo!12",
+      kind: "gitlab_mr",
+      compact: true,
+    });
+    expect(
+      formatSmartLinkLabel("https://linear.app/comonad/issue/NECH-42/fix-feed"),
+    ).toEqual({
+      label: "linear.app/NECH-42",
+      kind: "linear_issue",
+      compact: true,
+    });
+
+    expect(
+      formatSmartLinkLabel("http://github.com/comonadhq/nech/pull/64"),
+    ).toEqual({
+      label: "http://github.com/comonadhq/nech/pull/64",
+      kind: "web",
+      compact: false,
+    });
+    expect(
+      formatSmartLinkLabel("https://github.com:8443/comonadhq/nech/issues/63"),
+    ).toEqual({
+      label: "github.com:8443/comonadhq/nech/issues/63",
+      kind: "web",
+      compact: true,
+    });
+    expect(
+      formatSmartLinkLabel("https://github.com/comonadhq/nech/issues/63?tab=1"),
+    ).toEqual({
+      label: "github.com/comonadhq/nech/issues/63?tab=1",
+      kind: "web",
+      compact: true,
+    });
+
+    const punycode = formatSmartLinkLabel("https://bücher.example/docs/start");
+    expect(punycode.label).toContain("xn--bcher-kva.example");
+    expect(punycode.kind).toBe("web");
+
+    const longHost = formatSmartLinkLabel(
+      "https://accounts.google.com.session-verification.evil.example/login/step/1/token/abcdef123456",
+    );
+    expect(longHost.label).toContain(
+      "accounts.google.com.session-verification.evil.example",
+    );
+
+    expect(formatSmartLinkLabel("mailto:info@bücher.example")).toEqual({
+      label: "mailto:info@xn--bcher-kva.example",
+      kind: "mailto",
+      compact: false,
+    });
+    expect(formatSmartLinkLabel("javascript:alert(1)")).toEqual({
+      label: "javascript:alert(1)",
+      kind: "raw",
+      compact: false,
+    });
+  });
+
+  test("[control:ce-plain-preview] strips Markdown syntax, unsafe link schemes, and raw mention UUIDs across multi-block previews", () => {
+    const bobId = "00000000-0000-4000-8000-000000000002";
+    const unknownId = "00000000-0000-4000-8000-000000000099";
+    const preview = toPlainMessagePreview({
+      blocks: [
+        {
+          type: "text",
+          text: [
+            "## [DONE] Release summary",
+            "> Shipped **bold** and `code` with [Docs](https://docs.nech.ai) and [bad](javascript:alert(1))",
+            `- Ping @[nech:p:${bobId}] and @[nech:p:${unknownId}]`,
+            "See https://github.com/comonadhq/nech/pull/64",
+            "",
+            "| Col | Val |",
+            "| --- | --- |",
+            "| Ok | 1 |",
+          ].join("\n"),
+        },
+        {
+          type: "text",
+          text: "```ts\nconst x = 1;\n```",
+        },
+      ],
+      mentions: [
+        { participantId: bobId, displayName: "Bob Member", handle: "bob" },
+      ],
+      maxCodePoints: 240,
+    });
+
+    expect(preview).toBe(
+      "[DONE] Release summary Shipped bold and code with Docs and bad Ping @bob and @Participant See github.com/comonadhq/nech#64 Col Val Ok 1 const x = 1;",
+    );
+
+    expect(
+      toPlainMessagePreview({
+        text: "Check [bad](javascript:alert(1)) and [angle](<javascript:alert(1)>) and `[bad](javascript:alert(1))` ok",
+        maxCodePoints: 160,
+      }),
+    ).toBe("Check bad and angle and [bad](javascript:alert(1)) ok");
+
+    expect(
+      toPlainMessagePreview({
+        text: "Check [**bad**](javascript:alert(1)) and [*it*](vbscript:msg) and [~~del~~](data:text/html,hi) and [`code`](javascript:alert(1)) and [**a** *b*](<file:///etc/passwd>) and **[**nested**](javascript:alert(1))** and `[bad](javascript:alert(1))`",
+        maxCodePoints: 240,
+      }),
+    ).toBe(
+      "Check bad and it and del and code and a b and nested and [bad](javascript:alert(1))",
+    );
+
+    expect(
+      toPlainMessagePreview({
+        text: "Keep `$$` and `$&` and `$'` literal in code",
+        maxCodePoints: 160,
+      }),
+    ).toBe("Keep $$ and $& and $' literal in code");
+
+    expect(
+      toPlainMessagePreview({
+        text: "Link [`[bad](javascript:alert(1))`](https://example.com) and [See `[bad](javascript:alert(1))`](https://example.com) ok",
+        maxCodePoints: 160,
+      }),
+    ).toBe(
+      "Link [bad](javascript:alert(1)) and See [bad](javascript:alert(1)) ok",
+    );
+
+    expect(
+      toPlainMessagePreview({
+        text: "Bare https://github.com/a/b/pull/1 vs explicit [https://github.com/a/b/pull/1](https://github.com/a/b/pull/1)",
+        maxCodePoints: 160,
+      }),
+    ).toBe("Bare github.com/a/b#1 vs explicit https://github.com/a/b/pull/1");
+
+    expect(
+      toPlainMessagePreview({
+        blocks: [
+          { type: "redacted" },
+          { type: "text", text: "must not appear" },
+        ],
+        maxCodePoints: 160,
+      }),
+    ).toBe("Message content redacted.");
+
+    expect(
+      toPlainMessagePreview({
+        text: "😀".repeat(20),
+        maxCodePoints: 10,
+      }),
+    ).toBe(`${"😀".repeat(9)}…`);
+
+    const upperUuid = "00000000-0000-4000-8000-00000000AABB";
+    const blankNameId = "00000000-0000-4000-8000-00000000ccdd";
+    expect(
+      toPlainMessagePreview({
+        text: `Ping @[nech:p:${upperUuid}] and @[nech:p:${blankNameId}]`,
+        mentions: [
+          {
+            participantId: upperUuid,
+            displayName: "Alice",
+            handle: "alice",
+          },
+          {
+            participantId: blankNameId,
+            displayName: "   ",
+            handle: null,
+          },
+        ],
+        maxCodePoints: 160,
+      }),
+    ).toBe("Ping @alice and @Participant");
   });
 });

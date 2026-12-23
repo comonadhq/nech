@@ -28,14 +28,15 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(31);
-    const addMetadata = files.at(-7);
-    const validateMetadata = files.at(-6);
-    const addCimd = files.at(-5);
-    const validateCimd = files.at(-4);
-    const addWorkspaceIdentity = files.at(-3);
-    const addSenderHarness = files.at(-2);
-    const validateSenderHarness = files.at(-1);
+    expect(files).toHaveLength(32);
+    const addMetadata = files.at(-8);
+    const validateMetadata = files.at(-7);
+    const addCimd = files.at(-6);
+    const validateCimd = files.at(-5);
+    const addWorkspaceIdentity = files.at(-4);
+    const addSenderHarness = files.at(-3);
+    const validateSenderHarness = files.at(-2);
+    const addChatExperience = files.at(-1);
     if (
       addMetadata !== "20261226000100_mcp_connection_metadata.sql" ||
       validateMetadata !==
@@ -45,12 +46,14 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
       addWorkspaceIdentity !== "20261228000100_workspace_identity.sql" ||
       addSenderHarness !== "20261229000100_message_sender_harness.sql" ||
       validateSenderHarness !==
-        "20261229000200_message_sender_harness_validate.sql"
+        "20261229000200_message_sender_harness_validate.sql" ||
+      addChatExperience !==
+        "20261230000100_chat_experience_and_connection_provider.sql"
     )
       throw new Error(
-        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), and sender harness (30, 31) migrations",
+        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), and chat experience (32) migrations",
       );
-    for (const file of files.slice(0, -7)) await apply(file);
+    for (const file of files.slice(0, -8)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
     const creatorUserId = crypto.randomUUID();
@@ -137,6 +140,7 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
         convalidated: true,
       })),
     );
+    await apply(addChatExperience);
     expect([
       ...(await db`select id,created_slug,created_name from public.workspaces where id=${workspaceId}`),
     ]).toEqual([

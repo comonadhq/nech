@@ -60,11 +60,19 @@ export {
   type LinkSiteIconProps,
 } from "./components/link-site-icon";
 export {
+  BRAND_ICON_THEMES,
+  getBrandIconTheme,
   HARNESS_ICONS,
   SITE_ICONS,
+  type BrandIconTheme,
   type HarnessSvgDefinition,
   type HarnessSvgElement,
 } from "./components/harness-icons";
+export {
+  ParticipantAvatar,
+  type ParticipantAvatarProps,
+  type ParticipantAvatarSize,
+} from "./components/participant-avatar";
 export {
   CopyCodeBlock,
   type CopyCodeBlockProps,

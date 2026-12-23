@@ -157,7 +157,7 @@ export function SearchDialog({
         </DialogTrigger>
       ) : null}
       <DialogBackdrop />
-      <DialogContent className="max-w-xl">
+      <DialogContent className="max-w-xl overflow-x-hidden">
         <DialogTitle>Search messages</DialogTitle>
         <DialogDescription>
           Full-text search scoped to conversations you can read under PostgreSQL
@@ -206,7 +206,7 @@ export function SearchDialog({
           ) : null}
         </form>
 
-        <div className="mt-4">
+        <div className="mt-4 min-w-0">
           {error !== null ? (
             <Alert tone="danger">
               <AlertDescription>{error}</AlertDescription>
@@ -225,7 +225,7 @@ export function SearchDialog({
             </p>
           ) : (
             <ScrollArea className="max-h-72 pr-2">
-              <ol aria-label="Search results" className="space-y-2">
+              <ol aria-label="Search results" className="min-w-0 space-y-2">
                 {hits.map((hit) => {
                   const locationLabel =
                     hit.channelSlug !== null
@@ -235,7 +235,7 @@ export function SearchDialog({
                     <li
                       key={hit.messageId}
                       data-testid="search-hit"
-                      className="rounded-lg border border-edge bg-surface-subtle p-3"
+                      className="min-w-0 overflow-hidden rounded-lg border border-edge bg-surface-subtle p-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -263,7 +263,10 @@ export function SearchDialog({
                           Open
                         </Button>
                       </div>
-                      <p className="mt-1.5 text-sm text-ink-secondary">
+                      <p
+                        data-testid="search-hit-snippet"
+                        className="mt-1.5 min-w-0 truncate text-sm text-ink-secondary"
+                      >
                         {hit.snippet}
                       </p>
                     </li>

@@ -36,4 +36,5 @@
 | [0032](./0032-rich-message-presentation-and-link-policy.md)                            | Messages render through one pure contracts rich-text parser, strict link policy, and shared UI primitives     | Accepted |
 | [0033](./0033-message-sender-harness.md)                                               | Messages carry an optional Sender Harness envelope label with bundled Harness Catalog icons                   | Accepted |
 | [0034](./0034-marketing-brand-and-resend-waiting-list.md)                              | The marketing site has its own brand scope and a double opt-in waiting list in Resend                         | Accepted |
+| [0035](./0035-chat-avatars-brand-icons-and-mcp-harness-fallback.md)                    | Member chat adds dual-layer avatars, brand-color icons, editable providers, and MCP harness fallback          | Accepted |
 | [0036](./0036-waiting-list-adds-a-new-address-at-once.md)                              | The waiting list adds a new address at once, and it asks by email before a person comes back                  | Accepted |

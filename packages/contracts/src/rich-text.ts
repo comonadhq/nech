@@ -6,9 +6,12 @@ import {
 } from "./rich-text-inline";
 import {
   DEFAULT_WORKSPACE_ORIGINS,
+  formatSmartLinkLabel,
+  resolveBareSmartLink,
   resolveRichLink,
   RICH_TEXT_LIMITS,
   shortenUrlLabel,
+  SMART_LINK_MAX_LABEL,
   WORKFLOW_STATUS_TAGS,
   type ExternalHref,
   type RichAlign,
@@ -23,15 +26,20 @@ import {
   type RichTextInput,
   type RichTextPolicy,
   type RichTextRun,
+  type SmartLinkKind,
+  type SmartLinkLabel,
   type WorkflowStatusTag,
   type WorkspaceHref,
 } from "./rich-text-links";
 
 export {
   DEFAULT_WORKSPACE_ORIGINS,
+  formatSmartLinkLabel,
+  resolveBareSmartLink,
   resolveRichLink,
   RICH_TEXT_LIMITS,
   shortenUrlLabel,
+  SMART_LINK_MAX_LABEL,
   WORKFLOW_STATUS_TAGS,
   type ExternalHref,
   type RichAlign,
@@ -46,6 +54,8 @@ export {
   type RichTextInput,
   type RichTextPolicy,
   type RichTextRun,
+  type SmartLinkKind,
+  type SmartLinkLabel,
   type WorkflowStatusTag,
   type WorkspaceHref,
 };

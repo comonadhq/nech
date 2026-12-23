@@ -1024,3 +1024,80 @@ test("B17 keeps a failed post charge and rejects each of the eight contact posts
       await runtime.dispose();
     }
   }));
+
+test("[control:ce-tx-atomic-rollback] runUpdateConnection rolls back destination and payload mode atomically when provider edit hits inbound secret conflict", () =>
+  fixture(async (f) => {
+    const secretCipher = createSecretCipher(
+      must(
+        parseSecretKeyRing({
+          NECH_SECRET_KEYS: "ce:" + randomBytes(32).toString("base64"),
+          NECH_SECRET_ACTIVE_KEY_ID: "ce",
+        }),
+      ),
+    );
+    const runtime = createProcessRuntime(
+      createRlsProcessLayer(f.db, {
+        secretCipher,
+        dnsLookup: async () => [{ address: "93.184.216.34", family: 4 }],
+      }),
+      { publicApiOrigin: "https://api.nech.ai" },
+    );
+    try {
+      const created = must(
+        await runtime.runCreateConnection(f.human, {
+          displayName: "Atomic Rollback Bot",
+          participantKind: "agent",
+          transport: "webhook",
+          provider: "custom",
+          destinationUrl: "https://initial.acme-agent.dev/hook",
+        }),
+      );
+      must(
+        await runtime.runSetSigningSecret(f.human, {
+          connectionId: created.connectionId,
+          purpose: "inbound_verify",
+          secret: "atomic-rollback-secret-16-chars",
+          overlapSeconds: 0,
+        }),
+      );
+
+      const conflict = await runtime.runUpdateConnection(f.human, {
+        connectionId: created.connectionId,
+        destinationUrl: "https://rolled-back.acme-agent.dev/hook",
+        deliveryPayloadMode: "pointer",
+        provider: "chatgpt",
+      });
+      expect(conflict).toMatchObject({
+        ok: false,
+        error: {
+          _tag: "Conflict",
+          reason: "provider_locked_by_inbound_secret",
+        },
+      });
+
+      const afterConflict = must(await runtime.runListConnections(f.human, {}));
+      const stored = afterConflict.connections.find(
+        (c) => c.connectionId === created.connectionId,
+      );
+      expect(stored?.destinationUrl).toBe(
+        "https://initial.acme-agent.dev/hook",
+      );
+      expect(stored?.payloadMode).toBe("full");
+      expect(stored?.provider).toBe("custom");
+
+      const updated = must(
+        await runtime.runUpdateConnection(f.human, {
+          connectionId: created.connectionId,
+          destinationUrl: "https://committed.acme-agent.dev/hook",
+          deliveryPayloadMode: "pointer",
+          provider: "cocode",
+        }),
+      );
+      expect(updated.provider).toBe("cocode");
+      expect(updated.destinationUrl).toBe(
+        "https://committed.acme-agent.dev/hook",
+      );
+    } finally {
+      await runtime.dispose();
+    }
+  }));

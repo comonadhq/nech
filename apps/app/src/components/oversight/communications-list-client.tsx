@@ -378,7 +378,10 @@ export function CommunicationsListClient({
           </Card>
 
           {submittedSearch !== "" ? (
-            <Card data-testid="oversight-search-results">
+            <Card
+              data-testid="oversight-search-results"
+              className="min-w-0 overflow-hidden"
+            >
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle as="h2" className="min-w-0 break-words">
@@ -413,7 +416,7 @@ export function CommunicationsListClient({
                     No matching messages found in owned-agent conversations.
                   </p>
                 ) : (
-                  <ul className="space-y-2.5">
+                  <ul className="min-w-0 space-y-2.5">
                     {(searchQuery.data?.hits ?? []).map((hit) => {
                       const root = hit.threadRootMessageId ?? hit.messageId;
                       const href =
@@ -424,7 +427,7 @@ export function CommunicationsListClient({
                         <li
                           key={hit.messageId}
                           data-testid="oversight-search-hit"
-                          className="rounded-lg border border-edge bg-surface-subtle p-3"
+                          className="min-w-0 overflow-hidden rounded-lg border border-edge bg-surface-subtle p-3"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -450,7 +453,10 @@ export function CommunicationsListClient({
                               Inspect
                             </Button>
                           </div>
-                          <p className="mt-1.5 text-sm text-ink-secondary">
+                          <p
+                            data-testid="oversight-search-hit-snippet"
+                            className="mt-1.5 min-w-0 truncate text-sm text-ink-secondary"
+                          >
                             {hit.snippet}
                           </p>
                         </li>
@@ -492,6 +498,7 @@ export function CommunicationsListClient({
                   <Card
                     key={conv.conversationId}
                     data-testid={`oversight-conversation-card-${conv.conversationId}`}
+                    className="min-w-0 overflow-hidden"
                   >
                     <CardHeader>
                       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -538,8 +545,11 @@ export function CommunicationsListClient({
                       </div>
                     </CardHeader>
                     {conv.latestMessagePreview !== null ? (
-                      <CardContent className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
-                        <p className="truncate">
+                      <CardContent className="flex min-w-0 items-center justify-between gap-2 text-xs text-ink-secondary">
+                        <p
+                          data-testid="oversight-latest-preview"
+                          className="min-w-0 flex-1 truncate"
+                        >
                           <span className="font-semibold text-ink">
                             {conv.latestMessagePreview.senderDisplayName}:
                           </span>{" "}

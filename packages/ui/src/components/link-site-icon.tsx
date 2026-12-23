@@ -7,6 +7,7 @@ import {
 import { cn } from "../lib/cn";
 import { renderHarnessSvgElement } from "./harness-icon";
 import {
+  getBrandIconTheme,
   HARNESS_ICONS,
   SITE_ICONS,
   type HarnessSvgDefinition,
@@ -15,6 +16,7 @@ import {
 export interface LinkSiteIconProps {
   readonly href: string;
   readonly surface?: "member" | "guest" | undefined;
+  readonly colorMode?: "brand" | "monochrome" | undefined;
   readonly size?: number | undefined;
   readonly className?: string | undefined;
 }
@@ -32,9 +34,11 @@ function resolveDefinition(id: LinkIconId): HarnessSvgDefinition {
 export function LinkSiteIcon({
   href,
   surface = "member",
+  colorMode = "monochrome",
   size,
   className,
 }: LinkSiteIconProps) {
+  const effectiveColorMode = surface === "guest" ? "monochrome" : colorMode;
   const resolvedId: LinkIconId =
     surface === "guest"
       ? /^mailto:/i.test(href.trim())
@@ -42,6 +46,10 @@ export function LinkSiteIcon({
         : "globe"
       : resolveLinkIconId(href);
   const definition = resolveDefinition(resolvedId);
+  const inlineStyle =
+    effectiveColorMode === "brand"
+      ? { color: getBrandIconTheme(resolvedId).inlineFg }
+      : undefined;
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -53,6 +61,9 @@ export function LinkSiteIcon({
       aria-hidden="true"
       focusable="false"
       data-link-icon={resolvedId}
+      data-color-mode={effectiveColorMode}
+      data-surface={surface}
+      style={inlineStyle}
       className={cn("inline-block shrink-0", className)}
     >
       {definition.elements.map((element, index) =>

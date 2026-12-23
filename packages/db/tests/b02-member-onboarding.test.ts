@@ -37,12 +37,14 @@ import {
   listCorrelatedMessagesInTx,
   listDeliveries,
   listHeldWakesInTx,
+  listOversightConversationsInTx,
   listOversightMessagesInTx,
   listOversightThreadInTx,
   listSigningSecrets,
   listThreadMessagesInTx,
   listWorkspaceConnections,
   loadWorkspaceShell,
+  openOversightConversationInTx,
   pollInbox,
   redriveDeliveries,
   registerOAuthClient,
@@ -52,9 +54,12 @@ import {
   revokeConnectionSecret,
   revokeCredential,
   rotateCredential,
+  searchMessages,
+  searchOversightMessagesInTx,
   setConnectionPayloadModeInTx,
   setConnectionSecret,
   updateConnectionDestination,
+  updateConnectionProvider,
   updateParticipantProfile,
   withRlsTransaction,
 } from "@nech/db";
@@ -1720,6 +1725,295 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
       );
       expect(updatedMember.description).toBe("Member updated bio");
     } finally {
+      await fx.close();
+    }
+  }, 60_000);
+
+  test("[control:ce-db-provider-and-previews] [control:connection-provider-update-tx] updates provider without realtime drop, masks guest latestReply, and strips Markdown across all five #63 previews", async () => {
+    const fx = await createOnboardingFixture();
+    const listener = postgres(ADMIN_URL, {
+      max: 1,
+      prepare: false,
+      onnotice: () => {},
+    });
+    const realtimeEvents: string[] = [];
+    try {
+      const conn = must(
+        await createConnection(fx.rlsDb, fx.member, {
+          participant: {
+            mode: "create",
+            displayName: "Preview Bot",
+            participantKind: "agent",
+          },
+          transport: "webhook",
+          provider: "custom",
+          destinationUrl: "https://preview-bot.example.test/hook",
+          destinationHost: "preview-bot.example.test",
+          joinGeneral: true,
+        }),
+      );
+
+      const sub = await listener.listen(
+        `nech_ws_${fx.wsId.replaceAll("-", "")}`,
+        (payload) => {
+          realtimeEvents.push(payload);
+        },
+      );
+      try {
+        const updated = must(
+          await updateConnectionProvider(fx.rlsDb, fx.member, {
+            connectionId: conn.connectionId,
+            provider: "cocode",
+          }),
+        );
+        expect(updated.provider).toBe("cocode");
+        expect(updated.destinationUrl).toBe(
+          "https://preview-bot.example.test/hook",
+        );
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        expect(realtimeEvents).toEqual([]);
+      } finally {
+        await sub.unlisten();
+      }
+
+      const issued = must(
+        await issueCredential(fx.rlsDb, fx.member, {
+          connectionId: conn.connectionId,
+          scopes: ["messages:read", "messages:send"],
+          expiresAt: null,
+        }),
+      );
+      const lookup = createPgCredentialLookupStore(fx.rlsDb);
+      const agentPrincipal = must(
+        await authenticateBearerToken(lookup, issued.rawToken, fx.wsId),
+      );
+
+      const secret = must(
+        await setConnectionSecret(fx.rlsDb, fx.owner, TEST_CIPHER, {
+          connectionId: conn.connectionId,
+          purpose: "inbound_verify",
+          secret: "inbound-verify-secret-at-least-16-chars",
+          overlapSeconds: 0,
+        }),
+      );
+      const lockedConflict = await updateConnectionProvider(
+        fx.rlsDb,
+        fx.owner,
+        {
+          connectionId: conn.connectionId,
+          provider: "chatgpt",
+        },
+      );
+      expect(lockedConflict.ok).toBe(false);
+      if (!lockedConflict.ok) {
+        expect(lockedConflict.error._tag).toBe("Conflict");
+        expect(lockedConflict.error.reason).toBe(
+          "provider_locked_by_inbound_secret",
+        );
+      }
+      must(
+        await revokeConnectionSecret(fx.rlsDb, fx.owner, {
+          secretId: secret.secretId,
+        }),
+      );
+      const unlocked = must(
+        await updateConnectionProvider(fx.rlsDb, fx.owner, {
+          connectionId: conn.connectionId,
+          provider: "claude-code",
+        }),
+      );
+      expect(unlocked.provider).toBe("claude-code");
+
+      const privateConvId = must(parseConversationId(randomUUID()));
+      await fx.admin`insert into public.conversations (id, workspace_id, kind)
+        values (${privateConvId}::uuid, ${fx.wsId}::uuid, 'private_channel')`;
+      await fx.admin`insert into public.channels (conversation_id, workspace_id, slug, name)
+        values (${privateConvId}::uuid, ${fx.wsId}::uuid, 'ce-oversight-chan', 'CE Oversight')`;
+      await fx.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+        values
+        (${fx.wsId}::uuid, ${privateConvId}::uuid, ${conn.participantId}::uuid, 'owner'),
+        (${fx.wsId}::uuid, ${privateConvId}::uuid, ${fx.owner.participantId}::uuid, 'member')`;
+
+      const guestParticipantId = must(parseParticipantId(randomUUID()));
+      const guestContactId = randomUUID();
+      const guestToken = `nech_ct_${randomUUID().replaceAll("-", "")}ce`;
+      await fx.admin`insert into public.participants (id, workspace_id, kind, role, display_name, handle)
+        values (${guestParticipantId}::uuid, ${fx.wsId}::uuid, 'external_contact', 'contact', 'Guest Reviewer', 'ce-guest')`;
+      await fx.admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes)
+        values (${guestContactId}::uuid, ${fx.wsId}::uuid, ${guestParticipantId}::uuid, 'ce-guest@external.test', array['messages:read', 'messages:send']::text[])`;
+      await fx.admin`insert into private.credentials (id, workspace_id, participant_id, contact_id, principal_kind, token_hash, scopes)
+        values (${randomUUID()}::uuid, ${fx.wsId}::uuid, ${guestParticipantId}::uuid, ${guestContactId}::uuid, 'external-contact', ${hashBearerToken(guestToken)}, array['messages:read', 'messages:send']::text[])`;
+      await fx.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+        values (${fx.wsId}::uuid, ${fx.generalId}::uuid, ${guestParticipantId}::uuid, 'member')`;
+      const guestPrincipal = must(
+        await authenticateBearerToken(lookup, guestToken, fx.wsId),
+      );
+
+      const rootGeneral = must(
+        await appendMessage(fx.rlsDb, fx.member, {
+          conversationId: fx.generalId,
+          idempotencyKey: must(parseIdempotencyKey(`ce-root-${randomUUID()}`)),
+          blocks: [{ type: "text", text: "Deploy status thread" }],
+        }),
+      );
+      const replyGeneral = must(
+        await appendMessage(fx.rlsDb, agentPrincipal, {
+          conversationId: fx.generalId,
+          idempotencyKey: must(parseIdempotencyKey(`ce-reply-${randomUUID()}`)),
+          threadRootMessageId: rootGeneral.id,
+          senderHarness: "Google Antigravity",
+          blocks: [
+            {
+              type: "text",
+              text: `## **Shipped** ceuniquekeyword\nPing @[nech:p:${fx.member.participantId}] at https://github.com/comonadhq/nech/pull/73`,
+            },
+          ],
+        }),
+      );
+
+      const memberFeed = must(
+        await withRlsTransaction(fx.rlsDb, fx.member, (tx) =>
+          listChannelFeedInTx(tx, fx.wsId, {
+            conversationId: fx.generalId,
+            limit: 20,
+          }),
+        ),
+      );
+      const memberRoot = memberFeed.messages.find(
+        (m) => m.id === rootGeneral.id,
+      );
+      expect(memberRoot?.latestReply?.messageId).toBe(replyGeneral.id);
+      expect(memberRoot?.latestReply?.senderKind).toBe("agent");
+      expect(memberRoot?.latestReply?.senderPrimaryProvider).toBe(
+        "claude-code",
+      );
+      expect(memberRoot?.latestReply?.senderHarness).toBe("Google Antigravity");
+      expect(
+        memberRoot?.latestReply?.mentions?.map((m) => m.participantId),
+      ).toEqual([fx.member.participantId]);
+
+      const guestFeed = must(
+        await withRlsTransaction(fx.rlsDb, guestPrincipal, (tx) =>
+          listChannelFeedInTx(tx, fx.wsId, {
+            conversationId: fx.generalId,
+            limit: 20,
+          }),
+        ),
+      );
+      const guestRoot = guestFeed.messages.find((m) => m.id === rootGeneral.id);
+      expect(guestRoot?.latestReply?.messageId).toBe(replyGeneral.id);
+      expect(guestRoot?.latestReply?.senderPrimaryProvider).toBeNull();
+      expect(guestRoot?.latestReply?.senderHarness).toBeNull();
+
+      const memberSearch = must(
+        await searchMessages(fx.rlsDb, fx.member, {
+          query: "ceuniquekeyword",
+          limit: 10,
+        }),
+      );
+      expect(memberSearch.hits[0]?.snippet).toBe(
+        "Shipped ceuniquekeyword Ping @workspace-member at github.com/comonadhq/nech#73",
+      );
+
+      const ovRoot = must(
+        await appendMessage(fx.rlsDb, agentPrincipal, {
+          conversationId: privateConvId,
+          idempotencyKey: must(
+            parseIdempotencyKey(`ce-ov-root-${randomUUID()}`),
+          ),
+          blocks: [{ type: "text", text: "Oversight root" }],
+        }),
+      );
+      await appendMessage(fx.rlsDb, agentPrincipal, {
+        conversationId: privateConvId,
+        idempotencyKey: must(
+          parseIdempotencyKey(`ce-ov-reply-${randomUUID()}`),
+        ),
+        threadRootMessageId: ovRoot.id,
+        senderHarness: "Codex",
+        blocks: [
+          {
+            type: "text",
+            text: `### **Oversight** ceoversighttoken\nSee @[nech:p:${fx.owner.participantId}] at https://github.com/comonadhq/nech/issues/63`,
+          },
+        ],
+      });
+
+      const ovMessages = must(
+        await withRlsTransaction(fx.rlsDb, fx.member, (tx) =>
+          listOversightMessagesInTx(tx, fx.member, {
+            conversationId: privateConvId,
+            limit: 20,
+          }),
+        ),
+      );
+      const ovRootMsg = ovMessages.messages.find(
+        (m) => isRecord(m) && m.id === ovRoot.id,
+      );
+      expect(isRecord(ovRootMsg) && isRecord(ovRootMsg.latestReply)).toBe(true);
+      if (isRecord(ovRootMsg) && isRecord(ovRootMsg.latestReply)) {
+        expect(ovRootMsg.latestReply.senderKind).toBe("agent");
+        expect(ovRootMsg.latestReply.senderPrimaryProvider).toBe("claude-code");
+        expect(ovRootMsg.latestReply.senderHarness).toBe("Codex");
+        expect(ovRootMsg.latestReply.snippet).toBe(
+          "Oversight ceoversighttoken See @workspace-owner at github.com/comonadhq/nech#63",
+        );
+        expect("rawText" in ovRootMsg.latestReply).toBe(false);
+        expect("redacted" in ovRootMsg.latestReply).toBe(false);
+        expect("mentions" in ovRootMsg.latestReply).toBe(false);
+      }
+
+      const ovConvs = must(
+        await withRlsTransaction(fx.rlsDb, fx.member, (tx) =>
+          listOversightConversationsInTx(tx, fx.member, {
+            includeMemberConversations: false,
+            limit: 20,
+          }),
+        ),
+      );
+      const ovConv = ovConvs.conversations.find(
+        (c) => isRecord(c) && c.conversationId === privateConvId,
+      );
+      expect(isRecord(ovConv) && isRecord(ovConv.latestMessagePreview)).toBe(
+        true,
+      );
+      if (isRecord(ovConv) && isRecord(ovConv.latestMessagePreview)) {
+        expect(ovConv.latestMessagePreview.snippet).toBe(
+          "Oversight ceoversighttoken See @workspace-owner at github.com/comonadhq/nech#63",
+        );
+        expect("rawText" in ovConv.latestMessagePreview).toBe(false);
+        expect("redacted" in ovConv.latestMessagePreview).toBe(false);
+        expect("mentions" in ovConv.latestMessagePreview).toBe(false);
+      }
+
+      const ovDetail = must(
+        await withRlsTransaction(fx.rlsDb, fx.member, (tx) =>
+          openOversightConversationInTx(tx, fx.member, privateConvId),
+        ),
+      );
+      expect(isRecord(ovDetail.conversation.latestMessagePreview)).toBe(true);
+      if (isRecord(ovDetail.conversation.latestMessagePreview)) {
+        expect(ovDetail.conversation.latestMessagePreview.snippet).toBe(
+          "Oversight ceoversighttoken See @workspace-owner at github.com/comonadhq/nech#63",
+        );
+        expect("rawText" in ovDetail.conversation.latestMessagePreview).toBe(
+          false,
+        );
+      }
+
+      const ovSearch = must(
+        await withRlsTransaction(fx.rlsDb, fx.member, (tx) =>
+          searchOversightMessagesInTx(tx, fx.member, {
+            query: "ceoversighttoken",
+            limit: 10,
+          }),
+        ),
+      );
+      expect(isRecord(ovSearch.hits[0]) ? ovSearch.hits[0].snippet : null).toBe(
+        "Oversight ceoversighttoken See @workspace-owner at github.com/comonadhq/nech#63",
+      );
+    } finally {
+      await listener.end({ timeout: 5 });
       await fx.close();
     }
   }, 60_000);

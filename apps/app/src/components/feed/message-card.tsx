@@ -1,15 +1,13 @@
 "use client";
 
 import type { TextBlockDto } from "@nech/contracts";
-import {
-  Alert,
-  AlertDescription,
-  Avatar,
-  AvatarFallback,
-  Badge,
-} from "@nech/ui";
+import { Alert, AlertDescription } from "@nech/ui";
 import * as React from "react";
-import { formatUtcTime, initialsFor } from "../../lib/shared";
+import {
+  DEFAULT_CLIENT_TIME_CONTEXT,
+  formatMessageTimestamp,
+  type ClientTimeContext,
+} from "../../lib/message-feed-model";
 import {
   buildEditedMessageBlocks,
   canRedactCorrelatedMessage,
@@ -19,19 +17,23 @@ import {
   type WorkspaceShellView,
 } from "../../lib/workspace-shell-model";
 import type { ActiveMemberOption } from "../message-composer";
+import { MessageCardLatestReply } from "./latest-reply-summary-bar";
 import {
   canEditMessageCard,
   isMessageRedacted,
   MessageCardBody,
 } from "./message-block-renderer";
-import { MessageCardActions } from "./message-card-actions";
+import {
+  MessageCardActions,
+  MessageRedactControls,
+} from "./message-card-actions";
 import {
   submitMessageDelete,
   submitMessageEdit,
   submitMessageRedaction,
 } from "./message-card-api";
+import { MessageCardGutter, MessageCardHeader } from "./message-card-header";
 import { MessageEditForm } from "./message-edit-form";
-import { SenderBadge } from "./sender-badge";
 
 export interface MessageCardProps {
   readonly workspaceSlug: string;
@@ -40,6 +42,8 @@ export interface MessageCardProps {
   readonly members: readonly ActiveMemberOption[];
   readonly activeThreadRootId?: string | null;
   readonly inThreadView?: boolean | undefined;
+  readonly grouped?: boolean | undefined;
+  readonly timeContext?: ClientTimeContext | undefined;
   readonly onOpenThread?: ((rootMessageId: string) => void) | undefined;
   readonly onOpenRevisions: (messageId: string) => void;
   readonly onMutated: () => Promise<void>;
@@ -52,6 +56,8 @@ export function MessageCard({
   members,
   activeThreadRootId = null,
   inThreadView = false,
+  grouped = false,
+  timeContext = DEFAULT_CLIENT_TIME_CONTEXT,
   onOpenThread,
   onOpenRevisions,
   onMutated,
@@ -222,13 +228,29 @@ export function MessageCard({
     message.threadRootMessageId !== null
       ? message.threadRootMessageId
       : message.id;
+  const hasClickableLatestReplyBar =
+    !inThreadView &&
+    message.latestReply !== null &&
+    onOpenThread !== undefined &&
+    message.threadRootMessageId === null &&
+    message.replyCount > 0;
   const showThreadButton =
     !inThreadView &&
+    !hasClickableLatestReplyBar &&
     onOpenThread !== undefined &&
     (message.status === "live" || message.replyCount > 0);
   const canRedact =
     !isRedacted &&
     canRedactCorrelatedMessage(view.viewer.canManageWorkspace, message);
+  const timestamp = formatMessageTimestamp(message.postedAt, timeContext);
+  const stackActionsBelow = inThreadView && grouped;
+  const hasHeaderRow = !grouped;
+  const gridClass = stackActionsBelow
+    ? "grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3"
+    : "grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 md:[@media(hover:hover)]:grid-cols-[2rem_minmax(0,1fr)_auto]";
+  const bodyColumnClass = hasHeaderRow
+    ? "col-[2/-1] row-start-2 min-w-0"
+    : "col-start-2 row-start-1 min-w-0";
 
   return (
     <li
@@ -236,47 +258,49 @@ export function MessageCard({
       data-message-id={message.id}
       data-sequence={message.sequence}
       data-status={message.status}
+      data-grouped={grouped ? "true" : "false"}
       aria-current={
         !inThreadView && message.id === activeThreadRootId ? "true" : undefined
       }
-      className="border-b border-edge px-3 py-3 hover:bg-surface-subtle aria-current:rounded-lg aria-current:border-l-2 aria-current:border-l-accent aria-current:bg-surface-subtle"
+      className={
+        grouped
+          ? "group/msg relative rounded-lg px-3 py-1 transition-colors hover:bg-surface-subtle/70 aria-current:border-l-2 aria-current:border-l-accent aria-current:bg-surface-subtle"
+          : "group/msg relative rounded-lg px-3 pb-2 pt-3 transition-colors hover:bg-surface-subtle/70 aria-current:border-l-2 aria-current:border-l-accent aria-current:bg-surface-subtle"
+      }
     >
-      <div className="flex items-start gap-3">
-        <Avatar className="mt-0.5 h-8 w-8">
-          <AvatarFallback>
-            {initialsFor(message.senderDisplayName)}
-          </AvatarFallback>
-        </Avatar>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-2">
-            <span className="text-sm font-semibold text-ink">
-              {message.senderDisplayName}
-            </span>
-            <SenderBadge
-              senderKind={message.senderKind}
-              senderPrimaryProvider={message.senderPrimaryProvider}
-              senderHarness={message.senderHarness}
+      <div className={gridClass}>
+        <div
+          className={
+            hasHeaderRow
+              ? "col-start-1 row-[1/span_2]"
+              : "col-start-1 row-start-1"
+          }
+        >
+          <MessageCardGutter
+            message={message}
+            grouped={grouped}
+            timestamp={timestamp}
+          />
+        </div>
+
+        {hasHeaderRow ? (
+          <div className="col-start-2 row-start-1 min-w-0">
+            <MessageCardHeader
+              message={message}
+              grouped={false}
+              timestamp={timestamp}
             />
-            <span className="font-mono text-xs text-ink-muted">
-              {message.senderHandle
-                ? "@" + message.senderHandle
-                : "@Former Member"}
-            </span>
-            <time
-              dateTime={message.postedAt}
-              className="text-xs text-ink-muted"
-            >
-              {formatUtcTime(message.postedAt)} UTC
-            </time>
-            {message.broadcastToChannel ? (
-              <Badge tone="neutral">Also sent to channel</Badge>
-            ) : null}
-            {message.status === "live" && message.revisionCount > 0 ? (
-              <Badge tone="neutral" data-testid="edited-badge">
-                Edited
-              </Badge>
-            ) : null}
           </div>
+        ) : null}
+
+        <div className={bodyColumnClass}>
+          {!hasHeaderRow ? (
+            <MessageCardHeader
+              message={message}
+              grouped
+              timestamp={timestamp}
+            />
+          ) : null}
 
           {message.status === "deleted" ? (
             <p
@@ -313,15 +337,14 @@ export function MessageCard({
             />
           )}
 
-          {!inThreadView && message.latestReply ? (
-            <p
-              data-testid="latest-reply"
-              className="mt-1 truncate text-sm text-ink-muted"
-            >
-              {message.latestReply.senderDisplayName} ·{" "}
-              {message.latestReply.snippet}
-            </p>
-          ) : null}
+          <MessageCardLatestReply
+            inThreadView={inThreadView}
+            latestReply={message.latestReply}
+            replyCount={message.replyCount}
+            threadRootMessageId={message.threadRootMessageId}
+            threadTargetId={threadTargetId}
+            onOpenThread={onOpenThread}
+          />
 
           {actionError !== null ? (
             <div className="mt-2">
@@ -331,30 +354,36 @@ export function MessageCard({
             </div>
           ) : null}
 
-          <MessageCardActions
-            message={message}
-            isEditing={isEditing}
+          <MessageRedactControls
             busy={busy}
             canRedact={canRedact}
             choosingReason={choosingReason}
-            showThreadButton={showThreadButton}
-            threadTargetId={threadTargetId}
-            canEdit={canEdit}
-            canDelete={canDelete}
-            confirmingDelete={confirmingDelete}
             onToggleRedactReasons={() => setChoosingReason(!choosingReason)}
             onSelectRedactReason={(reason) => void redact(reason)}
-            onOpenThread={onOpenThread}
-            onOpenRevisions={onOpenRevisions}
-            onStartEdit={startEdit}
-            onStartDelete={() => {
-              setActionError(null);
-              setConfirmingDelete(true);
-            }}
-            onConfirmDelete={() => void handleConfirmDelete()}
-            onCancelDelete={() => setConfirmingDelete(false)}
           />
         </div>
+
+        <MessageCardActions
+          message={message}
+          isEditing={isEditing}
+          busy={busy}
+          choosingReason={choosingReason}
+          showThreadButton={showThreadButton}
+          threadTargetId={threadTargetId}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          confirmingDelete={confirmingDelete}
+          stackBelowBody={stackActionsBelow}
+          onOpenThread={onOpenThread}
+          onOpenRevisions={onOpenRevisions}
+          onStartEdit={startEdit}
+          onStartDelete={() => {
+            setActionError(null);
+            setConfirmingDelete(true);
+          }}
+          onConfirmDelete={() => void handleConfirmDelete()}
+          onCancelDelete={() => setConfirmingDelete(false)}
+        />
       </div>
     </li>
   );

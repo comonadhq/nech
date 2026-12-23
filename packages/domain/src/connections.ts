@@ -195,10 +195,12 @@ export const UpdateConnectionInputSchema = Schema.Struct({
   connectionId: UuidStringSchema,
   deliveryPayloadMode: Schema.optionalKey(DeliveryPayloadModeSchema),
   destinationUrl: Schema.optionalKey(Schema.NullOr(DestinationUrlInputSchema)),
+  provider: Schema.optionalKey(ProviderSlugSchema),
 });
 
 export const UpdateConnectionResponseSchema = Schema.Struct({
   connectionId: UuidStringSchema,
+  provider: Schema.optionalKey(ProviderSlugSchema),
   destinationUrl: Schema.NullOr(DestinationUrlInputSchema),
   updatedAt: IsoUtcTimestampSchema,
 });
@@ -490,10 +492,15 @@ export interface SetPayloadModeCommand {
   readonly connectionId: ConnectionId;
   readonly payloadMode: DeliveryPayloadMode;
 }
+export interface UpdateConnectionProviderCommand {
+  readonly connectionId: ConnectionId;
+  readonly provider: string;
+}
 export interface UpdateConnectionCommand {
   readonly connectionId: ConnectionId;
   readonly deliveryPayloadMode?: DeliveryPayloadMode | undefined;
   readonly destination: CanonicalDestinationUrl | null | undefined;
+  readonly provider?: string | undefined;
 }
 
 export interface RevokeConnectionCommand {
@@ -579,6 +586,7 @@ export interface ConnectionSummarySnapshot {
 
 export interface UpdatedConnectionSnapshot {
   readonly connectionId: ConnectionId;
+  readonly provider?: string | undefined;
   readonly destinationUrl: string | null;
   readonly updatedAt: Date;
 }
@@ -803,21 +811,37 @@ export function parseUpdateConnectionCommand(
         }),
       );
     }
-    let destination: CanonicalDestinationUrl | null = null;
+    let provider: string | undefined;
+    if (input.provider !== undefined) {
+      const normalized = input.provider.trim().toLowerCase();
+      if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(normalized)) {
+        return Effect.fail(
+          new InvalidInput({
+            reason: "invalid connection provider slug",
+            issues: ["invalid provider slug"],
+          }),
+        );
+      }
+      provider = normalized;
+    }
+
     if (input.destinationUrl === undefined) {
-      if (input.deliveryPayloadMode === undefined)
+      if (input.deliveryPayloadMode === undefined && provider === undefined) {
         return Effect.fail(
           new InvalidInput({
             reason: "no connection changes",
-            issues: ["provide a destination or payload mode"],
+            issues: ["provide a destination, payload mode, or provider"],
           }),
         );
+      }
       return Effect.succeed({
         connectionId: parsedConn.value,
         destination: undefined,
         deliveryPayloadMode: input.deliveryPayloadMode,
+        provider,
       });
     }
+    let destination: CanonicalDestinationUrl | null = null;
     if (input.destinationUrl !== null) {
       const parsedDest = parseDestinationUrl(input.destinationUrl, options);
       if (!parsedDest.ok) {
@@ -829,6 +853,7 @@ export function parseUpdateConnectionCommand(
       connectionId: parsedConn.value,
       deliveryPayloadMode: input.deliveryPayloadMode,
       destination,
+      provider,
     });
   });
 }
@@ -1143,6 +1168,7 @@ export function toUpdatedConnectionWireRecord(
 ): UpdateConnectionResponse {
   return {
     connectionId: snapshot.connectionId,
+    ...(snapshot.provider !== undefined ? { provider: snapshot.provider } : {}),
     destinationUrl: snapshot.destinationUrl,
     updatedAt: snapshot.updatedAt.toISOString(),
   };

@@ -90,6 +90,7 @@ export type RichInline =
       readonly href: ExternalHref;
       readonly children: readonly RichPhrase[];
       readonly hostHint?: string | undefined;
+      readonly bare?: true | undefined;
     }
   | {
       readonly kind: "workspace_link";
@@ -447,6 +448,175 @@ export function resolveRichLink(
     default:
       return REFUSED;
   }
+}
+
+export type SmartLinkKind =
+  | "github_pr"
+  | "github_issue"
+  | "github_discussion"
+  | "github_commit"
+  | "gitlab_mr"
+  | "gitlab_issue"
+  | "linear_issue"
+  | "web"
+  | "mailto"
+  | "raw";
+
+export interface SmartLinkLabel {
+  readonly label: string;
+  readonly kind: SmartLinkKind;
+  readonly compact: boolean;
+}
+
+export const SMART_LINK_MAX_LABEL = 48;
+
+const GITHUB_PR_PATH =
+  /^\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)\/?$/;
+const GITHUB_ISSUE_PATH =
+  /^\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/issues\/(\d+)\/?$/;
+const GITHUB_DISCUSSION_PATH =
+  /^\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/discussions\/(\d+)\/?$/;
+const GITHUB_COMMIT_PATH =
+  /^\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/commit\/([0-9a-f]{7,40})\/?$/i;
+const GITLAB_MR_PATH =
+  /^\/([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+)\/-\/merge_requests\/(\d+)\/?$/;
+const GITLAB_ISSUE_PATH =
+  /^\/([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+)\/-\/issues\/(\d+)\/?$/;
+const LINEAR_ISSUE_PATH =
+  /^\/[A-Za-z0-9_.-]+\/issue\/([A-Z][A-Z0-9]{0,9}-\d+)(?:\/[^/]*)?\/?$/;
+
+function truncateWithIntactPrefix(
+  prefix: string,
+  tail: string,
+  maxCodePoints: number,
+): string {
+  const full = `${prefix}${tail}`;
+  const fullPoints = Array.from(full);
+  if (fullPoints.length <= maxCodePoints) return full;
+  const prefixLen = Array.from(prefix).length;
+  const remaining = maxCodePoints - prefixLen;
+  if (remaining <= 4) {
+    return tail === "" ? prefix : `${prefix}/…`;
+  }
+  const tailPoints = Array.from(tail);
+  const headLen = Math.max(1, Math.floor((remaining - 1) * 0.6));
+  const endLen = Math.max(1, remaining - 1 - headLen);
+  return `${prefix}${tailPoints.slice(0, headLen).join("")}…${tailPoints.slice(-endLen).join("")}`;
+}
+
+export function formatSmartLinkLabel(url: string): SmartLinkLabel {
+  const clean = sanitizeLinkLabelText(url);
+  const parsed = parseUrl(clean);
+  if (parsed === null) {
+    return { label: clean, kind: "raw", compact: false };
+  }
+  if (parsed.protocol === "mailto:") {
+    return {
+      label: normalizeMailtoHref(parsed) ?? clean,
+      kind: "mailto",
+      compact: false,
+    };
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return { label: clean, kind: "raw", compact: false };
+  }
+
+  const isHttps = parsed.protocol === "https:";
+  const host = parsed.host;
+  const normalizedHost = normalizeHost(parsed.hostname);
+
+  if (
+    isHttps &&
+    parsed.port === "" &&
+    parsed.search === "" &&
+    parsed.hash === ""
+  ) {
+    if (normalizedHost === "github.com") {
+      const pr = GITHUB_PR_PATH.exec(parsed.pathname);
+      if (pr !== null) {
+        return {
+          label: `github.com/${pr[1]}/${pr[2]}#${pr[3]}`,
+          kind: "github_pr",
+          compact: true,
+        };
+      }
+      const issue = GITHUB_ISSUE_PATH.exec(parsed.pathname);
+      if (issue !== null) {
+        return {
+          label: `github.com/${issue[1]}/${issue[2]}#${issue[3]}`,
+          kind: "github_issue",
+          compact: true,
+        };
+      }
+      const discussion = GITHUB_DISCUSSION_PATH.exec(parsed.pathname);
+      if (discussion !== null) {
+        return {
+          label: `github.com/${discussion[1]}/${discussion[2]}#${discussion[3]}`,
+          kind: "github_discussion",
+          compact: true,
+        };
+      }
+      const commit = GITHUB_COMMIT_PATH.exec(parsed.pathname);
+      if (commit !== null) {
+        return {
+          label: `github.com/${commit[1]}/${commit[2]}@${(commit[3] ?? "").slice(0, 7).toLowerCase()}`,
+          kind: "github_commit",
+          compact: true,
+        };
+      }
+    } else if (normalizedHost === "gitlab.com") {
+      const mr = GITLAB_MR_PATH.exec(parsed.pathname);
+      if (mr !== null) {
+        return {
+          label: `gitlab.com/${mr[1]}!${mr[2]}`,
+          kind: "gitlab_mr",
+          compact: true,
+        };
+      }
+      const issue = GITLAB_ISSUE_PATH.exec(parsed.pathname);
+      if (issue !== null) {
+        return {
+          label: `gitlab.com/${issue[1]}#${issue[2]}`,
+          kind: "gitlab_issue",
+          compact: true,
+        };
+      }
+    } else if (normalizedHost === "linear.app") {
+      const issue = LINEAR_ISSUE_PATH.exec(parsed.pathname);
+      if (issue !== null) {
+        return {
+          label: `linear.app/${issue[1]}`,
+          kind: "linear_issue",
+          compact: true,
+        };
+      }
+    }
+  }
+
+  const originPrefix = isHttps ? host : `http://${host}`;
+  const tail =
+    parsed.pathname === "/" && parsed.search === "" && parsed.hash === ""
+      ? ""
+      : `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  const label = truncateWithIntactPrefix(
+    originPrefix,
+    tail,
+    SMART_LINK_MAX_LABEL,
+  );
+  return {
+    label,
+    kind: "web",
+    compact: isHttps || label !== `${originPrefix}${tail}`,
+  };
+}
+
+export function resolveBareSmartLink(
+  node: Extract<RichInline, { readonly kind: "external_link" }>,
+): SmartLinkLabel | null {
+  if (node.bare !== true || node.hostHint !== undefined) return null;
+  const smart = formatSmartLinkLabel(node.href);
+  if (smart.kind === "mailto" || smart.kind === "raw") return null;
+  return smart;
 }
 
 export function shortenUrlLabel(url: string): string {
