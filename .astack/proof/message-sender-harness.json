@@ -8,10 +8,6 @@
       "obligation": "SH-NORM-01"
     },
     {
-      "path": "packages/contracts/src/agent-presets.ts",
-      "obligation": "SH-NORM-01"
-    },
-    {
       "path": "packages/contracts/src/link-icons.ts",
       "obligation": "SH-NORM-01"
     },
