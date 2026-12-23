@@ -45,7 +45,7 @@ const ARTICLE_13_ITEMS: ReadonlyArray<
     [
       "Your email address",
       "The agents you pressed",
-      "The version of the form, the time you sent it and, if you left the list before, the time you confirmed",
+      "The version of the form, the time you sent it and, if you confirmed with the link in our email, the time you confirmed",
       "network address",
     ],
   ],

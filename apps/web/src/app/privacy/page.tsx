@@ -92,8 +92,8 @@ function CollectedData() {
         <li>Your email address.</li>
         <li>The agents you pressed on the board, if any.</li>
         <li>
-          The version of the form, the time you sent it and, if you left the
-          list before, the time you confirmed.
+          The version of the form, the time you sent it and, if you confirmed
+          with the link in our email, the time you confirmed.
         </li>
         <li>
           Your network address, to limit repeated requests. The limit counter
@@ -107,7 +107,10 @@ function CollectedData() {
       <p>
         Another person can type your address in the form. If you did not join,
         use the unsubscribe link in our news email, and we send you no more
-        news. To have your address deleted, write to <ContactLink />.
+        news. After that, a new sign-up with your address can send you one email
+        with a link in 24 hours. Nothing changes until somebody opens that link
+        and presses Confirm. To have your address deleted, write to{" "}
+        <ContactLink />.
       </p>
       <p>
         When you open a page, your browser sends your network address and
@@ -170,7 +173,7 @@ function Retention() {
     <ManualSection title="How long we keep it">
       <NoticeList>
         <li>
-          {`If you left the list before, we first send you a link. The link holds your address in encrypted form, and it stops working after ${WAITLIST_LINK_HOURS} hours.`}
+          {`Some sign-ups need a link that we send by email, for example after you left the list. The link holds your address in encrypted form, and it stops working after ${WAITLIST_LINK_HOURS} hours.`}
         </li>
         <li>Resend keeps a copy of each email that it sent for 30 days.</li>
         <li>
