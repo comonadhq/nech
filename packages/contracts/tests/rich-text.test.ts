@@ -4057,5 +4057,26 @@ describe("rich text parser and link policy", () => {
         maxCodePoints: 10,
       }),
     ).toBe(`${"😀".repeat(9)}…`);
+
+    const upperUuid = "00000000-0000-4000-8000-00000000AABB";
+    const blankNameId = "00000000-0000-4000-8000-00000000ccdd";
+    expect(
+      toPlainMessagePreview({
+        text: `Ping @[nech:p:${upperUuid}] and @[nech:p:${blankNameId}]`,
+        mentions: [
+          {
+            participantId: upperUuid,
+            displayName: "Alice",
+            handle: "alice",
+          },
+          {
+            participantId: blankNameId,
+            displayName: "   ",
+            handle: null,
+          },
+        ],
+        maxCodePoints: 160,
+      }),
+    ).toBe("Ping @alice and @Participant");
   });
 });

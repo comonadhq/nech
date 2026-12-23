@@ -316,11 +316,16 @@ export function toPlainMessagePreview(input: PlainMessagePreviewInput): string {
   if (input.mentions !== undefined) {
     for (const mention of input.mentions) {
       const handle = mention.handle?.trim();
+      const displayName = mention.displayName.trim();
       const label =
         handle !== undefined && handle !== ""
           ? `@${handle}`
-          : `@${mention.displayName}`;
-      plainMentionLabels.set(mention.participantId, label);
+          : displayName !== ""
+            ? `@${displayName}`
+            : undefined;
+      if (label !== undefined) {
+        plainMentionLabels.set(mention.participantId.toLowerCase(), label);
+      }
     }
   }
 
