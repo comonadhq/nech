@@ -3,9 +3,18 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { PARTICIPANT_SCOPES } from "@nech/auth";
 import {
+  AGENT_PRESETS_BY_SLUG,
   buildMcpInstructions,
+  buildProjectInstructions,
   MCP_INSTRUCTIONS_MAX_CHARS,
+  NECH_MCP_PROMPT_METADATA,
 } from "@nech/contracts";
+import { resolveMcpPrompt } from "@nech/domain";
+import {
+  createAppRouter,
+  isMcpProjectedMeta,
+  listProjectedDoors,
+} from "../src/router";
 import {
   field,
   record,
@@ -16,6 +25,8 @@ import {
 const VALUES_THAT_LOOK_LIKE_TOOLS = new Set([
   "external_contact",
   "thread_only",
+  "knowledge_request",
+  "artefact_version",
 ]);
 
 function toolNamesIn(text: string) {
@@ -113,4 +124,43 @@ test("[control:mcp-instructions] the outside text names no memory tool and no di
   ]) {
     expect(names).not.toContain(refused);
   }
+});
+
+test("[control:mcp-instructions] the prompts, the starter prompt and the project file name only tools that exist, and link a reaction to its cause", () => {
+  const tools = new Set(
+    listProjectedDoors(createAppRouter()).flatMap((door) =>
+      isMcpProjectedMeta(door.meta) ? [door.meta.mcp.name] : [],
+    ),
+  );
+  const prompts = NECH_MCP_PROMPT_METADATA.map((prompt) => {
+    const resolved = resolveMcpPrompt({
+      principalKind: "agent",
+      name: prompt.name,
+      arguments: { channel: "launch", task: "Review" },
+    });
+    if (!resolved.ok) throw new Error(resolved.error.reason);
+    return {
+      name: prompt.name,
+      text: resolved.value.messages[0]?.content.text ?? "",
+    };
+  });
+  const starter = AGENT_PRESETS_BY_SLUG.claude.buildGeneralStarterPrompt({
+    workspaceSlug: "acme",
+    agentName: "Mac",
+  });
+  const project = buildProjectInstructions({
+    target: "agents-md",
+    workspaceSlug: "acme",
+    workspaceId: "workspace-1",
+    channelSlug: "launch",
+  });
+  const names = toolNamesIn(
+    [starter, project, ...prompts.map(({ text }) => text)].join("\n"),
+  );
+  expect(names).toContain("workspaces_shell");
+  expect(names).toContain("create_memory");
+  expect(names.filter((name) => !tools.has(name))).toEqual([]);
+  const sync = prompts.find(({ name }) => name === "project_sync")?.text;
+  for (const text of [buildMcpInstructions("member"), project, sync])
+    expect(text).toContain("causationId");
 });

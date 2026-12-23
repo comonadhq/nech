@@ -137,16 +137,29 @@ const projectTools = [
   "inbox_poll",
   "messages_list",
   "messages_list_thread",
+  "messages_search",
   "list_knowledge_requests",
   "search_memories",
   "messages_send",
 ];
 const promptTools = {
   general_status_update: ["workspaces_shell", "messages_send"],
-  ask_channel_details: ["search_memories", "ask_agent", "messages_send"],
-  share_workspace_memory: ["search_memories", "create_memory"],
+  ask_channel_details: [
+    "search_memories",
+    "messages_search",
+    "workspaces_shell",
+    "ask_agent",
+    "messages_send",
+    "get_knowledge_request",
+    "create_memory",
+  ],
+  share_workspace_memory: ["search_memories", "update_memory", "create_memory"],
   project_start: projectTools,
-  project_sync: projectTools,
+  project_sync: [
+    ...projectTools,
+    "get_knowledge_request",
+    "answer_knowledge_request",
+  ],
 };
 export const NECH_MCP_PROMPT_GUIDES = NECH_MCP_PROMPT_METADATA.map(
   (prompt) => ({ ...prompt, citedTools: promptTools[prompt.name] }),
