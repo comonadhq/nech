@@ -4,6 +4,7 @@ import {
   parseWaitlistConfirmToken,
   parseWaitlistIntake,
   WAITLIST_CONFIRM_PATH,
+  WAITLIST_EMAIL_FIRST_VERSION,
   WAITLIST_HTTP_STATUS,
   WAITLIST_LIMITS,
   WAITLIST_SIGNUP_PATH,
@@ -20,6 +21,7 @@ import {
   parseContactLookup,
   parseNewsChoice,
   planWaitlistConfirm,
+  planWaitlistJoin,
   readResendWrite,
   type NewsChoice,
   type ResendCall,
@@ -64,19 +66,12 @@ export interface WaitlistRouteDeps {
   readonly logger?: Pick<ReturnType<typeof createLogger>, "warn"> | undefined;
 }
 
-interface ResendExchange {
-  readonly answer: ResendAnswer;
-  readonly isAnswerLost: boolean;
-}
-
-type ResendWriteResult = ResendWriteOutcome | "unknown";
-type EgressFailureTag = EgressFetchError["failure"]["_tag"];
-
 interface AdmittedRequest {
   readonly service: WaitlistService;
   readonly cipher: SecretCipher;
   readonly websiteOrigin: string;
   readonly dailyEmails: ReturnType<typeof routeLimit>;
+  readonly dailyJoins: ReturnType<typeof routeLimit>;
   readonly logger: WaitlistRouteDeps["logger"];
   readonly nowMs: number;
   readonly body: unknown;
@@ -93,17 +88,6 @@ const REQUIRED_ENV = [
   "NECH_WAITLIST_SEGMENT_ID",
   "NECH_WAITLIST_NEWS_TOPIC_ID",
 ] as const;
-const LOSES_ANSWER: Readonly<Record<EgressFailureTag, boolean>> = {
-  BodyRefused: false,
-  DestinationRejected: false,
-  EgressDnsError: false,
-  MethodRefused: false,
-  OriginRefused: false,
-  RedirectRefused: false,
-  EgressTimeout: true,
-  EgressTransportError: true,
-  ResponseBodyTooLarge: true,
-};
 
 export const RESEND_EGRESS = {
   origin: "https://api.resend.com",
@@ -168,21 +152,13 @@ export function parseWebsiteOrigin(env: Env): string {
 async function askResend(
   { service }: AdmittedRequest,
   call: ResendCall,
-): Promise<ResendExchange> {
+): Promise<ResendAnswer> {
   try {
-    const answer = await service.send(call);
-    const isUnreadableSuccess =
-      answer.status >= 200 && answer.status < 300 && !isRecord(answer.body);
-    return {
-      answer,
-      isAnswerLost: isUnreadableSuccess || answer.status >= 500,
-    };
+    return await service.send(call);
   } catch (error) {
-    const tag = error instanceof EgressFetchError ? error.failure._tag : null;
-    return {
-      answer: { status: 0, body: { name: tag ?? "no_answer" } },
-      isAnswerLost: tag === null || LOSES_ANSWER[tag],
-    };
+    const name =
+      error instanceof EgressFetchError ? error.failure._tag : "no_answer";
+    return { status: 0, body: { name } };
   }
 }
 
@@ -201,23 +177,18 @@ function logRefusal(
 async function writeToResend(
   request: AdmittedRequest,
   call: ResendCall,
-): Promise<ResendWriteResult> {
-  const { answer, isAnswerLost } = await askResend(request, call);
+): Promise<ResendWriteOutcome> {
+  const answer = await askResend(request, call);
   const outcome = readResendWrite(answer.status, answer.body);
-  if (outcome !== "refused") return outcome;
-  logRefusal(request, answer);
-  return isAnswerLost ? "unknown" : "refused";
-}
-
-function isWritten(result: ResendWriteResult): boolean {
-  return result === "accepted" || result === "duplicate";
+  if (outcome === "refused") logRefusal(request, answer);
+  return outcome;
 }
 
 async function readWaitlistContact(
   request: AdmittedRequest,
   email: string,
 ): Promise<WaitlistContact | "absent" | "unreadable"> {
-  const { answer } = await askResend(request, buildContactLookup(email));
+  const answer = await askResend(request, buildContactLookup(email));
   const contact = parseContactLookup(answer.status, answer.body);
   if (contact === "unreadable") logRefusal(request, answer);
   return contact;
@@ -227,7 +198,7 @@ async function readNewsChoice(
   request: AdmittedRequest,
   email: string,
 ): Promise<NewsChoice | "unreadable"> {
-  const { answer } = await askResend(request, buildNewsLookup(email));
+  const answer = await askResend(request, buildNewsLookup(email));
   const { newsTopicId } = request.service.destination;
   const choice = parseNewsChoice(answer.status, answer.body, newsTopicId);
   if (choice === "unreadable") logRefusal(request, answer);
@@ -239,29 +210,94 @@ async function applyWaitlistCalls(
   calls: readonly ResendCall[],
 ): Promise<"applied" | "unavailable"> {
   for (const call of calls)
-    if (!isWritten(await writeToResend(request, call))) return "unavailable";
+    if ((await writeToResend(request, call)) === "refused")
+      return "unavailable";
   return "applied";
 }
 
-async function requestConfirmation(
+function sendConfirmation(
   request: AdmittedRequest,
   claim: WaitlistClaim,
-): Promise<WaitlistSignupReply> {
-  const { service, cipher, websiteOrigin, dailyEmails, nowMs } = request;
+): Promise<ResendWriteOutcome> {
+  const { service, cipher, websiteOrigin } = request;
   const token = sealWaitlistToken(cipher, claim);
   const email = buildConfirmationEmail({
     from: service.from,
     confirmUrl: `${websiteOrigin}${CONFIRM_PAGE_PATH}?token=${token}`,
     claim,
   });
-  const charge = await dailyEmails.reserve("all", nowMs);
-  if (charge.retryAfterSeconds > 0) {
+  return writeToResend(request, email);
+}
+
+async function requestConfirmation(
+  request: AdmittedRequest,
+  claim: WaitlistClaim,
+): Promise<WaitlistSignupReply> {
+  if ((await request.dailyEmails("all", request.nowMs)) > 0) {
     request.logger?.warn("Waiting list daily email budget is full");
     return { status: "unavailable" };
   }
-  const result = await writeToResend(request, email);
-  if (result === "duplicate" || result === "refused") await charge.release();
-  return { status: isWritten(result) ? "check_email" : "unavailable" };
+  const outcome = await sendConfirmation(request, claim);
+  return { status: outcome === "refused" ? "unavailable" : "check_email" };
+}
+
+type WaitlistStanding = "new" | "on_the_list" | "left" | "unreadable";
+
+async function readStanding(
+  request: AdmittedRequest,
+  email: string,
+  contact: WaitlistContact | "absent",
+): Promise<WaitlistStanding> {
+  if (contact === "absent") return "new";
+  if (contact.isUnsubscribed) return "left";
+  if (contact.appliedClaimMs === null) return "new";
+  const choice = await readNewsChoice(request, email);
+  switch (choice) {
+    case "opt_in":
+      return "on_the_list";
+    case "opt_out":
+      return "left";
+    case "unreadable":
+      return choice;
+    default:
+      return choice satisfies never;
+  }
+}
+
+async function addToWaitlist(
+  request: AdmittedRequest,
+  claim: WaitlistClaim,
+  contact: WaitlistContact | "absent",
+): Promise<WaitlistSignupReply> {
+  const { contactWrites, joinedEvent } = planWaitlistJoin({
+    contact,
+    claim,
+    destination: request.service.destination,
+  });
+  if ((await applyWaitlistCalls(request, contactWrites)) === "unavailable")
+    return { status: "unavailable" };
+  await applyWaitlistCalls(request, [joinedEvent]);
+  return { status: "joined" };
+}
+
+async function joinWaitlist(
+  request: AdmittedRequest,
+  claim: WaitlistClaim,
+): Promise<WaitlistSignupReply> {
+  if ((await request.dailyJoins("all", request.nowMs)) > 0) {
+    request.logger?.warn("Waiting list daily join budget is full");
+    return { status: "unavailable" };
+  }
+  const contact = await readWaitlistContact(request, claim.email);
+  const standing =
+    contact === "unreadable"
+      ? contact
+      : await readStanding(request, claim.email, contact);
+  if (contact !== "unreadable" && standing === "new")
+    return addToWaitlist(request, claim, contact);
+  if (standing === "unreadable") return { status: "unavailable" };
+  if (standing === "left") await sendConfirmation(request, claim);
+  return { status: "joined" };
 }
 
 async function confirmWaitlistClaim(
@@ -296,12 +332,18 @@ async function answerSignup(
     case "invalid_email":
       return { status: "invalid_email" };
     case "trapped":
-      return { status: "check_email" };
-    case "signup":
-      return requestConfirmation(request, {
-        ...intake.signup,
-        submittedAtMs: request.nowMs,
-      });
+      return {
+        status:
+          intake.formVersion === WAITLIST_EMAIL_FIRST_VERSION
+            ? "check_email"
+            : "joined",
+      };
+    case "signup": {
+      const claim = { ...intake.signup, submittedAtMs: request.nowMs };
+      return claim.formVersion === WAITLIST_EMAIL_FIRST_VERSION
+        ? requestConfirmation(request, claim)
+        : joinWaitlist(request, claim);
+    }
     default:
       return intake satisfies never;
   }
@@ -364,6 +406,11 @@ export function mountWaitlistRoutes(app: Hono, deps: WaitlistRouteDeps): void {
     windowMs: DAY_MS,
   });
 
+  const dailyJoins = routeLimit(deps.sharedLimiter, "waitlist-join", {
+    maxRequests: WAITLIST_LIMITS.joinsPerDay,
+    windowMs: DAY_MS,
+  });
+
   function mountRoute(
     path: string,
     limitIp: ReturnType<typeof routeLimit>,
@@ -394,6 +441,7 @@ export function mountWaitlistRoutes(app: Hono, deps: WaitlistRouteDeps): void {
           cipher,
           websiteOrigin,
           dailyEmails,
+          dailyJoins,
           logger,
           nowMs,
           body,

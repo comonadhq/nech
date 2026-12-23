@@ -41,7 +41,7 @@ const HOUR_MS = 3_600_000;
 
 const createApi = createApiFactory();
 
-test("[control:waitlist-uniform-reply] new, known, trapped and repeated sign-ups get one identical reply", async () => {
+test("[control:waitlist-uniform-reply] with the first form, new, known, trapped and repeated sign-ups get one identical reply", async () => {
   const resend = new FakeResend();
   const api = createApi({ waitlist: resend.service });
   const first = await api.signup();
@@ -118,51 +118,37 @@ test("[control:waitlist-ip-budget] a Redis outage still limits each network befo
   expect((await api.post(SIGNUP, body)).status).toBe(202);
 });
 
-test("[control:waitlist-daily-budget] each email that Resend can have accepted uses the daily budget, and a full budget calls no vendor", async () => {
+test("[control:waitlist-daily-budget] each post of the first form uses the daily budget, whatever Resend answers, and a full budget calls no vendor", async () => {
   const resend = new FakeResend();
   const api = createApi({ waitlist: resend.service });
   const signup = async (index: number) =>
     api.signup({ email: `p${index}@example.com` }, `198.51.100.${index}`);
-  for (const answer of [
-    changedBody,
-    busyKey,
-    failEgress(new EgressDnsError({ phase: "lookup" })),
-    failEgress(new RedirectRefused({ status: 302 })),
-  ]) {
+  const answers = [
+    [accepted, 202],
+    [changedBody, 202],
+    [busyKey, 202],
+    [failEgress(new EgressDnsError({ phase: "lookup" })), 503],
+    [failEgress(new RedirectRefused({ status: 302 })), 503],
+    [failEgress(new EgressTimeout({ phase: "total" })), 503],
+    [failEgress(new EgressTransportError({ reason: "socket closed" })), 503],
+    [failEgress(new ResponseBodyTooLarge({ maxBytes: 65_536 })), 503],
+    [cutOff, 503],
+    [unreadable, 503],
+    [broken, 503],
+  ] as const;
+  for (let index = 1; index <= 80; index += 1) {
+    const [answer, status] = answers[index % answers.length] ?? answers[0];
     resend.answer = answer;
-    await signup(201);
-    await signup(202);
-  }
-
-  const lostAnswers = [
-    cutOff,
-    failEgress(new EgressTimeout({ phase: "total" })),
-    failEgress(new EgressTransportError({ reason: "socket closed" })),
-    failEgress(new ResponseBodyTooLarge({ maxBytes: 65_536 })),
-    unreadable,
-    broken,
-  ];
-  for (let index = 1; index < 80; index += 1) {
-    const lose = lostAnswers[index % 7];
-    resend.answer = (_call, apply) => {
-      const answer = apply();
-      return lose?.() ?? answer;
-    };
-    const status = lose === undefined ? 202 : 503;
     expect([index, (await signup(index)).status]).toEqual([index, status]);
   }
-  resend.answer = (_call, apply) => apply();
-  expect((await signup(1)).status).toBe(202);
-  expect(resend.delivered).toHaveLength(79);
-  expect((await signup(80)).status).toBe(202);
 
-  const sent = resend.calls.length;
+  resend.answer = accepted;
+  expect(resend.calls).toHaveLength(80);
   expect(await signup(81)).toMatchObject(UNAVAILABLE);
-  expect(resend.calls).toHaveLength(sent);
-  expect(resend.delivered).toHaveLength(80);
+  expect(await signup(1)).toMatchObject(UNAVAILABLE);
   api.clock.now = NOW + 13 * HOUR_MS;
   expect(await signup(81)).toMatchObject(UNAVAILABLE);
-  expect(resend.calls).toHaveLength(sent);
+  expect(resend.calls).toHaveLength(80);
   api.clock.now = NOW + DAY_MS;
   expect((await signup(82)).status).toBe(202);
 });

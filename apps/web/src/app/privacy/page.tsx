@@ -16,18 +16,16 @@ const VERCEL_AGREEMENT_URL = "https://vercel.com/legal/dpa";
 const PURPOSES = [
   {
     purpose: "News about Nech and one invitation to sign up",
-    basis:
-      "Consent. You ask for both on the form, and you agree when you press Confirm on the page that our email opens.",
+    basis: "Consent. You ask for both when you send the form.",
   },
   {
-    purpose: "One email to confirm the address",
+    purpose: "One email to confirm the address, if you left the list before",
     basis:
-      "Legitimate interests. We must know that the address is yours before we add it to the list.",
+      "Legitimate interests. We must know that you want to come back before we send you news again.",
   },
   {
     purpose: "Setup guides for the agents you pressed",
-    basis:
-      "Legitimate interests. The confirmation page links the guides that you need, and our email lists the agents so that you can check them.",
+    basis: "Legitimate interests. They tell us which guides you need.",
   },
   {
     purpose: "Limits on the form",
@@ -64,12 +62,20 @@ function ContactLink() {
 }
 
 function Controller() {
-  const { legalName, registeredIn, companyNumber, registeredOffice } =
-    NECH_COMPANY;
+  const {
+    legalName,
+    registeredIn,
+    companyNumber,
+    registeredOffice,
+    dataProtectionNumber,
+  } = NECH_COMPANY;
   return (
     <ManualSection title="Who is responsible">
       <p>
         {`${legalName} is the controller of your data. It is registered in ${registeredIn}, company number ${companyNumber}. Its registered office is ${registeredOffice}.`}
+      </p>
+      <p>
+        {`It is registered with the Information Commissioner's Office, number ${dataProtectionNumber}.`}
       </p>
       <p>
         Write to <ContactLink /> about anything in this notice.
@@ -86,8 +92,8 @@ function CollectedData() {
         <li>Your email address.</li>
         <li>The agents you pressed on the board, if any.</li>
         <li>
-          The version of the form, the time you sent it and the time you
-          confirmed.
+          The version of the form, the time you sent it and, if you confirmed
+          with the link in our email, the time you confirmed.
         </li>
         <li>
           Your network address, to limit repeated requests. The limit counter
@@ -95,13 +101,21 @@ function CollectedData() {
         </li>
       </NoticeList>
       <p>
+        While you are on the list, a new sign-up with your address changes
+        nothing in your record.
+      </p>
+      <p>
+        Another person can type your address in the form. If you did not join,
+        use the unsubscribe link in our news email, and we send you no more
+        news. After that, a new sign-up with your address can send you one email
+        with a link in 24 hours. Nothing changes until somebody opens that link
+        and presses Confirm. To have your address deleted, write to{" "}
+        <ContactLink />.
+      </p>
+      <p>
         When you open a page, your browser sends your network address and
         browser details to our host. This site sets no analytics cookie today
         and loads no analytics script.
-      </p>
-      <p>
-        Someone else can type your address by mistake. In that case ignore the
-        email, and you do not join the list.
       </p>
     </ManualSection>
   );
@@ -159,16 +173,18 @@ function Retention() {
     <ManualSection title="How long we keep it">
       <NoticeList>
         <li>
-          {`An address that you do not confirm joins no list. The link in our email holds it in encrypted form, and the link stops working after ${WAITLIST_LINK_HOURS} hours.`}
+          {`Some sign-ups need a link that we send by email, for example after you left the list. The link holds your address in encrypted form, and it stops working after ${WAITLIST_LINK_HOURS} hours.`}
         </li>
         <li>Resend keeps a copy of each email that it sent for 30 days.</li>
         <li>
-          We delete a confirmed address, the agents you pressed and the other
-          details stored with it 12 months after we send the invitation.
+          We delete your address, the agents you pressed and the other details
+          stored with it 12 months after we send the invitation.
         </li>
         <li>
           If you unsubscribe, we keep the record until that date so that we
-          respect your choice. You can ask us to delete it sooner.
+          respect your choice. You can ask us to delete it sooner. A deleted
+          address can join again with the form, also when another person types
+          it.
         </li>
         <li>
           The counters that hold your hashed network address expire within one

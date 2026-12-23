@@ -226,6 +226,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/rich-message-presentation.json",
       ".astack/archive/message-sender-harness.json",
       ".astack/archive/marketing-landing.json",
+      ".astack/archive/waiting-list-open.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -249,6 +250,9 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(false);
     expect(
       existsSync(join(REPO_ROOT, ".astack/proof/marketing-landing.json")),
+    ).toBe(false);
+    expect(
+      existsSync(join(REPO_ROOT, ".astack/proof/waiting-list-open.json")),
     ).toBe(false);
     expect(existsSync(join(REPO_ROOT, "CLAUDE.md"))).toBe(false);
     const agentsMd = read("AGENTS.md");
@@ -323,7 +327,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
     expect(proof.change).toBe("chat-experience-and-avatars");
-    expect(proof.base).toBe("33fe261dc6b74d293c7a8f75cdd3a8393e777c46");
+    expect(proof.base).toBe("18f7d414d6d070d8dcbd3a09601f8bf20906ef37");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Communication");
     expect(domain.glossary).toBe("CONTEXT.md");

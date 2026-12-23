@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "chat-experience-and-avatars",
-  "base": "33fe261dc6b74d293c7a8f75cdd3a8393e777c46",
+  "base": "18f7d414d6d070d8dcbd3a09601f8bf20906ef37",
   "scope": [
     {
       "path": "packages/design-tokens/src/*",

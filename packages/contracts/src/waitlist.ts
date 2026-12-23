@@ -2,8 +2,12 @@ import { isAgentPresetSlug, type AgentPresetSlug } from "./agent-presets";
 
 export const WAITLIST_SIGNUP_PATH = "/v1/waitlist";
 export const WAITLIST_CONFIRM_PATH = "/v1/waitlist/confirm";
-export const WAITLIST_FORM_VERSION = "2026-12-23";
-export const WAITLIST_FORM_VERSIONS = [WAITLIST_FORM_VERSION] as const;
+export const WAITLIST_EMAIL_FIRST_VERSION = "2026-12-23";
+export const WAITLIST_FORM_VERSION = "2026-12-23.2";
+export const WAITLIST_FORM_VERSIONS = [
+  WAITLIST_EMAIL_FIRST_VERSION,
+  WAITLIST_FORM_VERSION,
+] as const;
 
 export const WAITLIST_LIMITS = {
   emailCharacters: 254,
@@ -12,6 +16,7 @@ export const WAITLIST_LIMITS = {
   signupsPerHour: 10,
   confirmsPerHour: 30,
   emailsPerDay: 80,
+  joinsPerDay: 1_000,
 } as const;
 
 export const WAITLIST_LINK_HOURS = WAITLIST_LIMITS.linkLifetimeMs / 3_600_000;
@@ -34,7 +39,10 @@ export interface WaitlistConfirmRequest {
 
 export type WaitlistIntake =
   | { readonly kind: "signup"; readonly signup: WaitlistSignup }
-  | { readonly kind: "trapped" }
+  | {
+      readonly kind: "trapped";
+      readonly formVersion: WaitlistFormVersion | null;
+    }
   | { readonly kind: "invalid_email" };
 
 export type WaitlistRefusal =
@@ -43,6 +51,7 @@ export type WaitlistRefusal =
   | { readonly status: "unavailable" };
 
 export type WaitlistSignupReply =
+  | { readonly status: "joined" }
   | { readonly status: "check_email" }
   | { readonly status: "invalid_email" }
   | WaitlistRefusal;
@@ -57,6 +66,7 @@ export type WaitlistConfirmReply =
   | WaitlistRefusal;
 
 export const WAITLIST_HTTP_STATUS = {
+  joined: 200,
   check_email: 202,
   confirmed: 200,
   invalid_email: 400,
@@ -103,10 +113,10 @@ function parseFormVersion(raw: unknown): WaitlistFormVersion | null {
 export function parseWaitlistIntake(raw: unknown): WaitlistIntake {
   if (!isRecord(raw) || typeof raw.website !== "string")
     return { kind: "invalid_email" };
-  if (raw.website !== "") return { kind: "trapped" };
+  const formVersion = parseFormVersion(raw.formVersion);
+  if (raw.website !== "") return { kind: "trapped", formVersion };
   const email = parseEmail(raw.email);
   const agents = parseAgents(raw.agents);
-  const formVersion = parseFormVersion(raw.formVersion);
   if (email === null || agents === null || formVersion === null)
     return { kind: "invalid_email" };
   return { kind: "signup", signup: { email, agents, formVersion } };
@@ -121,6 +131,7 @@ export function parseWaitlistConfirmToken(raw: unknown): string | null {
 export function parseWaitlistSignupReply(raw: unknown): WaitlistSignupReply {
   const status = isRecord(raw) ? raw.status : null;
   switch (status) {
+    case "joined":
     case "check_email":
     case "invalid_email":
     case "not_open":
