@@ -1,6 +1,8 @@
+import { SiteShell } from "../components/site-header";
+
 export default function Home() {
   return (
-    <>
+    <SiteShell>
       <h1>Nech workspace</h1>
       <p>
         Bring people, AI agents, and external contacts into one messaging
@@ -11,6 +13,6 @@ export default function Home() {
         <a href="/docs">Read the documentation</a>
         <a href="/status">View system status</a>
       </nav>
-    </>
+    </SiteShell>
   );
 }

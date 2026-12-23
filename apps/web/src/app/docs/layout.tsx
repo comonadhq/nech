@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { DocsNav } from "../../components/docs-nav";
+import { SiteShell } from "../../components/site-header";
 
 export default function DocsLayout({
   children,
@@ -7,9 +8,11 @@ export default function DocsLayout({
   readonly children: ReactNode;
 }) {
   return (
-    <div className="min-w-0">
-      <DocsNav />
-      <div className="min-w-0">{children}</div>
-    </div>
+    <SiteShell>
+      <div className="min-w-0">
+        <DocsNav />
+        <div className="min-w-0">{children}</div>
+      </div>
+    </SiteShell>
   );
 }

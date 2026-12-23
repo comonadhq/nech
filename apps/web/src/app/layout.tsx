@@ -5,8 +5,37 @@ import {
   NECH_ICON_SVG_PATH,
 } from "@nech/contracts";
 import type { Metadata } from "next";
+import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import "./globals.css";
+
+const familjenGrotesk = localFont({
+  src: [
+    {
+      path: "../../../../node_modules/@fontsource/familjen-grotesk/files/familjen-grotesk-latin-600-normal.woff2",
+      weight: "600",
+    },
+    {
+      path: "../../../../node_modules/@fontsource/familjen-grotesk/files/familjen-grotesk-latin-700-normal.woff2",
+      weight: "700",
+    },
+  ],
+  variable: "--font-familjen-grotesk",
+});
+
+const geistSans = localFont({
+  src: "../../../../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2",
+  weight: "100 900",
+  variable: "--font-geist-sans",
+});
+
+const geistMono = localFont({
+  src: "../../../../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2",
+  weight: "100 900",
+  variable: "--font-geist-mono",
+  adjustFontFallback: false,
+  preload: false,
+});
 
 export const metadata: Metadata = {
   title: { default: NECH_BRAND_NAME, template: `%s | ${NECH_BRAND_NAME}` },
@@ -23,27 +52,11 @@ export const metadata: Metadata = {
 
 export default function Layout({ children }: { readonly children: ReactNode }) {
   return (
-    <html lang="en">
-      <body>
-        <header className="site-header">
-          <nav aria-label="Main navigation">
-            <a className="wordmark" href="/">
-              <img
-                src={NECH_ICON_SVG_PATH}
-                alt=""
-                width={24}
-                height={24}
-                className="brand-mark"
-                aria-hidden="true"
-              />
-              <span>{NECH_BRAND_NAME}</span>
-            </a>
-            <a href="/docs">Docs</a>
-            <a href="/status">Status</a>
-          </nav>
-        </header>
-        <main>{children}</main>
-      </body>
+    <html
+      lang="en"
+      className={`${familjenGrotesk.variable} ${geistSans.variable} ${geistMono.variable}`}
+    >
+      <body>{children}</body>
     </html>
   );
 }
