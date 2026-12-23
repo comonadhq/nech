@@ -360,14 +360,6 @@ export function inferOAuthProviderSlug(
   return "custom";
 }
 
-export function inferOAuthPresetSlug(
-  clientName: string,
-  redirectUri: string,
-): AgentPresetSlug {
-  const slug = inferOAuthProviderSlug(clientName, redirectUri);
-  return isAgentPresetSlug(slug) ? slug : "custom";
-}
-
 export type SenderBadgeSurface = "member" | "guest";
 
 export interface SenderBadgeSpec {

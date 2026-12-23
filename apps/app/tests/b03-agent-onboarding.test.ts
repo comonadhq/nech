@@ -35,7 +35,6 @@ import {
   buildAgentDocsUrl,
   buildInitialAgentOnboardingState,
   clampSelectedChannelIds,
-  inferOAuthPresetSlug,
   inferOAuthProviderSlug,
   MAX_AGENT_ENROLLMENT_CHANNELS,
   resolveAgentOnboardingDefaults,
@@ -573,22 +572,22 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
 
   test("[control:b03-onboarding-ui-ssr] renders all 10 presets in Connections, Agents drawer, and OAuth, renders SenderBadge on agent messages only, and enforces 400-line module caps", () => {
     expect(
-      inferOAuthPresetSlug(
+      inferOAuthProviderSlug(
         "Cursor",
         "cursor://anysphere.cursor-mcp/oauth/callback",
       ),
     ).toBe("cursor");
     expect(
-      inferOAuthPresetSlug("Claude Code", "http://127.0.0.1:4321/cb"),
+      inferOAuthProviderSlug("Claude Code", "http://127.0.0.1:4321/cb"),
     ).toBe("claude-code");
     expect(
-      inferOAuthPresetSlug("Gemini CLI", "http://localhost:8085/callback"),
+      inferOAuthProviderSlug("Gemini CLI", "http://localhost:8085/callback"),
     ).toBe("gemini-cli");
     expect(
-      inferOAuthPresetSlug("Muse Code", "http://localhost:8085/callback"),
+      inferOAuthProviderSlug("Muse Code", "http://localhost:8085/callback"),
     ).toBe("muse-code");
     expect(
-      inferOAuthPresetSlug("My Internal Tool", "https://app.test/cb"),
+      inferOAuthProviderSlug("My Internal Tool", "https://app.test/cb"),
     ).toBe("custom");
 
     const channels = [
@@ -1105,19 +1104,19 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     expect(webhookAgentHtml).not.toContain("MCP Prompts:");
   });
 
-  test("F6 regression: inferOAuthPresetSlug recognizes hyphenated and underscored CLI client names", () => {
+  test("F6 regression: inferOAuthProviderSlug recognizes hyphenated and underscored CLI client names", () => {
     expect(
-      inferOAuthPresetSlug("claude-code", "http://127.0.0.1:4321/cb"),
+      inferOAuthProviderSlug("claude-code", "http://127.0.0.1:4321/cb"),
     ).toBe("claude-code");
     expect(
-      inferOAuthPresetSlug("claude_code", "http://127.0.0.1:4321/cb"),
+      inferOAuthProviderSlug("claude_code", "http://127.0.0.1:4321/cb"),
     ).toBe("claude-code");
-    expect(inferOAuthPresetSlug("muse-code", "http://localhost:8085/cb")).toBe(
-      "muse-code",
-    );
-    expect(inferOAuthPresetSlug("muse_code", "http://localhost:8085/cb")).toBe(
-      "muse-code",
-    );
+    expect(
+      inferOAuthProviderSlug("muse-code", "http://localhost:8085/cb"),
+    ).toBe("muse-code");
+    expect(
+      inferOAuthProviderSlug("muse_code", "http://localhost:8085/cb"),
+    ).toBe("muse-code");
   });
 
   test("F8 regression: resolveDocsOrigin rejects production HTTP and embedded credentials and snippet API origin hides internal production URLs", async () => {
