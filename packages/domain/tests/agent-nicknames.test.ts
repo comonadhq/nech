@@ -4,6 +4,7 @@ import {
   resolveMcpPrompt,
   normalizeAgentDisplayName,
   agentRenameAuthority,
+  nextMemoryState,
 } from "@nech/domain";
 
 test("[control:nickname-valid] nicknames trim Unicode whitespace, count code points and reject control characters", () => {
@@ -88,6 +89,31 @@ test("[control:project-prompts-quoting] every prompt prints each argument as one
       prompt.arguments.map((arg) => arg.name + " = " + JSON.stringify(value)),
     );
   }
+});
+
+test("[control:project-prompts-disputed] the memory prompt sends a disputed record to the tool that Nech accepts for it", () => {
+  const prompt = resolveMcpPrompt({
+    name: "share_workspace_memory",
+    principalKind: "agent",
+    arguments: {},
+  });
+  if (!prompt.ok) throw new Error(prompt.error.reason);
+  expect(prompt.value.messages[0]?.content.text).toContain(
+    "If that record is disputed, use resolve_memory_dispute instead.",
+  );
+  for (const [action, allowed] of [
+    ["update", false],
+    ["resolve", true],
+  ] as const)
+    expect([
+      action,
+      nextMemoryState({
+        fromStatus: "disputed",
+        action,
+        kind: "fact",
+        authority: "machine",
+      }).allowed,
+    ]).toEqual([action, allowed]);
 });
 
 test("[control:project-prompts-defaults] prompts without arguments use #general and the workspace scope", () => {
