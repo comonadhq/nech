@@ -19,6 +19,13 @@ export interface CopyCodeBlockProps {
   readonly className?: string | undefined;
 }
 
+interface CopyStatusState {
+  readonly kind: "idle" | "copied" | "failed";
+  readonly revision: number;
+}
+
+const IDLE_COPY_STATUS: CopyStatusState = { kind: "idle", revision: 0 };
+
 export function CopyCodeBlock({
   label,
   code,
@@ -27,12 +34,11 @@ export function CopyCodeBlock({
   resetKey = 0,
   className,
 }: CopyCodeBlockProps): React.JSX.Element {
-  const [status, setStatus] = React.useState<"idle" | "copied" | "failed">(
-    "idle",
-  );
+  const [status, setStatus] = React.useState<CopyStatusState>(IDLE_COPY_STATUS);
   const [portalTarget, setPortalTarget] = React.useState<HTMLElement | null>(
     null,
   );
+  const headerRef = React.useRef<HTMLDivElement | null>(null);
   const statusRef = React.useRef<HTMLDivElement | null>(null);
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = React.useRef(true);
@@ -43,7 +49,7 @@ export function CopyCodeBlock({
   }, []);
 
   useIsomorphicLayoutEffect(() => {
-    if (status === "idle") return;
+    if (status.kind === "idle") return;
     const notice = statusRef.current;
     if (
       notice !== null &&
@@ -52,12 +58,20 @@ export function CopyCodeBlock({
       !isElementVisibleInScrollAncestors(notice)
     ) {
       notice.scrollIntoView({ block: "nearest", inline: "nearest" });
+      const header = headerRef.current;
+      if (header !== null && !isElementVisibleInScrollAncestors(header)) {
+        notice.scrollIntoView({ block: "center", inline: "nearest" });
+      }
     }
-  }, [status]);
+  }, [status.kind, status.revision]);
 
   React.useEffect(() => {
     attemptIdRef.current += 1;
-    setStatus("idle");
+    setStatus((current) =>
+      current.kind === "idle"
+        ? current
+        : { kind: "idle", revision: current.revision },
+    );
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -89,7 +103,10 @@ export function CopyCodeBlock({
         typeof navigator.clipboard.writeText !== "function"
       ) {
         if (mountedRef.current && attemptIdRef.current === attemptId) {
-          setStatus("failed");
+          setStatus((current) => ({
+            kind: "failed",
+            revision: current.revision + 1,
+          }));
         }
         return;
       }
@@ -97,27 +114,36 @@ export function CopyCodeBlock({
       if (!mountedRef.current || attemptIdRef.current !== attemptId) {
         return;
       }
-      setStatus("copied");
+      setStatus((current) => ({
+        kind: "copied",
+        revision: current.revision + 1,
+      }));
       if (timerRef.current !== null) {
         clearTimeout(timerRef.current);
       }
       timerRef.current = setTimeout(() => {
         if (mountedRef.current && attemptIdRef.current === attemptId) {
-          setStatus("idle");
+          setStatus((current) => ({
+            kind: "idle",
+            revision: current.revision,
+          }));
         }
         timerRef.current = null;
       }, 2000);
     } catch {
       if (mountedRef.current && attemptIdRef.current === attemptId) {
-        setStatus("failed");
+        setStatus((current) => ({
+          kind: "failed",
+          revision: current.revision + 1,
+        }));
       }
     }
   }
 
   const statusText =
-    status === "copied"
+    status.kind === "copied"
       ? `${label} copied to clipboard.`
-      : status === "failed"
+      : status.kind === "failed"
         ? "Clipboard unavailable. Select and copy manually."
         : "";
 
@@ -129,7 +155,10 @@ export function CopyCodeBlock({
         className,
       )}
     >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-edge bg-surface-subtle px-3 py-2">
+      <div
+        ref={headerRef}
+        className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-edge bg-surface-subtle px-3 py-2"
+      >
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <span className="break-all text-xs font-semibold text-ink">
             {label}
@@ -153,7 +182,7 @@ export function CopyCodeBlock({
           }
           onClick={() => void handleCopy()}
         >
-          {status === "copied" ? "Copied" : "Copy"}
+          {status.kind === "copied" ? "Copied" : "Copy"}
         </Button>
       </div>
       <div
@@ -164,7 +193,7 @@ export function CopyCodeBlock({
         }
         className={cn(
           "wrap-anywhere",
-          status === "idle"
+          status.kind === "idle"
             ? "sr-only"
             : "border-b border-edge bg-surface px-3 py-1.5 text-xs text-ink-muted",
         )}

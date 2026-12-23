@@ -200,6 +200,7 @@ test.describe("Rich message presentation E2E", () => {
     const verifyKeyboardCopyExpansion = async (
       direction: "Tab" | "Shift+Tab",
       viewportLabel: string,
+      arrowUpPresses: number,
     ): Promise<void> => {
       await expect(clippedRegion).toHaveAttribute("data-clipped", "true");
       await expect(toggle).toHaveText("Show more");
@@ -217,27 +218,49 @@ test.describe("Rich message presentation E2E", () => {
       await expect(toggle).toHaveAttribute("aria-expanded", "true");
       expect(
         await isVisibleInFeedAndWindow(copyBtn),
-        `copy button clipped on ${viewportLabel} ${direction}`,
+        `copy button clipped before Enter on ${viewportLabel} ${direction}`,
       ).toBe(true);
       await page.keyboard.press("Enter");
       await expect(longCopyStatus).toContainText(
         "Clipboard unavailable. Select and copy manually.",
       );
       expect(
+        await isVisibleInFeedAndWindow(copyBtn),
+        `copy button clipped after first Enter on ${viewportLabel} ${direction}`,
+      ).toBe(true);
+      expect(
         await isVisibleInFeedAndWindow(longCopyStatus),
-        `copy notice clipped on ${viewportLabel} ${direction}`,
+        `copy notice clipped after first Enter on ${viewportLabel} ${direction}`,
+      ).toBe(true);
+
+      for (let press = 0; press < arrowUpPresses; press += 1) {
+        await page.keyboard.press("ArrowUp");
+      }
+      await expect(copyBtn).toBeFocused();
+      await expect
+        .poll(() => isVisibleInFeedAndWindow(longCopyStatus))
+        .toBe(false);
+      await page.keyboard.press("Enter");
+      await expect(copyBtn).toBeFocused();
+      expect(
+        await isVisibleInFeedAndWindow(copyBtn),
+        `copy button clipped after second Enter on ${viewportLabel} ${direction}`,
+      ).toBe(true);
+      expect(
+        await isVisibleInFeedAndWindow(longCopyStatus),
+        `copy notice clipped after second Enter on ${viewportLabel} ${direction}`,
       ).toBe(true);
     };
 
-    await verifyKeyboardCopyExpansion("Tab", "1280x720");
+    await verifyKeyboardCopyExpansion("Tab", "1280x720", 4);
     await page.reload();
-    await verifyKeyboardCopyExpansion("Shift+Tab", "1280x720");
+    await verifyKeyboardCopyExpansion("Shift+Tab", "1280x720", 4);
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
-    await verifyKeyboardCopyExpansion("Tab", "390x844");
+    await verifyKeyboardCopyExpansion("Tab", "390x844", 9);
     await page.reload();
-    await verifyKeyboardCopyExpansion("Shift+Tab", "390x844");
+    await verifyKeyboardCopyExpansion("Shift+Tab", "390x844", 9);
 
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.reload();
