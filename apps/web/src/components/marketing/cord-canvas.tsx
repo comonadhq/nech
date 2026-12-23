@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@nech/ui";
+import { Button, cn } from "@nech/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAgentPicks } from "./agent-picks";
 import { BOARD_AGENTS } from "./agents";
@@ -79,11 +79,14 @@ export function CordCanvas({ children }: { readonly children: ReactNode }) {
         }}
       />
       {BOARD_AGENTS.map(({ id }) => (
-        <span
+        <Button
           key={id}
+          variant="ghost"
+          tabIndex={-1}
           data-grab={id}
+          onMouseDown={(event) => event.preventDefault()}
           className={cn(
-            "pointer-events-auto absolute top-0 left-0 size-[max(2.75rem,calc(var(--cord)*5.4))] cursor-grab touch-none select-none data-held:cursor-grabbing",
+            "pointer-events-auto absolute top-0 left-0 p-0 hover:bg-transparent size-[max(2.75rem,calc(var(--cord)*5.4))] cursor-grab touch-none select-none data-held:cursor-grabbing",
             !isLive && "hidden",
           )}
         />

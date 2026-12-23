@@ -107,6 +107,11 @@ test.describe("[control:marketing-cord-drag-e2e]", () => {
       await socketCentre(page, 5),
     );
     await expect(cursor).toHaveAttribute("aria-pressed", "true");
+    expect(
+      await page.evaluate(
+        () => document.activeElement?.closest('[aria-hidden="true"]') ?? null,
+      ),
+    ).toBeNull();
     await expect.poll(() => readLitSockets(page)).toEqual([2, 3, 4, 5]);
     await expect(boardMessages(page)).toContainText([
       ...FIRST_MESSAGES,
@@ -170,7 +175,7 @@ test.describe("[control:marketing-cord-drag-e2e]", () => {
         all.every(
           (area) =>
             area.closest('[aria-hidden="true"]') !== null &&
-            !area.hasAttribute("tabindex"),
+            area.matches('button[tabindex="-1"]'),
         ),
       ),
     ).toBe(true);

@@ -212,12 +212,16 @@ describe("the grab areas on the board", () => {
     for (const grab of grabs) expect(grab).toContain(" size-[max(2.75rem,");
   });
 
-  test("the grab areas are hidden from assistive technology and out of the tab order", () => {
-    const layer = html.slice(0, html.indexOf("data-grab="));
+  test("each grab area is a button that assistive technology and the tab order skip", () => {
+    const layer = html.slice(0, html.indexOf(grabs[0] ?? "no grab area"));
     expect(layer.lastIndexOf('<div aria-hidden="true"')).toBeGreaterThan(
       layer.lastIndexOf("<button"),
     );
-    for (const grab of grabs) expect(grab).not.toMatch(/tabindex|role=|<a|<b/i);
+    for (const grab of grabs) {
+      expect(grab).toStartWith("<button ");
+      expect(grab).toContain('type="button"');
+      expect(grab).toContain('tabindex="-1"');
+    }
   });
 
   test("one line under the sockets tells the visitor what to do, outside the flow of the page", () => {
