@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
@@ -111,8 +112,24 @@ describe("Step 5 bundled monochrome HarnessIcon vectors", () => {
       resolve(import.meta.dir, "..", "..", "..", "NOTICE.md"),
       "utf8",
     );
-    expect(notice).toContain("Copyright (c) 2023 LobeHub");
-    expect(notice).toContain("Derivative Works a copy of this License");
+    const mitMatch = notice.match(
+      /### `lobehub\/lobe-icons` MIT License\n\n```text\n([\s\S]*?)```\n/,
+    );
+    const apacheMatch = notice.match(
+      /### Apache License, Version 2\.0\n\n```text\n([\s\S]*?)```\n/,
+    );
+    expect(mitMatch?.[1]).toBeDefined();
+    expect(apacheMatch?.[1]).toBeDefined();
+    const mitText = mitMatch?.[1] ?? "";
+    const apacheText = apacheMatch?.[1] ?? "";
+    expect(Buffer.byteLength(mitText, "utf8")).toBe(1064);
+    expect(createHash("sha256").update(mitText, "utf8").digest("hex")).toBe(
+      "add9d7531d1b21646317a8958e38fc727506fa39d24bdecb44154d943c82753a",
+    );
+    expect(Buffer.byteLength(apacheText, "utf8")).toBe(11358);
+    expect(createHash("sha256").update(apacheText, "utf8").digest("hex")).toBe(
+      "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    );
     expect(notice).not.toContain("vscode-codicons");
   });
 
