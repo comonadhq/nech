@@ -164,6 +164,10 @@ export function createCordBoard(parts: BoardParts): CordBoard {
     }
     return carryCord(cord, hand);
   };
+  const rehang = ({ agent }: LiveCord): LiveCord => {
+    const hung = hungCord(agent, placeOf(choices, agent), area);
+    return holds.has(agent.id) ? finishCord(carry(hung)) : hung;
+  };
   const move = (now: number) => {
     owedMs += Math.max(0, now - lastTime);
     lastTime = now;
@@ -246,7 +250,7 @@ export function createCordBoard(parts: BoardParts): CordBoard {
     if (isSameBoard && area.floor === last.floor) return;
     fitCanvas(pen, area);
     if (isSameBoard) paintCords(parts, cords, area);
-    else show(hungCords(choices, area));
+    else show(cords.map(rehang));
   });
   const visibility = new IntersectionObserver((entries) => {
     isOnScreen = entries.at(-1)?.isIntersecting ?? isOnScreen;

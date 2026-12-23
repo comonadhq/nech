@@ -23,13 +23,16 @@ const SWING_FRAMES = 600;
 const CURSOR_LOOSE: Point = { x: 354.2, y: 72 };
 
 interface Size {
-  readonly width: number;
+  width: number;
   readonly height: number;
 }
 
-function fakePage() {
+type Motion = "no-preference" | "reduce";
+
+function fakePage(motion: Motion) {
   let nowMs = 0;
   let frames: FrameRequestCallback[] = [];
+  const resizeReports: (() => void)[] = [];
 
   class FakePen {
     readonly canvas = { width: 0, height: 0, style: {} };
@@ -69,7 +72,10 @@ function fakePage() {
   }
   class FakeResizeObserver {
     constructor(readonly report: () => void) {}
-    readonly observe = () => this.report();
+    readonly observe = () => {
+      resizeReports.push(this.report);
+      this.report();
+    };
     readonly disconnect = () => {};
   }
   class FakeIntersectionObserver {
@@ -88,7 +94,7 @@ function fakePage() {
     IntersectionObserver: FakeIntersectionObserver,
     window: Object.assign(new EventTarget(), {
       devicePixelRatio: 1,
-      matchMedia: () => ({ matches: false }),
+      matchMedia: () => ({ matches: motion === "reduce" }),
     }),
     document: { createRange: () => null },
     performance: { now: () => nowMs },
@@ -116,6 +122,9 @@ function fakePage() {
         throw new Error("no fake pen");
       return fakePen;
     },
+    reportResize: () => {
+      for (const report of resizeReports) report();
+    },
     runFrames: (count: number) => {
       for (let frame = 0; frame < count; frame += 1) {
         nowMs += FRAME_MS;
@@ -136,14 +145,15 @@ function distanceBetween(from: Point, to: Point): number {
   return Math.hypot(to.x - from.x, to.y - from.y);
 }
 
-function boardInPage() {
-  const page = fakePage();
+function boardInPage(motion: Motion = "no-preference") {
+  const page = fakePage(motion);
+  const area: Size = { width: 804, height: 271 };
   const handles = new Map(
     BOARD_AGENTS.map(({ id }) => [id, page.element({ width: 65, height: 65 })]),
   );
   let board: Board = UNTOUCHED_BOARD;
   const cords = createCordBoard({
-    element: page.element({ width: 804, height: 271 }),
+    element: page.element(area),
     panel: page.element({ width: 804, height: 391 }),
     pen: page.pen(),
     handles,
@@ -162,6 +172,10 @@ function boardInPage() {
     return handle;
   };
   return {
+    resizeTo: (width: number) => {
+      area.width = width;
+      page.reportResize();
+    },
     runFrames: page.runFrames,
     send: (id: BoardAgentId, type: string, at: Point, facts?: PointerFacts) =>
       handleOf(id).dispatchEvent(pointerEvent(type, at, facts)),
@@ -172,17 +186,22 @@ function boardInPage() {
   };
 }
 
-function bandInPage() {
-  const page = fakePage();
+function bandInPage(motion: Motion = "no-preference") {
+  const page = fakePage(motion);
+  const area: Size = { width: 1440, height: 900 };
   const tile = page.element({ width: 96, height: 96 });
   startWeave({
-    band: page.element({ width: 1440, height: 900 }),
+    band: page.element(area),
     title: page.element({ width: 1344, height: 540 }),
     back: page.canvas(),
     front: page.canvas(),
     ends: [tile],
   });
   return {
+    resizeTo: (width: number) => {
+      area.width = width;
+      page.reportResize();
+    },
     runFrames: page.runFrames,
     send: (type: string, at: Point, facts?: PointerFacts) =>
       tile.dispatchEvent(pointerEvent(type, at, facts)),
@@ -301,3 +320,35 @@ test("a tile that is caught in its swing stops in the hand, and then follows it 
     1e-9,
   );
 });
+
+describe.each(["no-preference", "reduce"] as const)(
+  "a resize during a pull, with the motion setting %s",
+  (motion) => {
+    test("leaves the plug in the hand and lights the lamp that is near now", () => {
+      const { lamps, plugOf, resizeTo, runFrames, send } = boardInPage(motion);
+      const hand = { x: 215, y: 231 };
+      send("codex", "pointerdown", { x: 335, y: 271 });
+      send("codex", "pointermove", hand, { timeStamp: 100 });
+      runFrames(30);
+      expect(lamps()).toBe("off near off on on off");
+      resizeTo(600);
+      expect(plugOf("codex")).toEqual(hand);
+      expect(lamps()).toBe("off off near on on off");
+      runFrames(SWING_FRAMES);
+      expect(plugOf("codex")).toEqual(hand);
+    });
+
+    test("leaves the tile in the hand", () => {
+      const { resizeTo, runFrames, send, tilePlace } = bandInPage(motion);
+      const home = tilePlace();
+      const pulled = movedBy(home, -420, -200);
+      send("pointerdown", home);
+      send("pointermove", pulled, { timeStamp: 100 });
+      runFrames(30);
+      resizeTo(1200);
+      expect(distanceBetween(tilePlace(), pulled)).toBeLessThan(1e-9);
+      runFrames(SWING_FRAMES);
+      expect(distanceBetween(tilePlace(), pulled)).toBeLessThan(1e-9);
+    });
+  },
+);

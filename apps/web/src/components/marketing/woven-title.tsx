@@ -324,7 +324,9 @@ export function startWeave(parts: WeaveParts): () => void {
     weave = layOutWeave(parts);
     if (weave === null) return;
     const titleBottom = title.offsetTop + title.offsetHeight;
-    cords = bandCords(weave.size, titleBottom).map(tileCord);
+    cords = bandCords(weave.size, titleBottom).map((cord, index) =>
+      finishTile(carry(tileCord(cord), index)),
+    );
     paint();
   });
   const watching = new IntersectionObserver((entries) => {
