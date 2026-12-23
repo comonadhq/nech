@@ -299,7 +299,6 @@ async function addToWaitlist(
     contact,
     claim,
     destination: request.service.destination,
-    confirmedAtMs: request.nowMs,
   });
   if ((await applyWaitlistCalls(request, contactWrites)) === "unavailable")
     return { status: "unavailable" };

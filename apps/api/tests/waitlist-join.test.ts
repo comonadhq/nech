@@ -46,7 +46,6 @@ test("[control:waitlist-join-at-once] a new address joins with one post and no e
     topics: [{ id: "topic-1", subscription: "opt_in" }],
     properties: {
       waitlist_submitted_at: NOW,
-      waitlist_confirmed_at: "2026-12-23T10:00:00.000Z",
       waitlist_form_version: WAITLIST_FORM_VERSION,
       waitlist_agents: "claude-code,codex",
     },
@@ -123,6 +122,9 @@ test("[control:waitlist-join-left-person] the form alone never brings back a per
     const link = linkToken(resend.calls.at(-1));
     expect((await api.confirm(link)).status).toBe(200);
     expect([resend.newsChoice, resend.hasLeft]).toEqual(["opt_in", false]);
+    expect(resend.contact).toMatchObject({
+      waitlist_confirmed_at: { value: "2026-12-23T10:00:00.001Z" },
+    });
   }
 });
 
@@ -133,6 +135,7 @@ test("[control:waitlist-join-known-contact] a Contact of another list joins with
   expect(await open(resend).join()).toEqual(JOINED);
   expect(resend.labels()).toEqual([READ, ...WRITES, EVENT]);
   expect(JSON.stringify(resend.calls)).not.toContain("unsubscribed");
+  expect(JSON.stringify(resend.calls)).not.toContain("waitlist_confirmed_at");
   expect(resend.newsChoice).toBe("opt_in");
 
   const gone = new FakeResend();

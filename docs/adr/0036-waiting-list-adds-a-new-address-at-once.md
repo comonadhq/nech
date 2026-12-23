@@ -44,7 +44,7 @@ The Contact stores the form version, so the record shows which promise each pers
 
 ## Consequences
 
-- The proof of consent is the form version, the time and the text of that version. It does not show who typed the address.
+- The proof of consent is the form version, the time and the text of that version. It does not show who typed the address. Only a press on Confirm sets `waitlist_confirmed_at`, so the record never calls an address confirmed when it is not.
 - The first Broadcast can have more bounces than a confirmed list. The runbook gives the limit and the order.
 - A Contact of another list can get the news Topic and no marker when the last write fails. If that person then turns off only the news, a later post turns it on again.
 - A deleted address is a new address. Anyone can add it again with the form.

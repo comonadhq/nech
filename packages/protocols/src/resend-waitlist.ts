@@ -30,10 +30,13 @@ export interface WaitlistContact {
   readonly isUnsubscribed: boolean;
 }
 
-export interface WaitlistConfirmInput {
+export interface WaitlistJoinInput {
   readonly contact: WaitlistContact | "absent";
   readonly claim: WaitlistClaim;
   readonly destination: WaitlistDestination;
+}
+
+export interface WaitlistConfirmInput extends WaitlistJoinInput {
   readonly confirmedAtMs: number;
 }
 
@@ -178,20 +181,29 @@ export function parseContactLookup(
     : "unreadable";
 }
 
-function buildConsentRecord({ claim, confirmedAtMs }: WaitlistConfirmInput) {
+interface ConsentRecord {
+  readonly [CLAIM_MARKER]: number;
+  readonly waitlist_confirmed_at?: string;
+  readonly waitlist_form_version: string;
+  readonly waitlist_agents: string;
+}
+
+function buildConsentRecord({ claim }: WaitlistJoinInput): ConsentRecord {
   return {
     [CLAIM_MARKER]: claim.submittedAtMs,
-    waitlist_confirmed_at: new Date(confirmedAtMs).toISOString(),
     waitlist_form_version: claim.formVersion,
     waitlist_agents: listOrNone(claim.agents, ","),
   };
 }
 
-function buildNewsOptIn({ destination }: WaitlistConfirmInput) {
+function buildNewsOptIn({ destination }: WaitlistJoinInput) {
   return [{ id: destination.newsTopicId, subscription: "opt_in" }];
 }
 
-function buildContactCreate(input: WaitlistConfirmInput): ResendCall {
+function buildContactCreate(
+  input: WaitlistJoinInput,
+  properties: ConsentRecord,
+): ResendCall {
   return {
     method: "POST",
     path: "/contacts",
@@ -199,25 +211,24 @@ function buildContactCreate(input: WaitlistConfirmInput): ResendCall {
       email: input.claim.email,
       segments: [{ id: input.destination.segmentId }],
       topics: buildNewsOptIn(input),
-      properties: buildConsentRecord(input),
+      properties,
     },
   };
 }
 
 function buildContactUpdates(
-  input: WaitlistConfirmInput,
-  clearedUnsubscribe: { readonly unsubscribed?: false },
+  input: WaitlistJoinInput,
+  change: {
+    readonly unsubscribed?: false;
+    readonly properties: ConsentRecord;
+  },
 ): readonly ResendCall[] {
   const path = contactPath(input.claim.email);
   const segmentId = encodeURIComponent(input.destination.segmentId);
   return [
     { method: "POST", path: `${path}/segments/${segmentId}` },
     { method: "PATCH", path: `${path}/topics`, body: buildNewsOptIn(input) },
-    {
-      method: "PATCH",
-      path,
-      body: { ...clearedUnsubscribe, properties: buildConsentRecord(input) },
-    },
+    { method: "PATCH", path, body: change },
   ];
 }
 
@@ -250,14 +261,13 @@ export interface WaitlistJoinPlan {
   readonly joinedEvent: ResendCall;
 }
 
-export function planWaitlistJoin(
-  input: WaitlistConfirmInput,
-): WaitlistJoinPlan {
+export function planWaitlistJoin(input: WaitlistJoinInput): WaitlistJoinPlan {
+  const properties = buildConsentRecord(input);
   return {
     contactWrites:
       input.contact === "absent"
-        ? [buildContactCreate(input)]
-        : buildContactUpdates(input, {}),
+        ? [buildContactCreate(input, properties)]
+        : buildContactUpdates(input, { properties }),
     joinedEvent: buildJoinedEvent(input.claim),
   };
 }
@@ -267,8 +277,16 @@ export function planWaitlistConfirm(
 ): readonly ResendCall[] {
   const { contact, claim } = input;
   const joined = buildJoinedEvent(claim);
-  if (contact === "absent") return [buildContactCreate(input), joined];
+  const properties = {
+    ...buildConsentRecord(input),
+    waitlist_confirmed_at: new Date(input.confirmedAtMs).toISOString(),
+  };
+  if (contact === "absent")
+    return [buildContactCreate(input, properties), joined];
   if (!isClaimApplied(contact, claim))
-    return [...buildContactUpdates(input, { unsubscribed: false }), joined];
+    return [
+      ...buildContactUpdates(input, { unsubscribed: false, properties }),
+      joined,
+    ];
   return contact.appliedClaimMs === claim.submittedAtMs ? [joined] : [];
 }

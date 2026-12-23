@@ -98,7 +98,7 @@ inv  WL2 WaitlistClaim: only a confirmed claim newer than the marker on the Cont
 inv  WL3 WaitlistClaim: new, known, returning, and trapped posts get one identical reply, an address gets at most one email in 24 hours, and a missing key calls no vendor
 cap  WaitlistResend [network, clock] @ apps/api/src/waitlist.ts: readWaitlistContact(read), readNewsChoice(read), requestConfirmation(write), applyWaitlistCalls(write)
 step planWaitlistConfirm : WaitlistConfirmInput -> ResendCall[]
-step planWaitlistJoin : WaitlistConfirmInput -> WaitlistJoinPlan
+step planWaitlistJoin : WaitlistJoinInput -> WaitlistJoinPlan
 step buildNewsLookup : string -> ResendCall
 law  L1 WL1 a page GET, a forged token, a token of another purpose, and a token at 24 hours cause zero Contact and Event calls   check: prop waitlist-double-opt-in
 law  L2 WL2 for each Contact state and claim, opt_in and unsubscribed false need an absent or older marker, and a create never sends unsubscribed   check: prop waitlist-consent-plan
@@ -166,7 +166,7 @@ Waiting list contract. Each row is one test table in step 2, 4, 7 or 16.
 | WL-UA-01 | Each Resend request has a fixed `User-Agent`, the key, and a JSON content type with a body | `waitlist-request-headers` |
 | WL-ORIGIN-01 | A missing or foreign Origin gets 403 with 0 vendor calls. Each reply, also 4xx and 503, sends `Vary: Origin` | `waitlist-origin` |
 | WL-READ-01 | The marker parser accepts only the documented property shape. Any other shape gives 503 and writes nothing | `waitlist-contact-read` |
-| WL-JOIN-NOW-01 | With the new form, a new address joins with 0 emails. The Contact stores the form version and the time | `waitlist-join-at-once`, `waitlist-joined-page` |
+| WL-JOIN-NOW-01 | With the new form, a new address joins with 0 emails. The Contact stores the form version and the time, and no confirm time | `waitlist-join-at-once`, `waitlist-joined-page` |
 | WL-JOIN-SAME-01 | A new, a known, a returning and a trapped post get one identical reply, also when an email fails | `waitlist-join-uniform-reply`, `waitlist-join-news-read` |
 | WL-JOIN-LEFT-01 | The form alone never brings back a person who left, by the Contact or by the news Topic | `waitlist-join-left-person`, `waitlist-join-known-contact` |
 | WL-JOIN-FAIL-01 | A failed write gives 503, and the next post completes the Contact. A lost Event does not fail the post | `waitlist-join-failure` |

@@ -55,7 +55,7 @@ If that person got a confirmation email less than 24 hours before, look again af
 
 ## Verify
 
-Examine the new Contact in Resend. It has the Segment, the news Topic and the four properties.
+Examine the new Contact in Resend. It has the Segment, the news Topic and each property except `waitlist_confirmed_at`. Only a press on Confirm sets that one.
 Submit the same address again. The Contact does not change, and no email arrives.
 Unsubscribe the Contact in Resend, and submit the address again. The page gives the same reply, the Contact stays unsubscribed, and one email with a link arrives.
 Press Confirm on the page of that link. The Contact is subscribed again.
