@@ -271,12 +271,15 @@ describe("[control:share-images] the images of the website and the portal", () =
     },
   );
 
-  test.each(IMAGE_NAMES)("the Nech mark stands alone in %s", (name) => {
-    const plain = colorsAround(pictureOf("docs").pixels, 120, 120, 120);
-    const corner = colorsAround(pictureOf(name).pixels, 120, 120, 120);
-    const changed = corner.filter((color, index) => color !== plain[index]);
-    expect(changed.length).toBe(0);
-  });
+  test.each(IMAGE_NAMES.filter((name) => name !== "docs"))(
+    "the corner with the Nech mark in %s equals the corner of the docs image",
+    (name) => {
+      const plain = colorsAround(pictureOf("docs").pixels, 120, 120, 120);
+      const corner = colorsAround(pictureOf(name).pixels, 120, 120, 120);
+      const changed = corner.filter((color, index) => color !== plain[index]);
+      expect(changed.length).toBe(0);
+    },
+  );
 
   test.each([
     [
