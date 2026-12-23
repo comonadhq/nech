@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] message-sender-harness spec-links matrix, ChangeProof, and formal/MessageSenderHarness reference existing files, all 7 criteria, 7 invariants, 11 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/message-sender-harness.md";
-    const linksPath = ".astack/message-sender-harness-links.json";
-    const proofPath = ".astack/proof/message-sender-harness.json";
+  test("[control:spec-trace-valid] marketing-landing spec-links matrix, ChangeProof, and formal/WaitlistDoubleOptIn reference existing files, all 7 criteria, 10 invariants, 16 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/marketing-landing.md";
+    const linksPath = ".astack/marketing-landing-links.json";
+    const proofPath = ".astack/proof/marketing-landing.json";
     for (const path of [
       planPath,
       linksPath,
@@ -224,6 +224,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/workspace-urls-and-switching.json",
       ".astack/archive/nech-project-channel-agents-md.json",
       ".astack/archive/rich-message-presentation.json",
+      ".astack/archive/message-sender-harness.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -242,6 +243,9 @@ describe("PR CI workflow security and pin invariants", () => {
         join(REPO_ROOT, ".astack/proof/rich-message-presentation.json"),
       ),
     ).toBe(false);
+    expect(
+      existsSync(join(REPO_ROOT, ".astack/proof/message-sender-harness.json")),
+    ).toBe(false);
     expect(existsSync(join(REPO_ROOT, "CLAUDE.md"))).toBe(false);
     const agentsMd = read("AGENTS.md");
     expect(agentsMd).toContain("## Nech project channel");
@@ -255,7 +259,7 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(flyToml).toMatch(/memory\s*=\s*"1gb"/);
 
     const plan = read(planPath);
-    const criteria = [...plan.matchAll(/\[criterion:(SH-[A-Z0-9-]+)\]/g)]
+    const criteria = [...plan.matchAll(/\[criterion:([A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
     expect(criteria).toHaveLength(7);
@@ -290,15 +294,15 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "sender-harness-catalog",
-      "sender-harness-lifecycle",
-      "sender-harness-guest-mask",
-      "sender-harness-idempotency",
+      "waitlist-double-opt-in",
+      "waitlist-consent-plan",
+      "waitlist-uniform-reply",
+      "waitlist-confirm-retry",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
-    expect(exemptions).toHaveLength(50);
+    expect(exemptions).toHaveLength(17);
     const exempt = exemptions.map((entry) => {
       const id = textValue(entry.control);
       expect(entry.kind).toBe("regression");
@@ -314,38 +318,38 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("message-sender-harness");
-    expect(proof.base).toBe("c636121c4f3a95c60b5d5159f048d389f7548691");
+    expect(proof.change).toBe("marketing-landing");
+    expect(proof.base).toBe("d6dde30149ee8764b0feb0ec2bb58b85c989d915");
     const domain = record(proof.domain);
-    expect(domain.context).toBe("Communication");
+    expect(domain.context).toBe("Protocols");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "packages/contracts/src/harness-catalog.ts",
-      symbol: "SenderHarnessResult",
+      path: "packages/protocols/src/resend-waitlist.ts",
+      symbol: "WaitlistClaim",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/MessageSenderHarness.tla");
-    expect(model.config).toBe("formal/MessageSenderHarness.cfg");
+    expect(model.module).toBe("formal/WaitlistDoubleOptIn.tla");
+    expect(model.config).toBe("formal/WaitlistDoubleOptIn.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(7);
+    expect(invariants).toHaveLength(10);
     expect(invariants[0]).toBe("TypeOK");
-    expect(invariants.at(-1)).toBe("MessageSenderHarnessSafety");
+    expect(invariants.at(-1)).toBe("WaitlistDoubleOptInSafety");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
       (match) => textValue(match[1]),
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter(
-      (id) => id !== "TypeOK" && id !== "MessageSenderHarnessSafety",
+      (id) => id !== "TypeOK" && id !== "WaitlistDoubleOptInSafety",
     );
-    expect(safety).toHaveLength(5);
+    expect(safety).toHaveLength(8);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -358,13 +362,13 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(11);
+    expect(negatives).toHaveLength(16);
     for (const requiredAction of [
-      "SendMessage",
-      "EditMessage",
-      "DeleteMessage",
-      "PurgeMessage",
-      "ReadMessage",
+      "ReceiveRequest",
+      "PlanConfirm",
+      "ApplyCall",
+      "SendEmail",
+      "Leave",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -429,59 +433,34 @@ describe("PR CI workflow security and pin invariants", () => {
       }),
     ).toEqual([
       {
-        modelAction: "SendMessage",
-        path: "packages/contracts/src/harness-catalog.ts",
-        symbol: "normalizeSenderHarness",
+        modelAction: "ReceiveRequest",
+        path: "apps/api/src/waitlist.ts",
+        symbol: "mountWaitlistRoutes",
       },
       {
-        modelAction: "SendMessage",
-        path: "packages/domain/src/messaging.ts",
-        symbol: "parseSendMessageCommand",
+        modelAction: "ReceiveRequest",
+        path: "apps/api/src/waitlist-token.ts",
+        symbol: "openWaitlistToken",
       },
       {
-        modelAction: "SendMessage",
-        path: "packages/application/src/messaging.ts",
-        symbol: "sendMessage",
+        modelAction: "PlanConfirm",
+        path: "packages/protocols/src/resend-waitlist.ts",
+        symbol: "parseContactLookup",
       },
       {
-        modelAction: "SendMessage",
-        path: "packages/db/src/messaging.ts",
-        symbol: "appendMessageInTx",
+        modelAction: "PlanConfirm",
+        path: "packages/protocols/src/resend-waitlist.ts",
+        symbol: "planWaitlistConfirm",
       },
       {
-        modelAction: "EditMessage",
-        path: "packages/db/src/messaging.ts",
-        symbol: "editMessageInTx",
+        modelAction: "ApplyCall",
+        path: "packages/protocols/src/resend-waitlist.ts",
+        symbol: "readResendWrite",
       },
       {
-        modelAction: "DeleteMessage",
-        path: "packages/db/src/messaging.ts",
-        symbol: "deleteMessageInTx",
-      },
-      {
-        modelAction: "PurgeMessage",
-        path: "packages/db/src/compliance.ts",
-        symbol: "purgeDeletedMessageMetadataInTx",
-      },
-      {
-        modelAction: "ReadMessage",
-        path: "packages/db/src/messaging.ts",
-        symbol: "hydrateConversationMessagesInTx",
-      },
-      {
-        modelAction: "ReadMessage",
-        path: "apps/app/src/lib/agent-onboarding-model.ts",
-        symbol: "resolveSenderBadgeSpec",
-      },
-      {
-        modelAction: "ReadMessage",
-        path: "packages/ui/src/components/harness-icon.tsx",
-        symbol: "HarnessIcon",
-      },
-      {
-        modelAction: "ReadMessage",
-        path: "packages/ui/src/components/link-site-icon.tsx",
-        symbol: "LinkSiteIcon",
+        modelAction: "SendEmail",
+        path: "packages/protocols/src/resend-waitlist.ts",
+        symbol: "buildConfirmationEmail",
       },
     ]);
 
