@@ -16,7 +16,7 @@ import {
 } from "../src/app/share/[image]/route";
 import { AGENT_CORDS } from "../src/components/docs/agent-tile";
 import { ShareImagePicture } from "../src/lib/share-image";
-import { CORD_COLORS } from "../src/lib/share-scenes";
+import { CORD_COLORS, TILE_COLORS } from "../src/lib/cord-colors";
 
 const WEB_ROOT = resolve(import.meta.dir, "..");
 const COBALT = "#2a4bf0ff";
@@ -259,7 +259,7 @@ describe("[control:share-images] the images of the website and the portal", () =
         socket: pixels.colorAt(1023, 470),
       }).toEqual({
         logos: [resolveHarnessIconId(slug)],
-        tile: `${CORD_COLORS[cord]}ff`,
+        tile: `${TILE_COLORS[cord]}ff`,
         plug: `${CORD_COLORS[cord]}ff`,
         board: INK,
         socket: SOCKET_RING,

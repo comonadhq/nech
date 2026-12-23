@@ -8,6 +8,7 @@ import { HarnessIcon } from "@nech/ui";
 import type { ReactNode } from "react";
 import { AGENT_CORDS } from "../components/docs/agent-tile";
 import { drawPlug } from "../components/marketing/cord-plug";
+import { CORD_COLORS, TILE_COLORS } from "./cord-colors";
 import {
   createRope,
   drawWovenCord,
@@ -26,15 +27,6 @@ interface Cord {
   readonly rope: Rope;
   readonly style: CordStyle;
 }
-
-export const CORD_COLORS = {
-  signal: "#e8432e",
-  marigold: "#f3ae1b",
-  jade: "#12875f",
-  cobalt: "#4a68ff",
-  mist: "#c9d3d0",
-  bone: "#f3efe8",
-} as const satisfies Record<AgentCord, CordStyle["color"]>;
 
 const INK = "#1d1311";
 const WHITE = "#ffffff";
@@ -277,7 +269,7 @@ function pluggedTile(slug: AgentPresetSlug): ReactNode {
       width={220}
       height={220}
       rx={62}
-      fill={CORD_COLORS[cordName]}
+      fill={TILE_COLORS[cordName]}
     />,
     <g key="logo" style={{ color: ink }}>
       {logo(slug, { x: 872, y: 164 }, 124)}
