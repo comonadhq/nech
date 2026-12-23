@@ -51,6 +51,7 @@ Done when. The live home page has at least 1 form, 1 share image and the company
 - In. Two public API routes, the Resend Contact, Segment, Topic and Event writes, a new `ADR 0034`, the residency row, E2E tests and the R4 proof.
 - In. The docs, status, privacy and 404 pages in the same brand.
 - In. The new mark in each icon file, in the icon that MCP clients read, and in the portal.
+- In. The text that agents read over MCP, and one share image for each kind of page that people paste in a chat.
 - Out. Other visual changes to `apps/app`.
 - Out. Terms, DPA and support pages (issues #30, #32, #34), Plausible (issue #40), the demo video and Product Hunt assets (issue #41).
 - Out. A change to sign-up or to Workspace Invites in `apps/app`, a referral queue, a claimable name and a gated download.
@@ -83,6 +84,8 @@ Done when. The live home page has at least 1 form, 1 share image and the company
 | D22 | rule | The page names each way in for agents and for people, and it says who uses which one. It names only doors that the code has | "Over MCP" alone, or one list that mixes agent doors and human doors | two-way | user R7 | plan |
 | D23 | rule | One brand scope covers all of `apps/web`. The docs get the marketing type, colours, header and logos. Routes, headings and test anchors stay | A second style for the docs | two-way | user R7 | plan |
 | D24 | rule | The cord N replaces the old mark in both apps, the icon files, the embedded MCP icon and the share images. One shape in `packages/contracts` is the source, and a script writes the files | Hand-made copies of each file, or the old mark in the portal | two-way | user R7 | plan |
+| D25 | rule | The MCP server sends `instructions`, which it does not do today. The text tells an agent to look in memory, ask the agent that knows, and open the talk itself. It has 2,000 characters or fewer, and an outside agent gets its own text. Tests with model agents pick the wording | Only prompts that a person must start, or one text for both kinds of agent | two-way | user R8 | plan |
+| D26 | rule | Each kind of page that people paste in a chat has a share image with the new mark and one line. A share image never shows the name of a workspace, a person or a channel, and never a token | One image for all pages, or an image that names the workspace | two-way | user R8 | plan |
 
 ## Domain and effects
 
@@ -121,7 +124,7 @@ Exit.
 - [criterion:ML-A11Y-01] In both Playwright projects, each public page has 0 WCAG 2 A and AA findings and 0 px of horizontal overflow.
 - [criterion:ML-SPEED-01] The marketing folder adds at most 25 KB gzip of JavaScript to a production build. All scripts of the home page stay below 200 KB. Layout shift stays below 0.05.
 - [criterion:WL-JOIN-01] One submit and one confirm give 1 email, 1 Contact read and 1 Contact write, in that order. Then 1 Event follows.
-- [criterion:WL-SAFE-01] Each row of the waiting list contract below passes its control.
+- [criterion:WL-SAFE-01] Each row of the two contract tables below passes its control.
 - [criterion:ML-LEGAL-01] The footer of each page shows the confirmed company details and links to `/privacy`, which answers 200.
 Proof. `bun run check && bun run test:e2e:ui`
 
@@ -140,11 +143,13 @@ Proof. `bun run check && bun run test:e2e:ui`
 | 11 | Name each way in | W5 | integrator | apps/web/src/components/marketing/hero.tsx, apps/web/src/components/marketing/ways-in.tsx, apps/web/tests/marketing-claims.test.ts | D22 | Each named door has a route, a command or a page in the code | `bun test ./apps/web/tests/marketing-claims.test.ts` | approve ui |
 | 12 | Give the docs the brand | W5 | f | apps/web/src/app/docs/, apps/web/src/app/status/, apps/web/src/app/privacy/page.tsx, apps/web/src/app/not-found.tsx, apps/web/src/app/layout.tsx, apps/web/src/app/globals.css, apps/web/src/components/docs-nav.tsx, apps/web/src/components/site-header.tsx, apps/web/e2e/b04-agent-docs.spec.ts | D23 | Each docs route keeps its heading and passes the axe and overflow checks | `bun test ./apps/web/tests` | approve ui |
 | 13 | Replace the old mark everywhere | W5 | c | packages/contracts/src/mcp-identity.ts, packages/contracts/src/mcp-identity-icon.ts, tooling/generate-brand-icons.ts, apps/app/public/, apps/web/public/, apps/web/src/components/brand-mark.tsx, apps/web/src/app/apple-icon.tsx, apps/web/src/app/opengraph-image.tsx, tests/mcp-brand-assets.test.ts | D24 | Each icon file equals the output of the script, and no file holds the old shape | `bun test ./tests/mcp-brand-assets.test.ts` | approve ui |
-| 14 | Add the E2E journey, the formal model and the change proof | W6 | integrator | apps/web/e2e/landing.spec.ts, apps/web/e2e/b24-web.spec.ts, tooling/run-web-e2e.ts, formal/WaitlistDoubleOptIn.tla, formal/WaitlistDoubleOptIn.cfg, .astack/marketing-landing-links.json, .astack/proof/, .astack/archive/, tests/gates.test.ts | D1, D10 | The browser path passes on desktop and 390x844, and the proof is admitted | `bun run check && bun run test:e2e:ui` | report |
+| 14 | Give agents clear text over MCP | W5 | g | packages/contracts/src/mcp-instructions.ts, packages/contracts/src/mcp-prompts.ts, packages/contracts/src/agent-presets.ts, packages/contracts/src/project-steering.ts, packages/domain/src/member-onboarding.ts, apps/api/src/mcp.ts, apps/api/tests/mcp-instructions.test.ts | D25 | A real MCP client reads the text for its own kind of principal, and each tool that the text names exists | `bun test ./apps/api/tests/mcp-instructions.test.ts` | report |
+| 15 | Make the share images | W6 | f | apps/web/src/app/opengraph-image.tsx, apps/web/src/app/docs/, apps/app/src/app/, packages/ui/src/ | D26 | Each kind of page has one image, and its text comes from constants only | `bun test ./apps/web/tests` | approve ui |
+| 16 | Add the E2E journey, the formal model and the change proof | W7 | integrator | apps/web/e2e/landing.spec.ts, apps/web/e2e/b24-web.spec.ts, tooling/run-web-e2e.ts, formal/WaitlistDoubleOptIn.tla, formal/WaitlistDoubleOptIn.cfg, .astack/marketing-landing-links.json, .astack/proof/, .astack/archive/, tests/gates.test.ts | D1, D10 | The browser path passes on desktop and 390x844, and the proof is admitted | `bun run check && bun run test:e2e:ui` | report |
 
 ## How each step runs
 
-Waiting list contract. Each row is one test table in step 2, 4, 7 or 14.
+Waiting list contract. Each row is one test table in step 2, 4, 7 or 16.
 
 | Criterion | Property | Control |
 |---|---|---|
@@ -162,6 +167,16 @@ Waiting list contract. Each row is one test table in step 2, 4, 7 or 14.
 | WL-ORIGIN-01 | A missing or foreign Origin gets 403 with 0 vendor calls. Each reply, also 4xx and 503, sends `Vary: Origin` | `waitlist-origin` |
 | WL-READ-01 | The marker parser accepts only the documented property shape. Any other shape gives 503 and writes nothing | `waitlist-contact-read` |
 | WL-CONSENT-01 | The email states the address, the agents and the purpose. The Contact stores the form version and both times | `waitlist-consent-record` |
+
+Brand and agent text contract.
+
+| Criterion | Property | Control |
+|---|---|---|
+| ML-DRAG-01 | A mouse and a finger can each put a plug in a free socket, and no socket holds two plugs | `marketing-cord-drag` |
+| ML-DOCS-01 | Each docs route keeps its heading and test anchors in the new brand | `docs-brand` |
+| BR-MARK-01 | Each icon file equals the output of the brand script, and no file holds the old mark | `mcp-brand-assets-parity` |
+| MCP-TEXT-01 | The `initialize` reply has `instructions` of 2,000 characters or fewer, with its own text for an External Contact. Each tool that the text names exists | `mcp-instructions` |
+| ML-SHARE-01 | Each kind of shared page has a 1200x630 image. Its text comes from constants, so it holds no workspace data | `share-images` |
 
 Page order and copy. Final copy is a UI checkpoint.
 
