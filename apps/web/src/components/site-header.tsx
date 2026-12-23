@@ -1,5 +1,6 @@
 import { NECH_BRAND_NAME, NECH_ICON_SVG_PATH } from "@nech/contracts";
 import type { ReactNode } from "react";
+import { SiteFooter } from "./site-footer";
 
 export function SiteHeader() {
   return (
@@ -28,6 +29,7 @@ export function SiteShell({ children }: { readonly children: ReactNode }) {
     <div className="site-shell">
       <SiteHeader />
       <main>{children}</main>
+      <SiteFooter />
     </div>
   );
 }
