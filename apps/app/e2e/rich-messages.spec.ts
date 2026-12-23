@@ -252,6 +252,43 @@ test.describe("Rich message presentation E2E", () => {
       await ssrContext.close();
     }
 
+    const noObserverContext = await browser.newContext();
+    try {
+      await noObserverContext.addInitScript(() => {
+        Reflect.deleteProperty(window, "ResizeObserver");
+      });
+      await noObserverContext.addCookies(cookies);
+      const noObserverFeedPage = await noObserverContext.newPage();
+      const feedErrors: string[] = [];
+      noObserverFeedPage.on("pageerror", (error) => {
+        feedErrors.push(error.message);
+      });
+      await noObserverFeedPage.goto(`${webOrigin}/w/${slug}/channels/general`);
+      expect(
+        await noObserverFeedPage.evaluate(() => typeof ResizeObserver),
+      ).toBe("undefined");
+      const noObserverFeed = noObserverFeedPage.getByTestId("message-feed");
+      const noObserverRichCard = noObserverFeed.locator(
+        `[data-message-id="${richId}"]`,
+      );
+      const noObserverLongCard = noObserverFeed.locator(
+        `[data-message-id="${longId}"]`,
+      );
+      await expect(
+        noObserverRichCard.getByRole("region", { name: "Message table" }),
+      ).toHaveAttribute("tabindex", "0");
+      await expect(
+        noObserverLongCard.locator("[data-clipped]"),
+      ).toHaveAttribute("data-clipped", "false");
+      await expect(
+        noObserverLongCard.getByTestId("message-collapse-toggle"),
+      ).toHaveCount(0);
+      await expect(noObserverLongCard).toContainText("Expanded again line 28");
+      expect(feedErrors).toEqual([]);
+    } finally {
+      await noObserverContext.close();
+    }
+
     const inviteRes = await page.request.post(
       `${webOrigin}${board.base}invitations`,
       {
@@ -305,6 +342,43 @@ test.describe("Rich message presentation E2E", () => {
         "https://en.wikipedia.org/w/index.php?title=Nech",
       );
       await assertZeroAxeViolations(guestPage, "Rich messages Guest View");
+      await guestPage.close();
+
+      const noObserverGuestPage = await guestContext.newPage();
+      const guestErrors: string[] = [];
+      noObserverGuestPage.on("pageerror", (error) => {
+        guestErrors.push(error.message);
+      });
+      await noObserverGuestPage.addInitScript(() => {
+        Reflect.deleteProperty(window, "ResizeObserver");
+      });
+      await noObserverGuestPage.goto(`${webOrigin}/guest`);
+      expect(
+        await noObserverGuestPage.evaluate(() => typeof ResizeObserver),
+      ).toBe("undefined");
+      await expect(
+        noObserverGuestPage.getByTestId("guest-messages-panel"),
+      ).toBeVisible();
+      const noObserverGuestList =
+        noObserverGuestPage.getByTestId("guest-message-list");
+      await expect(noObserverGuestList).toContainText("Guest check");
+      await alice.message(
+        [
+          "| Key | Value |",
+          "| --- | --- |",
+          "| guest-row | visible-cell |",
+        ].join("\n"),
+      );
+      await expect(noObserverGuestList).toContainText("visible-cell");
+      await expect(noObserverGuestList).toContainText("Guest check");
+      await expect(
+        noObserverGuestList.getByRole("region", { name: "Message table" }),
+      ).toHaveAttribute("tabindex", "0");
+      expect(guestErrors).toEqual([]);
+      await assertZeroAxeViolations(
+        noObserverGuestPage,
+        "Rich messages Guest View without ResizeObserver",
+      );
     } finally {
       await guestContext.close();
     }

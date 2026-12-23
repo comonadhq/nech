@@ -13,17 +13,51 @@ import { cn } from "../lib/cn";
 type UiScrollAreaProps = React.ComponentProps<typeof UiScrollArea>;
 export interface ScrollAreaProps extends Omit<UiScrollAreaProps, "className"> {
   readonly className?: string | undefined;
+  readonly "data-testid"?: string | undefined;
+}
+
+export function canObserveResize(): boolean {
+  return (
+    typeof window === "undefined" ||
+    typeof globalThis.ResizeObserver === "function"
+  );
 }
 
 export function ScrollArea({
   className,
   children,
+  "data-testid": testId,
+  id,
   ...props
 }: ScrollAreaProps): React.ReactElement | null {
+  const rootClass = cn("relative overflow-hidden", className);
+
+  if (!canObserveResize()) {
+    return (
+      <div
+        data-slot="scroll-area"
+        data-testid={testId}
+        id={id}
+        className={rootClass}
+      >
+        <div
+          data-slot="scroll-area-viewport"
+          className="h-full w-full overflow-y-auto"
+        >
+          <div data-slot="scroll-area-content">
+            {typeof children === "function" ? null : children}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <UiScrollArea
-      className={cn("relative overflow-hidden", className)}
       {...props}
+      {...(id !== undefined ? { id } : {})}
+      {...(testId !== undefined ? { "data-testid": testId } : {})}
+      className={rootClass}
     >
       <UiScrollAreaViewport className="h-full w-full overflow-y-auto">
         <UiScrollAreaContent>{children}</UiScrollAreaContent>

@@ -28,6 +28,10 @@
       "obligation": "RM-PARSE-01"
     },
     {
+      "path": "packages/ui/src/components/scroll-area.tsx",
+      "obligation": "RM-UI-01"
+    },
+    {
       "path": "packages/ui/src/components/scroll-region.tsx",
       "obligation": "RM-UI-01"
     },

@@ -892,6 +892,78 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     expect(hardenedHtml).not.toContain('role="group"');
     expect(hardenedHtml).not.toContain('aria-label="Other"');
     expect(hardenedHtml).not.toContain('tabindex="-1"');
+
+    const prevWindowDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "window",
+    );
+    const prevObserverDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "ResizeObserver",
+    );
+    Object.defineProperty(globalThis, "window", {
+      value: {},
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(globalThis, "ResizeObserver", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      const fallbackRegionHtml = renderToStaticMarkup(
+        <ScrollRegion label="Wide table" data-testid="table-scroll">
+          <table>
+            <tbody>
+              <tr>
+                <td>Fallback cell</td>
+              </tr>
+            </tbody>
+          </table>
+        </ScrollRegion>,
+      );
+      expect(fallbackRegionHtml).toContain('data-slot="scroll-area"');
+      expect(fallbackRegionHtml).toContain('data-testid="table-scroll"');
+      expect(fallbackRegionHtml).toContain('data-slot="scroll-area-viewport"');
+      expect(fallbackRegionHtml).toContain('role="region"');
+      expect(fallbackRegionHtml).toContain('aria-label="Wide table"');
+      expect(fallbackRegionHtml).toContain('tabindex="0"');
+      expect(fallbackRegionHtml).toContain("overflow-x-auto");
+      expect(fallbackRegionHtml).toContain("Fallback cell");
+      expect(fallbackRegionHtml).not.toContain(
+        'data-slot="scroll-area-scrollbar"',
+      );
+
+      const fallbackAreaHtml = renderToStaticMarkup(
+        <ScrollArea data-testid="feed-scroll">
+          <div>Feed message</div>
+        </ScrollArea>,
+      );
+      expect(fallbackAreaHtml).toContain('data-slot="scroll-area"');
+      expect(fallbackAreaHtml).toContain('data-testid="feed-scroll"');
+      expect(fallbackAreaHtml).toContain('data-slot="scroll-area-viewport"');
+      expect(fallbackAreaHtml).toContain("overflow-y-auto");
+      expect(fallbackAreaHtml).toContain("Feed message");
+      expect(fallbackAreaHtml).not.toContain(
+        'data-slot="scroll-area-scrollbar"',
+      );
+    } finally {
+      if (prevWindowDescriptor !== undefined) {
+        Object.defineProperty(globalThis, "window", prevWindowDescriptor);
+      } else {
+        Reflect.deleteProperty(globalThis, "window");
+      }
+      if (prevObserverDescriptor !== undefined) {
+        Object.defineProperty(
+          globalThis,
+          "ResizeObserver",
+          prevObserverDescriptor,
+        );
+      } else {
+        Reflect.deleteProperty(globalThis, "ResizeObserver");
+      }
+    }
   });
 
   test("[control:ui-copy-code-block] CopyCodeBlock renders label, language badge, copy button, code body, and polite live status", () => {
