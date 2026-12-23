@@ -206,7 +206,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] chat-experience-and-avatars spec-links matrix, ChangeProof, and formal/ChatExperienceAndAvatars reference existing files, all 7 criteria, 6 invariants, 10 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] chat-experience-and-avatars spec-links matrix, ChangeProof, and formal/ChatExperienceAndAvatars reference existing files, all 7 criteria, 6 invariants, 11 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/chat-experience-and-avatars.md";
     const linksPath = ".astack/chat-experience-and-avatars-links.json";
     const proofPath = ".astack/proof/chat-experience-and-avatars.json";
@@ -366,7 +366,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(10);
+    expect(negatives).toHaveLength(11);
     for (const requiredAction of [
       "OpenMcpSession",
       "SendMcpMessage",

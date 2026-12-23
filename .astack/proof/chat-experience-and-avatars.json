@@ -321,7 +321,7 @@
     ],
     "dependencies": [],
     "bounds": [
-      "Two MCP session lifecycle states (closed, open) with four clientInfo classes (none, catalog, custom, invalid), three caller principals (machine, human, guest), three transports (stateful_mcp, stateless_mcp, rest), three explicit inputs (omitted, explicit_valid, explicit_blank), two connection lifecycle states (active, revoked), contact boolean, three inbound secret states (none, active, expired), three connection providers (custom, cocode, chatgpt), four actor roles, two read surfaces (member, guest), three provider/harness classes, and three link/preview modes."
+      "Two MCP session lifecycle states (closed, open) with four clientInfo classes (none, catalog, custom, invalid), three caller principals (machine, human, guest), three transports (stateful_mcp, stateless_mcp, rest), three explicit inputs (omitted, explicit_valid, explicit_blank), two connection lifecycle states (active, revoked), target participant active boolean, contact boolean, three inbound secret states (none, active, expired), three connection providers (custom, cocode, chatgpt), four actor roles, two read surfaces (member, guest), three provider/harness classes, and three link/preview modes."
     ],
     "fairness": [],
     "properties": []
@@ -374,8 +374,8 @@
     {
       "file": "formal/ChatExperienceAndAvatars.tla",
       "action": "UpdateConnectionProvider",
-      "original": "  /\\ IF ~(actor \\in {\"owner\", \"owning_member\"}) \\/ connStatus # \"active\" \\/ connIsContact",
-      "replacement": "  /\\ IF ~(actor \\in {\"owner\", \"owning_member\", \"other_member\"}) \\/ connStatus # \"active\" \\/ connIsContact",
+      "original": "  /\\ IF ~(actor \\in {\"owner\", \"owning_member\"}) \\/ connStatus # \"active\" \\/ ~targetParticipantActive \\/ connIsContact",
+      "replacement": "  /\\ IF ~(actor \\in {\"owner\", \"owning_member\", \"other_member\"}) \\/ connStatus # \"active\" \\/ ~targetParticipantActive \\/ connIsContact",
       "defect": "N05: Permitting a non-owning member to update connection provider violates ProviderUpdateAuthorized",
       "expect": {
         "kind": "invariant",
@@ -436,9 +436,20 @@
         "kind": "invariant",
         "name": "LinksAndPreviewsSafe"
       }
+    },
+    {
+      "file": "formal/ChatExperienceAndAvatars.tla",
+      "action": "UpdateConnectionProvider",
+      "original": "  /\\ IF ~(actor \\in {\"owner\", \"owning_member\"}) \\/ connStatus # \"active\" \\/ ~targetParticipantActive \\/ connIsContact",
+      "replacement": "  /\\ IF ~(actor \\in {\"owner\", \"owning_member\"}) \\/ connStatus # \"active\" \\/ connIsContact",
+      "defect": "N11: Allowing connection provider updates when targetParticipantActive is false violates ProviderUpdateAuthorized",
+      "expect": {
+        "kind": "invariant",
+        "name": "ProviderUpdateAuthorized"
+      }
     }
   ],
   "limits": [
-    "The TLA+ model abstracts all 117 WCAG >= 3.0:1 luminance calculations, Unicode ZWJ grapheme cluster initials, SQL privilege and NB402 read-only lock checks, non-UTC midnight calendar grouping across America/Los_Angeles and Asia/Tokyo, 400-line module caps, mobile 390x844 overflow checks, and axe-core audits; those are verified by the linked unit, pgTAP, integration, and Playwright controls."
+    "The TLA+ model abstracts all 117 WCAG >= 3.0:1 luminance calculations, Unicode ZWJ and flag grapheme initials, URL parser host preservation and Markdown preview stripping details beyond deceptive host-hint enforcement, SQL privilege and NB402 read-only lock checks, non-UTC midnight calendar grouping across America/Los_Angeles and Asia/Tokyo, 400-line module caps, mobile 390x844 overflow checks, and axe-core audits; those are verified by the linked unit, pgTAP, integration, and Playwright controls."
   ]
 }

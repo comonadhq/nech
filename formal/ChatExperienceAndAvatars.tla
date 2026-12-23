@@ -25,6 +25,7 @@ VARIABLES
   initialMcpClientInfo,
   mcpClientInfo,
   connStatus,
+  targetParticipantActive,
   connIsContact,
   connInboundSecret,
   connProvider,
@@ -52,7 +53,7 @@ VARIABLES
 
 persistentVars == <<
   mcpState, initialMcpClientInfo, mcpClientInfo,
-  connStatus, connIsContact, connInboundSecret, connProvider
+  connStatus, targetParticipantActive, connIsContact, connInboundSecret, connProvider
 >>
 mcpObs == <<lastMcpPrincipal, lastMcpTransport, lastMcpInput, mcpOutcome, mcpHashVer>>
 provObs == <<prevProvider, lastProviderActor, lastProviderOutcome, lastAuditIncremented, connCredsActive, connRealtimeDropped>>
@@ -93,6 +94,7 @@ TypeOK ==
   /\ initialMcpClientInfo \in McpClientInfos
   /\ mcpClientInfo \in McpClientInfos
   /\ connStatus \in {"active", "revoked"}
+  /\ targetParticipantActive \in BOOLEAN
   /\ connIsContact \in BOOLEAN
   /\ connInboundSecret \in InboundSecrets
   /\ connProvider \in ConnProviders
@@ -123,6 +125,7 @@ Init ==
   /\ initialMcpClientInfo = "none"
   /\ mcpClientInfo = "none"
   /\ connStatus \in {"active", "revoked"}
+  /\ targetParticipantActive \in BOOLEAN
   /\ connIsContact \in BOOLEAN
   /\ connInboundSecret \in InboundSecrets
   /\ connProvider \in {"custom", "chatgpt"}
@@ -161,7 +164,7 @@ OpenMcpSession(info) ==
   /\ ResetProvObs
   /\ ResetReadObs
   /\ ResetLinkObs
-  /\ UNCHANGED <<connStatus, connIsContact, connInboundSecret, connProvider>>
+  /\ UNCHANGED <<connStatus, targetParticipantActive, connIsContact, connInboundSecret, connProvider>>
 
 SendMcpMessage(p, tr, inp) ==
   /\ obsKind' = "mcp"
@@ -190,7 +193,7 @@ SendMcpMessage(p, tr, inp) ==
 UpdateConnectionProvider(actor, nextP) ==
   /\ obsKind' = "provider"
   /\ lastProviderActor' = actor
-  /\ IF ~(actor \in {"owner", "owning_member"}) \/ connStatus # "active" \/ connIsContact
+  /\ IF ~(actor \in {"owner", "owning_member"}) \/ connStatus # "active" \/ ~targetParticipantActive \/ connIsContact
      THEN /\ lastProviderOutcome' = "rejected_auth"
           /\ lastAuditIncremented' = FALSE
           /\ prevProvider' = connProvider
@@ -214,7 +217,7 @@ UpdateConnectionProvider(actor, nextP) ==
   /\ ResetMcpObs
   /\ ResetReadObs
   /\ ResetLinkObs
-  /\ UNCHANGED <<mcpState, initialMcpClientInfo, mcpClientInfo, connStatus, connIsContact, connInboundSecret>>
+  /\ UNCHANGED <<mcpState, initialMcpClientInfo, mcpClientInfo, connStatus, targetParticipantActive, connIsContact, connInboundSecret>>
 
 ReadSurface(s, prov, har) ==
   LET catProv == IF prov \in {"claude", "codex"} THEN prov ELSE "none"
@@ -277,6 +280,7 @@ ProviderUpdateAuthorized ==
   /\ (lastProviderOutcome = "updated" =>
         lastProviderActor \in {"owner", "owning_member"} /\
         connStatus = "active" /\
+        targetParticipantActive /\
         ~connIsContact /\
         prevProvider # connProvider /\
         lastAuditIncremented)
