@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { AgentPick } from "../src/components/marketing/agent-picks";
 import {
   nextFormStatus,
   WaitlistFormView,
@@ -22,6 +23,10 @@ const ENTRY = {
   website: "",
 } as const;
 
+const CODEX = { slug: "codex", name: "Codex" } as const;
+const CURSOR = { slug: "cursor", name: "Cursor" } as const;
+const CHATGPT = { slug: "chatgpt", name: "ChatGPT" } as const;
+
 function answer(status: number, body: string): WaitlistFetch {
   return async () => new Response(body, { status });
 }
@@ -29,7 +34,7 @@ function answer(status: number, body: string): WaitlistFetch {
 const BROKEN_ANSWERS: ReadonlyArray<readonly [string, WaitlistFetch]> = [
   ["a page that is not JSON", answer(502, "<html>Bad gateway</html>")],
   ["an empty body", answer(500, "")],
-  ["JSON with no known status", answer(200, '{"status":"joined"}')],
+  ["JSON with no known status", answer(200, '{"status":"on_the_way"}')],
   [
     "a lost connection",
     async () => {
@@ -46,13 +51,13 @@ const BROKEN_ANSWERS: ReadonlyArray<readonly [string, WaitlistFetch]> = [
 
 function formHtml(
   status: WaitlistFormStatus,
-  pickedNames: readonly string[] = [],
+  picks: readonly AgentPick[] = [],
 ): string {
   return renderToStaticMarkup(
     createElement(WaitlistFormView, {
       status,
       isReady: true,
-      pickedNames,
+      picks,
       tone: "light",
       onEdit: () => {},
       onSubmit: () => {},
@@ -72,7 +77,7 @@ test("a sign-up request holds exactly the contract keys", () => {
   expect(JSON.parse(init.body)).toEqual({
     email: "ada@example.com",
     agents: ["codex", "cursor"],
-    formVersion: "2026-12-23",
+    formVersion: "2026-12-23.2",
     website: "",
   });
 });
@@ -85,6 +90,7 @@ test("a confirm request holds only the token", () => {
 });
 
 test.each([
+  [200, "joined"],
   [202, "check_email"],
   [400, "invalid_email"],
   [429, "rate_limited"],
@@ -142,7 +148,7 @@ test.each([
   ["invalid_email", "That address does not look right."],
   ["rate_limited", "Too many sign-ups came from your network."],
   ["not_open", "The waiting list is not open yet."],
-  ["unavailable", "We could not send the email."],
+  ["unavailable", "We could not finish your sign-up."],
 ] as const)(
   "%s keeps the form and says why in one message that can take focus",
   (status, text) => {
@@ -171,7 +177,7 @@ test("an idle form has a named email field, the purpose and the privacy link", (
   );
   expect(html).toContain('autoComplete="email"');
   expect(visibleText(html)).toContain(
-    "You get news about Nech from Comonad Limited and your invitation to sign up. We email you first to confirm. Unsubscribe any time.",
+    "You get news about Nech from Comonad Limited and your invitation to sign up. Unsubscribe any time.",
   );
   expect(html).toContain('href="/privacy"');
   expect(html).not.toMatch(/<(?:p|div)[^>]*tabindex/);
@@ -183,8 +189,28 @@ test("the trap field is out of reach of a keyboard and a screen reader", () => {
   );
 });
 
+test("[control:waitlist-joined-page] joined replaces the form, links the guides of the pressed agents, and says what happens to a person who joined or left before", () => {
+  const html = formHtml("joined", [CODEX, CURSOR]);
+  expect(html).not.toContain("<form");
+  expect(visibleText(html)).toContain("You are on the list.");
+  expect(visibleText(html)).toContain(
+    "If you were on the list already, your details stay the same. If you unsubscribed before, first press the link in our email. One address gets one email in 24 hours.",
+  );
+  const guides = (page: string) =>
+    [...page.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)</g)].map(
+      ([, href, label]) => [href, label],
+    );
+  expect(guides(html)).toEqual([
+    ["/docs/agents/codex", "Set up Codex"],
+    ["/docs/agents/cursor", "Set up Cursor"],
+  ]);
+  expect(guides(formHtml("joined"))).toEqual([
+    ["/docs/agents", "Set up your agents while you wait"],
+  ]);
+});
+
 test("check_email replaces the form and gives the 24 hour limit", () => {
-  const html = formHtml("check_email", ["Codex"]);
+  const html = formHtml("check_email", [CODEX]);
   expect(html).not.toContain("<form");
   expect(visibleText(html)).toContain("Check your inbox to confirm.");
   expect(visibleText(html)).toContain("One address gets one email in 24 hours");
@@ -192,21 +218,21 @@ test("check_email replaces the form and gives the 24 hour limit", () => {
 
 test.each([
   [[], null],
-  [["Codex"], "Goes with your address: Codex."],
-  [["Codex", "Cursor"], "Goes with your address: Codex and Cursor."],
+  [[CODEX], "Sent with your address: Codex."],
+  [[CODEX, CURSOR], "Sent with your address: Codex and Cursor."],
   [
-    ["Codex", "Cursor", "ChatGPT"],
-    "Goes with your address: Codex, Cursor and ChatGPT.",
+    [CODEX, CURSOR, CHATGPT],
+    "Sent with your address: Codex, Cursor and ChatGPT.",
   ],
-])("the picks %p give the line %p", (names, line) => {
-  const text = visibleText(formHtml("idle", names));
-  if (line === null) expect(text).not.toContain("Goes with your address");
+])("the picks %p give the line %p", (picks, line) => {
+  const text = visibleText(formHtml("idle", picks));
+  if (line === null) expect(text).not.toContain("Sent with your address");
   else expect(text).toContain(line);
 });
 
 test("the first pick fills a line that the form already holds, so the board below stays in place", () => {
   expect(
-    formHtml("idle", ["Codex"]).replace("Goes with your address: Codex.", ""),
+    formHtml("idle", [CODEX]).replace("Sent with your address: Codex.", ""),
   ).toBe(formHtml("idle"));
 });
 

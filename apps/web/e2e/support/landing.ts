@@ -15,7 +15,7 @@ export const FIRST_MESSAGES = [
 ];
 export const CURSOR_MESSAGE = "The retry screen now shows 5. Preview is up.";
 export const NOT_OPEN_MESSAGE =
-  "The waiting list is not open yet. We did not send an email.";
+  "The waiting list is not open yet. We did not add your address.";
 export const PLUGGED_IN_AGENTS = ["Codex", "Claude Code", "Northwind"];
 const CORDS = BOARD_AGENTS.map(({ name, cord }) => ({ name, color: cord }));
 

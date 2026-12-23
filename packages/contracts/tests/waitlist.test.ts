@@ -86,7 +86,7 @@ test("[control:waitlist-intake] reads one plain address and refuses every other 
   });
   expect(
     parseWaitlistIntake({ ...form, email: "x", website: "https://spam.test" }),
-  ).toStrictEqual({ kind: "trapped" });
+  ).toStrictEqual({ kind: "trapped", formVersion: "2026-12-23" });
 
   expect(
     [{ token: "v1.sealed" }, { token: "" }, { token: 7 }, null].map(
@@ -95,6 +95,7 @@ test("[control:waitlist-intake] reads one plain address and refuses every other 
   ).toStrictEqual(["v1.sealed", null, null, null]);
 
   const signupReplies: WaitlistSignupReply[] = [
+    { status: "joined" },
     { status: "check_email" },
     { status: "invalid_email" },
     { status: "not_open" },

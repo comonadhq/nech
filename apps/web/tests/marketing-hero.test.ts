@@ -233,7 +233,7 @@ test("the hero has one heading in two lines, the approved copy and the action", 
 test("an untouched board adds no agent line to the form", () => {
   expect(
     visibleText(serverHtml(createElement(WaitlistForm, { tone: "cobalt" }))),
-  ).not.toContain("Goes with your address");
+  ).not.toContain("Sent with your address");
 });
 
 test("the server sends a form that cannot submit before its script runs, and says so", () => {

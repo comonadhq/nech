@@ -9,7 +9,7 @@ import { Button } from "@nech/ui";
 import { BookOpen } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { confirmWaitlist } from "../../lib/waitlist-client";
+import { confirmWaitlist, isWaitlistOpen } from "../../lib/waitlist-client";
 import { ProductLogo } from "../product-logo";
 
 export interface GuideLink {
@@ -73,7 +73,16 @@ function Confirmed({ guides }: { readonly guides: readonly GuideLink[] }) {
   );
 }
 
-function Expired() {
+function Expired({ isOpen }: { readonly isOpen: boolean }) {
+  if (!isOpen)
+    return (
+      <>
+        <ResultHeading>This link does not work any more.</ResultHeading>
+        <p className="max-w-[28.75em] text-xl/snug text-ink-muted">
+          The waiting list is not open now.
+        </p>
+      </>
+    );
   return (
     <>
       <ResultHeading>This link does not work any more.</ResultHeading>
@@ -135,10 +144,12 @@ function AskToConfirm({
 
 export function WaitlistConfirmView({
   state,
+  isOpen,
   guides,
   onConfirm,
 }: {
   readonly state: ConfirmState;
+  readonly isOpen: boolean;
   readonly guides: readonly GuideLink[];
   readonly onConfirm: () => void;
 }) {
@@ -153,7 +164,7 @@ export function WaitlistConfirmView({
     }
     case "link_expired":
     case "invalid_request":
-      return <Expired />;
+      return <Expired isOpen={isOpen} />;
     case "ready":
     case "sending":
     case "rate_limited":
@@ -186,6 +197,7 @@ export function WaitlistConfirm({
   return (
     <WaitlistConfirmView
       state={state}
+      isOpen={isWaitlistOpen(process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN)}
       guides={guides}
       onConfirm={() => void confirm()}
     />
