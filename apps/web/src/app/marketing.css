@@ -28,7 +28,7 @@
     --mk-cord-bone: #f3efe8;
     --mk-display-hero: clamp(2.625rem, 0.9rem + 5.3vw, 5.875rem);
     --mk-display-section: clamp(2.75rem, 0.9rem + 5vw, 5.625rem);
-    --mk-display-scene: clamp(2.75rem, 0.9rem + 6.4vw, 7rem);
+    --mk-display-scene: clamp(2.75rem, 0.9rem + 5.1vw, 6.25rem);
     --mk-display-closing: clamp(5.25rem, 0.75rem + 18.6vw, 20.625rem);
   }
 

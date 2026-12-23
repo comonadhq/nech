@@ -15,6 +15,7 @@
     "@nech/design-tokens": "workspace:*",
     "@nech/ui": "workspace:*",
     "geist": "catalog:",
+    "lucide-react": "catalog:",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"

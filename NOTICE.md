@@ -20,6 +20,17 @@ Ownership, license policy, and third-party dependency inventory for Nech (`comon
 - Compound expressions: `A OR B` passes if either side passes and records the chosen alternative, `A AND B` passes only if both pass, and `WITH` or `-or-later` evaluates the base license.
 - Exceptions require an audited row in `tooling/licenses.ts` and appear in the generated inventory below.
 
+## Product logos on nech.ai
+
+`apps/web/src/components/product-logo-sprite.tsx` holds single-colour logos from these sources. Product names and logos belong to their owners. They identify the products and do not show an endorsement.
+
+| Source                                                                            | License      | Logos                                         |
+| --------------------------------------------------------------------------------- | ------------ | --------------------------------------------- |
+| [`agentclientprotocol/registry`](https://github.com/agentclientprotocol/registry) | `Apache-2.0` | Codex, Cursor, Gemini CLI, Muse Code          |
+| [`lobehub/lobe-icons`](https://github.com/lobehub/lobe-icons)                     | `MIT`        | Claude, Claude Code, ChatGPT, Grok, Meta Muse |
+| [`simple-icons/simple-icons`](https://github.com/simple-icons/simple-icons)       | `CC0-1.0`    | GitHub                                        |
+| Comonad Limited                                                                   | `AGPL-3.0`   | Self-made agent                               |
+
 ## Third-party dependency inventory
 
 <!-- licenses:start -->
