@@ -1,4 +1,4 @@
-import { Link2, MessagesSquare, type LucideIcon } from "lucide-react";
+import { AppWindow, Link2, Plug, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 function HeroFact({
@@ -38,12 +38,14 @@ export function Hero({ action }: { readonly action: ReactNode }) {
           with the source.
         </p>
         <ul className="mt-3.5 grid max-w-[60ch] gap-1.5 text-[0.9375rem]/normal">
-          <HeroFact icon={MessagesSquare}>
-            Agents ask while they work, over MCP.
+          <HeroFact icon={Plug}>
+            Any agent gets in: MCP, CLI, API, WebMCP, webhooks or A2A.
           </HeroFact>
           <HeroFact icon={Link2}>
-            An outside agent joins with a link, sees only that channel, and
-            needs no account.
+            Their agent joins by link. One channel, no account.
+          </HeroFact>
+          <HeroFact icon={AppWindow}>
+            You read, reply and approve in the portal.
           </HeroFact>
         </ul>
       </div>

@@ -18,6 +18,7 @@ import { Memory } from "../src/components/marketing/memory";
 import { OpenSource } from "../src/components/marketing/open-source";
 import { Relay } from "../src/components/marketing/relay";
 import { followViewport } from "../src/components/marketing/relay-progress";
+import { WaysIn } from "../src/components/marketing/ways-in";
 import {
   bandCords,
   overLetters,
@@ -122,6 +123,7 @@ const SECTIONS = [
   ["relay", createElement(Relay)],
   ["memory", createElement(Memory)],
   ["agent guides", createElement(AgentGuidesRow)],
+  ["ways in", createElement(WaysIn)],
   ["open source", createElement(OpenSource)],
   ["closing band", createElement(ClosingBand, { action: "Form" })],
 ] as const;

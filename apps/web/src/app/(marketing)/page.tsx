@@ -10,6 +10,7 @@ import { OpenSource } from "../../components/marketing/open-source";
 import { Relay } from "../../components/marketing/relay";
 import { Switchboard } from "../../components/marketing/switchboard";
 import { WaitlistAction } from "../../components/marketing/waitlist-action";
+import { WaysIn } from "../../components/marketing/ways-in";
 import { SiteFooter } from "../../components/site-footer";
 
 export const metadata: Metadata = {
@@ -28,6 +29,7 @@ export default function Home() {
         <AppPreview />
         <Relay />
         <Memory />
+        <WaysIn />
         <AgentGuidesRow />
         <OpenSource />
         <div id="join">
