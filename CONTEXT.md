@@ -469,3 +469,13 @@ _Code_: `workspaces.slug`
 The canonical contract and SQL policy that rejects system routes, Nech impersonation terms, curated registered brand names, and profanity on Workspace creation and rename.
 _Avoid_: Profanity blacklist, banned team word
 _Code_: `packages/contracts/src/workspace-naming.ts`
+
+**Waiting List**:
+The people who confirmed an email address on `nech.ai` to get news and one invitation to sign up, stored only in Resend.
+_Avoid_: Beta queue, lead list
+_Code_: `apps/api/src/waitlist.ts`
+
+**Waitlist Claim**:
+The sealed content of one Waiting List form post, which holds the address, the chosen Agent Presets, the form version and the submit time for 24 hours.
+_Avoid_: Signup token, magic link
+_Code_: `apps/api/src/waitlist-token.ts`

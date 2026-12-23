@@ -17,6 +17,12 @@ export default function Security() {
         receives billing data only. Messages and artefact content stay out of
         Stripe.
       </p>
+      <h2>Waiting list</h2>
+      <p>
+        Resend sends the waiting list email and stores the addresses in the
+        United States. Workspace records, messages and artefacts do not go to
+        that list.
+      </p>
       <h2>Startup validation</h2>
       <p>
         Set <code>NECH_RESIDENCY_ENFORCE</code> to <code>true</code> to check

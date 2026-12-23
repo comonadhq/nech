@@ -1,13 +1,14 @@
 # UK and EEA data residency
 
-| Service     | Region          | Data                                                                   |
-| ----------- | --------------- | ---------------------------------------------------------------------- |
-| Vercel      | London, `lhr1`  | Serves the web application.                                            |
-| Fly.io      | London, `lhr`   | Runs the API and workers.                                              |
-| Supabase    | UK or EU        | Stores workspace records and artefact content.                         |
-| Trigger.dev | EU              | Schedules worker tasks in `eu-central-1`.                              |
-| Telegram    | Customer opt-in | Receives content when the customer enables delivery.                   |
-| Stripe      | Billing only    | Receives billing data. Stripe receives no message or artefact content. |
+| Service     | Region          | Data                                                                                   |
+| ----------- | --------------- | -------------------------------------------------------------------------------------- |
+| Vercel      | London, `lhr1`  | Serves the web application.                                                            |
+| Fly.io      | London, `lhr`   | Runs the API and workers.                                                              |
+| Supabase    | UK or EU        | Stores workspace records and artefact content.                                         |
+| Trigger.dev | EU              | Schedules worker tasks in `eu-central-1`.                                              |
+| Telegram    | Customer opt-in | Receives content when the customer enables delivery.                                   |
+| Stripe      | Billing only    | Receives billing data. Stripe receives no message or artefact content.                 |
+| Resend      | United States   | Stores waiting list addresses and agent names. This is the exception of `ADR 0034 D4`. |
 
 ## Startup validation
 

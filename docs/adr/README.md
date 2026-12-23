@@ -34,3 +34,4 @@
 | [0030](./0030-oauth-client-id-metadata-documents.md)                                   | MCP clients authorize through SSRF-hardened OAuth Client ID Metadata Documents                                | Accepted |
 | [0031](./0031-workspace-naming-rename-and-switching.md)                                | Workspaces enforce canonical naming, owner rename, and active-Workspace switching                             | Accepted |
 | [0032](./0032-rich-message-presentation-and-link-policy.md)                            | Messages render through one pure contracts rich-text parser, strict link policy, and shared UI primitives     | Accepted |
+| [0034](./0034-marketing-brand-and-resend-waiting-list.md)                              | The marketing site has its own brand scope and a double opt-in waiting list in Resend                         | Accepted |
