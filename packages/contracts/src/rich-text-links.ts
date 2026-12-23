@@ -172,7 +172,7 @@ const DOMAIN_SEPARATOR = /[.\u3002\uFF0E\uFF61]/;
 const IPV6_LITERAL_HOST = /^\[[0-9a-f:.]+\]$/i;
 
 function isDomainSeparator(ch: string | undefined): boolean {
-  return ch === "." || ch === "\u3002" || ch === "\uFF0E" || ch === "\uFF61";
+  return ch !== undefined && DOMAIN_SEPARATOR.test(ch);
 }
 const WEB_SCHEME_PREFIX = /^https?:\/\//i;
 const MAILTO_SCHEME_PREFIX = /^mailto:/i;
