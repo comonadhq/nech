@@ -5,6 +5,7 @@ import {
   createLocalRateLimiter,
   EgressDnsError,
   EgressTimeout,
+  EgressTransportError,
   RedirectRefused,
   ResponseBodyTooLarge,
 } from "@nech/runtime";
@@ -129,12 +130,13 @@ test("[control:waitlist-daily-budget] each email that Resend can have accepted u
   const lostAnswers = [
     cutOff,
     failEgress(new EgressTimeout({ phase: "total" })),
+    failEgress(new EgressTransportError({ reason: "socket closed" })),
     failEgress(new ResponseBodyTooLarge({ maxBytes: 65_536 })),
     unreadable,
     broken,
   ];
   for (let index = 1; index < 80; index += 1) {
-    const lose = lostAnswers[index % 6];
+    const lose = lostAnswers[index % 7];
     resend.answer = (_call, apply) => {
       const answer = apply();
       return lose?.() ?? answer;
