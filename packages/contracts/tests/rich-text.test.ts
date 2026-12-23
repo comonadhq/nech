@@ -4043,6 +4043,15 @@ describe("rich text parser and link policy", () => {
 
     expect(
       toPlainMessagePreview({
+        text: "Check [**bad**](javascript:alert(1)) and [*it*](vbscript:msg) and [~~del~~](data:text/html,hi) and [`code`](javascript:alert(1)) and [**a** *b*](<file:///etc/passwd>) and **[**nested**](javascript:alert(1))** and `[bad](javascript:alert(1))`",
+        maxCodePoints: 240,
+      }),
+    ).toBe(
+      "Check bad and it and del and code and a b and nested and [bad](javascript:alert(1))",
+    );
+
+    expect(
+      toPlainMessagePreview({
         blocks: [
           { type: "redacted" },
           { type: "text", text: "must not appear" },

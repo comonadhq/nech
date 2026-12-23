@@ -87,28 +87,31 @@ function stripUnsafeMarkdownLinksInText(value: string): string {
   for (let i = 0; i < value.length;) {
     if (value[i] === "[") {
       let closeBracket = i + 1;
-      let validLabel = true;
-      while (closeBracket < value.length) {
+      let bracketDepth = 1;
+      while (closeBracket < value.length && bracketDepth > 0) {
         const ch = value[closeBracket] ?? "";
         if (ch === "\\" && closeBracket + 1 < value.length) {
           closeBracket += 2;
           continue;
         }
         if (ch === "[") {
-          validLabel = false;
-          break;
+          bracketDepth += 1;
+        } else if (ch === "]") {
+          bracketDepth -= 1;
+          if (bracketDepth === 0) break;
         }
-        if (ch === "]") break;
         closeBracket += 1;
       }
       if (
-        validLabel &&
+        bracketDepth === 0 &&
         value[closeBracket] === "]" &&
         value[closeBracket + 1] === "("
       ) {
         const end = scanUnsafeLinkDestinationEnd(value, closeBracket + 1);
         if (end !== null) {
-          out += value.slice(i + 1, closeBracket);
+          out += stripUnsafeMarkdownLinksInText(
+            value.slice(i + 1, closeBracket),
+          );
           i = end;
           continue;
         }
@@ -178,20 +181,69 @@ function extractRawPreviewSource(
   return { source: text ?? "", redacted: false };
 }
 
-function flattenPhrases(phrases: readonly RichPhrase[]): string {
-  const out: string[] = [];
+type PreviewPiece =
+  | { readonly kind: "raw"; readonly text: string }
+  | { readonly kind: "code"; readonly text: string };
+
+function finalizePreviewPieces(pieces: readonly PreviewPiece[]): string {
+  const codeSpans: string[] = [];
+  for (const piece of pieces) {
+    if (piece.kind === "code") {
+      codeSpans.push(piece.text);
+    }
+  }
+  if (codeSpans.length === 0) {
+    return stripUnsafeMarkdownLinksInText(
+      pieces.map((piece) => piece.text).join(""),
+    );
+  }
+  const combined = pieces.map((piece) => piece.text).join("");
+  let openToken = "\uFDD0";
+  while (combined.includes(openToken)) {
+    openToken += "\uFDD0";
+  }
+  let closeToken = "\uFDD1";
+  while (combined.includes(closeToken)) {
+    closeToken += "\uFDD1";
+  }
+  let codeIndex = 0;
+  const masked = pieces
+    .map((piece) => {
+      if (piece.kind === "code") {
+        const token = `${openToken}${codeIndex}${closeToken}`;
+        codeIndex += 1;
+        return token;
+      }
+      return piece.text;
+    })
+    .join("");
+  const stripped = stripUnsafeMarkdownLinksInText(masked);
+  let restored = stripped;
+  for (let idx = 0; idx < codeSpans.length; idx += 1) {
+    const span = codeSpans[idx];
+    if (span !== undefined) {
+      restored = restored.replaceAll(`${openToken}${idx}${closeToken}`, span);
+    }
+  }
+  return restored;
+}
+
+function collectPhrasePieces(
+  phrases: readonly RichPhrase[],
+  out: PreviewPiece[],
+): void {
   for (const node of phrases) {
     switch (node.kind) {
       case "text":
-        out.push(stripUnsafeMarkdownLinksInText(node.text));
+        out.push({ kind: "raw", text: node.text });
         break;
       case "code":
-        out.push(node.text);
+        out.push({ kind: "code", text: node.text });
         break;
       case "strong":
       case "emphasis":
       case "strikethrough":
-        out.push(flattenPhrases(node.children));
+        collectPhrasePieces(node.children, out);
         break;
       default: {
         const unhandled: never = node;
@@ -199,23 +251,30 @@ function flattenPhrases(phrases: readonly RichPhrase[]): string {
       }
     }
   }
-  return out.join("");
 }
 
-function flattenInlines(inlines: readonly RichInline[]): string {
-  const out: string[] = [];
+function flattenPhrases(phrases: readonly RichPhrase[]): string {
+  const pieces: PreviewPiece[] = [];
+  collectPhrasePieces(phrases, pieces);
+  return finalizePreviewPieces(pieces);
+}
+
+function collectInlinePieces(
+  inlines: readonly RichInline[],
+  out: PreviewPiece[],
+): void {
   for (const node of inlines) {
     switch (node.kind) {
       case "text":
-        out.push(stripUnsafeMarkdownLinksInText(node.text));
+        out.push({ kind: "raw", text: node.text });
         break;
       case "code":
-        out.push(node.text);
+        out.push({ kind: "code", text: node.text });
         break;
       case "strong":
       case "emphasis":
       case "strikethrough":
-        out.push(flattenInlines(node.children));
+        collectInlinePieces(node.children, out);
         break;
       case "external_link": {
         const label = flattenPhrases(node.children).trim();
@@ -224,22 +283,25 @@ function flattenInlines(inlines: readonly RichInline[]): string {
           (label === "" ||
             label === node.href ||
             label === shortenUrlLabel(node.href));
-        out.push(isBare ? formatSmartLinkLabel(node.href).label : label);
+        out.push({
+          kind: "raw",
+          text: isBare ? formatSmartLinkLabel(node.href).label : label,
+        });
         break;
       }
       case "workspace_link": {
         const label = flattenPhrases(node.children).trim();
-        out.push(label === "" ? node.href : label);
+        out.push({ kind: "raw", text: label === "" ? node.href : label });
         break;
       }
       case "channel_link":
-        out.push(node.text);
+        out.push({ kind: "raw", text: node.text });
         break;
       case "mention":
-        out.push(node.label);
+        out.push({ kind: "raw", text: node.label });
         break;
       case "status":
-        out.push(`[${node.tag}]`);
+        out.push({ kind: "raw", text: `[${node.tag}]` });
         break;
       default: {
         const unhandled: never = node;
@@ -247,7 +309,12 @@ function flattenInlines(inlines: readonly RichInline[]): string {
       }
     }
   }
-  return out.join("");
+}
+
+function flattenInlines(inlines: readonly RichInline[]): string {
+  const pieces: PreviewPiece[] = [];
+  collectInlinePieces(inlines, pieces);
+  return finalizePreviewPieces(pieces);
 }
 
 function collectBlockParts(blocks: readonly RichBlock[], out: string[]): void {
