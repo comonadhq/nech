@@ -3,6 +3,7 @@
 import type {
   OversightGetConversationResponseDto,
   OversightListEntitiesResponseDto,
+  WorkspaceShellParticipantDto,
 } from "@nech/contracts";
 import {
   Alert,
@@ -63,6 +64,7 @@ import { OversightThreadDrawer } from "./oversight-thread-drawer";
 interface OversightConversationClientProps {
   readonly workspaceSlug: string;
   readonly accessibleChannelSlugs?: readonly string[] | undefined;
+  readonly participants?: readonly WorkspaceShellParticipantDto[] | undefined;
   readonly initialDetail: OversightGetConversationResponseDto;
   readonly initialMessages: WebOversightListMessagesResponse;
 }
@@ -109,6 +111,7 @@ export function purgeOversightConversationCache(
 export function OversightConversationClient({
   workspaceSlug,
   accessibleChannelSlugs = [],
+  participants,
   initialDetail,
   initialMessages,
 }: OversightConversationClientProps): React.JSX.Element {
@@ -478,6 +481,7 @@ export function OversightConversationClient({
               key={message.id}
               workspaceSlug={workspaceSlug}
               accessibleChannelSlugs={accessibleChannelSlugs}
+              participants={participants}
               message={message}
               isActiveThread={activeThreadRootId === message.id}
               onOpenThread={(rootId) =>
@@ -572,6 +576,7 @@ export function OversightConversationClient({
                 <OversightThreadDrawer
                   workspaceSlug={workspaceSlug}
                   accessibleChannelSlugs={accessibleChannelSlugs}
+                  participants={participants}
                   conversationId={conversationId}
                   threadRootMessageId={activeThreadRootId}
                   targetMessageId={activeTargetMessageId}
@@ -604,6 +609,7 @@ export function OversightConversationClient({
                     <OversightThreadDrawer
                       workspaceSlug={workspaceSlug}
                       accessibleChannelSlugs={accessibleChannelSlugs}
+                      participants={participants}
                       conversationId={conversationId}
                       threadRootMessageId={activeThreadRootId}
                       targetMessageId={activeTargetMessageId}

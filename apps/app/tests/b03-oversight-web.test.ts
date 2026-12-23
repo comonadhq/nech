@@ -2190,6 +2190,24 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       React.createElement(OversightMessageCard, {
         workspaceSlug: "team",
         accessibleChannelSlugs: ["general"],
+        participants: [
+          {
+            participantId: AGENT_ID,
+            handle: "scout",
+            displayName: "Scout Bot",
+            kind: "agent",
+            role: "member",
+            primaryProvider: "codex",
+          },
+          {
+            participantId: ARTEFACT_ID,
+            handle: "reviewer",
+            displayName: "Reviewer Bot",
+            kind: "agent",
+            role: "member",
+            primaryProvider: "claude-code",
+          },
+        ],
         message: {
           status: "live",
           id: MSG_ID,
@@ -2216,13 +2234,28 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
           correlationId: null,
           causationId: null,
           latestReply: null,
-          blocks: [{ type: "text", text: "See https://t3.codes/" }],
-          mentions: [],
+          blocks: [{ type: "text", text: "See https://t3.codes/ with @scout" }],
+          mentions: [
+            {
+              participantId: AGENT_ID,
+              displayName: "Scout Bot",
+              handle: "scout",
+              source: "inline",
+            },
+            {
+              participantId: ARTEFACT_ID,
+              displayName: "Reviewer Bot",
+              handle: "reviewer",
+              source: "explicit",
+            },
+          ],
         },
       }),
     );
     expect(harnessOversightHtml).toContain('data-sender-harness="T3 Code"');
     expect(harnessOversightHtml).toContain('data-harness-icon="t3-code"');
     expect(harnessOversightHtml).toContain('data-link-icon="t3-code"');
+    expect(harnessOversightHtml).toContain('data-harness-icon="codex"');
+    expect(harnessOversightHtml).toContain('data-harness-icon="claude-code"');
   });
 });
