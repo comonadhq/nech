@@ -572,10 +572,25 @@ function parseMailtoHost(
   };
 }
 
-function parseWebAuthorityHost(
-  rest: string,
+function parseAuthorityHostPart(
+  rawHost: string,
   allowSingleOrIpv6: boolean,
 ): LabelHostRef | undefined {
+  let host = rawHost;
+  const closeBracket = host.lastIndexOf("]");
+  const colon = host.lastIndexOf(":");
+  if (colon > closeBracket && PORT_DIGITS.test(host.slice(colon + 1))) {
+    host = host.slice(0, colon);
+  }
+  const candidate = host.endsWith(".") ? host.slice(0, -1) : host;
+  if (!isValidHost(candidate, allowSingleOrIpv6)) return undefined;
+  return { kind: "web", host: normalizeHost(candidate) };
+}
+
+function parseWebAuthorityHosts(
+  rest: string,
+  allowSingleOrIpv6: boolean,
+): LabelHostRef[] {
   let end = rest.length;
   const slash = rest.indexOf("/");
   const q = rest.indexOf("?");
@@ -583,26 +598,38 @@ function parseWebAuthorityHost(
   if (slash >= 0 && slash < end) end = slash;
   if (q >= 0 && q < end) end = q;
   if (h >= 0 && h < end) end = h;
-  let authority = rest.slice(0, end);
-  const closeBracket = authority.lastIndexOf("]");
-  const colon = authority.lastIndexOf(":");
-  if (colon > closeBracket && PORT_DIGITS.test(authority.slice(colon + 1))) {
-    authority = authority.slice(0, colon);
+  const authority = rest.slice(0, end);
+  if (allowSingleOrIpv6) {
+    const at = authority.lastIndexOf("@");
+    if (at >= 0) {
+      const refs: LabelHostRef[] = [];
+      const userPart = authority.slice(0, at);
+      const userColon = userPart.indexOf(":");
+      const userHost = parseAuthorityHostPart(
+        userColon >= 0 ? userPart.slice(0, userColon) : userPart,
+        false,
+      );
+      if (userHost !== undefined) refs.push(userHost);
+      const hostPart = parseAuthorityHostPart(authority.slice(at + 1), true);
+      if (hostPart !== undefined) refs.push(hostPart);
+      return refs;
+    }
   }
-  const candidate = authority.endsWith(".")
-    ? authority.slice(0, -1)
-    : authority;
-  if (!isValidHost(candidate, allowSingleOrIpv6)) return undefined;
-  return { kind: "web", host: normalizeHost(candidate) };
+  const direct = parseAuthorityHostPart(authority, allowSingleOrIpv6);
+  return direct === undefined ? [] : [direct];
 }
 
-function matchLabelHost(candidate: string): LabelHostRef | undefined {
+function matchLabelHosts(candidate: string): LabelHostRef[] {
   if (MAILTO_SCHEME_PREFIX.test(candidate)) {
-    return parseMailtoHost(candidate.slice(7), true);
+    const match = parseMailtoHost(candidate.slice(7), true);
+    return match === undefined ? [] : [match];
   }
   const webPrefix = WEB_SCHEME_PREFIX.exec(candidate)?.[0];
   if (webPrefix !== undefined) {
-    return parseWebAuthorityHost(candidate.slice(webPrefix.length), true);
+    return parseWebAuthorityHosts(candidate.slice(webPrefix.length), true);
+  }
+  if (candidate.startsWith("//")) {
+    return parseWebAuthorityHosts(candidate.slice(2), true);
   }
   if (
     candidate.includes("@") &&
@@ -610,28 +637,22 @@ function matchLabelHost(candidate: string): LabelHostRef | undefined {
     !candidate.includes("?") &&
     !candidate.includes("#")
   ) {
-    return parseMailtoHost(candidate, false);
+    const match = parseMailtoHost(candidate, false);
+    return match === undefined ? [] : [match];
   }
-  return parseWebAuthorityHost(candidate, false);
+  return parseWebAuthorityHosts(candidate, false);
 }
 
 function extractLabelHosts(token: string): LabelHostRef[] {
   const trimmed = trimLabelToken(token);
   if (trimmed === "") return [];
-  const hosts: LabelHostRef[] = [];
-  const direct = matchLabelHost(trimmed);
-  if (direct !== undefined) {
-    hosts.push(direct);
-  }
+  const hosts = matchLabelHosts(trimmed);
   if (!trimmed.includes(",") && !trimmed.includes(";")) {
     return hosts;
   }
   for (const part of trimmed.split(/[,;]+/)) {
     const cleanPart = trimLabelToken(part);
-    const match = matchLabelHost(cleanPart);
-    if (match !== undefined) {
-      hosts.push(match);
-    }
+    hosts.push(...matchLabelHosts(cleanPart));
   }
   return hosts;
 }

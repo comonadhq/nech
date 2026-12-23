@@ -2675,6 +2675,100 @@ describe("rich text parser and link policy", () => {
       },
     ]);
 
+    const protocolRelativeHintLinks = parseRichText({
+      text: [
+        "[//docs.example/start](https://guide.example/)",
+        "[//localhost:3700/dashboard](https://guide.example/)",
+        "[//[2001:db8::1]/start](https://guide.example/)",
+        "[//guide.example/start](https://guide.example/other)",
+        "[//docs.example/start](/w/alex/channels/general)",
+        "[//docs.example/start](mailto:info@guide.example)",
+        "[// comment](https://guide.example/)",
+        "[///path](https://guide.example/)",
+        "[//user@docs.example/start](https://guide.example/)",
+        "[https://user@docs.example/start](https://guide.example/)",
+        "[https://user@guide.example/start](https://guide.example/)",
+        "[https://docs.example@guide.example/start](https://guide.example/)",
+      ].join("\n\n"),
+      policy,
+    });
+    expect(
+      protocolRelativeHintLinks.blocks.map((block) =>
+        block.kind === "paragraph" ? block.children[0] : block,
+      ),
+    ).toEqual([
+      {
+        kind: "external_link",
+        href: "https://guide.example/",
+        hostHint: "guide.example",
+        children: [{ kind: "text", text: "//docs.example/start" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://guide.example/",
+        hostHint: "guide.example",
+        children: [{ kind: "text", text: "//localhost:3700/dashboard" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://guide.example/",
+        hostHint: "guide.example",
+        children: [{ kind: "text", text: "//[2001:db8::1]/start" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://guide.example/other",
+        children: [{ kind: "text", text: "//guide.example/start" }],
+      },
+      {
+        kind: "workspace_link",
+        href: "/w/alex/channels/general",
+        hostHint: "/w/alex/channels/general",
+        children: [{ kind: "text", text: "//docs.example/start" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:info@guide.example",
+        hostHint: "mailto:info@guide.example",
+        children: [{ kind: "text", text: "//docs.example/start" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://guide.example/",
+        children: [{ kind: "text", text: "// comment" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://guide.example/",
+        children: [{ kind: "text", text: "///path" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://guide.example/",
+        hostHint: "guide.example",
+        children: [{ kind: "text", text: "//user@docs.example/start" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://guide.example/",
+        hostHint: "guide.example",
+        children: [{ kind: "text", text: "https://user@docs.example/start" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://guide.example/",
+        children: [{ kind: "text", text: "https://user@guide.example/start" }],
+      },
+      {
+        kind: "external_link",
+        href: "https://guide.example/",
+        hostHint: "guide.example",
+        children: [
+          { kind: "text", text: "https://docs.example@guide.example/start" },
+        ],
+      },
+    ]);
+
     const indentedFence = parseRichText({
       text: ["```", "    ```", "https://evil.example/inside-code", "```"].join(
         "\n",
