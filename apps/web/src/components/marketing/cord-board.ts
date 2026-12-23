@@ -228,8 +228,12 @@ export function createCordBoard(parts: BoardParts): CordBoard {
     if (handle === undefined) return [];
     return [
       listenForDrag(handle, {
-        onPull: (drag) => pull(agent, drag),
-        onDrop: (drag) => drop(agent, drag),
+        onHold: (drag) => {
+          if (drag.isPulled) pull(agent, drag);
+        },
+        onRelease: (drag) => {
+          if (drag.isPulled) drop(agent, drag);
+        },
         onPress: () => act({ kind: "press", agent }),
       }),
     ];

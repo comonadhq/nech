@@ -226,15 +226,15 @@ function layOutWeave({ band, title, back, front }: WeaveParts): Weave | null {
   };
 }
 
-interface TilePull {
+interface TileHold {
   readonly drag: Drag;
   readonly offset: Point;
 }
 
-function startWeave(parts: WeaveParts): () => void {
+export function startWeave(parts: WeaveParts): () => void {
   const { band, title, ends } = parts;
   const stillness = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const pulls = new Map<number, TilePull>();
+  const holds = new Map<number, TileHold>();
   let weave: Weave | null = null;
   let cords: readonly TileCord[] = [];
   let isOnScreen = false;
@@ -252,14 +252,14 @@ function startWeave(parts: WeaveParts): () => void {
     return { x: x - left, y: y - top };
   };
   const carry = (cord: TileCord, index: number): TileCord => {
-    const pull = pulls.get(index);
-    if (pull === undefined) return cord;
-    const { x, y } = toBand(pull.drag.at);
+    const hold = holds.get(index);
+    if (hold === undefined) return cord;
+    const { x, y } = toBand(hold.drag.at);
     const tile = ends[index]?.offsetWidth ?? 0;
     return holdTile(cord, {
-      x: limit(x + pull.offset.x, tile / 2, band.clientWidth - tile / 2),
+      x: limit(x + hold.offset.x, tile / 2, band.clientWidth - tile / 2),
       y: limit(
-        y + pull.offset.y,
+        y + hold.offset.y,
         TILE_LIFT,
         band.clientHeight - tile + TILE_LIFT,
       ),
@@ -287,25 +287,25 @@ function startWeave(parts: WeaveParts): () => void {
     if (stillness.matches) return;
     const pointer = toBand({ x: event.clientX, y: event.clientY });
     cords = cords.map((cord, index) =>
-      pulls.has(index)
+      holds.has(index)
         ? cord
         : { ...cord, rope: strumRope(cord.rope, pointer) },
     );
     wake();
   };
-  const pull = (index: number, drag: Drag) => {
+  const hold = (index: number, drag: Drag) => {
     const rope = cords[index]?.rope;
     if (rope === undefined) return;
     const from = toBand(drag.from);
-    const offset = pulls.get(index)?.offset ?? {
+    const offset = holds.get(index)?.offset ?? {
       x: rope.end.x - from.x,
       y: rope.end.y - from.y,
     };
-    pulls.set(index, { drag, offset });
+    holds.set(index, { drag, offset });
     run();
   };
-  const drop = (index: number, drag: Drag) => {
-    pulls.delete(index);
+  const release = (index: number, drag: Drag) => {
+    holds.delete(index);
     cords = cords.map((cord, cordIndex) =>
       cordIndex === index
         ? dropTile(cord, speedPerTick(drag.speedPerMs))
@@ -315,8 +315,8 @@ function startWeave(parts: WeaveParts): () => void {
   };
   const listeners = ends.map((end, index) =>
     listenForDrag(end, {
-      onPull: (drag) => pull(index, drag),
-      onDrop: (drag) => drop(index, drag),
+      onHold: (drag) => hold(index, drag),
+      onRelease: (drag) => release(index, drag),
     }),
   );
 

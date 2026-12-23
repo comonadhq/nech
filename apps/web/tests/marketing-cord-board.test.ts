@@ -13,6 +13,7 @@ import {
   type CordPlace,
 } from "../src/components/marketing/agents";
 import { createCordBoard } from "../src/components/marketing/cord-board";
+import { startWeave } from "../src/components/marketing/woven-title";
 import type { Point } from "../src/lib/rope";
 import { removeFakeGlobals, setFakeGlobals } from "./fake-browser";
 import { pointerEvent, type PointerFacts } from "./fake-pointer";
@@ -33,9 +34,15 @@ function fakePage() {
   class FakePen {
     readonly canvas = { width: 0, height: 0, style: {} };
   }
+  const fakePen: unknown = new Proxy(new FakePen(), {
+    get: (target, key) => (key in target ? Reflect.get(target, key) : () => {}),
+  });
   class FakeElement extends EventTarget {
     readonly dataset: DOMStringMap = {};
     readonly style = { transform: "" };
+    readonly children = [];
+    readonly offsetTop = 0;
+    readonly getContext = () => fakePen;
     readonly setPointerCapture = () => {};
     readonly releasePointerCapture = () => {};
     readonly hasPointerCapture = () => false;
@@ -48,6 +55,12 @@ function fakePage() {
     get clientHeight() {
       return this.size.height;
     }
+    get offsetWidth() {
+      return this.size.width;
+    }
+    get offsetHeight() {
+      return this.size.height;
+    }
     readonly getBoundingClientRect = () => ({
       left: 0,
       top: 0,
@@ -55,7 +68,8 @@ function fakePage() {
     });
   }
   class FakeResizeObserver {
-    readonly observe = () => {};
+    constructor(readonly report: () => void) {}
+    readonly observe = () => this.report();
     readonly disconnect = () => {};
   }
   class FakeIntersectionObserver {
@@ -68,6 +82,7 @@ function fakePage() {
 
   setFakeGlobals({
     HTMLElement: FakeElement,
+    HTMLCanvasElement: FakeElement,
     CanvasRenderingContext2D: FakePen,
     ResizeObserver: FakeResizeObserver,
     IntersectionObserver: FakeIntersectionObserver,
@@ -75,6 +90,7 @@ function fakePage() {
       devicePixelRatio: 1,
       matchMedia: () => ({ matches: false }),
     }),
+    document: { createRange: () => null },
     performance: { now: () => nowMs },
     getComputedStyle: () => ({ getPropertyValue: () => "12px" }),
     requestAnimationFrame: (frame: FrameRequestCallback) => frames.push(frame),
@@ -89,14 +105,16 @@ function fakePage() {
       if (!(element instanceof HTMLElement)) throw new Error("no fake element");
       return element;
     },
+    canvas: (): HTMLCanvasElement => {
+      const canvas: unknown = new FakeElement({ width: 0, height: 0 });
+      if (!(canvas instanceof HTMLCanvasElement))
+        throw new Error("no fake canvas");
+      return canvas;
+    },
     pen: (): CanvasRenderingContext2D => {
-      const pen: unknown = new Proxy(new FakePen(), {
-        get: (target, key) =>
-          key in target ? Reflect.get(target, key) : () => {},
-      });
-      if (!(pen instanceof CanvasRenderingContext2D))
+      if (!(fakePen instanceof CanvasRenderingContext2D))
         throw new Error("no fake pen");
-      return pen;
+      return fakePen;
     },
     runFrames: (count: number) => {
       for (let frame = 0; frame < count; frame += 1) {
@@ -154,6 +172,28 @@ function boardInPage() {
   };
 }
 
+function bandInPage() {
+  const page = fakePage();
+  const tile = page.element({ width: 96, height: 96 });
+  startWeave({
+    band: page.element({ width: 1440, height: 900 }),
+    title: page.element({ width: 1344, height: 540 }),
+    back: page.canvas(),
+    front: page.canvas(),
+    ends: [tile],
+  });
+  return {
+    runFrames: page.runFrames,
+    send: (type: string, at: Point, facts?: PointerFacts) =>
+      tile.dispatchEvent(pointerEvent(type, at, facts)),
+    tilePlace: () => placeInPage(tile),
+  };
+}
+
+function movedBy({ x, y }: Point, across: number, down: number): Point {
+  return { x: x + across, y: y + down };
+}
+
 afterEach(removeFakeGlobals);
 
 describe("a plug between the pointer and the state of the board", () => {
@@ -204,4 +244,26 @@ describe("a plug between the pointer and the state of the board", () => {
     expect(places()).toEqual([2, 4, "loose", "loose", "loose", 3]);
     expect(distanceBetween(plugOf("cursor"), CURSOR_LOOSE)).toBeLessThan(1e-9);
   });
+});
+
+test("a tile that is caught in its swing stops in the hand, and then follows it at the distance of the catch", () => {
+  const { runFrames, send, tilePlace } = bandInPage();
+  const home = tilePlace();
+  send("pointerdown", home);
+  send("pointermove", movedBy(home, -420, -200), { timeStamp: 100 });
+  runFrames(18);
+  send("pointerup", movedBy(home, -420, -200), { timeStamp: 900 });
+  runFrames(12);
+
+  const caught = tilePlace();
+  expect(distanceBetween(caught, home)).toBeGreaterThan(100);
+  const hand = movedBy(caught, 7, 40);
+  send("pointerdown", hand, { timeStamp: 1000 });
+  runFrames(9);
+  expect(distanceBetween(tilePlace(), caught)).toBeLessThan(1e-9);
+  send("pointermove", movedBy(hand, -60, -40), { timeStamp: 1150 });
+  runFrames(1);
+  expect(distanceBetween(tilePlace(), movedBy(caught, -60, -40))).toBeLessThan(
+    1e-9,
+  );
 });

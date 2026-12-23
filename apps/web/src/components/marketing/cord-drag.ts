@@ -18,8 +18,8 @@ export interface Drag {
 }
 
 interface DragUser {
-  readonly onPull: (drag: Drag) => void;
-  readonly onDrop: (drag: Drag) => void;
+  readonly onHold: (drag: Drag) => void;
+  readonly onRelease: (drag: Drag) => void;
   readonly onPress?: () => void;
 }
 
@@ -60,7 +60,7 @@ function moveDrag(drag: Drag, event: PointerEvent): Drag {
 
 export function listenForDrag(
   handle: HTMLElement,
-  { onPull, onDrop, onPress }: DragUser,
+  { onHold, onRelease, onPress }: DragUser,
 ): () => void {
   let drag: Drag | null = null;
   let hold = new AbortController();
@@ -75,28 +75,28 @@ export function listenForDrag(
       handle.releasePointerCapture(last.pointerId);
     return last;
   };
-  const drop = (speedPerMs = STILL) => {
+  const release = (speedPerMs = STILL) => {
     const last = letGo();
-    if (last?.isPulled) onDrop({ ...last, speedPerMs });
+    if (last !== null) onRelease({ ...last, speedPerMs });
   };
-  const pull = () => {
-    if (drag?.isPulled) onPull(drag);
+  const report = () => {
+    if (drag !== null) onHold(drag);
   };
   const isOwn = (event: PointerEvent) => event.pointerId === drag?.pointerId;
   const cancel = (event: PointerEvent) => {
-    if (isOwn(event)) drop();
+    if (isOwn(event)) release();
   };
   const move = (event: PointerEvent) => {
     if (drag === null || !isOwn(event)) return;
     drag = moveDrag(drag, event);
-    pull();
+    report();
   };
   const finish = (event: PointerEvent) => {
     if (drag === null || !isOwn(event)) return;
     drag = moveDrag(drag, event);
     const isPress =
       !drag.isPulled && event.timeStamp - drag.startedAtMs < PRESS_LIMIT_MS;
-    drop(drag.speedPerMs);
+    release(drag.speedPerMs);
     if (isPress) onPress?.();
   };
   const take = (event: PointerEvent) => {
@@ -106,14 +106,15 @@ export function listenForDrag(
     handle.setPointerCapture(event.pointerId);
     hold = new AbortController();
     const { signal } = hold;
-    window.addEventListener("scroll", pull, { signal, passive: true });
+    window.addEventListener("scroll", report, { signal, passive: true });
     window.addEventListener(
       "keydown",
       ({ key }) => {
-        if (key === "Escape") drop();
+        if (key === "Escape") release();
       },
       { signal },
     );
+    report();
   };
 
   const { signal } = life;
