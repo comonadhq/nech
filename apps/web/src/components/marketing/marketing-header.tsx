@@ -3,21 +3,26 @@ import { isWaitlistOpen } from "../../lib/waitlist-client";
 import { BrandMark } from "../brand-mark";
 import { ProductLogo } from "../product-logo";
 
+export const SIGN_IN_URL = "https://app.nech.ai/login";
+
 const LINKS = [
   {
     label: "Docs",
     href: "/docs",
-    icon: <BookOpen aria-hidden="true" className="size-4" />,
+    icon: <BookOpen aria-hidden="true" className="size-4 max-sm:hidden" />,
+    visibility: "inline-flex",
   },
   {
     label: "GitHub",
     href: "https://github.com/comonadhq/nech",
     icon: <ProductLogo name="github" className="size-4" />,
+    visibility: "hidden md:inline-flex",
   },
   {
     label: "Sign in",
-    href: "https://app.nech.ai/login",
+    href: SIGN_IN_URL,
     icon: <LogIn aria-hidden="true" className="size-4" />,
+    visibility: "hidden md:inline-flex",
   },
 ] as const;
 
@@ -40,16 +45,16 @@ export function MarketingHeader({
     <header>
       <nav
         aria-label="Main navigation"
-        className="flex items-center gap-4 sm:gap-7 px-[clamp(1.25rem,3.4vw,3rem)] py-5 text-[0.9375rem]"
+        className="flex flex-wrap items-center justify-end gap-x-4 gap-y-3 sm:gap-x-7 px-[clamp(1.25rem,3.4vw,3rem)] py-5 text-[0.9375rem]"
       >
         <a href={homeHref} className="mr-auto">
           <BrandMark />
         </a>
-        {textLinks.map(({ label, href, icon }) => (
+        {textLinks.map(({ label, href, icon, visibility }) => (
           <a
             key={href}
             href={href}
-            className="hidden items-center gap-1.5 underline-offset-4 hover:underline md:inline-flex"
+            className={`${visibility} items-center gap-1.5 py-2 underline-offset-4 hover:underline`}
           >
             {icon}
             {label}

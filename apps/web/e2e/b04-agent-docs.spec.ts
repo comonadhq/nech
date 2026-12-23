@@ -309,7 +309,9 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
       await expect(title).toHaveCSS("font-family", /familjenGrotesk/);
       await expect(page.locator("body")).toHaveCSS("font-family", /geistSans/);
       await expect(
-        page.getByRole("navigation", { name: "Main navigation" }),
+        page
+          .getByRole("navigation", { name: "Main navigation" })
+          .getByRole("link", { name: "Docs", exact: true }),
       ).toBeVisible();
       if (entry !== null) {
         const current = page

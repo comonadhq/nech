@@ -172,7 +172,7 @@ async function readPngSize(response: Response) {
 const PNG_SIGNATURE = "89504e470d0a1a0a";
 
 describe("[control:marketing-legal] company details and privacy notice", () => {
-  test("the footer states each registered fact and links to the four public places", () => {
+  test("the footer states each registered fact and links to the public places and to the app", () => {
     for (const wide of [false, true]) {
       const html = renderToStaticMarkup(createElement(SiteFooter, { wide }));
       for (const fact of COMPANY_FACTS)
@@ -183,6 +183,7 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
         ["GitHub", "https://github.com/comonadhq/nech"],
         ["Status", "/status"],
         ["Privacy", "/privacy"],
+        ["Sign in", "https://app.nech.ai/login"],
       ]);
     }
   });

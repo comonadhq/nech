@@ -1,11 +1,13 @@
 import { NECH_BRAND_NAME, NECH_COMPANY } from "@nech/contracts";
 import { cn } from "@nech/ui";
+import { SIGN_IN_URL } from "./marketing/marketing-header";
 
 const FOOTER_LINKS = [
   { href: "/docs", label: "Docs" },
   { href: "https://github.com/comonadhq/nech", label: "GitHub" },
   { href: "/status", label: "Status" },
   { href: "/privacy", label: "Privacy" },
+  { href: SIGN_IN_URL, label: "Sign in" },
 ] as const;
 
 const FOOTER_LINK_CLASS =
