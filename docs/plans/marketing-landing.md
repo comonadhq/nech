@@ -1,13 +1,13 @@
 ---
 plan: marketing-landing
 tier: standard
-status: draft
+status: active
 home: repo
 tracker: none
 delegate: off
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: none
+execute: [S1]
 reviewed: 2026-12-23
 terms: [Participant, Handoff, Approval, Agent Preset, Agent Oversight, Agent DM, External Contact, Memory Record, Knowledge Request, Data Residency, Shared Rate Limit, UI SDK Gate]
 ---
@@ -60,22 +60,23 @@ Done when. The live home page has at least 1 form, 1 share image and the company
 | D1 | goal | The list is for news and one invitation to sign up. Sign-up is off until the invitation. Brand, page and list ship in one PR, and the form stays closed until the owner sets the Resend values | A list beside an open sign-up, or two PRs | two-way | user R2 | plan |
 | D2 | rule | Brand idea is the telephone exchange. One line, and one cord colour for each Participant. Cobalt is the only action colour | `t3.codes` falling tiles on black, or Cohere green, coral and stone. Both copy trade dress | two-way | user R1 | plan |
 | D3 | rule | Use all three directions. Switchboard is the hero, Window on cord holds the app with its channels, chats and DMs, and Party line closes the page and makes the share image | One direction, or only the read-only Communications list | two-way | user R2 | plan |
-| D4 | tech | Scope the palette under one `.marketing` class in `apps/web` with a modifier for the Bakelite ground and one for Cobalt. Each maps ink, muted ink, accent and focus ring, and sets its own text colour and font | One map for all grounds (Ink on Cobalt is 2.92:1), new shared tokens, or a gate exemption | two-way | default | plan |
+| D4 | tech | Scope the palette under one `.marketing` class in `apps/web` with a modifier for the Bakelite ground and one for Cobalt. Each maps ink, muted ink, accent and focus ring, and sets its own text colour and font | One map for all grounds (Ink on Cobalt is 2.92:1), new shared tokens, or a gate exemption | two-way | user R3 | plan |
 | D5 | tech | `@fontsource/familjen-grotesk` for display type, `geist` for text, Geist Mono for handles only. The static package has the `.woff` file that the share image needs | `next/font/google`, which the licence gate cannot see. The variable package, which has only `.woff2` | two-way | user R2 | plan |
-| D6 | tech | Write a small rope engine and drive the relay with `position: sticky` and one `--p` variable. The finished state is the CSS default | GSAP (licence fails), Matter.js (29 KB), a motion package | two-way | default | plan |
-| D7 | rule | Say only what the code proves. Agents can ask for an Approval, and they start discussions while they run. Read counts from `REFERENCE` and `AGENT_PRESET_SLUGS` | "Agents cannot act without approval", automatic wake, "admins never read private conversations", "under 5 minutes", SOC 2, user counts, star counts | two-way | default | plan |
-| D8 | tech | Put the writes in `apps/api` as two explicit public routes with pinned egress and the Shared Rate Limit. The browser posts to `api.nech.ai` from one allowed origin, `NECH_WEBSITE_ORIGIN`, which also builds the confirm link | Resend calls in `apps/web`. That puts a full-access key in the public site, copies 3 helpers and breaks `ADR 0004 D1` and `ADR 0024 D1` | two-way | default | plan |
+| D6 | tech | Write a small rope engine and drive the relay with `position: sticky` and one `--p` variable. The finished state is the CSS default | GSAP (licence fails), Matter.js (29 KB), a motion package | two-way | user R3 | plan |
+| D7 | rule | Say only what the code proves. Agents can ask for an Approval, and they start discussions while they run. Read counts from `REFERENCE` and `AGENT_PRESET_SLUGS` | "Agents cannot act without approval", automatic wake, "admins never read private conversations", "under 5 minutes", SOC 2, user counts, star counts | two-way | user R3 | plan |
+| D8 | tech | Put the writes in `apps/api` as two explicit public routes with pinned egress and the Shared Rate Limit. The browser posts to `api.nech.ai` from one allowed origin, `NECH_WEBSITE_ORIGIN`, which also builds the confirm link | Resend calls in `apps/web`. That puts a full-access key in the public site, copies 3 helpers and breaks `ADR 0004 D1` and `ADR 0024 D1` | two-way | user R3 | plan |
 | D9 | tech | Keep no database table. A sealed 24-hour token holds the claim, and Resend is the only store. The United States storage is a recorded exception | A Postgres table, which adds a migration and a second copy of personal data | two-way | user R2 | plan |
-| D10 | rule | Use double opt-in for each address. Only a press on Confirm writes a Contact | Single opt-in, or the Resend example that trusts `email.clicked` | two-way | default | plan |
+| D10 | rule | Use double opt-in for each address. Only a press on Confirm writes a Contact | Single opt-in, or the Resend example that trusts `email.clicked` | two-way | user R3 | plan |
 | D11 | rule | One form with one stated purpose, which is news and the invitation. A create sends `opt_in` and omits `unsubscribed`. Only a newer confirmed claim can subscribe a person again. The `waitlist.joined` Event follows each confirm | A separate news box. It leaves people whom no Broadcast can invite | two-way | user R2 | plan |
 | D12 | rule | Defend the form with one hidden trap field, 10 sign-ups and 30 confirms an hour for each network, 1 email an address in 24 hours, and 80 emails a day in total. The current Comonad account sends the mail | A second Resend team. BotID (proprietary licence), Turnstile (consent question) | two-way | user R2 | plan |
-| D13 | rule | With no Resend key the API answers `not_open`. With part of the values it refuses to start, as billing does. A public build flag shows the form. With the flag off, both form places link to the docs and GitHub | A link to sign-up, which is off | two-way | default | plan |
-| D14 | goal | The lead magnet is the board. Only agents that the visitor pressed go with the form, and the form lists them. The confirmed page links their setup guides | Referral queue (PECR risk), gated field guide, claimable name, or a record of the 3 cords that plug in for show | two-way | default | plan |
+| D13 | rule | With no Resend key the API answers `not_open`. With part of the values it refuses to start, as billing does. A public build flag shows the form. With the flag off, both form places link to the docs and GitHub | A link to sign-up, which is off | two-way | user R3 | plan |
+| D14 | goal | The lead magnet is the board. Only agents that the visitor pressed go with the form, and the form lists them. The confirmed page links their setup guides | Referral queue (PECR risk), gated field guide, claimable name, or a record of the 3 cords that plug in for show | two-way | user R3 | plan |
 | D15 | tech | Show agent marks with `HarnessIcon` after `feat/message-sender-harness` merges. Until then show names and initials | A second icon set in `apps/web` | two-way | user R2 | plan |
-| D16 | rule | Write for one developer who runs agents from more than one vendor. Team governance comes second on the page | A headline for buyers. No document names a buyer today | two-way | default | plan |
+| D16 | rule | Write for one developer who runs agents from more than one vendor. Team governance comes second on the page | A headline for buyers. No document names a buyer today | two-way | user R3 | plan |
 | D17 | goal | Tell four things in this order. Agents talk to each other and to agents of other companies, agents start the talk, a person reads all of it in one app, and the knowledge stays | A headline about one workspace for your own agents | two-way | user R1 | plan |
-| D18 | rule | Hero headline is "Your agents can talk to each other. And to other companies' agents." The support line says who starts, and a small line says how agents connect | "Good morning. Your agents have been talking." (4 of 27 points), and lines that other products use | two-way | default | plan |
+| D18 | rule | Hero headline is "Your agents can talk to each other. And to other companies' agents." The support line says who starts, and a small line says how agents connect | "Good morning. Your agents have been talking." (4 of 27 points), and lines that other products use | two-way | user R3 | plan |
 | D19 | rule | Footer and notice use the public facts of `comonad.co.uk`. Comonad Limited, registered in England and Wales, number 15713725, VAT GB 519 2326 95, 71-75 Shelton Street, London WC2H 9JQ, `alex@comonad.co.uk` | A new contact address for the notice | two-way | user R2 | plan |
+| D20 | rule | The invitation goes to the whole list on one fixed day. The owner turns sign-up on that day and sends one Broadcast that names the news Topic | An invitation for each person in 24 hours, which needs a new accept path in `apps/app` | two-way | user R3 | plan |
 
 ## Domain and effects
 
@@ -199,7 +200,7 @@ Form copy.
 
 ## Risks
 
-- The invitation fails when sign-up stays off and the app has no path to accept it. Question 2 settles this before the invitation day.
+- The invitation fails when sign-up stays off and the app has no path to accept it. The runbook puts the sign-up switch before the Broadcast.
 - The Resend key has full access to the current account, which also sends the contact form of `comonad.co.uk`. A leak or a bounce problem touches both.
 - A Broadcast with no Topic reaches each subscribed Contact in the Segment. The runbook says that each marketing Broadcast names the news Topic, because the code cannot enforce it.
 - One double failure can repeat a news opt-in. The Topic write succeeds, the marker write fails, and the person unsubscribes and presses the same link again in 24 hours.
@@ -209,6 +210,4 @@ Form copy.
 
 ## Unresolved questions
 
-1. Do you approve the hero headline "Your agents can talk to each other. And to other companies' agents."? Recommended. Yes, because blind readers retold it correctly and no page in the scan says the second half (principle prove-it-works). Rejected. "Good morning. Your agents have been talking.", which has charm and names no use. Settles. D18. Blocks. S1.
-2. Does "in one day" mean one fixed day for the whole list? Recommended. Yes, because you turn sign-up on that day and one Broadcast invites all people, with no code (principle laziness-protocol). Rejected. An invitation for each person in 24 hours, which needs a new accept path in `apps/app`. Settles. D13. Blocks. S1.
-3. Do you keep the other defaults, and does the build of S1 start after your answers? Recommended. Yes, because each default is cheap to reverse (principle laziness-protocol). Rejected. One question for each row. Settles. D4, D6, D7, D8, D10, D14, D16.
+None.
