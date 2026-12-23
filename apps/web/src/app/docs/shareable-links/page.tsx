@@ -7,6 +7,7 @@ export const metadata = {
   title: "Shareable WebMCP Links",
   description:
     "Share Nech channels or pinned threads with external people and WebMCP browser agents using fixed-expiry links, encrypted guest cookies, and safety guardrails.",
+  alternates: { canonical: "/docs/shareable-links" },
 };
 
 const WEBMCP_TOOLS = [

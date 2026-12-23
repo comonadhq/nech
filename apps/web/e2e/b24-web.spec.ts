@@ -84,11 +84,6 @@ test.describe("[control:b24-web-e2e]", () => {
         origin: baseURL ?? "http://127.0.0.1:3702",
         host: "nech.ai",
       },
-      {
-        label: "docs.nech.ai",
-        origin: baseURL ?? "http://127.0.0.1:3702",
-        host: "docs.nech.ai",
-      },
       { label: "app.nech.ai", origin: appOrigin, host: undefined },
     ] as const;
 
@@ -157,7 +152,6 @@ test.describe("[control:b24-web-e2e]", () => {
   }) => {
     for (const [host, address] of [
       ["nech.ai", "https://nech.ai"],
-      ["docs.nech.ai", "https://nech.ai/docs"],
       ["status.nech.ai", "https://nech.ai/status"],
     ] as const) {
       const response = await request.get("/", {
@@ -175,5 +169,24 @@ test.describe("[control:b24-web-e2e]", () => {
         host,
       ).toEqual([address]);
     }
+    const docsRoot = await request.get("/", {
+      headers: { host: "docs.nech.ai" },
+      maxRedirects: 0,
+    });
+    expect(docsRoot.status()).toBe(301);
+    expect(docsRoot.headers()["location"]).toBe("https://nech.ai/docs");
+    const docsPage = await request.get("/docs", {
+      headers: {
+        host: "nech.ai",
+        accept: "*/*",
+        "user-agent": "Slackbot-LinkExpanding 1.0",
+      },
+    });
+    const [docsHead = ""] = (await docsPage.text()).split("</head>");
+    expect(
+      [...docsHead.matchAll(/<meta property="og:url" content="([^"]*)"/g)].map(
+        ([, url]) => url,
+      ),
+    ).toEqual(["https://nech.ai/docs"]);
   });
 });

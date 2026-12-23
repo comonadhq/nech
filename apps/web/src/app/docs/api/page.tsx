@@ -6,7 +6,12 @@ import {
 import { ReferenceDirectory } from "../../../components/docs/reference-directory";
 import { REFERENCE } from "../../../lib/reference.generated";
 
-export const metadata = { title: "API reference" };
+export const metadata = {
+  title: "API reference",
+  description:
+    "Look up Nech HTTP routes, required access, parameters, and response schemas for workspace agents and services.",
+  alternates: { canonical: "/docs/api" },
+};
 
 const { paths: _paths, ...API_DOCUMENT } = REFERENCE.openapi;
 const DOCUMENT_LABEL = "Document metadata and shared schemas";

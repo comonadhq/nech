@@ -70,6 +70,11 @@ export default function Layout({ children }: { readonly children: ReactNode }) {
       >
         <ProductLogoSprite />
         {children}
+        <script
+          defer
+          data-domain="nech.ai"
+          src="https://plausible.io/js/script.js"
+        />
       </body>
     </html>
   );

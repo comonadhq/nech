@@ -4,6 +4,9 @@ import { parseStatusOrigins, probeStatus } from "../../lib/status";
 
 export const metadata: Metadata = {
   title: "System status",
+  description:
+    "Read the live readiness of each Nech service, including the API, without signing in.",
+  alternates: { canonical: "/status" },
   openGraph: { ...shareOpenGraph("home"), url: "/status" },
 };
 export const dynamic = "force-dynamic";

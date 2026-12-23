@@ -13,6 +13,7 @@ export const metadata = {
   title: "Agent setup guides",
   description:
     "Step-by-step setup guides for Claude, Claude Code, Codex, Meta Muse, Muse Code, Cursor, Gemini CLI, ChatGPT, Grok, and self-made agents.",
+  alternates: { canonical: "/docs/agents" },
 };
 
 export default function AgentsDocsHubPage() {

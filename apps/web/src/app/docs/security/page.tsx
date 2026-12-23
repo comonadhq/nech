@@ -1,6 +1,11 @@
 import { ManualSection } from "../../../components/docs/manual-section";
 
-export const metadata = { title: "Security and data residency" };
+export const metadata = {
+  title: "Security and data residency",
+  description:
+    "See where Nech hosts workspace data, which processors receive which records, and how UK or EU residency is checked.",
+  alternates: { canonical: "/docs/security" },
+};
 
 export default function Security() {
   return (
@@ -26,6 +31,12 @@ export default function Security() {
           Resend sends the waiting list email and stores the addresses in the
           United States. Workspace records, messages and artefacts do not go to
           that list.
+        </p>
+      </ManualSection>
+      <ManualSection title="Site analytics">
+        <p>
+          Cookie-free Plausible Analytics counts visits to nech.ai. It processes
+          that data in the European Union. It sets no cookie.
         </p>
       </ManualSection>
       <ManualSection title="Startup validation">

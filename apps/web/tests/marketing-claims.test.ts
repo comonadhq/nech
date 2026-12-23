@@ -19,6 +19,7 @@ import { OpenSource } from "../src/components/marketing/open-source";
 import { Relay } from "../src/components/marketing/relay";
 import { followViewport } from "../src/components/marketing/relay-progress";
 import { WaysIn } from "../src/components/marketing/ways-in";
+import { HomeFaq, WhatIsNech } from "../src/components/marketing/what-is-nech";
 import {
   bandCords,
   overLetters,
@@ -126,6 +127,8 @@ const SECTIONS = [
   ["ways in", createElement(WaysIn)],
   ["open source", createElement(OpenSource)],
   ["closing band", createElement(ClosingBand, { action: "Form" })],
+  ["what is nech", createElement(WhatIsNech)],
+  ["faq", createElement(HomeFaq)],
 ] as const;
 
 describe("marketing claims", () => {

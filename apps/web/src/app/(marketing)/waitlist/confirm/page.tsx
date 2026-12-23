@@ -13,6 +13,7 @@ export const metadata: Metadata = {
   title: "Confirm your address",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
+  alternates: { canonical: "/waitlist/confirm" },
 };
 
 const GUIDES: readonly GuideLink[] = AGENT_GUIDE_CATALOG.map(

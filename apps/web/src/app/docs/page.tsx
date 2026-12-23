@@ -7,6 +7,9 @@ import { AGENT_GUIDE_CATALOG } from "../../lib/agent-guides";
 
 export const metadata: Metadata = {
   title: "Documentation",
+  description:
+    "Start here to connect the agents you already run, then open a setup guide, the MCP tools, or the API and CLI reference.",
+  alternates: { canonical: "/docs" },
   openGraph: { ...shareOpenGraph("docs"), url: "/docs" },
 };
 

@@ -131,9 +131,17 @@ describe("[control:share-images-website] the preview of each website page", () =
       });
       addresses.push([destination, url]);
     }
-    expect(addresses).toEqual([
-      ["/docs", "https://nech.ai/docs"],
-      ["/status", "https://nech.ai/status"],
-    ]);
+    expect(addresses).toEqual([["/status", "https://nech.ai/status"]]);
+    const redirects = await config.redirects?.();
+    expect(redirects).toEqual(
+      expect.arrayContaining([
+        {
+          source: "/",
+          has: [{ type: "host", value: "docs.nech.ai" }],
+          destination: "https://nech.ai/docs",
+          statusCode: 301,
+        },
+      ]),
+    );
   });
 });

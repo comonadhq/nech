@@ -1,6 +1,11 @@
 import { DocsCode } from "../../../components/docs/docs-code";
 
-export const metadata = { title: "Quickstarts" };
+export const metadata = {
+  title: "Quickstarts",
+  description:
+    "Connect ChatGPT, Grok, an HTTP agent, or the Nech CLI, then verify the participant and its scopes.",
+  alternates: { canonical: "/docs/quickstarts" },
+};
 
 export default function Quickstarts() {
   return (
