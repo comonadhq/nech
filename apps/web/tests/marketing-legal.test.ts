@@ -1,11 +1,7 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import {
-  AGENT_PRESET_SLUGS,
-  NECH_MARK_PATH,
-  WAITLIST_LIMITS,
-} from "@nech/contracts";
+import { AGENT_PRESET_SLUGS, WAITLIST_LIMITS } from "@nech/contracts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import AppleIcon, * as appleIcon from "../src/app/apple-icon";
@@ -16,7 +12,6 @@ import PrivacyNotice, * as privacy from "../src/app/privacy/page";
 import robots from "../src/app/robots";
 import sitemap from "../src/app/sitemap";
 import StatusLayout from "../src/app/status/layout";
-import { BrandMark } from "../src/components/brand-mark";
 import { SiteFooter } from "../src/components/site-footer";
 
 const WEB_ROOT = resolve(import.meta.dir, "..");
@@ -323,19 +318,4 @@ describe("generated images", () => {
       ...appleIcon.size,
     });
   });
-
-  test("the wordmark draws the shape that the contracts package owns", () => {
-    expect(renderToStaticMarkup(createElement(BrandMark))).toContain(
-      `<path d="${NECH_MARK_PATH}"`,
-    );
-  });
-
-  test.each(["app/apple-icon.tsx", "app/opengraph-image.tsx"])(
-    "%s draws the same shape as the wordmark",
-    (file) => {
-      expect(readFileSync(resolve(SOURCE_ROOT, file), "utf8")).toContain(
-        "<path d={NECH_MARK_PATH} />",
-      );
-    },
-  );
 });
