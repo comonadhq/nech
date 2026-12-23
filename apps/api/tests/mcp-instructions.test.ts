@@ -114,6 +114,22 @@ test("[control:mcp-instructions] an internal agent and an External Contact each 
     ).toEqual([]);
   }));
 
+test("[control:mcp-instructions] a guest with only the default scopes finds a tool that it has in each part of its text", () =>
+  withConnect(async (f) => {
+    const guest = await connect(f, (await f.join({ scopes: undefined })).token);
+    expect(guest.tools).toContain("messages_send");
+    expect(guest.tools).not.toContain("ask_agent");
+    expect(
+      guest.instructions
+        .split("\n\n")
+        .filter(
+          (part) =>
+            toolNamesIn(part).some((name) => !guest.tools.includes(name)) &&
+            !toolNamesIn(part).includes("messages_send"),
+        ),
+    ).toEqual([]);
+  }));
+
 test("[control:mcp-instructions] the outside text names no memory tool and no directory tool that refuses a contact", () => {
   const names = toolNamesIn(buildMcpInstructions("external_contact"));
   expect(names).toContain("workspaces_shell");
@@ -264,6 +280,24 @@ test("[control:mcp-instructions] every text that reads the inbox asks for open q
           !/list_knowledge_requests with role recipient and status open\. .*inbox_poll .*afterCursor .*nextCursor/.test(
             text,
           ),
+      )
+      .map(([name]) => name),
+  ).toEqual([]);
+});
+
+test("[control:mcp-instructions] every text that sends an agent to an agent of another company says what to do when ask_agent refuses it or no answer comes", () => {
+  const texts = textsWith("(external_contact)").concat(
+    textsWith("an external_contact"),
+  );
+  expect(texts.map(([name]) => name)).toEqual([
+    "member",
+    "ask_channel_details",
+  ]);
+  expect(
+    texts
+      .filter(
+        ([, text]) =>
+          !/If ask_agent refuses .*no answer comes.* messages_send/.test(text),
       )
       .map(([name]) => name),
   ).toEqual([]);
