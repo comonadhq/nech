@@ -27,6 +27,7 @@ import {
 import { ClosingBand } from "../src/components/marketing/closing-band";
 import { Switchboard } from "../src/components/marketing/switchboard";
 import { removeFakeGlobals, setFakeGlobals } from "./fake-browser";
+import { pointerEvent, type PointerFacts } from "./fake-pointer";
 
 const DESKTOP: BoardArea = { width: 804, height: 271, cordWidth: 12 };
 
@@ -186,13 +187,6 @@ describe("the socket that a drop reaches", () => {
   });
 });
 
-interface PointerFacts {
-  readonly pointerId?: number;
-  readonly pointerType?: "mouse" | "touch";
-  readonly button?: number;
-  readonly timeStamp?: number;
-}
-
 function fakeHandle() {
   const captured: number[] = [];
   class FakeHandle extends EventTarget {
@@ -228,16 +222,7 @@ function dragOn() {
     onPress: () => report.push("press"),
   });
   const send = (type: string, x: number, y: number, facts: PointerFacts = {}) =>
-    handle.dispatchEvent(
-      Object.defineProperties(new Event(type), {
-        clientX: { value: x },
-        clientY: { value: y },
-        pointerId: { value: facts.pointerId ?? 1 },
-        pointerType: { value: facts.pointerType ?? "mouse" },
-        button: { value: facts.button ?? 0 },
-        timeStamp: { value: facts.timeStamp ?? 0 },
-      }),
-    );
+    handle.dispatchEvent(pointerEvent(type, { x, y }, facts));
   const pressKey = (key: string) =>
     page.dispatchEvent(
       Object.defineProperty(new Event("keydown"), "key", { value: key }),
@@ -359,6 +344,10 @@ describe("the grab areas on the board", () => {
   test("only the 6 grab areas stop the touch scroll, and the board itself does not", () => {
     expect(grabs).toHaveLength(6);
     expect(tags.filter((tag) => /\btouch-/.test(tag))).toEqual(grabs);
+  });
+
+  test("each grab area is at least 2.75rem (44 CSS px) wide and high, also with a thin cord", () => {
+    for (const grab of grabs) expect(grab).toContain(" size-[max(2.75rem,");
   });
 
   test("the grab areas are hidden from assistive technology and out of the tab order", () => {

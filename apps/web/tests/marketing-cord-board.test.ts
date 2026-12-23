@@ -1,0 +1,207 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  lampOf,
+  nextBoard,
+  placeOf,
+  UNTOUCHED_BOARD,
+  type Board,
+} from "../src/components/marketing/agent-picks";
+import {
+  BOARD_AGENTS,
+  SOCKETS,
+  type BoardAgentId,
+  type CordPlace,
+} from "../src/components/marketing/agents";
+import { createCordBoard } from "../src/components/marketing/cord-board";
+import type { Point } from "../src/lib/rope";
+import { removeFakeGlobals, setFakeGlobals } from "./fake-browser";
+import { pointerEvent, type PointerFacts } from "./fake-pointer";
+
+const FRAME_MS = 17;
+const SWING_FRAMES = 600;
+const CURSOR_LOOSE: Point = { x: 354.2, y: 72 };
+
+interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
+function fakePage() {
+  let nowMs = 0;
+  let frames: FrameRequestCallback[] = [];
+
+  class FakePen {
+    readonly canvas = { width: 0, height: 0, style: {} };
+  }
+  class FakeElement extends EventTarget {
+    readonly dataset: DOMStringMap = {};
+    readonly style = { transform: "" };
+    readonly setPointerCapture = () => {};
+    readonly releasePointerCapture = () => {};
+    readonly hasPointerCapture = () => false;
+    constructor(readonly size: Size) {
+      super();
+    }
+    get clientWidth() {
+      return this.size.width;
+    }
+    get clientHeight() {
+      return this.size.height;
+    }
+    readonly getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      bottom: this.size.height,
+    });
+  }
+  class FakeResizeObserver {
+    readonly observe = () => {};
+    readonly disconnect = () => {};
+  }
+  class FakeIntersectionObserver {
+    constructor(
+      readonly report: (entries: readonly { isIntersecting: true }[]) => void,
+    ) {}
+    readonly observe = () => this.report([{ isIntersecting: true }]);
+    readonly disconnect = () => {};
+  }
+
+  setFakeGlobals({
+    HTMLElement: FakeElement,
+    CanvasRenderingContext2D: FakePen,
+    ResizeObserver: FakeResizeObserver,
+    IntersectionObserver: FakeIntersectionObserver,
+    window: Object.assign(new EventTarget(), {
+      devicePixelRatio: 1,
+      matchMedia: () => ({ matches: false }),
+    }),
+    performance: { now: () => nowMs },
+    getComputedStyle: () => ({ getPropertyValue: () => "12px" }),
+    requestAnimationFrame: (frame: FrameRequestCallback) => frames.push(frame),
+    cancelAnimationFrame: () => {
+      frames = [];
+    },
+  });
+
+  return {
+    element: (size: Size): HTMLElement => {
+      const element: unknown = new FakeElement(size);
+      if (!(element instanceof HTMLElement)) throw new Error("no fake element");
+      return element;
+    },
+    pen: (): CanvasRenderingContext2D => {
+      const pen: unknown = new Proxy(new FakePen(), {
+        get: (target, key) =>
+          key in target ? Reflect.get(target, key) : () => {},
+      });
+      if (!(pen instanceof CanvasRenderingContext2D))
+        throw new Error("no fake pen");
+      return pen;
+    },
+    runFrames: (count: number) => {
+      for (let frame = 0; frame < count; frame += 1) {
+        nowMs += FRAME_MS;
+        const due = frames;
+        frames = [];
+        for (const draw of due) draw(nowMs);
+      }
+    },
+  };
+}
+
+function placeInPage({ style }: HTMLElement): Point {
+  const [, x, y] = /^translate\((.+?)px, (.+?)px\)/.exec(style.transform) ?? [];
+  return { x: Number(x), y: Number(y) };
+}
+
+function distanceBetween(from: Point, to: Point): number {
+  return Math.hypot(to.x - from.x, to.y - from.y);
+}
+
+function boardInPage() {
+  const page = fakePage();
+  const handles = new Map(
+    BOARD_AGENTS.map(({ id }) => [id, page.element({ width: 65, height: 65 })]),
+  );
+  let board: Board = UNTOUCHED_BOARD;
+  const cords = createCordBoard({
+    element: page.element({ width: 804, height: 271 }),
+    panel: page.element({ width: 804, height: 391 }),
+    pen: page.pen(),
+    handles,
+    act: (action) => {
+      const { choices } = board;
+      board = nextBoard(board, action);
+      if (board.choices !== choices) cords.follow(board.choices);
+    },
+  });
+  cords.start(true);
+  page.runFrames(SWING_FRAMES);
+
+  const handleOf = (id: BoardAgentId) => {
+    const handle = handles.get(id);
+    if (handle === undefined) throw new Error(`no grab area: ${id}`);
+    return handle;
+  };
+  return {
+    runFrames: page.runFrames,
+    send: (id: BoardAgentId, type: string, at: Point, facts?: PointerFacts) =>
+      handleOf(id).dispatchEvent(pointerEvent(type, at, facts)),
+    plugOf: (id: BoardAgentId) => placeInPage(handleOf(id)),
+    places: (): readonly CordPlace[] =>
+      BOARD_AGENTS.map((agent) => placeOf(board.choices, agent)),
+    lamps: () => SOCKETS.map((socket) => lampOf(board, socket)).join(" "),
+  };
+}
+
+afterEach(removeFakeGlobals);
+
+describe("a plug between the pointer and the state of the board", () => {
+  test.each([
+    ["a mouse", "mouse", 40, "near", 1, { x: 201, y: 271 }],
+    ["a finger", "touch", 66, "near", 1, { x: 201, y: 271 }],
+    ["a mouse too far away", "mouse", 66, "off", "loose", CURSOR_LOOSE],
+  ] as const)(
+    "%s pulls the plug of Cursor to socket 1 and lets go",
+    (_, pointerType, distance, lamp, place, rest) => {
+      const { lamps, places, plugOf, runFrames, send } = boardInPage();
+      const hand = { x: 201, y: 271 - distance };
+      expect(plugOf("cursor").x).toBeCloseTo(CURSOR_LOOSE.x, 9);
+      send("cursor", "pointerdown", CURSOR_LOOSE, { pointerType });
+      send("cursor", "pointermove", hand, { pointerType, timeStamp: 100 });
+      runFrames(30);
+      expect(plugOf("cursor")).toEqual(hand);
+      expect(lamps()).toBe(`off ${lamp} on on on off`);
+      send("cursor", "pointerup", hand, { pointerType, timeStamp: 900 });
+      expect(places()).toEqual([2, 4, place, "loose", "loose", 3]);
+      runFrames(SWING_FRAMES);
+      expect(distanceBetween(plugOf("cursor"), rest)).toBeLessThan(1e-9);
+    },
+  );
+
+  test("a drop on an occupied socket leaves the plug loose and the other plug in place", () => {
+    const { lamps, places, runFrames, send } = boardInPage();
+    const socket = { x: 335, y: 271 };
+    send("cursor", "pointerdown", CURSOR_LOOSE);
+    send("cursor", "pointermove", socket, { timeStamp: 100 });
+    runFrames(30);
+    expect(lamps()).toBe("off off on on on off");
+    send("cursor", "pointerup", socket, { timeStamp: 900 });
+    expect(places()).toEqual([2, 4, "loose", "loose", "loose", 3]);
+  });
+
+  test("a short press on a plug toggles its cord, and the plug goes to the home socket and back", () => {
+    const { places, plugOf, runFrames, send } = boardInPage();
+    const press = (at: Point) => {
+      send("cursor", "pointerdown", at);
+      send("cursor", "pointerup", at, { timeStamp: 90 });
+      runFrames(SWING_FRAMES);
+    };
+    press(CURSOR_LOOSE);
+    expect(places()).toEqual([2, 4, 0, "loose", "loose", 3]);
+    expect(distanceBetween(plugOf("cursor"), { x: 67, y: 271 })).toBe(0);
+    press({ x: 67, y: 271 });
+    expect(places()).toEqual([2, 4, "loose", "loose", "loose", 3]);
+    expect(distanceBetween(plugOf("cursor"), CURSOR_LOOSE)).toBeLessThan(1e-9);
+  });
+});
