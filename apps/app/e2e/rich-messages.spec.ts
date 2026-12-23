@@ -253,6 +253,7 @@ test.describe("Rich message presentation E2E", () => {
       (el) => el.scrollTop,
     );
     expect(revScrollTopAfter).toBeGreaterThan(0);
+    await assertZeroAxeViolations(page, "Rich messages Edit history");
     await revisionsDialog.getByRole("button", { name: "Close" }).click();
     await expect(revisionsDialog).toHaveCount(0);
 
@@ -354,6 +355,31 @@ test.describe("Rich message presentation E2E", () => {
         noObserverLongCard.getByTestId("message-collapse-toggle"),
       ).toHaveCount(0);
       await expect(noObserverLongCard).toContainText("Expanded again line 28");
+      await noObserverLongCard
+        .getByRole("button", { name: "View history" })
+        .click();
+      const noObserverDialog = noObserverFeedPage.getByRole("dialog");
+      await expect(
+        noObserverDialog.getByRole("heading", { name: "Edit history" }),
+      ).toBeVisible();
+      await expect(noObserverDialog.getByTestId("revision-item")).toHaveCount(
+        2,
+      );
+      const noObserverRevVp = noObserverDialog
+        .locator('[data-slot="scroll-area-viewport"]')
+        .first();
+      await expect(noObserverRevVp).toHaveAttribute("tabindex", "0");
+      await assertZeroAxeViolations(
+        noObserverFeedPage,
+        "Rich messages Edit history without ResizeObserver",
+      );
+      await noObserverRevVp.focus();
+      await noObserverFeedPage.keyboard.press("PageDown");
+      await expect
+        .poll(async () => noObserverRevVp.evaluate((el) => el.scrollTop))
+        .toBeGreaterThan(0);
+      await noObserverDialog.getByRole("button", { name: "Close" }).click();
+      await expect(noObserverDialog).toHaveCount(0);
       expect(feedErrors).toEqual([]);
     } finally {
       await noObserverContext.close();

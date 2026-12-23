@@ -55,7 +55,8 @@ export function ScrollArea({
     "relative flex min-h-0 min-w-0 flex-col overflow-hidden",
     className,
   );
-  const viewportClass = "min-h-0 w-full flex-auto overflow-y-auto";
+  const viewportClass =
+    "min-h-0 w-full flex-auto overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring";
 
   if (!canObserve) {
     return (
@@ -65,7 +66,11 @@ export function ScrollArea({
         data-slot="scroll-area"
         className={rootClass}
       >
-        <div data-slot="scroll-area-viewport" className={viewportClass}>
+        <div
+          data-slot="scroll-area-viewport"
+          tabIndex={0}
+          className={viewportClass}
+        >
           <div data-slot="scroll-area-content">{children}</div>
         </div>
       </div>

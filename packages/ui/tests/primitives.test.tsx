@@ -958,6 +958,8 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
       expect(fallbackAreaHtml).toContain("flex-col");
       expect(fallbackAreaHtml).toContain("min-h-0");
       expect(fallbackAreaHtml).toContain('data-slot="scroll-area-viewport"');
+      expect(fallbackAreaHtml).toContain('tabindex="0"');
+      expect(fallbackAreaHtml).toContain("focus-visible:outline-offset-[-2px]");
       expect(fallbackAreaHtml).toContain("flex-auto");
       expect(fallbackAreaHtml).toContain("overflow-y-auto");
       expect(fallbackAreaHtml).toContain("Feed message");
