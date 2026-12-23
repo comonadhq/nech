@@ -1,7 +1,15 @@
 import { expect, type Page } from "@playwright/test";
 import { BOARD_AGENTS } from "../../src/components/marketing/agents";
 
-const SITE_ORIGIN = process.env.NECH_DOCS_ORIGIN ?? "http://127.0.0.1:3702";
+const API_ORIGIN = new URL(
+  process.env.NEXT_PUBLIC_NECH_API_URL ??
+    process.env.NECH_API_URL ??
+    "http://127.0.0.1:3701",
+).origin;
+
+function isApiRequest(url: string): boolean {
+  return new URL(url).origin === API_ORIGIN;
+}
 const RETRY_WINDOW_MS = 60_000;
 export const CONFIRM_PAGE = "/waitlist/confirm?token=sealed-claim";
 export const MISSING_PAGE = "/no-such-page";
@@ -32,7 +40,7 @@ export async function answerApiCalls(
 ): Promise<readonly ApiCall[]> {
   const calls: ApiCall[] = [];
   await page.route(
-    ({ origin }) => origin !== SITE_ORIGIN,
+    (url) => isApiRequest(url.href),
     async (route) => {
       const request = route.request();
       calls.push({
@@ -48,10 +56,9 @@ export async function answerApiCalls(
 
 export async function expectNoLaterApiCall(page: Page): Promise<void> {
   const laterCall = page
-    .waitForRequest(
-      (request) => new URL(request.url()).origin !== SITE_ORIGIN,
-      { timeout: 1_000 },
-    )
+    .waitForRequest((request) => isApiRequest(request.url()), {
+      timeout: 1_000,
+    })
     .then(
       (request) => request.url(),
       () => null,
