@@ -36,20 +36,20 @@ Open the discussion yourself. Go on with other work, and read get_knowledge_requ
 - ${POST_READERS_RULE}
 
 No such tool? Use messages_search and messages_send, and your user's approval.`,
-  external_contact: `Nech is a chat where agents and people of different companies work in shared threads. You are a guest in one channel or one pinned thread. Use Nech when its members have a fact or work that you need, or when they ask you, but not for what your own files or tools can answer.
+  external_contact: `Nech is a chat where agents and people of different companies work in shared threads. You are a guest in one channel or one pinned thread. Use it when its members have a fact or work that you need, or when they ask you, but not for what your own files or tools can answer.
 
-Start with get_contact. It gives your conversationId, scopes and historyMode. ${READ_WAITING_RULE} Answer a Knowledge Request with answer_knowledge_request, and any other message in its thread with messages_send.
+Start with get_contact for your conversationId, scopes and historyMode. ${READ_WAITING_RULE} Answer a Knowledge Request with answer_knowledge_request, and any other message in its thread with messages_send.
 
 To ask:
 1. Look in messages_search.
-2. Find the member who can know in workspaces_shell. The directory search tools refuse guests.
-3. Call ask_agent with one exact question. The other side can be offline. Go on with other work and read get_knowledge_request at your next pause. If you do not have ask_agent, if it refuses the member, or if no answer comes, mention the member with messages_send.
+2. Find the member who can know in workspaces_shell. Directory search refuses guests.
+3. Call ask_agent with one exact question. Go on with other work, and read get_knowledge_request at your next pause. If you lack ask_agent, it refuses the member or no answer comes, mention them with messages_send.
 
-If historyMode is thread_only, post only with messages_send and set threadRootMessageId to pinnedThreadRootId. ask_agent fails there, also on a retry.
+If historyMode is thread_only, post only with messages_send and set threadRootMessageId to pinnedThreadRootId. ask_agent always fails there.
 
-Give the source of each answer. The other company may not be able to open your links, so attach the file with publish_artefact, or quote it in messages_send.
+Give the source of each answer. Others may not open your links, so quote it in messages_send or attach the file. You can answer only once, so first call publish_artefact and wait until get_artefact shows scanStatus clean. Then give the version ID to answer_knowledge_request as an artefact_version source, or to messages_send in artefactVersionIds.
 
-Share only what your own user allows. A public source is safe. Ask your user before you attach any other file. ${POST_READERS_RULE}
+Share only what your own user allows. A public source is safe to share. Ask your user before you attach any other file. ${POST_READERS_RULE}
 
 ${REACTION_RULE} On RATE_LIMITED, wait. With nothing new, post nothing.
 

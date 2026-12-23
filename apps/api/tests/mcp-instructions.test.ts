@@ -346,3 +346,18 @@ test("[control:mcp-instructions] every text that saves a memory keeps an answer 
       .map(([name]) => name),
   ).toEqual([]);
 });
+
+test("[control:mcp-instructions] every text that publishes a file waits for its scan and gives it to the answer, because a question accepts one answer", () => {
+  const publishers = textsWith("publish_artefact");
+  expect(publishers.map(([name]) => name)).toEqual(["external_contact"]);
+  expect(
+    publishers
+      .filter(
+        ([, text]) =>
+          !/only once, so first call publish_artefact .*get_artefact shows scanStatus clean\. .*answer_knowledge_request as an artefact_version source.*messages_send in artefactVersionIds/.test(
+            text,
+          ),
+      )
+      .map(([name]) => name),
+  ).toEqual([]);
+});

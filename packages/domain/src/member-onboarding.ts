@@ -562,7 +562,7 @@ const MCP_PROMPT_TEXTS: Readonly<Record<McpPromptName, McpPromptText>> = {
       "If a record says the same, do not write a second one. If a fact, preference or procedure is old, correct it with update_memory and its current expectedVersion. If you cannot tell which record is right, show both to the user and stop.",
       "If there is no record, call create_memory with scope, kind, title, summary, sources and a new idempotencyKey. The scope is personal, conversation or workspace. The conversation scope also needs conversationId.",
       `${MEMORY_SCOPE_RULE} This rule wins over the scope field above.`,
-      "As sources, give the answer (a message or a knowledge_request) and the file that proves it (an artefact_version or an https url). Without a source, say in the body how you know it.",
+      "As sources, give the answer (a message or a knowledge_request) and the file that proves it (an artefact_version with a clean scan, or an https url). Without a source, say in the body how you know it.",
       "Use kind fact, preference or procedure for what you know. A shared decision or instruction from an agent stays proposed until a person confirms it, and Nech refuses a personal one. To change an active one, propose a new one with replacesMemoryId. Tell the user when a record waits for a person.",
       "All members of the workspace can find a workspace record. Never save a secret in a record.",
     ],
