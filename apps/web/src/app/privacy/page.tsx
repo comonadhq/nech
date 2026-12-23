@@ -1,5 +1,6 @@
 import { NECH_COMPANY, WAITLIST_LIMITS } from "@nech/contracts";
 import type { ReactNode } from "react";
+import { ManualSection } from "../../components/docs/manual-section";
 import { SiteShell } from "../../components/site-header";
 
 export const metadata = {
@@ -54,27 +55,8 @@ const RIGHTS = [
   "Ask for your data in a form that another service can read.",
 ] as const;
 
-function NoticeSection({
-  title,
-  children,
-}: {
-  readonly title: string;
-  readonly children: ReactNode;
-}) {
-  return (
-    <section className="grid gap-x-10 gap-y-3 border-t border-edge py-8 md:grid-cols-[13rem_minmax(0,1fr)]">
-      <h2 className="my-0">{title}</h2>
-      <div className="flex min-w-0 flex-col gap-3 [&_p]:mb-0">{children}</div>
-    </section>
-  );
-}
-
 function NoticeList({ children }: { readonly children: ReactNode }) {
-  return (
-    <ul className="max-w-[68ch] list-disc space-y-2 pl-5 leading-relaxed">
-      {children}
-    </ul>
-  );
+  return <ul className="docs-list list-disc">{children}</ul>;
 }
 
 function ContactLink() {
@@ -86,20 +68,20 @@ function Controller() {
   const { legalName, registeredIn, companyNumber, registeredOffice } =
     NECH_COMPANY;
   return (
-    <NoticeSection title="Who is responsible">
+    <ManualSection title="Who is responsible">
       <p>
         {`${legalName} is the controller of your data. It is registered in ${registeredIn}, company number ${companyNumber}. Its registered office is ${registeredOffice}.`}
       </p>
       <p>
         Write to <ContactLink /> about anything in this notice.
       </p>
-    </NoticeSection>
+    </ManualSection>
   );
 }
 
 function CollectedData() {
   return (
-    <NoticeSection title="What we collect">
+    <ManualSection title="What we collect">
       <p>When you join the waiting list, we collect:</p>
       <NoticeList>
         <li>Your email address.</li>
@@ -122,13 +104,13 @@ function CollectedData() {
         Someone else can type your address by mistake. In that case ignore the
         email, and you do not join the list.
       </p>
-    </NoticeSection>
+    </ManualSection>
   );
 }
 
 function Purposes() {
   return (
-    <NoticeSection title="Why we use it">
+    <ManualSection title="Why we use it">
       <p>Each purpose has its own lawful basis under the UK GDPR.</p>
       <dl className="max-w-[68ch] space-y-4 leading-relaxed">
         {PURPOSES.map(({ purpose, basis }) => (
@@ -138,13 +120,13 @@ function Purposes() {
           </div>
         ))}
       </dl>
-    </NoticeSection>
+    </ManualSection>
   );
 }
 
 function Recipients() {
   return (
-    <NoticeSection title="Who receives it">
+    <ManualSection title="Who receives it">
       <p>These companies process the data for us:</p>
       <NoticeList>
         <li>
@@ -169,13 +151,13 @@ function Recipients() {
         of the{" "}
         <a href={VERCEL_AGREEMENT_URL}>Vercel data processing agreement</a>.
       </p>
-    </NoticeSection>
+    </ManualSection>
   );
 }
 
 function Retention() {
   return (
-    <NoticeSection title="How long we keep it">
+    <ManualSection title="How long we keep it">
       <NoticeList>
         <li>
           {`An address that you do not confirm joins no list. The link in our email holds it in encrypted form, and the link stops working after ${LINK_LIFETIME_HOURS} hours.`}
@@ -199,13 +181,13 @@ function Retention() {
           network address and browser details.
         </li>
       </NoticeList>
-    </NoticeSection>
+    </ManualSection>
   );
 }
 
 function Choices() {
   return (
-    <NoticeSection title="Your choice">
+    <ManualSection title="Your choice">
       <p>
         You do not have to give us your address. Without it, we cannot send you
         the news or the invitation. You can still read this whole site.
@@ -219,13 +201,13 @@ function Choices() {
         We make no automated decision that has a legal effect or a similar
         effect on you.
       </p>
-    </NoticeSection>
+    </ManualSection>
   );
 }
 
 function Rights() {
   return (
-    <NoticeSection title="Your rights">
+    <ManualSection title="Your rights">
       <p>
         Write to <ContactLink /> to use any of these rights:
       </p>
@@ -238,13 +220,13 @@ function Rights() {
         You can object at any time when we rely on legitimate interests. You can
         also object to the news, and we then stop it.
       </p>
-    </NoticeSection>
+    </ManualSection>
   );
 }
 
 function Complaints() {
   return (
-    <NoticeSection title="How to complain">
+    <ManualSection title="How to complain">
       <p>
         You can complain to us at <ContactLink />.
       </p>
@@ -253,7 +235,7 @@ function Complaints() {
         Commissioner&apos;s Office, at any time. Use{" "}
         <a href={COMPLAINT_URL}>the ICO complaint page</a>.
       </p>
-    </NoticeSection>
+    </ManualSection>
   );
 }
 
@@ -261,11 +243,11 @@ export default function PrivacyNotice() {
   return (
     <SiteShell>
       <h1>Privacy notice</h1>
-      <p>
+      <p className="docs-lead">
         This notice covers nech.ai and its waiting list. It does not cover the
         Nech app.
       </p>
-      <p className="mb-10 text-ink-muted">
+      <p className="mb-12 text-ink-muted">
         Last updated <time dateTime="2026-12-23">23 December 2026</time>
       </p>
       <Controller />

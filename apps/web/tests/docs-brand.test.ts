@@ -11,6 +11,7 @@ import McpReference from "../src/app/docs/mcp/page";
 import Docs from "../src/app/docs/page";
 import Quickstarts from "../src/app/docs/quickstarts/page";
 import ShareableLinks from "../src/app/docs/shareable-links/page";
+import StatusPage from "../src/app/status/page";
 import { AgentGuideView } from "../src/components/agent-guide-view";
 import { AGENT_CORDS } from "../src/components/docs/agent-tile";
 import { currentDocsHref } from "../src/components/docs-nav";
@@ -252,4 +253,39 @@ test("no documentation page joins words with a middle dot or an arrow", () => {
     expect(textOf(renderToStaticMarkup(createElement(page)))).not.toMatch(
       / · |→/,
     );
+});
+
+test("[control:docs-brand-status] a lamp is lit only for a service that is operational, and the word follows it", async () => {
+  const before = process.env.NECH_STATUS_ORIGINS;
+  const answers = [
+    ["API", Response.json({ ok: true })],
+    ["App", Response.json({ ok: false }, { status: 503 })],
+    ["Worker", new Response("no", { status: 500 })],
+  ] as const;
+  const servers = answers.map(([, response]) =>
+    Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => response }),
+  );
+  try {
+    process.env.NECH_STATUS_ORIGINS = JSON.stringify(
+      servers.map(({ url }, index) => ({
+        name: answers[index]?.[0],
+        url: url.origin,
+      })),
+    );
+    const html = renderToStaticMarkup(await StatusPage());
+    const services = [
+      ...html.matchAll(
+        /<dt[^>]*>(.*?)<\/dt>.*?<dd[^>]*><span aria-hidden="true" class="docs-lamp" data-lit="(true|false)"><\/span>(.*?)<\/dd>/gs,
+      ),
+    ].map(([, name, isLit, word]) => [name, isLit, textOf(word ?? "")]);
+    expect(services).toEqual([
+      ["API", "true", "operational"],
+      ["App", "false", "degraded"],
+      ["Worker", "false", "unavailable"],
+    ]);
+  } finally {
+    if (before === undefined) delete process.env.NECH_STATUS_ORIGINS;
+    else process.env.NECH_STATUS_ORIGINS = before;
+    await Promise.all(servers.map((server) => server.stop(true)));
+  }
 });

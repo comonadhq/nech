@@ -130,6 +130,63 @@
     color: #f3efe8;
   }
 
+  .docs-unplugged {
+    --docs-cord-width: 24px;
+    display: block;
+    width: calc(100% + 2 * var(--mk-gutter));
+    height: clamp(15rem, 24vw, 24rem);
+    margin: 3rem calc(var(--mk-gutter) * -1) 0;
+  }
+
+  .docs-plug-edge {
+    fill: color-mix(in srgb, var(--docs-cord) 58%, black);
+  }
+
+  .docs-plug-body {
+    fill: var(--docs-cord);
+  }
+
+  .docs-lamps {
+    max-width: 48rem;
+    margin-top: 2.5rem;
+    padding: 0.75rem clamp(1.25rem, 3vw, 2rem);
+    border-radius: 1.625rem;
+    font-size: 1.125rem;
+  }
+
+  .docs-lamp-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1.5rem;
+    padding-block: 1.25rem;
+  }
+
+  .docs-lamp-row + .docs-lamp-row {
+    border-top: 1px solid var(--nech-color-edge);
+  }
+
+  .docs-lamp {
+    width: 0.875rem;
+    height: 0.875rem;
+    border-radius: 50%;
+    background: var(--nech-color-edge);
+    box-shadow: 0 0 0 3px #0c0605;
+  }
+
+  .docs-lamp[data-lit="true"] {
+    background: radial-gradient(
+      circle at 40% 35%,
+      #ffffff,
+      var(--mk-cord-marigold) 45%
+    );
+    box-shadow:
+      0 0 0 3px #0c0605,
+      0 0 1.25rem 0.25rem
+        color-mix(in srgb, var(--mk-cord-marigold) 60%, transparent);
+  }
+
   .docs-method {
     flex: none;
     width: 4rem;

@@ -256,11 +256,21 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
     ).toEqual([]);
   });
 
-  test("a missing page offers the home page and the docs", () => {
+  test("a missing page shows an unplugged cord and offers the home page and the docs", () => {
     const html = renderToStaticMarkup(createElement(NotFound));
     const main = /<main.*<\/main>/.exec(html)?.[0] ?? "";
-    expect(main.match(/<h1/g)).toHaveLength(1);
+    expect(
+      [...main.matchAll(/<h1[^>]*>(.*?)<\/h1>/g)].map(([, title]) => title),
+    ).toEqual(["This line is not connected"]);
     expect(linksIn(main).map(([, href]) => href)).toEqual(["/", "/docs"]);
+
+    const cord = /<svg[^>]*aria-hidden="true".*?<\/svg>/.exec(main)?.[0] ?? "";
+    const strands = [...cord.matchAll(/<path d="(M[^"]+)"/g)].map(
+      ([, path]) => path,
+    );
+    expect(strands).toHaveLength(4);
+    expect(new Set(strands).size).toBe(1);
+    expect(strands[0]?.match(/Q/g)).toHaveLength(23);
   });
 });
 
