@@ -79,7 +79,9 @@ export function nextBoard(board: Board, action: BoardAction): Board {
   const { agent } = action;
   switch (action.kind) {
     case "press":
-      return putPlug(board, agent, pressedPlace(board.choices, agent));
+      return board.pulls.has(agent.id)
+        ? board
+        : putPlug(board, agent, pressedPlace(board.choices, agent));
     case "place":
       return putPlug(board, agent, action.place);
     case "pull":

@@ -46,6 +46,16 @@ function pull(
   return { kind: "pull", agent: agentCalled(id), aim };
 }
 
+function actionOf(
+  kind: BoardAction["kind"],
+  id: BoardAgentId,
+  target: CordPlace,
+): BoardAction {
+  if (kind === "press") return press(id);
+  if (kind === "place") return place(id, target);
+  return pull(id, target === "loose" ? null : target);
+}
+
 function boardAfter(...actions: readonly BoardAction[]): Board {
   return actions.reduce(nextBoard, UNTOUCHED_BOARD);
 }
@@ -73,28 +83,32 @@ function pickFrom<Item>(items: readonly Item[], index: number): Item {
 }
 
 describe("the state of the board", () => {
-  test("[control:marketing-cords-one-plug] no socket holds two plugs in 400 generated games of 60 moves", () => {
+  test("[control:marketing-cords-one-plug] no socket holds two plugs, and no lamp is on for a plug in a hand, in 400 generated games of 60 moves", () => {
     for (let seed = 1; seed <= 400; seed += 1) {
       const random = randomFrom(seed);
+      const inHand = new Set<BoardAgentId>();
       let board = UNTOUCHED_BOARD;
       for (let move = 0; move < 60; move += 1) {
         const agent = pickFrom(BOARD_AGENTS, random(BOARD_AGENTS.length));
+        const { id } = agent;
         const before = placeOf(board.choices, agent);
-        const isPress = random(2) === 0;
+        const kind = pickFrom(["press", "pull", "place"] as const, random(3));
         const target = pickFrom([...SOCKETS, "loose"] as const, random(7));
-        board = nextBoard(
-          board,
-          isPress
-            ? { kind: "press", agent }
-            : { kind: "place", agent, place: target },
-        );
+        board = nextBoard(board, actionOf(kind, id, target));
+        if (kind === "pull") inHand.add(id);
+        if (kind === "place") inHand.delete(id);
+
         const places = placesOn(board);
-        const held = places.filter((spot) => spot !== "loose");
-        expect(new Set(held).size).toBe(held.length);
-        if (isPress)
-          expect(placeOf(board.choices, agent) === "loose").toBe(
-            before !== "loose",
+        const plugged = places.filter((spot) => spot !== "loose");
+        expect(new Set(plugged).size).toBe(plugged.length);
+        if (kind === "press")
+          expect(placeOf(board.choices, agent) !== before).toBe(
+            !inHand.has(id),
           );
+        const seated = BOARD_AGENTS.filter((other) => !inHand.has(other.id));
+        const seats = seated.map((other) => placeOf(board.choices, other));
+        for (const socket of SOCKETS)
+          if (lampOf(board, socket) === "on") expect(seats).toContain(socket);
       }
     }
   });
@@ -157,6 +171,12 @@ describe("the state of the board", () => {
     expect(lampsOn(near)).toBe("off near off on on off");
     const placed = nextBoard(near, place("codex", 1));
     expect(lampsOn(placed)).toBe("off on off on on off");
+  });
+
+  test("a press on an agent changes nothing while its plug is in a hand", () => {
+    const pulled = boardAfter(pull("cursor", 1));
+    expect(nextBoard(pulled, press("cursor"))).toBe(pulled);
+    expect(lampsOn(pulled)).toBe("off near on on on off");
   });
 
   test("the feed and the form wait for the drop, so nothing moves under the pointer", () => {
