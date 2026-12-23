@@ -2636,6 +2636,10 @@ describe("rich text parser and link policy", () => {
         "[mailto:info@bücher.example]",
         "[info@bücher.example](mailto:info@bücher.example)",
         "[mailto:info@bücher.example](mailto:info@bücher.example)",
+        "[info@bücher.example](mailto:info@bücher.example?subject=hi)",
+        "[info@xn--bcher-kva.example](mailto:info@bücher.example)",
+        "[mailto:info@xn--bcher-kva.example](mailto:info@bücher.example)",
+        "[info@аpple.com](mailto:info@аpple.com)",
         "[info@apple.com](mailto:info@аpple.com)",
         "[info@bücher.example](mailto:other@bücher.example)",
       ].join("\n"),
@@ -2721,12 +2725,36 @@ describe("rich text parser and link policy", () => {
       {
         kind: "external_link",
         href: "mailto:info@xn--bcher-kva.example",
+        hostHint: "mailto:info@xn--bcher-kva.example",
         children: [{ kind: "text", text: "info@bücher.example" }],
       },
       {
         kind: "external_link",
         href: "mailto:info@xn--bcher-kva.example",
+        hostHint: "mailto:info@xn--bcher-kva.example",
         children: [{ kind: "text", text: "mailto:info@bücher.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:info@xn--bcher-kva.example?subject=hi",
+        hostHint: "mailto:info@xn--bcher-kva.example?subject=hi",
+        children: [{ kind: "text", text: "info@bücher.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:info@xn--bcher-kva.example",
+        children: [{ kind: "text", text: "info@xn--bcher-kva.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:info@xn--bcher-kva.example",
+        children: [{ kind: "text", text: "mailto:info@xn--bcher-kva.example" }],
+      },
+      {
+        kind: "external_link",
+        href: "mailto:info@xn--pple-43d.com",
+        hostHint: "mailto:info@xn--pple-43d.com",
+        children: [{ kind: "text", text: "info@аpple.com" }],
       },
       {
         kind: "external_link",

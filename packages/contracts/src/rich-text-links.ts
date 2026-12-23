@@ -561,6 +561,7 @@ function isValidHost(host: string, allowSingleOrIpv6: boolean): boolean {
 function parseMailtoHost(
   rest: string,
   allowSingleOrIpv6: boolean,
+  normalizeDomainToAscii: boolean,
 ): MailtoLabelHostRef | undefined {
   const addr = cutBeforeQueryOrHash(rest);
   const at = addr.indexOf("@");
@@ -573,11 +574,13 @@ function parseMailtoHost(
   const host = normalizeHost(candidate);
   const rawLocal = addr.slice(0, at);
   const local = (safeDecodeSegment(rawLocal) ?? rawLocal).toLowerCase();
-  const normalizedDomain = normalizeMailtoDomain(candidate) ?? host;
+  const domain = normalizeDomainToAscii
+    ? (normalizeMailtoDomain(candidate) ?? host)
+    : host;
   return {
     kind: "mailto",
-    host,
-    address: `${local}@${normalizedDomain}`,
+    host: domain,
+    address: `${local}@${domain}`,
   };
 }
 
@@ -630,7 +633,7 @@ function parseWebAuthorityHosts(
 
 function matchLabelHosts(candidate: string): LabelHostRef[] {
   if (MAILTO_SCHEME_PREFIX.test(candidate)) {
-    const match = parseMailtoHost(candidate.slice(7), true);
+    const match = parseMailtoHost(candidate.slice(7), true, false);
     return match === undefined ? [] : [match];
   }
   const webPrefix = WEB_SCHEME_PREFIX.exec(candidate)?.[0];
@@ -646,7 +649,7 @@ function matchLabelHosts(candidate: string): LabelHostRef[] {
     !candidate.includes("?") &&
     !candidate.includes("#")
   ) {
-    const match = parseMailtoHost(candidate, false);
+    const match = parseMailtoHost(candidate, false, false);
     return match === undefined ? [] : [match];
   }
   return parseWebAuthorityHosts(candidate, false);
@@ -674,8 +677,14 @@ export function detectLinkHostHint(
   if (cleaned === "") return undefined;
   let targetHost: string | null = null;
   let targetMailto: string | null = null;
+  let targetMailtoHint: string | null = null;
   if (href.startsWith("mailto:")) {
-    targetMailto = parseMailtoHost(href.slice(7), true)?.address ?? null;
+    targetMailto = parseMailtoHost(href.slice(7), true, true)?.address ?? null;
+    const parsedTarget = parseUrl(href);
+    targetMailtoHint =
+      parsedTarget !== null
+        ? (normalizeMailtoHref(parsedTarget) ?? href)
+        : href;
   } else if (!href.startsWith("/w/")) {
     const parsedTarget = parseUrl(href);
     if (parsedTarget === null) return undefined;
@@ -686,10 +695,10 @@ export function detectLinkHostHint(
       if (targetMailto !== null) {
         switch (ref.kind) {
           case "mailto":
-            if (ref.address !== targetMailto) return href;
+            if (ref.address !== targetMailto) return targetMailtoHint ?? href;
             break;
           case "web":
-            return href;
+            return targetMailtoHint ?? href;
           default: {
             const unhandled: never = ref;
             return unhandled;
