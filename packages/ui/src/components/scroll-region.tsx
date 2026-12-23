@@ -9,7 +9,7 @@ import {
 } from "@ui-sdk/react/scroll-area";
 import type * as React from "react";
 import { cn } from "../lib/cn";
-import { canObserveResize } from "./scroll-area";
+import { useCanObserveResize } from "./scroll-area";
 
 type UiScrollAreaProps = React.ComponentProps<typeof UiScrollArea>;
 
@@ -30,6 +30,7 @@ export function ScrollRegion({
   id,
   ...props
 }: ScrollRegionProps): React.ReactElement | null {
+  const canObserve = useCanObserveResize();
   const rootClass = cn(
     "relative min-w-0 max-w-full overflow-hidden rounded-lg",
     className,
@@ -37,7 +38,7 @@ export function ScrollRegion({
   const viewportClass =
     "w-full max-w-full overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring";
 
-  if (!canObserveResize()) {
+  if (!canObserve) {
     return (
       <div
         data-slot="scroll-area"

@@ -849,7 +849,7 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     );
   });
 
-  test("[control:ui-scroll-region] ScrollRegion renders a UI SDK scroll-area horizontal landmark", () => {
+  test("[control:ui-scroll-region] ScrollRegion renders hydration-safe horizontal landmark markup on SSR regardless of ResizeObserver", () => {
     const html = renderToStaticMarkup(
       <ScrollRegion label="Wide table" data-testid="table-scroll">
         <table>
@@ -862,9 +862,9 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
       </ScrollRegion>,
     );
     expect(html).toContain('data-slot="scroll-area"');
+    expect(html).toContain('data-testid="table-scroll"');
     expect(html).toContain('data-slot="scroll-area-viewport"');
-    expect(html).toContain('data-slot="scroll-area-scrollbar"');
-    expect(html).toContain('data-orientation="horizontal"');
+    expect(html).not.toContain('data-slot="scroll-area-scrollbar"');
     expect(html).toContain('role="region"');
     expect(html).toContain('aria-label="Wide table"');
     expect(html).toContain('tabindex="0"');
@@ -912,28 +912,18 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
       writable: true,
     });
     try {
-      const fallbackRegionHtml = renderToStaticMarkup(
+      const noObserverRegionHtml = renderToStaticMarkup(
         <ScrollRegion label="Wide table" data-testid="table-scroll">
           <table>
             <tbody>
               <tr>
-                <td>Fallback cell</td>
+                <td>Cell</td>
               </tr>
             </tbody>
           </table>
         </ScrollRegion>,
       );
-      expect(fallbackRegionHtml).toContain('data-slot="scroll-area"');
-      expect(fallbackRegionHtml).toContain('data-testid="table-scroll"');
-      expect(fallbackRegionHtml).toContain('data-slot="scroll-area-viewport"');
-      expect(fallbackRegionHtml).toContain('role="region"');
-      expect(fallbackRegionHtml).toContain('aria-label="Wide table"');
-      expect(fallbackRegionHtml).toContain('tabindex="0"');
-      expect(fallbackRegionHtml).toContain("overflow-x-auto");
-      expect(fallbackRegionHtml).toContain("Fallback cell");
-      expect(fallbackRegionHtml).not.toContain(
-        'data-slot="scroll-area-scrollbar"',
-      );
+      expect(noObserverRegionHtml).toBe(html);
 
       const fallbackAreaHtml = renderToStaticMarkup(
         <ScrollArea data-testid="feed-scroll">

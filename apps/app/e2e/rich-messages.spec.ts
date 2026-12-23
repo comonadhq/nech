@@ -219,6 +219,11 @@ test.describe("Rich message presentation E2E", () => {
     await expect(
       richCard.getByRole("region", { name: "Message table" }),
     ).toBeVisible();
+    await expect(
+      richCard.locator(
+        '[data-slot="scroll-area-scrollbar"][data-orientation="horizontal"]',
+      ),
+    ).toHaveCount(1);
     await assertNoHorizontalOverflow(page, "Rich messages 390x844");
     await assertZeroAxeViolations(page, "Rich messages 390x844");
 
@@ -277,6 +282,9 @@ test.describe("Rich message presentation E2E", () => {
       await expect(
         noObserverRichCard.getByRole("region", { name: "Message table" }),
       ).toHaveAttribute("tabindex", "0");
+      await expect(
+        noObserverRichCard.locator('[data-slot="scroll-area-scrollbar"]'),
+      ).toHaveCount(0);
       await expect(
         noObserverLongCard.locator("[data-clipped]"),
       ).toHaveAttribute("data-clipped", "false");

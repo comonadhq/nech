@@ -7,7 +7,7 @@ import {
   ScrollAreaThumb as UiScrollAreaThumb,
   ScrollAreaViewport as UiScrollAreaViewport,
 } from "@ui-sdk/react/scroll-area";
-import type * as React from "react";
+import * as React from "react";
 import { cn } from "../lib/cn";
 
 type UiScrollAreaProps = React.ComponentProps<typeof UiScrollArea>;
@@ -16,10 +16,16 @@ export interface ScrollAreaProps extends Omit<UiScrollAreaProps, "className"> {
   readonly "data-testid"?: string | undefined;
 }
 
-export function canObserveResize(): boolean {
-  return (
-    typeof window === "undefined" ||
-    typeof globalThis.ResizeObserver === "function"
+const subscribeNoop = (): (() => void) => () => {};
+const getServerCanObserveResize = (): boolean => false;
+const getClientCanObserveResize = (): boolean =>
+  typeof globalThis.ResizeObserver === "function";
+
+export function useCanObserveResize(): boolean {
+  return React.useSyncExternalStore(
+    subscribeNoop,
+    getClientCanObserveResize,
+    getServerCanObserveResize,
   );
 }
 
@@ -30,9 +36,10 @@ export function ScrollArea({
   id,
   ...props
 }: ScrollAreaProps): React.ReactElement | null {
+  const canObserve = useCanObserveResize();
   const rootClass = cn("relative overflow-hidden", className);
 
-  if (!canObserveResize()) {
+  if (!canObserve) {
     return (
       <div
         data-slot="scroll-area"
