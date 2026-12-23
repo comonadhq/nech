@@ -143,7 +143,11 @@ const projectTools = [
   "messages_send",
 ];
 const promptTools = {
-  general_status_update: ["workspaces_shell", "messages_send"],
+  general_status_update: [
+    "workspaces_shell",
+    "messages_list_thread",
+    "messages_send",
+  ],
   ask_channel_details: [
     "search_memories",
     "messages_search",

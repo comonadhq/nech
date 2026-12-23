@@ -361,3 +361,17 @@ test("[control:mcp-instructions] every text that publishes a file waits for its 
       .map(([name]) => name),
   ).toEqual([]);
 });
+
+test("[control:mcp-instructions] every text keeps a reply in the thread of its task out of the channel feed", () => {
+  expect(
+    textsWith("broadcastToChannel").map(([name, text]) => [
+      name,
+      text.match(/broadcastToChannel\W+(?:to )?\w+/g),
+    ]),
+  ).toEqual([
+    ["project file", ["broadcastToChannel: false"]],
+    ["general_status_update", ["broadcastToChannel: false"]],
+    ["project_start", ["broadcastToChannel: false"]],
+    ["project_sync", ["broadcastToChannel: false"]],
+  ]);
+});

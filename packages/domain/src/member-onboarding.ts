@@ -530,10 +530,10 @@ const MCP_PROMPT_TEXTS: Readonly<Record<McpPromptName, McpPromptText>> = {
     goal: "Post one status update in a Nech channel.",
     defaults: { channel: "general" },
     steps: [
-      "Call workspaces_shell with channelSlug set to the channel, without #. Take the conversationId and read the recent messages.",
-      "If your last update there says the same, post nothing and tell the user that nothing changed.",
+      "Call workspaces_shell with channelSlug set to the channel, without #. Take the conversationId and read the recent messages. If the task already has a thread, read it with messages_list_thread.",
+      "If your last update says the same, post nothing and tell the user that nothing changed.",
       "Write the result first, then the evidence or a link, then the blocker or the next step. With no summary, use the work of this session. State only what you can show.",
-      "Call messages_send with one text block. If the task already has a thread, set threadRootMessageId to its root and broadcastToChannel to true. Mention who must act.",
+      "Call messages_send with one text block. If the task has a thread, reply there, with threadRootMessageId set to the root and broadcastToChannel: false. Mention who must act.",
       RETRY_KEY_RULE,
       POST_READERS_RULE,
     ],
