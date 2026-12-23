@@ -36,6 +36,8 @@ import {
   unreadable,
 } from "./support/waitlist";
 
+const HOUR_MS = 3_600_000;
+
 const createApi = createApiFactory();
 
 test("[control:waitlist-uniform-reply] new, known, trapped and repeated sign-ups get one identical reply", async () => {
@@ -149,6 +151,9 @@ test("[control:waitlist-daily-budget] each email that Resend can have accepted u
   expect(await signup(81)).toMatchObject(UNAVAILABLE);
   expect(resend.calls).toHaveLength(sent);
   expect(resend.delivered).toHaveLength(80);
+  api.clock.now = NOW + 13 * HOUR_MS;
+  expect(await signup(81)).toMatchObject(UNAVAILABLE);
+  expect(resend.calls).toHaveLength(sent);
   api.clock.now = NOW + DAY_MS;
   expect((await signup(82)).status).toBe(202);
 });
