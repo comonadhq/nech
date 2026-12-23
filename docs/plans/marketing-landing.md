@@ -167,7 +167,7 @@ Waiting list contract. Each row is one test table in step 2, 4, 7 or 16.
 | WL-ORIGIN-01 | A missing or foreign Origin gets 403 with 0 vendor calls. Each reply, also 4xx and 503, sends `Vary: Origin` | `waitlist-origin` |
 | WL-READ-01 | The marker parser accepts only the documented property shape. Any other shape gives 503 and writes nothing | `waitlist-contact-read` |
 | WL-JOIN-NOW-01 | With the new form, a new address joins with 0 emails. The Contact stores the form version and the time, and no confirm time | `waitlist-join-at-once`, `waitlist-joined-page` |
-| WL-JOIN-SAME-01 | A new, a known, a returning and a trapped post get one identical reply, also when an email fails | `waitlist-join-uniform-reply`, `waitlist-join-news-read` |
+| WL-JOIN-SAME-01 | A new, a known, a returning and a trapped post get one identical reply, also when an email fails. No shared count shows who left | `waitlist-join-uniform-reply`, `waitlist-join-news-read`, `waitlist-join-no-shared-count` |
 | WL-JOIN-LEFT-01 | The form alone never brings back a person who left, by the Contact or by the news Topic | `waitlist-join-left-person`, `waitlist-join-known-contact` |
 | WL-JOIN-FAIL-01 | A failed write gives 503, and the next post completes the Contact. A lost Event does not fail the post | `waitlist-join-failure` |
 | WL-JOIN-DAY-01 | All networks together send 1,000 posts a day at most | `waitlist-join-daily-budget` |

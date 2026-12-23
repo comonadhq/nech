@@ -82,9 +82,34 @@ test("[control:waitlist-join-uniform-reply] a new, a known, a trapped and a retu
       { formVersion: "2026-12-23", email: `p${index}@example.com` },
       `198.51.100.${index}`,
     );
-  const emails = resend.delivered.length;
   expect(await api.join()).toEqual(JOINED);
-  expect(resend.delivered).toHaveLength(emails);
+  expect(resend.labels().at(-1)).toBe(EMAIL);
+});
+
+test("[control:waitlist-join-no-shared-count] the email to a person who left changes no limit that another person can see", async () => {
+  const last = async (prepare: (resend: FakeResend) => void) => {
+    const resend = new FakeResend();
+    const api = open(resend);
+    const oldForm = (index: number) =>
+      api.join(
+        { formVersion: "2026-12-23", email: `p${index}@example.com` },
+        `198.51.100.${index}`,
+      );
+    await api.join();
+    prepare(resend);
+    api.clock.now = NOW + DAY_MS;
+    for (let index = 1; index < WAITLIST_LIMITS.emailsPerDay; index += 1)
+      await oldForm(index);
+    await api.join();
+    const replies = [await oldForm(80), await oldForm(81)];
+    return replies.map(({ status }) => status);
+  };
+  const onTheList = await last(() => {});
+  expect(onTheList).toEqual([202, 503]);
+  expect(await last((resend) => (resend.hasLeft = true))).toEqual(onTheList);
+  expect(await last((resend) => (resend.newsChoice = "opt_out"))).toEqual(
+    onTheList,
+  );
 });
 
 test("[control:waitlist-join-news-read] an unreadable news choice gives unavailable and sends no email", async () => {

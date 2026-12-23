@@ -30,12 +30,13 @@ Without this rule, anyone who knows the address can undo the choice.
 ### D3. Give each post the same reply
 
 A new, a known, a returning and a trapped post get `joined` with the same status, headers and body. The page tells a person who left before to press the link in the email.
-A full email budget or a refused email does not change the reply, because only a person who left needs an email. The log shows the failure.
+A refused email does not change the reply, because only a person who left needs an email. The log shows the failure.
+The email to a person who left uses no count that other people share. Such a count shows who left, because another person can fill it and look at the next reply. One address still gets one email in 24 hours.
 The time of the reply can still differ, because the number of Resend calls differs.
 
 ### D4. Limit the posts, not only the emails
 
-All networks together can send 1,000 posts of the new form in one day, so they add 1,000 people at most. Each post counts, also for a known address. A place that came back would show who is on the list. The limits for each network and the 80 emails a day of `ADR 0034 D2` stay.
+All networks together can send 1,000 posts of the new form in one day, so they add 1,000 people at most. Each post counts, also for a known address. A place that came back would show who is on the list. The limits for each network stay. The 80 emails a day of `ADR 0034 D2` now hold only for the first form.
 
 ### D5. Keep the promise of the first form
 

@@ -246,23 +246,30 @@ async function applyWaitlistCalls(
   return "applied";
 }
 
-async function requestConfirmation(
+function sendConfirmation(
   request: AdmittedRequest,
   claim: WaitlistClaim,
-): Promise<WaitlistSignupReply> {
-  const { service, cipher, websiteOrigin, dailyEmails, nowMs } = request;
+): Promise<ResendWriteResult> {
+  const { service, cipher, websiteOrigin } = request;
   const token = sealWaitlistToken(cipher, claim);
   const email = buildConfirmationEmail({
     from: service.from,
     confirmUrl: `${websiteOrigin}${CONFIRM_PAGE_PATH}?token=${token}`,
     claim,
   });
-  const charge = await dailyEmails.reserve("all", nowMs);
+  return writeToResend(request, email);
+}
+
+async function requestConfirmation(
+  request: AdmittedRequest,
+  claim: WaitlistClaim,
+): Promise<WaitlistSignupReply> {
+  const charge = await request.dailyEmails.reserve("all", request.nowMs);
   if (charge.retryAfterSeconds > 0) {
     request.logger?.warn("Waiting list daily email budget is full");
     return { status: "unavailable" };
   }
-  const result = await writeToResend(request, email);
+  const result = await sendConfirmation(request, claim);
   if (result === "duplicate" || result === "refused") await charge.release();
   return { status: isWritten(result) ? "check_email" : "unavailable" };
 }
@@ -322,7 +329,7 @@ async function joinWaitlist(
   if (contact !== "unreadable" && standing === "new")
     return addToWaitlist(request, claim, contact);
   if (standing === "unreadable") return { status: "unavailable" };
-  if (standing === "left") await requestConfirmation(request, claim);
+  if (standing === "left") await sendConfirmation(request, claim);
   return { status: "joined" };
 }
 
