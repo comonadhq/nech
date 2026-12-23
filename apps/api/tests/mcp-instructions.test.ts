@@ -22,6 +22,7 @@ import {
   withConnect,
   type ConnectFixture,
 } from "./b17-connect-routes.test";
+import { rpc, withMcp, type Fixture } from "./b18-mcp-sessions.test";
 
 const VALUES_THAT_LOOK_LIKE_TOOLS = new Set([
   "external_contact",
@@ -112,6 +113,36 @@ test("[control:mcp-instructions] an internal agent and an External Contact each 
     expect(
       contactTools.filter((name) => !contact.tools.includes(name)),
     ).toEqual([]);
+  }));
+
+async function openSession(f: Fixture, token: string) {
+  const response = await f.post(
+    undefined,
+    rpc("initialize", {
+      protocolVersion: "2025-03-26",
+      capabilities: {},
+      clientInfo: { name: "instructions-test", version: "1" },
+    }),
+    token,
+  );
+  const id = response.headers.get("mcp-session-id");
+  if (!id) throw new Error("initialize opened no session");
+  const { result } = record(await response.json());
+  return { id, instructions: field(result, "instructions") };
+}
+
+test("[control:mcp-instructions] in a stateful session a guest and a person each read their own text, and a second principal cannot use the session", () =>
+  withMcp(async (f) => {
+    const guestToken = (await f.join()).token;
+    const guest = await openSession(f, guestToken);
+    const person = await openSession(f, f.human);
+
+    expect(guest.instructions).toBe(buildMcpInstructions("external_contact"));
+    expect(person.instructions).toBe(buildMcpInstructions("member"));
+
+    const list = rpc("tools/list");
+    expect((await f.post(guest.id, list, guestToken)).status).toBe(200);
+    expect((await f.post(guest.id, list, f.human)).status).toBe(404);
   }));
 
 test("[control:mcp-instructions] a guest with only the default scopes finds a tool that it has in each part of its text", () =>
