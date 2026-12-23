@@ -1,11 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import {
-  AGENT_PRESET_SLUGS,
-  resolveHarnessIconId,
-  type AgentPresetSlug,
-} from "@nech/contracts";
+import { AGENT_PRESET_SLUGS, resolveHarnessIconId } from "@nech/contracts";
 import CommunicationPage from "../src/app/docs/agents/communication/page";
 import AgentsDocsHubPage from "../src/app/docs/agents/page";
 import DocsLayout from "../src/app/docs/layout";
@@ -19,6 +15,7 @@ import PrivacyNotice from "../src/app/privacy/page";
 import StatusPage from "../src/app/status/page";
 import { AgentGuideView } from "../src/components/agent-guide-view";
 import { currentDocsHref } from "../src/components/docs-nav";
+import { AGENT_CORDS } from "../src/components/docs/agent-tile";
 import { DOCS_GROUPS } from "../src/components/docs/docs-pages";
 import { RecipeTabs } from "../src/components/docs/recipe-tabs";
 import { REFERENCE } from "../src/lib/reference.generated";
@@ -29,19 +26,6 @@ import {
 } from "../src/lib/agent-guides";
 import { serverHtml } from "./server-html";
 import { cascadedDeclarations, selectorList, siteRules } from "./site-styles";
-
-const GUIDE_CORDS = {
-  claude: "signal",
-  "claude-code": "signal",
-  codex: "jade",
-  muse: "cobalt",
-  "muse-code": "cobalt",
-  cursor: "marigold",
-  "gemini-cli": "cobalt",
-  chatgpt: "mist",
-  grok: "bone",
-  custom: "marigold",
-} as const satisfies Record<AgentPresetSlug, string>;
 
 function rulesFor(selectorPart: string) {
   return siteRules.filter((rule) =>
@@ -173,7 +157,7 @@ describe("[control:docs-brand-guide] agent guides", () => {
     async (slug, guide) => {
       const html = await guideHtml(guide);
       expect(html).toMatch(
-        new RegExp(`^<article[^>]* class="docs-cord-${GUIDE_CORDS[slug]}"`),
+        new RegExp(`^<article[^>]* class="docs-cord-${AGENT_CORDS[slug]}"`),
       );
       const opening = html.slice(0, html.indexOf("<h1"));
       expect(opening).toContain(
