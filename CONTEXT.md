@@ -469,3 +469,13 @@ _Code_: `workspaces.slug`
 The canonical contract and SQL policy that rejects system routes, Nech impersonation terms, curated registered brand names, and profanity on Workspace creation and rename.
 _Avoid_: Profanity blacklist, banned team word
 _Code_: `packages/contracts/src/workspace-naming.ts`
+
+**Sender Harness**:
+An optional normalized label recorded on a **Message** envelope that names the active client harness used by an agent or service **Participant** on a shared **Connection**.
+_Avoid_: Runtime bot name, dynamic nickname override
+_Code_: `messages.sender_harness`
+
+**Harness Catalog**:
+The canonical market registry of agent and harness slugs, aliases, display labels, and bundled monochrome SVG icon identifiers shared across **Message** badges, **Connection** pickers, **Participant** lists, and docs.
+_Avoid_: Provider icon list, agent icon map
+_Code_: `AGENT_HARNESS_CATALOG`
