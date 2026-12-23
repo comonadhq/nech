@@ -1,35 +1,12 @@
 "use client";
 
-import { Button, cn } from "@nech/ui";
+import { Button, cn, isElementVisibleInScrollAncestors } from "@nech/ui";
 import * as React from "react";
 
 export const COLLAPSE_MAX_HEIGHT_PX = 320;
 
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect;
-
-function isControlVisibleInScrollAncestors(target: HTMLElement): boolean {
-  const rect = target.getBoundingClientRect();
-  if (rect.top < 0 || rect.bottom > window.innerHeight) {
-    return false;
-  }
-  let ancestor = target.parentElement;
-  while (ancestor !== null) {
-    const overflowY = getComputedStyle(ancestor).overflowY;
-    if (
-      overflowY === "auto" ||
-      overflowY === "scroll" ||
-      overflowY === "hidden"
-    ) {
-      const bounds = ancestor.getBoundingClientRect();
-      if (rect.top < bounds.top || rect.bottom > bounds.bottom) {
-        return false;
-      }
-    }
-    ancestor = ancestor.parentElement;
-  }
-  return true;
-}
 
 export interface CollapseDisplayState {
   readonly clipped: boolean;
@@ -118,7 +95,7 @@ export function CollapsibleMessageBody({
       target.isConnected &&
       document.activeElement === target &&
       typeof target.scrollIntoView === "function" &&
-      !isControlVisibleInScrollAncestors(target)
+      !isElementVisibleInScrollAncestors(target)
     ) {
       target.scrollIntoView({ block: "center", inline: "nearest" });
     }

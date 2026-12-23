@@ -99,6 +99,7 @@ export {
 } from "./components/tabs";
 export { Textarea, type TextareaProps } from "./components/textarea";
 export { cn } from "./lib/cn";
+export { isElementVisibleInScrollAncestors } from "./lib/scroll-visibility";
 export {
   Command,
   CommandInput,
