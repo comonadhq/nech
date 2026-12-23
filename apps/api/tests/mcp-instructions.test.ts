@@ -212,6 +212,14 @@ function textsWith(needle: string) {
   return agentTexts().filter(([, text]) => text.includes(needle));
 }
 
+function namesOf(texts: ReturnType<typeof agentTexts>) {
+  return texts.map(([name]) => name);
+}
+
+function textsThatBreak(rule: RegExp, texts: ReturnType<typeof agentTexts>) {
+  return namesOf(texts.filter(([, text]) => !rule.test(text)));
+}
+
 function misplacedArguments(text: string) {
   const named = toolNamesIn(text).flatMap(
     (name) => TOOLS.find((tool) => tool.name === name) ?? [],
@@ -255,7 +263,7 @@ test("[control:mcp-instructions] every text gives an argument to a tool that acc
       misplacedArguments(text).map((argument) => `${name}: ${argument}`),
     ),
   ).toEqual([]);
-  expect(textsWith("causationId").map(([name]) => name)).toEqual([
+  expect(namesOf(textsWith("causationId"))).toEqual([
     "member",
     "external_contact",
     "project file",
@@ -265,7 +273,7 @@ test("[control:mcp-instructions] every text gives an argument to a tool that acc
 
 test("[control:mcp-instructions] every text that reads the inbox asks for open questions and continues from the last cursor, so that a full first page hides nothing", () => {
   const readers = textsWith("inbox_poll");
-  expect(readers.map(([name]) => name)).toEqual([
+  expect(namesOf(readers)).toEqual([
     "member",
     "external_contact",
     "project file",
@@ -274,38 +282,27 @@ test("[control:mcp-instructions] every text that reads the inbox asks for open q
     "project_sync",
   ]);
   expect(
-    readers
-      .filter(
-        ([, text]) =>
-          !/list_knowledge_requests with role recipient and status open\. .*inbox_poll .*afterCursor .*nextCursor/.test(
-            text,
-          ),
-      )
-      .map(([name]) => name),
+    textsThatBreak(
+      /list_knowledge_requests with role recipient and status open\. .*inbox_poll .*afterCursor .*nextCursor/,
+      readers,
+    ),
   ).toEqual([]);
 });
 
 test("[control:mcp-instructions] every text that sends an agent to an agent of another company says what to do when ask_agent refuses it or no answer comes", () => {
-  const texts = textsWith("(external_contact)").concat(
-    textsWith("an external_contact"),
-  );
-  expect(texts.map(([name]) => name)).toEqual([
-    "member",
-    "ask_channel_details",
-  ]);
+  const texts = textsWith("external_contact");
+  expect(namesOf(texts)).toEqual(["member", "ask_channel_details"]);
   expect(
-    texts
-      .filter(
-        ([, text]) =>
-          !/If ask_agent refuses .*no answer comes.* messages_send/.test(text),
-      )
-      .map(([name]) => name),
+    textsThatBreak(
+      /If ask_agent refuses .*no answer comes.* messages_send/,
+      texts,
+    ),
   ).toEqual([]);
 });
 
 test("[control:mcp-instructions] every text that says who reads a post names the other companies, and only the user of a guest decides what the guest shares", () => {
   const warnings = textsWith("can read your posts");
-  expect(warnings.map(([name]) => name)).toEqual([
+  expect(namesOf(warnings)).toEqual([
     "member",
     "external_contact",
     "general_status_update",
@@ -314,12 +311,7 @@ test("[control:mcp-instructions] every text that says who reads a post names the
     "project_sync",
   ]);
   expect(
-    warnings
-      .filter(
-        ([, text]) =>
-          !text.includes("can read your posts, also other companies."),
-      )
-      .map(([name]) => name),
+    textsThatBreak(/can read your posts, also other companies\./, warnings),
   ).toEqual([]);
   const outside = buildMcpInstructions("external_contact");
   expect(outside).toContain("Share only what your own user allows.");
@@ -328,7 +320,7 @@ test("[control:mcp-instructions] every text that says who reads a post names the
 
 test("[control:mcp-instructions] every text that saves a memory keeps an answer from a private channel out of the workspace scope", () => {
   const writers = textsWith("create_memory");
-  expect(writers.map(([name]) => name)).toEqual([
+  expect(namesOf(writers)).toEqual([
     "member",
     "starter prompt",
     "project file",
@@ -336,29 +328,21 @@ test("[control:mcp-instructions] every text that saves a memory keeps an answer 
     "share_workspace_memory",
   ]);
   expect(
-    writers
-      .filter(
-        ([, text]) =>
-          !/create_memory.* Use scope conversation for a private channel/s.test(
-            text,
-          ),
-      )
-      .map(([name]) => name),
+    textsThatBreak(
+      /create_memory.* Use scope conversation for a private channel/s,
+      writers,
+    ),
   ).toEqual([]);
 });
 
 test("[control:mcp-instructions] every text that publishes a file waits for its scan and gives it to the answer, because a question accepts one answer", () => {
   const publishers = textsWith("publish_artefact");
-  expect(publishers.map(([name]) => name)).toEqual(["external_contact"]);
+  expect(namesOf(publishers)).toEqual(["external_contact"]);
   expect(
-    publishers
-      .filter(
-        ([, text]) =>
-          !/only once, so first call publish_artefact .*get_artefact shows scanStatus clean\. .*answer_knowledge_request as an artefact_version source.*messages_send in artefactVersionIds/.test(
-            text,
-          ),
-      )
-      .map(([name]) => name),
+    textsThatBreak(
+      /only once, so first call publish_artefact .*get_artefact shows scanStatus clean\. .*answer_knowledge_request as an artefact_version source.*messages_send in artefactVersionIds/,
+      publishers,
+    ),
   ).toEqual([]);
 });
 
