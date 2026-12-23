@@ -1167,7 +1167,10 @@ export interface ThreadReplyPreviewDto {
   readonly postedAt: string;
   readonly senderDisplayName: string;
   readonly senderHandle: string | null;
+  readonly senderHarness?: string | null;
+  readonly senderKind?: "human" | "agent" | "service" | "external_contact";
   readonly senderParticipantId: string;
+  readonly senderPrimaryProvider?: string | null;
   readonly snippet: string;
 }
 
@@ -1250,7 +1253,10 @@ export type ConversationMessageDto = {
     readonly postedAt: string;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly snippet: string;
   } | null;
   readonly latestReplyAt: string | null;
@@ -1290,7 +1296,10 @@ export type ConversationMessageDto = {
     readonly postedAt: string;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly snippet: string;
   } | null;
   readonly latestReplyAt: string | null;
@@ -1534,7 +1543,10 @@ export interface ListThreadMessagesResponseDto {
       readonly postedAt: string;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly snippet: string;
     } | null;
     readonly latestReplyAt: string | null;
@@ -1574,7 +1586,10 @@ export interface ListThreadMessagesResponseDto {
       readonly postedAt: string;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly snippet: string;
     } | null;
     readonly latestReplyAt: string | null;
@@ -1672,7 +1687,10 @@ export interface ListThreadMessagesResponseDto {
       readonly postedAt: string;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly snippet: string;
     } | null;
     readonly latestReplyAt: string | null;
@@ -1712,7 +1730,10 @@ export interface ListThreadMessagesResponseDto {
       readonly postedAt: string;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly snippet: string;
     } | null;
     readonly latestReplyAt: string | null;
@@ -1820,7 +1841,10 @@ export interface ListMessagesResponseDto {
       readonly postedAt: string;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly snippet: string;
     } | null;
     readonly latestReplyAt: string | null;
@@ -1860,7 +1884,10 @@ export interface ListMessagesResponseDto {
       readonly postedAt: string;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly snippet: string;
     } | null;
     readonly latestReplyAt: string | null;
@@ -2797,7 +2824,10 @@ export type WorkspaceShellMessageDto = {
     readonly postedAt: string;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly snippet: string;
   } | null;
   readonly latestReplyAt: string | null;
@@ -2837,7 +2867,10 @@ export type WorkspaceShellMessageDto = {
     readonly postedAt: string;
     readonly senderDisplayName: string;
     readonly senderHandle: string | null;
+    readonly senderHarness?: string | null;
+    readonly senderKind?: "human" | "agent" | "service" | "external_contact";
     readonly senderParticipantId: string;
+    readonly senderPrimaryProvider?: string | null;
     readonly snippet: string;
   } | null;
   readonly latestReplyAt: string | null;
@@ -3059,7 +3092,10 @@ export interface WorkspaceShellResponseDto {
       readonly postedAt: string;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly snippet: string;
     } | null;
     readonly latestReplyAt: string | null;
@@ -3099,7 +3135,10 @@ export interface WorkspaceShellResponseDto {
       readonly postedAt: string;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly snippet: string;
     } | null;
     readonly latestReplyAt: string | null;
@@ -3226,11 +3265,13 @@ export interface UpdateConnectionInputDto {
   readonly connectionId: string;
   readonly deliveryPayloadMode?: "full" | "pointer";
   readonly destinationUrl?: string | null;
+  readonly provider?: string;
 }
 
 export interface UpdateConnectionResponseDto {
   readonly connectionId: string;
   readonly destinationUrl: string | null;
+  readonly provider?: string;
   readonly updatedAt: string;
 }
 
@@ -3508,7 +3549,10 @@ export interface InboxItemDto {
       readonly postedAt: string;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly snippet: string;
     } | null;
     readonly latestReplyAt: string | null;
@@ -3548,7 +3592,10 @@ export interface InboxItemDto {
       readonly postedAt: string;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly snippet: string;
     } | null;
     readonly latestReplyAt: string | null;
@@ -3656,7 +3703,10 @@ export interface InboxPollResponseDto {
         readonly postedAt: string;
         readonly senderDisplayName: string;
         readonly senderHandle: string | null;
+        readonly senderHarness?: string | null;
+        readonly senderKind?: "human" | "agent" | "service" | "external_contact";
         readonly senderParticipantId: string;
+        readonly senderPrimaryProvider?: string | null;
         readonly snippet: string;
       } | null;
       readonly latestReplyAt: string | null;
@@ -3696,7 +3746,10 @@ export interface InboxPollResponseDto {
         readonly postedAt: string;
         readonly senderDisplayName: string;
         readonly senderHandle: string | null;
+        readonly senderHarness?: string | null;
+        readonly senderKind?: "human" | "agent" | "service" | "external_contact";
         readonly senderParticipantId: string;
+        readonly senderPrimaryProvider?: string | null;
         readonly snippet: string;
       } | null;
       readonly latestReplyAt: string | null;
@@ -6724,7 +6777,10 @@ export interface OversightListMessagesResponseDto {
       readonly postedAt: string;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly snippet: string;
     } | null;
     readonly latestReplyAt: string | null;
@@ -6764,7 +6820,10 @@ export interface OversightListMessagesResponseDto {
       readonly postedAt: string;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly snippet: string;
     } | null;
     readonly latestReplyAt: string | null;
@@ -6877,7 +6936,10 @@ export interface OversightListThreadResponseDto {
       readonly postedAt: string;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly snippet: string;
     } | null;
     readonly latestReplyAt: string | null;
@@ -6917,7 +6979,10 @@ export interface OversightListThreadResponseDto {
       readonly postedAt: string;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly snippet: string;
     } | null;
     readonly latestReplyAt: string | null;
@@ -7015,7 +7080,10 @@ export interface OversightListThreadResponseDto {
       readonly postedAt: string;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly snippet: string;
     } | null;
     readonly latestReplyAt: string | null;
@@ -7055,7 +7123,10 @@ export interface OversightListThreadResponseDto {
       readonly postedAt: string;
       readonly senderDisplayName: string;
       readonly senderHandle: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderParticipantId: string;
+      readonly senderPrimaryProvider?: string | null;
       readonly snippet: string;
     } | null;
     readonly latestReplyAt: string | null;
@@ -9261,10 +9332,43 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                           }
                         ]
                       },
+                      "senderHarness": {
+                        "anyOf": [
+                          {
+                            "maxLength": 40,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "senderKind": {
+                        "enum": [
+                          "human",
+                          "agent",
+                          "service",
+                          "external_contact"
+                        ],
+                        "type": "string"
+                      },
                       "senderParticipantId": {
                         "format": "uuid",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                         "type": "string"
+                      },
+                      "senderPrimaryProvider": {
+                        "anyOf": [
+                          {
+                            "maxLength": 64,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "snippet": {
                         "maxLength": 160,
@@ -9568,10 +9672,43 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                           }
                         ]
                       },
+                      "senderHarness": {
+                        "anyOf": [
+                          {
+                            "maxLength": 40,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "senderKind": {
+                        "enum": [
+                          "human",
+                          "agent",
+                          "service",
+                          "external_contact"
+                        ],
+                        "type": "string"
+                      },
                       "senderParticipantId": {
                         "format": "uuid",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                         "type": "string"
+                      },
+                      "senderPrimaryProvider": {
+                        "anyOf": [
+                          {
+                            "maxLength": 64,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "snippet": {
                         "maxLength": 160,

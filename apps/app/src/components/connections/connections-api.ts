@@ -116,6 +116,39 @@ export async function updateConnectionDestination(
   }
 }
 
+export async function updateConnectionProvider(
+  workspaceSlug: string,
+  connectionId: string,
+  provider: string,
+): Promise<ApiOutcome<void>> {
+  try {
+    const res = await fetchWorkspaceApi(
+      `${connectionsBase(workspaceSlug)}/${encodeURIComponent(connectionId)}`,
+      {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify({ provider }),
+      },
+    );
+    const data = await readJsonSafe(res);
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: readApiError(data, "Unable to update connection provider."),
+      };
+    }
+    return { ok: true, data: undefined };
+  } catch {
+    return {
+      ok: false,
+      error: "Network error while updating connection provider.",
+    };
+  }
+}
+
 export async function revokeAdminConnection(
   workspaceSlug: string,
   connectionId: string,

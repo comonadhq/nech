@@ -4,7 +4,7 @@ import type {
   RichTextDocument,
   WorkspaceShellParticipantDto,
 } from "@nech/contracts";
-import { Badge, Button, HarnessIcon } from "@nech/ui";
+import { Badge, Button, HarnessIcon, ParticipantAvatar } from "@nech/ui";
 import { History, MessageSquare } from "lucide-react";
 import * as React from "react";
 import {
@@ -16,6 +16,7 @@ import type {
   WebConversationMessage,
   WebStoredBlock,
 } from "../../lib/workspace-shell-model";
+import { LatestReplySummaryBar } from "../feed/latest-reply-summary-bar";
 import { SenderBadge } from "../feed/sender-badge";
 import {
   indexMentionParticipants,
@@ -151,6 +152,7 @@ export function OversightMessageCard({
         })
       : { documents: [], unlinkedChips: [] };
   const mentionChips = richView.unlinkedChips;
+  const replyCountLabel = `${message.replyCount} ${message.replyCount === 1 ? "reply" : "replies"}`;
   return (
     <li
       data-message-id={message.id}
@@ -166,6 +168,15 @@ export function OversightMessageCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <ParticipantAvatar
+            participantId={message.senderParticipantId}
+            displayName={message.senderDisplayName}
+            senderKind={message.senderKind}
+            primaryProvider={message.senderPrimaryProvider}
+            senderHarness={message.senderHarness}
+            surface="member"
+            size="sm"
+          />
           <span className="text-sm font-semibold text-ink">
             {message.senderDisplayName}
           </span>
@@ -223,6 +234,7 @@ export function OversightMessageCard({
                 {isAgentLikeParticipant(info) ? (
                   <HarnessIcon
                     harness={info.primaryProvider}
+                    colorMode="brand"
                     className="mr-1 inline-block h-3 w-3 align-[-0.15em]"
                   />
                 ) : null}
@@ -237,18 +249,25 @@ export function OversightMessageCard({
         {!inThreadView &&
         message.replyCount > 0 &&
         onOpenThread !== undefined ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => onOpenThread(message.id)}
-          >
-            <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>
-              {message.replyCount}{" "}
-              {message.replyCount === 1 ? "reply" : "replies"}
-            </span>
-          </Button>
+          message.latestReply !== null ? (
+            <LatestReplySummaryBar
+              latestReply={message.latestReply}
+              replyCount={message.replyCount}
+              variant="secondary"
+              testId="oversight-latest-reply-bar"
+              onOpenThread={() => onOpenThread(message.id)}
+            />
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => onOpenThread(message.id)}
+            >
+              <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{replyCountLabel}</span>
+            </Button>
+          )
         ) : null}
         {message.status !== "deleted" &&
         message.revisionCount > 0 &&

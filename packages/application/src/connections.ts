@@ -45,6 +45,7 @@ import {
   type StorageUnavailable,
   type Unauthenticated,
   type UpdateConnectionCommand,
+  type UpdateConnectionProviderCommand,
   type UpdatedConnectionSnapshot,
 } from "@nech/domain";
 import { Context, Effect, Layer } from "effect";
@@ -150,6 +151,9 @@ export interface ConnectionAdminScope {
   >;
   readonly setPayloadMode: (
     command: SetPayloadModeCommand,
+  ) => Effect.Effect<UpdatedConnectionSnapshot, ConnectionScopeFailure>;
+  readonly updateConnectionProvider: (
+    command: UpdateConnectionProviderCommand,
   ) => Effect.Effect<UpdatedConnectionSnapshot, ConnectionScopeFailure>;
   readonly updateConnection: (
     command: UpdateConnectionCommand & {
@@ -403,28 +407,41 @@ export const ConnectionServiceLive: Layer.Layer<
           const invocation = yield* ParticipantInvocation;
           const principal = yield* invocation.currentPrincipal;
           yield* requireHumanAdminPrincipal(principal);
-          const { connectionId, destination, deliveryPayloadMode } = command;
+          const { connectionId, destination, deliveryPayloadMode, provider } =
+            command;
           yield* resolveForUpdate(principal, connectionId, destination ?? null);
           return yield* unitOfWork.transaction(principal, (scope) =>
             Effect.gen(function* () {
+              let latest: UpdatedConnectionSnapshot | undefined;
               if (destination !== undefined) {
-                const updated = yield* scope.updateConnection({
+                latest = yield* scope.updateConnection({
                   connectionId,
                   destination,
                 });
-                if (deliveryPayloadMode === undefined) return updated;
               }
-              if (deliveryPayloadMode === undefined)
+              if (deliveryPayloadMode !== undefined) {
+                latest = yield* scope.setPayloadMode({
+                  connectionId,
+                  payloadMode: deliveryPayloadMode,
+                });
+              }
+              if (provider !== undefined) {
+                latest = yield* scope.updateConnectionProvider({
+                  connectionId,
+                  provider,
+                });
+              }
+              if (latest === undefined) {
                 return yield* Effect.fail(
                   new InvalidInput({
                     reason: "no connection changes",
-                    issues: ["missing payload mode"],
+                    issues: [
+                      "provide a destination, payload mode, or provider",
+                    ],
                   }),
                 );
-              return yield* scope.setPayloadMode({
-                connectionId,
-                payloadMode: deliveryPayloadMode,
-              });
+              }
+              return latest;
             }),
           );
         }),

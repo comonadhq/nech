@@ -117,7 +117,8 @@ export function AgentSetupGuideCard({
             <div className="flex flex-wrap items-center gap-2">
               <HarnessIcon
                 harness={provider ?? presetSlug}
-                className="h-4 w-4 text-accent"
+                colorMode="brand"
+                className="h-4 w-4"
               />
               <CardTitle as="h3">
                 Quick setup guide: {preset.displayName}

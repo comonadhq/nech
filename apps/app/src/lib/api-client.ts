@@ -1209,6 +1209,7 @@ function parseUpdateConnectionResponse(
     !isRecord(raw) ||
     typeof raw.connectionId !== "string" ||
     (raw.destinationUrl !== null && typeof raw.destinationUrl !== "string") ||
+    (raw.provider !== undefined && typeof raw.provider !== "string") ||
     typeof raw.updatedAt !== "string"
   ) {
     return undefined;
@@ -1216,6 +1217,7 @@ function parseUpdateConnectionResponse(
   return {
     connectionId: raw.connectionId,
     destinationUrl: raw.destinationUrl,
+    ...(raw.provider !== undefined ? { provider: raw.provider } : {}),
     updatedAt: raw.updatedAt,
   };
 }

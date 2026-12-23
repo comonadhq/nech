@@ -20,6 +20,7 @@ import {
 } from "@nech/ui";
 import * as React from "react";
 import {
+  resolveCreatedGuideDisplay,
   shouldDismissCreatedGuide,
   type WorkspaceMemberRole,
 } from "../../lib/agent-onboarding-model";
@@ -113,6 +114,10 @@ export function ConnectionsWorkspaceView({
       : null;
 
   const { createdGuide, dismissCreatedGuide, clearMintPatError } = onboarding;
+  const createdGuideDisplay =
+    createdGuide !== null
+      ? resolveCreatedGuideDisplay(createdGuide, admin.connections)
+      : null;
   React.useEffect(() => {
     if (createdGuide === null) return;
     if (
@@ -196,7 +201,8 @@ export function ConnectionsWorkspaceView({
               onSubmit={onboarding.handleCreateSubmit}
             />
 
-            {onboarding.createdGuide !== null ? (
+            {onboarding.createdGuide !== null &&
+            createdGuideDisplay !== null ? (
               <AgentSetupGuideCard
                 key={onboarding.createdGuide.connectionId}
                 workspaceId={onboarding.createdGuide.workspaceId}
@@ -206,14 +212,9 @@ export function ConnectionsWorkspaceView({
                   ),
                 )}
                 connectionId={onboarding.createdGuide.connectionId}
-                agentName={
-                  admin.connections.find(
-                    (item) => item.connectionId === createdGuide?.connectionId,
-                  )?.participantDisplayName ??
-                  onboarding.createdGuide.participantDisplayName
-                }
-                presetSlug={onboarding.createdGuide.presetSlug}
-                provider={onboarding.createdGuide.provider}
+                agentName={createdGuideDisplay.agentName}
+                presetSlug={createdGuideDisplay.presetSlug}
+                provider={createdGuideDisplay.provider}
                 transport={onboarding.createdGuide.transport}
                 workspaceSlug={workspaceSlug}
                 apiOrigin={apiOrigin}
@@ -307,6 +308,11 @@ export function ConnectionsWorkspaceView({
                       updatingDestination={admin.updatingDestination}
                       destinationError={admin.destinationError}
                       onUpdateDestination={admin.handleUpdateDestination}
+                      editProvider={admin.editProvider}
+                      setEditProvider={admin.setEditProvider}
+                      updatingProvider={admin.updatingProvider}
+                      providerError={admin.providerError}
+                      onUpdateProvider={admin.handleUpdateProvider}
                       onOpenRevoke={() => admin.setRevokeConnDialogOpen(true)}
                     />
 

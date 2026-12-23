@@ -12,6 +12,10 @@ import {
   type FeedHistoryViewState,
 } from "../lib/list-sync";
 import { parseListMessagesResponse } from "../lib/m5-client-model";
+import {
+  buildMessageFeedRows,
+  useClientTimeContext,
+} from "../lib/message-feed-model";
 import { readApiError, readJsonSafe } from "../lib/shared";
 import type {
   WebConversationMessage,
@@ -19,6 +23,7 @@ import type {
 } from "../lib/workspace-shell-model";
 import { ArtefactAttachmentPicker } from "./feed/artefact-attachment-picker";
 import { MessageCard } from "./feed/message-card";
+import { FeedDayDivider } from "./feed/message-card-header";
 import type { ActiveMemberOption } from "./message-composer";
 import { useWorkspaceEvent } from "./workspace-chrome";
 
@@ -206,6 +211,12 @@ export function MessageFeed({
     void refreshLoadedHistory();
   });
 
+  const latestViewMessage = view.messages[view.messages.length - 1];
+  const timeRefreshKey =
+    latestViewMessage !== undefined
+      ? `${view.messages.length}:${latestViewMessage.id}:${latestViewMessage.postedAt}`
+      : "empty";
+  const timeContext = useClientTimeContext(timeRefreshKey);
   const { history, loading, error } = feedState;
   const older = history.conversationId === conversation ? history.items : [];
   const cursor = resolveFeedHistoryCursor(
@@ -218,7 +229,7 @@ export function MessageFeed({
   }
   if (view.messages.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-edge-strong bg-surface p-8 text-center">
+      <div className="mx-auto w-full max-w-4xl rounded-xl border border-dashed border-edge-strong bg-surface p-8 text-center">
         <h2 className="text-base font-semibold text-ink">
           Start the conversation in {activeLabel}
         </h2>
@@ -230,40 +241,66 @@ export function MessageFeed({
     );
   }
 
+  const orderedMessages = mergePaginatedItems(
+    older,
+    view.messages,
+    (item) => item.id,
+  );
+  const feedRows = buildMessageFeedRows(orderedMessages, timeContext);
+
   return (
-    <>
+    <div className="w-full max-w-4xl">
       {error ? <Alert tone="danger">{error}</Alert> : null}
       {cursor ? (
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={loading}
-          onClick={() => void loadOlder()}
-        >
-          Load older threads
-        </Button>
+        <div className="mb-3">
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={loading}
+            onClick={() => void loadOlder()}
+          >
+            Load older threads
+          </Button>
+        </div>
       ) : null}
       <ol
         data-testid="message-feed"
         aria-label="Conversation messages"
-        className="space-y-1"
+        className="space-y-0.5"
       >
-        {mergePaginatedItems(older, view.messages, (item) => item.id).map(
-          (message) => (
-            <MessageCard
-              key={message.id}
-              workspaceSlug={workspaceSlug}
-              view={view}
-              message={message}
-              members={members}
-              activeThreadRootId={activeThreadRootId}
-              onOpenThread={onOpenThread}
-              onOpenRevisions={onOpenRevisions}
-              onMutated={handleMutated}
-            />
-          ),
-        )}
+        {feedRows.map((row) => {
+          switch (row.kind) {
+            case "day_divider":
+              return (
+                <FeedDayDivider
+                  key={`day-${row.dayKey}`}
+                  dayKey={row.dayKey}
+                  label={row.label}
+                />
+              );
+            case "message":
+              return (
+                <MessageCard
+                  key={row.message.id}
+                  workspaceSlug={workspaceSlug}
+                  view={view}
+                  message={row.message}
+                  members={members}
+                  activeThreadRootId={activeThreadRootId}
+                  grouped={row.grouped}
+                  timeContext={timeContext}
+                  onOpenThread={onOpenThread}
+                  onOpenRevisions={onOpenRevisions}
+                  onMutated={handleMutated}
+                />
+              );
+            default: {
+              const unhandled: never = row;
+              return unhandled;
+            }
+          }
+        })}
       </ol>
-    </>
+    </div>
   );
 }

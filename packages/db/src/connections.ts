@@ -156,6 +156,18 @@ export interface UpdatedConnectionDestination {
   readonly updatedAt: Date;
 }
 
+export interface UpdateConnectionProviderInput {
+  readonly connectionId: ConnectionId;
+  readonly provider: string;
+}
+
+export interface UpdatedConnectionProvider {
+  readonly connectionId: ConnectionId;
+  readonly provider: string;
+  readonly destinationUrl: string | null;
+  readonly updatedAt: Date;
+}
+
 export interface RevokeConnectionInput {
   readonly connectionId: ConnectionId;
   readonly reason?: string | undefined;
@@ -1179,6 +1191,145 @@ export async function updateConnectionDestinationInTx(
         ok: true,
         value: {
           connectionId: parsedConn.value,
+          destinationUrl: row.destination_url,
+          updatedAt: parsedUpdatedAt.value,
+        },
+      };
+    }
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
+  }
+}
+
+export async function updateConnectionProviderInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: UpdateConnectionProviderInput,
+): Promise<
+  Result<UpdatedConnectionProvider, ConnectionAdminFailure | StorageFailure>
+> {
+  const humanCheck = requireHumanPrincipal(principal, "update connections");
+  if (!humanCheck.ok) return humanCheck;
+
+  const rows = await tx.execute(
+    sql`select
+      outcome,
+      connection_id,
+      provider,
+      destination_url,
+      updated_at
+    from private.update_connection_provider_in_tx(
+      ${input.connectionId}::uuid,
+      ${input.provider}::text
+    )`,
+  );
+  const row = rows[0];
+  if (!isRecord(row) || typeof row.outcome !== "string") {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: "update_connection_provider_in_tx returned empty result",
+      },
+    };
+  }
+
+  const outcome = (
+    [
+      "forbidden",
+      "invalid_input",
+      "contact_webhook_managed_by_contact",
+      "connection_unavailable",
+      "provider_locked_by_inbound_secret",
+      "ok",
+    ] as const
+  ).find((value) => value === row.outcome);
+  if (outcome === undefined) {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: `unexpected update_connection_provider_in_tx outcome "${row.outcome}"`,
+      },
+    };
+  }
+
+  switch (outcome) {
+    case "contact_webhook_managed_by_contact":
+      return {
+        ok: false,
+        error: { _tag: "ContactWebhookManagedByContact", reason: outcome },
+      };
+    case "forbidden":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason:
+            "workspace admin or agent owner authority required to update connections",
+        },
+      };
+    case "invalid_input":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "invalid connection provider update",
+        },
+      };
+    case "connection_unavailable":
+      return {
+        ok: false,
+        error: {
+          _tag: "ConnectionUnavailable",
+          reason: "connection is unavailable or revoked",
+        },
+      };
+    case "provider_locked_by_inbound_secret":
+      return {
+        ok: false,
+        error: {
+          _tag: "Conflict",
+          reason: "provider_locked_by_inbound_secret",
+        },
+      };
+    case "ok": {
+      if (
+        typeof row.connection_id !== "string" ||
+        typeof row.provider !== "string" ||
+        (row.destination_url !== null &&
+          typeof row.destination_url !== "string")
+      ) {
+        return {
+          ok: false,
+          error: {
+            _tag: "StorageUnavailable",
+            reason: "corrupt updated connection provider row",
+          },
+        };
+      }
+      const parsedConn = parseConnectionId(row.connection_id);
+      const parsedUpdatedAt = parseOptionalDate(row.updated_at);
+      if (
+        !parsedConn.ok ||
+        !parsedUpdatedAt.ok ||
+        parsedUpdatedAt.value === null
+      ) {
+        return {
+          ok: false,
+          error: {
+            _tag: "StorageUnavailable",
+            reason: "corrupt updated connection provider timestamp",
+          },
+        };
+      }
+      return {
+        ok: true,
+        value: {
+          connectionId: parsedConn.value,
+          provider: row.provider,
           destinationUrl: row.destination_url,
           updatedAt: parsedUpdatedAt.value,
         },
@@ -2569,6 +2720,18 @@ export async function updateConnectionDestination(
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     updateConnectionDestinationInTx(tx, principal, input),
+  );
+}
+
+export async function updateConnectionProvider(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  input: UpdateConnectionProviderInput,
+): Promise<
+  Result<UpdatedConnectionProvider, ConnectionAdminFailure | DbFailure>
+> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    updateConnectionProviderInTx(tx, principal, input),
   );
 }
 

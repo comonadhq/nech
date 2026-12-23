@@ -651,12 +651,27 @@ describe("packages/domain messaging contracts and aggregate", () => {
       expected: "",
     },
     {
-      name: "only the first text block is used",
+      name: "multiple text blocks are joined as plain text",
       blocks: [
         { type: "text", text: "first" },
         { type: "text", text: "second" },
       ],
-      expected: "first",
+      expected: "first second",
+    },
+    {
+      name: "Markdown headings, links, and formatting are stripped cleanly",
+      blocks: [
+        {
+          type: "text",
+          text: "## **Release** [PR #64](https://github.com/comonadhq/nech/pull/64) and https://github.com/comonadhq/nech/pull/73",
+        },
+      ],
+      expected: "Release PR #64 and github.com/comonadhq/nech#73",
+    },
+    {
+      name: "redacted blocks render the canonical redacted preview",
+      blocks: [{ type: "redacted", reason: "correlated_redaction" }],
+      expected: "Message content redacted.",
     },
     {
       name: "whitespace runs collapse to one space and the ends are trimmed",
@@ -679,6 +694,110 @@ describe("packages/domain messaging contracts and aggregate", () => {
     expect(Array.from(snippet).length).toBeLessThanOrEqual(
       MAX_REPLY_SNIPPET_CODE_POINTS,
     );
+  });
+
+  test("toReplySnippet resolves inline mention tokens and toConversationMessageWireRecord preserves latestReply identity fields", () => {
+    const unwrap = <T>(
+      result:
+        | { readonly ok: true; readonly value: T }
+        | { readonly ok: false; readonly error: string },
+    ): T => {
+      if (!result.ok) throw new Error(result.error);
+      return result.value;
+    };
+    const mentionedId = unwrap(parseParticipantId(randomUUID()));
+    const replyId = unwrap(parseMessageId(randomUUID()));
+    const rootId = unwrap(parseMessageId(randomUUID()));
+    const convId = unwrap(parseConversationId(randomUUID()));
+    const senderId = unwrap(parseParticipantId(randomUUID()));
+    const postedAt = new Date("2026-12-23T12:00:00.000Z");
+
+    const snippet = toReplySnippet(
+      [
+        {
+          type: "text",
+          text: `**Review** @[nech:p:${mentionedId}] on \`main\``,
+        },
+      ],
+      [{ participantId: mentionedId, displayName: "Ada Agent", handle: "ada" }],
+    );
+    expect(snippet).toBe("Review @ada on main");
+    expect(
+      toReplySnippet(
+        [{ type: "text", text: `Ping @[nech:p:${mentionedId}]` }],
+        [
+          {
+            participantId: mentionedId,
+            displayName: "Ada Agent",
+            handle: null,
+          },
+        ],
+      ),
+    ).toBe("Ping @Ada Agent");
+
+    const wire = toConversationMessageWireRecord({
+      status: "live",
+      id: rootId,
+      conversationId: convId,
+      senderParticipantId: senderId,
+      senderDisplayName: "Olive Owner",
+      senderHandle: "olive",
+      senderKind: "human",
+      senderPrimaryProvider: null,
+      senderHarness: null,
+      sequence: 1n,
+      kind: "message",
+      requestId: null,
+      handoffId: null,
+      knowledgeRequestId: null,
+      correlationId: null,
+      causationId: null,
+      postedAt,
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 1,
+      latestReplyAt: postedAt,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      blocks: [{ type: "text", text: "Root" }],
+      mentions: [],
+      latestReply: {
+        messageId: replyId,
+        senderParticipantId: mentionedId,
+        senderDisplayName: "Ada Agent",
+        senderHandle: "ada",
+        senderKind: "agent",
+        senderPrimaryProvider: "cocode",
+        senderHarness: "Google Antigravity",
+        mentions: [
+          {
+            participantId: senderId,
+            displayName: "Olive Owner",
+            handle: "olive",
+            source: "inline",
+          },
+        ],
+        postedAt,
+        blocks: [
+          {
+            type: "text",
+            text: `## Update\nPing @[nech:p:${senderId}]`,
+          },
+        ],
+      },
+    });
+    expect(wire.latestReply).toEqual({
+      messageId: replyId,
+      senderParticipantId: mentionedId,
+      senderDisplayName: "Ada Agent",
+      senderHandle: "ada",
+      senderKind: "agent",
+      senderPrimaryProvider: "cocode",
+      senderHarness: "Google Antigravity",
+      snippet: "Update Ping @olive",
+      postedAt: postedAt.toISOString(),
+    });
   });
 
   test("parseListMessagesQuery defaults the page size, converts the cursor, and rejects out-of-range pages", async () => {

@@ -194,6 +194,7 @@ export function CreateConnectionCard(
                   <span className="inline-flex min-w-0 items-center gap-2">
                     <HarnessIcon
                       harness={props.provider}
+                      colorMode="brand"
                       className="h-3.5 w-3.5"
                     />
                     <SelectValue placeholder="Provider" />
@@ -209,6 +210,7 @@ export function CreateConnectionCard(
                         leading={
                           <HarnessIcon
                             iconId={entry.iconId}
+                            colorMode="brand"
                             className="h-3.5 w-3.5"
                           />
                         }

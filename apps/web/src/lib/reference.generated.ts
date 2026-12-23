@@ -9217,6 +9217,39 @@ export const REFERENCE = {
                                             }
                                           ]
                                         },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
                                         "snippet": {
                                           "type": "string",
                                           "maxLength": 160
@@ -9464,6 +9497,39 @@ export const REFERENCE = {
                                               "maxLength": 32,
                                               "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                               "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
                                             },
                                             {
                                               "type": "null"
@@ -10477,6 +10543,39 @@ export const REFERENCE = {
                                           }
                                         ]
                                       },
+                                      "senderKind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "human",
+                                          "agent",
+                                          "service",
+                                          "external_contact"
+                                        ]
+                                      },
+                                      "senderPrimaryProvider": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderHarness": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 40
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
                                       "snippet": {
                                         "type": "string",
                                         "maxLength": 160
@@ -10724,6 +10823,39 @@ export const REFERENCE = {
                                             "maxLength": 32,
                                             "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                             "description": "handle must not be reserved"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderKind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "human",
+                                          "agent",
+                                          "service",
+                                          "external_contact"
+                                        ]
+                                      },
+                                      "senderPrimaryProvider": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderHarness": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 40
                                           },
                                           {
                                             "type": "null"
@@ -11617,6 +11749,39 @@ export const REFERENCE = {
                                             }
                                           ]
                                         },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
                                         "snippet": {
                                           "type": "string",
                                           "maxLength": 160
@@ -11864,6 +12029,39 @@ export const REFERENCE = {
                                               "maxLength": 32,
                                               "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                               "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
                                             },
                                             {
                                               "type": "null"
@@ -16452,6 +16650,39 @@ export const REFERENCE = {
                                             }
                                           ]
                                         },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
                                         "snippet": {
                                           "type": "string",
                                           "maxLength": 160
@@ -16699,6 +16930,39 @@ export const REFERENCE = {
                                               "maxLength": 32,
                                               "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                               "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
                                             },
                                             {
                                               "type": "null"
@@ -20121,7 +20385,7 @@ export const REFERENCE = {
         },
         "patch": {
           "operationId": "connections.update",
-          "description": "Update or clear an active Connection outbound destination URL after egress policy validation; members may update owned active agent Connections",
+          "description": "Update an active Connection outbound destination URL, delivery payload mode, or provider slug; members may update owned active agent Connections",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -20154,6 +20418,12 @@ export const REFERENCE = {
                         "type": "string",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                         "format": "uuid"
+                      },
+                      "provider": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^\\s*[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}\\s*$"
                       },
                       "destinationUrl": {
                         "anyOf": [
@@ -20239,6 +20509,12 @@ export const REFERENCE = {
                           "type": "null"
                         }
                       ]
+                    },
+                    "provider": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^\\s*[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}\\s*$"
                     }
                   },
                   "required": [
@@ -22458,6 +22734,39 @@ export const REFERENCE = {
                                                 }
                                               ]
                                             },
+                                            "senderKind": {
+                                              "type": "string",
+                                              "enum": [
+                                                "human",
+                                                "agent",
+                                                "service",
+                                                "external_contact"
+                                              ]
+                                            },
+                                            "senderPrimaryProvider": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 64
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "senderHarness": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 40
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
                                             "snippet": {
                                               "type": "string",
                                               "maxLength": 160
@@ -22705,6 +23014,39 @@ export const REFERENCE = {
                                                   "maxLength": 32,
                                                   "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                                   "description": "handle must not be reserved"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "senderKind": {
+                                              "type": "string",
+                                              "enum": [
+                                                "human",
+                                                "agent",
+                                                "service",
+                                                "external_contact"
+                                              ]
+                                            },
+                                            "senderPrimaryProvider": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 64
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "senderHarness": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 40
                                                 },
                                                 {
                                                   "type": "null"
@@ -56253,6 +56595,39 @@ export const REFERENCE = {
                                             }
                                           ]
                                         },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
                                         "snippet": {
                                           "type": "string",
                                           "maxLength": 160
@@ -56500,6 +56875,39 @@ export const REFERENCE = {
                                               "maxLength": 32,
                                               "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                               "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
                                             },
                                             {
                                               "type": "null"
@@ -57524,6 +57932,39 @@ export const REFERENCE = {
                                           }
                                         ]
                                       },
+                                      "senderKind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "human",
+                                          "agent",
+                                          "service",
+                                          "external_contact"
+                                        ]
+                                      },
+                                      "senderPrimaryProvider": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderHarness": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 40
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
                                       "snippet": {
                                         "type": "string",
                                         "maxLength": 160
@@ -57771,6 +58212,39 @@ export const REFERENCE = {
                                             "maxLength": 32,
                                             "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                             "description": "handle must not be reserved"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderKind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "human",
+                                          "agent",
+                                          "service",
+                                          "external_contact"
+                                        ]
+                                      },
+                                      "senderPrimaryProvider": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderHarness": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 40
                                           },
                                           {
                                             "type": "null"
@@ -58664,6 +59138,39 @@ export const REFERENCE = {
                                             }
                                           ]
                                         },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
                                         "snippet": {
                                           "type": "string",
                                           "maxLength": 160
@@ -58911,6 +59418,39 @@ export const REFERENCE = {
                                               "maxLength": 32,
                                               "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                               "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
                                             },
                                             {
                                               "type": "null"

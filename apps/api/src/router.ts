@@ -1609,7 +1609,7 @@ export function createAppRouter() {
           access: "human",
           rest: { method: "PATCH", path: "/v1/connections", status: 200 },
           description:
-            "Update or clear an active Connection outbound destination URL after egress policy validation; members may update owned active agent Connections",
+            "Update an active Connection outbound destination URL, delivery payload mode, or provider slug; members may update owned active agent Connections",
           contract: {
             inputJsonSchema: updateConnectionContract.inputJsonSchema,
             outputJsonSchema: updateConnectionContract.outputJsonSchema,

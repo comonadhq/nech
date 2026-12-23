@@ -191,6 +191,7 @@ export function MessageComposer({
                 {member.kind === "agent" || member.kind === "service" ? (
                   <HarnessIcon
                     harness={member.primaryProvider}
+                    colorMode="brand"
                     className="mr-1.5 inline-block h-3.5 w-3.5 align-[-0.18em]"
                   />
                 ) : null}
@@ -208,6 +209,7 @@ export function MessageComposer({
               {member.kind === "agent" || member.kind === "service" ? (
                 <HarnessIcon
                   harness={member.primaryProvider}
+                  colorMode="brand"
                   className="mr-1 inline-block h-3 w-3 align-[-0.15em]"
                 />
               ) : null}
@@ -227,6 +229,7 @@ export function MessageComposer({
             >
               <LinkSiteIcon
                 href={link.href}
+                colorMode="brand"
                 className="mr-1 inline-block h-3 w-3 align-[-0.15em]"
               />
               {link.label}

@@ -6,6 +6,7 @@ import {
 import type { ReactNode } from "react";
 import { cn } from "../lib/cn";
 import {
+  getBrandIconTheme,
   HARNESS_ICONS,
   type HarnessSvgDefinition,
   type HarnessSvgElement,
@@ -14,6 +15,8 @@ import {
 export interface HarnessIconProps {
   readonly iconId?: HarnessIconId | string | null | undefined;
   readonly harness?: string | null | undefined;
+  readonly colorMode?: "brand" | "monochrome" | undefined;
+  readonly surface?: "member" | "guest" | undefined;
   readonly size?: number | undefined;
   readonly className?: string | undefined;
 }
@@ -121,11 +124,19 @@ export function renderHarnessSvgElement(
 export function HarnessIcon({
   iconId,
   harness,
+  colorMode = "monochrome",
+  surface = "member",
   size,
   className,
 }: HarnessIconProps) {
-  const resolvedId = resolveIconId(iconId, harness);
+  const effectiveColorMode = surface === "guest" ? "monochrome" : colorMode;
+  const resolvedId: HarnessIconId =
+    surface === "guest" ? "custom" : resolveIconId(iconId, harness);
   const definition: HarnessSvgDefinition = HARNESS_ICONS[resolvedId];
+  const inlineStyle =
+    effectiveColorMode === "brand"
+      ? { color: getBrandIconTheme(resolvedId).inlineFg }
+      : undefined;
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -137,6 +148,9 @@ export function HarnessIcon({
       aria-hidden="true"
       focusable="false"
       data-harness-icon={resolvedId}
+      data-color-mode={effectiveColorMode}
+      data-surface={surface}
+      style={inlineStyle}
       className={cn("inline-block shrink-0", className)}
     >
       {definition.elements.map((element, index) =>

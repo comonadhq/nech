@@ -60,6 +60,7 @@ export function ConnectionsListSidebar({
                     <span className="inline-flex items-center gap-1">
                       <HarnessIcon
                         harness={conn.provider}
+                        colorMode={isSelected ? "monochrome" : "brand"}
                         className="h-3.5 w-3.5"
                       />
                       <span>

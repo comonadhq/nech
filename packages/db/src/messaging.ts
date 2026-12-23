@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import {
   MAX_SENDER_HARNESS_CODE_POINTS,
   normalizeSenderHarness,
+  toPlainMessagePreview,
 } from "@nech/contracts";
 import {
   parseConversationId,
@@ -253,6 +254,10 @@ export interface ThreadReplyPreviewRecord {
   readonly senderParticipantId: ParticipantId;
   readonly senderDisplayName: string;
   readonly senderHandle: string | null;
+  readonly senderKind?: MessageSenderKind | undefined;
+  readonly senderPrimaryProvider?: string | null | undefined;
+  readonly senderHarness?: string | null | undefined;
+  readonly mentions?: readonly MessageMentionRecord[] | undefined;
   readonly postedAt: Date;
   readonly blocks: readonly [StoredBlock, ...StoredBlock[]];
 }
@@ -879,17 +884,15 @@ function parseNonNegativeInt(value: unknown): Result<number, string> {
   return { ok: false, error: "invalid non-negative integer value" };
 }
 
-function buildSearchSnippet(blocks: readonly StoredBlock[]): string {
-  const joined = blocks
-    .filter((block): block is TextBlock => block.type === "text")
-    .map((block) => block.text.replace(/\s+/g, " ").trim())
-    .filter((part) => part.length > 0)
-    .join(" ");
-  const codePoints = Array.from(joined);
-  if (codePoints.length <= MAX_SEARCH_SNIPPET_CODE_POINTS) {
-    return joined;
-  }
-  return `${codePoints.slice(0, MAX_SEARCH_SNIPPET_CODE_POINTS - 1).join("")}…`;
+function buildSearchSnippet(
+  blocks: readonly StoredBlock[],
+  mentions?: readonly MessageMentionRecord[] | undefined,
+): string {
+  return toPlainMessagePreview({
+    blocks,
+    mentions,
+    maxCodePoints: MAX_SEARCH_SNIPPET_CODE_POINTS,
+  });
 }
 
 function isSearchConversationKind(
@@ -1307,6 +1310,8 @@ export function attachThreadPreviews(
   rows: readonly RawHydrationRow[],
   latestByRoot: ReadonlyMap<string, ThreadReplyPreviewRecord>,
   senderHarnessById?: ReadonlyMap<string, string> | undefined,
+  mentionsByMessage?:
+    ReadonlyMap<string, readonly MessageMentionRecord[]> | undefined,
 ): readonly ConversationMessageRecord[] {
   const rowById = new Map(rows.map((row) => [row.id, row]));
   return records.map((record) => {
@@ -1327,16 +1332,32 @@ export function attachThreadPreviews(
           ? null
           : (senderHarnessById.get(record.id) ?? null)
         : undefined;
+    const rawLatest =
+      record.threadRootMessageId === null
+        ? (latestByRoot.get(record.id) ?? null)
+        : null;
+    const latestReply: ThreadReplyPreviewRecord | null =
+      rawLatest === null
+        ? null
+        : {
+            ...rawLatest,
+            ...(senderHarnessById !== undefined
+              ? {
+                  senderHarness:
+                    senderHarnessById.get(rawLatest.messageId) ?? null,
+                }
+              : {}),
+            ...(mentionsByMessage !== undefined
+              ? { mentions: mentionsByMessage.get(rawLatest.messageId) ?? [] }
+              : {}),
+          };
     return {
       ...record,
       senderHandle: row?.senderHandle ?? null,
       ...(senderKind !== undefined ? { senderKind } : {}),
       ...(senderPrimaryProvider !== undefined ? { senderPrimaryProvider } : {}),
       ...(senderHarness !== undefined ? { senderHarness } : {}),
-      latestReply:
-        record.threadRootMessageId === null
-          ? (latestByRoot.get(record.id) ?? null)
-          : null,
+      latestReply,
     };
   });
 }
@@ -1391,6 +1412,10 @@ async function loadLatestRepliesByRootInTx(
   if (rootIds.length === 0) {
     return { ok: true, value: latestByRoot };
   }
+  const senderPrimaryConn = buildSenderPrimaryConnectionSubquery(
+    tx,
+    workspaceId,
+  );
   const rows = await tx
     .selectDistinctOn([messages.threadRootMessageId], {
       rootId: messages.threadRootMessageId,
@@ -1398,11 +1423,14 @@ async function loadLatestRepliesByRootInTx(
       senderParticipantId: messages.senderParticipantId,
       senderDisplayName: participants.displayName,
       senderHandle: participants.handle,
+      senderKind: participants.kind,
+      senderPrimaryProvider: senderPrimaryConn.provider,
       postedAt: messages.postedAt,
       blocks: messages.blocks,
     })
     .from(messages)
     .leftJoin(participants, senderJoin)
+    .leftJoin(senderPrimaryConn, buildSenderPrimaryJoin(senderPrimaryConn))
     .where(
       and(
         eq(messages.workspaceId, workspaceId),
@@ -1431,11 +1459,22 @@ async function loadLatestRepliesByRootInTx(
         },
       };
     }
+    const senderKind = isMessageSenderKind(row.senderKind)
+      ? row.senderKind
+      : undefined;
+    const senderPrimaryProvider =
+      senderKind === "agent" || senderKind === "service"
+        ? (row.senderPrimaryProvider ?? null)
+        : senderKind !== undefined
+          ? null
+          : undefined;
     latestByRoot.set(row.rootId, {
       messageId: parsedId.value,
       senderParticipantId: parsedSender.value,
       senderDisplayName: row.senderDisplayName ?? "Former Member",
       senderHandle: row.senderHandle,
+      ...(senderKind !== undefined ? { senderKind } : {}),
+      ...(senderPrimaryProvider !== undefined ? { senderPrimaryProvider } : {}),
       postedAt: row.postedAt,
       blocks: parsedBlocks.value,
     });
@@ -1542,17 +1581,23 @@ export async function hydrateConversationMessagesInTx(
   );
   if (!latestResult.ok) return latestResult;
 
+  const latestReplyIds = Array.from(
+    latestResult.value.values(),
+    (reply) => reply.messageId,
+  );
+  const hydrationMessageIds = [...new Set([...liveIds, ...latestReplyIds])];
+
   const mentionsResult = await loadMentionsByMessageIdsInTx(
     tx,
     workspaceId,
-    liveIds,
+    hydrationMessageIds,
   );
   if (!mentionsResult.ok) return mentionsResult;
 
   const senderHarnessesResult = await loadMessageSenderHarnessesInTx(
     tx,
     workspaceId,
-    liveIds,
+    hydrationMessageIds,
   );
   if (!senderHarnessesResult.ok) return senderHarnessesResult;
 
@@ -1585,6 +1630,7 @@ export async function hydrateConversationMessagesInTx(
       rawRows,
       latestResult.value,
       senderHarnessesResult.value,
+      mentionsResult.value,
     ),
   };
 }
@@ -3158,6 +3204,7 @@ export async function searchMessagesInTx(
       parsedRootId = checkedRoot.value;
     }
 
+    const hitMentions = mentionsResult.value.get(row.id) ?? [];
     hits.push({
       messageId: parsedMsgId.value,
       conversationId: parsedConvId.value,
@@ -3177,9 +3224,9 @@ export async function searchMessagesInTx(
       broadcastToChannel: row.broadcastToChannel,
       postedAt: row.postedAt,
       editedAt: row.editedAt,
-      snippet: buildSearchSnippet(parsedBlocks.value),
+      snippet: buildSearchSnippet(parsedBlocks.value, hitMentions),
       blocks: parsedBlocks.value,
-      mentions: mentionsResult.value.get(row.id) ?? [],
+      mentions: hitMentions,
     });
   }
 

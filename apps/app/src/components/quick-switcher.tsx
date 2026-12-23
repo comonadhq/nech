@@ -342,19 +342,24 @@ export function QuickSwitcher({
         }}
       >
         <DialogBackdrop />
-        <DialogContent>
+        <DialogContent className="overflow-x-hidden">
           <DialogTitle>Quick switch</DialogTitle>
           <DialogDescription>
             Find a conversation, view, participant, message or memory.
           </DialogDescription>
-          <Command filter={false} query={query} onQueryChange={change}>
+          <Command
+            className="min-w-0"
+            filter={false}
+            query={query}
+            onQueryChange={change}
+          >
             <CommandInput
               aria-label="Quick switcher"
               placeholder="Search this workspace"
             />
             <CommandList
               aria-label="Workspace results"
-              className="max-h-[60vh] overflow-auto"
+              className="max-h-[60vh] overflow-x-hidden overflow-y-auto"
             >
               {groups.map((group) =>
                 group.failed ? (
@@ -362,7 +367,7 @@ export function QuickSwitcher({
                     {group.name} unavailable
                   </CommandStatus>
                 ) : group.items.length ? (
-                  <CommandGroup key={group.name}>
+                  <CommandGroup key={group.name} className="min-w-0">
                     <CommandGroupLabel>{group.name}</CommandGroupLabel>
                     {group.items.map((item) => (
                       <CommandItem
@@ -370,12 +375,15 @@ export function QuickSwitcher({
                         value={item.value}
                         label={item.label}
                         data-key={item.value}
+                        className="min-w-0 overflow-hidden"
                         onSelect={() => {
                           close();
                           router.push(item.href);
                         }}
                       >
-                        <CommandItemText>{item.label}</CommandItemText>
+                        <CommandItemText className="block min-w-0 flex-1 truncate">
+                          {item.label}
+                        </CommandItemText>
                       </CommandItem>
                     ))}
                   </CommandGroup>
@@ -384,12 +392,15 @@ export function QuickSwitcher({
               {query.trim() ? (
                 <CommandItem
                   value={"search:" + query}
+                  className="min-w-0 overflow-hidden"
                   onSelect={() => {
                     setFull(query);
                     close();
                   }}
                 >
-                  Search messages for “{query}”
+                  <span className="min-w-0 flex-1 truncate">
+                    Search messages for “{query}”
+                  </span>
                 </CommandItem>
               ) : null}
             </CommandList>

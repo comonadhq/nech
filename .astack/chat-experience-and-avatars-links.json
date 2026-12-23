@@ -1,0 +1,469 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/chat-experience-and-avatars.md"],
+  "tests": [
+    "packages/contracts/tests/participant-avatar.test.ts",
+    "packages/contracts/tests/harness-catalog.test.ts",
+    "packages/contracts/tests/rich-text.test.ts",
+    "packages/ui/tests/harness-icon.test.tsx",
+    "packages/ui/tests/participant-avatar.test.tsx",
+    "packages/db/tests/b17-schema-counts.test.ts",
+    "packages/db/tests/b19-governance-sql.test.ts",
+    "packages/db/tests/b02-member-onboarding.test.ts",
+    "packages/runtime/tests/runtime.test.ts",
+    "apps/api/tests/connections.test.ts",
+    "apps/api/tests/b02-member-onboarding.test.ts",
+    "apps/app/tests/rich-message.test.ts",
+    "apps/app/tests/m5-web.test.ts",
+    "apps/app/tests/b03-agent-onboarding.test.ts",
+    "apps/app/tests/b03-oversight-web.test.ts",
+    "apps/app/e2e/rich-messages.spec.ts",
+    "apps/app/e2e/b03-agent-onboarding.spec.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "CE-AVATAR-01",
+      "controls": [
+        "ce-avatar-spec",
+        "chat-ux-avatar-links-previews",
+        "ce-avatar-initials",
+        "ce-avatar-human",
+        "ce-avatar-external",
+        "ce-avatar-agent-layers"
+      ]
+    },
+    {
+      "criterion": "CE-ICON-01",
+      "controls": ["ce-icon-brand-contrast"]
+    },
+    {
+      "criterion": "CE-LINK-01",
+      "controls": [
+        "ce-smart-link-label",
+        "ce-plain-preview",
+        "ce-smart-links-and-mentions"
+      ]
+    },
+    {
+      "criterion": "CE-CONN-01",
+      "controls": [
+        "b17-schema-counts",
+        "b19-schema-counts",
+        "ce-db-provider-and-previews",
+        "connection-provider-update-tx",
+        "ce-tx-atomic-rollback",
+        "ce-conn-provider-api",
+        "connection-provider-update-auth",
+        "ce-e2e-provider-edit"
+      ]
+    },
+    {
+      "criterion": "CE-MCP-01",
+      "controls": [
+        "ce-mcp-clientinfo",
+        "ce-mcp-clientinfo-fallback",
+        "mcp-clientinfo-harness-fallback"
+      ]
+    },
+    {
+      "criterion": "CE-UI-01",
+      "controls": [
+        "ce-feed-grouping-and-time",
+        "ce-feed-cards-and-provider-ui",
+        "ce-oversight-avatars-and-replies"
+      ]
+    },
+    {
+      "criterion": "CE-PROOF-01",
+      "controls": ["ce-e2e-chat-ux-avatars", "spec-trace-valid"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "sh-norm-catalog",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/contracts/tests/harness-catalog.test.ts."
+    },
+    {
+      "control": "sender-harness-catalog",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/contracts/tests/harness-catalog.test.ts."
+    },
+    {
+      "control": "sh-norm-aliases",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/contracts/tests/harness-catalog.test.ts."
+    },
+    {
+      "control": "sh-norm-hygiene",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/contracts/tests/harness-catalog.test.ts."
+    },
+    {
+      "control": "sh-link-icon-resolver",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/contracts/tests/harness-catalog.test.ts."
+    },
+    {
+      "control": "rich-text-grammar",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/contracts/tests/rich-text.test.ts."
+    },
+    {
+      "control": "rich-text-link-policy",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/contracts/tests/rich-text.test.ts."
+    },
+    {
+      "control": "rich-text-guest-isolation",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/contracts/tests/rich-text.test.ts."
+    },
+    {
+      "control": "rich-text-mention-parity",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/contracts/tests/rich-text.test.ts."
+    },
+    {
+      "control": "rich-text-linear",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/contracts/tests/rich-text.test.ts."
+    },
+    {
+      "control": "sh-icon-coverage",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/ui/tests/harness-icon.test.tsx."
+    },
+    {
+      "control": "sh-icon-fallback",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/ui/tests/harness-icon.test.tsx."
+    },
+    {
+      "control": "sh-icon-static-safety",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/ui/tests/harness-icon.test.tsx."
+    },
+    {
+      "control": "sh-link-site-icons",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/ui/tests/harness-icon.test.tsx."
+    },
+    {
+      "control": "b23-sql-counts",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b17-schema-counts.test.ts."
+    },
+    {
+      "control": "b17-rollout-readers",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b17-schema-counts.test.ts."
+    },
+    {
+      "control": "b19-migration-copy",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b19-governance-sql.test.ts."
+    },
+    {
+      "control": "b19-wake-mode-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b19-governance-sql.test.ts."
+    },
+    {
+      "control": "b19-delivery-compat",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b19-governance-sql.test.ts."
+    },
+    {
+      "control": "b02-channel-enrollment-tx",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "b02-channel-archive-race",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "b02-owner-transfer-race",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "b02-revoke-oauth-dual-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "b02-delivery-isolation",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "b02-oversight-provider-privacy",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "b02-sql-isolation-db",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "sh-db-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "sh-db-mask",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "sender-harness-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "sender-harness-idempotency",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "message-append-atomic",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/runtime/tests/runtime.test.ts."
+    },
+    {
+      "control": "invocation-isolation",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/runtime/tests/runtime.test.ts."
+    },
+    {
+      "control": "b08-admin-doors",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/connections.test.ts."
+    },
+    {
+      "control": "b08-secret-exposure-api",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/connections.test.ts."
+    },
+    {
+      "control": "b08-admin-input",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/connections.test.ts."
+    },
+    {
+      "control": "b08-pat-input-api",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/connections.test.ts."
+    },
+    {
+      "control": "b08-secret-input-api",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/connections.test.ts."
+    },
+    {
+      "control": "b08-admin-isolation-api",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/connections.test.ts."
+    },
+    {
+      "control": "b02-cursor-oauth",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "b02-mcp-prompts",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "b02-sender-badges-api",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "sh-api-doors",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "rich-text-mention-chips",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/rich-message.test.ts."
+    },
+    {
+      "control": "rich-message-render",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/rich-message.test.ts."
+    },
+    {
+      "control": "rich-message-collapse",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/rich-message.test.ts."
+    },
+    {
+      "control": "sh-inline-icons",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/rich-message.test.ts."
+    },
+    {
+      "control": "b16-mention-linkify",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/m5-web.test.ts."
+    },
+    {
+      "control": "b16-latest-request-guard",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/m5-web.test.ts."
+    },
+    {
+      "control": "b16-error-details",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/m5-web.test.ts."
+    },
+    {
+      "control": "b16-bff-contracts",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/m5-web.test.ts."
+    },
+    {
+      "control": "b16-ui-sdk",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/m5-web.test.ts."
+    },
+    {
+      "control": "b16-plan-refresh",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/m5-web.test.ts."
+    },
+    {
+      "control": "b16-chrome",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/m5-web.test.ts."
+    },
+    {
+      "control": "b03-agent-onboarding-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-agent-onboarding.test.ts."
+    },
+    {
+      "control": "b03-sender-badge-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-agent-onboarding.test.ts."
+    },
+    {
+      "control": "b03-member-bff",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-agent-onboarding.test.ts."
+    },
+    {
+      "control": "b03-onboarding-ui-ssr",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-agent-onboarding.test.ts."
+    },
+    {
+      "control": "sh-member-ui-icons",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-agent-onboarding.test.ts."
+    },
+    {
+      "control": "b03-oversight-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-return-url",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-oversight-bff",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-member-connections-bff",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-realtime-oversight",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-member-oauth-ui",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-member-connections-ui",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-sidebar-agent-dms",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-oversight-redirects",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "b03-shell-refactor",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "rich-message-surfaces",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b03-oversight-web.test.ts."
+    },
+    {
+      "control": "rich-message-e2e",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/rich-messages.spec.ts."
+    },
+    {
+      "control": "sh-e2e-sender-harness",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/rich-messages.spec.ts."
+    },
+    {
+      "control": "b03-desktop-sidebar-e2e",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/b03-agent-onboarding.spec.ts."
+    },
+    {
+      "control": "b03-guided-onboarding-e2e",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/b03-agent-onboarding.spec.ts."
+    },
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}
