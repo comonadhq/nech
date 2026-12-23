@@ -5,6 +5,32 @@ import * as React from "react";
 
 export const COLLAPSE_MAX_HEIGHT_PX = 320;
 
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect;
+
+function isControlVisibleInScrollAncestors(target: HTMLElement): boolean {
+  const rect = target.getBoundingClientRect();
+  if (rect.top < 0 || rect.bottom > window.innerHeight) {
+    return false;
+  }
+  let ancestor = target.parentElement;
+  while (ancestor !== null) {
+    const overflowY = getComputedStyle(ancestor).overflowY;
+    if (
+      overflowY === "auto" ||
+      overflowY === "scroll" ||
+      overflowY === "hidden"
+    ) {
+      const bounds = ancestor.getBoundingClientRect();
+      if (rect.top < bounds.top || rect.bottom > bounds.bottom) {
+        return false;
+      }
+    }
+    ancestor = ancestor.parentElement;
+  }
+  return true;
+}
+
 export interface CollapseDisplayState {
   readonly clipped: boolean;
   readonly showToggle: boolean;
@@ -46,12 +72,14 @@ export function CollapsibleMessageBody({
 }: CollapsibleMessageBodyProps): React.JSX.Element {
   const regionId = React.useId();
   const contentRef = React.useRef<HTMLDivElement | null>(null);
+  const pendingFocusTargetRef = React.useRef<HTMLElement | null>(null);
   const [canMeasure, setCanMeasure] = React.useState(false);
   const [measuredHeightPx, setMeasuredHeightPx] = React.useState(0);
   const [expanded, setExpanded] = React.useState(false);
 
   React.useEffect(() => {
     if (!enabled || typeof ResizeObserver === "undefined") {
+      pendingFocusTargetRef.current = null;
       setCanMeasure(false);
       setMeasuredHeightPx(0);
       setExpanded(false);
@@ -73,9 +101,28 @@ export function CollapsibleMessageBody({
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => {
+      pendingFocusTargetRef.current = null;
       observer.disconnect();
     };
   }, [enabled, contentSignature]);
+
+  useIsomorphicLayoutEffect(() => {
+    if (!expanded) {
+      pendingFocusTargetRef.current = null;
+      return;
+    }
+    const target = pendingFocusTargetRef.current;
+    if (target === null) return;
+    pendingFocusTargetRef.current = null;
+    if (
+      target.isConnected &&
+      document.activeElement === target &&
+      typeof target.scrollIntoView === "function" &&
+      !isControlVisibleInScrollAncestors(target)
+    ) {
+      target.scrollIntoView({ block: "center", inline: "nearest" });
+    }
+  }, [expanded]);
 
   const { clipped, showToggle } = computeCollapseDisplay({
     enabled,
@@ -101,8 +148,10 @@ export function CollapsibleMessageBody({
         style={
           clipped ? { maxHeight: `${COLLAPSE_MAX_HEIGHT_PX}px` } : undefined
         }
-        onFocusCapture={() => {
+        onFocusCapture={(event) => {
           if (clipped) {
+            pendingFocusTargetRef.current =
+              event.target instanceof HTMLElement ? event.target : null;
             setExpanded(true);
           }
         }}
