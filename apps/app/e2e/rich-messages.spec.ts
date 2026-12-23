@@ -272,6 +272,13 @@ test.describe("Rich message presentation E2E", () => {
     await assertZeroAxeViolations(page, "Rich messages desktop");
 
     await page.setViewportSize({ width: 390, height: 844 });
+    const richToggle = richCard.getByTestId("message-collapse-toggle");
+    await expect(richToggle).toBeVisible();
+    await richToggle.click();
+    await expect(richCard.locator("[data-clipped]")).toHaveAttribute(
+      "data-clipped",
+      "false",
+    );
     await expect(
       richCard.getByRole("region", { name: "Message table" }),
     ).toBeVisible();
@@ -301,9 +308,11 @@ test.describe("Rich message presentation E2E", () => {
     });
     const longTitleLabel =
       "json title=customer_account_reconciliation_report_2026_12_23.json";
-    await richCard
-      .getByRole("button", { name: `Copy ${longTitleLabel}` })
-      .click();
+    const longTitleCopyBtn = richCard.getByRole("button", {
+      name: `Copy ${longTitleLabel}`,
+    });
+    await expect(longTitleCopyBtn).toBeVisible();
+    await longTitleCopyBtn.click();
     const copiedStatus = richCard
       .getByTestId("copy-code-status")
       .filter({ hasText: `${longTitleLabel} copied to clipboard.` });
