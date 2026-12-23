@@ -559,7 +559,9 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
 
         const heldRes = await listHeldWakesRoute(
           makeRequest("deliveries/held"),
-          { params: Promise.resolve({ workspaceSlug: "team" }) },
+          {
+            params: Promise.resolve({ workspaceSlug: "team" }),
+          },
         );
         expect(heldRes.status).toBe(200);
 
@@ -1990,6 +1992,18 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     expect(feedHtml).toContain("Shared Runner · Latest plain reply");
     expect(feedHtml).toContain('data-avatar-base-icon="t3-code"');
     expect(feedHtml).not.toContain("pointer-events-none");
+    const toolbarTags = Array.from(
+      feedHtml.matchAll(
+        /<div[^>]*data-testid="message-actions-toolbar"[^>]*>/g,
+      ),
+      (match) => match[0],
+    );
+    expect(toolbarTags.length).toBeGreaterThan(0);
+    for (const tag of toolbarTags) {
+      expect(tag).not.toMatch(/\b(?:sm:|md:)?absolute\b/);
+      expect(tag).toContain("md:col-start-3");
+      expect(tag).toContain("md:row-start-1");
+    }
     expect(feedHtml.indexOf('data-testid="latest-reply-bar"')).toBeLessThan(
       feedHtml.lastIndexOf('data-testid="message-actions-toolbar"'),
     );

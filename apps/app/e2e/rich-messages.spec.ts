@@ -1125,6 +1125,9 @@ test.describe("Rich message presentation E2E", () => {
     const humanSecondId = await alice.message(
       "Grouped follow-up within five minutes before edit.",
     );
+    const groupedLinkId = await alice.message(
+      `${"W".repeat(42)} [open](https://example.com/path/42)`,
+    );
 
     const agentDualId = await sendMachine(
       claudePat,
@@ -1144,13 +1147,21 @@ test.describe("Rich message presentation E2E", () => {
 
     await sql`update public.messages set posted_at = '2026-12-23T07:58:00.000Z' where id = ${humanFirstId}`;
     await sql`update public.messages set posted_at = '2026-12-23T08:01:00.000Z', revision_count = 1, edited_at = '2026-12-23T08:01:30.000Z' where id = ${humanSecondId}`;
+    await sql`update public.messages set posted_at = '2026-12-23T08:01:30.000Z' where id = ${groupedLinkId}`;
     await sql`update public.messages set posted_at = '2026-12-23T08:02:00.000Z' where id = ${agentDualId}`;
     await sql`update public.messages set posted_at = '2026-12-23T08:03:00.000Z' where id = ${customPromotedId}`;
 
     const laContext = await browser.newContext({
-      viewport: { width: 1280, height: 800 },
+      viewport: { width: 1280, height: 720 },
       timezoneId: "America/Los_Angeles",
     });
+    await laContext.route("https://example.com/**", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/html",
+        body: "<!doctype html><title>ok</title>",
+      }),
+    );
     const laErrors: string[] = [];
     const laConsoleErrors: string[] = [];
     try {
@@ -1172,6 +1183,36 @@ test.describe("Rich message presentation E2E", () => {
         firstCard.locator('[data-avatar-variant="human"]'),
       ).toHaveAttribute("data-avatar-shape", "circle");
       await expect(secondCard.getByTestId("edited-badge")).toHaveText("Edited");
+
+      const groupedLinkCard = feed.locator(
+        `[data-message-id="${groupedLinkId}"]`,
+      );
+      await expect(groupedLinkCard).toHaveAttribute("data-grouped", "true");
+      const openLink = groupedLinkCard.getByRole("link", { name: "open" });
+      const groupedToolbar = groupedLinkCard.getByTestId(
+        "message-actions-toolbar",
+      );
+      const [linkBox, toolbarBox] = await Promise.all([
+        openLink.boundingBox(),
+        groupedToolbar.boundingBox(),
+      ]);
+      expect(linkBox).not.toBeNull();
+      expect(toolbarBox).not.toBeNull();
+      if (linkBox !== null && toolbarBox !== null) {
+        const overlapsHorizontally =
+          linkBox.x < toolbarBox.x + toolbarBox.width &&
+          linkBox.x + linkBox.width > toolbarBox.x;
+        const overlapsVertically =
+          linkBox.y < toolbarBox.y + toolbarBox.height &&
+          linkBox.y + linkBox.height > toolbarBox.y;
+        expect(overlapsHorizontally && overlapsVertically).toBe(false);
+      }
+      const popupPromise = page.waitForEvent("popup");
+      await openLink.click();
+      const popup = await popupPromise;
+      expect(popup.url()).toBe("https://example.com/path/42");
+      await popup.close();
+      await expect(page.getByTestId("thread-drawer")).toHaveCount(0);
 
       await expect(
         firstCard.locator('[data-smart-link="github_pr"]'),

@@ -55,3 +55,44 @@ export function LatestReplySummaryBar({
     </Button>
   );
 }
+
+export function MessageCardLatestReply({
+  inThreadView,
+  latestReply,
+  replyCount,
+  threadRootMessageId,
+  threadTargetId,
+  onOpenThread,
+}: {
+  readonly inThreadView: boolean;
+  readonly latestReply: WebThreadReplyPreview | null;
+  readonly replyCount: number;
+  readonly threadRootMessageId: string | null;
+  readonly threadTargetId: string;
+  readonly onOpenThread?: ((rootMessageId: string) => void) | undefined;
+}): React.JSX.Element | null {
+  if (inThreadView || latestReply === null) return null;
+  if (
+    onOpenThread !== undefined &&
+    threadRootMessageId === null &&
+    replyCount > 0
+  ) {
+    return (
+      <div className="mt-2">
+        <LatestReplySummaryBar
+          latestReply={latestReply}
+          replyCount={replyCount}
+          onOpenThread={() => onOpenThread(threadTargetId)}
+        />
+      </div>
+    );
+  }
+  return (
+    <p
+      data-testid="latest-reply"
+      className="mt-1 truncate text-sm text-ink-muted"
+    >
+      {latestReply.senderDisplayName} · {latestReply.snippet}
+    </p>
+  );
+}

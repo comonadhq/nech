@@ -17,13 +17,16 @@ import {
   type WorkspaceShellView,
 } from "../../lib/workspace-shell-model";
 import type { ActiveMemberOption } from "../message-composer";
-import { LatestReplySummaryBar } from "./latest-reply-summary-bar";
+import { MessageCardLatestReply } from "./latest-reply-summary-bar";
 import {
   canEditMessageCard,
   isMessageRedacted,
   MessageCardBody,
 } from "./message-block-renderer";
-import { MessageCardActions } from "./message-card-actions";
+import {
+  MessageCardActions,
+  MessageRedactControls,
+} from "./message-card-actions";
 import {
   submitMessageDelete,
   submitMessageEdit,
@@ -240,6 +243,14 @@ export function MessageCard({
     !isRedacted &&
     canRedactCorrelatedMessage(view.viewer.canManageWorkspace, message);
   const timestamp = formatMessageTimestamp(message.postedAt, timeContext);
+  const stackActionsBelow = inThreadView && grouped;
+  const hasHeaderRow = !grouped;
+  const gridClass = stackActionsBelow
+    ? "grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3"
+    : "grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 md:grid-cols-[2rem_minmax(0,1fr)_auto] [@media(hover:none)]:grid-cols-[2rem_minmax(0,1fr)]";
+  const bodyColumnClass = hasHeaderRow
+    ? "col-start-2 min-w-0 md:col-span-2 md:row-start-2 [@media(hover:none)]:col-span-1"
+    : "col-start-2 row-start-1 min-w-0";
 
   return (
     <li
@@ -257,18 +268,39 @@ export function MessageCard({
           : "group/msg relative rounded-lg px-3 pb-2 pt-3 transition-colors hover:bg-surface-subtle/70 aria-current:border-l-2 aria-current:border-l-accent aria-current:bg-surface-subtle"
       }
     >
-      <div className="flex items-start gap-3">
-        <MessageCardGutter
-          message={message}
-          grouped={grouped}
-          timestamp={timestamp}
-        />
-        <div className="min-w-0 flex-1">
-          <MessageCardHeader
+      <div className={gridClass}>
+        <div
+          className={
+            hasHeaderRow
+              ? "col-start-1 row-start-1 md:row-span-2"
+              : "col-start-1 row-start-1"
+          }
+        >
+          <MessageCardGutter
             message={message}
             grouped={grouped}
             timestamp={timestamp}
           />
+        </div>
+
+        {hasHeaderRow ? (
+          <div className="col-start-2 row-start-1 min-w-0">
+            <MessageCardHeader
+              message={message}
+              grouped={false}
+              timestamp={timestamp}
+            />
+          </div>
+        ) : null}
+
+        <div className={bodyColumnClass}>
+          {!hasHeaderRow ? (
+            <MessageCardHeader
+              message={message}
+              grouped
+              timestamp={timestamp}
+            />
+          ) : null}
 
           {message.status === "deleted" ? (
             <p
@@ -305,25 +337,14 @@ export function MessageCard({
             />
           )}
 
-          {hasClickableLatestReplyBar &&
-          message.latestReply !== null &&
-          onOpenThread !== undefined ? (
-            <div className="mt-2">
-              <LatestReplySummaryBar
-                latestReply={message.latestReply}
-                replyCount={message.replyCount}
-                onOpenThread={() => onOpenThread(threadTargetId)}
-              />
-            </div>
-          ) : !inThreadView && message.latestReply !== null ? (
-            <p
-              data-testid="latest-reply"
-              className="mt-1 truncate text-sm text-ink-muted"
-            >
-              {message.latestReply.senderDisplayName} ·{" "}
-              {message.latestReply.snippet}
-            </p>
-          ) : null}
+          <MessageCardLatestReply
+            inThreadView={inThreadView}
+            latestReply={message.latestReply}
+            replyCount={message.replyCount}
+            threadRootMessageId={message.threadRootMessageId}
+            threadTargetId={threadTargetId}
+            onOpenThread={onOpenThread}
+          />
 
           {actionError !== null ? (
             <div className="mt-2">
@@ -333,30 +354,36 @@ export function MessageCard({
             </div>
           ) : null}
 
-          <MessageCardActions
-            message={message}
-            isEditing={isEditing}
+          <MessageRedactControls
             busy={busy}
             canRedact={canRedact}
             choosingReason={choosingReason}
-            showThreadButton={showThreadButton}
-            threadTargetId={threadTargetId}
-            canEdit={canEdit}
-            canDelete={canDelete}
-            confirmingDelete={confirmingDelete}
             onToggleRedactReasons={() => setChoosingReason(!choosingReason)}
             onSelectRedactReason={(reason) => void redact(reason)}
-            onOpenThread={onOpenThread}
-            onOpenRevisions={onOpenRevisions}
-            onStartEdit={startEdit}
-            onStartDelete={() => {
-              setActionError(null);
-              setConfirmingDelete(true);
-            }}
-            onConfirmDelete={() => void handleConfirmDelete()}
-            onCancelDelete={() => setConfirmingDelete(false)}
           />
         </div>
+
+        <MessageCardActions
+          message={message}
+          isEditing={isEditing}
+          busy={busy}
+          choosingReason={choosingReason}
+          showThreadButton={showThreadButton}
+          threadTargetId={threadTargetId}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          confirmingDelete={confirmingDelete}
+          stackBelowBody={stackActionsBelow}
+          onOpenThread={onOpenThread}
+          onOpenRevisions={onOpenRevisions}
+          onStartEdit={startEdit}
+          onStartDelete={() => {
+            setActionError(null);
+            setConfirmingDelete(true);
+          }}
+          onConfirmDelete={() => void handleConfirmDelete()}
+          onCancelDelete={() => setConfirmingDelete(false)}
+        />
       </div>
     </li>
   );
