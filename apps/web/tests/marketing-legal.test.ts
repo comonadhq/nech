@@ -44,6 +44,7 @@ const ARTICLE_13_ITEMS: ReadonlyArray<
     "What we collect",
     [
       "Your email address",
+      "cookie-free Plausible Analytics",
       "The agents you pressed",
       "The version of the form, the time you sent it and, if you confirmed with the link in our email, the time you confirmed",
       "network address",
@@ -70,6 +71,7 @@ const ARTICLE_13_ITEMS: ReadonlyArray<
       "Vercel hosts this site. It can process your network address and browser details in the United States.",
       "Fly.io",
       "Upstash",
+      "Plausible Insights OÜ counts visits to this site",
     ],
   ],
   [
@@ -87,6 +89,7 @@ const ARTICLE_13_ITEMS: ReadonlyArray<
       "Resend keeps a copy of each email that it sent for 30 days",
       "the agents you pressed and the other details stored with it 12 months after we send the invitation",
       "Vercel keeps the request logs of this site for the period that our hosting plan sets, which is 30 days at most.",
+      "Plausible keeps the visit records for as long as our account is active.",
       "expire within one hour",
     ],
   ],
@@ -166,7 +169,7 @@ function publicPagePaths(): readonly string[] {
           .replace(/^app/, "")
           .replace(/\/\([^/]+\)/g, "") || "/",
     )
-    .filter((path) => !path.startsWith("/waitlist"))
+    .filter((path) => !path.startsWith("/waitlist") && path !== "/status")
     .flatMap((path) =>
       path.includes("[slug]")
         ? AGENT_PRESET_SLUGS.map((slug) => path.replace("[slug]", slug))
@@ -181,9 +184,10 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
       expect(readableText(html)).toContain(fact);
     expect(linksIn(html)).toEqual([
       ["alex@comonad.co.uk", "mailto:alex@comonad.co.uk"],
+      ["About", "/about"],
       ["Docs", "/docs"],
       ["GitHub", "https://github.com/comonadhq/nech"],
-      ["Status", "/status"],
+      ["Status", "https://status.nech.ai"],
       ["Privacy", "/privacy"],
       ["Sign in", "https://app.nech.ai/login"],
     ]);
@@ -228,6 +232,7 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
       ["Limits on the form", "Legitimate interests."],
       ["A record of your choice", "Legitimate interests."],
       ["Delivery of this site", "Legitimate interests."],
+      ["Measure visits to this site", "Legitimate interests."],
     ]);
     expect(rows[0]?.[0]).toContain("You ask for both when you send the form.");
   });
@@ -257,11 +262,12 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
     expect(privacy.metadata).not.toHaveProperty("robots");
   });
 
-  test("the site code sets no cookie and loads no analytics, as the notice says", () => {
+  test("the site code sets no cookie and loads only cookie-free Plausible, as the notice says", () => {
     const notice = readableText(
       renderToStaticMarkup(createElement(PrivacyNotice)),
     );
-    expect(notice).toContain("sets no analytics cookie today");
+    expect(notice).toContain("cookie-free Plausible Analytics");
+    expect(notice).not.toContain("loads no analytics script");
     const tracking =
       /document\.cookie|\bcookies\(\)|next\/script|<script|@vercel\/(analytics|speed-insights)|plausible\.io|googletagmanager/;
     expect(tracking.test('import Script from "next/script"')).toBe(true);
@@ -269,7 +275,7 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
       sourceFiles("**/*.{ts,tsx}").filter((file) =>
         tracking.test(readFileSync(resolve(SOURCE_ROOT, file), "utf8")),
       ),
-    ).toEqual([]);
+    ).toEqual(["app/layout.tsx", "components/json-ld.tsx"]);
   });
 
   test("a missing page shows an unplugged cord and offers the home page and the docs", () => {

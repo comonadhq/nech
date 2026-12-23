@@ -7,6 +7,7 @@ export const metadata = {
   title: "Privacy notice",
   description:
     "How Comonad Limited uses personal data on nech.ai and on the waiting list.",
+  alternates: { canonical: "/privacy" },
 };
 
 const COMPLAINT_URL = "https://ico.org.uk/make-a-complaint/";
@@ -41,6 +42,11 @@ const PURPOSES = [
     purpose: "Delivery of this site",
     basis:
       "Legitimate interests. Our host needs your network address to send you the pages.",
+  },
+  {
+    purpose: "Measure visits to this site",
+    basis:
+      "Legitimate interests. We count which pages people open, without a cookie and without a profile of you.",
   },
 ] as const;
 
@@ -114,8 +120,12 @@ function CollectedData() {
       </p>
       <p>
         When you open a page, your browser sends your network address and
-        browser details to our host. This site sets no analytics cookie today
-        and loads no analytics script.
+        browser details to our host. This site uses cookie-free Plausible
+        Analytics. The script sets no cookie and writes nothing to your device.
+        It sends the page address, the referrer, and a count of the visit.
+        Plausible uses the network address and browser details to make a daily
+        identifier, then discards them. It stores the browser, the device type
+        and an approximate location.
       </p>
     </ManualSection>
   );
@@ -156,6 +166,12 @@ function Recipients() {
           Upstash holds the short-lived counters that limit requests, in the UK
           or the EU.
         </li>
+        <li>
+          Plausible Insights OÜ counts visits to this site. It processes that
+          data in the European Union. It holds the page address, the referrer,
+          the browser, the device type and an approximate location. It does not
+          store the raw network address.
+        </li>
       </NoticeList>
       <p>
         The EU standard contractual clauses and the UK Addendum cover the
@@ -194,6 +210,11 @@ function Retention() {
           Vercel keeps the request logs of this site for the period that our
           hosting plan sets, which is 30 days at most. A log can hold your
           network address and browser details.
+        </li>
+        <li>
+          Plausible keeps the visit records for as long as our account is
+          active. After we delete the account, copies in backups go within 30
+          days.
         </li>
       </NoticeList>
     </ManualSection>

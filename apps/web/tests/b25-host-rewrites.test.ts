@@ -1,23 +1,69 @@
 import { expect, test } from "bun:test";
 import config from "../next.config";
 
-test("docs.nech.ai and status.nech.ai root rewrites run in beforeFiles ahead of the homepage", async () => {
-  expect(config.rewrites).toBeDefined();
-  const rewrites = await config.rewrites?.();
+test("status.nech.ai is no longer rewritten onto the marketing app", async () => {
+  const rewrites = config.rewrites ? await config.rewrites() : undefined;
+  if (rewrites === undefined) return;
   expect(Array.isArray(rewrites)).toBe(false);
   if (!rewrites || Array.isArray(rewrites)) {
     throw new Error("expected object-form rewrites with beforeFiles");
   }
-  expect(rewrites.beforeFiles).toEqual([
-    {
-      source: "/",
-      has: [{ type: "host", value: "docs.nech.ai" }],
-      destination: "/docs",
-    },
-    {
-      source: "/",
-      has: [{ type: "host", value: "status.nech.ai" }],
-      destination: "/status",
-    },
-  ]);
+  expect(rewrites.beforeFiles ?? []).toEqual([]);
+});
+
+test("www.nech.ai, docs.nech.ai, /updates and /status permanently redirect to the canonical host", async () => {
+  expect(config.redirects).toBeDefined();
+  const redirects = await config.redirects?.();
+  expect(redirects).toEqual(
+    expect.arrayContaining([
+      {
+        source: "/",
+        has: [{ type: "host", value: "www.nech.ai" }],
+        destination: "https://nech.ai/",
+        statusCode: 301,
+      },
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "www.nech.ai" }],
+        destination: "https://nech.ai/:path*",
+        statusCode: 301,
+      },
+      {
+        source: "/",
+        has: [{ type: "host", value: "docs.nech.ai" }],
+        destination: "https://nech.ai/docs",
+        statusCode: 301,
+      },
+      {
+        source: "/docs",
+        has: [{ type: "host", value: "docs.nech.ai" }],
+        destination: "https://nech.ai/docs",
+        statusCode: 301,
+      },
+      {
+        source: "/docs/:path*",
+        has: [{ type: "host", value: "docs.nech.ai" }],
+        destination: "https://nech.ai/docs/:path*",
+        statusCode: 301,
+      },
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "docs.nech.ai" }],
+        destination: "https://nech.ai/docs/:path*",
+        statusCode: 301,
+      },
+      { source: "/updates", destination: "/", statusCode: 301 },
+      { source: "/updates/:path*", destination: "/", statusCode: 301 },
+      {
+        source: "/status",
+        destination: "https://status.nech.ai",
+        statusCode: 301,
+      },
+      {
+        source: "/status/:path*",
+        destination: "https://status.nech.ai",
+        statusCode: 301,
+      },
+    ]),
+  );
 });

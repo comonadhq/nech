@@ -57,7 +57,7 @@ export function cachedStorageProbe(
 export function healthResponse() {
   return Response.json(
     { ok: true },
-    { headers: { "cache-control": "no-store" } },
+    { headers: { "cache-control": "no-store", "X-Robots-Tag": "noindex" } },
   );
 }
 export async function evaluateReadiness(
@@ -75,6 +75,9 @@ export async function evaluateReadiness(
   const ok = Boolean(db && realtime && storage && !draining);
   return Response.json(
     { ok, checks: { db, realtime, storage, draining } },
-    { status: ok ? 200 : 503, headers: { "cache-control": "no-store" } },
+    {
+      status: ok ? 200 : 503,
+      headers: { "cache-control": "no-store", "X-Robots-Tag": "noindex" },
+    },
   );
 }

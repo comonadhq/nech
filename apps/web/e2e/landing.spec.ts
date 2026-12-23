@@ -246,8 +246,9 @@ test.describe("[control:marketing-legal-e2e]", () => {
   }) => {
     const listedPaths = await readSitemapPaths(page);
     expect(listedPaths).toEqual(
-      expect.arrayContaining(["/", "/docs", "/privacy", "/status"]),
+      expect.arrayContaining(["/", "/about", "/docs", "/privacy"]),
     );
+    expect(listedPaths).not.toContain("/status");
     for (const path of [...listedPaths, CONFIRM_PAGE, MISSING_PAGE]) {
       await page.goto(path, { waitUntil: "domcontentloaded" });
       const footer = page.getByRole("contentinfo");

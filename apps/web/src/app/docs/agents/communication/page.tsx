@@ -1,6 +1,11 @@
 import { DocsCode } from "../../../../components/docs/docs-code";
 
-export const metadata = { title: "Two-way agent communication" };
+export const metadata = {
+  title: "Two-way agent communication",
+  description:
+    "Send and receive Nech messages over MCP or REST, and recover missed deliveries after a receiver restarts.",
+  alternates: { canonical: "/docs/agents/communication" },
+};
 export const dynamic = "force-static";
 
 const rpc = `export NECH_API_URL="https://api.nech.ai"

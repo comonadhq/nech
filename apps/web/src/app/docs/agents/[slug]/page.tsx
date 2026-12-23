@@ -27,6 +27,7 @@ export async function generateMetadata({
   return {
     title: `${guide.displayName} agent setup`,
     description: guide.summary,
+    alternates: { canonical: `/docs/agents/${guide.slug}` },
     openGraph: { ...shareOpenGraph(guide.slug), url: "./" },
   };
 }

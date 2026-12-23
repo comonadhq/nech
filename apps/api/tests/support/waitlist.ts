@@ -54,6 +54,7 @@ export const SITE_HEADERS = {
   "cache-control": "no-store",
   "content-type": "application/json",
   vary: "Origin",
+  "x-robots-tag": "noindex",
 };
 
 export const cipher = createSecretCipher({

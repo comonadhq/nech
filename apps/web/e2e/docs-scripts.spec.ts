@@ -18,7 +18,6 @@ const PUBLIC_PAGES = [
   "/docs/api",
   "/docs/cli",
   "/docs/security",
-  "/status",
   "/privacy",
   "/no-such-page",
 ] as const;

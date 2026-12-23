@@ -2,7 +2,12 @@ import { routeAccess } from "../../../components/docs/api-operation";
 import { ReferenceDirectory } from "../../../components/docs/reference-directory";
 import { REFERENCE } from "../../../lib/reference.generated";
 
-export const metadata = { title: "CLI operations" };
+export const metadata = {
+  title: "CLI operations",
+  description:
+    "Find each Nech CLI operation, the HTTP route it calls, and the fields that the command needs.",
+  alternates: { canonical: "/docs/cli" },
+};
 
 const ENTRIES = REFERENCE.cliOperations.map((operation) => ({
   label: operation.id,

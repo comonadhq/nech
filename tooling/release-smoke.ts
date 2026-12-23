@@ -105,7 +105,14 @@ async function publicSmoke(target: string, docs: string, transport: Transport) {
   await page("/docs", "Documentation");
   await probe(transport, new URL("/api/health", docs));
   await probe(transport, new URL("/api/ready", docs));
-  await page("/status", "System status");
+  const status = await send(transport, new URL("/status", docs));
+  requireStatus(status, 301, "/status");
+  const location = status.headers.get("location") ?? "";
+  if (
+    location !== "https://status.nech.ai" &&
+    location !== "https://status.nech.ai/"
+  )
+    throw new Error("/status: expected https://status.nech.ai");
   const unauthenticated = await send(
     transport,
     new URL("/mcp", target),

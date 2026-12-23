@@ -414,6 +414,10 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   }
   const canonicalMcpResource = `${publicApiOrigin}/mcp`;
   const app = new Hono();
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("X-Robots-Tag", "noindex");
+  });
   const requestContexts = new WeakMap<
     Request,
     ReturnType<typeof requestContextFromHeaders>
@@ -429,6 +433,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     const context = getRequestContext(c.req.raw);
     c.header("X-Request-Id", context.requestId);
     c.header("Cache-Control", "no-store");
+    c.header("X-Robots-Tag", "noindex");
     deps.logger?.child(context).error("Unhandled request error", {
       method: c.req.method,
       error: error.message,
