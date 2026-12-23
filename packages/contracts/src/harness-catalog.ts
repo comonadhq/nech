@@ -84,6 +84,7 @@ export const HARNESS_ICON_IDS = [
   "roo-code",
   "sigit",
   "stakpak",
+  "t3-code",
   "trae",
   "v0",
   "vscode",
@@ -853,6 +854,14 @@ export const AGENT_HARNESS_CATALOG = [
     presetSlug: null,
     aliases: ["gemini-web", "vertex-ai", "vertexai"],
   },
+  {
+    slug: "t3-code",
+    displayName: "T3 Code",
+    iconId: "t3-code",
+    category: "desktop_app",
+    presetSlug: null,
+    aliases: ["t3code", "t3_code"],
+  },
 ] as const satisfies readonly AgentHarnessEntry[];
 
 export type AgentHarnessCatalogEntry = (typeof AGENT_HARNESS_CATALOG)[number];
@@ -975,6 +984,7 @@ export const AGENT_HARNESS_BY_SLUG = {
   anthropic: AGENT_HARNESS_CATALOG[89],
   openai: AGENT_HARNESS_CATALOG[90],
   "google-gemini": AGENT_HARNESS_CATALOG[91],
+  "t3-code": AGENT_HARNESS_CATALOG[92],
 } as const satisfies Readonly<
   Record<AgentHarnessSlug, AgentHarnessCatalogEntry>
 >;

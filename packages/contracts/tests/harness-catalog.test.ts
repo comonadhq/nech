@@ -26,9 +26,9 @@ const HARNESS_CATALOG_SOURCE_PATH = resolve(
 const PROVIDER_SLUG_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 describe("Step 1 Harness Catalog and Sender Harness normalization", () => {
-  test("[control:sh-norm-catalog] exports 92 Effect-free catalog entries with valid provider slugs, unique lookup keys, and idempotent normalization", () => {
-    expect(AGENT_HARNESS_CATALOG).toHaveLength(92);
-    expect(AGENT_HARNESS_SLUGS).toHaveLength(92);
+  test("[control:sh-norm-catalog] exports 93 Effect-free catalog entries with valid provider slugs, unique lookup keys, and idempotent normalization", () => {
+    expect(AGENT_HARNESS_CATALOG).toHaveLength(93);
+    expect(AGENT_HARNESS_SLUGS).toHaveLength(93);
 
     const source = readFileSync(HARNESS_CATALOG_SOURCE_PATH, "utf8");
     expect(source).not.toMatch(/from\s+["'](?:effect|@effect\/)/);
@@ -121,6 +121,11 @@ describe("Step 1 Harness Catalog and Sender Harness normalization", () => {
       ok: true,
       value: "OpenClaw",
     });
+    expect(normalizeSenderHarness("t3code")).toEqual({
+      ok: true,
+      value: "T3 Code",
+    });
+    expect(resolveHarnessIconId("t3 code")).toBe("t3-code");
     expect(normalizeSenderHarness("Self-made")).toEqual({
       ok: true,
       value: "Custom",
