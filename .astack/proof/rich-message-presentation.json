@@ -40,6 +40,10 @@
       "obligation": "RM-UI-01"
     },
     {
+      "path": "packages/ui/src/lib/scroll-visibility.ts",
+      "obligation": "RM-UI-01"
+    },
+    {
       "path": "packages/ui/src/index.ts",
       "obligation": "RM-UI-01"
     },
