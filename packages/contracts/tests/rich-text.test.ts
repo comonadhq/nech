@@ -4068,6 +4068,13 @@ describe("rich text parser and link policy", () => {
 
     expect(
       toPlainMessagePreview({
+        text: "Keep `$$` and `$&` and `$'` literal in code",
+        maxCodePoints: 160,
+      }),
+    ).toBe("Keep $$ and $& and $' literal in code");
+
+    expect(
+      toPlainMessagePreview({
         text: "Bare https://github.com/a/b/pull/1 vs explicit [https://github.com/a/b/pull/1](https://github.com/a/b/pull/1)",
         maxCodePoints: 160,
       }),

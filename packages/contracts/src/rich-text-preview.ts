@@ -221,7 +221,10 @@ function finalizePreviewPieces(pieces: readonly PreviewPiece[]): string {
   for (let idx = 0; idx < codeSpans.length; idx += 1) {
     const span = codeSpans[idx];
     if (span !== undefined) {
-      restored = restored.replaceAll(`${openToken}${idx}${closeToken}`, span);
+      restored = restored.replaceAll(
+        `${openToken}${idx}${closeToken}`,
+        () => span,
+      );
     }
   }
   return restored;
