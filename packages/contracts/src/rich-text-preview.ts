@@ -1,8 +1,7 @@
 import { parseRichText } from "./rich-text";
 import {
   DEFAULT_WORKSPACE_ORIGINS,
-  formatSmartLinkLabel,
-  shortenUrlLabel,
+  resolveBareSmartLink,
   type RichBlock,
   type RichInline,
   type RichPhrase,
@@ -277,16 +276,13 @@ function collectInlinePieces(
         collectInlinePieces(node.children, out);
         break;
       case "external_link": {
-        const label = flattenPhrases(node.children).trim();
-        const isBare =
-          node.hostHint === undefined &&
-          (label === "" ||
-            label === node.href ||
-            label === shortenUrlLabel(node.href));
-        out.push({
-          kind: "raw",
-          text: isBare ? formatSmartLinkLabel(node.href).label : label,
-        });
+        const smart = resolveBareSmartLink(node);
+        if (smart !== null) {
+          out.push({ kind: "raw", text: smart.label });
+        } else {
+          const label = flattenPhrases(node.children).trim();
+          out.push({ kind: "raw", text: label === "" ? node.href : label });
+        }
         break;
       }
       case "workspace_link": {

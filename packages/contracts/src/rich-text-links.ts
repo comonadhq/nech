@@ -90,6 +90,7 @@ export type RichInline =
       readonly href: ExternalHref;
       readonly children: readonly RichPhrase[];
       readonly hostHint?: string | undefined;
+      readonly bare?: true | undefined;
     }
   | {
       readonly kind: "workspace_link";
@@ -607,6 +608,15 @@ export function formatSmartLinkLabel(url: string): SmartLinkLabel {
     kind: "web",
     compact: isHttps || label !== `${originPrefix}${tail}`,
   };
+}
+
+export function resolveBareSmartLink(
+  node: Extract<RichInline, { readonly kind: "external_link" }>,
+): SmartLinkLabel | null {
+  if (node.bare !== true || node.hostHint !== undefined) return null;
+  const smart = formatSmartLinkLabel(node.href);
+  if (smart.kind === "mailto" || smart.kind === "raw") return null;
+  return smart;
 }
 
 export function shortenUrlLabel(url: string): string {

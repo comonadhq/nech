@@ -517,6 +517,7 @@ describe("rich message view builder and renderer", () => {
             "Task https://linear.app/nech/issue/NECH-42/avatars",
             "Local http://localhost:3700/status",
             "[Release notes](https://github.com/comonadhq/nech/pull/64)",
+            "[https://github.com/a/b/pull/1](https://github.com/a/b/pull/1)",
             "[https://a.com/login](https://b.com/phish)",
             "Ping @bob",
           ].join(" "),
@@ -555,6 +556,8 @@ describe("rich message view builder and renderer", () => {
     expect(memberHtml).toContain("linear.app/NECH-42");
     expect(memberHtml).toContain("http://localhost:3700/status");
     expect(memberHtml).toContain(">Release notes<");
+    expect(memberHtml).toContain(">https://github.com/a/b/pull/1<");
+    expect(memberHtml).not.toContain("github.com/a/b#1");
     expect(memberHtml).toContain(">https://a.com/login<");
     expect(memberHtml).toContain('data-testid="link-host-hint"');
     expect(memberHtml).toContain(">(b.com)<");

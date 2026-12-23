@@ -7,6 +7,7 @@ import {
 import {
   DEFAULT_WORKSPACE_ORIGINS,
   formatSmartLinkLabel,
+  resolveBareSmartLink,
   resolveRichLink,
   RICH_TEXT_LIMITS,
   shortenUrlLabel,
@@ -34,6 +35,7 @@ import {
 export {
   DEFAULT_WORKSPACE_ORIGINS,
   formatSmartLinkLabel,
+  resolveBareSmartLink,
   resolveRichLink,
   RICH_TEXT_LIMITS,
   shortenUrlLabel,

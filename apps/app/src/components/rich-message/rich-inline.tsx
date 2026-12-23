@@ -1,10 +1,8 @@
 "use client";
 
 import {
-  formatSmartLinkLabel,
-  shortenUrlLabel,
+  resolveBareSmartLink,
   type RichInline,
-  type SmartLinkLabel,
   type WorkflowStatusTag,
 } from "@nech/contracts";
 import { Badge, HarnessIcon, LinkSiteIcon, type BadgeProps } from "@nech/ui";
@@ -62,20 +60,6 @@ function statusTagTone(tag: WorkflowStatusTag): BadgeProps["tone"] {
       return unhandled;
     }
   }
-}
-
-function resolveBareSmartLink(
-  node: Extract<RichInline, { readonly kind: "external_link" }>,
-): SmartLinkLabel | null {
-  if (node.hostHint !== undefined || node.children.length !== 1) return null;
-  const first = node.children[0];
-  if (first === undefined || first.kind !== "text") return null;
-  if (first.text !== shortenUrlLabel(node.href) && first.text !== node.href) {
-    return null;
-  }
-  const smart = formatSmartLinkLabel(node.href);
-  if (smart.kind === "mailto" || smart.kind === "raw") return null;
-  return smart;
 }
 
 export function renderRichInlines(

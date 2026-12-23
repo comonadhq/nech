@@ -732,6 +732,7 @@ describe("rich text parser and link policy", () => {
             kind: "external_link",
             href: "https://example.com/",
             children: [{ kind: "text", text: "https://example.com" }],
+            bare: true,
           },
         ],
       },
@@ -757,6 +758,7 @@ describe("rich text parser and link policy", () => {
             kind: "external_link",
             href: "https://example.com/list",
             children: [{ kind: "text", text: "https://example.com/list" }],
+            bare: true,
           },
         ],
       },
@@ -912,6 +914,7 @@ describe("rich text parser and link policy", () => {
             kind: "external_link",
             href: "https://example.com/",
             children: [{ kind: "text", text: "https://example.com" }],
+            bare: true,
           },
         ],
       },
@@ -1041,6 +1044,7 @@ describe("rich text parser and link policy", () => {
             kind: "external_link",
             href: "https://example.com/tab",
             children: [{ kind: "text", text: "https://example.com/tab" }],
+            bare: true,
           },
         ],
       },
@@ -1530,6 +1534,7 @@ describe("rich text parser and link policy", () => {
             kind: "external_link",
             href: "https://example.com/",
             children: [{ kind: "text", text: "https://example.com" }],
+            bare: true,
           },
           { kind: "text", text: " " },
           {
@@ -2402,6 +2407,7 @@ describe("rich text parser and link policy", () => {
             text: "https://en.wikipedia.org/wiki/Markdown_(markup_language)",
           },
         ],
+        bare: true,
       },
       {
         kind: "external_link",
@@ -2412,6 +2418,7 @@ describe("rich text parser and link policy", () => {
             text: "https://[2001:db8::1]",
           },
         ],
+        bare: true,
       },
       {
         kind: "external_link",
@@ -2609,6 +2616,7 @@ describe("rich text parser and link policy", () => {
         children: [
           { kind: "text", text: "https://xn--bcher-kva.example/catalog" },
         ],
+        bare: true,
       },
       {
         kind: "external_link",
@@ -2740,11 +2748,13 @@ describe("rich text parser and link policy", () => {
         kind: "external_link",
         href: "mailto:info@xn--bcher-kva.example",
         children: [{ kind: "text", text: "mailto:info@xn--bcher-kva.example" }],
+        bare: true,
       },
       {
         kind: "external_link",
         href: "mailto:info@xn--bcher-kva.example",
         children: [{ kind: "text", text: "mailto:info@xn--bcher-kva.example" }],
+        bare: true,
       },
       {
         kind: "external_link",
@@ -3026,11 +3036,13 @@ describe("rich text parser and link policy", () => {
         kind: "external_link",
         href: "https://example.com/docs",
         children: [{ kind: "text", text: "https://example.com/docs" }],
+        bare: true,
       },
       {
         kind: "external_link",
         href: "https://example.com/",
         children: [{ kind: "text", text: "https://example.com" }],
+        bare: true,
       },
     ]);
 
@@ -3209,6 +3221,7 @@ describe("rich text parser and link policy", () => {
             kind: "external_link",
             href: "https://portal.example/",
             children: [{ kind: "text", text: "https://portal.example" }],
+            bare: true,
           },
           { kind: "text", text: ")" },
         ],
@@ -3849,6 +3862,7 @@ describe("rich text parser and link policy", () => {
         kind: "external_link",
         href: "https://example.org/",
         children: [{ kind: "text", text: "https://example.org" }],
+        bare: true,
       },
     ]);
 
@@ -3873,6 +3887,7 @@ describe("rich text parser and link policy", () => {
         kind: "external_link",
         href: "https://example.com/doc",
         children: [{ kind: "text", text: "https://example.com/doc" }],
+        bare: true,
       },
     ]);
 
@@ -3911,6 +3926,7 @@ describe("rich text parser and link policy", () => {
         kind: "external_link",
         href: "https://bar.com/",
         children: [{ kind: "text", text: "https://bar.com" }],
+        bare: true,
       },
     ]);
   });
@@ -4049,6 +4065,13 @@ describe("rich text parser and link policy", () => {
     ).toBe(
       "Check bad and it and del and code and a b and nested and [bad](javascript:alert(1))",
     );
+
+    expect(
+      toPlainMessagePreview({
+        text: "Bare https://github.com/a/b/pull/1 vs explicit [https://github.com/a/b/pull/1](https://github.com/a/b/pull/1)",
+        maxCodePoints: 160,
+      }),
+    ).toBe("Bare github.com/a/b#1 vs explicit https://github.com/a/b/pull/1");
 
     expect(
       toPlainMessagePreview({

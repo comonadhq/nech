@@ -444,6 +444,7 @@ export {
   formatSmartLinkLabel,
   parseRichMessageBlocks,
   parseRichText,
+  resolveBareSmartLink,
   resolveRichLink,
   RICH_TEXT_LIMITS,
   shortenUrlLabel,

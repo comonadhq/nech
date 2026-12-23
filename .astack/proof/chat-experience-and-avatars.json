@@ -16,6 +16,10 @@
       "obligation": "CE-MCP-01"
     },
     {
+      "path": "packages/contracts/src/rich-text-inline.ts",
+      "obligation": "CE-LINK-01"
+    },
+    {
       "path": "packages/contracts/src/rich-text-links.ts",
       "obligation": "CE-LINK-01"
     },

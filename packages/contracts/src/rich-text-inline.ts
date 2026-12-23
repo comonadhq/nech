@@ -763,6 +763,7 @@ export function parseInlineLines(
           href: decision.href,
           children,
           ...(hostHint !== undefined ? { hostHint } : {}),
+          ...(isBare ? { bare: true as const } : {}),
         };
         if (isBare && brackets.length > 0) {
           rawBareLabels.set(node, rawDestination);

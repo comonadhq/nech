@@ -1120,7 +1120,7 @@ test.describe("Rich message presentation E2E", () => {
     }
 
     const humanFirstId = await alice.message(
-      "Check https://github.com/comonadhq/nech/pull/64 and https://linear.app/nech/issue/NECH-42/avatars and http://localhost:3700/status and [https://a.com/login](https://b.com/phish) with @claude-runner",
+      "Check https://github.com/comonadhq/nech/pull/64 and [https://github.com/a/b/pull/1](https://github.com/a/b/pull/1) and https://linear.app/nech/issue/NECH-42/avatars and http://localhost:3700/status and [https://a.com/login](https://b.com/phish) with @claude-runner",
     );
     const humanSecondId = await alice.message(
       "Grouped follow-up within five minutes before edit.",
@@ -1225,6 +1225,12 @@ test.describe("Rich message presentation E2E", () => {
       await expect(
         firstCard.locator('[data-smart-link="github_pr"]'),
       ).toContainText("github.com/comonadhq/nech#64");
+      const explicitUrlLink = firstCard.getByRole("link", {
+        name: "https://github.com/a/b/pull/1",
+        exact: true,
+      });
+      await expect(explicitUrlLink).toBeVisible();
+      await expect(explicitUrlLink).not.toHaveAttribute("data-smart-link");
       await expect(
         firstCard.locator('[data-smart-link="linear_issue"]'),
       ).toContainText("linear.app/NECH-42");
