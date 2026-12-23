@@ -40,7 +40,7 @@ const TOUCH_REACH = 76;
 
 export const SIDE_BLEED = 56;
 
-interface Pull {
+interface Hold {
   readonly drag: Drag;
   readonly aim: Socket | null | undefined;
 }
@@ -131,7 +131,7 @@ function paintCords(
 export function createCordBoard(parts: BoardParts): CordBoard {
   const { element, panel, pen, handles, act } = parts;
   const stillness = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const pulls = new Map<BoardAgentId, Pull>();
+  const holds = new Map<BoardAgentId, Hold>();
   let { choices } = UNTOUCHED_BOARD;
   let area = readArea(parts);
   let cords: readonly LiveCord[] = [];
@@ -153,12 +153,13 @@ export function createCordBoard(parts: BoardParts): CordBoard {
     );
   const carry = (cord: LiveCord): LiveCord => {
     const { agent } = cord;
-    const pull = pulls.get(agent.id);
-    if (pull === undefined) return cord;
-    const hand = handAt(pull.drag);
-    const aim = aimAt(agent, hand, pull.drag);
-    if (aim !== pull.aim) {
-      pulls.set(agent.id, { ...pull, aim });
+    const hold = holds.get(agent.id);
+    if (hold === undefined) return cord;
+    const { drag } = hold;
+    const hand = handAt(drag);
+    const aim = aimAt(agent, hand, drag);
+    if (drag.isPulled && aim !== hold.aim) {
+      holds.set(agent.id, { drag, aim });
       act({ kind: "pull", agent, aim });
     }
     return carryCord(cord, hand);
@@ -195,20 +196,22 @@ export function createCordBoard(parts: BoardParts): CordBoard {
     wake();
   };
 
-  const pull = (agent: BoardAgent, drag: Drag) => {
-    const held = pulls.get(agent.id);
+  const hold = (agent: BoardAgent, drag: Drag) => {
+    const held = holds.get(agent.id);
     if (held === undefined)
       cords = [
         ...cords.filter((cord) => cord.agent.id !== agent.id),
         ...cords.filter((cord) => cord.agent.id === agent.id),
       ];
-    pulls.set(agent.id, { drag, aim: held?.aim });
+    holds.set(agent.id, { drag, aim: held?.aim });
     run();
   };
-  const drop = (agent: BoardAgent, drag: Drag) => {
+  const release = (agent: BoardAgent, drag: Drag) => {
     const hand = handAt(drag);
-    const place: CordPlace = aimAt(agent, hand, drag) ?? "loose";
-    pulls.delete(agent.id);
+    const place: CordPlace = drag.isPulled
+      ? (aimAt(agent, hand, drag) ?? "loose")
+      : placeOf(choices, agent);
+    holds.delete(agent.id);
     show(
       cords.map((cord) =>
         cord.agent.id === agent.id
@@ -221,19 +224,15 @@ export function createCordBoard(parts: BoardParts): CordBoard {
           : cord,
       ),
     );
-    act({ kind: "place", agent, place });
+    if (drag.isPulled) act({ kind: "place", agent, place });
   };
   const listeners = BOARD_AGENTS.flatMap((agent) => {
     const handle = handles.get(agent.id);
     if (handle === undefined) return [];
     return [
       listenForDrag(handle, {
-        onHold: (drag) => {
-          if (drag.isPulled) pull(agent, drag);
-        },
-        onRelease: (drag) => {
-          if (drag.isPulled) drop(agent, drag);
-        },
+        onHold: (drag) => hold(agent, drag),
+        onRelease: (drag) => release(agent, drag),
         onPress: () => act({ kind: "press", agent }),
       }),
     ];

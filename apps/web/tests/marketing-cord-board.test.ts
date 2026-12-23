@@ -246,6 +246,40 @@ describe("a plug between the pointer and the state of the board", () => {
   });
 });
 
+describe("a plug that is caught while it moves", () => {
+  const FAR: Point = { x: 740, y: 140 };
+
+  test.each([
+    ["swings to its resting place", FAR, 900, "loose", CURSOR_LOOSE],
+    ["goes to a socket", CURSOR_LOOSE, 90, 0, { x: 67, y: 271 }],
+  ] as const)(
+    "it %s, stops in the hand, and moves on after a release without a pull",
+    (_, from, releasedAtMs, place, rest) => {
+      const { places, plugOf, runFrames, send } = boardInPage();
+      send("cursor", "pointerdown", CURSOR_LOOSE);
+      if (from === FAR) send("cursor", "pointermove", from, { timeStamp: 100 });
+      runFrames(30);
+      send("cursor", "pointerup", from, { timeStamp: releasedAtMs });
+      runFrames(9);
+
+      const caught = plugOf("cursor");
+      expect(distanceBetween(caught, rest)).toBeGreaterThan(50);
+      const hand = movedBy(caught, 9, 12);
+      send("cursor", "pointerdown", hand, { timeStamp: 1000 });
+      for (let frame = 0; frame < 30; frame += 1) {
+        runFrames(1);
+        expect(distanceBetween(plugOf("cursor"), hand)).toBeLessThan(15.001);
+      }
+      expect(plugOf("cursor")).toEqual(hand);
+
+      send("cursor", "pointerup", hand, { timeStamp: 1600 });
+      expect(places()).toEqual([2, 4, place, "loose", "loose", 3]);
+      runFrames(SWING_FRAMES);
+      expect(distanceBetween(plugOf("cursor"), rest)).toBeLessThan(1e-9);
+    },
+  );
+});
+
 test("a tile that is caught in its swing stops in the hand, and then follows it at the distance of the catch", () => {
   const { runFrames, send, tilePlace } = bandInPage();
   const home = tilePlace();
