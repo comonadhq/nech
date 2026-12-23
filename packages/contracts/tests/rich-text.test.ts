@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 import {
   collectRenderedMentionIds,
   DEFAULT_WORKSPACE_ORIGINS,
+  formatSmartLinkLabel,
   parseRichMessageBlocks,
   parseRichText,
   resolveRichLink,
   scanInlineMentions,
   shortenUrlLabel,
+  toPlainMessagePreview,
   WORKFLOW_STATUS_TAGS,
   type RichBlock,
   type RichInline,
@@ -3911,5 +3913,147 @@ describe("rich text parser and link policy", () => {
         children: [{ kind: "text", text: "https://bar.com" }],
       },
     ]);
+  });
+
+  test("[control:ce-smart-link-label] formats compact smart link labels while keeping exact hosts, http schemes, custom ports, and refusal safety", () => {
+    expect(
+      formatSmartLinkLabel("https://github.com/comonadhq/nech/pull/64"),
+    ).toEqual({
+      label: "github.com/comonadhq/nech#64",
+      kind: "github_pr",
+      compact: true,
+    });
+    expect(
+      formatSmartLinkLabel("https://github.com/comonadhq/nech/issues/63"),
+    ).toEqual({
+      label: "github.com/comonadhq/nech#63",
+      kind: "github_issue",
+      compact: true,
+    });
+    expect(
+      formatSmartLinkLabel(
+        "https://github.com/comonadhq/nech/commit/d6dde30149ee8764b0feb0ec2bb58b85c989d915",
+      ),
+    ).toEqual({
+      label: "github.com/comonadhq/nech@d6dde30",
+      kind: "github_commit",
+      compact: true,
+    });
+    expect(
+      formatSmartLinkLabel(
+        "https://gitlab.com/org/team/repo/-/merge_requests/12",
+      ),
+    ).toEqual({
+      label: "gitlab.com/org/team/repo!12",
+      kind: "gitlab_mr",
+      compact: true,
+    });
+    expect(
+      formatSmartLinkLabel("https://linear.app/comonad/issue/NECH-42/fix-feed"),
+    ).toEqual({
+      label: "linear.app/NECH-42",
+      kind: "linear_issue",
+      compact: true,
+    });
+
+    expect(
+      formatSmartLinkLabel("http://github.com/comonadhq/nech/pull/64"),
+    ).toEqual({
+      label: "http://github.com/comonadhq/nech/pull/64",
+      kind: "web",
+      compact: false,
+    });
+    expect(
+      formatSmartLinkLabel("https://github.com:8443/comonadhq/nech/issues/63"),
+    ).toEqual({
+      label: "github.com:8443/comonadhq/nech/issues/63",
+      kind: "web",
+      compact: true,
+    });
+    expect(
+      formatSmartLinkLabel("https://github.com/comonadhq/nech/issues/63?tab=1"),
+    ).toEqual({
+      label: "github.com/comonadhq/nech/issues/63?tab=1",
+      kind: "web",
+      compact: true,
+    });
+
+    const punycode = formatSmartLinkLabel("https://bücher.example/docs/start");
+    expect(punycode.label).toContain("xn--bcher-kva.example");
+    expect(punycode.kind).toBe("web");
+
+    const longHost = formatSmartLinkLabel(
+      "https://accounts.google.com.session-verification.evil.example/login/step/1/token/abcdef123456",
+    );
+    expect(longHost.label).toContain(
+      "accounts.google.com.session-verification.evil.example",
+    );
+
+    expect(formatSmartLinkLabel("mailto:info@bücher.example")).toEqual({
+      label: "mailto:info@xn--bcher-kva.example",
+      kind: "mailto",
+      compact: false,
+    });
+    expect(formatSmartLinkLabel("javascript:alert(1)")).toEqual({
+      label: "javascript:alert(1)",
+      kind: "raw",
+      compact: false,
+    });
+  });
+
+  test("[control:ce-plain-preview] strips Markdown syntax, unsafe link schemes, and raw mention UUIDs across multi-block previews", () => {
+    const bobId = "00000000-0000-4000-8000-000000000002";
+    const unknownId = "00000000-0000-4000-8000-000000000099";
+    const preview = toPlainMessagePreview({
+      blocks: [
+        {
+          type: "text",
+          text: [
+            "## [DONE] Release summary",
+            "> Shipped **bold** and `code` with [Docs](https://docs.nech.ai) and [bad](javascript:alert(1))",
+            `- Ping @[nech:p:${bobId}] and @[nech:p:${unknownId}]`,
+            "See https://github.com/comonadhq/nech/pull/64",
+            "| Col | Val |",
+            "| --- | --- |",
+            "| Ok | 1 |",
+          ].join("\n"),
+        },
+        {
+          type: "text",
+          text: "```ts\nconst x = 1;\n```",
+        },
+      ],
+      mentions: [
+        { participantId: bobId, displayName: "Bob Member", handle: "bob" },
+      ],
+      maxCodePoints: 240,
+    });
+
+    expect(preview).not.toContain("##");
+    expect(preview).not.toContain("**");
+    expect(preview).not.toContain("`");
+    expect(preview).not.toContain("javascript:");
+    expect(preview).not.toContain(bobId);
+    expect(preview).not.toContain(unknownId);
+    expect(preview).not.toContain("[Docs](");
+    expect(preview).toContain("[DONE] Release summary");
+    expect(preview).toContain("Shipped bold and code with Docs and bad");
+    expect(preview).toContain("Ping @bob and @Participant");
+    expect(preview).toContain("github.com/comonadhq/nech#64");
+    expect(preview).toContain("const x = 1;");
+
+    expect(
+      toPlainMessagePreview({
+        blocks: [{ type: "redacted" }],
+        maxCodePoints: 160,
+      }),
+    ).toBe("Message content redacted.");
+
+    expect(
+      toPlainMessagePreview({
+        text: "😀".repeat(20),
+        maxCodePoints: 10,
+      }),
+    ).toBe(`${"😀".repeat(9)}…`);
   });
 });

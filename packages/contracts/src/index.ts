@@ -366,6 +366,7 @@ export {
   AGENT_HARNESS_CATALOG,
   AGENT_HARNESS_SLUGS,
   HARNESS_ICON_IDS,
+  MAX_MCP_CLIENT_INFO_LENGTH,
   MAX_SENDER_HARNESS_CODE_POINTS,
   getAgentHarness,
   isAgentHarnessSlug,
@@ -373,14 +374,27 @@ export {
   normalizeSenderHarness,
   resolveAgentHarness,
   resolveHarnessIconId,
+  resolveMcpClientInfoHarness,
   type AgentHarnessCatalogEntry,
   type AgentHarnessCategory,
   type AgentHarnessEntry,
   type AgentHarnessSlug,
   type HarnessIconId,
+  type McpClientInfoLike,
   type SenderHarnessRejection,
   type SenderHarnessResult,
 } from "./harness-catalog";
+export {
+  HUMAN_AVATAR_TONE_IDS,
+  extractAvatarInitials,
+  resolveParticipantAvatarSpec,
+  selectHumanAvatarTone,
+  type AvatarSurface,
+  type HumanAvatarToneId,
+  type ParticipantAvatarInput,
+  type ParticipantAvatarSenderKind,
+  type ParticipantAvatarSpec,
+} from "./participant-avatar";
 export {
   scanInlineMentions,
   inlineMentionTokens,
@@ -422,11 +436,13 @@ export { AGENT_WAKE_GUIDANCE } from "./agent-presets";
 export {
   collectRenderedMentionIds,
   DEFAULT_WORKSPACE_ORIGINS,
+  formatSmartLinkLabel,
   parseRichMessageBlocks,
   parseRichText,
   resolveRichLink,
   RICH_TEXT_LIMITS,
   shortenUrlLabel,
+  SMART_LINK_MAX_LABEL,
   WORKFLOW_STATUS_TAGS,
   type ExternalHref,
   type RichAlign,
@@ -442,6 +458,13 @@ export {
   type RichTextInput,
   type RichTextPolicy,
   type RichTextRun,
+  type SmartLinkKind,
+  type SmartLinkLabel,
   type WorkflowStatusTag,
   type WorkspaceHref,
 } from "./rich-text";
+export {
+  toPlainMessagePreview,
+  type PlainMessagePreviewInput,
+  type PreviewMentionLike,
+} from "./rich-text-preview";

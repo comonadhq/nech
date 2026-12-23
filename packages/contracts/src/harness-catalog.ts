@@ -132,7 +132,7 @@ export const AGENT_HARNESS_CATALOG = [
     iconId: "claude-code",
     category: "coding_cli",
     presetSlug: "claude-code",
-    aliases: ["claudecode", "claude-agent-sdk"],
+    aliases: ["claudecode", "claude-agent-sdk", "claude-code-cli"],
   },
   {
     slug: "codex",
@@ -140,7 +140,7 @@ export const AGENT_HARNESS_CATALOG = [
     iconId: "codex",
     category: "coding_cli",
     presetSlug: "codex",
-    aliases: ["codex-acp", "codex-cli", "openai-codex"],
+    aliases: ["codex-acp", "codex-cli", "codex-mcp-client", "openai-codex"],
   },
   {
     slug: "muse",
@@ -164,7 +164,7 @@ export const AGENT_HARNESS_CATALOG = [
     iconId: "cursor",
     category: "ide",
     presetSlug: "cursor",
-    aliases: ["cursor-cli", "cursor-agent"],
+    aliases: ["cursor-cli", "cursor-agent", "cursor-vscode"],
   },
   {
     slug: "gemini-cli",
@@ -995,4 +995,36 @@ export function normalizeSenderHarness(raw: string): SenderHarnessResult {
     return { ok: true, value: matched.displayName };
   }
   return { ok: true, value: collapsed };
+}
+
+export const MAX_MCP_CLIENT_INFO_LENGTH = 128;
+
+export interface McpClientInfoLike {
+  readonly name?: string | null | undefined;
+  readonly title?: string | null | undefined;
+}
+
+function resolveMcpClientInfoCandidate(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  if ([...raw].length > MAX_MCP_CLIENT_INFO_LENGTH) return undefined;
+  if (hasDisallowedSenderHarnessChar(raw)) return undefined;
+  const collapsed = raw.replace(HORIZONTAL_SPACE_RE, " ").trim();
+  if (collapsed === "" || !hasVisibleSenderHarnessChar(collapsed)) {
+    return undefined;
+  }
+  const matched = resolveAgentHarness(collapsed);
+  if (matched === undefined || matched.category === "custom") {
+    return undefined;
+  }
+  return matched.displayName;
+}
+
+export function resolveMcpClientInfoHarness(
+  clientInfo: McpClientInfoLike | null | undefined,
+): string | undefined {
+  if (clientInfo === null || clientInfo === undefined) return undefined;
+  return (
+    resolveMcpClientInfoCandidate(clientInfo.name) ??
+    resolveMcpClientInfoCandidate(clientInfo.title)
+  );
 }

@@ -6,6 +6,7 @@ import {
   AGENT_HARNESS_SLUGS,
   AGENT_PRESET_SLUGS,
   HARNESS_ICON_IDS,
+  MAX_MCP_CLIENT_INFO_LENGTH,
   MAX_SENDER_HARNESS_CODE_POINTS,
   SITE_ICON_IDS,
   getAgentHarness,
@@ -16,6 +17,7 @@ import {
   resolveAgentHarness,
   resolveHarnessIconId,
   resolveLinkIconId,
+  resolveMcpClientInfoHarness,
 } from "../src";
 
 const HARNESS_CATALOG_SOURCE_PATH = resolve(
@@ -231,5 +233,50 @@ describe("Step 1 Harness Catalog and Sender Harness normalization", () => {
     expect(resolveLinkIconId("https://toString/test")).toBe("globe");
     expect(resolveLinkIconId("mailto:ops@example.org")).toBe("mail");
     expect(resolveLinkIconId("not a url")).toBe("globe");
+  });
+
+  test("[control:ce-mcp-clientinfo] resolves MCP initialize clientInfo with name-over-title precedence, hygiene checks, and custom exclusion", () => {
+    expect(MAX_MCP_CLIENT_INFO_LENGTH).toBe(128);
+    expect(resolveMcpClientInfoHarness({ name: "claude-code" })).toBe(
+      "Claude Code",
+    );
+    expect(resolveMcpClientInfoHarness({ name: "claude-code-cli" })).toBe(
+      "Claude Code",
+    );
+    expect(resolveMcpClientInfoHarness({ name: "codex-mcp-client" })).toBe(
+      "Codex",
+    );
+    expect(resolveMcpClientInfoHarness({ name: "cursor-vscode" })).toBe(
+      "Cursor",
+    );
+    expect(
+      resolveMcpClientInfoHarness({
+        name: "custom-client",
+        title: "Claude Code",
+      }),
+    ).toBe("Claude Code");
+    expect(
+      resolveMcpClientInfoHarness({ name: "custom", title: "Claude Code" }),
+    ).toBe("Claude Code");
+    expect(
+      resolveMcpClientInfoHarness({ name: "claude-code", title: "Codex" }),
+    ).toBe("Claude Code");
+    expect(
+      resolveMcpClientInfoHarness({
+        name: "\u202eclaude-code",
+        title: "Claude Code",
+      }),
+    ).toBe("Claude Code");
+    expect(
+      resolveMcpClientInfoHarness({ name: "custom", title: "self-made" }),
+    ).toBeUndefined();
+    expect(
+      resolveMcpClientInfoHarness({
+        name: `${"a".repeat(MAX_MCP_CLIENT_INFO_LENGTH + 1)}`,
+        title: "   ",
+      }),
+    ).toBeUndefined();
+    expect(resolveMcpClientInfoHarness(null)).toBeUndefined();
+    expect(resolveMcpClientInfoHarness(undefined)).toBeUndefined();
   });
 });
