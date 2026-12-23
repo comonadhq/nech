@@ -34,6 +34,7 @@ const ARTICLE_13_ITEMS: ReadonlyArray<
     "Who is responsible",
     [
       "Comonad Limited is the controller of your data",
+      "registered with the Information Commissioner's Office, number ZB690438",
       "71-75 Shelton Street, Covent Garden, London WC2H 9JQ",
       "Write to alex@comonad.co.uk",
     ],

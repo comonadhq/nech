@@ -64,12 +64,20 @@ function ContactLink() {
 }
 
 function Controller() {
-  const { legalName, registeredIn, companyNumber, registeredOffice } =
-    NECH_COMPANY;
+  const {
+    legalName,
+    registeredIn,
+    companyNumber,
+    registeredOffice,
+    dataProtectionNumber,
+  } = NECH_COMPANY;
   return (
     <ManualSection title="Who is responsible">
       <p>
         {`${legalName} is the controller of your data. It is registered in ${registeredIn}, company number ${companyNumber}. Its registered office is ${registeredOffice}.`}
+      </p>
+      <p>
+        {`It is registered with the Information Commissioner's Office, number ${dataProtectionNumber}.`}
       </p>
       <p>
         Write to <ContactLink /> about anything in this notice.
