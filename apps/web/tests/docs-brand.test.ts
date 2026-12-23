@@ -200,7 +200,7 @@ describe("[control:docs-brand-reference] reference pages", () => {
     ["GET /v1/audit", "workspace-admin (owner, admin)"],
     ["GET /v1/deliveries", "human"],
     ["GET /v1/realtime/events", "messages:read"],
-    ["POST /v1/realtime/tickets", "bearerAuth"],
+    ["POST /v1/realtime/tickets", "bearer token"],
     ["GET /connect/{token}", "no bearer token"],
   ])("the closed row of %s names the access %s", (operation, access) => {
     expect(referenceRows(apiHtml).map(textOf)).toContain(

@@ -21,22 +21,16 @@ function textsAt(source: object, key: string): readonly string[] {
   );
 }
 
-function signInSchemes(operation: object): readonly string[] {
+function needsBearerToken(operation: object): boolean {
   const schemes: unknown = Reflect.get(operation, "security");
-  return Array.isArray(schemes)
-    ? schemes.flatMap((scheme: unknown) =>
-        typeof scheme === "object" && scheme !== null
-          ? Object.keys(scheme)
-          : [],
-      )
-    : [];
+  return Array.isArray(schemes) && schemes.length > 0;
 }
 
 function operationAccess(operation: object): string {
   const access = textsAt(operation, "x-nech-access").join(", ");
   const roles = textsAt(operation, "x-nech-roles").join(", ");
   if (access !== "") return roles === "" ? access : `${access} (${roles})`;
-  return signInSchemes(operation).join(", ") || "no bearer token";
+  return needsBearerToken(operation) ? "bearer token" : "no bearer token";
 }
 
 export function routeAccess(route: ApiRoute): string {
