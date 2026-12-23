@@ -7,6 +7,16 @@ import {
   type BoardAgentId,
   type CordPlace,
 } from "../src/components/marketing/agents";
+import { cordOf, hangLoose } from "../src/components/marketing/cord-art";
+import {
+  dropTile,
+  finishTile,
+  holdTile,
+  isTileAtRest,
+  tickTile,
+  tileCord,
+  type TileCord,
+} from "../src/components/marketing/cord-band";
 import {
   carryCord,
   finishCord,
@@ -219,3 +229,50 @@ test.each([
     }
   },
 );
+
+describe("a tile at the end of a wide cord", () => {
+  const START: Point = { x: -40, y: 144 };
+  const HOME: Point = { x: 979, y: 612 };
+  const hung = tileCord(hangLoose(START, HOME, 1.012, cordOf("cursor", 34)));
+
+  function lastOf(cord: TileCord): TileCord {
+    let last = cord;
+    for (
+      let tick = 0;
+      !isTileAtRest(last) && tick < LONGEST_MOTION_TICKS;
+      tick += 1
+    )
+      last = tickTile(last);
+    return last;
+  }
+
+  test("the end of the cord is at the hand in each frame, and a long pull pays out more cord", () => {
+    const near = tickTile(holdTile(hung, { x: 600, y: 300 }));
+    expect(pointAt(near.rope, 1)).toEqual({ x: 600, y: 300 });
+    expect(near.rope.length).toBe(hung.rope.length);
+    const far = holdTile(near, { x: 1400, y: 800 });
+    expect(pointAt(far.rope, 1)).toEqual({ x: 1400, y: 800 });
+    expect(far.rope.length).toBeCloseTo(
+      distanceBetween(START, { x: 1400, y: 800 }) * 1.01,
+      9,
+    );
+  });
+
+  test("the tile swings back to its place after the release and rests there", () => {
+    const dropped = dropTile(holdTile(hung, { x: 700, y: 200 }), STILL);
+    expect(isTileAtRest(dropped)).toBe(false);
+    const last = lastOf(dropped);
+    expect(isTileAtRest(last)).toBe(true);
+    expect(last.rope.end).toEqual(HOME);
+    expect(last.rope.length).toBe(hung.rope.length);
+  });
+
+  test("with reduced motion the tile is back at once", () => {
+    const held = finishTile(holdTile(hung, { x: 700, y: 200 }));
+    expect(isTileAtRest(held)).toBe(true);
+    expect(pointAt(held.rope, 1)).toEqual({ x: 700, y: 200 });
+    const last = finishTile(dropTile(held, STILL));
+    expect(isTileAtRest(last)).toBe(true);
+    expect(pointAt(last.rope, 1)).toEqual(HOME);
+  });
+});

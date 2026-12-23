@@ -24,6 +24,7 @@ import {
   listenForDrag,
   type Drag,
 } from "../src/components/marketing/cord-drag";
+import { ClosingBand } from "../src/components/marketing/closing-band";
 import { Switchboard } from "../src/components/marketing/switchboard";
 import { removeFakeGlobals, setFakeGlobals } from "./fake-browser";
 
@@ -375,4 +376,18 @@ describe("the grab areas on the board", () => {
       );
     expect(hint?.[1]?.split(" ")).toContain("absolute");
   });
+});
+
+test("the three tiles of the closing band can be dragged, and stay out of the tab order", () => {
+  const html = renderToStaticMarkup(
+    createElement(ClosingBand, { action: null }),
+  );
+  const tiles = html.match(/<span[^>]*mk-woven-end[^>]*>/g) ?? [];
+  expect(tiles).toHaveLength(3);
+  for (const tile of tiles) {
+    expect(tile).toContain('aria-hidden="true"');
+    expect(tile).toMatch(/\bpointer-events-auto\b.*\btouch-none\b/);
+    expect(tile).not.toMatch(/tabindex|role=/i);
+  }
+  expect(html.match(/touch-none/g)).toHaveLength(3);
 });

@@ -4,9 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import {
   drawCordShadow,
   drawWovenCord,
-  isAtRest,
   pointAt,
-  stepRope,
   type Point,
   type Rope,
 } from "../../lib/rope";
@@ -15,20 +13,30 @@ import {
   cordOf,
   fitCanvas,
   hangLoose,
-  settleCord,
   whenNearScreen,
   type CanvasSize,
   type HungCord,
 } from "./cord-art";
+import {
+  dropTile,
+  finishTile,
+  holdTile,
+  isTileAtRest,
+  tickTile,
+  tileCord,
+  type TileCord,
+} from "./cord-band";
+import { listenForDrag, type Drag } from "./cord-drag";
+import { limit, speedPerTick, TICK_MS } from "./cord-motion";
 import { AgentMark } from "./message-row";
 
-const STEP_MS = 1000 / 60;
 const LONGEST_FRAME_MS = 50;
 const PUSH_RADIUS = 90;
 const PUSH_SHARE = 0.06;
 const WIDE_BAND = 1024;
 const CONTENT_EDGE = 650;
 const TILE_CLEARANCE = 40;
+const TILE_LIFT = 10;
 const BAND_AGENTS = [
   boardAgent("cursor"),
   boardAgent("claude-code"),
@@ -201,7 +209,7 @@ function hangEnds(
     const tip = pointAt(rope, 1);
     const neck = pointAt(rope, 0.92);
     const lean = Math.atan2(tip.x - neck.x, tip.y - neck.y) * -0.2;
-    end.style.transform = `translate(${tip.x}px, ${tip.y - 10}px) translateX(-50%) rotate(${lean}rad)`;
+    end.style.transform = `translate(${tip.x}px, ${tip.y - TILE_LIFT}px) translateX(-50%) rotate(${lean}rad)`;
   });
 }
 
@@ -218,11 +226,17 @@ function layOutWeave({ band, title, back, front }: WeaveParts): Weave | null {
   };
 }
 
+interface TilePull {
+  readonly drag: Drag;
+  readonly offset: Point;
+}
+
 function startWeave(parts: WeaveParts): () => void {
   const { band, title, ends } = parts;
   const stillness = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const pulls = new Map<number, TilePull>();
   let weave: Weave | null = null;
-  let cords: readonly HungCord[] = [];
+  let cords: readonly TileCord[] = [];
   let isOnScreen = false;
   let frame = 0;
   let previousMs = 0;
@@ -233,40 +247,84 @@ function startWeave(parts: WeaveParts): () => void {
     paintWeave(weave, cords);
     hangEnds(ends, cords);
   };
-  const isMoving = () => cords.some(({ rope }) => !isAtRest(rope));
-  const animate = (nowMs: number) => {
-    frame = 0;
-    owedMs += Math.min(nowMs - previousMs, LONGEST_FRAME_MS);
-    previousMs = nowMs;
-    for (; owedMs >= STEP_MS; owedMs -= STEP_MS)
-      cords = cords.map(({ rope, style }) => ({ rope: stepRope(rope), style }));
-    paint();
-    if (isOnScreen && isMoving()) frame = requestAnimationFrame(animate);
+  const toBand = ({ x, y }: Point): Point => {
+    const { left, top } = band.getBoundingClientRect();
+    return { x: x - left, y: y - top };
   };
-  const wake = () => {
-    if (frame !== 0 || !isOnScreen || !isMoving()) return;
+  const carry = (cord: TileCord, index: number): TileCord => {
+    const pull = pulls.get(index);
+    if (pull === undefined) return cord;
+    const { x, y } = toBand(pull.drag.at);
+    const tile = ends[index]?.offsetWidth ?? 0;
+    return holdTile(cord, {
+      x: limit(x + pull.offset.x, tile / 2, band.clientWidth - tile / 2),
+      y: limit(
+        y + pull.offset.y,
+        TILE_LIFT,
+        band.clientHeight - tile + TILE_LIFT,
+      ),
+    });
+  };
+  const animate = (nowMs: number) => {
+    owedMs += Math.min(Math.max(0, nowMs - previousMs), LONGEST_FRAME_MS);
+    previousMs = nowMs;
+    cords = cords.map(carry);
+    if (stillness.matches) cords = cords.map(finishTile);
+    for (; owedMs >= TICK_MS; owedMs -= TICK_MS) cords = cords.map(tickTile);
+    paint();
+    const isMoving = isOnScreen && !cords.every(isTileAtRest);
+    frame = isMoving ? requestAnimationFrame(animate) : 0;
+  };
+  const run = () => {
+    if (frame !== 0 || !isOnScreen) return;
     previousMs = performance.now();
     frame = requestAnimationFrame(animate);
   };
+  const wake = () => {
+    if (!cords.every(isTileAtRest)) run();
+  };
   const strum = (event: PointerEvent) => {
     if (stillness.matches) return;
-    const origin = band.getBoundingClientRect();
-    const pointer = {
-      x: event.clientX - origin.left,
-      y: event.clientY - origin.top,
-    };
-    cords = cords.map(({ rope, style }) => ({
-      rope: strumRope(rope, pointer),
-      style,
-    }));
+    const pointer = toBand({ x: event.clientX, y: event.clientY });
+    cords = cords.map((cord, index) =>
+      pulls.has(index)
+        ? cord
+        : { ...cord, rope: strumRope(cord.rope, pointer) },
+    );
     wake();
   };
+  const pull = (index: number, drag: Drag) => {
+    const rope = cords[index]?.rope;
+    if (rope === undefined) return;
+    const from = toBand(drag.from);
+    const offset = pulls.get(index)?.offset ?? {
+      x: rope.end.x - from.x,
+      y: rope.end.y - from.y,
+    };
+    pulls.set(index, { drag, offset });
+    run();
+  };
+  const drop = (index: number, drag: Drag) => {
+    pulls.delete(index);
+    cords = cords.map((cord, cordIndex) =>
+      cordIndex === index
+        ? dropTile(cord, speedPerTick(drag.speedPerMs))
+        : cord,
+    );
+    run();
+  };
+  const listeners = ends.map((end, index) =>
+    listenForDrag(end, {
+      onPull: (drag) => pull(index, drag),
+      onDrop: (drag) => drop(index, drag),
+    }),
+  );
 
   const resizing = new ResizeObserver(() => {
     weave = layOutWeave(parts);
     if (weave === null) return;
     const titleBottom = title.offsetTop + title.offsetHeight;
-    cords = bandCords(weave.size, titleBottom).map(settleCord);
+    cords = bandCords(weave.size, titleBottom).map(tileCord);
     paint();
   });
   const watching = new IntersectionObserver((entries) => {
@@ -277,6 +335,7 @@ function startWeave(parts: WeaveParts): () => void {
   watching.observe(band);
   band.addEventListener("pointermove", strum);
   return () => {
+    for (const stopListening of listeners) stopListening();
     resizing.disconnect();
     watching.disconnect();
     band.removeEventListener("pointermove", strum);
@@ -325,7 +384,7 @@ export function WovenTitle({
           key={agent.id}
           agent={agent}
           tone="ink"
-          className="marketing mk-woven-end text-3xl lg:text-5xl"
+          className="marketing mk-woven-end pointer-events-auto cursor-grab touch-none select-none text-3xl data-held:cursor-grabbing lg:text-5xl"
         />
       ))}
       <div className="mk-woven-content">{children}</div>
