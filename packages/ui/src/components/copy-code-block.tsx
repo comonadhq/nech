@@ -217,7 +217,9 @@ export function CopyCodeBlock({
             : "border-b border-edge bg-surface px-3 py-1.5 text-xs text-ink-muted",
         )}
       >
-        {statusText}
+        {statusText !== "" ? (
+          <span key={status.revision}>{statusText}</span>
+        ) : null}
       </div>
       <pre className="m-0 max-w-full overflow-x-hidden whitespace-pre-wrap break-words wrap-anywhere rounded-none bg-surface-subtle p-3 font-mono text-xs leading-relaxed text-ink">
         <code>{code}</code>
@@ -225,7 +227,9 @@ export function CopyCodeBlock({
       {portalTarget !== null
         ? createPortal(
             <div aria-live="polite" className="sr-only">
-              {statusText}
+              {statusText !== "" ? (
+                <span key={status.revision}>{statusText}</span>
+              ) : null}
             </div>,
             portalTarget,
           )

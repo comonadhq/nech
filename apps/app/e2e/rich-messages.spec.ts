@@ -466,6 +466,88 @@ test.describe("Rich message presentation E2E", () => {
     await expect(clippedRegion).toHaveAttribute("data-clipped", "false");
     await expect(toggle).toHaveText("Show less");
 
+    await denyClipboard();
+    await page.evaluate(() => {
+      const regions = Array.from(
+        document.querySelectorAll('body > div[aria-live="polite"]'),
+      ).filter((node): node is HTMLElement => node instanceof HTMLElement);
+      document.documentElement.dataset.liveRegionCount = String(regions.length);
+      document.documentElement.dataset.liveMutations = "0";
+      const observer = new MutationObserver((records) => {
+        if (records.length > 0) {
+          const current = Number(
+            document.documentElement.dataset.liveMutations ?? "0",
+          );
+          document.documentElement.dataset.liveMutations = String(current + 1);
+        }
+      });
+      for (const region of regions) {
+        region.dataset.liveRegionMounted = "true";
+        observer.observe(region, {
+          childList: true,
+          characterData: true,
+          subtree: true,
+        });
+      }
+    });
+
+    const clickAndCountLiveMutations = async (): Promise<number> => {
+      await page.evaluate(() => {
+        document.documentElement.dataset.liveMutations = "0";
+      });
+      await copyBtn.click();
+      await waitAnimationFrames(4);
+      return page.evaluate(() =>
+        Number(document.documentElement.dataset.liveMutations ?? "0"),
+      );
+    };
+
+    const denyMutationsFirst = await clickAndCountLiveMutations();
+    await expect(longCopyStatus).toContainText(
+      "Clipboard unavailable. Select and copy manually.",
+    );
+    const denyMutationsSecond = await clickAndCountLiveMutations();
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async () => undefined,
+        },
+      });
+    });
+    const copyMutationsFirst = await clickAndCountLiveMutations();
+    await expect(copyBtn).toHaveText("Copied");
+    await expect(longCopyStatus).toContainText(
+      "rollout-check copied to clipboard.",
+    );
+    const copyMutationsSecond = await clickAndCountLiveMutations();
+    expect(
+      [
+        denyMutationsFirst,
+        denyMutationsSecond,
+        copyMutationsFirst,
+        copyMutationsSecond,
+      ].map((count) => count > 0),
+      `expected live region mutation on every repeated copy result, got [${denyMutationsFirst}, ${denyMutationsSecond}, ${copyMutationsFirst}, ${copyMutationsSecond}]`,
+    ).toEqual([true, true, true, true]);
+    const mountedLiveRegions = await page.evaluate(() => {
+      const regions = Array.from(
+        document.querySelectorAll('body > div[aria-live="polite"]'),
+      ).filter((node): node is HTMLElement => node instanceof HTMLElement);
+      return {
+        beforeCount: Number(
+          document.documentElement.dataset.liveRegionCount ?? "0",
+        ),
+        afterCount: regions.length,
+        allSameNodes: regions.every(
+          (region) => region.dataset.liveRegionMounted === "true",
+        ),
+      };
+    });
+    expect(mountedLiveRegions.beforeCount).toBeGreaterThan(0);
+    expect(mountedLiveRegions.afterCount).toBe(mountedLiveRegions.beforeCount);
+    expect(mountedLiveRegions.allSameNodes).toBe(true);
+
     await toggle.click();
     await expect(clippedRegion).toHaveAttribute("data-clipped", "true");
     await expect(toggle).toHaveText("Show more");
