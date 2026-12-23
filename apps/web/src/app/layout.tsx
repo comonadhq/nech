@@ -25,12 +25,16 @@ const familjenGrotesk = localFont({
     },
   ],
   variable: "--font-familjen-grotesk",
+  adjustFontFallback: false,
+  fallback: ["Familjen Grotesk Spare"],
 });
 
 const geistSans = localFont({
   src: "../../../../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2",
   weight: "100 900",
   variable: "--font-geist-sans",
+  adjustFontFallback: false,
+  fallback: ["Geist Spare"],
 });
 
 const geistMono = localFont({

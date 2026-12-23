@@ -1,3 +1,23 @@
+@font-face {
+  font-family: "Geist Spare";
+  src:
+    local("Arial"), local("Liberation Sans"), local("Arimo"), local("Roboto");
+  ascent-override: 94.56%;
+  descent-override: 27.76%;
+  line-gap-override: 0%;
+  size-adjust: 106.28%;
+}
+
+@font-face {
+  font-family: "Familjen Grotesk Spare";
+  src:
+    local("Arial"), local("Liberation Sans"), local("Arimo"), local("Roboto");
+  ascent-override: 103.08%;
+  descent-override: 22.63%;
+  line-gap-override: 0%;
+  size-adjust: 99.43%;
+}
+
 @layer components {
   .marketing {
     --nech-color-canvas: #ffffff;
