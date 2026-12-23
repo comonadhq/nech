@@ -129,7 +129,7 @@ describe("Nech brand icon and favicon asset parity", () => {
   );
 });
 
-describe("[control:brand-icons-generated] one shape makes every icon file", () => {
+describe("one shape makes every icon file", () => {
   const scratch = mkdtempSync(join(tmpdir(), "nech-brand-icons-"));
   afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
