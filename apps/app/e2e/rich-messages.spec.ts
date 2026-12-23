@@ -1187,9 +1187,21 @@ test.describe("Rich message presentation E2E", () => {
       const secondCard = feed.locator(`[data-message-id="${humanSecondId}"]`);
       await expect(firstCard).toHaveAttribute("data-grouped", "false");
       await expect(secondCard).toHaveAttribute("data-grouped", "false");
-      await expect(
-        firstCard.locator('[data-avatar-variant="human"]'),
-      ).toHaveAttribute("data-avatar-shape", "circle");
+      const firstAvatar = firstCard.locator('[data-avatar-variant="human"]');
+      await expect(firstAvatar).toHaveAttribute("data-avatar-shape", "circle");
+      const [firstAvatarBox, firstBodyBox] = await Promise.all([
+        firstAvatar.boundingBox(),
+        firstCard.getByTestId("message-body").boundingBox(),
+      ]);
+      expect(firstAvatarBox).not.toBeNull();
+      expect(firstBodyBox).not.toBeNull();
+      if (firstAvatarBox !== null && firstBodyBox !== null) {
+        expect(firstAvatarBox.y).toBeLessThanOrEqual(firstBodyBox.y);
+        expect(firstAvatarBox.x + firstAvatarBox.width).toBeLessThanOrEqual(
+          firstBodyBox.x,
+        );
+        expect(firstBodyBox.width).toBeGreaterThanOrEqual(700);
+      }
       await expect(secondCard.getByTestId("edited-badge")).toHaveText("Edited");
 
       const groupedLinkCard = feed.locator(
@@ -1343,6 +1355,22 @@ test.describe("Rich message presentation E2E", () => {
       await alice.login(mobilePage, "channels/general");
       const feed = mobilePage.getByTestId("message-feed");
       await expect(feed.getByTestId("feed-day-divider")).toHaveCount(1);
+      const firstMobileCard = feed.locator(
+        `[data-message-id="${humanFirstId}"]`,
+      );
+      const [mobileAvatarBox, mobileBodyBox] = await Promise.all([
+        firstMobileCard.locator('[data-avatar-variant="human"]').boundingBox(),
+        firstMobileCard.getByTestId("message-body").boundingBox(),
+      ]);
+      expect(mobileAvatarBox).not.toBeNull();
+      expect(mobileBodyBox).not.toBeNull();
+      if (mobileAvatarBox !== null && mobileBodyBox !== null) {
+        expect(mobileAvatarBox.y).toBeLessThanOrEqual(mobileBodyBox.y);
+        expect(mobileAvatarBox.x + mobileAvatarBox.width).toBeLessThanOrEqual(
+          mobileBodyBox.x,
+        );
+        expect(mobileBodyBox.width).toBeGreaterThanOrEqual(240);
+      }
       const secondCard = feed.locator(`[data-message-id="${humanSecondId}"]`);
       await expect(secondCard).toHaveAttribute("data-grouped", "true");
       await expect(secondCard.getByTestId("edited-badge")).toHaveText("Edited");

@@ -247,9 +247,9 @@ export function MessageCard({
   const hasHeaderRow = !grouped;
   const gridClass = stackActionsBelow
     ? "grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3"
-    : "grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 md:grid-cols-[2rem_minmax(0,1fr)_auto] [@media(hover:none)]:grid-cols-[2rem_minmax(0,1fr)]";
+    : "grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 md:[@media(hover:hover)]:grid-cols-[2rem_minmax(0,1fr)_auto]";
   const bodyColumnClass = hasHeaderRow
-    ? "col-start-2 min-w-0 md:col-span-2 md:row-start-2 [@media(hover:none)]:col-span-1"
+    ? "col-[2/-1] row-start-2 min-w-0"
     : "col-start-2 row-start-1 min-w-0";
 
   return (
@@ -272,7 +272,7 @@ export function MessageCard({
         <div
           className={
             hasHeaderRow
-              ? "col-start-1 row-start-1 md:row-span-2"
+              ? "col-start-1 row-[1/span_2]"
               : "col-start-1 row-start-1"
           }
         >

@@ -1992,6 +1992,11 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     expect(feedHtml).toContain("Shared Runner · Latest plain reply");
     expect(feedHtml).toContain('data-avatar-base-icon="t3-code"');
     expect(feedHtml).not.toContain("pointer-events-none");
+    expect(feedHtml).not.toMatch(
+      /\b(?:md:|sm:|\[@media\(hover:none\)\]:)?(?:col-span-\d+|row-span-\d+)\b/,
+    );
+    expect(feedHtml).toContain("col-[2/-1]");
+    expect(feedHtml).toContain("row-[1/span_2]");
     const toolbarTags = Array.from(
       feedHtml.matchAll(
         /<div[^>]*data-testid="message-actions-toolbar"[^>]*>/g,
@@ -2001,8 +2006,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     expect(toolbarTags.length).toBeGreaterThan(0);
     for (const tag of toolbarTags) {
       expect(tag).not.toMatch(/\b(?:sm:|md:)?absolute\b/);
-      expect(tag).toContain("md:col-start-3");
-      expect(tag).toContain("md:row-start-1");
+      expect(tag).toContain("md:[@media(hover:hover)]:col-[3/4]");
+      expect(tag).toContain("md:[@media(hover:hover)]:row-start-1");
     }
     expect(feedHtml.indexOf('data-testid="latest-reply-bar"')).toBeLessThan(
       feedHtml.lastIndexOf('data-testid="message-actions-toolbar"'),

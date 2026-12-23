@@ -96,11 +96,11 @@ export function MessageCardActions({
 
   const keepToolbarVisible = confirmingDelete || choosingReason;
   const visibilityClass = keepToolbarVisible
-    ? "md:opacity-100"
-    : "md:opacity-0 md:group-hover/msg:opacity-100 md:group-focus-within/msg:opacity-100 md:focus-within:opacity-100";
+    ? "md:[@media(hover:hover)]:opacity-100"
+    : "md:[@media(hover:hover)]:opacity-0 md:[@media(hover:hover)]:group-hover/msg:opacity-100 md:[@media(hover:hover)]:group-focus-within/msg:opacity-100 md:[@media(hover:hover)]:focus-within:opacity-100";
   const toolbarClass = stackBelowBody
-    ? `col-start-2 mt-1.5 flex flex-wrap items-center gap-1 ${visibilityClass} [@media(hover:none)]:opacity-100`
-    : `col-start-2 mt-2 flex flex-wrap items-center gap-1 md:col-start-3 md:row-start-1 md:mt-0 md:self-start md:rounded-lg md:border md:border-edge md:bg-surface md:px-1 md:py-0.5 md:shadow-card ${visibilityClass} [@media(hover:none)]:col-start-2 [@media(hover:none)]:row-start-auto [@media(hover:none)]:mt-2 [@media(hover:none)]:border-0 [@media(hover:none)]:bg-transparent [@media(hover:none)]:p-0 [@media(hover:none)]:shadow-none [@media(hover:none)]:opacity-100`;
+    ? `col-[2/-1] mt-1.5 flex flex-wrap items-center gap-1 ${visibilityClass}`
+    : `col-[2/-1] mt-2 flex flex-wrap items-center gap-1 md:[@media(hover:hover)]:col-[3/4] md:[@media(hover:hover)]:row-start-1 md:[@media(hover:hover)]:mt-0 md:[@media(hover:hover)]:self-start md:[@media(hover:hover)]:rounded-lg md:[@media(hover:hover)]:border md:[@media(hover:hover)]:border-edge md:[@media(hover:hover)]:bg-surface md:[@media(hover:hover)]:px-1 md:[@media(hover:hover)]:py-0.5 md:[@media(hover:hover)]:shadow-card ${visibilityClass}`;
 
   return (
     <div data-testid="message-actions-toolbar" className={toolbarClass}>
