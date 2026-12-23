@@ -322,7 +322,7 @@ describe("site shell", () => {
     ["privacy", createElement(PrivacyNotice)],
     ["a missing page", createElement(NotFound)],
   ] as const)(
-    "%s has the landing header, whose pill leads to the form on the home page",
+    "%s has the landing header, and each home link names the website, because docs.nech.ai and status.nech.ai have another home page",
     (_name, page) => {
       const before = process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN;
       process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN = "true";
@@ -333,8 +333,11 @@ describe("site shell", () => {
         );
         expect(landingHeader).toContain('href="#join"');
         expect(html.match(/<header.*?<\/header>/g)).toEqual([
-          landingHeader.replace('href="#join"', 'href="/#join"'),
+          landingHeader
+            .replace('href="#join"', 'href="https://nech.ai/#join"')
+            .replace('href="/"', 'href="https://nech.ai/"'),
         ]);
+        expect(html).not.toMatch(/href="\/(?:#[^"]*)?"/);
         expect(html.match(/<main/g)).toHaveLength(1);
       } finally {
         if (before === undefined)

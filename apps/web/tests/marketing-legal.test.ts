@@ -262,7 +262,10 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
     expect(
       [...main.matchAll(/<h1[^>]*>(.*?)<\/h1>/g)].map(([, title]) => title),
     ).toEqual(["This line is not connected"]);
-    expect(linksIn(main).map(([, href]) => href)).toEqual(["/", "/docs"]);
+    expect(linksIn(main).map(([, href]) => href)).toEqual([
+      "https://nech.ai/",
+      "/docs",
+    ]);
 
     const cord = /<svg[^>]*aria-hidden="true".*?<\/svg>/.exec(main)?.[0] ?? "";
     const strands = [...cord.matchAll(/<path d="(M[^"]+)"/g)].map(

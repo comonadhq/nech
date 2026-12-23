@@ -24,12 +24,16 @@ const LINKS = [
 const DOCS_LINK = { label: "Read the docs", href: "/docs" } as const;
 
 export function MarketingHeader({
-  joinHref = "#join",
+  website = "",
 }: {
-  readonly joinHref?: "#join" | "/#join";
+  readonly website?: string;
 }) {
+  const homeHref = `${website}/`;
   const mainLink = isWaitlistOpen(process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN)
-    ? { label: "Join the waiting list", href: joinHref }
+    ? {
+        label: "Join the waiting list",
+        href: website === "" ? "#join" : `${homeHref}#join`,
+      }
     : DOCS_LINK;
   const textLinks = LINKS.filter(({ href }) => href !== mainLink.href);
   return (
@@ -38,7 +42,7 @@ export function MarketingHeader({
         aria-label="Main navigation"
         className="flex items-center gap-4 sm:gap-7 px-[clamp(1.25rem,3.4vw,3rem)] py-5 text-[0.9375rem]"
       >
-        <a href="/" className="mr-auto">
+        <a href={homeHref} className="mr-auto">
           <BrandMark />
         </a>
         {textLinks.map(({ label, href, icon }) => (

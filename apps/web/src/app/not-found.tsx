@@ -1,3 +1,4 @@
+import { NECH_WEBSITE_URL } from "@nech/contracts";
 import { UnpluggedCord } from "../components/docs/unplugged-cord";
 import { SiteShell } from "../components/site-header";
 
@@ -14,7 +15,7 @@ export default function NotFound() {
       <ul className="mt-8 flex flex-wrap items-center gap-x-7 gap-y-4">
         <li>
           <a
-            href="/"
+            href={`${NECH_WEBSITE_URL}/`}
             className="inline-flex h-11 items-center rounded-full bg-accent px-5 font-medium text-accent-ink no-underline hover:bg-accent-hover"
           >
             Go to the home page
