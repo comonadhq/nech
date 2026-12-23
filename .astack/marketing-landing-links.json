@@ -8,6 +8,7 @@
     "packages/domain/tests/agent-nicknames.test.ts",
     "apps/api/tests/waitlist.test.ts",
     "apps/api/tests/waitlist-confirm.test.ts",
+    "apps/api/tests/waitlist-join.test.ts",
     "apps/api/tests/b24-route-limits.test.ts",
     "apps/api/tests/mcp-instructions.test.ts",
     "apps/app/tests/brand-mark.test.ts",
@@ -84,7 +85,10 @@
         "waitlist-confirm-retry",
         "waitlist-consent-record",
         "waitlist-client-replies",
-        "waitlist-confirm-page"
+        "waitlist-confirm-page",
+        "waitlist-join-at-once",
+        "waitlist-joined-page",
+        "waitlist-join-failure"
       ]
     },
     {
@@ -107,6 +111,12 @@
         "waitlist-claim-purpose",
         "waitlist-left-person",
         "waitlist-dead-link-closed",
+        "waitlist-join-uniform-reply",
+        "waitlist-join-news-read",
+        "waitlist-join-left-person",
+        "waitlist-join-known-contact",
+        "waitlist-join-daily-budget",
+        "waitlist-old-form",
         "b24-route-limits",
         "docs-brand-overview",
         "docs-brand-guide",

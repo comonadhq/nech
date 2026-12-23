@@ -78,7 +78,7 @@ The preview of an invitation is the same for each token. It never shows a worksp
 
 Terms. Waiting List, Waitlist Claim, Agent Preset, Shared Rate Limit, Data Residency, UI SDK Gate
 
-None. `docs/plans/marketing-landing.md` holds the executable domain block, the laws and the `R4` proof obligations (`formal/WaitlistDoubleOptIn.{tla,cfg}`) for `S1`.
+None. `docs/plans/marketing-landing.md` holds the executable domain block, the laws and the `R4` proof obligations (`formal/WaitlistConsent.{tla,cfg}`) for `S1`.
 
 ## Consequences
 

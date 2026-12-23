@@ -20,6 +20,30 @@
       "obligation": "WL-SAFE-01"
     },
     {
+      "path": "CONTEXT.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/api/src/waitlist.ts",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "apps/api/tests/waitlist-join.test.ts",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "apps/api/tests/waitlist.test.ts",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "apps/web/e2e/landing.spec.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/e2e/support/landing.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
       "path": "apps/web/src/app/privacy/page.tsx",
       "obligation": "ML-LEGAL-01"
     },
@@ -28,15 +52,39 @@
       "obligation": "WL-JOIN-01"
     },
     {
+      "path": "apps/web/src/components/marketing/waitlist-form.tsx",
+      "obligation": "WL-JOIN-01"
+    },
+    {
       "path": "apps/web/tests/marketing-legal.test.ts",
       "obligation": "ML-LEGAL-01"
+    },
+    {
+      "path": "apps/web/tests/waitlist-client.test.ts",
+      "obligation": "WL-JOIN-01"
     },
     {
       "path": "apps/web/tests/waitlist-confirm.test.ts",
       "obligation": "WL-JOIN-01"
     },
     {
+      "path": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "docs/adr/0036-waiting-list-adds-a-new-address-at-once.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
       "path": "docs/plans/marketing-landing.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "docs/runbooks/vendor-outages.md",
       "obligation": "WL-SAFE-01"
     },
     {
@@ -44,8 +92,32 @@
       "obligation": "WL-SAFE-01"
     },
     {
+      "path": "formal/WaitlistConsent.cfg",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "formal/WaitlistConsent.tla",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "formal/WaitlistDoubleOptIn.cfg",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "formal/WaitlistDoubleOptIn.tla",
+      "obligation": "WL-JOIN-01"
+    },
+    {
       "path": "packages/contracts/src/company.ts",
       "obligation": "ML-LEGAL-01"
+    },
+    {
+      "path": "packages/contracts/src/waitlist.ts",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "packages/contracts/tests/waitlist.test.ts",
+      "obligation": "WL-JOIN-01"
     },
     {
       "path": "packages/protocols/src/resend-waitlist.ts",
@@ -81,11 +153,11 @@
     ],
     "invariants": [
       {
-        "name": "Only a Confirm POST with an authentic claim younger than 24 hours writes to a Contact or sends the Event",
-        "modelRef": "WL1WritesNeedFreshConfirm"
+        "name": "A write to the Contact needs a fresh authentic press on Confirm, or a form post for a person who had not left",
+        "modelRef": "WL1WritesNeedConsent"
       },
       {
-        "name": "Only a claim newer than the marker on the Contact can opt a person in",
+        "name": "Only a confirmed claim newer than the marker on the Contact can bring a person back",
         "modelRef": "WL2OptInNeedsNewerClaim"
       },
       {
@@ -93,7 +165,15 @@
         "modelRef": "WL2LeftPersonStaysOut"
       },
       {
-        "name": "The first refused Resend call stops the plan",
+        "name": "The form never writes for a person who left, and no form write clears an unsubscribe",
+        "modelRef": "FormNeverBringsBackALeaver"
+      },
+      {
+        "name": "The form writes nothing for a person who is on the list",
+        "modelRef": "FormWritesOnlyOnce"
+      },
+      {
+        "name": "The first refused Resend call stops the plan of a press and of the form",
         "modelRef": "L4FirstRefusalStopsPlan"
       },
       {
@@ -101,7 +181,7 @@
         "modelRef": "L4MarkerIsLastContactWrite"
       },
       {
-        "name": "A retry after a stored marker sends only the Event",
+        "name": "A retry of Confirm after a stored marker sends only the Event",
         "modelRef": "L4RetrySendsOnlyEvent"
       },
       {
@@ -153,6 +233,26 @@
       {
         "file": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
         "decision": "D7"
+      },
+      {
+        "file": "docs/adr/0036-waiting-list-adds-a-new-address-at-once.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0036-waiting-list-adds-a-new-address-at-once.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0036-waiting-list-adds-a-new-address-at-once.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0036-waiting-list-adds-a-new-address-at-once.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0036-waiting-list-adds-a-new-address-at-once.md",
+        "decision": "D5"
       }
     ]
   },
@@ -206,6 +306,13 @@
       {
         "concrete": {
           "path": "packages/protocols/src/resend-waitlist.ts",
+          "symbol": "planWaitlistJoin"
+        },
+        "modelAction": "PlanForm"
+      },
+      {
+        "concrete": {
+          "path": "packages/protocols/src/resend-waitlist.ts",
           "symbol": "parseNewsChoice"
         },
         "modelAction": "FailContactRead"
@@ -228,74 +335,76 @@
     "omitted": []
   },
   "model": {
-    "module": "formal/WaitlistDoubleOptIn.tla",
-    "config": "formal/WaitlistDoubleOptIn.cfg",
+    "module": "formal/WaitlistConsent.tla",
+    "config": "formal/WaitlistConsent.cfg",
     "invariants": [
       "TypeOK",
-      "WL1WritesNeedFreshConfirm",
+      "WL1WritesNeedConsent",
       "WL2OptInNeedsNewerClaim",
       "WL2LeftPersonStaysOut",
+      "FormNeverBringsBackALeaver",
+      "FormWritesOnlyOnce",
       "L4FirstRefusalStopsPlan",
       "L4MarkerIsLastContactWrite",
       "L4RetrySendsOnlyEvent",
       "WL3OneEmailInADay",
       "WL3DailyBudgetHolds",
-      "WaitlistDoubleOptInSafety"
+      "WaitlistConsentSafety"
     ],
     "dependencies": [],
     "bounds": [
-      "One listed address and one stranger, two concurrent presses, three clock ticks with two ticks for one day, a daily budget of one email, at most four Contact calls and one Event for each plan, and four results for each vendor call: written, refused, lost before the effect and lost after the effect."
+      "One listed address and one stranger, one form post and one press on Confirm at the same time, three clock ticks with two ticks for one day, a daily budget of one email, at most three Contact writes and one Event for each plan, and four results for each vendor call: written, refused, lost before the effect and lost after the effect."
     ],
     "fairness": [],
     "properties": []
   },
   "negative": [
     {
-      "file": "formal/WaitlistDoubleOptIn.tla",
+      "file": "formal/WaitlistConsent.tla",
       "action": "ReceiveRequest",
-      "original": "  /\\ IF /\\ method = \"POST\"\n        /\\ sealed",
-      "replacement": "  /\\ IF /\\ sealed",
+      "original": "  /\\ method = \"POST\"\n",
+      "replacement": "",
       "defect": "N01: a page GET is handled like a press on Confirm",
       "expect": {
         "kind": "invariant",
-        "name": "WL1WritesNeedFreshConfirm"
+        "name": "WL1WritesNeedConsent"
       }
     },
     {
-      "file": "formal/WaitlistDoubleOptIn.tla",
+      "file": "formal/WaitlistConsent.tla",
       "action": "ReceiveRequest",
-      "original": "        /\\ sealed\n",
+      "original": "  /\\ sealed\n",
       "replacement": "",
       "defect": "N02: a forged link is accepted",
       "expect": {
         "kind": "invariant",
-        "name": "WL1WritesNeedFreshConfirm"
+        "name": "WL1WritesNeedConsent"
       }
     },
     {
-      "file": "formal/WaitlistDoubleOptIn.tla",
+      "file": "formal/WaitlistConsent.tla",
       "action": "ReceiveRequest",
-      "original": "\n        /\\ now - claim < Day",
-      "replacement": "",
+      "original": "now - claim < Day",
+      "replacement": "now - claim <= MaxNow",
       "defect": "N03: the expiry is not checked",
       "expect": {
         "kind": "invariant",
-        "name": "WL1WritesNeedFreshConfirm"
+        "name": "WL1WritesNeedConsent"
       }
     },
     {
-      "file": "formal/WaitlistDoubleOptIn.tla",
+      "file": "formal/WaitlistConsent.tla",
       "action": "ReceiveRequest",
       "original": "now - claim < Day",
       "replacement": "now - claim <= Day",
       "defect": "N04: a link at exactly 24 hours is accepted",
       "expect": {
         "kind": "invariant",
-        "name": "WL1WritesNeedFreshConfirm"
+        "name": "WL1WritesNeedConsent"
       }
     },
     {
-      "file": "formal/WaitlistDoubleOptIn.tla",
+      "file": "formal/WaitlistConsent.tla",
       "action": "PlanConfirm",
       "original": "marker < press[p].claim",
       "replacement": "marker # press[p].claim",
@@ -306,7 +415,7 @@
       }
     },
     {
-      "file": "formal/WaitlistDoubleOptIn.tla",
+      "file": "formal/WaitlistConsent.tla",
       "action": "PlanConfirm",
       "original": "marker < press[p].claim",
       "replacement": "marker <= press[p].claim",
@@ -317,10 +426,10 @@
       }
     },
     {
-      "file": "formal/WaitlistDoubleOptIn.tla",
+      "file": "formal/WaitlistConsent.tla",
       "action": "Leave",
-      "original": "  /\\ UNCHANGED <<now, mailing, contactExists, marker, applied, press, confirmed, history>>",
-      "replacement": "  /\\ marker' = Nothing\n  /\\ UNCHANGED <<now, mailing, contactExists, applied, press, confirmed, history>>",
+      "original": "  /\\ UNCHANGED <<now, mailing, contactExists, marker, applied, press, form, confirmed, history>>",
+      "replacement": "  /\\ marker' = Nothing\n  /\\ UNCHANGED <<now, mailing, contactExists, applied, press, form, confirmed, history>>",
       "defect": "N07: an unsubscribe drops the marker",
       "expect": {
         "kind": "invariant",
@@ -328,7 +437,7 @@
       }
     },
     {
-      "file": "formal/WaitlistDoubleOptIn.tla",
+      "file": "formal/WaitlistConsent.tla",
       "action": "ApplyCall",
       "original": "THEN Tail(@) ELSE <<>>,",
       "replacement": "THEN Tail(@) ELSE Tail(@),",
@@ -339,10 +448,10 @@
       }
     },
     {
-      "file": "formal/WaitlistDoubleOptIn.tla",
+      "file": "formal/WaitlistConsent.tla",
       "action": "PlanConfirm",
-      "original": "<<\"add_segment\", \"opt_in_topic\", \"patch_contact\", \"send_event\">>",
-      "replacement": "<<\"patch_contact\", \"add_segment\", \"opt_in_topic\", \"send_event\">>",
+      "original": "           THEN <<\"add_segment\", \"opt_in_topic\", \"patch_contact\", \"send_event\">>",
+      "replacement": "           THEN <<\"patch_contact\", \"add_segment\", \"opt_in_topic\", \"send_event\">>",
       "defect": "N09: the marker is written before the Segment and the Topic",
       "expect": {
         "kind": "invariant",
@@ -350,10 +459,10 @@
       }
     },
     {
-      "file": "formal/WaitlistDoubleOptIn.tla",
+      "file": "formal/WaitlistConsent.tla",
       "action": "PlanConfirm",
-      "original": "<<\"create_contact\", \"send_event\">>",
-      "replacement": "<<\"send_event\", \"create_contact\">>",
+      "original": "<<\"create_contact\", \"send_event\">>\n         ELSE IF marker = Nothing",
+      "replacement": "<<\"send_event\", \"create_contact\">>\n         ELSE IF marker = Nothing",
       "defect": "N10: the Event goes out before the Contact",
       "expect": {
         "kind": "invariant",
@@ -361,7 +470,7 @@
       }
     },
     {
-      "file": "formal/WaitlistDoubleOptIn.tla",
+      "file": "formal/WaitlistConsent.tla",
       "action": "ApplyCall",
       "original": "          ![p].calls = IF outcome = \"written\" THEN Tail(@) ELSE <<>>,\n          ![p].refused = (@ \\/ outcome # \"written\")]",
       "replacement": "          ![p].calls = IF outcome # \"refused\" THEN Tail(@) ELSE <<>>,\n          ![p].refused = (@ \\/ outcome = \"refused\")]",
@@ -372,7 +481,7 @@
       }
     },
     {
-      "file": "formal/WaitlistDoubleOptIn.tla",
+      "file": "formal/WaitlistConsent.tla",
       "action": "PlanConfirm",
       "original": "THEN <<\"send_event\">>",
       "replacement": "THEN <<>>",
@@ -383,7 +492,7 @@
       }
     },
     {
-      "file": "formal/WaitlistDoubleOptIn.tla",
+      "file": "formal/WaitlistConsent.tla",
       "action": "PlanConfirm",
       "original": "THEN <<\"send_event\">>",
       "replacement": "THEN <<\"add_segment\", \"send_event\">>",
@@ -394,7 +503,7 @@
       }
     },
     {
-      "file": "formal/WaitlistDoubleOptIn.tla",
+      "file": "formal/WaitlistConsent.tla",
       "action": "SendEmail",
       "original": "email.address = address /\\ now - email.acceptedAt < Day",
       "replacement": "email.address = address /\\ email.claim = signup[address] /\\ now - email.acceptedAt < Day",
@@ -405,7 +514,7 @@
       }
     },
     {
-      "file": "formal/WaitlistDoubleOptIn.tla",
+      "file": "formal/WaitlistConsent.tla",
       "action": "SendEmail",
       "original": "IF duplicate \\/ outcome = \"refused\"",
       "replacement": "IF duplicate \\/ outcome # \"written\"",
@@ -416,23 +525,92 @@
       }
     },
     {
-      "file": "formal/WaitlistDoubleOptIn.tla",
+      "file": "formal/WaitlistConsent.tla",
       "action": "ReceiveRequest",
-      "original": "       ELSE UNCHANGED <<press, history>>\n  /\\ UNCHANGED <<now, mailing, contact, confirmed>>",
-      "replacement": "       ELSE UNCHANGED <<press, history>>\n  /\\ IF method = \"GET\" /\\ sealed\n       THEN /\\ applied' = [applied EXCEPT ![claim] = {\"segment\", \"opt_in\"}]\n            /\\ left' = FALSE\n            /\\ UNCHANGED <<contactExists, marker>>\n       ELSE UNCHANGED contact\n  /\\ UNCHANGED <<now, mailing, confirmed>>",
-      "defect": "N16: a page load writes to the Contact",
+      "original": "!.markerStored = (\"marker\" \\in applied[claim])]]\n  /\\ UNCHANGED <<now, mailing, contact, form, confirmed, history>>",
+      "replacement": "!.markerStored = (\"marker\" \\in applied[claim])]]\n  /\\ applied' = [applied EXCEPT ![claim] = @ \\cup {\"segment\"}]\n  /\\ UNCHANGED <<now, mailing, contactExists, marker, left, form, confirmed, history>>",
+      "defect": "N16: the receipt of a request writes to the Contact",
       "expect": {
         "kind": "invariant",
-        "name": "WL1WritesNeedFreshConfirm"
+        "name": "WL1WritesNeedConsent"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "PlanForm",
+      "original": "IF left \\/ marker # Nothing",
+      "replacement": "IF marker # Nothing",
+      "defect": "N17: the form writes for a person who left",
+      "expect": {
+        "kind": "invariant",
+        "name": "FormNeverBringsBackALeaver"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "ApplyFormCall",
+      "original": "left' = left\n",
+      "replacement": "left' = (left /\\ call \\notin SubscribingCalls)\n",
+      "defect": "N18: a form write clears an unsubscribe",
+      "expect": {
+        "kind": "invariant",
+        "name": "FormNeverBringsBackALeaver"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "PlanForm",
+      "original": "IF left \\/ marker # Nothing",
+      "replacement": "IF left",
+      "defect": "N19: the form writes again for a person on the list",
+      "expect": {
+        "kind": "invariant",
+        "name": "FormWritesOnlyOnce"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "ApplyFormCall",
+      "original": "rest == IF outcome = \"written\" THEN Tail(form.calls) ELSE <<>>",
+      "replacement": "rest == Tail(form.calls)",
+      "defect": "N20: the form goes on after a refused call",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4FirstRefusalStopsPlan"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "PlanForm",
+      "original": "           ELSE <<\"add_segment\", \"opt_in_topic\", \"patch_contact\", \"send_event\">>",
+      "replacement": "           ELSE <<\"patch_contact\", \"add_segment\", \"opt_in_topic\", \"send_event\">>",
+      "defect": "N21: the form writes the marker before the Segment and the Topic",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4MarkerIsLastContactWrite"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "PlanForm",
+      "original": "             THEN <<\"create_contact\", \"send_event\">>",
+      "replacement": "             THEN <<\"send_event\", \"create_contact\">>",
+      "defect": "N22: the form sends the Event before the Contact",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4MarkerIsLastContactWrite"
       }
     }
   ],
   "limits": [
     "The model does not hold the idempotency key of the Event. The control waitlist-event-key covers it.",
-    "WL2LeftPersonStaysOut excludes the states in which two different claims of one address overlap. These are 42 percent of the distinct states. In that window an older claim can win the race, because Resend has no conditional write.",
+    "WL2LeftPersonStaysOut and the first part of L4RetrySendsOnlyEvent exclude the states in which an older claim overwrote a newer marker. Resend has no conditional write, so two overlapped writes for one address can do that.",
+    "The gate runs one press on Confirm. One run with two presses and one form post was clean too, with 2,204,548 distinct states. It is too slow for the gate.",
+    "The model has no choice for the news Topic alone. The controls waitlist-join-left-person and waitlist-left-person cover it. ADR 0036 records the rest: a failed last write plus a later opt-out of the news only.",
+    "The model does not hold the limit of 1,000 posts a day or the equal reply. The controls waitlist-join-daily-budget and waitlist-join-uniform-reply cover them.",
     "The refusal for a person who left ends the press with no change, as the action FailContactRead does. The model has no rule about the words of that reply. The control waitlist-left-person covers them.",
     "The daily budget counts by the UTC day of the request. When Redis is out, each API machine uses its own local budget.",
-    "The model assumes the documented Resend behaviour of idempotency keys, Contact properties and Topics. One run of the API code and one run of the live site used the real Resend with a test address on 23 December 2026. No automatic test does.",
+    "The model assumes the documented Resend behaviour of idempotency keys, Contact properties and Topics. Two runs of the API code and one run of the live site used the real Resend with test addresses on 23 December 2026. No automatic test does.",
     "The brand, the pages, the cords, the share images and the MCP text have no formal model. The linked unit, render and Playwright controls check them, and Playwright ran only in Chromium."
   ]
 }

@@ -206,7 +206,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] marketing-landing spec-links matrix, ChangeProof, and formal/WaitlistDoubleOptIn reference existing files, all 7 criteria, 10 invariants, 16 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] marketing-landing spec-links matrix, ChangeProof, and formal/WaitlistConsent reference existing files, all 7 criteria, 12 invariants, 22 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/marketing-landing.md";
     const linksPath = ".astack/marketing-landing-links.json";
     const proofPath = ".astack/proof/waiting-list-open.json";
@@ -337,23 +337,23 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/WaitlistDoubleOptIn.tla");
-    expect(model.config).toBe("formal/WaitlistDoubleOptIn.cfg");
+    expect(model.module).toBe("formal/WaitlistConsent.tla");
+    expect(model.config).toBe("formal/WaitlistConsent.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(10);
+    expect(invariants).toHaveLength(12);
     expect(invariants[0]).toBe("TypeOK");
-    expect(invariants.at(-1)).toBe("WaitlistDoubleOptInSafety");
+    expect(invariants.at(-1)).toBe("WaitlistConsentSafety");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
       (match) => textValue(match[1]),
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter(
-      (id) => id !== "TypeOK" && id !== "WaitlistDoubleOptInSafety",
+      (id) => id !== "TypeOK" && id !== "WaitlistConsentSafety",
     );
-    expect(safety).toHaveLength(8);
+    expect(safety).toHaveLength(10);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -366,12 +366,14 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(16);
+    expect(negatives).toHaveLength(22);
     for (const requiredAction of [
       "ReceiveRequest",
       "PlanConfirm",
       "ApplyCall",
       "SendEmail",
+      "PlanForm",
+      "ApplyFormCall",
       "Leave",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
@@ -455,6 +457,11 @@ describe("PR CI workflow security and pin invariants", () => {
         modelAction: "PlanConfirm",
         path: "packages/protocols/src/resend-waitlist.ts",
         symbol: "planWaitlistConfirm",
+      },
+      {
+        modelAction: "PlanForm",
+        path: "packages/protocols/src/resend-waitlist.ts",
+        symbol: "planWaitlistJoin",
       },
       {
         modelAction: "FailContactRead",
