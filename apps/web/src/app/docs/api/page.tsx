@@ -1,39 +1,54 @@
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@nech/ui";
+import {
+  API_OPERATIONS,
+  operationDescription,
+  routeAccess,
+} from "../../../components/docs/api-operation";
+import { ReferenceDirectory } from "../../../components/docs/reference-directory";
 import { REFERENCE } from "../../../lib/reference.generated";
 
 export const metadata = { title: "API reference" };
 
+const { paths: _paths, ...API_DOCUMENT } = REFERENCE.openapi;
+const DOCUMENT_LABEL = "Document metadata and shared schemas";
+
+const ENTRIES = [
+  {
+    label: DOCUMENT_LABEL,
+    name: <span className="font-sans">{DOCUMENT_LABEL}</span>,
+    access: "",
+    detail: null,
+    code: JSON.stringify(API_DOCUMENT, null, 2),
+  },
+  ...API_OPERATIONS.map(({ method, path, operation }) => {
+    const description = operationDescription(operation);
+    return {
+      label: `${method} ${path}`,
+      name: (
+        <>
+          <span className={`docs-method docs-method-${method.toLowerCase()}`}>
+            {method}
+          </span>{" "}
+          <span className="min-w-0 wrap-anywhere">{path}</span>
+        </>
+      ),
+      access: routeAccess({ method, path }),
+      detail: description === "" ? null : <p>{description}</p>,
+      code: JSON.stringify(operation, null, 2),
+    };
+  }),
+];
+
 export default function ApiReference() {
-  const { paths, ...document } = REFERENCE.openapi;
+  const { info, openapi } = API_DOCUMENT;
   return (
     <>
       <h1>API reference</h1>
-      <p>
-        {document.info.title} {document.info.version} · OpenAPI{" "}
-        {document.openapi}
+      <p className="docs-lead mb-10">
+        {info.title} {info.version}, OpenAPI {openapi}
       </p>
-      <Collapsible defaultOpen={false}>
-        <CollapsibleTrigger>
-          Document metadata and shared schemas
-        </CollapsibleTrigger>
-        <CollapsiblePanel keepMounted>
-          <pre>{JSON.stringify(document, null, 2)}</pre>
-        </CollapsiblePanel>
-      </Collapsible>
-      {Object.entries(paths).map(([path, methods]) =>
-        Object.entries(methods).map(([method, operation]) => (
-          <Collapsible key={method + path} defaultOpen={false}>
-            <CollapsibleTrigger>
-              <code>
-                {method.toUpperCase()} {path}
-              </code>
-            </CollapsibleTrigger>
-            <CollapsiblePanel keepMounted>
-              <pre>{JSON.stringify(operation, null, 2)}</pre>
-            </CollapsiblePanel>
-          </Collapsible>
-        )),
-      )}
+      <div className="docs-directory">
+        <ReferenceDirectory entries={ENTRIES} />
+      </div>
     </>
   );
 }

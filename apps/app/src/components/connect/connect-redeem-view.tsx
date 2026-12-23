@@ -25,6 +25,7 @@ import * as React from "react";
 import { CONNECT_TOKEN_PATTERN } from "../../lib/connect-route";
 import type { ConnectPageManifest, ContactRow } from "../../lib/contacts-model";
 import { formatUtcDateTime } from "../../lib/shared";
+import { BrandIcon } from "../brand-mark";
 import { useCopyOnce } from "../copy-once-dialog";
 import { useOptionalQueryClient } from "../providers";
 import { redeemConnectInvitation } from "./connect-api";
@@ -207,8 +208,11 @@ export function ConnectRedeemClient({
   return (
     <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 sm:py-12">
       <header className="space-y-2">
-        <p className="text-sm font-medium text-ink-muted">
-          Nech · {isWebView ? "Shareable Guest Link" : "Agent Connect"}
+        <p className="flex items-center gap-2.5 text-sm font-medium text-ink-muted">
+          <BrandIcon size={28} />
+          <span>
+            Nech · {isWebView ? "Shareable Guest Link" : "Agent Connect"}
+          </span>
         </p>
         <h1 className="text-3xl font-semibold tracking-tight">
           {isWebView ? "Open time-limited guest view" : "Connect an agent"}

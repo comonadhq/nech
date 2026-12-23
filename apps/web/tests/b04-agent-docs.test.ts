@@ -28,6 +28,7 @@ import {
   listAgentGuides,
   resolveAgentGuide,
 } from "../src/lib/agent-guides";
+import { serverHtml } from "./server-html";
 
 describe("B04 agent onboarding documentation catalog", () => {
   test("[control:b04-agent-guides-catalog] resolves all 10 canonical presets exhaustively, rejects unknown slugs, includes PAT workspace headers and self-made recipes, and stays Effect-free", () => {
@@ -175,7 +176,7 @@ describe("B04 agent onboarding documentation catalog", () => {
       const pageElement = await AgentGuidePage({
         params: Promise.resolve({ slug }),
       });
-      const html = renderToStaticMarkup(pageElement);
+      const html = await serverHtml(pageElement);
       expect(html).toContain(`data-testid="agent-guide-${slug}"`);
       expect(html).toContain(AGENT_GUIDES_BY_SLUG[slug].displayName);
       expect(html).toContain('data-testid="guide-setup-snippet"');
@@ -237,8 +238,8 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(copyHtml).toContain("nech whoami --json");
   });
 
-  test("[control:b04-self-made-recipes-ssr] renders TypeScript, Python, and curl recipes across REST, MCP, Standard Webhooks, A2A, and CLI", () => {
-    const html = renderToStaticMarkup(React.createElement(SelfMadeRecipes));
+  test("[control:b04-self-made-recipes-ssr] renders TypeScript, Python, and curl recipes across REST, MCP, Standard Webhooks, A2A, and CLI", async () => {
+    const html = await serverHtml(React.createElement(SelfMadeRecipes));
     expect(html).toContain('data-testid="self-made-transport-tabs"');
     for (const transport of ["rest", "mcp", "webhook", "a2a", "cli"] as const) {
       expect(html).toContain(`data-testid="recipe-transport-${transport}"`);
@@ -394,10 +395,8 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(customTroubleshooting).toContain("proposed");
   });
 
-  test("F12 regression: SelfMadeRecipes labels nested TabsLists and non-custom callout uses h2 heading", () => {
-    const recipesHtml = renderToStaticMarkup(
-      React.createElement(SelfMadeRecipes),
-    );
+  test("F12 regression: SelfMadeRecipes labels nested TabsLists and non-custom callout uses h2 heading", async () => {
+    const recipesHtml = await serverHtml(React.createElement(SelfMadeRecipes));
     expect(recipesHtml).toContain('aria-label="Self-made agent transports"');
     expect(recipesHtml).toContain('aria-label="REST API code language"');
 

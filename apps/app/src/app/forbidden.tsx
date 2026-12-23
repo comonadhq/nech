@@ -8,10 +8,12 @@ import {
 } from "@nech/ui";
 import { ShieldAlert } from "lucide-react";
 import Link from "next/link";
+import { BrandLockup } from "../components/brand-mark";
 
 export default function ForbiddenPage() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-12">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-canvas px-4 py-12">
+      <BrandLockup />
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-2 text-center">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-danger text-accent-ink shadow-card">

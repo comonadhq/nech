@@ -40,6 +40,7 @@ import {
 } from "@modelcontextprotocol/sdk/server/requestBody.js";
 import type { ParticipantPrincipal } from "@nech/auth";
 import {
+  MCP_INSTRUCTIONS,
   buildMcpServerInfo,
   resolveMcpClientInfoHarness,
   type NechMcpServerInfo,
@@ -253,6 +254,7 @@ type NechInitializeResult = {
   readonly protocolVersion: string;
   readonly capabilities: NechMcpCapabilities;
   readonly serverInfo: NechMcpServerInfo;
+  readonly instructions: string;
 };
 
 type NechServerResult =
@@ -388,7 +390,8 @@ function registerNechMcpHandlers(
   subscriptions?: McpSubscriptions,
   clientState?: MutableMcpSessionClientState,
 ) {
-  server.setRequestHandler(InitializeRequestSchema, async (request) => {
+  server.setRequestHandler(InitializeRequestSchema, async (request, extra) => {
+    const { principal } = context(extra.authInfo);
     if (clientState !== undefined && !clientState.initialized) {
       clientState.initialized = true;
       clientState.fallbackSenderHarness = resolveMcpClientInfoHarness(
@@ -408,6 +411,10 @@ function registerNechMcpHandlers(
         events: {},
       },
       serverInfo,
+      instructions:
+        MCP_INSTRUCTIONS[
+          principal.kind === "external-contact" ? "external_contact" : "member"
+        ],
     };
   });
   server.fallbackRequestHandler = async (request, extra) => {

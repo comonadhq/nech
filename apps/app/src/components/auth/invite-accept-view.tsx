@@ -17,10 +17,11 @@ import {
   Input,
 } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowRight, KeyRound, LogIn, UserPlus } from "lucide-react";
+import { ArrowRight, LogIn, UserPlus } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { formatUtcDateTime } from "../../lib/shared";
+import { BrandIcon } from "../brand-mark";
 import { useOptionalQueryClient } from "../providers";
 import { redeemWorkspaceInvite, submitPendingInvite } from "./auth-api";
 
@@ -159,12 +160,13 @@ export function InviteAcceptView({
     <main className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-12">
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-2 text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-accent-ink shadow-card">
-            <KeyRound className="h-5 w-5" aria-hidden="true" />
+          <BrandIcon size={44} />
+          <div className="space-y-0.5">
+            <p className="text-base font-semibold text-ink">Nech</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-accent">
+              Workspace Invite
+            </p>
           </div>
-          <p className="text-sm font-semibold uppercase tracking-widest text-accent">
-            Nech Workspace Invite
-          </p>
         </div>
 
         {state.kind === "signed_out" ? (

@@ -1,0 +1,239 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/marketing-landing.md"],
+  "tests": [
+    "packages/contracts/tests/waitlist.test.ts",
+    "packages/protocols/tests/resend-waitlist.test.ts",
+    "packages/auth/tests/principal.test.ts",
+    "packages/domain/tests/agent-nicknames.test.ts",
+    "apps/api/tests/waitlist.test.ts",
+    "apps/api/tests/waitlist-confirm.test.ts",
+    "apps/api/tests/b24-route-limits.test.ts",
+    "apps/api/tests/mcp-instructions.test.ts",
+    "apps/app/tests/brand-mark.test.ts",
+    "apps/app/tests/share-images.test.ts",
+    "apps/web/tests/brand-mark.test.ts",
+    "apps/web/tests/docs-brand.test.ts",
+    "apps/web/tests/marketing-brand.test.ts",
+    "apps/web/tests/marketing-claims.test.ts",
+    "apps/web/tests/marketing-cord-board.test.ts",
+    "apps/web/tests/marketing-cord-drag.test.ts",
+    "apps/web/tests/marketing-cord-motion.test.ts",
+    "apps/web/tests/marketing-cords.test.ts",
+    "apps/web/tests/marketing-hero.test.ts",
+    "apps/web/tests/marketing-legal.test.ts",
+    "apps/web/tests/marketing-ways-in.test.ts",
+    "apps/web/tests/rope.test.ts",
+    "apps/web/tests/share-images.test.ts",
+    "apps/web/tests/share-pictures.test.ts",
+    "apps/web/tests/waitlist-client.test.ts",
+    "apps/web/tests/waitlist-confirm.test.ts",
+    "apps/web/e2e/b04-agent-docs.spec.ts",
+    "apps/web/e2e/b24-web.spec.ts",
+    "apps/web/e2e/docs-scripts.spec.ts",
+    "apps/web/e2e/landing-cords.spec.ts",
+    "apps/web/e2e/landing.spec.ts",
+    "tests/mcp-brand-assets.test.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "ML-HERO-01",
+      "controls": [
+        "marketing-hero-e2e",
+        "marketing-hero-static",
+        "marketing-cord-drag",
+        "marketing-cord-drag-e2e",
+        "marketing-cords-one-plug",
+        "marketing-cord-board",
+        "marketing-cord-motion",
+        "marketing-rope-physics",
+        "marketing-claims",
+        "marketing-ways-in",
+        "waitlist-picks"
+      ]
+    },
+    {
+      "criterion": "ML-MOTION-01",
+      "controls": ["marketing-still-e2e", "marketing-relay-static"]
+    },
+    {
+      "criterion": "ML-A11Y-01",
+      "controls": [
+        "marketing-a11y-e2e",
+        "marketing-header-e2e",
+        "marketing-brand",
+        "docs-brand-e2e",
+        "docs-brand-focus",
+        "docs-brand-sidebar"
+      ]
+    },
+    {
+      "criterion": "ML-SPEED-01",
+      "controls": [
+        "marketing-layout-shift-e2e",
+        "docs-scripts",
+        "docs-brand-shift"
+      ]
+    },
+    {
+      "criterion": "WL-JOIN-01",
+      "controls": [
+        "waitlist-join-e2e",
+        "waitlist-double-opt-in",
+        "waitlist-confirm-retry",
+        "waitlist-consent-record",
+        "waitlist-client-replies",
+        "waitlist-confirm-page"
+      ]
+    },
+    {
+      "criterion": "WL-SAFE-01",
+      "controls": [
+        "waitlist-uniform-reply",
+        "waitlist-consent-plan",
+        "waitlist-event-key",
+        "waitlist-vendor-failure",
+        "waitlist-scan",
+        "waitlist-intake",
+        "waitlist-ip-budget",
+        "waitlist-daily-budget",
+        "waitlist-request-headers",
+        "waitlist-origin",
+        "waitlist-origin-e2e",
+        "waitlist-contact-read",
+        "waitlist-not-open",
+        "waitlist-flag",
+        "waitlist-claim-purpose",
+        "waitlist-left-person",
+        "b24-route-limits",
+        "docs-brand-overview",
+        "docs-brand-guide",
+        "docs-brand-nav",
+        "docs-brand-code",
+        "docs-brand-reference",
+        "docs-brand-status",
+        "brand-mark-website",
+        "brand-mark-portal",
+        "mcp-brand-assets-parity",
+        "mcp-brand-assets-http",
+        "mcp-instructions",
+        "mcp-instructions-session",
+        "mcp-instructions-default-scopes",
+        "mcp-instructions-member-scopes",
+        "mcp-instructions-outside-tools",
+        "mcp-instructions-real-tools",
+        "mcp-instructions-arguments",
+        "mcp-instructions-inbox",
+        "mcp-instructions-refused-question",
+        "mcp-instructions-readers",
+        "mcp-instructions-private-channel",
+        "mcp-instructions-outside-claims",
+        "mcp-instructions-outside-answers",
+        "mcp-instructions-outside-question",
+        "mcp-instructions-file-scan",
+        "mcp-instructions-thread-reply",
+        "project-prompts-quoting",
+        "project-prompts-defaults",
+        "project-prompts-disputed",
+        "share-images",
+        "share-images-website",
+        "share-images-portal",
+        "share-images-robot",
+        "share-images-e2e",
+        "spec-trace-valid"
+      ]
+    },
+    {
+      "criterion": "ML-LEGAL-01",
+      "controls": ["marketing-legal", "marketing-legal-e2e"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "realtime-ticket-prefix-auth",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/auth/tests/principal.test.ts."
+    },
+    {
+      "control": "b08-keyring-boot",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/auth/tests/principal.test.ts."
+    },
+    {
+      "control": "b08-secret-envelope-fail",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/auth/tests/principal.test.ts."
+    },
+    {
+      "control": "b08-secret-input",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/auth/tests/principal.test.ts."
+    },
+    {
+      "control": "b12-worker-auth",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/auth/tests/principal.test.ts."
+    },
+    {
+      "control": "b13-worker-auth",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/auth/tests/principal.test.ts."
+    },
+    {
+      "control": "b14-worker-auth",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/auth/tests/principal.test.ts."
+    },
+    {
+      "control": "nickname-valid",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/agent-nicknames.test.ts."
+    },
+    {
+      "control": "nickname-roles",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/agent-nicknames.test.ts."
+    },
+    {
+      "control": "project-prompts",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/agent-nicknames.test.ts."
+    },
+    {
+      "control": "b04-agent-docs-e2e",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/web/e2e/b04-agent-docs.spec.ts."
+    },
+    {
+      "control": "sl-docs-e2e",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/web/e2e/b04-agent-docs.spec.ts."
+    },
+    {
+      "control": "b24-web-e2e",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/web/e2e/b24-web.spec.ts."
+    },
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

@@ -103,8 +103,16 @@ export function mcpEventSecretAad(context: McpEventSecretAadContext): Buffer {
   );
 }
 
+function waitlistClaimAad(keyId: string): Buffer {
+  return Buffer.from(`nech/waitlist-claim/v1|${keyId}`);
+}
+
 export interface SecretCipher {
   readonly activeKeyId: string;
+  sealWaitlistClaim(
+    plaintext: Buffer | Uint8Array,
+  ): Result<SecretEnvelope, SecretSealError>;
+  openWaitlistClaim(envelope: SecretEnvelope): Result<Buffer, SecretOpenError>;
   sealMcpEventSecret(
     plaintext: Buffer | Uint8Array,
     context: Omit<McpEventSecretAadContext, "keyId"> & {
@@ -411,6 +419,13 @@ export function createSecretCipher(ring: SecretKeyRing): SecretCipher {
   }
   return {
     activeKeyId: ring.activeKeyId,
+    sealWaitlistClaim(plaintext) {
+      const keyId = ring.activeKeyId;
+      return seal(plaintext, keyId, waitlistClaimAad(keyId));
+    },
+    openWaitlistClaim(envelope) {
+      return open(envelope, waitlistClaimAad(envelope.keyId));
+    },
     sealMcpEventSecret(plaintext, context) {
       const keyId = context.keyId ?? ring.activeKeyId;
       return seal(plaintext, keyId, mcpEventSecretAad({ ...context, keyId }));

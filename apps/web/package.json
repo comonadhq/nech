@@ -10,9 +10,12 @@
     "typecheck": "bunx --no-install tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource/familjen-grotesk": "catalog:",
     "@nech/contracts": "workspace:*",
     "@nech/design-tokens": "workspace:*",
     "@nech/ui": "workspace:*",
+    "geist": "catalog:",
+    "lucide-react": "catalog:",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"

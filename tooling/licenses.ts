@@ -56,7 +56,7 @@ export interface LicensePolicy {
 }
 
 export const DEFAULT_POLICY: LicensePolicy = {
-  fontPackages: ["geist"],
+  fontPackages: ["geist", "@fontsource/familjen-grotesk"],
   exceptions: [
     {
       package: "caniuse-lite",

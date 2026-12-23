@@ -1,8 +1,11 @@
+import { PORTAL_PREVIEWS } from "@nech/contracts";
+import type { Metadata } from "next";
 import { InviteAcceptView } from "../../../components/invite-accept-view";
 import { previewWorkspaceInvite } from "../../../lib/api-client";
 import { getAccessToken } from "../../../lib/supabase-server";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = PORTAL_PREVIEWS.invite;
 
 interface InviteTokenPageProps {
   readonly params: Promise<{ readonly token: string }>;

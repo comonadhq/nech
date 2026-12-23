@@ -1,0 +1,57 @@
+# Waiting list
+
+## When
+
+Use this procedure to open, close or delete the waiting list on `nech.ai`. Also use it to send the invitation.
+
+## Prepare Resend
+
+Do these steps before you set the key. The confirm step fails when an object is missing.
+
+1. Create the Segment for the waiting list.
+2. Create one public Topic for news with the default `opt_out`. This default is permanent.
+3. Create the Contact properties `waitlist_submitted_at` (number), `waitlist_confirmed_at` (string), `waitlist_form_version` (string) and `waitlist_agents` (string). Set no fallback value, because a fallback looks like a stored marker.
+4. Create the Event `waitlist.joined`.
+5. Keep open tracking and click tracking off.
+6. Create a key with `full_access`. A sending key cannot write a Contact.
+
+## Open the list
+
+1. Make sure that `https://nech.ai/privacy` answers 200 and names Resend and the United States.
+2. Set `NECH_RESEND_API_KEY`, `NECH_WAITLIST_FROM`, `NECH_WAITLIST_SEGMENT_ID` and `NECH_WAITLIST_NEWS_TOPIC_ID` on the API in one command. The API refuses to start with only part of these values.
+3. Make sure that `POST /v1/waitlist` no longer answers `not_open`.
+4. Set `NEXT_PUBLIC_NECH_WAITLIST_OPEN=true` on the web project. Deploy the web app.
+5. Join with your own address and press Confirm in the email.
+
+## Change the form text
+
+1. Add the new version to `WAITLIST_FORM_VERSIONS` and keep the old one.
+2. Deploy the API before the web app. The API refuses a form version that it does not know.
+
+## Close the list
+
+1. Remove `NEXT_PUBLIC_NECH_WAITLIST_OPEN`. Deploy the web app.
+2. Wait 24 hours, because confirmation links stay valid for that time.
+3. Remove the four API values in one command.
+
+## Send the invitation
+
+1. Turn sign-up on in Supabase.
+2. Create an account with a new address to make sure that sign-up works.
+3. Write one Broadcast for the waiting list Segment. Select the news Topic. A Broadcast with no Topic ignores the Topic choice of each person.
+4. Put `{{{RESEND_UNSUBSCRIBE_URL}}}` in the text as a link. Add the company line from the site footer.
+5. Send a test to your own address. Press the unsubscribe link, and make sure that Resend shows the change.
+6. Send the Broadcast to the Segment.
+7. Examine the bounce rate and the complaint rate after the first hour. Send no more mail while Resend shows a warning for one of them.
+
+## Delete the list
+
+Delete the Contacts of the Segment 12 months after the invitation. The privacy notice states this period.
+When one person asks for deletion, delete that Contact in Resend on the same day.
+If that person joined less than 24 hours before, look again after 24 hours. Until then the old link can create the Contact again.
+
+## Verify
+
+Examine the new Contact in Resend. It has the Segment, the news Topic and the four properties.
+Press Confirm again. The Contact does not change.
+Submit the same address again. No second email arrives in 24 hours.

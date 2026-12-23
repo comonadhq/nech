@@ -13,6 +13,7 @@ import {
 import { RefreshCw } from "lucide-react";
 import Link from "next/link";
 import type * as React from "react";
+import { BrandLockup } from "./brand-mark";
 
 export function WorkspaceUnavailable({
   message,
@@ -20,7 +21,8 @@ export function WorkspaceUnavailable({
   readonly message: string;
 }): React.JSX.Element {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-canvas px-4 py-12">
+      <BrandLockup />
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle>Workspace temporarily unavailable</CardTitle>

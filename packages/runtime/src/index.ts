@@ -366,6 +366,7 @@ export {
 } from "./delivery-sender";
 export {
   createEgressFetch,
+  EgressFetchError,
   DEFAULT_DNS_TIMEOUT_MS,
   DEFAULT_EGRESS_SOCKET_TIMEOUT_MS,
   DEFAULT_EGRESS_TOTAL_TIMEOUT_MS,
@@ -596,6 +597,7 @@ export function operationalSecretSentinels(
     env.SUPABASE_SERVICE_ROLE_KEY,
     env.NECH_STORAGE_SERVICE_KEY,
     env.OTEL_EXPORTER_OTLP_HEADERS,
+    env.NECH_RESEND_API_KEY,
   ].filter((value): value is string => Boolean(value));
 }
 export { applyRestorePlan } from "./restore-reconcile";

@@ -24,7 +24,7 @@ Ownership, license policy, and third-party dependency inventory for Nech (`comon
 
 <!-- licenses:start -->
 
-Inventory digest: `sha256:b7904999a6ff7ae1179ed7a18a613a55c2bbd331394a6bdac2e6ced0fb43d912` (403 resolved packages)
+Inventory digest: `sha256:32c5090e00daf3ca092bf3b5ea96a20426862689561b0e182c2eb9b2af74fccf` (405 resolved packages)
 
 ### License counts
 
@@ -39,6 +39,7 @@ Inventory digest: `sha256:b7904999a6ff7ae1179ed7a18a613a55c2bbd331394a6bdac2e6ce
 | `ISC`                         | 15       |
 | `MIT`                         | 293      |
 | `MPL-2.0`                     | 14       |
+| `OFL-1.1`                     | 2        |
 | `Unlicense`                   | 2        |
 
 ### Attribution and exception inventory
@@ -50,6 +51,7 @@ Inventory digest: `sha256:b7904999a6ff7ae1179ed7a18a613a55c2bbd331394a6bdac2e6ce
 | `@ai-sdk/provider-utils@5.0.87`                     | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
 | `@axe-core/playwright@4.14.1`                       | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source                    |
 | `@electric-sql/client@1.3.0`                        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@fontsource/familjen-grotesk@5.3.1`                | `OFL-1.1`                             | `OFL-1.1`                     | allowlist | SIL Open Font License 1.1                    |
 | `@google-cloud/precise-date@4.0.0`                  | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
 | `@opentelemetry/api@1.9.1`                          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
 | `@opentelemetry/api-logs@0.219.0`                   | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
@@ -113,6 +115,7 @@ Inventory digest: `sha256:b7904999a6ff7ae1179ed7a18a613a55c2bbd331394a6bdac2e6ce
 | `class-variance-authority@0.7.1`                    | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
 | `detect-libc@2.1.2`                                 | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
 | `drizzle-orm@0.45.4`                                | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `geist@1.10.0`                                      | `OFL-1.1`                             | `OFL-1.1`                     | allowlist | SIL Open Font License 1.1                    |
 | `import-in-the-middle@3.7.1`                        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
 | `json-schema@0.4.0`                                 | `(AFL-2.1 OR BSD-3-Clause)`           | `BSD-3-Clause`                | allowlist | Selected BSD-3-Clause from dual license      |
 | `lightningcss@1.33.0`                               | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source                    |
