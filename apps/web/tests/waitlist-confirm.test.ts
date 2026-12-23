@@ -92,6 +92,9 @@ test.each([{ status: "link_expired" }, { status: "invalid_request" }] as const)(
     expect(headingOf(html)).toBe("This link does not work any more.");
     expect(html).not.toContain("<button");
     expect(linksOf(html)).toEqual(["/#join"]);
+    expect(html).toContain(
+      "One address gets one email in 24 hours. Open the full link from that email, or join again after 24 hours.",
+    );
   },
 );
 

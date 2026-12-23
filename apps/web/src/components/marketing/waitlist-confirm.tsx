@@ -78,7 +78,7 @@ function Expired() {
     <>
       <ResultHeading>This link does not work any more.</ResultHeading>
       <p className="max-w-[28.75em] text-xl/snug text-ink-muted">
-        {`A link works for ${WAITLIST_LINK_HOURS} hours. Join again and we send you a new one.`}
+        {`A link works for ${WAITLIST_LINK_HOURS} hours. One address gets one email in 24 hours. Open the full link from that email, or join again after 24 hours.`}
       </p>
       <p>
         <a href="/#join" className="font-medium underline underline-offset-4">
