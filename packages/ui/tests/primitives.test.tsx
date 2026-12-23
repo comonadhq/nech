@@ -926,13 +926,16 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
       expect(noObserverRegionHtml).toBe(html);
 
       const fallbackAreaHtml = renderToStaticMarkup(
-        <ScrollArea data-testid="feed-scroll">
+        <ScrollArea data-testid="feed-scroll" className="max-h-80 pr-2">
           <div>Feed message</div>
         </ScrollArea>,
       );
       expect(fallbackAreaHtml).toContain('data-slot="scroll-area"');
       expect(fallbackAreaHtml).toContain('data-testid="feed-scroll"');
+      expect(fallbackAreaHtml).toContain("flex-col");
+      expect(fallbackAreaHtml).toContain("min-h-0");
       expect(fallbackAreaHtml).toContain('data-slot="scroll-area-viewport"');
+      expect(fallbackAreaHtml).toContain("flex-auto");
       expect(fallbackAreaHtml).toContain("overflow-y-auto");
       expect(fallbackAreaHtml).toContain("Feed message");
       expect(fallbackAreaHtml).not.toContain(

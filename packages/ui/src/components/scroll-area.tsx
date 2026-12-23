@@ -37,7 +37,11 @@ export function ScrollArea({
   ...props
 }: ScrollAreaProps): React.ReactElement | null {
   const canObserve = useCanObserveResize();
-  const rootClass = cn("relative overflow-hidden", className);
+  const rootClass = cn(
+    "relative flex min-h-0 min-w-0 flex-col overflow-hidden",
+    className,
+  );
+  const viewportClass = "min-h-0 w-full flex-auto overflow-y-auto";
 
   if (!canObserve) {
     return (
@@ -47,10 +51,7 @@ export function ScrollArea({
         id={id}
         className={rootClass}
       >
-        <div
-          data-slot="scroll-area-viewport"
-          className="h-full w-full overflow-y-auto"
-        >
+        <div data-slot="scroll-area-viewport" className={viewportClass}>
           <div data-slot="scroll-area-content">
             {typeof children === "function" ? null : children}
           </div>
@@ -66,7 +67,7 @@ export function ScrollArea({
       {...(testId !== undefined ? { "data-testid": testId } : {})}
       className={rootClass}
     >
-      <UiScrollAreaViewport className="h-full w-full overflow-y-auto">
+      <UiScrollAreaViewport className={viewportClass}>
         <UiScrollAreaContent>{children}</UiScrollAreaContent>
       </UiScrollAreaViewport>
       <UiScrollAreaScrollbar

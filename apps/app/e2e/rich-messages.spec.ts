@@ -205,6 +205,53 @@ test.describe("Rich message presentation E2E", () => {
     );
     await expect(clippedRegion).toHaveAttribute("data-clipped", "true");
 
+    await longCard.getByRole("button", { name: "View history" }).click();
+    const revisionsDialog = page.getByRole("dialog");
+    await expect(
+      revisionsDialog.getByRole("heading", { name: "Edit history" }),
+    ).toBeVisible();
+    await expect(revisionsDialog.getByTestId("revision-item")).toHaveCount(2);
+    const revScrollRoot = revisionsDialog
+      .locator('[data-slot="scroll-area"]')
+      .first();
+    const revScrollViewport = revScrollRoot.locator(
+      '[data-slot="scroll-area-viewport"]',
+    );
+    const revMetricsBefore = await revScrollViewport.evaluate((el) => ({
+      clientHeight: el.clientHeight,
+      scrollHeight: el.scrollHeight,
+    }));
+    expect(revMetricsBefore.scrollHeight).toBeGreaterThan(
+      revMetricsBefore.clientHeight,
+    );
+    const revBox = await revScrollRoot.boundingBox();
+    expect(revBox).not.toBeNull();
+    if (revBox !== null) {
+      await page.mouse.move(
+        revBox.x + revBox.width / 2,
+        revBox.y + revBox.height / 2,
+      );
+      await page.mouse.wheel(0, revMetricsBefore.scrollHeight);
+    }
+    await expect
+      .poll(async () =>
+        revScrollViewport.evaluate((el) => ({
+          scrollTop: el.scrollTop,
+          reachedBottom: el.scrollTop + el.clientHeight >= el.scrollHeight - 2,
+        })),
+      )
+      .toEqual(
+        expect.objectContaining({
+          reachedBottom: true,
+        }),
+      );
+    const revScrollTopAfter = await revScrollViewport.evaluate(
+      (el) => el.scrollTop,
+    );
+    expect(revScrollTopAfter).toBeGreaterThan(0);
+    await revisionsDialog.getByRole("button", { name: "Close" }).click();
+    await expect(revisionsDialog).toHaveCount(0);
+
     await longCard.getByRole("button", { name: "Reply in thread" }).click();
     const threadDrawer = page.getByTestId("thread-drawer");
     await expect(threadDrawer).toBeVisible();
