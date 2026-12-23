@@ -42,7 +42,19 @@ const ARTICLE_13_ITEMS: ReadonlyArray<
   [
     "the data collected",
     "What we collect",
-    ["Your email address", "The agents you pressed", "network address"],
+    [
+      "Your email address",
+      "The agents you pressed",
+      "The version of the form and the time you sent it",
+      "network address",
+    ],
+  ],
+  [
+    "an address that another person typed",
+    "What we collect",
+    [
+      "If you did not join, use the unsubscribe link in our news email or write to alex@comonad.co.uk",
+    ],
   ],
   [
     "the reason to store the agents",
@@ -202,17 +214,21 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
   test("the notice gives each purpose its own lawful basis", () => {
     const rows = [
       ...noticeSection("Why we use it").matchAll(
-        /<dt[^>]*>(.*?)<\/dt><dd>(.*?\.)/g,
+        /<dt[^>]*>(.*?)<\/dt><dd>(.*?\.)[^<]*/g,
       ),
     ];
     expect(rows.map(([, purpose, basis]) => [purpose, basis])).toEqual([
       ["News about Nech and one invitation to sign up", "Consent."],
-      ["One email to confirm the address", "Legitimate interests."],
+      [
+        "One email to confirm the address, if you left the list before",
+        "Legitimate interests.",
+      ],
       ["Setup guides for the agents you pressed", "Legitimate interests."],
       ["Limits on the form", "Legitimate interests."],
       ["A record of your choice", "Legitimate interests."],
       ["Delivery of this site", "Legitimate interests."],
     ]);
+    expect(rows[0]?.[0]).toContain("You ask for both when you send the form.");
   });
 
   test("the notice links the agreement behind each transfer", () => {

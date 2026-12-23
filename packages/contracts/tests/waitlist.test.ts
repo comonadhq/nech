@@ -95,6 +95,7 @@ test("[control:waitlist-intake] reads one plain address and refuses every other 
   ).toStrictEqual(["v1.sealed", null, null, null]);
 
   const signupReplies: WaitlistSignupReply[] = [
+    { status: "joined" },
     { status: "check_email" },
     { status: "invalid_email" },
     { status: "not_open" },

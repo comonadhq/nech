@@ -206,6 +206,7 @@ function buildContactCreate(input: WaitlistConfirmInput): ResendCall {
 
 function buildContactUpdates(
   input: WaitlistConfirmInput,
+  clearedUnsubscribe: { readonly unsubscribed?: false },
 ): readonly ResendCall[] {
   const path = contactPath(input.claim.email);
   const segmentId = encodeURIComponent(input.destination.segmentId);
@@ -215,7 +216,7 @@ function buildContactUpdates(
     {
       method: "PATCH",
       path,
-      body: { unsubscribed: false, properties: buildConsentRecord(input) },
+      body: { ...clearedUnsubscribe, properties: buildConsentRecord(input) },
     },
   ];
 }
@@ -244,6 +245,23 @@ export function isClaimApplied(
   return appliedClaimMs !== null && appliedClaimMs >= claim.submittedAtMs;
 }
 
+export interface WaitlistJoinPlan {
+  readonly contactWrites: readonly ResendCall[];
+  readonly joinedEvent: ResendCall;
+}
+
+export function planWaitlistJoin(
+  input: WaitlistConfirmInput,
+): WaitlistJoinPlan {
+  return {
+    contactWrites:
+      input.contact === "absent"
+        ? [buildContactCreate(input)]
+        : buildContactUpdates(input, {}),
+    joinedEvent: buildJoinedEvent(input.claim),
+  };
+}
+
 export function planWaitlistConfirm(
   input: WaitlistConfirmInput,
 ): readonly ResendCall[] {
@@ -251,6 +269,6 @@ export function planWaitlistConfirm(
   const joined = buildJoinedEvent(claim);
   if (contact === "absent") return [buildContactCreate(input), joined];
   if (!isClaimApplied(contact, claim))
-    return [...buildContactUpdates(input), joined];
+    return [...buildContactUpdates(input, { unsubscribed: false }), joined];
   return contact.appliedClaimMs === claim.submittedAtMs ? [joined] : [];
 }

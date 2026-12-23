@@ -16,18 +16,16 @@ const VERCEL_AGREEMENT_URL = "https://vercel.com/legal/dpa";
 const PURPOSES = [
   {
     purpose: "News about Nech and one invitation to sign up",
-    basis:
-      "Consent. You ask for both on the form, and you agree when you press Confirm on the page that our email opens.",
+    basis: "Consent. You ask for both when you send the form.",
   },
   {
-    purpose: "One email to confirm the address",
+    purpose: "One email to confirm the address, if you left the list before",
     basis:
-      "Legitimate interests. We must know that the address is yours before we add it to the list.",
+      "Legitimate interests. We must know that you want to come back before we send you news again.",
   },
   {
     purpose: "Setup guides for the agents you pressed",
-    basis:
-      "Legitimate interests. The confirmation page links the guides that you need, and our email lists the agents so that you can check them.",
+    basis: "Legitimate interests. They tell us which guides you need.",
   },
   {
     purpose: "Limits on the form",
@@ -93,15 +91,17 @@ function CollectedData() {
       <NoticeList>
         <li>Your email address.</li>
         <li>The agents you pressed on the board, if any.</li>
-        <li>
-          The version of the form, the time you sent it and the time you
-          confirmed.
-        </li>
+        <li>The version of the form and the time you sent it.</li>
         <li>
           Your network address, to limit repeated requests. The limit counter
           holds only a hashed form of it.
         </li>
       </NoticeList>
+      <p>
+        Another person can type your address in the form. If you did not join,
+        use the unsubscribe link in our news email or write to <ContactLink />,
+        and we remove your address.
+      </p>
       <p>
         When you open a page, your browser sends your network address and
         browser details to our host. This site sets no analytics cookie today
@@ -167,12 +167,12 @@ function Retention() {
     <ManualSection title="How long we keep it">
       <NoticeList>
         <li>
-          {`An address that you do not confirm joins no list. The link in our email holds it in encrypted form, and the link stops working after ${WAITLIST_LINK_HOURS} hours.`}
+          {`If you left the list before, we first send you a link. The link holds your address in encrypted form, and it stops working after ${WAITLIST_LINK_HOURS} hours.`}
         </li>
         <li>Resend keeps a copy of each email that it sent for 30 days.</li>
         <li>
-          We delete a confirmed address, the agents you pressed and the other
-          details stored with it 12 months after we send the invitation.
+          We delete your address, the agents you pressed and the other details
+          stored with it 12 months after we send the invitation.
         </li>
         <li>
           If you unsubscribe, we keep the record until that date so that we

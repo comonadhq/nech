@@ -10,7 +10,7 @@ import {
   FieldLabel,
   Input,
 } from "@nech/ui";
-import { Mail, MailCheck } from "lucide-react";
+import { CircleCheck, Mail, MailCheck } from "lucide-react";
 import { useReducer, useSyncExternalStore, type FormEvent } from "react";
 import { submitWaitlist } from "../../lib/waitlist-client";
 import { pickedAgents, useAgentPicks } from "./agent-picks";
@@ -29,10 +29,10 @@ const FAILURE_TEXT = {
   invalid_email: "That address does not look right. Check it and send again.",
   rate_limited:
     "Too many sign-ups came from your network. Try again in an hour.",
-  not_open: "The waiting list is not open yet. We did not send an email.",
-  unavailable: "We could not send the email. Try again later.",
+  not_open: "The waiting list is not open yet. We did not add your address.",
+  unavailable: "We could not finish your sign-up. Try again later.",
 } as const satisfies Record<
-  Exclude<WaitlistSignupReply["status"], "check_email">,
+  Exclude<WaitlistSignupReply["status"], "joined" | "check_email">,
   string
 >;
 
@@ -60,6 +60,7 @@ function failureText(status: WaitlistFormStatus): string | null {
   switch (status) {
     case "idle":
     case "sending":
+    case "joined":
     case "check_email":
       return null;
     default:
@@ -96,6 +97,33 @@ function FailureMessage({ status }: { readonly status: WaitlistFormStatus }) {
     >
       {text}
     </p>
+  );
+}
+
+function JoinedMessage() {
+  return (
+    <div className="grid gap-2">
+      <p
+        ref={focusOnMount}
+        tabIndex={-1}
+        className="flex items-center gap-2.5 text-2xl font-semibold text-ink"
+      >
+        <CircleCheck aria-hidden="true" className="size-7 shrink-0" />
+        You are on the list.
+      </p>
+      <p className="text-ink-muted">
+        Your invitation comes to this address. If you unsubscribed before, press
+        the link in the email that we sent you now.
+      </p>
+      <p>
+        <a
+          href="/docs/agents"
+          className="font-medium text-ink underline underline-offset-4"
+        >
+          Set up your agents while you wait
+        </a>
+      </p>
+    </div>
   );
 }
 
@@ -191,7 +219,7 @@ function Purpose() {
   return (
     <FieldDescription className="text-sm/normal">
       You get news about Nech from Comonad Limited and your invitation to sign
-      up. We email you first to confirm. Unsubscribe any time.{" "}
+      up. Unsubscribe any time.{" "}
       <a href="/privacy" className="underline underline-offset-2">
         Privacy notice
       </a>
@@ -224,6 +252,7 @@ export function WaitlistFormView({
   readonly onEdit: () => void;
   readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
+  if (status === "joined") return <JoinedMessage />;
   if (status === "check_email") return <CheckEmailMessage />;
   return (
     <form method="post" onSubmit={onSubmit} className="relative">

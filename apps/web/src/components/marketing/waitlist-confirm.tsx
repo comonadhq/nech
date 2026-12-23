@@ -79,7 +79,7 @@ function Expired({ isOpen }: { readonly isOpen: boolean }) {
       <>
         <ResultHeading>This link does not work any more.</ResultHeading>
         <p className="max-w-[28.75em] text-xl/snug text-ink-muted">
-          The waiting list is closed now.
+          The waiting list is not open now.
         </p>
       </>
     );

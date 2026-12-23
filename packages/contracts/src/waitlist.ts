@@ -2,8 +2,12 @@ import { isAgentPresetSlug, type AgentPresetSlug } from "./agent-presets";
 
 export const WAITLIST_SIGNUP_PATH = "/v1/waitlist";
 export const WAITLIST_CONFIRM_PATH = "/v1/waitlist/confirm";
-export const WAITLIST_FORM_VERSION = "2026-12-23";
-export const WAITLIST_FORM_VERSIONS = [WAITLIST_FORM_VERSION] as const;
+export const WAITLIST_EMAIL_FIRST_VERSION = "2026-12-23";
+export const WAITLIST_FORM_VERSION = "2026-12-23.2";
+export const WAITLIST_FORM_VERSIONS = [
+  WAITLIST_EMAIL_FIRST_VERSION,
+  WAITLIST_FORM_VERSION,
+] as const;
 
 export const WAITLIST_LIMITS = {
   emailCharacters: 254,
@@ -12,6 +16,7 @@ export const WAITLIST_LIMITS = {
   signupsPerHour: 10,
   confirmsPerHour: 30,
   emailsPerDay: 80,
+  joinsPerDay: 1_000,
 } as const;
 
 export const WAITLIST_LINK_HOURS = WAITLIST_LIMITS.linkLifetimeMs / 3_600_000;
@@ -43,6 +48,7 @@ export type WaitlistRefusal =
   | { readonly status: "unavailable" };
 
 export type WaitlistSignupReply =
+  | { readonly status: "joined" }
   | { readonly status: "check_email" }
   | { readonly status: "invalid_email" }
   | WaitlistRefusal;
@@ -57,6 +63,7 @@ export type WaitlistConfirmReply =
   | WaitlistRefusal;
 
 export const WAITLIST_HTTP_STATUS = {
+  joined: 200,
   check_email: 202,
   confirmed: 200,
   invalid_email: 400,
@@ -121,6 +128,7 @@ export function parseWaitlistConfirmToken(raw: unknown): string | null {
 export function parseWaitlistSignupReply(raw: unknown): WaitlistSignupReply {
   const status = isRecord(raw) ? raw.status : null;
   switch (status) {
+    case "joined":
     case "check_email":
     case "invalid_email":
     case "not_open":

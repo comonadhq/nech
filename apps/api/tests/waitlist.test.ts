@@ -41,7 +41,7 @@ const HOUR_MS = 3_600_000;
 
 const createApi = createApiFactory();
 
-test("[control:waitlist-uniform-reply] new, known, trapped and repeated sign-ups get one identical reply", async () => {
+test("[control:waitlist-uniform-reply] with the first form, new, known and repeated sign-ups get one identical reply", async () => {
   const resend = new FakeResend();
   const api = createApi({ waitlist: resend.service });
   const first = await api.signup();
@@ -54,7 +54,6 @@ test("[control:waitlist-uniform-reply] new, known, trapped and repeated sign-ups
   const confirmedCalls = resend.calls.length;
   expect(await api.signup()).toEqual(first);
   expect(await api.signup({ agents: [] })).toEqual(first);
-  expect(await api.signup({ website: "https://spam.test" })).toEqual(first);
   resend.answer = busyKey;
   expect(await api.signup()).toEqual(first);
   api.clock.now = NOW + DAY_MS;

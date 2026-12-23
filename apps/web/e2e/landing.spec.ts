@@ -165,9 +165,9 @@ test("[control:marketing-layout-shift-e2e] the home page stays still and fits th
 
 test.describe("[control:waitlist-join-e2e]", () => {
   for (const [httpStatus, status, message] of [
-    [202, "check_email", "Check your inbox to confirm."],
+    [200, "joined", "You are on the list."],
     [503, "not_open", NOT_OPEN_MESSAGE],
-    [503, "unavailable", "We could not send the email. Try again later."],
+    [503, "unavailable", "We could not finish your sign-up. Try again later."],
   ] as const) {
     test(`one submit sends the pressed agents once and shows the ${status} reply`, async ({
       page,

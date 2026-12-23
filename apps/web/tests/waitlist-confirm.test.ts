@@ -104,7 +104,7 @@ test("[control:waitlist-dead-link-closed] a dead link offers the form only while
     confirmHtml({ status: "link_expired" }, isOpen);
   expect(linksOf(deadLink(true))).toEqual(["/#join"]);
   expect(linksOf(deadLink(false))).toEqual([]);
-  expect(deadLink(false)).toContain("The waiting list is closed now.");
+  expect(deadLink(false)).toContain("The waiting list is not open now.");
   expect(deadLink(false)).not.toContain("join again");
 });
 

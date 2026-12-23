@@ -29,7 +29,7 @@ function answer(status: number, body: string): WaitlistFetch {
 const BROKEN_ANSWERS: ReadonlyArray<readonly [string, WaitlistFetch]> = [
   ["a page that is not JSON", answer(502, "<html>Bad gateway</html>")],
   ["an empty body", answer(500, "")],
-  ["JSON with no known status", answer(200, '{"status":"joined"}')],
+  ["JSON with no known status", answer(200, '{"status":"on_the_way"}')],
   [
     "a lost connection",
     async () => {
@@ -72,7 +72,7 @@ test("a sign-up request holds exactly the contract keys", () => {
   expect(JSON.parse(init.body)).toEqual({
     email: "ada@example.com",
     agents: ["codex", "cursor"],
-    formVersion: "2026-12-23",
+    formVersion: "2026-12-23.2",
     website: "",
   });
 });
@@ -85,6 +85,7 @@ test("a confirm request holds only the token", () => {
 });
 
 test.each([
+  [200, "joined"],
   [202, "check_email"],
   [400, "invalid_email"],
   [429, "rate_limited"],
@@ -142,7 +143,7 @@ test.each([
   ["invalid_email", "That address does not look right."],
   ["rate_limited", "Too many sign-ups came from your network."],
   ["not_open", "The waiting list is not open yet."],
-  ["unavailable", "We could not send the email."],
+  ["unavailable", "We could not finish your sign-up."],
 ] as const)(
   "%s keeps the form and says why in one message that can take focus",
   (status, text) => {
@@ -171,7 +172,7 @@ test("an idle form has a named email field, the purpose and the privacy link", (
   );
   expect(html).toContain('autoComplete="email"');
   expect(visibleText(html)).toContain(
-    "You get news about Nech from Comonad Limited and your invitation to sign up. We email you first to confirm. Unsubscribe any time.",
+    "You get news about Nech from Comonad Limited and your invitation to sign up. Unsubscribe any time.",
   );
   expect(html).toContain('href="/privacy"');
   expect(html).not.toMatch(/<(?:p|div)[^>]*tabindex/);
@@ -181,6 +182,17 @@ test("the trap field is out of reach of a keyboard and a screen reader", () => {
   expect(formHtml("idle")).toMatch(
     /<div aria-hidden="true"[^>]*><input(?=[^>]*name="website")(?=[^>]*tabindex="-1")(?=[^>]*autoComplete="off")/i,
   );
+});
+
+test("[control:waitlist-joined-page] joined replaces the form, and says what a person who left before must do", () => {
+  const html = formHtml("joined", ["Codex"]);
+  expect(html).not.toContain("<form");
+  expect(visibleText(html)).toContain("You are on the list.");
+  expect(visibleText(html)).toContain(
+    "If you unsubscribed before, press the link in the email that we sent you now.",
+  );
+  expect(html).toContain('href="/docs/agents"');
+  expect(html).toMatch(/<p[^>]*tabindex="-1"[^>]*>/);
 });
 
 test("check_email replaces the form and gives the 24 hour limit", () => {

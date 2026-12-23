@@ -4,6 +4,7 @@ import {
   parseWaitlistConfirmToken,
   parseWaitlistIntake,
   WAITLIST_CONFIRM_PATH,
+  WAITLIST_EMAIL_FIRST_VERSION,
   WAITLIST_HTTP_STATUS,
   WAITLIST_LIMITS,
   WAITLIST_SIGNUP_PATH,
@@ -20,6 +21,7 @@ import {
   parseContactLookup,
   parseNewsChoice,
   planWaitlistConfirm,
+  planWaitlistJoin,
   readResendWrite,
   type NewsChoice,
   type ResendCall,
@@ -77,6 +79,7 @@ interface AdmittedRequest {
   readonly cipher: SecretCipher;
   readonly websiteOrigin: string;
   readonly dailyEmails: ReturnType<typeof routeLimit>;
+  readonly dailyJoins: ReturnType<typeof routeLimit>;
   readonly logger: WaitlistRouteDeps["logger"];
   readonly nowMs: number;
   readonly body: unknown;
@@ -264,6 +267,46 @@ async function requestConfirmation(
   return { status: isWritten(result) ? "check_email" : "unavailable" };
 }
 
+async function askBeforeReturn(
+  request: AdmittedRequest,
+  claim: WaitlistClaim,
+): Promise<WaitlistSignupReply> {
+  const reply = await requestConfirmation(request, claim);
+  return reply.status === "check_email" ? { status: "joined" } : reply;
+}
+
+async function joinWaitlist(
+  request: AdmittedRequest,
+  claim: WaitlistClaim,
+): Promise<WaitlistSignupReply> {
+  if ((await request.dailyJoins("all", request.nowMs)) > 0) {
+    request.logger?.warn("Waiting list daily join budget is full");
+    return { status: "unavailable" };
+  }
+  const contact = await readWaitlistContact(request, claim.email);
+  if (contact === "unreadable") return { status: "unavailable" };
+  if (contact !== "absent") {
+    if (contact.isUnsubscribed) return askBeforeReturn(request, claim);
+    if (contact.appliedClaimMs !== null) {
+      const choice = await readNewsChoice(request, claim.email);
+      if (choice === "unreadable") return { status: "unavailable" };
+      return choice === "opt_in"
+        ? { status: "joined" }
+        : askBeforeReturn(request, claim);
+    }
+  }
+  const { contactWrites, joinedEvent } = planWaitlistJoin({
+    contact,
+    claim,
+    destination: request.service.destination,
+    confirmedAtMs: request.nowMs,
+  });
+  if ((await applyWaitlistCalls(request, contactWrites)) === "unavailable")
+    return { status: "unavailable" };
+  await applyWaitlistCalls(request, [joinedEvent]);
+  return { status: "joined" };
+}
+
 async function confirmWaitlistClaim(
   request: AdmittedRequest,
   claim: WaitlistClaim,
@@ -296,12 +339,13 @@ async function answerSignup(
     case "invalid_email":
       return { status: "invalid_email" };
     case "trapped":
-      return { status: "check_email" };
-    case "signup":
-      return requestConfirmation(request, {
-        ...intake.signup,
-        submittedAtMs: request.nowMs,
-      });
+      return { status: "joined" };
+    case "signup": {
+      const claim = { ...intake.signup, submittedAtMs: request.nowMs };
+      return claim.formVersion === WAITLIST_EMAIL_FIRST_VERSION
+        ? requestConfirmation(request, claim)
+        : joinWaitlist(request, claim);
+    }
     default:
       return intake satisfies never;
   }
@@ -364,6 +408,11 @@ export function mountWaitlistRoutes(app: Hono, deps: WaitlistRouteDeps): void {
     windowMs: DAY_MS,
   });
 
+  const dailyJoins = routeLimit(deps.sharedLimiter, "waitlist-join", {
+    maxRequests: WAITLIST_LIMITS.joinsPerDay,
+    windowMs: DAY_MS,
+  });
+
   function mountRoute(
     path: string,
     limitIp: ReturnType<typeof routeLimit>,
@@ -394,6 +443,7 @@ export function mountWaitlistRoutes(app: Hono, deps: WaitlistRouteDeps): void {
           cipher,
           websiteOrigin,
           dailyEmails,
+          dailyJoins,
           logger,
           nowMs,
           body,
