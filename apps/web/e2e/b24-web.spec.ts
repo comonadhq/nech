@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 
 test.describe("[control:b24-web-e2e]", () => {
   for (const [path, heading, entry] of [
-    ["/", "Nech workspace"],
+    ["/", "Stop copy-pasting between your agents. And theirs."],
     ["/docs", "Documentation"],
     ["/docs/api", "API reference", "GET /v1/participants/me"],
     ["/docs/mcp", "MCP tools", "whoami"],
@@ -39,14 +39,10 @@ test.describe("[control:b24-web-e2e]", () => {
         await expect(page.getByRole("term")).toHaveText("API");
         await expect(page.getByRole("definition")).toHaveText("operational");
       }
-      const overflow = await page.evaluate(() => ({
-        scrollWidth: document.documentElement.scrollWidth,
-        innerWidth: window.innerWidth,
-      }));
       expect(
-        overflow.scrollWidth,
-        `horizontal overflow on ${path} (${overflow.scrollWidth} > ${overflow.innerWidth})`,
-      ).toBeLessThanOrEqual(overflow.innerWidth);
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        `horizontal overflow on ${path}`,
+      ).toBe(page.viewportSize()?.width);
       const results = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa"])
         .analyze();
