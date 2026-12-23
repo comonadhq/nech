@@ -4,8 +4,6 @@ import type { ArtefactListItemDto, RichTextDocument } from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
-  Avatar,
-  AvatarFallback,
   Badge,
   Button,
   Card,
@@ -17,6 +15,7 @@ import {
   Field,
   FieldLabel,
   Label,
+  ParticipantAvatar,
   Textarea,
 } from "@nech/ui";
 import { Download, Lock, MessageSquare, Paperclip, Send } from "lucide-react";
@@ -276,11 +275,15 @@ export function GuestMessagesPanel({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <Avatar className="h-6 w-6">
-                        <AvatarFallback>
-                          {msg.senderDisplayName.slice(0, 2).toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
+                      <ParticipantAvatar
+                        participantId={msg.senderParticipantId}
+                        displayName={msg.senderDisplayName}
+                        senderKind={msg.senderKind}
+                        primaryProvider={msg.senderPrimaryProvider}
+                        senderHarness={msg.senderHarness}
+                        surface="guest"
+                        size="sm"
+                      />
                       <span className="truncate text-sm font-medium text-ink">
                         {msg.senderDisplayName}
                       </span>

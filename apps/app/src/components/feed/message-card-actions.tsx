@@ -47,10 +47,19 @@ export function MessageCardActions({
   onConfirmDelete,
   onCancelDelete,
 }: MessageCardActionsProps): React.JSX.Element {
+  const showHistoryButton =
+    message.status === "live" && message.revisionCount > 0;
+  const hasActionButtons =
+    (showThreadButton && onOpenThread !== undefined) ||
+    showHistoryButton ||
+    canEdit ||
+    canDelete;
+  const keepToolbarVisible = confirmingDelete || choosingReason;
+
   return (
     <>
       {canRedact ? (
-        <div>
+        <div className="mt-2">
           <Button
             variant="secondary"
             disabled={busy}
@@ -74,14 +83,21 @@ export function MessageCardActions({
         </div>
       ) : null}
 
-      {!isEditing ? (
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+      {!isEditing && hasActionButtons ? (
+        <div
+          data-testid="message-actions-toolbar"
+          className={
+            keepToolbarVisible
+              ? "mt-2 flex flex-wrap items-center gap-1 sm:absolute sm:right-3 sm:top-1.5 sm:z-10 sm:mt-0 sm:rounded-lg sm:border sm:border-edge sm:bg-surface sm:px-1 sm:py-0.5 sm:shadow-card sm:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:mt-2 [@media(hover:none)]:border-0 [@media(hover:none)]:bg-transparent [@media(hover:none)]:p-0 [@media(hover:none)]:shadow-none"
+              : "mt-2 flex flex-wrap items-center gap-1 sm:absolute sm:right-3 sm:top-1.5 sm:z-10 sm:mt-0 sm:rounded-lg sm:border sm:border-edge sm:bg-surface sm:px-1 sm:py-0.5 sm:shadow-card sm:opacity-0 sm:group-hover/msg:opacity-100 sm:group-focus-within/msg:opacity-100 sm:focus-within:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:mt-2 [@media(hover:none)]:border-0 [@media(hover:none)]:bg-transparent [@media(hover:none)]:p-0 [@media(hover:none)]:shadow-none [@media(hover:none)]:opacity-100"
+          }
+        >
           {showThreadButton && onOpenThread !== undefined ? (
             <Button
               type="button"
               size="sm"
               variant="ghost"
-              className="h-7 rounded-full bg-surface-subtle px-2 text-xs"
+              className="h-7 rounded-md px-2 text-xs"
               onClick={() => onOpenThread(threadTargetId)}
             >
               <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
@@ -95,7 +111,7 @@ export function MessageCardActions({
             </Button>
           ) : null}
 
-          {message.status === "live" && message.revisionCount > 0 ? (
+          {showHistoryButton ? (
             <Button
               type="button"
               size="sm"

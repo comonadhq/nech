@@ -307,6 +307,11 @@ export function ConnectionsWorkspaceView({
                       updatingDestination={admin.updatingDestination}
                       destinationError={admin.destinationError}
                       onUpdateDestination={admin.handleUpdateDestination}
+                      editProvider={admin.editProvider}
+                      setEditProvider={admin.setEditProvider}
+                      updatingProvider={admin.updatingProvider}
+                      providerError={admin.providerError}
+                      onUpdateProvider={admin.handleUpdateProvider}
                       onOpenRevoke={() => admin.setRevokeConnDialogOpen(true)}
                     />
 

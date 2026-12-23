@@ -37,6 +37,10 @@ import {
   toRetrySendInput,
   type PendingSubmission,
 } from "../lib/pending-send";
+import {
+  buildMessageFeedRows,
+  useClientTimeContext,
+} from "../lib/message-feed-model";
 import { readApiError, readJsonSafe } from "../lib/shared";
 import {
   parseListThreadMessagesResponse,
@@ -1050,8 +1054,15 @@ export function ThreadDrawer({
     })();
   }
 
+  const timeContext = useClientTimeContext();
   const rootDeleted = thread?.root.status === "deleted";
   const canReply = view.viewer.canSend && !isArchived && !rootDeleted;
+  const replyRows =
+    thread !== null
+      ? buildMessageFeedRows(thread.replies, timeContext, {
+          includeDayDividers: false,
+        })
+      : [];
 
   const panelBody = (
     <aside
@@ -1060,8 +1071,8 @@ export function ThreadDrawer({
       data-testid="thread-drawer"
       className="flex h-full min-h-0 w-full flex-col bg-surface-subtle"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-edge bg-surface px-4 py-3">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge bg-surface px-4 py-3">
+        <div className="min-w-0">
           {isMobile ? (
             <DrawerTitle className="text-sm font-semibold text-ink">
               Thread
@@ -1075,21 +1086,30 @@ export function ThreadDrawer({
               : "Loading replies..."}
           </p>
         </div>
-        {isMobile ? (
-          <DrawerClose aria-label="Close thread">
-            <X className="h-4 w-4" aria-hidden="true" />
-          </DrawerClose>
-        ) : (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            aria-label="Close thread"
-            onClick={onClose}
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {thread !== null ? (
+            <ThreadMemoryActions
+              layout="header"
+              conversationId={conversationId}
+              messages={[thread.root, ...thread.replies]}
+            />
+          ) : null}
+          {isMobile ? (
+            <DrawerClose aria-label="Close thread">
+              <X className="h-4 w-4" aria-hidden="true" />
+            </DrawerClose>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="Close thread"
+              onClick={onClose}
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          )}
+        </div>
       </div>
 
       <ScrollArea className="flex-1 px-4 py-4">
@@ -1106,17 +1126,14 @@ export function ThreadDrawer({
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             ) : null}
-            <ThreadMemoryActions
-              conversationId={conversationId}
-              messages={[thread.root, ...thread.replies]}
-            />
-            <ol aria-label="Thread root message" className="space-y-2">
+            <ol aria-label="Thread root message" className="space-y-1">
               <MessageCard
                 workspaceSlug={workspaceSlug}
                 view={view}
                 message={thread.root}
                 members={members}
                 inThreadView
+                timeContext={timeContext}
                 onOpenRevisions={onOpenRevisions}
                 onMutated={refreshBoth}
               />
@@ -1131,19 +1148,23 @@ export function ThreadDrawer({
                   No replies yet. Start the thread below.
                 </p>
               ) : (
-                <ol aria-label="Thread replies" className="space-y-2.5">
-                  {thread.replies.map((reply) => (
-                    <MessageCard
-                      key={reply.id}
-                      workspaceSlug={workspaceSlug}
-                      view={view}
-                      message={reply}
-                      members={members}
-                      inThreadView
-                      onOpenRevisions={onOpenRevisions}
-                      onMutated={refreshBoth}
-                    />
-                  ))}
+                <ol aria-label="Thread replies" className="space-y-0.5">
+                  {replyRows.map((row) =>
+                    row.kind === "message" ? (
+                      <MessageCard
+                        key={row.message.id}
+                        workspaceSlug={workspaceSlug}
+                        view={view}
+                        message={row.message}
+                        members={members}
+                        inThreadView
+                        grouped={row.grouped}
+                        timeContext={timeContext}
+                        onOpenRevisions={onOpenRevisions}
+                        onMutated={refreshBoth}
+                      />
+                    ) : null,
+                  )}
                 </ol>
               )}
               {loadMoreError !== null ? (

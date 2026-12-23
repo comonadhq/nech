@@ -40,7 +40,12 @@ export function SenderBadge({
       className="inline-flex max-w-full min-w-0 shrink items-center gap-1 whitespace-normal [overflow-wrap:anywhere]"
     >
       {surface !== "guest" && spec.harnessIconId !== null ? (
-        <HarnessIcon iconId={spec.harnessIconId} className="h-3 w-3 shrink-0" />
+        <HarnessIcon
+          iconId={spec.harnessIconId}
+          colorMode="brand"
+          surface={surface}
+          className="h-3 w-3 shrink-0"
+        />
       ) : spec.kind === "agent" ? (
         <Bot className="h-3 w-3 shrink-0" aria-hidden="true" />
       ) : spec.kind === "service" ? (

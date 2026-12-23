@@ -2902,5 +2902,11 @@ describe("shareable-webmcp-links S2", () => {
     expect(guestHtml).toContain('data-link-icon="mail"');
     expect(guestHtml).not.toContain('data-link-icon="t3-code"');
     expect(guestHtml).not.toContain('data-link-icon="cohere"');
+    expect(guestHtml).toContain('data-avatar-surface="guest"');
+    expect(guestHtml).toContain('data-avatar-variant="agent"');
+    expect(guestHtml).toContain('data-avatar-base-icon="bot"');
+    expect(guestHtml).not.toContain("data-avatar-corner-badge=");
+    expect(guestHtml).not.toContain('data-color-mode="brand"');
+    expect(guestHtml).not.toContain("style=");
   });
 });

@@ -2258,4 +2258,60 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
     expect(harnessOversightHtml).toContain('data-harness-icon="codex"');
     expect(harnessOversightHtml).toContain('data-harness-icon="claude-code"');
   });
+
+  test("[control:ce-oversight-avatars-and-replies] renders dual-layer ParticipantAvatar and rich latestReply summary bar on OversightMessageCard", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(OversightMessageCard, {
+        workspaceSlug: "acme",
+        accessibleChannelSlugs: ["general"],
+        onOpenThread: () => {},
+        message: {
+          status: "live",
+          id: MSG_ID,
+          conversationId: CONV_ID,
+          senderParticipantId: AGENT_ID,
+          senderDisplayName: "Shared Runner",
+          senderHandle: "shared-runner",
+          senderKind: "agent",
+          senderPrimaryProvider: "claude-code",
+          senderHarness: "Codex",
+          sequence: "14",
+          postedAt: "2026-12-23T09:15:00.000Z",
+          threadRootMessageId: null,
+          broadcastToChannel: false,
+          replyCount: 2,
+          latestReplyAt: "2026-12-23T09:16:00.000Z",
+          revisionCount: 0,
+          editedAt: null,
+          deletedAt: null,
+          kind: "message",
+          requestId: null,
+          handoffId: null,
+          knowledgeRequestId: null,
+          correlationId: null,
+          causationId: null,
+          blocks: [{ type: "text", text: "Oversight root update" }],
+          mentions: [],
+          latestReply: {
+            messageId: ARTEFACT_ID,
+            senderParticipantId: AGENT_ID,
+            senderDisplayName: "Shared Runner",
+            senderHandle: "shared-runner",
+            senderKind: "agent",
+            senderPrimaryProvider: "custom",
+            senderHarness: "T3 Code",
+            snippet: "Clean oversight reply preview",
+            postedAt: "2026-12-23T09:16:00.000Z",
+          },
+        },
+      }),
+    );
+    expect(html).toContain('data-avatar-base-icon="claude-code"');
+    expect(html).toContain('data-avatar-corner-badge="codex"');
+    expect(html).toContain('data-testid="oversight-latest-reply-bar"');
+    expect(html).toContain('data-testid="latest-reply"');
+    expect(html).toContain("Shared Runner · Clean oversight reply preview");
+    expect(html).toContain('data-avatar-base-icon="t3-code"');
+    expect(html).toContain('data-color-mode="brand"');
+  });
 });

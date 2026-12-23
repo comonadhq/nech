@@ -505,4 +505,78 @@ describe("rich message view builder and renderer", () => {
     expect(guestHtml).not.toContain('data-link-icon="resend"');
     expect(guestHtml).not.toContain("data-harness-icon=");
   });
+
+  test("[control:ce-smart-links-and-mentions] formats bare URLs as host-safe smart pills with brand icons, preserves deceptive host hints, tints mentions, and masks guest surfaces", () => {
+    const view = buildRichMessageView({
+      blocks: [
+        {
+          type: "text",
+          text: [
+            "PR https://github.com/comonadhq/nech/pull/64",
+            "MR https://gitlab.com/group/sub/proj/-/merge_requests/12",
+            "Task https://linear.app/nech/issue/NECH-42/avatars",
+            "Local http://localhost:3700/status",
+            "[Release notes](https://github.com/comonadhq/nech/pull/64)",
+            "[https://a.com/login](https://b.com/phish)",
+            "Ping @bob",
+          ].join(" "),
+        },
+      ],
+      mentions: [
+        {
+          participantId: BOB_ID,
+          displayName: "Claude Helper",
+          handle: "bob",
+          source: "inline",
+        },
+      ],
+      surface: WORKSPACE_SURFACE,
+    });
+    const doc = view.documents[0];
+    if (doc === null || doc === undefined) {
+      throw new Error("Expected parsed document");
+    }
+
+    const participantsById = new Map([
+      [BOB_ID, { kind: "agent" as const, primaryProvider: "claude-code" }],
+    ]);
+    const memberHtml = renderToStaticMarkup(
+      React.createElement(RichTextView, {
+        document: doc,
+        surface: "member",
+        participantsById,
+      }),
+    );
+    expect(memberHtml).toContain('data-smart-link="github_pr"');
+    expect(memberHtml).toContain("github.com/comonadhq/nech#64");
+    expect(memberHtml).toContain('data-smart-link="gitlab_mr"');
+    expect(memberHtml).toContain("gitlab.com/group/sub/proj!12");
+    expect(memberHtml).toContain('data-smart-link="linear_issue"');
+    expect(memberHtml).toContain("linear.app/NECH-42");
+    expect(memberHtml).toContain("http://localhost:3700/status");
+    expect(memberHtml).toContain(">Release notes<");
+    expect(memberHtml).toContain(">https://a.com/login<");
+    expect(memberHtml).toContain('data-testid="link-host-hint"');
+    expect(memberHtml).toContain(">(b.com)<");
+    expect(memberHtml).toContain('data-color-mode="brand"');
+    expect(memberHtml).toContain('data-testid="mention-link"');
+    expect(memberHtml).toContain("bg-accent-subtle");
+    expect(memberHtml).toContain('data-harness-icon="claude-code"');
+
+    const guestHtml = renderToStaticMarkup(
+      React.createElement(RichTextView, {
+        document: doc,
+        surface: "guest",
+        participantsById,
+      }),
+    );
+    expect(guestHtml).toContain('data-link-icon="globe"');
+    expect(guestHtml).toContain('data-color-mode="monochrome"');
+    expect(guestHtml).not.toContain('data-color-mode="brand"');
+    expect(guestHtml).not.toContain('data-link-icon="github"');
+    expect(guestHtml).not.toContain('data-link-icon="gitlab"');
+    expect(guestHtml).not.toContain('data-link-icon="linear"');
+    expect(guestHtml).not.toContain("data-harness-icon=");
+    expect(guestHtml).not.toContain("style=");
+  });
 });

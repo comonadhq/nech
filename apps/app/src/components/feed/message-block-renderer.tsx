@@ -383,6 +383,7 @@ export function MessageCardBody({
                 {isAgentLikeParticipant(info) ? (
                   <HarnessIcon
                     harness={info.primaryProvider}
+                    colorMode="brand"
                     className="mr-1 inline-block h-3 w-3 align-[-0.15em]"
                   />
                 ) : null}

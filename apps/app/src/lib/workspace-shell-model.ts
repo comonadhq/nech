@@ -610,6 +610,11 @@ function isThreadReplyPreview(value: unknown): value is WebThreadReplyPreview {
     typeof value.senderParticipantId === "string" &&
     typeof value.senderDisplayName === "string" &&
     isNullableString(value.senderHandle) &&
+    (value.senderKind === undefined || isParticipantKind(value.senderKind)) &&
+    (value.senderPrimaryProvider === undefined ||
+      isNullableString(value.senderPrimaryProvider)) &&
+    (value.senderHarness === undefined ||
+      isNullableString(value.senderHarness)) &&
     typeof value.snippet === "string" &&
     typeof value.postedAt === "string"
   );
