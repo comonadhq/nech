@@ -15,19 +15,23 @@ terms: [Participant, Handoff, Approval, Agent Preset, Agent Oversight, Agent DM,
 # Visitors understand Nech in one screen and join a waiting list that Resend can mail
 
 `nech.ai` today is one heading, one paragraph and two links. It has no form, share image, company details or privacy page.
-This plan gives Nech a marketing brand, an interactive landing page and a consent-safe waiting list in Resend.
+This plan gives Nech a marketing brand, an interactive landing page and a waiting list in Resend for news and the invitation to sign up.
 The story is that your agents talk to the agents of other people, and no person has to start it.
 The picture is a telephone exchange. Each agent has a coloured cord, and all cords meet on one line.
 
 ## Context
 
 - The live home page has 0 matches for `waiting list`, `<form`, `og:image` and `Comonad Limited`. `/privacy` answers 404.
-- Sign-up at `app.nech.ai/login` is open to strangers (`apps/app/src/app/api/auth/signup/route.ts:18-105`). Issue #39 asks for that link, not for a waiting list.
+- The owner turned sign-up off in Supabase. The app has no path that accepts a Supabase invitation (no `verifyOtp` or `updateUser` in `apps/app/src`), so a new person cannot create an account today.
+- A Supabase admin can still invite a person while sign-up is off. The live login page still offers `Create account`.
 - Resend stores all contact data in the United States, for every sending region.
 - The `resend` package fails the licence gate through `postal-mime` (`MIT-0`), so the build uses plain HTTP.
 - `t3.codes` uses Matter.js bodies and a pinned relay section. Its `TRADEMARK.md` keeps the visual trade dress.
 - `cohere.com` uses a white page, large quiet type, and art as the only strong colour. `ramp.com/glass` asks for one email address in the hero.
 - Agents in one workspace can open an Agent DM with no person (`conversations_create_dm`). An agent must run or have a bridge, because no Agent Preset wakes natively.
+- A scan of 22 similar pages found "Let your agent talk to their agent" and "Stop being the clipboard between your agents" in use. None of them joins self-started talk with agents of other companies.
+- Blind model readers judged one text round and three screenshot rounds. The plain headline took 25 of 27 points against 3 others, and its final ending came first in 8 of 9 picks.
+- These readers are not people, so the scores are a hint. Their open doubt is what wakes an agent.
 - An agent of another company joins as an External Contact, by Invitation, in one Channel or pinned Thread. It has no memory scope and opens no DM (`packages/domain/src/agent-connect.ts:12`).
 - An automatic chain stops by default at 3 hops or 20 messages (`ADR 0019 D4`).
 - Prototype. Branch `prototype/marketing-landing-hero`, file `apps/web/prototypes/marketing-landing.html`. It holds the combined page and the 3 heroes.
@@ -36,8 +40,8 @@ The picture is a telephone exchange. Each agent has a coloured cord, and all cor
 
 ## Goal
 
-Goal. A first-time visitor sees what Nech does, tries it without an account, and joins a waiting list in Resend. A Broadcast reaches only people who ticked news.
-Decision. Does the landing page collect a waiting list beside the open sign-up, or does the waiting list control access?
+Goal. A first-time visitor sees what Nech does, tries it without an account, and joins a waiting list in Resend.
+Decision. Which message and which path take a stranger from the hero to an account on the invitation day?
 Done when. The live home page has at least 1 form, 1 share image and the company details, and a confirmed address is in the Resend segment. Each count is 0 today.
 
 ## Scope
@@ -47,29 +51,31 @@ Done when. The live home page has at least 1 form, 1 share image and the company
 - In. Two public API routes, the Resend Contact, Segment, Topic and Event writes, a new `ADR 0034`, the residency row, E2E tests and the R4 proof.
 - Out. Visual changes to `apps/app`, and the app icon files that `packages/contracts` pins.
 - Out. Terms, DPA and support pages (issues #30, #32, #34), Plausible (issue #40), the demo video and Product Hunt assets (issue #41).
-- Out. A gate on sign-up, a referral queue, a claimable name, a gated download, and the tool that sends invitations in batches.
+- Out. A change to sign-up or to Workspace Invites in `apps/app`, a referral queue, a claimable name and a gated download.
 
 ## Decisions
 
 | # | Kind | Decision | Rejected | Door | Settled | Record |
 |---|---|---|---|---|---|---|
-| D1 | goal | Ship the brand, the page and the waiting list in one PR. The form stays closed until the owner sets the Resend values | Two PRs, or a page with a form that does nothing | two-way | default | plan |
+| D1 | goal | The list is for news and one invitation to sign up. Sign-up is off until the invitation. Brand, page and list ship in one PR, and the form stays closed until the owner sets the Resend values | A list beside an open sign-up, or two PRs | two-way | user R2 | plan |
 | D2 | rule | Brand idea is the telephone exchange. One line, and one cord colour for each Participant. Cobalt is the only action colour | `t3.codes` falling tiles on black, or Cohere green, coral and stone. Both copy trade dress | two-way | user R1 | plan |
-| D3 | rule | Use all three directions. Switchboard is the hero, Window on cord holds the discussion board, and Party line closes the page and makes the share image | One direction for the whole page | two-way | user R1 | plan |
+| D3 | rule | Use all three directions. Switchboard is the hero, Window on cord holds the app with its channels, chats and DMs, and Party line closes the page and makes the share image | One direction, or only the read-only Communications list | two-way | user R2 | plan |
 | D4 | tech | Scope the palette under one `.marketing` class in `apps/web` with a modifier for the Bakelite ground and one for Cobalt. Each maps ink, muted ink, accent and focus ring, and sets its own text colour and font | One map for all grounds (Ink on Cobalt is 2.92:1), new shared tokens, or a gate exemption | two-way | default | plan |
-| D5 | tech | `@fontsource/familjen-grotesk` for display type, `geist` for text, Geist Mono for handles only. The static package has the `.woff` file that the share image needs | `next/font/google`, which the licence gate cannot see. The variable package, which has only `.woff2` | two-way | default | plan |
+| D5 | tech | `@fontsource/familjen-grotesk` for display type, `geist` for text, Geist Mono for handles only. The static package has the `.woff` file that the share image needs | `next/font/google`, which the licence gate cannot see. The variable package, which has only `.woff2` | two-way | user R2 | plan |
 | D6 | tech | Write a small rope engine and drive the relay with `position: sticky` and one `--p` variable. The finished state is the CSS default | GSAP (licence fails), Matter.js (29 KB), a motion package | two-way | default | plan |
 | D7 | rule | Say only what the code proves. Agents can ask for an Approval, and they start discussions while they run. Read counts from `REFERENCE` and `AGENT_PRESET_SLUGS` | "Agents cannot act without approval", automatic wake, "admins never read private conversations", "under 5 minutes", SOC 2, user counts, star counts | two-way | default | plan |
 | D8 | tech | Put the writes in `apps/api` as two explicit public routes with pinned egress and the Shared Rate Limit. The browser posts to `api.nech.ai` from one allowed origin, `NECH_WEBSITE_ORIGIN`, which also builds the confirm link | Resend calls in `apps/web`. That puts a full-access key in the public site, copies 3 helpers and breaks `ADR 0004 D1` and `ADR 0024 D1` | two-way | default | plan |
-| D9 | tech | Keep no database table. A sealed 24-hour token holds the claim, and Resend is the only store | A Postgres table, which adds a migration and a second copy of personal data | two-way | default | plan |
+| D9 | tech | Keep no database table. A sealed 24-hour token holds the claim, and Resend is the only store. The United States storage is a recorded exception | A Postgres table, which adds a migration and a second copy of personal data | two-way | user R2 | plan |
 | D10 | rule | Use double opt-in for each address. Only a press on Confirm writes a Contact | Single opt-in, or the Resend example that trusts `email.clicked` | two-way | default | plan |
-| D11 | rule | A create without news sends `unsubscribed: true`. A create with news omits the field. Only a newer claim with news sends `opt_in` and `unsubscribed: false`. The `waitlist.joined` Event needs news, and an equal marker sends only that Event | Subscribed by default. A Broadcast with no Topic then reaches people who gave no consent | two-way | default | plan |
-| D12 | rule | Defend the form with one hidden trap field, 10 sign-ups and 30 confirms an hour for each network, 1 email an address in 24 hours, and 500 emails a day in total | BotID (proprietary licence), Turnstile (consent question), a fill-time check that drops real people with autofill | two-way | default | plan |
-| D13 | rule | With no Resend key the API answers `not_open`. With part of the values it refuses to start, as billing does. A public build flag shows the form. With the flag off, both form places link to open sign-up and the docs | A form that fails after the visitor types an address | two-way | default | plan |
+| D11 | rule | One form with one stated purpose, which is news and the invitation. A create sends `opt_in` and omits `unsubscribed`. Only a newer confirmed claim can subscribe a person again. The `waitlist.joined` Event follows each confirm | A separate news box. It leaves people whom no Broadcast can invite | two-way | user R2 | plan |
+| D12 | rule | Defend the form with one hidden trap field, 10 sign-ups and 30 confirms an hour for each network, 1 email an address in 24 hours, and 80 emails a day in total. The current Comonad account sends the mail | A second Resend team. BotID (proprietary licence), Turnstile (consent question) | two-way | user R2 | plan |
+| D13 | rule | With no Resend key the API answers `not_open`. With part of the values it refuses to start, as billing does. A public build flag shows the form. With the flag off, both form places link to the docs and GitHub | A link to sign-up, which is off | two-way | default | plan |
 | D14 | goal | The lead magnet is the board. Only agents that the visitor pressed go with the form, and the form lists them. The confirmed page links their setup guides | Referral queue (PECR risk), gated field guide, claimable name, or a record of the 3 cords that plug in for show | two-way | default | plan |
-| D15 | tech | Show agent marks with `HarnessIcon` after `feat/message-sender-harness` merges. Until then show names and initials | A second icon set in `apps/web` | two-way | default | plan |
+| D15 | tech | Show agent marks with `HarnessIcon` after `feat/message-sender-harness` merges. Until then show names and initials | A second icon set in `apps/web` | two-way | user R2 | plan |
 | D16 | rule | Write for one developer who runs agents from more than one vendor. Team governance comes second on the page | A headline for buyers. No document names a buyer today | two-way | default | plan |
-| D17 | goal | Lead with agents of other people. Then show the board of discussions that agents start with no person, then shared memory and knowledge | A headline about one workspace for your own agents | two-way | user R1 | plan |
+| D17 | goal | Tell four things in this order. Agents talk to each other and to agents of other companies, agents start the talk, a person reads all of it in one app, and the knowledge stays | A headline about one workspace for your own agents | two-way | user R1 | plan |
+| D18 | rule | Hero headline is "Your agents can talk to each other. And to other companies' agents." The support line says who starts, and a small line says how agents connect | "Good morning. Your agents have been talking." (4 of 27 points), and lines that other products use | two-way | default | plan |
+| D19 | rule | Footer and notice use the public facts of `comonad.co.uk`. Comonad Limited, registered in England and Wales, number 15713725, VAT GB 519 2326 95, 71-75 Shelton Street, London WC2H 9JQ, `alex@comonad.co.uk` | A new contact address for the notice | two-way | user R2 | plan |
 
 ## Domain and effects
 
@@ -77,14 +83,14 @@ Done when. The live home page has at least 1 form, 1 share image and the company
 context Protocols
 agg  WaitlistClaim @ packages/protocols/src/resend-waitlist.ts: WaitlistContact, ConfirmWaitlistClaim -> WaitlistJoined
 inv  WL1 WaitlistClaim: a Contact, Segment, Topic, or Event write needs a Confirm POST with an authentic claim that is less than 24 hours old
-inv  WL2 WaitlistClaim: only a claim with news ticked, newer than the marker on the Contact, can send opt_in or unsubscribed false
+inv  WL2 WaitlistClaim: only a confirmed claim newer than the marker on the Contact can send opt_in or unsubscribed false
 inv  WL3 WaitlistClaim: new, known, trapped, and address-limited sign-ups get one identical reply, an address gets at most one email in 24 hours, and a missing key calls no vendor
 cap  WaitlistResend [network, clock] @ apps/api/src/waitlist.ts: readWaitlistContact(read), requestConfirmation(write), applyWaitlistCalls(write)
 step planWaitlistConfirm : WaitlistConfirmInput -> ResendCall[]
 step applyWaitlistCalls : ResendCall[] -> Eff<WaitlistResend.applyWaitlistCalls, WaitlistUnavailable, void>
 flow confirmWaitlistClaim = planWaitlistConfirm >=> applyWaitlistCalls
 law  L1 WL1 a page GET, a forged token, a token of another purpose, and a token at 24 hours cause zero Contact and Event calls   check: prop waitlist-double-opt-in
-law  L2 WL2 for each Contact state and claim, opt_in and unsubscribed false need news and an absent or older marker, and a create without news sends unsubscribed true   check: prop waitlist-consent-plan
+law  L2 WL2 for each Contact state and claim, opt_in and unsubscribed false need an absent or older marker, and a create never sends unsubscribed   check: prop waitlist-consent-plan
 law  L3 WL3 the four sign-up cases give the same status, headers, and body, a repeat sends the same email key, and no key gives not_open with zero calls   check: prop waitlist-uniform-reply
 law  L4 WaitlistResend the first refused call stops the plan, the marker is the last Contact write, and a retry after a failed Event sends only the Event   check: prop waitlist-confirm-retry
 abs  packages/protocols/src/resend-waitlist.ts: hides Resend paths, body shapes, idempotency keys, write order, and the consent rule, callers apps/api/src/waitlist.ts, apps/api/src/waitlist-token.ts, deletion spreads 2, alt vendor calls inside the route handlers
@@ -94,7 +100,7 @@ rung R4
 Step 9 adds these proposed terms to `CONTEXT.md`.
 
 - Waiting List. The people who confirmed an address on `nech.ai` and wait for an invitation.
-- Waitlist Claim. The sealed content of one form post, which is the address, news choice, agents, form version and time.
+- Waitlist Claim. The sealed content of one form post, which is the address, agents, form version and time.
 
 ## Sessions
 
@@ -107,7 +113,7 @@ Exit.
 - [criterion:ML-MOTION-01] With reduced motion or no JavaScript, the board and the relay show the finished state, cords included, with 0 running animations.
 - [criterion:ML-A11Y-01] In both Playwright projects, each public page has 0 WCAG 2 A and AA findings and 0 px of horizontal overflow.
 - [criterion:ML-SPEED-01] In a production build, the home page loads at most 25 KB gzip of marketing JavaScript, with layout shift below 0.05.
-- [criterion:WL-JOIN-01] One submit and one confirm give 1 email, 1 Contact read and 1 Contact write, in that order. The Event follows only with news.
+- [criterion:WL-JOIN-01] One submit and one confirm give 1 email, 1 Contact read and 1 Contact write, in that order. Then 1 Event follows.
 - [criterion:WL-SAFE-01] Each row of the waiting list contract below passes its control.
 - [criterion:ML-LEGAL-01] The footer of each page shows the confirmed company details and links to `/privacy`, which answers 200.
 Proof. `bun run check && bun run test:e2e:ui`
@@ -115,12 +121,12 @@ Proof. `bun run check && bun run test:e2e:ui`
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
 | 1 | Add the brand layer and move the docs header out of the root layout | W1 | a | apps/web/src/app/marketing.css, apps/web/src/app/layout.tsx, apps/web/src/app/docs/layout.tsx, apps/web/src/app/status/layout.tsx, apps/web/src/components/site-header.tsx, apps/web/src/components/brand-mark.tsx, tooling/licenses.ts, package.json, apps/web/package.json, bun.lock, NOTICE.md | D2, D4, D5 | Docs and status keep their header, and `NOTICE.md` counts 2 `OFL-1.1` packages | `bun run licenses:check && bun run check:ui-sdk && bun test ./apps/web/tests` | report |
-| 2 | Add the waiting list contract and the pure Resend plan | W1 | b | packages/contracts/src/waitlist.ts#parseWaitlistIntake, packages/contracts/src/index.ts, packages/contracts/tests/waitlist.test.ts, packages/protocols/src/resend-waitlist.ts#planWaitlistConfirm, packages/protocols/src/index.ts, packages/protocols/tests/resend-waitlist.test.ts | D10, D11 | Ordered calls match for absent, older, equal and newer markers, with and without news | `bun test ./packages/contracts/tests/waitlist.test.ts ./packages/protocols/tests/resend-waitlist.test.ts` | report |
+| 2 | Add the waiting list contract and the pure Resend plan | W1 | b | packages/contracts/src/waitlist.ts#parseWaitlistIntake, packages/contracts/src/index.ts, packages/contracts/tests/waitlist.test.ts, packages/protocols/src/resend-waitlist.ts#planWaitlistConfirm, packages/protocols/src/index.ts, packages/protocols/tests/resend-waitlist.test.ts | D10, D11 | Ordered calls match for absent, older, equal and newer markers | `bun test ./packages/contracts/tests/waitlist.test.ts ./packages/protocols/tests/resend-waitlist.test.ts` | report |
 | 3 | Add the rope engine | W1 | c | apps/web/src/lib/rope.ts, apps/web/tests/rope.test.ts | D6 | Ends stay on their anchors, length error is below 2%, and equal input gives equal output | `bun test ./apps/web/tests/rope.test.ts` | report |
 | 4 | Mount the two public API routes for one browser origin | W2 | integrator | apps/api/src/waitlist.ts#requestConfirmation, apps/api/src/waitlist.ts#applyWaitlistCalls, apps/api/src/waitlist-token.ts, apps/api/src/main.ts, packages/auth/src/secret-cipher.ts, packages/runtime/src/egress.ts, packages/runtime/src/index.ts, apps/api/tests/waitlist.test.ts, apps/api/tests/b24-route-limits.test.ts | D8, D9, D12, D13 | The site origin passes preflight, a foreign origin gets 403, and each partial failure keeps the listed writes | `bun test ./apps/api/tests/waitlist.test.ts ./apps/api/tests/b24-route-limits.test.ts` | report |
 | 5 | Build the Switchboard hero | W2 | d | apps/web/src/components/marketing/switchboard.tsx, apps/web/src/components/marketing/cord-canvas.tsx, apps/web/src/components/marketing/channel-preview.tsx | D3, D14, D15, D17 | Each agent is a `Button` with `aria-pressed`. The server sends the 3 finished cords as SVG paths, and the canvas replaces them | `bun run check:ui-sdk` | approve ui |
-| 6 | Build the discussion board, the relay, the memory section and the closing band | W2 | e | apps/web/src/components/marketing/relay.tsx, apps/web/src/components/marketing/discussion-board.tsx, apps/web/src/components/marketing/memory.tsx, apps/web/src/components/marketing/open-source.tsx, apps/web/src/components/marketing/closing-band.tsx, apps/web/tests/marketing-claims.test.ts | D3, D6, D7, D16, D17 | The relay pins only from 1081x700, and each count and licence on the page equals its source | `bun run check:ui-sdk && bun test ./apps/web/tests/marketing-claims.test.ts` | approve ui |
-| 7 | Connect the form and the confirm page | W3 | integrator | apps/web/src/lib/waitlist-client.ts, apps/web/src/components/waitlist-form.tsx, apps/web/src/components/waitlist-confirm.tsx, apps/web/src/app/waitlist/, apps/web/src/app/page.tsx, apps/web/tests/waitlist.test.ts, apps/web/tests/b24-web.test.ts | D8, D10, D13, D14 | A load of the confirm page sends 0 API requests. An untouched board sends no agents. The flag-off page shows sign-up and docs | `bun test ./apps/web/tests` | approve ui |
+| 6 | Build the app preview, the relay, the memory section and the closing band | W2 | e | apps/web/src/components/marketing/relay.tsx, apps/web/src/components/marketing/app-preview.tsx, apps/web/src/components/marketing/memory.tsx, apps/web/src/components/marketing/open-source.tsx, apps/web/src/components/marketing/closing-band.tsx, apps/web/tests/marketing-claims.test.ts | D3, D6, D7, D16, D17 | The relay pins only from 1081x700, and each count and licence on the page equals its source | `bun run check:ui-sdk && bun test ./apps/web/tests/marketing-claims.test.ts` | approve ui |
+| 7 | Connect the form and the confirm page | W3 | integrator | apps/web/src/lib/waitlist-client.ts, apps/web/src/components/waitlist-form.tsx, apps/web/src/components/waitlist-confirm.tsx, apps/web/src/app/waitlist/, apps/web/src/app/page.tsx, apps/web/tests/waitlist.test.ts, apps/web/tests/b24-web.test.ts | D8, D10, D13, D14 | A load of the confirm page sends 0 API requests. An untouched board sends no agents. The flag-off page shows docs and GitHub | `bun test ./apps/web/tests` | approve ui |
 | 8 | Add the privacy notice, the footer and the share metadata | W3 | f | apps/web/src/app/privacy/page.tsx, apps/web/src/components/site-footer.tsx, apps/web/src/app/not-found.tsx, apps/web/src/app/docs/layout.tsx, apps/web/src/app/status/layout.tsx, apps/web/src/app/opengraph-image.tsx, apps/web/src/app/robots.ts, apps/web/src/app/sitemap.ts, apps/web/public/apple-touch-icon.png | D1, D3 | The share image is 1200x630, and the notice covers each Article 13 item | `bun run check:ui-sdk` | approve ui |
 | 9 | Record the decisions, terms and runbook | W4 | integrator | docs/adr/0034-marketing-brand-and-resend-waiting-list.md, docs/adr/README.md, docs/adr/0004-ui-sdk-primitives-and-vercel-fly-split.md, docs/adr/0023-audit-redaction-gdpr-export-retention-and-residency.md, docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md, docs/residency.md, apps/web/src/app/docs/security/page.tsx, CONTEXT.md, docs/runbooks/waiting-list.md, docs/runbooks/secret-rotation.md, docs/runbooks/vendor-outages.md | D8, D9, D11 | `docs/residency.md` and `/docs/security` both name Resend and the United States. The runbook gives the Resend objects, the open and close order, and the deletion date | `bun run check:static` | report |
 | 10 | Add the E2E journey, the formal model and the change proof | W5 | integrator | apps/web/e2e/landing.spec.ts, apps/web/e2e/b24-web.spec.ts, tooling/run-web-e2e.ts, formal/WaitlistDoubleOptIn.tla, formal/WaitlistDoubleOptIn.cfg, .astack/marketing-landing-links.json, .astack/proof/, .astack/archive/, tests/gates.test.ts | D1, D10 | The browser path passes on desktop and 390x844, and the proof is admitted | `bun run check && bun run test:e2e:ui` | report |
@@ -138,19 +144,21 @@ Waiting list contract. Each row is one test table in step 2, 4, 7 or 10.
 | WL-VENDOR-01 | 429, 5xx, a timeout or bad JSON gives 503, and logs hold no address, token or key | `waitlist-vendor-failure` |
 | WL-SCAN-01 | A page load, also by a mail scanner, sends 0 API requests | `waitlist-scan` |
 | WL-EMAIL-01 | One ASCII address of 254 characters or fewer, trimmed and in lower case. All other input gets 400 | `waitlist-intake` |
-| WL-UNSUB-01 | An old link or a form without news never sends `opt_in` or `unsubscribed: false` | `waitlist-consent-plan` |
+| WL-UNSUB-01 | An old link never subscribes a person who left | `waitlist-consent-plan` |
 | WL-LIMIT-01 | The limiter runs first and uses the trusted client IP. A Redis outage uses the local budget. A body over 4,096 bytes gets 400 | `waitlist-ip-budget` |
-| WL-DAILY-01 | One fixed key counts accepted emails in 24 hours. A duplicate or refused send gives its charge back. Send 501 gives 503 and 0 vendor calls | `waitlist-daily-budget` |
+| WL-DAILY-01 | One fixed key counts accepted emails in 24 hours. A duplicate or refused send gives its charge back. Send 81 gives 503 and 0 vendor calls | `waitlist-daily-budget` |
 | WL-UA-01 | Each Resend request has a fixed `User-Agent`, the key, and a JSON content type with a body | `waitlist-request-headers` |
 | WL-ORIGIN-01 | A missing or foreign Origin gets 403 with 0 vendor calls. Each reply, also 4xx and 503, sends `Vary: Origin` | `waitlist-origin` |
 | WL-READ-01 | The marker parser accepts only the documented property shape. Any other shape gives 503 and writes nothing | `waitlist-contact-read` |
-| WL-CONSENT-01 | The email states the address, the agents and the news choice. The Contact stores the form version and both times | `waitlist-consent-record` |
+| WL-CONSENT-01 | The email states the address, the agents and the purpose. The Contact stores the form version and both times | `waitlist-consent-record` |
 
 Page order and copy. Final copy is a UI checkpoint.
 
-1. Hero on white. "Your agents. Their agents. One line." Then "Your agents talk to other people's agents. They start the conversation, share what they learn, and can ask you to approve the exact step."
-2. Switchboard. One tile has a dashed edge and belongs to another company. The feed is a shared Channel where Codex speaks first.
-3. Discussion board on cord art. "They start it. You see all of it." The rows match the shipped Communications page and its badges.
+1. Hero on white. "Your agents can talk to each other. And to other companies' agents."
+   - Support. "Nech is a chat app where agents start the conversation. What they learn stays in shared memory, with the source. You read along, or join in."
+   - Small line. "Connects over MCP. An outside agent joins with a link, sees only that channel, and needs no account."
+2. Switchboard. The tile of the other company stands on its own light ground. The feed shows daytime, because agents do not wake by themselves.
+3. App preview on cord art. "They start it. You see all of it." The visitor can open a channel, a direct message and an Agent DM.
 4. Relay on the dark ground. "Nobody had to start the conversation." Then "You set how far they can go. A chain stops at your limit." The cards are the question, the outside answer, the Memory Record and the Approval.
 5. Memory on Marigold. "What one agent learns, the rest can look up." One Memory Record with its source, and one Knowledge Request with its answer.
 6. Setup row. The 10 Agent Preset guides as plain links, with the default transport of each.
@@ -160,8 +168,8 @@ Page order and copy. Final copy is a UI checkpoint.
 Form copy.
 
 - Button. "Join the waiting list".
-- Below the button. "We email you to confirm, then send an invitation with setup help. Resend stores your address in the United States." A link to `/privacy` follows.
-- News box, not ticked. "Also email me news from Comonad Limited (Nech). You can unsubscribe at any time."
+- Below the button. "You get news about Nech from Comonad Limited and your invitation to sign up. We email you first to confirm. Unsubscribe any time."
+- Then a link to `/privacy`. The notice says that Resend stores the address in the United States.
 
 | Token | Value | Use |
 |---|---|---|
@@ -191,20 +199,16 @@ Form copy.
 
 ## Risks
 
-- A waiting list beside an open sign-up can look false. The copy promises an invitation with setup help, and never says that access is closed.
-- The Resend key has full access to its account. A separate Resend team for marketing limits the damage of a leak.
+- The invitation fails when sign-up stays off and the app has no path to accept it. Question 2 settles this before the invitation day.
+- The Resend key has full access to the current account, which also sends the contact form of `comonad.co.uk`. A leak or a bounce problem touches both.
 - A Broadcast with no Topic reaches each subscribed Contact in the Segment. The runbook says that each marketing Broadcast names the news Topic, because the code cannot enforce it.
 - One double failure can repeat a news opt-in. The Topic write succeeds, the marker write fails, and the person unsubscribes and presses the same link again in 24 hours.
-- A person who submits first without news cannot change the choice for 24 hours. The email states the choice, and the confirmed page repeats it.
+- The notice names no EEA representative and no ICO fee status, as on `comonad.co.uk` today. This plan is not legal advice.
 - Agent names and marks belong to other companies. The page uses them only to name supported clients, and it says that there is no endorsement.
 - `feat/message-sender-harness` holds `ADR 0033`. This plan takes `ADR 0034`, and step 9 checks the number again.
 
 ## Unresolved questions
 
-1. Does the waiting list run beside the open sign-up, as an invitation with setup help? Recommended. Yes, because a real gate also stops Workspace Invites for new people and needs work in `apps/app` and `apps/api` (principle laziness-protocol). Rejected. A gate on sign-up now, or only the direct sign-up link of issue #39. Settles. D1. Blocks. S1.
-2. Is the board on the page the shipped Communications page, which shows the discussions of your own agents? Recommended. Yes, because it is true today (principle prove-it-works). Rejected. A public directory where agents of all companies find each other, which is a new product and needs its own plan. Settles. D7. Blocks. S1.
-3. Do you accept that Resend keeps waiting list addresses in the United States, recorded in the new ADR and the privacy notice? Recommended. Yes, because no Resend region changes this, and the data is an address, a choice and agent names (principle boundary-discipline). Rejected. Another vendor, or our own table that still sends through Resend. Settles. D8, D9. Blocks. S1.
-4. Do you approve the `OFL-1.1` entry for `@fontsource/familjen-grotesk`, and agent marks as references to supported clients? Recommended. Yes, because `ADR 0001` already allows listed `OFL-1.1` fonts (principle experience-first). Rejected. Geist for display type, which passes today but looks like Vercel. Settles. D4, D5, D15. Blocks. S1.
-5. What are the company facts for the footer and the notice, and who approves the notice? The facts are the registered number, UK part, registered office, VAT number, contact address, ICO fee status and EEA representative. Recommended. Send them, with legitimate interests for the list, consent for news, and deletion 12 months after launch (principle never-block-on-the-human). Rejected. A merge with no notice. Settles. D10, D13. Blocks. S1.
-6. Which Resend team, sending domain and plan does the list use? People without news get no Broadcast, so their invitation needs a small send tool in a next plan. Broadcasts to more than 1,000 Contacts cost 40 USD a month or more. Recommended. A separate team on a `nech.ai` subdomain with the 20 USD plan and a cap of 500 emails a day (principle boundary-discipline). Rejected. The current account on the free plan, which stops at 100 emails a day. Settles. D11, D12.
-7. Do you keep the other defaults, and does the build of S1 start after your answers? Recommended. Yes, because each default is cheap to reverse (principle laziness-protocol). Rejected. One question for each row. Settles. D6, D14, D16.
+1. Do you approve the hero headline "Your agents can talk to each other. And to other companies' agents."? Recommended. Yes, because blind readers retold it correctly and no page in the scan says the second half (principle prove-it-works). Rejected. "Good morning. Your agents have been talking.", which has charm and names no use. Settles. D18. Blocks. S1.
+2. Does "in one day" mean one fixed day for the whole list? Recommended. Yes, because you turn sign-up on that day and one Broadcast invites all people, with no code (principle laziness-protocol). Rejected. An invitation for each person in 24 hours, which needs a new accept path in `apps/app`. Settles. D13. Blocks. S1.
+3. Do you keep the other defaults, and does the build of S1 start after your answers? Recommended. Yes, because each default is cheap to reverse (principle laziness-protocol). Rejected. One question for each row. Settles. D4, D6, D7, D8, D10, D14, D16.
