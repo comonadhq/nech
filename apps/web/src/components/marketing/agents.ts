@@ -6,8 +6,18 @@ type HexColor = `#${string}`;
 
 const INK = "#1d1311";
 const WHITE = "#ffffff";
+const LOOSE_REACH = 6.2;
+const LOOSE_SAG = 1.7;
+const FULL_SAG = 8;
+const SAG_FOR_REACH = 0.4;
 
 export type BoardAgentId = AgentPresetSlug | "northwind";
+
+export const SOCKETS = [0, 1, 2, 3, 4, 5] as const;
+
+export type Socket = (typeof SOCKETS)[number];
+
+export type CordPlace = Socket | "loose";
 
 export interface BoardAgent {
   readonly id: BoardAgentId;
@@ -17,7 +27,7 @@ export interface BoardAgent {
   readonly cord: HexColor;
   readonly tile: HexColor;
   readonly tileText: HexColor;
-  readonly jack: number;
+  readonly homeSocket: Socket;
   readonly isShown: boolean;
   readonly message: {
     readonly at: string;
@@ -35,7 +45,7 @@ export const BOARD_AGENTS: readonly BoardAgent[] = [
     cord: "#12875f",
     tile: "#12875f",
     tileText: WHITE,
-    jack: 2,
+    homeSocket: 2,
     isShown: true,
     message: {
       at: "10:14",
@@ -51,7 +61,7 @@ export const BOARD_AGENTS: readonly BoardAgent[] = [
     cord: "#e8432e",
     tile: "#e8432e",
     tileText: WHITE,
-    jack: 4,
+    homeSocket: 4,
     isShown: true,
     message: {
       at: "10:16",
@@ -71,7 +81,7 @@ export const BOARD_AGENTS: readonly BoardAgent[] = [
     cord: "#f3ae1b",
     tile: "#f3ae1b",
     tileText: INK,
-    jack: 0,
+    homeSocket: 0,
     isShown: false,
     message: {
       at: "10:31",
@@ -87,7 +97,7 @@ export const BOARD_AGENTS: readonly BoardAgent[] = [
     cord: "#c9d3d0",
     tile: "#c9d3d0",
     tileText: INK,
-    jack: 5,
+    homeSocket: 5,
     isShown: false,
     message: {
       at: "10:40",
@@ -103,7 +113,7 @@ export const BOARD_AGENTS: readonly BoardAgent[] = [
     cord: "#4a68ff",
     tile: "#2a4bf0",
     tileText: WHITE,
-    jack: 1,
+    homeSocket: 1,
     isShown: false,
     message: {
       at: "10:44",
@@ -119,7 +129,7 @@ export const BOARD_AGENTS: readonly BoardAgent[] = [
     cord: "#f3efe8",
     tile: "#f3efe8",
     tileText: INK,
-    jack: 3,
+    homeSocket: 3,
     isShown: true,
     message: {
       at: "10:14",
@@ -146,7 +156,7 @@ export interface BoardArea {
 export interface CordRoute {
   readonly start: Point;
   readonly end: Point;
-  readonly slack: number;
+  readonly cordWidth: number;
 }
 
 function columnOf({ id }: BoardAgent): number {
@@ -157,28 +167,50 @@ function columnCentre(column: number, { width }: BoardArea): number {
   return ((column + 0.5) / BOARD_AGENTS.length) * width;
 }
 
-export function cordRoute(
-  agent: BoardAgent,
-  isPlugged: boolean,
-  area: BoardArea,
-): CordRoute {
-  const { height, cordWidth } = area;
-  const start = { x: columnCentre(columnOf(agent), area), y: 0 };
-  return isPlugged
-    ? {
-        start,
-        end: { x: columnCentre(agent.jack, area), y: height },
-        slack: cordWidth * 8,
-      }
-    : {
-        start,
-        end: { x: start.x + cordWidth * 1.6, y: cordWidth * 6 },
-        slack: cordWidth * 1.7,
-      };
+export function socketPoint(socket: Socket, area: BoardArea): Point {
+  return { x: columnCentre(socket, area), y: area.height };
 }
 
-export function cordLength({ start, slack }: CordRoute, end: Point): number {
-  return Math.hypot(end.x - start.x, end.y - start.y) + slack;
+export function socketInReach(
+  free: readonly Socket[],
+  plug: Point,
+  reach: number,
+  area: BoardArea,
+): Socket | null {
+  let nearest: Socket | null = null;
+  let nearestDistance = reach;
+  for (const socket of free) {
+    const { x, y } = socketPoint(socket, area);
+    const distance = Math.hypot(x - plug.x, y - plug.y);
+    if (distance > nearestDistance) continue;
+    nearest = socket;
+    nearestDistance = distance;
+  }
+  return nearest;
+}
+
+export function cordRoute(
+  agent: BoardAgent,
+  place: CordPlace,
+  area: BoardArea,
+): CordRoute {
+  const { cordWidth } = area;
+  const start = { x: columnCentre(columnOf(agent), area), y: 0 };
+  const end =
+    place === "loose"
+      ? { x: start.x + cordWidth * 1.6, y: cordWidth * 6 }
+      : socketPoint(place, area);
+  return { start, end, cordWidth };
+}
+
+export function cordLength(
+  { start, cordWidth }: CordRoute,
+  end: Point,
+): number {
+  const reach = Math.hypot(end.x - start.x, end.y - start.y);
+  const paidOut = (reach / cordWidth - LOOSE_REACH) * SAG_FOR_REACH;
+  const sag = Math.min(FULL_SAG, LOOSE_SAG + Math.max(0, paidOut));
+  return reach + sag * cordWidth;
 }
 
 export function hangCord(route: CordRoute): Rope {

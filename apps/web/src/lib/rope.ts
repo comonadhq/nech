@@ -1,27 +1,14 @@
 const SEGMENTS = 24;
 const GRAVITY = 0.5;
 const VELOCITY_KEPT = 0.975;
+const CARRIED_SHARE = 0.85;
+const KINK_SHARE = 0.25;
 const SOLVER_PASSES = 24;
 const OVER_RELAXATION = 1.6;
 const REST_MOTION = 0.01;
 const REST_STEPS = 30;
 const SETTLE_STEP_LIMIT = 2000;
 const SEPARATION = 1e-6;
-const BRASS = "#d9b05c";
-const PLUG_EDGE = {
-  left: -2.7,
-  top: -0.85,
-  length: 2.8,
-  height: 1.7,
-  radius: 0.45,
-};
-const PLUG_BODY = {
-  left: -2.6,
-  top: -0.72,
-  length: 2.6,
-  height: 1.2,
-  radius: 0.4,
-};
 
 export interface Point {
   readonly x: number;
@@ -119,7 +106,19 @@ export function moveRope(rope: Rope, end: Point, length: number): Rope {
   const change =
     distance(pointAt(rope, 1), end) + Math.abs(length - rope.length);
   if (change < REST_MOTION) return { ...rope, end };
-  return { ...rope, end, length, quietSteps: 0 };
+  const nodes = rope.nodes.map((node, index) => {
+    if (index === SEGMENTS) return { ...node, x: end.x, y: end.y };
+    const share = (index / SEGMENTS) * CARRIED_SHARE;
+    const x = (end.x - rope.end.x) * share;
+    const y = (end.y - rope.end.y) * share;
+    return {
+      x: node.x + x,
+      y: node.y + y,
+      previousX: node.previousX + x,
+      previousY: node.previousY + y,
+    };
+  });
+  return { ...rope, end, length, nodes, quietSteps: 0 };
 }
 
 function heldNode(node: RopeNode, anchor: Point): MovingNode {
@@ -142,6 +141,30 @@ function fallingNode(node: RopeNode): MovingNode {
   };
 }
 
+function bendAt(before: Point, node: Point, after: Point): Point {
+  const middle = between(before, after, 0.5);
+  return { x: middle.x - node.x, y: middle.y - node.y };
+}
+
+function smoothKinks(nodes: readonly MovingNode[]): void {
+  const bends = nodes.map((node, index) => {
+    const before = nodes[index - 1];
+    const after = nodes[index + 1];
+    return before && after ? bendAt(before, node, after) : undefined;
+  });
+  nodes.forEach((node, index) => {
+    const bend = bends[index];
+    if (!bend) return;
+    const kink = bendAt(
+      bends[index - 1] ?? bend,
+      bend,
+      bends[index + 1] ?? bend,
+    );
+    node.x -= kink.x * KINK_SHARE;
+    node.y -= kink.y * KINK_SHARE;
+  });
+}
+
 function correctSpacing(from: MovingNode, to: MovingNode, spacing: number) {
   const x = to.x - from.x || SEPARATION;
   const y = to.y - from.y;
@@ -161,6 +184,7 @@ export function stepRope(rope: Rope): Rope {
     if (index === SEGMENTS) return heldNode(node, rope.end);
     return fallingNode(node);
   });
+  smoothKinks(nodes);
   for (let pass = 0; pass < SOLVER_PASSES; pass += 1) {
     let from: MovingNode | undefined;
     for (const to of nodes) {
@@ -339,33 +363,4 @@ export function drawWovenCord(
     alpha: 0.34,
     offset: { x: width * -0.08, y: width * -0.17 },
   });
-}
-
-export function drawPlug(
-  canvas: CordCanvas,
-  rope: Rope,
-  { color, width }: CordStyle,
-): void {
-  const tip = pointAt(rope, 1);
-  const neck = pointAt(rope, 1 - 1 / SEGMENTS);
-  const fillShell = (fill: string, box: typeof PLUG_BODY) => {
-    canvas.fillStyle = fill;
-    canvas.beginPath();
-    canvas.roundRect(
-      box.left * width,
-      box.top * width,
-      box.length * width,
-      box.height * width,
-      box.radius * width,
-    );
-    canvas.fill();
-  };
-  canvas.save();
-  canvas.translate(tip.x, tip.y);
-  canvas.rotate(Math.atan2(tip.y - neck.y, tip.x - neck.x));
-  canvas.fillStyle = BRASS;
-  canvas.fillRect(-2, width * -0.26, width * 0.9, width * 0.52);
-  fillShell(shade(color, -0.42), PLUG_EDGE);
-  fillShell(color, PLUG_BODY);
-  canvas.restore();
 }

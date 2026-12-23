@@ -10,29 +10,25 @@ import {
   BOARD_AGENTS,
   cordRoute,
   hangCord,
+  SOCKETS,
   type BoardAgent,
   type BoardArea,
 } from "./agents";
 import { ChannelPreview } from "./channel-preview";
 import { CordCanvas } from "./cord-canvas";
+import { BRASS } from "./cord-plug";
 
 const DRAWN_AREA: BoardArea = { width: 804, height: 271, cordWidth: 12 };
 
 const FINISHED_CORDS = BOARD_AGENTS.filter(({ isShown }) => isShown).map(
   (agent) => ({
     agent,
-    rope: settleRope(hangCord(cordRoute(agent, true, DRAWN_AREA))),
+    rope: settleRope(hangCord(cordRoute(agent, agent.homeSocket, DRAWN_AREA))),
   }),
-);
-
-const JACKS = [...BOARD_AGENTS].sort(
-  (first, second) => first.jack - second.jack,
 );
 
 const JACK_FACE =
   "radial-gradient(circle, #0c0605 0 34%, #8d6a2e 36% 44%, #e0b764 46% 60%, #a37a35 62% 100%)";
-
-const BRASS = "#d9b05c";
 
 interface FinishedCordProps {
   readonly agent: BoardAgent;
@@ -130,13 +126,13 @@ function JackRail() {
       aria-hidden="true"
       className="-mx-(--rail-pad) grid h-(--rail) grid-cols-6 items-center justify-items-center rounded-[1.25rem] border-t border-edge bg-surface px-(--rail-pad)"
     >
-      {JACKS.map((agent) => (
+      {SOCKETS.map((socket) => (
         <span
-          key={agent.id}
+          key={socket}
           className="relative grid size-8.5 place-items-center rounded-full sm:size-11.5"
           style={{ backgroundImage: JACK_FACE }}
         >
-          <JackLamp agent={agent} />
+          <JackLamp socket={socket} />
         </span>
       ))}
     </div>
@@ -150,7 +146,10 @@ export function Switchboard() {
       className="px-2 pb-[clamp(4.375rem,9vw,8.75rem)] sm:px-[calc(clamp(1.25rem,3.4vw,3rem)-1rem)]"
     >
       <div className="marketing-bakelite grid overflow-hidden rounded-[1.625rem] [--cord:7px] [--rail-pad:0px] [--rail:4.875rem] [--tile-foot:0.625rem] [--tile:3.125rem] sm:rounded-[2rem] sm:[--cord:12px] sm:[--rail-pad:1.625rem] sm:[--rail:6.5rem] sm:[--tile-foot:1.125rem] sm:[--tile:4.75rem] lg:min-h-140 lg:grid-cols-[minmax(0,1fr)_21.25rem] lg:gap-8.5 lg:pr-8 lg:pl-11 lg:[--tile:4rem] xl:grid-cols-[minmax(0,1fr)_25.625rem] xl:[--tile:4.75rem]">
-        <div className="isolate px-2 pt-2.5 pb-19.5 sm:px-6 sm:pt-5.5 lg:px-0 lg:pb-0">
+        <div
+          data-cord-panel
+          className="isolate px-2 pt-2.5 pb-19.5 sm:px-6 sm:pt-5.5 lg:px-0 lg:pb-0"
+        >
           <div className="px-(--rail-pad)">
             <div
               role="group"
@@ -166,7 +165,12 @@ export function Switchboard() {
                 <FinishedCords />
               </CordCanvas>
             </div>
-            <JackRail />
+            <div className="relative">
+              <JackRail />
+              <p className="absolute inset-x-0 top-full pt-4 text-center text-xs text-ink-muted sm:pt-5 sm:text-[0.8125rem] [@media(scripting:none)]:hidden">
+                Drag a plug into any socket, or press an agent.
+              </p>
+            </div>
           </div>
         </div>
         <ChannelPreview />

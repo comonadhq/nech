@@ -8,8 +8,8 @@ import { compile } from "tailwindcss";
 import {
   AgentPicksProvider,
   agentsOnTheLine,
+  nextBoard,
   pickedAgents,
-  pressAgent,
   UNTOUCHED_BOARD,
   type AgentChoices,
 } from "../src/components/marketing/agent-picks";
@@ -17,15 +17,15 @@ import {
   BOARD_AGENTS,
   cordRoute,
   type BoardAgentId,
-  type BoardArea,
 } from "../src/components/marketing/agents";
 import {
+  aimCord,
   finishCord,
+  hungCord,
   isCordAtRest,
-  looseCord,
-  plugCord,
   tickCord,
-} from "../src/components/marketing/cord-canvas";
+  type DrawnArea,
+} from "../src/components/marketing/cord-motion";
 import { Hero } from "../src/components/marketing/hero";
 import { MarketingHeader } from "../src/components/marketing/marketing-header";
 import { Switchboard } from "../src/components/marketing/switchboard";
@@ -33,8 +33,13 @@ import { WaitlistForm } from "../src/components/marketing/waitlist-form";
 import { ProductLogoSprite } from "../src/components/product-logo-sprite";
 import { pointAt } from "../src/lib/rope";
 
-const DESKTOP: BoardArea = { width: 804, height: 271, cordWidth: 12 };
-const PHONE: BoardArea = { width: 358, height: 175, cordWidth: 7 };
+const DESKTOP: DrawnArea = {
+  width: 804,
+  height: 271,
+  cordWidth: 12,
+  floor: 391,
+};
+const PHONE: DrawnArea = { width: 358, height: 175, cordWidth: 7, floor: 292 };
 const LONGEST_MOTION_TICKS = 900;
 
 const STYLESHEET = readFileSync(
@@ -60,7 +65,10 @@ function agentCalled(id: BoardAgentId) {
 }
 
 function choicesAfter(...presses: readonly BoardAgentId[]): AgentChoices {
-  return presses.map(agentCalled).reduce(pressAgent, UNTOUCHED_BOARD);
+  return presses.reduce(
+    (board, id) => nextBoard(board, { kind: "press", agent: agentCalled(id) }),
+    UNTOUCHED_BOARD,
+  ).choices;
 }
 
 function luminance(hex: string): number {
@@ -204,23 +212,29 @@ test.each([
   "each cord reaches its jack on a %s board and rests, so the frame loop stops",
   (_, area) => {
     for (const agent of BOARD_AGENTS) {
-      let cord = plugCord(looseCord(agent, area), true, area);
+      const loose = hungCord(agent, "loose", area);
+      let cord = aimCord(loose, agent.homeSocket, area);
       let ticks = 0;
       while (!isCordAtRest(cord) && ticks < LONGEST_MOTION_TICKS) {
-        cord = tickCord(cord);
+        cord = tickCord(cord, area);
         ticks += 1;
       }
       expect(isCordAtRest(cord)).toBe(true);
-      expect(pointAt(cord.rope, 1)).toEqual(cordRoute(agent, true, area).end);
+      expect(pointAt(cord.rope, 1)).toEqual(
+        cordRoute(agent, agent.homeSocket, area).end,
+      );
     }
   },
 );
 
 test("with reduced motion a press puts the plug in its jack at once", () => {
   const agent = agentCalled("cursor");
-  const cord = finishCord(plugCord(looseCord(agent, DESKTOP), true, DESKTOP));
+  const loose = hungCord(agent, "loose", DESKTOP);
+  const cord = finishCord(aimCord(loose, agent.homeSocket, DESKTOP));
   expect(isCordAtRest(cord)).toBe(true);
-  expect(pointAt(cord.rope, 1)).toEqual(cordRoute(agent, true, DESKTOP).end);
+  expect(pointAt(cord.rope, 1)).toEqual(
+    cordRoute(agent, agent.homeSocket, DESKTOP).end,
+  );
 });
 
 test("the hero has one heading in two lines, the approved copy and the action", () => {

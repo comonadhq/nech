@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
+import { drawPlug } from "../src/components/marketing/cord-plug";
 import {
   createRope,
   drawBraidedCord,
   drawCordShadow,
-  drawPlug,
   drawWovenCord,
   isAtRest,
   moveRope,
@@ -135,6 +135,16 @@ test("a rope comes to rest, stays at rest, and wakes when its anchor moves", () 
   const moved = moveRope(rope, { x: 520, y: 700 }, 1160);
   expect(isAtRest(moved)).toBe(false);
   expect(isAtRest(settleRope(moved))).toBe(true);
+});
+
+test("a moved rope shows its end at the new anchor at once, and its middle trails behind", () => {
+  const rope = settleRope(createRope(START, END, 480));
+  const moved = moveRope(rope, { x: 460, y: 280 }, 480);
+  const before = pointAt(rope, 0.5);
+  const after = pointAt(moved, 0.5);
+  expect(endpoints(moved)).toEqual([START, { x: 460, y: 280 }]);
+  expect(after.x - before.x).toBeCloseTo(8.5, 9);
+  expect(after.y - before.y).toBeCloseTo(-8.5, 9);
 });
 
 test.each([
