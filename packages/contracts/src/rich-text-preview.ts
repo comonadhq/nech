@@ -22,8 +22,103 @@ export interface PlainMessagePreviewInput {
 }
 
 const REDACTED_PREVIEW_TEXT = "Message content redacted.";
-const UNSAFE_MARKDOWN_LINK_RE =
-  /\[([^\]]+)\]\(\s*(?:javascript|data|vbscript|file):[^)]*\)/gi;
+const UNSAFE_LINK_SCHEME_RE = /^(?:javascript|data|vbscript|file):/i;
+
+function scanUnsafeLinkDestinationEnd(
+  value: string,
+  openParenIndex: number,
+): number | null {
+  let cursor = openParenIndex + 1;
+  while (cursor < value.length && /\s/.test(value[cursor] ?? "")) {
+    cursor += 1;
+  }
+  if (cursor >= value.length) return null;
+
+  if (value[cursor] === "<") {
+    const destStart = cursor + 1;
+    let closeAngle = destStart;
+    while (closeAngle < value.length) {
+      const ch = value[closeAngle] ?? "";
+      if (ch === "\n") return null;
+      if (ch === "\\" && closeAngle + 1 < value.length) {
+        closeAngle += 2;
+        continue;
+      }
+      if (ch === ">") break;
+      closeAngle += 1;
+    }
+    if (value[closeAngle] !== ">") return null;
+    const dest = value.slice(destStart, closeAngle).trim();
+    if (!UNSAFE_LINK_SCHEME_RE.test(dest)) return null;
+    let tail = closeAngle + 1;
+    let depth = 1;
+    while (tail < value.length && depth > 0) {
+      const ch = value[tail] ?? "";
+      if (ch === "\\" && tail + 1 < value.length) {
+        tail += 2;
+        continue;
+      }
+      if (ch === "(") depth += 1;
+      else if (ch === ")") depth -= 1;
+      tail += 1;
+    }
+    return depth === 0 ? tail : null;
+  }
+
+  if (!UNSAFE_LINK_SCHEME_RE.test(value.slice(cursor))) return null;
+  let depth = 1;
+  while (cursor < value.length && depth > 0) {
+    const ch = value[cursor] ?? "";
+    if (ch === "\n") return null;
+    if (ch === "\\" && cursor + 1 < value.length) {
+      cursor += 2;
+      continue;
+    }
+    if (ch === "(") depth += 1;
+    else if (ch === ")") depth -= 1;
+    cursor += 1;
+  }
+  return depth === 0 ? cursor : null;
+}
+
+function stripUnsafeMarkdownLinksInText(value: string): string {
+  if (!value.includes("](")) return value;
+  let out = "";
+  for (let i = 0; i < value.length;) {
+    if (value[i] === "[") {
+      let closeBracket = i + 1;
+      let validLabel = true;
+      while (closeBracket < value.length) {
+        const ch = value[closeBracket] ?? "";
+        if (ch === "\\" && closeBracket + 1 < value.length) {
+          closeBracket += 2;
+          continue;
+        }
+        if (ch === "[") {
+          validLabel = false;
+          break;
+        }
+        if (ch === "]") break;
+        closeBracket += 1;
+      }
+      if (
+        validLabel &&
+        value[closeBracket] === "]" &&
+        value[closeBracket + 1] === "("
+      ) {
+        const end = scanUnsafeLinkDestinationEnd(value, closeBracket + 1);
+        if (end !== null) {
+          out += value.slice(i + 1, closeBracket);
+          i = end;
+          continue;
+        }
+      }
+    }
+    out += value[i] ?? "";
+    i += 1;
+  }
+  return out;
+}
 
 function stripDisallowedPreviewChars(value: string): string {
   let out = "";
@@ -72,10 +167,13 @@ function extractRawPreviewSource(
         }
       }
     }
+    if (hasRedacted) {
+      return { source: "", redacted: true };
+    }
     if (parts.length > 0) {
       return { source: parts.join("\n\n"), redacted: false };
     }
-    return { source: "", redacted: hasRedacted };
+    return { source: "", redacted: false };
   }
   return { source: text ?? "", redacted: false };
 }
@@ -85,6 +183,8 @@ function flattenPhrases(phrases: readonly RichPhrase[]): string {
   for (const node of phrases) {
     switch (node.kind) {
       case "text":
+        out.push(stripUnsafeMarkdownLinksInText(node.text));
+        break;
       case "code":
         out.push(node.text);
         break;
@@ -107,6 +207,8 @@ function flattenInlines(inlines: readonly RichInline[]): string {
   for (const node of inlines) {
     switch (node.kind) {
       case "text":
+        out.push(stripUnsafeMarkdownLinksInText(node.text));
+        break;
       case "code":
         out.push(node.text);
         break;
@@ -233,9 +335,7 @@ export function toPlainMessagePreview(input: PlainMessagePreviewInput): string {
 
   const parts: string[] = [];
   collectBlockParts(doc.blocks, parts);
-  const rawPlain = stripDisallowedPreviewChars(
-    parts.join(" ").replace(UNSAFE_MARKDOWN_LINK_RE, "$1"),
-  )
+  const rawPlain = stripDisallowedPreviewChars(parts.join(" "))
     .replace(/\s+/g, " ")
     .trim();
 

@@ -4013,6 +4013,7 @@ describe("rich text parser and link policy", () => {
             "> Shipped **bold** and `code` with [Docs](https://docs.nech.ai) and [bad](javascript:alert(1))",
             `- Ping @[nech:p:${bobId}] and @[nech:p:${unknownId}]`,
             "See https://github.com/comonadhq/nech/pull/64",
+            "",
             "| Col | Val |",
             "| --- | --- |",
             "| Ok | 1 |",
@@ -4029,22 +4030,23 @@ describe("rich text parser and link policy", () => {
       maxCodePoints: 240,
     });
 
-    expect(preview).not.toContain("##");
-    expect(preview).not.toContain("**");
-    expect(preview).not.toContain("`");
-    expect(preview).not.toContain("javascript:");
-    expect(preview).not.toContain(bobId);
-    expect(preview).not.toContain(unknownId);
-    expect(preview).not.toContain("[Docs](");
-    expect(preview).toContain("[DONE] Release summary");
-    expect(preview).toContain("Shipped bold and code with Docs and bad");
-    expect(preview).toContain("Ping @bob and @Participant");
-    expect(preview).toContain("github.com/comonadhq/nech#64");
-    expect(preview).toContain("const x = 1;");
+    expect(preview).toBe(
+      "[DONE] Release summary Shipped bold and code with Docs and bad Ping @bob and @Participant See github.com/comonadhq/nech#64 Col Val Ok 1 const x = 1;",
+    );
 
     expect(
       toPlainMessagePreview({
-        blocks: [{ type: "redacted" }],
+        text: "Check [bad](javascript:alert(1)) and [angle](<javascript:alert(1)>) and `[bad](javascript:alert(1))` ok",
+        maxCodePoints: 160,
+      }),
+    ).toBe("Check bad and angle and [bad](javascript:alert(1)) ok");
+
+    expect(
+      toPlainMessagePreview({
+        blocks: [
+          { type: "redacted" },
+          { type: "text", text: "must not appear" },
+        ],
         maxCodePoints: 160,
       }),
     ).toBe("Message content redacted.");
