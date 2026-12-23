@@ -16,9 +16,8 @@ import { drawShareScene } from "./share-scenes";
 const DISPLAY_FONT_FILE =
   "../../node_modules/@fontsource/familjen-grotesk/files/familjen-grotesk-latin-600-normal.woff";
 
-export async function renderShareImage(id: ShareImageId): Promise<Response> {
-  const displayFont = await readFile(join(process.cwd(), DISPLAY_FONT_FILE));
-  return new ImageResponse(
+export function ShareImagePicture({ id }: { readonly id: ShareImageId }) {
+  return (
     <div
       style={{
         display: "flex",
@@ -72,18 +71,22 @@ export async function renderShareImage(id: ShareImageId): Promise<Response> {
           <div key={line}>{line}</div>
         ))}
       </div>
-    </div>,
-    {
-      ...SHARE_IMAGE_SIZE,
-      headers: { "cache-control": "public, max-age=86400" },
-      fonts: [
-        {
-          name: "Familjen Grotesk",
-          data: displayFont,
-          style: "normal",
-          weight: 600,
-        },
-      ],
-    },
+    </div>
   );
+}
+
+export async function renderShareImage(id: ShareImageId): Promise<Response> {
+  const displayFont = await readFile(join(process.cwd(), DISPLAY_FONT_FILE));
+  return new ImageResponse(<ShareImagePicture id={id} />, {
+    ...SHARE_IMAGE_SIZE,
+    headers: { "cache-control": "public, max-age=86400" },
+    fonts: [
+      {
+        name: "Familjen Grotesk",
+        data: displayFont,
+        style: "normal",
+        weight: 600,
+      },
+    ],
+  });
 }

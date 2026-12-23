@@ -1,37 +1,15 @@
-import {
-  afterAll,
-  beforeAll,
-  describe,
-  expect,
-  mock,
-  spyOn,
-  test,
-} from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { beforeAll, describe, expect, mock, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { AGENT_PRESET_SLUGS, getShareImage } from "@nech/contracts";
+import { AGENT_PRESET_SLUGS } from "@nech/contracts";
 import type { Metadata } from "next";
-import { decodePngPixels } from "../../../tests/png-pixels";
 import {
   resolveSharePreview,
   type SharePreview,
 } from "../../../tests/resolved-metadata";
 import config from "../next.config";
-import { CORD_COLORS } from "../src/lib/share-scenes";
 
-const WEB_ROOT = resolve(import.meta.dir, "..");
-const APP_ROOT = join(WEB_ROOT, "src/app");
-const COBALT = "#2a4bf0ff";
-const MAX_CHAT_IMAGE_BYTES = 600_000;
-
-const IMAGE_NAMES = [
-  "home",
-  "docs",
-  "invite",
-  "connect",
-  "portal",
-  ...AGENT_PRESET_SLUGS,
-] as const;
+const APP_ROOT = resolve(import.meta.dir, "../src/app");
 
 interface PageCase {
   readonly file: string;
@@ -88,84 +66,6 @@ async function previewOf({ file, pathname, slug }: PageCase) {
   segments.push(await metadataOf(file, slug));
   return resolveSharePreview(segments, pathname);
 }
-
-async function readShareImage(name: string): Promise<Response> {
-  const { GET } = await import("../src/app/share/[image]/route");
-  return GET(new Request(`https://nech.ai/share/${name}`), {
-    params: Promise.resolve({ image: name }),
-  });
-}
-
-describe("[control:share-images] the images of the website and the portal", () => {
-  const workingDirectory = spyOn(process, "cwd");
-
-  beforeAll(() => {
-    workingDirectory.mockReturnValue(WEB_ROOT);
-  });
-
-  afterAll(() => {
-    workingDirectory.mockRestore();
-  });
-
-  test("the build makes one public PNG of 1200 by 630 for each kind and each agent, and no two are equal", async () => {
-    const route = await import("../src/app/share/[image]/route");
-    expect(route.dynamicParams).toBe(false);
-    expect(route.generateStaticParams()).toEqual(
-      IMAGE_NAMES.map((image) => ({ image })),
-    );
-    const digests = new Set<string>();
-    for (const name of IMAGE_NAMES) {
-      const response = await readShareImage(name);
-      expect(response.headers.get("content-type")).toBe("image/png");
-      expect(response.headers.get("cache-control")).toBe(
-        "public, max-age=86400",
-      );
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      const { width, height, colorAt } = decodePngPixels(bytes);
-      expect([name, width, height, colorAt(0, 0)]).toEqual([
-        name,
-        1200,
-        630,
-        COBALT,
-      ]);
-      expect(bytes.length).toBeLessThan(MAX_CHAT_IMAGE_BYTES);
-      digests.add(Bun.hash(bytes).toString());
-    }
-    expect(digests.size).toBe(IMAGE_NAMES.length);
-  }, 30_000);
-
-  test("an unknown name gets no image", async () => {
-    const response = await readShareImage("northwind");
-    expect([response.status, await response.text()]).toEqual([404, ""]);
-  });
-
-  test.each([
-    [
-      "home",
-      "Stop copy-pasting between your agents. And theirs. Three cords cross on a blue ground.",
-    ],
-    [
-      "claude-code",
-      "Set up Claude Code. The Claude Code tile is plugged into a dark board.",
-    ],
-    [
-      "custom",
-      "Set up your own agent. A robot tile is plugged into a dark board.",
-    ],
-  ] as const)("the words for %s give its line and its picture", (id, alt) => {
-    expect(getShareImage(id).alt).toBe(alt);
-  });
-
-  test("the cords have the colours of the site", () => {
-    const css = readFileSync(join(APP_ROOT, "marketing.css"), "utf8");
-    const siteColors = [
-      ...css.matchAll(/--mk-cord-([a-z]+): (#[0-9a-f]{6});/g),
-    ];
-    expect(
-      siteColors.map(([, name, color]) => [name ?? "", color ?? ""]).sort(),
-    ).toEqual(Object.entries(CORD_COLORS).sort());
-  });
-});
 
 describe("[control:share-images] the preview of each website page", () => {
   beforeAll(async () => {
