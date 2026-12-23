@@ -232,6 +232,7 @@ Form copy.
 - One double failure can repeat a news opt-in. The Topic write succeeds, the marker write fails, and the person unsubscribes and presses the same link again in 24 hours.
 - The notice names no EEA representative and no ICO fee status, as on `comonad.co.uk` today. This plan is not legal advice.
 - Agent names and marks belong to other companies. The page uses them only to name supported clients, and it says that there is no endorsement.
+- A chat that cuts a share image to its centre square loses the mark and part of each line. The square keeps x=285 to x=915 of 1,200 pixels. Each page asks for the wide card, and its title and description stay as text. The longest line fits the square only at 64 pixels, not 96. D26 keeps the wide layout, because each line must stay readable at 400x210. No paste in a real WhatsApp or iMessage chat is tested.
 - `feat/message-sender-harness` holds `ADR 0033`. This plan takes `ADR 0034`, and step 9 checks the number again.
 
 ## Unresolved questions
