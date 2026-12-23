@@ -134,6 +134,12 @@ describe("Step 5 bundled monochrome HarnessIcon vectors", () => {
       renderToStaticMarkup(<LinkSiteIcon href="https://example.org/notes" />),
     ).toContain('data-link-icon="globe"');
     expect(
+      renderToStaticMarkup(<LinkSiteIcon href="https://constructor/test" />),
+    ).toContain('data-link-icon="globe"');
+    expect(
+      renderToStaticMarkup(<LinkSiteIcon href="https://__proto__/test" />),
+    ).toContain('data-link-icon="globe"');
+    expect(
       renderToStaticMarkup(<LinkSiteIcon href="mailto:hello@example.org" />),
     ).toContain('data-link-icon="mail"');
     expect(

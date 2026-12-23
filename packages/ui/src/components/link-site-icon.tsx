@@ -1,4 +1,5 @@
 import {
+  isHarnessIconId,
   isSiteIconId,
   resolveLinkIconId,
   type LinkIconId,
@@ -22,7 +23,10 @@ function resolveDefinition(id: LinkIconId): HarnessSvgDefinition {
   if (isSiteIconId(id)) {
     return SITE_ICONS[id];
   }
-  return HARNESS_ICONS[id];
+  if (isHarnessIconId(id)) {
+    return HARNESS_ICONS[id];
+  }
+  return SITE_ICONS.globe;
 }
 
 export function LinkSiteIcon({

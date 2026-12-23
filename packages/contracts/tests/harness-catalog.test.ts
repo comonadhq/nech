@@ -203,6 +203,9 @@ describe("Step 1 Harness Catalog and Sender Harness normalization", () => {
       "antigravity",
     );
     expect(resolveLinkIconId("https://unknown.example.org/")).toBe("globe");
+    expect(resolveLinkIconId("https://constructor/test")).toBe("globe");
+    expect(resolveLinkIconId("https://__proto__/test")).toBe("globe");
+    expect(resolveLinkIconId("https://toString/test")).toBe("globe");
     expect(resolveLinkIconId("mailto:ops@example.org")).toBe("mail");
     expect(resolveLinkIconId("not a url")).toBe("globe");
   });
