@@ -8,12 +8,15 @@ import {
   AGENT_PRESET_SLUGS,
   HARNESS_ICON_IDS,
   MAX_SENDER_HARNESS_CODE_POINTS,
+  SITE_ICON_IDS,
   getAgentHarness,
   isAgentHarnessSlug,
   isHarnessIconId,
+  isSiteIconId,
   normalizeSenderHarness,
   resolveAgentHarness,
   resolveHarnessIconId,
+  resolveLinkIconId,
   resolveSenderHarnessPresetSlug,
 } from "../src";
 
@@ -181,5 +184,26 @@ describe("Step 1 Harness Catalog and Sender Harness normalization", () => {
       const result = normalizeSenderHarness(input);
       expect(result.ok, label).toBe(false);
     }
+  });
+
+  test("[control:sh-link-icon-resolver] maps harness and dev site domains to bundled icons and falls back to globe or mail", () => {
+    expect(SITE_ICON_IDS).toContain("globe");
+    expect(SITE_ICON_IDS).toContain("mail");
+    expect(isSiteIconId("resend")).toBe(true);
+    expect(isSiteIconId("unknown-site")).toBe(false);
+
+    expect(resolveLinkIconId("https://t3.codes/")).toBe("t3-code");
+    expect(resolveLinkIconId("https://docs.cohere.com/v2/chat")).toBe("cohere");
+    expect(resolveLinkIconId("https://resend.com/docs")).toBe("resend");
+    expect(resolveLinkIconId("https://github.com/comonadhq/nech")).toBe(
+      "github",
+    );
+    expect(resolveLinkIconId("https://claude.ai/chat")).toBe("claude");
+    expect(resolveLinkIconId("https://antigravity.google/")).toBe(
+      "antigravity",
+    );
+    expect(resolveLinkIconId("https://unknown.example.org/")).toBe("globe");
+    expect(resolveLinkIconId("mailto:ops@example.org")).toBe("mail");
+    expect(resolveLinkIconId("not a url")).toBe("globe");
   });
 });

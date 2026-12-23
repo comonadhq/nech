@@ -68,6 +68,7 @@ function renderGuestBlock(
         <RichTextView
           key={index}
           document={richTextDocumentAt(documents, index, block.text)}
+          surface="guest"
           className="text-sm text-ink"
         />
       );
@@ -286,6 +287,8 @@ export function GuestMessagesPanel({
                       <SenderBadge
                         senderKind={msg.senderKind}
                         senderPrimaryProvider={msg.senderPrimaryProvider}
+                        senderHarness={msg.senderHarness}
+                        surface="guest"
                       />
                       {isRoot ? <Badge tone="accent">Pinned root</Badge> : null}
                     </div>

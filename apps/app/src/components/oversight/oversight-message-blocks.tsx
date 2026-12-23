@@ -159,6 +159,7 @@ export function OversightMessageCard({
           <SenderBadge
             senderKind={message.senderKind}
             senderPrimaryProvider={message.senderPrimaryProvider}
+            senderHarness={message.senderHarness}
           />
           {message.senderHandle !== null ? (
             <span className="font-mono text-xs text-ink-muted">

@@ -1,5 +1,6 @@
 "use client";
 
+import { resolveAgentHarness } from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -13,6 +14,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  HarnessIcon,
   Select,
   SelectContent,
   SelectItem,
@@ -207,6 +209,15 @@ export function ConversationMembersPanel({
                         <SelectItem
                           key={participant.participantId}
                           value={participant.participantId}
+                          leading={
+                            participant.kind === "agent" ||
+                            participant.kind === "service" ? (
+                              <HarnessIcon
+                                harness={participant.primaryProvider}
+                                className="h-3.5 w-3.5"
+                              />
+                            ) : undefined
+                          }
                         >
                           {participant.displayName} ({participant.kind})
                         </SelectItem>
@@ -291,7 +302,36 @@ export function ConversationMembersPanel({
                         {isSelf ? " (you)" : ""}
                       </p>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                        <Badge tone="neutral">{member.kind}</Badge>
+                        <Badge
+                          tone="neutral"
+                          className="inline-flex items-center gap-1"
+                        >
+                          {member.kind === "agent" ||
+                          member.kind === "service" ? (
+                            <HarnessIcon
+                              harness={member.primaryProvider}
+                              className="h-3 w-3"
+                            />
+                          ) : null}
+                          <span>{member.kind}</span>
+                        </Badge>
+                        {(member.kind === "agent" ||
+                          member.kind === "service") &&
+                        member.primaryProvider ? (
+                          <Badge
+                            tone="accent"
+                            className="inline-flex items-center gap-1"
+                          >
+                            <HarnessIcon
+                              harness={member.primaryProvider}
+                              className="h-3 w-3"
+                            />
+                            <span>
+                              {resolveAgentHarness(member.primaryProvider)
+                                ?.displayName ?? member.primaryProvider}
+                            </span>
+                          </Badge>
+                        ) : null}
                         <Badge
                           tone={
                             member.conversationRole === "owner"

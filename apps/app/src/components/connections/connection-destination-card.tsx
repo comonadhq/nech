@@ -1,6 +1,9 @@
 "use client";
 
-import type { ConnectionSummaryDto } from "@nech/contracts";
+import {
+  resolveAgentHarness,
+  type ConnectionSummaryDto,
+} from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -13,6 +16,7 @@ import {
   CardTitle,
   Field,
   FieldLabel,
+  HarnessIcon,
   Input,
 } from "@nech/ui";
 import { Link2, ShieldOff } from "lucide-react";
@@ -45,9 +49,21 @@ export function ConnectionDestinationCard({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <CardTitle as="h2">{connection.participantDisplayName}</CardTitle>
-            <CardDescription>
-              {connection.participantKind} · {connection.transport} ·{" "}
-              {connection.provider}
+            <CardDescription className="inline-flex flex-wrap items-center gap-1.5">
+              <span>{connection.participantKind}</span>
+              <span>·</span>
+              <span>{connection.transport}</span>
+              <span>·</span>
+              <span className="inline-flex items-center gap-1">
+                <HarnessIcon
+                  harness={connection.provider}
+                  className="h-3.5 w-3.5"
+                />
+                <span>
+                  {resolveAgentHarness(connection.provider)?.displayName ??
+                    connection.provider}
+                </span>
+              </span>
             </CardDescription>
           </div>
           <div className="flex items-center gap-2">

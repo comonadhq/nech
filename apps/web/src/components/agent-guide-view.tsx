@@ -7,6 +7,7 @@ import {
   CardHeader,
   CardTitle,
   CopyCodeBlock,
+  HarnessIcon,
   Separator,
 } from "@nech/ui";
 import type * as React from "react";
@@ -41,7 +42,10 @@ export function AgentGuideView({
               {formatAuthKindLabel(guide.defaultAuthKind)}
             </Badge>
           </div>
-          <h1>{guide.displayName}</h1>
+          <h1 className="flex items-center gap-2.5">
+            <HarnessIcon harness={guide.slug} className="h-7 w-7 text-accent" />
+            <span>{guide.displayName}</span>
+          </h1>
           <p className="text-base text-ink-muted">{guide.summary}</p>
           <p className="text-sm text-ink-muted">
             Supported transports:{" "}

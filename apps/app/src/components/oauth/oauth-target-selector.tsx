@@ -1,10 +1,11 @@
 "use client";
 
-import { AGENT_PRESETS } from "@nech/contracts";
+import { AGENT_HARNESS_CATALOG, resolveAgentHarness } from "@nech/contracts";
 import {
   Button,
   Field,
   FieldLabel,
+  HarnessIcon,
   Input,
   Select,
   SelectContent,
@@ -135,12 +136,21 @@ export function OAuthTargetSelector({
           <SelectContent>
             <SelectList>
               {activeWorkspace.mcpConnections.map((conn) => {
-                const optionLabel = `${conn.participantDisplayName} (${conn.provider})`;
+                const providerLabel =
+                  resolveAgentHarness(conn.provider)?.displayName ??
+                  conn.provider;
+                const optionLabel = `${conn.participantDisplayName} (${providerLabel})`;
                 return (
                   <SelectItem
                     key={conn.connectionId}
                     value={conn.connectionId}
                     label={optionLabel}
+                    leading={
+                      <HarnessIcon
+                        harness={conn.provider}
+                        className="h-3.5 w-3.5"
+                      />
+                    }
                   >
                     {optionLabel}
                   </SelectItem>
@@ -207,17 +217,26 @@ export function OAuthTargetSelector({
                 Provider label
               </SelectLabel>
               <SelectTrigger disabled={submitting}>
-                <SelectValue placeholder="Provider" />
+                <span className="inline-flex min-w-0 items-center gap-2">
+                  <HarnessIcon harness={provider} className="h-3.5 w-3.5" />
+                  <SelectValue placeholder="Provider" />
+                </span>
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="max-h-72 overflow-y-auto">
                 <SelectList>
-                  {AGENT_PRESETS.map((preset) => (
+                  {AGENT_HARNESS_CATALOG.map((entry) => (
                     <SelectItem
-                      key={preset.slug}
-                      value={preset.slug}
-                      label={preset.displayName}
+                      key={entry.slug}
+                      value={entry.slug}
+                      label={entry.displayName}
+                      leading={
+                        <HarnessIcon
+                          iconId={entry.iconId}
+                          className="h-3.5 w-3.5"
+                        />
+                      }
                     >
-                      {preset.displayName}
+                      {entry.displayName}
                     </SelectItem>
                   ))}
                 </SelectList>

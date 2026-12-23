@@ -1,6 +1,14 @@
 "use client";
 
-import { Alert, Button, Tabs, TabsList, TabsPanel, TabsTab } from "@nech/ui";
+import {
+  Alert,
+  Button,
+  HarnessIcon,
+  Tabs,
+  TabsList,
+  TabsPanel,
+  TabsTab,
+} from "@nech/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -135,11 +143,19 @@ export function AgentsClient({
             {data.rows.map((item) => (
               <li key={item.participantId}>
                 <Button
-                  className="h-auto w-full justify-start whitespace-normal text-left"
+                  className="h-auto w-full justify-start gap-2 whitespace-normal text-left"
                   variant="ghost"
                   onClick={() => data.open(item.participantId)}
                 >
-                  {item.displayName} · @{item.handle}
+                  {item.kind === "agent" || item.kind === "service" ? (
+                    <HarnessIcon
+                      harness={item.primaryProvider}
+                      className="h-4 w-4"
+                    />
+                  ) : null}
+                  <span>
+                    {item.displayName} · @{item.handle}
+                  </span>
                 </Button>
               </li>
             ))}

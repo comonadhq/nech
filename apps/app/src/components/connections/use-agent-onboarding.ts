@@ -3,6 +3,7 @@
 import {
   AGENT_PRESETS_BY_SLUG,
   isAgentPresetSlug,
+  resolveAgentHarness,
   type AgentPresetSlug,
   type AgentPresetTransport,
   type CreateConnectionResponseDto,
@@ -30,6 +31,7 @@ export interface CreatedAgentGuideState {
   readonly connectionId: string;
   readonly participantDisplayName: string;
   readonly presetSlug: AgentPresetSlug;
+  readonly provider: string;
   readonly transport: AgentPresetTransport;
   readonly enrolledChannelIds: readonly string[];
 }
@@ -74,6 +76,9 @@ export function useAgentOnboarding({
 
   const [presetSlug, setPresetSlug] =
     React.useState<AgentPresetSlug>(initialPreset);
+  const [provider, setProvider] = React.useState<string>(
+    initialDefaults.provider,
+  );
   const [displayName, setDisplayName] = React.useState("");
   const [participantKind, setParticipantKind] = React.useState<
     "agent" | "service"
@@ -108,6 +113,7 @@ export function useAgentOnboarding({
     (nextSlug: AgentPresetSlug) => {
       const defaults = resolveAgentOnboardingDefaults(nextSlug, viewerRole);
       setPresetSlug(defaults.provider);
+      setProvider(defaults.provider);
       setTransport(defaults.transport);
       setCreateError(null);
     },
@@ -117,7 +123,14 @@ export function useAgentOnboarding({
   const handleProviderChange = React.useCallback((nextValue: string) => {
     if (isAgentPresetSlug(nextValue)) {
       setPresetSlug(nextValue);
+      setProvider(nextValue);
       setTransport(AGENT_PRESETS_BY_SLUG[nextValue].defaultTransport);
+      return;
+    }
+    const entry = resolveAgentHarness(nextValue);
+    if (entry !== undefined) {
+      setProvider(entry.slug);
+      setPresetSlug("custom");
     }
   }, []);
 
@@ -155,7 +168,7 @@ export function useAgentOnboarding({
           displayName: trimmedName,
           participantKind: effectiveParticipantKind,
           transport,
-          provider: presetSlug,
+          provider,
           ...(trimmedDestination !== ""
             ? { destinationUrl: trimmedDestination }
             : {}),
@@ -178,12 +191,13 @@ export function useAgentOnboarding({
         if (outcome.data.participantKind === "agent") {
           const resolvedSlug = isAgentPresetSlug(outcome.data.provider)
             ? outcome.data.provider
-            : presetSlug;
+            : "custom";
           setCreatedGuide({
             workspaceId: outcome.data.workspaceId,
             connectionId: outcome.data.connectionId,
             participantDisplayName: outcome.data.participantDisplayName,
             presetSlug: resolvedSlug,
+            provider: outcome.data.provider,
             transport: outcome.data.transport,
             enrolledChannelIds: outcome.data.enrolledChannelIds ?? [],
           });
@@ -204,7 +218,7 @@ export function useAgentOnboarding({
       workspaceSlug,
       effectiveParticipantKind,
       transport,
-      presetSlug,
+      provider,
       joinGeneral,
       onCreated,
     ],
@@ -266,6 +280,7 @@ export function useAgentOnboarding({
   return {
     enrollablePlan,
     presetSlug,
+    provider,
     selectedPreset: AGENT_PRESETS_BY_SLUG[presetSlug],
     handleSelectPreset,
     handleProviderChange,

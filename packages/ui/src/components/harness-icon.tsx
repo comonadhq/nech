@@ -36,7 +36,10 @@ function resolveIconId(
   return "custom";
 }
 
-function renderSvgElement(element: HarnessSvgElement, key: number): ReactNode {
+export function renderHarnessSvgElement(
+  element: HarnessSvgElement,
+  key: number,
+): ReactNode {
   switch (element.tag) {
     case "path":
       return (
@@ -137,7 +140,7 @@ export function HarnessIcon({
       className={cn("inline-block shrink-0", className)}
     >
       {definition.elements.map((element, index) =>
-        renderSvgElement(element, index),
+        renderHarnessSvgElement(element, index),
       )}
     </svg>
   );

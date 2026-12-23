@@ -7,6 +7,7 @@ import {
   buildProjectInstructions,
   buildProjectWatcherCommand,
   getAgentPreset,
+  resolveAgentHarness,
   type AgentPreset,
   type WorkspaceShellChannelDto,
   type WorkspaceShellParticipantDto,
@@ -21,6 +22,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  HarnessIcon,
 } from "@nech/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -49,7 +51,7 @@ export function ProjectAgentConnectPanel({
   });
   const agents = new Map<
     string,
-    { label: string; name: string; preset: AgentPreset }
+    { label: string; name: string; provider: string; preset: AgentPreset }
   >();
   for (const item of connections.data ?? []) {
     if (
@@ -63,9 +65,14 @@ export function ProjectAgentConnectPanel({
     );
     if (!participant) continue;
     const preset = getAgentPreset(item.provider);
+    const providerLabel =
+      resolveAgentHarness(item.provider)?.displayName ??
+      preset?.displayName ??
+      item.provider;
     agents.set(item.participantId, {
       name: item.participantDisplayName,
-      label: `${item.participantDisplayName} [${preset?.displayName ?? item.provider}] @${participant.handle}`,
+      provider: item.provider,
+      label: `${item.participantDisplayName} [${providerLabel}] @${participant.handle}`,
       preset: preset ?? AGENT_PRESETS_BY_SLUG.custom,
     });
   }
@@ -74,10 +81,17 @@ export function ProjectAgentConnectPanel({
     agent?.preset ??
     getAgentPreset(selection) ??
     AGENT_PRESETS_BY_SLUG["claude-code"];
+  const activeHarness = agent?.provider ?? preset.slug;
   return (
     <Card className="mb-5 min-w-0">
       <CardHeader>
-        <CardTitle as="h2">Connect agents to this project</CardTitle>
+        <CardTitle as="h2" className="flex items-center gap-2">
+          <HarnessIcon
+            harness={activeHarness}
+            className="h-4 w-4 text-accent"
+          />
+          <span>Connect agents to this project</span>
+        </CardTitle>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <strong>#{channel.slug}</strong>
           {channel.instructionVersion > 0 ? (

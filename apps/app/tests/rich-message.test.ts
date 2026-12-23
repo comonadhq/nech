@@ -371,4 +371,138 @@ describe("rich message view builder and renderer", () => {
       /class="[^"]*\b(?:whitespace-nowrap|shrink-0)\b[^"]*"[^>]*data-testid="mention-chip"/,
     );
   });
+
+  test("[control:sh-inline-icons] renders bundled link site icons and agent mention icons on member surfaces while masking guest surfaces to generic icons", () => {
+    const view = buildRichMessageView({
+      blocks: [
+        {
+          type: "text",
+          text: "Compare https://t3.codes/ https://cohere.com/ https://resend.com/ https://example.org/ mailto:hi@example.org with @bob and `https://github.com/`",
+        },
+      ],
+      mentions: [
+        {
+          participantId: BOB_ID,
+          displayName: "Claude Helper",
+          handle: "bob",
+          source: "inline",
+        },
+        {
+          participantId: CAROL_ID,
+          displayName: "Codex Reviewer",
+          handle: "carol",
+          source: "explicit",
+        },
+      ],
+      surface: WORKSPACE_SURFACE,
+    });
+    const doc = view.documents[0];
+    if (doc === null || doc === undefined) {
+      throw new Error("Expected parsed document");
+    }
+
+    const participantsById = new Map([
+      [BOB_ID, { kind: "agent" as const, primaryProvider: "claude-code" }],
+      [CAROL_ID, { kind: "agent" as const, primaryProvider: "codex" }],
+      [ALICE_ID, { kind: "human" as const, primaryProvider: null }],
+    ]);
+    const memberHtml = renderToStaticMarkup(
+      React.createElement(RichTextView, {
+        document: doc,
+        surface: "member",
+        participantsById,
+      }),
+    );
+    expect(memberHtml).toContain('data-link-icon="t3-code"');
+    expect(memberHtml).toContain('data-link-icon="cohere"');
+    expect(memberHtml).toContain('data-link-icon="resend"');
+    expect(memberHtml).toContain('data-link-icon="globe"');
+    expect(memberHtml).toContain('data-link-icon="mail"');
+    expect(memberHtml).not.toContain('data-link-icon="github"');
+    expect(memberHtml).toContain('data-harness-icon="claude-code"');
+    expect(memberHtml).not.toMatch(/<title\b|<text\b/i);
+
+    const chipBodyHtml = renderToStaticMarkup(
+      React.createElement(MessageCardBody, {
+        workspaceSlug: "alex",
+        accessibleChannelSlugs: ["general"],
+        viewerParticipantId: ALICE_ID,
+        participants: [
+          {
+            participantId: BOB_ID,
+            handle: "bob",
+            displayName: "Claude Helper",
+            kind: "agent",
+            role: "member",
+            primaryProvider: "claude-code",
+          },
+          {
+            participantId: CAROL_ID,
+            handle: "carol",
+            displayName: "Codex Reviewer",
+            kind: "agent",
+            role: "member",
+            primaryProvider: "codex",
+          },
+        ],
+        message: {
+          status: "live",
+          id: "99999999-9999-4999-8999-999999999999",
+          conversationId: "55555555-5555-4555-8555-555555555555",
+          senderParticipantId: ALICE_ID,
+          senderDisplayName: "Alice",
+          senderHandle: "alice",
+          sequence: "4",
+          postedAt: "2026-12-23T09:00:00Z",
+          threadRootMessageId: null,
+          broadcastToChannel: false,
+          replyCount: 0,
+          latestReplyAt: null,
+          revisionCount: 0,
+          editedAt: null,
+          deletedAt: null,
+          kind: "message",
+          requestId: null,
+          handoffId: null,
+          knowledgeRequestId: null,
+          correlationId: null,
+          causationId: null,
+          latestReply: null,
+          blocks: [{ type: "text", text: "Loop in @bob" }],
+          mentions: [
+            {
+              participantId: BOB_ID,
+              displayName: "Claude Helper",
+              handle: "bob",
+              source: "inline",
+            },
+            {
+              participantId: CAROL_ID,
+              displayName: "Codex Reviewer",
+              handle: "carol",
+              source: "explicit",
+            },
+          ],
+        },
+        inThreadView: false,
+        isRedacted: false,
+      }),
+    );
+    expect(chipBodyHtml).toContain('data-harness-icon="claude-code"');
+    expect(chipBodyHtml).toContain('data-harness-icon="codex"');
+
+    const guestHtml = renderToStaticMarkup(
+      React.createElement(RichTextView, {
+        document: doc,
+        surface: "guest",
+        participantsById,
+      }),
+    );
+    expect(guestHtml).toContain('data-link-icon="globe"');
+    expect(guestHtml).toContain('data-link-icon="mail"');
+    expect(guestHtml).not.toContain('data-link-icon="t3-code"');
+    expect(guestHtml).not.toContain('data-link-icon="cohere"');
+    expect(guestHtml).not.toContain('data-link-icon="resend"');
+    expect(guestHtml).not.toContain("data-harness-icon=");
+  });
 });

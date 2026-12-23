@@ -1,9 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { AGENT_HARNESS_CATALOG, HARNESS_ICON_IDS } from "@nech/contracts";
+import {
+  AGENT_HARNESS_CATALOG,
+  HARNESS_ICON_IDS,
+  SITE_ICON_IDS,
+} from "@nech/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
-import { HARNESS_ICONS, HarnessIcon } from "../src";
+import { HARNESS_ICONS, HarnessIcon, LinkSiteIcon, SITE_ICONS } from "../src";
 
 const ICON_DATA_DIR = resolve(
   import.meta.dir,
@@ -90,7 +94,11 @@ describe("Step 5 bundled monochrome HarnessIcon vectors", () => {
   });
 
   test("[control:sh-icon-static-safety] bundled icon data files contain zero forbidden tags, event handlers, or external URLs", () => {
-    for (const filename of ["acp-registry.ts", "market-icons.ts"]) {
+    for (const filename of [
+      "acp-registry.ts",
+      "market-icons.ts",
+      "site-icons.ts",
+    ]) {
       const source = readFileSync(resolve(ICON_DATA_DIR, filename), "utf8");
       for (const [label, pattern] of FORBIDDEN_MARKUP_PATTERNS) {
         expect(pattern.test(source), `${filename} forbidden ${label}`).toBe(
@@ -98,5 +106,45 @@ describe("Step 5 bundled monochrome HarnessIcon vectors", () => {
         );
       }
     }
+  });
+
+  test("[control:sh-link-site-icons] renders bundled icons for catalog and dev links while masking guests to generic globe or mail", () => {
+    expect(Object.keys(SITE_ICONS)).toHaveLength(SITE_ICON_IDS.length);
+    for (const id of SITE_ICON_IDS) {
+      const def = SITE_ICONS[id];
+      expect(VIEWBOX_PATTERN.test(def.viewBox), `${id} viewBox`).toBe(true);
+      expect(def.elements.length, `${id} elements`).toBeGreaterThan(0);
+    }
+
+    expect(
+      renderToStaticMarkup(<LinkSiteIcon href="https://t3.codes/" />),
+    ).toContain('data-link-icon="t3-code"');
+    expect(
+      renderToStaticMarkup(<LinkSiteIcon href="https://cohere.com/" />),
+    ).toContain('data-link-icon="cohere"');
+    expect(
+      renderToStaticMarkup(<LinkSiteIcon href="https://resend.com/docs" />),
+    ).toContain('data-link-icon="resend"');
+    expect(
+      renderToStaticMarkup(
+        <LinkSiteIcon href="https://github.com/comonadhq/nech" />,
+      ),
+    ).toContain('data-link-icon="github"');
+    expect(
+      renderToStaticMarkup(<LinkSiteIcon href="https://example.org/notes" />),
+    ).toContain('data-link-icon="globe"');
+    expect(
+      renderToStaticMarkup(<LinkSiteIcon href="mailto:hello@example.org" />),
+    ).toContain('data-link-icon="mail"');
+    expect(
+      renderToStaticMarkup(
+        <LinkSiteIcon href="https://t3.codes/" surface="guest" />,
+      ),
+    ).toContain('data-link-icon="globe"');
+    expect(
+      renderToStaticMarkup(
+        <LinkSiteIcon href="mailto:hello@example.org" surface="guest" />,
+      ),
+    ).toContain('data-link-icon="mail"');
   });
 });

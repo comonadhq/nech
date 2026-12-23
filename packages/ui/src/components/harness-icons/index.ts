@@ -3,6 +3,7 @@ import { ACP_REGISTRY_HARNESS_ICONS } from "./acp-registry";
 import { MARKET_HARNESS_ICONS } from "./market-icons";
 import type { HarnessSvgDefinition } from "./types";
 
+export { SITE_ICONS } from "./site-icons";
 export type { HarnessSvgDefinition, HarnessSvgElement } from "./types";
 
 export const HARNESS_ICONS = {

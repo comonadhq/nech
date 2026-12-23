@@ -356,6 +356,13 @@ export {
   type AgentPresetTransport,
 } from "./agent-presets";
 export {
+  SITE_ICON_IDS,
+  isSiteIconId,
+  resolveLinkIconId,
+  type LinkIconId,
+  type SiteIconId,
+} from "./link-icons";
+export {
   AGENT_HARNESS_BY_SLUG,
   AGENT_HARNESS_CATALOG,
   AGENT_HARNESS_SLUGS,
