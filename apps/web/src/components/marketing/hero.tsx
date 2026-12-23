@@ -23,7 +23,7 @@ export function Hero({ action }: { readonly action: ReactNode }) {
   return (
     <section
       aria-labelledby="hero-title"
-      className="grid gap-x-6 gap-y-7 px-[clamp(1.25rem,3.4vw,3rem)] pt-[clamp(1rem,2vw,1.75rem)] pb-7.5 lg:grid-cols-12"
+      className="grid gap-x-6 gap-y-7 mk-gutter pt-[clamp(1rem,2vw,1.75rem)] pb-7.5 lg:grid-cols-12"
     >
       <h1 id="hero-title" className="mk-display-hero lg:col-span-12">
         <span className="sm:block">

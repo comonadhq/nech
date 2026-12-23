@@ -143,7 +143,7 @@ export function Switchboard() {
   return (
     <section
       aria-label="Switchboard"
-      className="px-2 pb-[clamp(4.375rem,9vw,8.75rem)] sm:px-[calc(clamp(1.25rem,3.4vw,3rem)-1rem)]"
+      className="px-2 pb-[clamp(4.375rem,9vw,8.75rem)] sm:px-[calc(var(--mk-gutter)-1rem)]"
     >
       <div className="marketing-bakelite grid overflow-hidden rounded-[1.625rem] [--cord:7px] [--rail-pad:0px] [--rail:4.875rem] [--tile-foot:0.625rem] [--tile:3.125rem] sm:rounded-[2rem] sm:[--cord:12px] sm:[--rail-pad:1.625rem] sm:[--rail:6.5rem] sm:[--tile-foot:1.125rem] sm:[--tile:4.75rem] lg:min-h-140 lg:grid-cols-[minmax(0,1fr)_21.25rem] lg:gap-8.5 lg:pr-8 lg:pl-11 lg:[--tile:4rem] xl:grid-cols-[minmax(0,1fr)_25.625rem] xl:[--tile:4.75rem]">
         <div

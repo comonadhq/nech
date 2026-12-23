@@ -40,7 +40,7 @@ function CompanyDetails() {
 export function SiteFooter() {
   return (
     <footer className="border-t border-edge text-sm text-ink-muted">
-      <div className="flex flex-col gap-6 px-[clamp(1.25rem,3.4vw,3rem)] py-10 md:flex-row md:justify-between md:gap-12">
+      <div className="flex flex-col gap-6 mk-gutter py-10 md:flex-row md:justify-between md:gap-12">
         <CompanyDetails />
         <nav aria-label="Footer navigation">
           <ul className="flex flex-wrap gap-x-6 gap-y-2">

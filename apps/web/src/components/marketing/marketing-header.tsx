@@ -47,7 +47,7 @@ export function MarketingHeader({
     <header>
       <nav
         aria-label="Main navigation"
-        className="flex flex-wrap items-center justify-end gap-x-4 gap-y-3 sm:gap-x-7 px-[clamp(1.25rem,3.4vw,3rem)] py-5 text-[0.9375rem]"
+        className="flex flex-wrap items-center justify-end gap-x-4 gap-y-3 sm:gap-x-7 mk-gutter py-5 text-[0.9375rem]"
       >
         <a href={homeHref} className="mr-auto">
           <BrandMark />
