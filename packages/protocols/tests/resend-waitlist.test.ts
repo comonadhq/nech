@@ -221,6 +221,7 @@ test("[control:waitlist-consent-record] the email states the address, agents and
         "Agents chosen on the form: Claude Code, Codex.",
         "Open this page and press Confirm:\nhttps://site.test/waitlist/confirm?token=v1.sealed",
         "The link works for 24 hours. If you did not ask for this, ignore this email and you do not join the list.",
+        "Comonad Limited. Registered in England and Wales, number 15713725. Registered office: 71-75 Shelton Street, Covent Garden, London WC2H\u00a09JQ.",
       ].join("\n\n"),
       html: [
         "<p>Someone asked to add ada@example.com to the Nech waiting list.</p>",
@@ -228,6 +229,7 @@ test("[control:waitlist-consent-record] the email states the address, agents and
         "<p>Agents chosen on the form: Claude Code, Codex.</p>",
         '<p><a href="https://site.test/waitlist/confirm?token=v1.sealed">Open this page and press Confirm</a></p>',
         "<p>The link works for 24 hours. If you did not ask for this, ignore this email and you do not join the list.</p>",
+        "<p>Comonad Limited. Registered in England and Wales, number 15713725. Registered office: 71-75 Shelton Street, Covent Garden, London WC2H\u00a09JQ.</p>",
       ].join("\n"),
     },
   });
@@ -247,6 +249,7 @@ test("[control:waitlist-consent-record] the email states the address, agents and
       "<p>Agents chosen on the form: none.</p>",
       '<p><a href="https://site.test/?a=1&amp;b=&quot;&gt;&lt;script&gt;">Open this page and press Confirm</a></p>',
       "<p>The link works for 24 hours. If you did not ask for this, ignore this email and you do not join the list.</p>",
+      "<p>Comonad Limited. Registered in England and Wales, number 15713725. Registered office: 71-75 Shelton Street, Covent Garden, London WC2H\u00a09JQ.</p>",
     ].join("\n"),
   });
 

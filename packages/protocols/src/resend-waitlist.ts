@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   AGENT_PRESETS_BY_SLUG,
+  NECH_COMPANY,
   WAITLIST_LIMITS,
   type WaitlistSignup,
 } from "@nech/contracts";
@@ -78,6 +79,12 @@ function describeClaim({ email, agents }: WaitlistClaim): readonly string[] {
   ];
 }
 
+function describeCompany(): string {
+  const { legalName, registeredIn, companyNumber, registeredOffice } =
+    NECH_COMPANY;
+  return `${legalName}. Registered in ${registeredIn}, number ${companyNumber}. Registered office: ${registeredOffice}.`;
+}
+
 export function buildConfirmationEmail(input: {
   readonly from: string;
   readonly confirmUrl: string;
@@ -88,6 +95,7 @@ export function buildConfirmationEmail(input: {
   const action = "Open this page and press Confirm";
   const lifetimeHours = WAITLIST_LIMITS.linkLifetimeMs / 3_600_000;
   const closing = `The link works for ${lifetimeHours} hours. If you did not ask for this, ignore this email and you do not join the list.`;
+  const company = describeCompany();
   return {
     method: "POST",
     path: "/emails",
@@ -96,11 +104,14 @@ export function buildConfirmationEmail(input: {
       from,
       to: [claim.email],
       subject: "Confirm your place on the Nech waiting list",
-      text: [...facts, `${action}:\n${confirmUrl}`, closing].join("\n\n"),
+      text: [...facts, `${action}:\n${confirmUrl}`, closing, company].join(
+        "\n\n",
+      ),
       html: [
         ...facts.map(toHtmlParagraph),
         `<p><a href="${escapeHtml(confirmUrl)}">${action}</a></p>`,
         toHtmlParagraph(closing),
+        toHtmlParagraph(company),
       ].join("\n"),
     },
   };

@@ -116,7 +116,7 @@ export type EgressFailure =
   | EgressTransportError;
 
 export interface PinnedHttpRequest {
-  readonly method: "POST" | "PUT" | "GET" | "HEAD";
+  readonly method: "POST" | "PUT" | "PATCH" | "GET" | "HEAD";
   readonly headers?: Readonly<Record<string, string>> | undefined;
   readonly body?: Buffer | string | undefined;
 }

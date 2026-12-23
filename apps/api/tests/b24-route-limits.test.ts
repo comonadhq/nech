@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
-import { parseUserId } from "@nech/auth";
+import { createSecretCipher, parseUserId } from "@nech/auth";
+import { NECH_WEBSITE_URL } from "@nech/contracts";
 import { createRlsDb, createPgCredentialLookupStore } from "@nech/db";
 import {
   createLocalRateLimiter,
@@ -29,6 +30,15 @@ test("[control:b24-route-limits] public routes use their shared budget and prese
     sharedLimiter: { hit: deny, peek: deny },
     trustProxy: true,
     billingProvider: { kind: "offline", webhookSecrets: ["test"] },
+    secretCipher: createSecretCipher({
+      activeKeyId: "k1",
+      keys: new Map([["k1", Buffer.alloc(32, 1)]]),
+    }),
+    waitlist: {
+      from: "hello@example.test",
+      destination: { segmentId: "segment", newsTopicId: "topic" },
+      send: async () => ({ status: 500, body: null }),
+    },
   });
   try {
     for (const [method, path, max, shape] of [
@@ -48,10 +58,13 @@ test("[control:b24-route-limits] public routes use their shared budget and prese
       ["POST", "/webhooks/chatgpt/id", 600, "RATE_LIMITED"],
       ["POST", "/webhooks/grok/id", 600, "RATE_LIMITED"],
       ["POST", "/webhooks/id", 600, "RATE_LIMITED"],
+      ["POST", "/v1/waitlist", 10, "rate_limited"],
+      ["POST", "/v1/waitlist/confirm", 30, "rate_limited"],
     ] as const) {
       const response = await app.request(path, {
         method,
         headers: {
+          origin: NECH_WEBSITE_URL,
           authorization: "Bearer a.b.c",
           "fly-client-ip": "203.0.113.10",
         },

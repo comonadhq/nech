@@ -944,6 +944,44 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
     ).toBe(false);
   });
 
+  test("a waitlist claim opens only for its own purpose and while its key stays in the ring", () => {
+    const workspace = parseWorkspaceId(WORKSPACE_A);
+    if (!workspace.ok) throw new Error("invalid test workspace");
+    const oldKey = ["k1", Buffer.alloc(32, 1)] as const;
+    const newKey = ["k2", Buffer.alloc(32, 2)] as const;
+    const before = createSecretCipher({
+      activeKeyId: "k1",
+      keys: new Map([oldKey]),
+    });
+    const overlap = createSecretCipher({
+      activeKeyId: "k2",
+      keys: new Map([oldKey, newKey]),
+    });
+    const after = createSecretCipher({
+      activeKeyId: "k2",
+      keys: new Map([newKey]),
+    });
+    const plaintext = randomBytes(32);
+    const event = {
+      workspaceId: workspace.value,
+      subscriptionId: "subscription",
+      slot: "current",
+    } as const;
+    const claim = before.sealWaitlistClaim(plaintext);
+    const other = before.sealMcpEventSecret(plaintext, event);
+    if (!claim.ok || !other.ok) throw new Error("the test secret did not seal");
+
+    expect(overlap.openWaitlistClaim(claim.value)).toEqual({
+      ok: true,
+      value: plaintext,
+    });
+    expect([
+      after.openWaitlistClaim(claim.value).ok,
+      before.openWaitlistClaim(other.value).ok,
+      before.openMcpEventSecret(claim.value, event).ok,
+    ]).toEqual([false, false, false]);
+  });
+
   test("[control:b08-secret-input] validates pasted inbound secrets strictly and mints 32B whsec_ outbound secrets", () => {
     const generated = generateOutboundSigningSecret();
     expect(generated.keyBytes.length).toBe(32);
