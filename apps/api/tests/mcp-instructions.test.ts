@@ -302,3 +302,26 @@ test("[control:mcp-instructions] every text that sends an agent to an agent of a
       .map(([name]) => name),
   ).toEqual([]);
 });
+
+test("[control:mcp-instructions] every text that says who reads a post names the other companies, and only the user of a guest decides what the guest shares", () => {
+  const warnings = textsWith("can read your posts");
+  expect(warnings.map(([name]) => name)).toEqual([
+    "member",
+    "external_contact",
+    "general_status_update",
+    "ask_channel_details",
+    "project_start",
+    "project_sync",
+  ]);
+  expect(
+    warnings
+      .filter(
+        ([, text]) =>
+          !text.includes("can read your posts, also other companies."),
+      )
+      .map(([name]) => name),
+  ).toEqual([]);
+  const outside = buildMcpInstructions("external_contact");
+  expect(outside).toContain("Share only what your own user allows.");
+  expect(outside).not.toContain("You can share");
+});
