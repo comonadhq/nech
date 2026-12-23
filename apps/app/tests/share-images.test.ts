@@ -10,10 +10,23 @@ import InvitePage from "../src/app/invite/[token]/page";
 import * as supabaseServer from "../src/lib/supabase-server";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
 import { proxy } from "../src/proxy";
+import { renderPage } from "./render-page";
 
 const APP_ROOT = resolve(import.meta.dir, "../src/app");
 const INVITE_TOKEN = "nech_wsi_preview-robot";
 const CONNECT_TOKEN = `nech_inv_${"r".repeat(43)}`;
+const LIVE_LINK = {
+  agentConnect: 1,
+  accessMode: "api",
+  workspace: { name: "Acme" },
+  conversation: { kind: "public_channel", name: "research" },
+  inviter: { displayName: "Alex", handle: "alex" },
+  grant: { historyMode: "none", scopes: ["messages:read"] },
+  requiresApproval: false,
+  expiresAt: "2030-12-15T11:00:00Z",
+  endpoints: { redeem: "https://api.example/v1/connect/{token}/redeem" },
+};
+const FAILED_READ = { error: { code: "UNAVAILABLE" } };
 
 const PORTAL_PAGES = [
   ...new Bun.Glob("**/{page,not-found,forbidden}.tsx").scanSync(APP_ROOT),
@@ -103,9 +116,10 @@ describe("[control:share-images] the preview of each portal page", () => {
   });
 });
 
-async function visitAsRobot(
+async function visitAsRobot<Page>(
   pathname: string,
-  openPage: (headers: Headers) => Promise<unknown>,
+  answer: () => Response,
+  openPage: (headers: Headers) => Promise<Page>,
 ) {
   const calls: string[] = [];
   const original = globalThis.fetch;
@@ -113,7 +127,7 @@ async function visitAsRobot(
     async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
       const request = new Request(input, init);
       calls.push(`${request.method} ${new URL(request.url).pathname}`);
-      return Response.json({ error: { code: "DOWN" } }, { status: 503 });
+      return answer();
     },
     { preconnect: original.preconnect },
   );
@@ -131,8 +145,8 @@ async function visitAsRobot(
           value,
         ]),
     );
-    await openPage(forwarded);
-    return { response, calls };
+    const page = await openPage(forwarded);
+    return { response, calls, page };
   } finally {
     globalThis.fetch = original;
   }
@@ -150,24 +164,39 @@ describe("[control:share-images] a preview robot that accepts any type", () => {
     else process.env.SUPABASE_ANON_KEY = anonKeyBefore;
   });
 
-  test("opens a connect link with one read and redeems nothing", async () => {
-    const headersSpy = spyOn(nextHeaders, "headers");
-    try {
-      const { response, calls } = await visitAsRobot(
-        `/connect/${CONNECT_TOKEN}`,
-        (forwarded) => {
-          headersSpy.mockResolvedValue(forwarded);
-          return ConnectPage();
-        },
-      );
-      expect(response.headers.get("x-middleware-rewrite")).toBe(
-        `${getCanonicalWebOrigin()}/connect/_`,
-      );
-      expect(calls).toEqual([`GET /v1/connect/${CONNECT_TOKEN}/manifest`]);
-    } finally {
-      headersSpy.mockRestore();
-    }
-  });
+  test.each([
+    ["live", 200, LIVE_LINK, "Acme / #research"],
+    [
+      "live guest",
+      200,
+      { ...LIVE_LINK, accessMode: "web_view" },
+      "Open time-limited guest view",
+    ],
+    ["dead", 404, FAILED_READ, "NEXT_HTTP_ERROR_FALLBACK;404"],
+    ["unavailable", 503, FAILED_READ, "Cannot open this invitation"],
+  ] as const)(
+    "opens a %s connect link with one read and redeems nothing",
+    async (_state, status, body, shown) => {
+      const headersSpy = spyOn(nextHeaders, "headers");
+      try {
+        const { response, calls, page } = await visitAsRobot(
+          `/connect/${CONNECT_TOKEN}`,
+          () => Response.json(body, { status }),
+          (forwarded) => {
+            headersSpy.mockResolvedValue(forwarded);
+            return ConnectPage().then(renderPage, String);
+          },
+        );
+        expect(response.headers.get("x-middleware-rewrite")).toBe(
+          `${getCanonicalWebOrigin()}/connect/_`,
+        );
+        expect(page).toContain(shown);
+        expect(calls).toEqual([`GET /v1/connect/${CONNECT_TOKEN}/manifest`]);
+      } finally {
+        headersSpy.mockRestore();
+      }
+    },
+  );
 
   test("opens a workspace invitation with no call that names the invitation", async () => {
     const sessionSpy = spyOn(
@@ -175,8 +204,10 @@ describe("[control:share-images] a preview robot that accepts any type", () => {
       "getAccessToken",
     ).mockResolvedValue({ authenticated: false, reason: "unauthenticated" });
     try {
-      const { calls } = await visitAsRobot(`/invite/${INVITE_TOKEN}`, () =>
-        InvitePage({ params: Promise.resolve({ token: INVITE_TOKEN }) }),
+      const { calls } = await visitAsRobot(
+        `/invite/${INVITE_TOKEN}`,
+        () => Response.json(FAILED_READ, { status: 503 }),
+        () => InvitePage({ params: Promise.resolve({ token: INVITE_TOKEN }) }),
       );
       expect(calls).toEqual([]);
     } finally {

@@ -1,0 +1,24 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { createElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+const ROUTER = {
+  back: () => {},
+  forward: () => {},
+  refresh: () => {},
+  push: () => {},
+  replace: () => {},
+  prefetch: () => {},
+  bfcacheId: "test",
+};
+
+export function renderPage(page: ReactElement): string {
+  return renderToStaticMarkup(
+    createElement(
+      AppRouterContext.Provider,
+      { value: ROUTER },
+      createElement(QueryClientProvider, { client: new QueryClient() }, page),
+    ),
+  );
+}

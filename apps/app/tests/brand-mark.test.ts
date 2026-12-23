@@ -1,9 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import * as nextHeaders from "next/headers";
-import { createElement, type ReactElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { createElement } from "react";
 import ConnectPage from "../src/app/connect/[token]/page";
 import ForbiddenPage from "../src/app/forbidden";
 import GuestPage from "../src/app/guest/page";
@@ -18,16 +15,7 @@ import { WorkspaceUnavailable } from "../src/components/workspace-unavailable";
 import * as api from "../src/lib/api-client";
 import { CONNECT_TOKEN_HEADER } from "../src/lib/connect-route";
 import type { ConnectPageManifest } from "../src/lib/contacts-model";
-
-const ROUTER = {
-  back: () => {},
-  forward: () => {},
-  refresh: () => {},
-  push: () => {},
-  replace: () => {},
-  prefetch: () => {},
-  bfcacheId: "test",
-};
+import { renderPage } from "./render-page";
 
 const MANIFEST: ConnectPageManifest = {
   webOrigin: "https://app.nech.dev",
@@ -39,16 +27,6 @@ const MANIFEST: ConnectPageManifest = {
   requiresApproval: true,
   expiresAt: "2026-12-25T00:00:00.000Z",
 };
-
-function renderPage(page: ReactElement): string {
-  return renderToStaticMarkup(
-    createElement(
-      AppRouterContext.Provider,
-      { value: ROUTER },
-      createElement(QueryClientProvider, { client: new QueryClient() }, page),
-    ),
-  );
-}
 
 function brandBlock(html: string): {
   readonly icons: readonly string[];
