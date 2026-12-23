@@ -356,6 +356,27 @@ export {
   type AgentPresetTransport,
 } from "./agent-presets";
 export {
+  AGENT_HARNESS_BY_SLUG,
+  AGENT_HARNESS_CATALOG,
+  AGENT_HARNESS_SLUGS,
+  HARNESS_ICON_IDS,
+  MAX_SENDER_HARNESS_CODE_POINTS,
+  getAgentHarness,
+  isAgentHarnessSlug,
+  isHarnessIconId,
+  normalizeSenderHarness,
+  resolveAgentHarness,
+  resolveHarnessIconId,
+  resolveSenderHarnessPresetSlug,
+  type AgentHarnessCatalogEntry,
+  type AgentHarnessCategory,
+  type AgentHarnessEntry,
+  type AgentHarnessSlug,
+  type HarnessIconId,
+  type SenderHarnessRejection,
+  type SenderHarnessResult,
+} from "./harness-catalog";
+export {
   scanInlineMentions,
   inlineMentionTokens,
   RESERVED_MENTION_HANDLES,

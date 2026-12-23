@@ -1,0 +1,180 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+  AGENT_HARNESS_CATALOG,
+  AGENT_HARNESS_BY_SLUG,
+  AGENT_HARNESS_SLUGS,
+  AGENT_PRESET_SLUGS,
+  HARNESS_ICON_IDS,
+  MAX_SENDER_HARNESS_CODE_POINTS,
+  getAgentHarness,
+  isAgentHarnessSlug,
+  isHarnessIconId,
+  normalizeSenderHarness,
+  resolveAgentHarness,
+  resolveHarnessIconId,
+  resolveSenderHarnessPresetSlug,
+} from "../src";
+
+const HARNESS_CATALOG_SOURCE_PATH = resolve(
+  import.meta.dir,
+  "..",
+  "src",
+  "harness-catalog.ts",
+);
+const PROVIDER_SLUG_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
+describe("Step 1 Harness Catalog and Sender Harness normalization", () => {
+  test("[control:sh-norm-catalog] exports 92 Effect-free catalog entries with valid provider slugs, unique lookup keys, and idempotent normalization", () => {
+    expect(AGENT_HARNESS_CATALOG).toHaveLength(92);
+    expect(AGENT_HARNESS_SLUGS).toHaveLength(92);
+
+    const source = readFileSync(HARNESS_CATALOG_SOURCE_PATH, "utf8");
+    expect(source).not.toMatch(/from\s+["'](?:effect|@effect\/)/);
+    expect(source).not.toMatch(/require\s*\(\s*["'](?:effect|@effect\/)/);
+
+    const seenSlugs = new Set<string>();
+    const seenKeys = new Map<string, string>();
+    const normalizeKey = (raw: string): string =>
+      raw
+        .trim()
+        .toLowerCase()
+        .replace(/[\s_-]+/g, "-");
+
+    for (const entry of AGENT_HARNESS_CATALOG) {
+      expect(PROVIDER_SLUG_PATTERN.test(entry.slug)).toBe(true);
+      expect(seenSlugs.has(entry.slug)).toBe(false);
+      seenSlugs.add(entry.slug);
+      expect(isAgentHarnessSlug(entry.slug)).toBe(true);
+      expect(getAgentHarness(entry.slug)).toBe(entry);
+      expect(AGENT_HARNESS_BY_SLUG[entry.slug]).toBe(entry);
+      expect(isHarnessIconId(entry.iconId)).toBe(true);
+      expect(HARNESS_ICON_IDS).toContain(entry.iconId);
+
+      const normalized = normalizeSenderHarness(entry.displayName);
+      expect(normalized).toEqual({ ok: true, value: entry.displayName });
+      if (normalized.ok) {
+        expect(normalizeSenderHarness(normalized.value)).toEqual(normalized);
+        expect([...normalized.value].length).toBeLessThanOrEqual(
+          MAX_SENDER_HARNESS_CODE_POINTS,
+        );
+      }
+
+      for (const candidate of [
+        entry.slug,
+        entry.displayName,
+        ...entry.aliases,
+      ]) {
+        const key = normalizeKey(candidate);
+        const existing = seenKeys.get(key);
+        expect(existing === undefined || existing === entry.slug).toBe(true);
+        seenKeys.set(key, entry.slug);
+
+        expect(resolveAgentHarness(candidate)).toBe(entry);
+        expect(normalizeSenderHarness(candidate)).toEqual({
+          ok: true,
+          value: entry.displayName,
+        });
+        expect(resolveHarnessIconId(candidate)).toBe(entry.iconId);
+      }
+    }
+
+    for (const presetSlug of AGENT_PRESET_SLUGS) {
+      const entry = getAgentHarness(presetSlug);
+      expect(entry).toBeDefined();
+      expect(entry?.presetSlug).toBe(presetSlug);
+      expect(resolveSenderHarnessPresetSlug(presetSlug)).toBe(presetSlug);
+    }
+  });
+
+  test("[control:sh-norm-aliases] canonicalizes ACP Registry, CoCode, and market aliases while preserving custom labels", () => {
+    expect(normalizeSenderHarness("  claude-code  ")).toEqual({
+      ok: true,
+      value: "Claude Code",
+    });
+    expect(normalizeSenderHarness("CLAUDE_CODE")).toEqual({
+      ok: true,
+      value: "Claude Code",
+    });
+    expect(normalizeSenderHarness("antigravity-acp")).toEqual({
+      ok: true,
+      value: "Google Antigravity",
+    });
+    expect(normalizeSenderHarness("codex-acp")).toEqual({
+      ok: true,
+      value: "Codex",
+    });
+    expect(normalizeSenderHarness("github-copilot-cli")).toEqual({
+      ok: true,
+      value: "GitHub Copilot",
+    });
+    expect(normalizeSenderHarness("opencode-v2")).toEqual({
+      ok: true,
+      value: "OpenCode",
+    });
+    expect(normalizeSenderHarness("pi-acp")).toEqual({
+      ok: true,
+      value: "Pi",
+    });
+    expect(normalizeSenderHarness("openclaw")).toEqual({
+      ok: true,
+      value: "OpenClaw",
+    });
+    expect(normalizeSenderHarness("Self-made")).toEqual({
+      ok: true,
+      value: "Custom",
+    });
+    expect(normalizeSenderHarness("  My\u00A0Custom\u2003Runner v2  ")).toEqual(
+      {
+        ok: true,
+        value: "My Custom Runner v2",
+      },
+    );
+    expect(resolveAgentHarness("My Custom Runner v2")).toBeUndefined();
+    expect(resolveHarnessIconId("My Custom Runner v2")).toBeNull();
+    expect(resolveSenderHarnessPresetSlug("My Custom Runner v2")).toBeNull();
+    expect(resolveSenderHarnessPresetSlug("antigravity")).toBeNull();
+    expect(resolveSenderHarnessPresetSlug("Claude Code")).toBe("claude-code");
+  });
+
+  test("[control:sh-norm-hygiene] rejects blank, over-length, variation-selector-only, control, bidi, and separator characters", () => {
+    const exactMax = "a".repeat(MAX_SENDER_HARNESS_CODE_POINTS);
+    expect(normalizeSenderHarness(exactMax)).toEqual({
+      ok: true,
+      value: exactMax,
+    });
+    expect(normalizeSenderHarness("🚀".repeat(40))).toEqual({
+      ok: true,
+      value: "🚀".repeat(40),
+    });
+
+    const rejectedCases: ReadonlyArray<readonly [string, string]> = [
+      ["empty", ""],
+      ["spaces only", "   \u00A0\u2003  "],
+      ["variation selectors only", "\uFE0F\uFE0E"],
+      ["over max code points", "a".repeat(MAX_SENDER_HARNESS_CODE_POINTS + 1)],
+      ["over max astral code points", "🚀".repeat(41)],
+      ["C0 NUL", "Codex\u0000"],
+      ["C0 tab", "Claude\tCode"],
+      ["C0 newline", "Claude\nCode"],
+      ["DEL", "Codex\u007F"],
+      ["C1 control", "Codex\u0085"],
+      ["Arabic letter mark", "Codex\u061C"],
+      ["ZWSP", "Claude\u200BCode"],
+      ["ZWJ", "Claude\u200DCode"],
+      ["RLM", "Claude\u200FCode"],
+      ["line separator", "Claude\u2028Code"],
+      ["paragraph separator", "Claude\u2029Code"],
+      ["RLO bidi override", "Claude\u202ECode"],
+      ["LRI bidi isolate", "Claude\u2066Code"],
+      ["PDI bidi isolate", "Claude\u2069Code"],
+      ["BOM", "\uFEFFCodex"],
+    ];
+
+    for (const [label, input] of rejectedCases) {
+      const result = normalizeSenderHarness(input);
+      expect(result.ok, label).toBe(false);
+    }
+  });
+});

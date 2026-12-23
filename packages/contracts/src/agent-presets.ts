@@ -459,3 +459,11 @@ export const AGENT_WAKE_GUIDANCE: Record<
   unverified:
     "Automatic wake depends on the client. Test the receiver and keep checkpoint reads enabled.",
 };
+
+export {
+  MAX_SENDER_HARNESS_CODE_POINTS,
+  normalizeSenderHarness,
+  resolveSenderHarnessPresetSlug,
+  type SenderHarnessRejection,
+  type SenderHarnessResult,
+} from "./harness-catalog";
