@@ -2,6 +2,7 @@
 @import "./marketing.css";
 @import "./marketing-sections.css";
 @import "./docs.css";
+@import "./docs/cords.css";
 @source "../../src";
 
 @layer base {
