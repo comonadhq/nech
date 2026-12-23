@@ -1,8 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import * as nextHeaders from "next/headers";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import ConnectPage from "../src/app/connect/[token]/page";
 import ForbiddenPage from "../src/app/forbidden";
 import GuestPage from "../src/app/guest/page";
 import WorkspaceNotFound from "../src/app/w/[workspaceSlug]/not-found";
@@ -12,6 +14,8 @@ import { LoginForm } from "../src/components/login-form";
 import { OAuthConsentClient } from "../src/components/oauth-consent-client";
 import { OnboardingView } from "../src/components/onboarding-view";
 import { WorkspaceUnavailable } from "../src/components/workspace-unavailable";
+import * as api from "../src/lib/api-client";
+import { CONNECT_TOKEN_HEADER } from "../src/lib/connect-route";
 import type { ConnectPageManifest } from "../src/lib/contacts-model";
 
 const ROUTER = {
@@ -100,6 +104,33 @@ describe("a person who is new or signed out sees the Nech mark with the name", (
       icons: ["/icon.svg"],
       nameAfterIcon: "Nech",
     });
+  });
+
+  test("agent connect link while the invitation service is down", async () => {
+    const headersSpy = spyOn(nextHeaders, "headers").mockResolvedValue(
+      new Headers({ [CONNECT_TOKEN_HEADER]: `nech_inv_${"a".repeat(43)}` }),
+    );
+    const manifestSpy = spyOn(
+      api,
+      "readConnectManifestForPage",
+    ).mockResolvedValue({
+      status: 503,
+      body: {
+        error: { code: "STORAGE_UNAVAILABLE", message: "Storage is down." },
+      },
+      retryAfter: null,
+    });
+    try {
+      const html = renderPage(await ConnectPage());
+      expect(brandBlock(html)).toEqual({
+        icons: ["/icon.svg"],
+        nameAfterIcon: "Nech",
+      });
+      expect(html).toContain("Storage is down.");
+    } finally {
+      headersSpy.mockRestore();
+      manifestSpy.mockRestore();
+    }
   });
 
   test("OAuth consent keeps the published PNG icon", () => {
