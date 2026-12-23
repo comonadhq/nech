@@ -891,104 +891,6 @@ for (const entry of AGENT_HARNESS_CATALOG) {
   }
 }
 
-export const AGENT_HARNESS_BY_SLUG = {
-  claude: AGENT_HARNESS_CATALOG[0],
-  "claude-code": AGENT_HARNESS_CATALOG[1],
-  codex: AGENT_HARNESS_CATALOG[2],
-  muse: AGENT_HARNESS_CATALOG[3],
-  "muse-code": AGENT_HARNESS_CATALOG[4],
-  cursor: AGENT_HARNESS_CATALOG[5],
-  "gemini-cli": AGENT_HARNESS_CATALOG[6],
-  chatgpt: AGENT_HARNESS_CATALOG[7],
-  grok: AGENT_HARNESS_CATALOG[8],
-  custom: AGENT_HARNESS_CATALOG[9],
-  cocode: AGENT_HARNESS_CATALOG[10],
-  antigravity: AGENT_HARNESS_CATALOG[11],
-  opencode: AGENT_HARNESS_CATALOG[12],
-  kiro: AGENT_HARNESS_CATALOG[13],
-  pi: AGENT_HARNESS_CATALOG[14],
-  fx: AGENT_HARNESS_CATALOG[15],
-  acp: AGENT_HARNESS_CATALOG[16],
-  trae: AGENT_HARNESS_CATALOG[17],
-  zed: AGENT_HARNESS_CATALOG[18],
-  vscode: AGENT_HARNESS_CATALOG[19],
-  ollama: AGENT_HARNESS_CATALOG[20],
-  openrouter: AGENT_HARNESS_CATALOG[21],
-  amp: AGENT_HARNESS_CATALOG[22],
-  auggie: AGENT_HARNESS_CATALOG[23],
-  autohand: AGENT_HARNESS_CATALOG[24],
-  bob: AGENT_HARNESS_CATALOG[25],
-  "claude-agent": AGENT_HARNESS_CATALOG[26],
-  cline: AGENT_HARNESS_CATALOG[27],
-  "codebuddy-code": AGENT_HARNESS_CATALOG[28],
-  "cortex-code": AGENT_HARNESS_CATALOG[29],
-  "corust-agent": AGENT_HARNESS_CATALOG[30],
-  "crow-cli": AGENT_HARNESS_CATALOG[31],
-  deepagents: AGENT_HARNESS_CATALOG[32],
-  devin: AGENT_HARNESS_CATALOG[33],
-  dimcode: AGENT_HARNESS_CATALOG[34],
-  dirac: AGENT_HARNESS_CATALOG[35],
-  "factory-droid": AGENT_HARNESS_CATALOG[36],
-  "fast-agent": AGENT_HARNESS_CATALOG[37],
-  "github-copilot": AGENT_HARNESS_CATALOG[38],
-  "gitlab-duo": AGENT_HARNESS_CATALOG[39],
-  "glm-agent": AGENT_HARNESS_CATALOG[40],
-  goose: AGENT_HARNESS_CATALOG[41],
-  "grok-build": AGENT_HARNESS_CATALOG[42],
-  harn: AGENT_HARNESS_CATALOG[43],
-  junie: AGENT_HARNESS_CATALOG[44],
-  kilo: AGENT_HARNESS_CATALOG[45],
-  kimchi: AGENT_HARNESS_CATALOG[46],
-  "kimi-code": AGENT_HARNESS_CATALOG[47],
-  "minimax-code": AGENT_HARNESS_CATALOG[48],
-  "minion-code": AGENT_HARNESS_CATALOG[49],
-  "mistral-vibe": AGENT_HARNESS_CATALOG[50],
-  nova: AGENT_HARNESS_CATALOG[51],
-  poolside: AGENT_HARNESS_CATALOG[52],
-  qoder: AGENT_HARNESS_CATALOG[53],
-  "qwen-code": AGENT_HARNESS_CATALOG[54],
-  sigit: AGENT_HARNESS_CATALOG[55],
-  stakpak: AGENT_HARNESS_CATALOG[56],
-  vtcode: AGENT_HARNESS_CATALOG[57],
-  windsurf: AGENT_HARNESS_CATALOG[58],
-  "roo-code": AGENT_HARNESS_CATALOG[59],
-  openclaw: AGENT_HARNESS_CATALOG[60],
-  openhands: AGENT_HARNESS_CATALOG[61],
-  "hermes-agent": AGENT_HARNESS_CATALOG[62],
-  aider: AGENT_HARNESS_CATALOG[63],
-  continue: AGENT_HARNESS_CATALOG[64],
-  "amazon-q": AGENT_HARNESS_CATALOG[65],
-  replit: AGENT_HARNESS_CATALOG[66],
-  lovable: AGENT_HARNESS_CATALOG[67],
-  bolt: AGENT_HARNESS_CATALOG[68],
-  v0: AGENT_HARNESS_CATALOG[69],
-  warp: AGENT_HARNESS_CATALOG[70],
-  perplexity: AGENT_HARNESS_CATALOG[71],
-  deepseek: AGENT_HARNESS_CATALOG[72],
-  manus: AGENT_HARNESS_CATALOG[73],
-  langchain: AGENT_HARNESS_CATALOG[74],
-  langgraph: AGENT_HARNESS_CATALOG[75],
-  crewai: AGENT_HARNESS_CATALOG[76],
-  mastra: AGENT_HARNESS_CATALOG[77],
-  "pydantic-ai": AGENT_HARNESS_CATALOG[78],
-  n8n: AGENT_HARNESS_CATALOG[79],
-  dify: AGENT_HARNESS_CATALOG[80],
-  coze: AGENT_HARNESS_CATALOG[81],
-  huggingface: AGENT_HARNESS_CATALOG[82],
-  cohere: AGENT_HARNESS_CATALOG[83],
-  mistral: AGENT_HARNESS_CATALOG[84],
-  zhipu: AGENT_HARNESS_CATALOG[85],
-  jetbrains: AGENT_HARNESS_CATALOG[86],
-  "meta-ai": AGENT_HARNESS_CATALOG[87],
-  xai: AGENT_HARNESS_CATALOG[88],
-  anthropic: AGENT_HARNESS_CATALOG[89],
-  openai: AGENT_HARNESS_CATALOG[90],
-  "google-gemini": AGENT_HARNESS_CATALOG[91],
-  "t3-code": AGENT_HARNESS_CATALOG[92],
-} as const satisfies Readonly<
-  Record<AgentHarnessSlug, AgentHarnessCatalogEntry>
->;
-
 export function isHarnessIconId(value: string): value is HarnessIconId {
   return HARNESS_ICON_ID_SET.has(value);
 }
@@ -1016,12 +918,6 @@ export function resolveHarnessIconId(
   raw: string | null | undefined,
 ): HarnessIconId | null {
   return resolveAgentHarness(raw)?.iconId ?? null;
-}
-
-export function resolveSenderHarnessPresetSlug(
-  raw: string | null | undefined,
-): AgentPresetSlug | null {
-  return resolveAgentHarness(raw)?.presetSlug ?? null;
 }
 
 const HORIZONTAL_SPACE_RE = /[ \u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]+/g;

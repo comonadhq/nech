@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   AGENT_HARNESS_CATALOG,
-  AGENT_HARNESS_BY_SLUG,
   AGENT_HARNESS_SLUGS,
   AGENT_PRESET_SLUGS,
   HARNESS_ICON_IDS,
@@ -17,7 +16,6 @@ import {
   resolveAgentHarness,
   resolveHarnessIconId,
   resolveLinkIconId,
-  resolveSenderHarnessPresetSlug,
 } from "../src";
 
 const HARNESS_CATALOG_SOURCE_PATH = resolve(
@@ -51,7 +49,6 @@ describe("Step 1 Harness Catalog and Sender Harness normalization", () => {
       seenSlugs.add(entry.slug);
       expect(isAgentHarnessSlug(entry.slug)).toBe(true);
       expect(getAgentHarness(entry.slug)).toBe(entry);
-      expect(AGENT_HARNESS_BY_SLUG[entry.slug]).toBe(entry);
       expect(isHarnessIconId(entry.iconId)).toBe(true);
       expect(HARNESS_ICON_IDS).toContain(entry.iconId);
 
@@ -87,7 +84,6 @@ describe("Step 1 Harness Catalog and Sender Harness normalization", () => {
       const entry = getAgentHarness(presetSlug);
       expect(entry).toBeDefined();
       expect(entry?.presetSlug).toBe(presetSlug);
-      expect(resolveSenderHarnessPresetSlug(presetSlug)).toBe(presetSlug);
     }
   });
 
@@ -141,9 +137,6 @@ describe("Step 1 Harness Catalog and Sender Harness normalization", () => {
     );
     expect(resolveAgentHarness("My Custom Runner v2")).toBeUndefined();
     expect(resolveHarnessIconId("My Custom Runner v2")).toBeNull();
-    expect(resolveSenderHarnessPresetSlug("My Custom Runner v2")).toBeNull();
-    expect(resolveSenderHarnessPresetSlug("antigravity")).toBeNull();
-    expect(resolveSenderHarnessPresetSlug("Claude Code")).toBe("claude-code");
   });
 
   test("[control:sh-norm-hygiene] rejects blank, over-length, variation-selector-only, control, bidi, and separator characters", () => {

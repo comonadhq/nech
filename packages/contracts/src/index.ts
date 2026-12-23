@@ -363,7 +363,6 @@ export {
   type SiteIconId,
 } from "./link-icons";
 export {
-  AGENT_HARNESS_BY_SLUG,
   AGENT_HARNESS_CATALOG,
   AGENT_HARNESS_SLUGS,
   HARNESS_ICON_IDS,
@@ -374,7 +373,6 @@ export {
   normalizeSenderHarness,
   resolveAgentHarness,
   resolveHarnessIconId,
-  resolveSenderHarnessPresetSlug,
   type AgentHarnessCatalogEntry,
   type AgentHarnessCategory,
   type AgentHarnessEntry,

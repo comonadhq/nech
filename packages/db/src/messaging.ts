@@ -2071,23 +2071,6 @@ export async function appendMessageInTx(
             "attached artefact version must be clean, unrevoked, unrestricted, and in this conversation",
         },
       };
-    case "invalid_sender_harness":
-      return {
-        ok: false,
-        error: {
-          _tag: "InvalidInput",
-          reason: `senderHarness must normalize to 1..${MAX_SENDER_HARNESS_CODE_POINTS} visible characters without control, bidi, or separator characters`,
-        },
-      };
-    case "forbidden_sender_harness":
-      return {
-        ok: false,
-        error: {
-          _tag: "InvalidInput",
-          reason:
-            "senderHarness is only allowed for machine agent or service principals",
-        },
-      };
     case "invalid_blocks":
     case "invalid_input":
       return {
@@ -2365,23 +2348,6 @@ export async function editMessageInTx(
         error: {
           _tag: "InvalidInput",
           reason: `at most ${MAX_MESSAGE_MENTIONS} mentions are allowed per message`,
-        },
-      };
-    case "invalid_sender_harness":
-      return {
-        ok: false,
-        error: {
-          _tag: "InvalidInput",
-          reason: `senderHarness must normalize to 1..${MAX_SENDER_HARNESS_CODE_POINTS} visible characters without control, bidi, or separator characters`,
-        },
-      };
-    case "forbidden_sender_harness":
-      return {
-        ok: false,
-        error: {
-          _tag: "InvalidInput",
-          reason:
-            "senderHarness is only allowed for machine agent or service principals",
         },
       };
     case "invalid_blocks":
