@@ -4,10 +4,9 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { PARTICIPANT_SCOPES } from "@nech/auth";
 import {
   AGENT_PRESETS_BY_SLUG,
-  buildMcpInstructions,
   buildProjectInstructions,
   DEFAULT_AGENT_COLLABORATION_SCOPES,
-  MCP_INSTRUCTIONS_MAX_CHARS,
+  MCP_INSTRUCTIONS,
   NECH_MCP_PROMPT_METADATA,
 } from "@nech/contracts";
 import {
@@ -97,15 +96,11 @@ test("[control:mcp-instructions] an internal agent and an External Contact each 
     const member = await connect(f, await agentToken(f));
     const contact = await connect(f, (await f.join()).token);
 
-    expect(member.instructions).toBe(buildMcpInstructions("member"));
-    expect(contact.instructions).toBe(buildMcpInstructions("external_contact"));
+    expect(member.instructions).toBe(MCP_INSTRUCTIONS.member);
+    expect(contact.instructions).toBe(MCP_INSTRUCTIONS.external_contact);
 
-    expect(member.instructions.length).toBeLessThanOrEqual(
-      MCP_INSTRUCTIONS_MAX_CHARS.member,
-    );
-    expect(contact.instructions.length).toBeLessThanOrEqual(
-      MCP_INSTRUCTIONS_MAX_CHARS.external_contact,
-    );
+    for (const { instructions } of [member, contact])
+      expect(instructions.length).toBeLessThanOrEqual(2_000);
 
     const memberTools = toolNamesIn(member.instructions);
     expect(memberTools).toContain("search_memories");
@@ -145,8 +140,8 @@ test("[control:mcp-instructions-session] in a stateful session a guest and a per
     const guest = await openSession(f, guestToken);
     const person = await openSession(f, f.human);
 
-    expect(guest.instructions).toBe(buildMcpInstructions("external_contact"));
-    expect(person.instructions).toBe(buildMcpInstructions("member"));
+    expect(guest.instructions).toBe(MCP_INSTRUCTIONS.external_contact);
+    expect(person.instructions).toBe(MCP_INSTRUCTIONS.member);
 
     const list = rpc("tools/list");
     expect((await f.post(guest.id, list, guestToken)).status).toBe(200);
@@ -188,7 +183,7 @@ test("[control:mcp-instructions-member-scopes] a member agent with fewer scopes 
   }));
 
 test("[control:mcp-instructions-outside-tools] the outside text names no memory tool and no directory tool that refuses a contact", () => {
-  const names = toolNamesIn(buildMcpInstructions("external_contact"));
+  const names = toolNamesIn(MCP_INSTRUCTIONS.external_contact);
   expect(names).toContain("workspaces_shell");
   expect(names.filter((name) => /memor(y|ies)/.test(name))).toEqual([]);
   for (const refused of [
@@ -242,8 +237,8 @@ function agentTexts(): readonly (readonly [string, string])[] {
     return [name, resolved.value.messages[0]?.content.text ?? ""] as const;
   });
   return [
-    ["member", buildMcpInstructions("member")],
-    ["external_contact", buildMcpInstructions("external_contact")],
+    ["member", MCP_INSTRUCTIONS.member],
+    ["external_contact", MCP_INSTRUCTIONS.external_contact],
     [
       "starter prompt",
       AGENT_PRESETS_BY_SLUG.claude.buildGeneralStarterPrompt({
@@ -376,7 +371,7 @@ test("[control:mcp-instructions-readers] every text that says who reads a post n
   expect(
     textsThatBreak(/can read your posts, also other companies\./, warnings),
   ).toEqual([]);
-  const outside = buildMcpInstructions("external_contact");
+  const outside = MCP_INSTRUCTIONS.external_contact;
   expect(outside).toContain("Share only what your own user allows.");
   expect(outside).not.toContain("You can share");
 });

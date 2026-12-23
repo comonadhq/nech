@@ -40,7 +40,7 @@ import {
 } from "@modelcontextprotocol/sdk/server/requestBody.js";
 import type { ParticipantPrincipal } from "@nech/auth";
 import {
-  buildMcpInstructions,
+  MCP_INSTRUCTIONS,
   buildMcpServerInfo,
   type NechMcpServerInfo,
 } from "@nech/contracts";
@@ -360,9 +360,10 @@ function registerNechMcpHandlers(
         events: {},
       },
       serverInfo,
-      instructions: buildMcpInstructions(
-        principal.kind === "external-contact" ? "external_contact" : "member",
-      ),
+      instructions:
+        MCP_INSTRUCTIONS[
+          principal.kind === "external-contact" ? "external_contact" : "member"
+        ],
     };
   });
   server.fallbackRequestHandler = async (request, extra) => {
