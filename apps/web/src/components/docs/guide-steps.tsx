@@ -1,6 +1,7 @@
 import type { AgentGuide } from "../../lib/agent-guides";
 import { AgentTile } from "./agent-tile";
 import { DocsCode } from "./docs-code";
+import { GuideText } from "./guide-text";
 import { StepCord } from "./step-cord";
 
 export function GuideSteps({
@@ -26,7 +27,9 @@ export function GuideSteps({
             </span>
             <div className="min-w-0 pt-2">
               <h3 className="mb-1.5">{title}</h3>
-              <p className="mb-0">{body}</p>
+              <p className="mb-0">
+                <GuideText text={body} />
+              </p>
               {codeSample === undefined ? null : (
                 <DocsCode
                   label={codeSample.label}

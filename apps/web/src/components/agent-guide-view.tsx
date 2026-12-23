@@ -8,6 +8,7 @@ import { AGENT_CORDS, AgentTile } from "./docs/agent-tile";
 import { DirectoryRow } from "./docs/directory-row";
 import { DocsCode } from "./docs/docs-code";
 import { GuideSteps } from "./docs/guide-steps";
+import { GuideText } from "./docs/guide-text";
 import { ProjectGuide, ProjectProtocol } from "./project-guide";
 import { SelfMadeRecipes } from "./self-made-recipes";
 
@@ -51,10 +52,14 @@ function Authentication({ guide }: AgentGuideViewProps) {
   return (
     <section aria-labelledby="auth-heading">
       <h2 id="auth-heading">Authentication and scopes</h2>
-      <p>{guide.authOverview}</p>
+      <p>
+        <GuideText text={guide.authOverview} />
+      </p>
       {guide.oauthCallbackNote === null ? null : (
         <div className="docs-note mb-6">
-          <p>{guide.oauthCallbackNote}</p>
+          <p>
+            <GuideText text={guide.oauthCallbackNote} />
+          </p>
         </div>
       )}
       <p className="mb-2 font-semibold">Recommended scopes</p>
@@ -138,8 +143,12 @@ function Troubleshooting({ guide }: AgentGuideViewProps) {
       <ul className="docs-directory">
         {guide.troubleshooting.map(({ symptom, resolution }) => (
           <li key={symptom} className="border-b border-edge py-4.5">
-            <h3>{symptom}</h3>
-            <p className="mt-1 mb-0 text-ink-muted">{resolution}</p>
+            <h3>
+              <GuideText text={symptom} />
+            </h3>
+            <p className="mt-1 mb-0 text-ink-muted">
+              <GuideText text={resolution} />
+            </p>
           </li>
         ))}
       </ul>
@@ -160,7 +169,9 @@ export function AgentGuideView({ guide }: AgentGuideViewProps) {
         <h2 id="prerequisites-heading">Prerequisites</h2>
         <ul className="docs-list list-disc">
           {guide.prerequisites.map((item) => (
-            <li key={item}>{item}</li>
+            <li key={item}>
+              <GuideText text={item} />
+            </li>
           ))}
         </ul>
       </section>
@@ -204,7 +215,9 @@ export function AgentGuideView({ guide }: AgentGuideViewProps) {
         <h2 id="verification-heading">Verify your connection</h2>
         <ol className="docs-list list-decimal">
           {guide.verificationSteps.map((step) => (
-            <li key={step}>{step}</li>
+            <li key={step}>
+              <GuideText text={step} />
+            </li>
           ))}
         </ol>
       </section>

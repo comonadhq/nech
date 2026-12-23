@@ -190,6 +190,34 @@ describe("[control:docs-brand-guide] agent guides", () => {
   );
 });
 
+function withoutSpaces(text: string): string {
+  return text
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replace(/\s/g, "");
+}
+
+test.each(AGENT_GUIDE_CATALOG)(
+  "$slug sets each quoted name as code and keeps every word of its text",
+  (guide) => {
+    const prose = guideHtml(guide).replace(/<pre.*?<\/pre>/gs, "");
+    const text = withoutSpaces(textOf(prose));
+    expect(text).not.toContain("`");
+    for (const source of [
+      guide.authOverview,
+      ...guide.prerequisites,
+      ...guide.steps.map(({ body }) => body),
+      ...guide.verificationSteps,
+      ...guide.troubleshooting.flatMap(({ symptom, resolution }) => [
+        symptom,
+        resolution,
+      ]),
+    ])
+      expect(text).toContain(withoutSpaces(source.replaceAll("`", "")));
+    expect(prose).toContain("<code>messages:read</code>");
+  },
+);
+
 describe("[control:docs-brand-code] code blocks", () => {
   test.each([
     ["quickstarts", renderToStaticMarkup(createElement(Quickstarts)), 2],
