@@ -267,12 +267,44 @@ async function requestConfirmation(
   return { status: isWritten(result) ? "check_email" : "unavailable" };
 }
 
-async function askBeforeReturn(
+type WaitlistStanding = "new" | "on_the_list" | "left" | "unreadable";
+
+async function readStanding(
+  request: AdmittedRequest,
+  email: string,
+  contact: WaitlistContact | "absent",
+): Promise<WaitlistStanding> {
+  if (contact === "absent") return "new";
+  if (contact.isUnsubscribed) return "left";
+  if (contact.appliedClaimMs === null) return "new";
+  const choice = await readNewsChoice(request, email);
+  switch (choice) {
+    case "opt_in":
+      return "on_the_list";
+    case "opt_out":
+      return "left";
+    case "unreadable":
+      return choice;
+    default:
+      return choice satisfies never;
+  }
+}
+
+async function addToWaitlist(
   request: AdmittedRequest,
   claim: WaitlistClaim,
+  contact: WaitlistContact | "absent",
 ): Promise<WaitlistSignupReply> {
-  const reply = await requestConfirmation(request, claim);
-  return reply.status === "check_email" ? { status: "joined" } : reply;
+  const { contactWrites, joinedEvent } = planWaitlistJoin({
+    contact,
+    claim,
+    destination: request.service.destination,
+    confirmedAtMs: request.nowMs,
+  });
+  if ((await applyWaitlistCalls(request, contactWrites)) === "unavailable")
+    return { status: "unavailable" };
+  await applyWaitlistCalls(request, [joinedEvent]);
+  return { status: "joined" };
 }
 
 async function joinWaitlist(
@@ -284,26 +316,14 @@ async function joinWaitlist(
     return { status: "unavailable" };
   }
   const contact = await readWaitlistContact(request, claim.email);
-  if (contact === "unreadable") return { status: "unavailable" };
-  if (contact !== "absent") {
-    if (contact.isUnsubscribed) return askBeforeReturn(request, claim);
-    if (contact.appliedClaimMs !== null) {
-      const choice = await readNewsChoice(request, claim.email);
-      if (choice === "unreadable") return { status: "unavailable" };
-      return choice === "opt_in"
-        ? { status: "joined" }
-        : askBeforeReturn(request, claim);
-    }
-  }
-  const { contactWrites, joinedEvent } = planWaitlistJoin({
-    contact,
-    claim,
-    destination: request.service.destination,
-    confirmedAtMs: request.nowMs,
-  });
-  if ((await applyWaitlistCalls(request, contactWrites)) === "unavailable")
-    return { status: "unavailable" };
-  await applyWaitlistCalls(request, [joinedEvent]);
+  const standing =
+    contact === "unreadable"
+      ? contact
+      : await readStanding(request, claim.email, contact);
+  if (contact !== "unreadable" && standing === "new")
+    return addToWaitlist(request, claim, contact);
+  if (standing === "unreadable") return { status: "unavailable" };
+  if (standing === "left") await requestConfirmation(request, claim);
   return { status: "joined" };
 }
 
@@ -339,7 +359,12 @@ async function answerSignup(
     case "invalid_email":
       return { status: "invalid_email" };
     case "trapped":
-      return { status: "joined" };
+      return {
+        status:
+          intake.formVersion === WAITLIST_EMAIL_FIRST_VERSION
+            ? "check_email"
+            : "joined",
+      };
     case "signup": {
       const claim = { ...intake.signup, submittedAtMs: request.nowMs };
       return claim.formVersion === WAITLIST_EMAIL_FIRST_VERSION

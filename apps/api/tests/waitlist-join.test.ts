@@ -70,6 +70,33 @@ test("[control:waitlist-join-uniform-reply] a new, a known, a trapped and a retu
   expect(await api.join()).toEqual(JOINED);
   resend.hasLeft = true;
   expect(await api.join()).toEqual(JOINED);
+
+  api.clock.now = NOW + DAY_MS;
+  resend.answer = (_index, apply) =>
+    resend.labels().at(-1) === EMAIL ? broken() : apply();
+  expect(await api.join()).toEqual(JOINED);
+  expect(resend.labels().at(-1)).toBe(EMAIL);
+
+  resend.answer = (_index, apply) => apply();
+  for (let index = 0; index < WAITLIST_LIMITS.emailsPerDay; index += 1)
+    await api.join(
+      { formVersion: "2026-12-23", email: `p${index}@example.com` },
+      `198.51.100.${index}`,
+    );
+  const emails = resend.delivered.length;
+  expect(await api.join()).toEqual(JOINED);
+  expect(resend.delivered).toHaveLength(emails);
+});
+
+test("[control:waitlist-join-news-read] an unreadable news choice gives unavailable and sends no email", async () => {
+  const resend = new FakeResend();
+  const api = open(resend);
+  await api.join();
+  resend.newsChoice = "opt_out";
+  const before = resend.calls.length;
+  resend.answer = (index, apply) => (index === before + 1 ? broken() : apply());
+  expect(await api.join()).toMatchObject(UNAVAILABLE);
+  expect(resend.labels(before)).toEqual([READ, READ_NEWS]);
 });
 
 test("[control:waitlist-join-left-person] the form alone never brings back a person who left, and the link in the email does", async () => {
@@ -142,7 +169,7 @@ test("[control:waitlist-join-failure] a refused or lost write gives unavailable,
   }
 });
 
-test("[control:waitlist-join-daily-budget] all networks together add a limited number of people in one day", async () => {
+test("[control:waitlist-join-daily-budget] all networks together send 1,000 posts in one day at most, and then each address gets the same reply", async () => {
   const resend = new FakeResend();
   const api = open(resend);
   const join = (index: number) =>
@@ -151,9 +178,12 @@ test("[control:waitlist-join-daily-budget] all networks together add a limited n
       `198.51.${Math.floor(index / 250)}.${index % 250}`,
     );
   resend.answer = () => ({ status: 404, body: { name: "not_found" } });
-  for (let index = 0; index < WAITLIST_LIMITS.joinsPerDay; index += 1)
-    await join(index);
-  const spent = resend.calls.length;
+  for (let index = 0; index < 1_000; index += 1) await join(index);
+  const spent = 2_000;
+  expect(resend.calls).toHaveLength(spent);
+  expect(await join(5_000)).toMatchObject(UNAVAILABLE);
+  expect(await join(0)).toMatchObject(UNAVAILABLE);
+  api.clock.now = NOW + 13 * 3_600_000;
   expect(await join(5_000)).toMatchObject(UNAVAILABLE);
   expect(resend.calls).toHaveLength(spent);
   api.clock.now = NOW + DAY_MS;
