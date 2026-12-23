@@ -91,6 +91,19 @@ test.describe("[control:marketing-still-e2e]", () => {
       await expectFinishedRelay(page, isMobile);
       expect(await countRunningAnimations(page)).toBe(0);
     });
+
+    test("the confirm page says that this step needs JavaScript", async ({
+      page,
+    }) => {
+      await page.goto(CONFIRM_PAGE);
+      const main = page.getByRole("main");
+      await expect(
+        main.getByRole("heading", { name: "Confirm your address.", level: 1 }),
+      ).toBeVisible();
+      await expect(main.getByRole("paragraph")).toContainText(
+        "This step needs JavaScript.",
+      );
+    });
   });
 });
 
