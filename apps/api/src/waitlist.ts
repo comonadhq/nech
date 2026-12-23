@@ -167,8 +167,12 @@ async function askResend(
 ): Promise<ResendExchange> {
   try {
     const answer = await service.send(call);
-    const isSuccess = answer.status >= 200 && answer.status < 300;
-    return { answer, isAnswerLost: isSuccess && !isRecord(answer.body) };
+    const isUnreadableSuccess =
+      answer.status >= 200 && answer.status < 300 && !isRecord(answer.body);
+    return {
+      answer,
+      isAnswerLost: isUnreadableSuccess || answer.status >= 500,
+    };
   } catch (error) {
     const tag = error instanceof EgressFetchError ? error.failure._tag : null;
     return {

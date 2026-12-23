@@ -114,7 +114,6 @@ test("[control:waitlist-daily-budget] each email that Resend can have accepted u
   const signup = async (index: number) =>
     api.signup({ email: `p${index}@example.com` }, `198.51.100.${index}`);
   for (const answer of [
-    broken,
     changedBody,
     busyKey,
     failEgress(new EgressDnsError({ phase: "lookup" })),
@@ -130,9 +129,10 @@ test("[control:waitlist-daily-budget] each email that Resend can have accepted u
     failEgress(new EgressTimeout({ phase: "total" })),
     failEgress(new ResponseBodyTooLarge({ maxBytes: 65_536 })),
     unreadable,
+    broken,
   ];
   for (let index = 1; index < 80; index += 1) {
-    const lose = lostAnswers[index % 5];
+    const lose = lostAnswers[index % 6];
     resend.answer = (_call, apply) => {
       const answer = apply();
       return lose?.() ?? answer;
