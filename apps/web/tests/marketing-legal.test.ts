@@ -45,7 +45,7 @@ const ARTICLE_13_ITEMS: ReadonlyArray<
     [
       "Your email address",
       "The agents you pressed",
-      "The version of the form and the time you sent it",
+      "The version of the form, the time you sent it and, if you left the list before, the time you confirmed",
       "network address",
     ],
   ],
@@ -53,7 +53,8 @@ const ARTICLE_13_ITEMS: ReadonlyArray<
     "an address that another person typed",
     "What we collect",
     [
-      "If you did not join, use the unsubscribe link in our news email or write to alex@comonad.co.uk",
+      "If you did not join, use the unsubscribe link in our news email, and we send you no more news.",
+      "To have your address deleted, write to alex@comonad.co.uk",
     ],
   ],
   [
@@ -229,6 +230,16 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
       ["Delivery of this site", "Legitimate interests."],
     ]);
     expect(rows[0]?.[0]).toContain("You ask for both when you send the form.");
+  });
+
+  test("the notice promises no email to a new person and no deletion by the unsubscribe link", () => {
+    const text = readableText(
+      renderToStaticMarkup(createElement(PrivacyNotice)),
+    );
+    expect(text).not.toContain("ignore the email");
+    expect(text).toContain(
+      "A deleted address can join again with the form, also when another person types it.",
+    );
   });
 
   test("the notice links the agreement behind each transfer", () => {

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { AgentPick } from "../src/components/marketing/agent-picks";
 import {
   nextFormStatus,
   WaitlistFormView,
@@ -21,6 +22,10 @@ const ENTRY = {
   agents: ["codex", "cursor"],
   website: "",
 } as const;
+
+const CODEX = { slug: "codex", name: "Codex" } as const;
+const CURSOR = { slug: "cursor", name: "Cursor" } as const;
+const CHATGPT = { slug: "chatgpt", name: "ChatGPT" } as const;
 
 function answer(status: number, body: string): WaitlistFetch {
   return async () => new Response(body, { status });
@@ -46,13 +51,13 @@ const BROKEN_ANSWERS: ReadonlyArray<readonly [string, WaitlistFetch]> = [
 
 function formHtml(
   status: WaitlistFormStatus,
-  pickedNames: readonly string[] = [],
+  picks: readonly AgentPick[] = [],
 ): string {
   return renderToStaticMarkup(
     createElement(WaitlistFormView, {
       status,
       isReady: true,
-      pickedNames,
+      picks,
       tone: "light",
       onEdit: () => {},
       onSubmit: () => {},
@@ -184,19 +189,28 @@ test("the trap field is out of reach of a keyboard and a screen reader", () => {
   );
 });
 
-test("[control:waitlist-joined-page] joined replaces the form, and says what a person who left before must do", () => {
-  const html = formHtml("joined", ["Codex"]);
+test("[control:waitlist-joined-page] joined replaces the form, links the guides of the pressed agents, and says what a person who left before must do", () => {
+  const html = formHtml("joined", [CODEX, CURSOR]);
   expect(html).not.toContain("<form");
   expect(visibleText(html)).toContain("You are on the list.");
   expect(visibleText(html)).toContain(
-    "If you unsubscribed before, press the link in the email that we sent you now.",
+    "If you unsubscribed before, first press the link in our email. One address gets one email in 24 hours.",
   );
-  expect(html).toContain('href="/docs/agents"');
-  expect(html).toMatch(/<p[^>]*tabindex="-1"[^>]*>/);
+  const guides = (page: string) =>
+    [...page.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)</g)].map(
+      ([, href, label]) => [href, label],
+    );
+  expect(guides(html)).toEqual([
+    ["/docs/agents/codex", "Set up Codex"],
+    ["/docs/agents/cursor", "Set up Cursor"],
+  ]);
+  expect(guides(formHtml("joined"))).toEqual([
+    ["/docs/agents", "Set up your agents while you wait"],
+  ]);
 });
 
 test("check_email replaces the form and gives the 24 hour limit", () => {
-  const html = formHtml("check_email", ["Codex"]);
+  const html = formHtml("check_email", [CODEX]);
   expect(html).not.toContain("<form");
   expect(visibleText(html)).toContain("Check your inbox to confirm.");
   expect(visibleText(html)).toContain("One address gets one email in 24 hours");
@@ -204,21 +218,21 @@ test("check_email replaces the form and gives the 24 hour limit", () => {
 
 test.each([
   [[], null],
-  [["Codex"], "Goes with your address: Codex."],
-  [["Codex", "Cursor"], "Goes with your address: Codex and Cursor."],
+  [[CODEX], "Goes with your address: Codex."],
+  [[CODEX, CURSOR], "Goes with your address: Codex and Cursor."],
   [
-    ["Codex", "Cursor", "ChatGPT"],
+    [CODEX, CURSOR, CHATGPT],
     "Goes with your address: Codex, Cursor and ChatGPT.",
   ],
-])("the picks %p give the line %p", (names, line) => {
-  const text = visibleText(formHtml("idle", names));
+])("the picks %p give the line %p", (picks, line) => {
+  const text = visibleText(formHtml("idle", picks));
   if (line === null) expect(text).not.toContain("Goes with your address");
   else expect(text).toContain(line);
 });
 
 test("the first pick fills a line that the form already holds, so the board below stays in place", () => {
   expect(
-    formHtml("idle", ["Codex"]).replace("Goes with your address: Codex.", ""),
+    formHtml("idle", [CODEX]).replace("Goes with your address: Codex.", ""),
   ).toBe(formHtml("idle"));
 });
 

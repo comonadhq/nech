@@ -178,7 +178,7 @@ test.describe("[control:waitlist-join-e2e]", () => {
       for (const name of ["Gemini CLI", "Cursor", "Codex"])
         await boardAgent(page, name).click();
       await sendAddress(page, "ada@example.com");
-      await expect(hero(page).getByText(message)).toBeVisible();
+      await expect(hero(page).getByText(message)).toBeFocused();
       await expectNoLaterApiCall(page);
       expect(calls).toEqual([
         {

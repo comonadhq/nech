@@ -13,7 +13,7 @@ import {
 import { CircleCheck, Mail, MailCheck } from "lucide-react";
 import { useReducer, useSyncExternalStore, type FormEvent } from "react";
 import { submitWaitlist } from "../../lib/waitlist-client";
-import { pickedAgents, useAgentPicks } from "./agent-picks";
+import { pickedAgents, useAgentPicks, type AgentPick } from "./agent-picks";
 
 export type WaitlistFormStatus =
   "idle" | "sending" | WaitlistSignupReply["status"];
@@ -100,7 +100,16 @@ function FailureMessage({ status }: { readonly status: WaitlistFormStatus }) {
   );
 }
 
-function JoinedMessage() {
+const ALL_GUIDES = {
+  href: "/docs/agents",
+  label: "Set up your agents while you wait",
+} as const;
+
+function JoinedMessage({ picks }: { readonly picks: readonly AgentPick[] }) {
+  const guides = picks.map(({ slug, name }) => ({
+    href: `/docs/agents/${slug}`,
+    label: `Set up ${name}`,
+  }));
   return (
     <div className="grid gap-2">
       <p
@@ -112,16 +121,20 @@ function JoinedMessage() {
         You are on the list.
       </p>
       <p className="text-ink-muted">
-        Your invitation comes to this address. If you unsubscribed before, press
-        the link in the email that we sent you now.
+        {`Your invitation comes to this address. If you unsubscribed before, first press the link in our email. One address gets one email in ${WAITLIST_LINK_HOURS} hours.`}
       </p>
-      <p>
-        <a
-          href="/docs/agents"
-          className="font-medium text-ink underline underline-offset-4"
-        >
-          Set up your agents while you wait
-        </a>
+      <p className="flex flex-wrap gap-x-5 gap-y-1">
+        {(guides.length === 0 ? [ALL_GUIDES] : guides).map(
+          ({ href, label }) => (
+            <a
+              key={href}
+              href={href}
+              className="font-medium text-ink underline underline-offset-4"
+            >
+              {label}
+            </a>
+          ),
+        )}
       </p>
     </div>
   );
@@ -240,19 +253,19 @@ function PickedAgentsLine({ names }: { readonly names: readonly string[] }) {
 export function WaitlistFormView({
   status,
   isReady,
-  pickedNames,
+  picks,
   tone,
   onEdit,
   onSubmit,
 }: {
   readonly status: WaitlistFormStatus;
   readonly isReady: boolean;
-  readonly pickedNames: readonly string[];
+  readonly picks: readonly AgentPick[];
   readonly tone: WaitlistFormTone;
   readonly onEdit: () => void;
   readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
-  if (status === "joined") return <JoinedMessage />;
+  if (status === "joined") return <JoinedMessage picks={picks} />;
   if (status === "check_email") return <CheckEmailMessage />;
   return (
     <form method="post" onSubmit={onSubmit} className="relative">
@@ -270,7 +283,7 @@ export function WaitlistFormView({
         <NoScriptNote />
         <FailureMessage status={status} />
         <Purpose />
-        <PickedAgentsLine names={pickedNames} />
+        <PickedAgentsLine names={picks.map(({ name }) => name)} />
       </Field>
       <TrapField />
     </form>
@@ -305,7 +318,7 @@ export function WaitlistForm({ tone }: { readonly tone: WaitlistFormTone }) {
     <WaitlistFormView
       status={status}
       isReady={isReady}
-      pickedNames={picks.map(({ name }) => name)}
+      picks={picks}
       tone={tone}
       onEdit={() => dispatch({ kind: "edit" })}
       onSubmit={(event) => void submit(event)}

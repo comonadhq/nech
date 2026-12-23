@@ -91,7 +91,10 @@ function CollectedData() {
       <NoticeList>
         <li>Your email address.</li>
         <li>The agents you pressed on the board, if any.</li>
-        <li>The version of the form and the time you sent it.</li>
+        <li>
+          The version of the form, the time you sent it and, if you left the
+          list before, the time you confirmed.
+        </li>
         <li>
           Your network address, to limit repeated requests. The limit counter
           holds only a hashed form of it.
@@ -99,17 +102,13 @@ function CollectedData() {
       </NoticeList>
       <p>
         Another person can type your address in the form. If you did not join,
-        use the unsubscribe link in our news email or write to <ContactLink />,
-        and we remove your address.
+        use the unsubscribe link in our news email, and we send you no more
+        news. To have your address deleted, write to <ContactLink />.
       </p>
       <p>
         When you open a page, your browser sends your network address and
         browser details to our host. This site sets no analytics cookie today
         and loads no analytics script.
-      </p>
-      <p>
-        Someone else can type your address by mistake. In that case ignore the
-        email, and you do not join the list.
       </p>
     </ManualSection>
   );
@@ -176,7 +175,9 @@ function Retention() {
         </li>
         <li>
           If you unsubscribe, we keep the record until that date so that we
-          respect your choice. You can ask us to delete it sooner.
+          respect your choice. You can ask us to delete it sooner. A deleted
+          address can join again with the form, also when another person types
+          it.
         </li>
         <li>
           The counters that hold your hashed network address expire within one
