@@ -12,7 +12,11 @@ import { dirname, join, resolve } from "node:path";
 import { AGENT_PRESET_SLUGS, getShareImage } from "@nech/contracts";
 import type { Metadata } from "next";
 import { decodePngPixels } from "../../../tests/png-pixels";
-import { resolveSharePreview } from "../../../tests/resolved-metadata";
+import {
+  resolveSharePreview,
+  type SharePreview,
+} from "../../../tests/resolved-metadata";
+import config from "../next.config";
 import { CORD_COLORS } from "../src/lib/share-scenes";
 
 const WEB_ROOT = resolve(import.meta.dir, "..");
@@ -214,4 +218,22 @@ describe("[control:share-images] the preview of each website page", () => {
       });
     },
   );
+
+  test("a page at the root of another host names its own address", async () => {
+    const rewrites = await config.rewrites?.();
+    const rules = Array.isArray(rewrites) ? rewrites : rewrites?.beforeFiles;
+    const addresses: (readonly [string, SharePreview["url"]])[] = [];
+    for (const { source, destination } of rules ?? []) {
+      const { url } = await previewOf({
+        file: join(destination.slice(1), "page.tsx"),
+        pathname: source,
+        slug: undefined,
+      });
+      addresses.push([destination, url]);
+    }
+    expect(addresses).toEqual([
+      ["/docs", "https://nech.ai/docs"],
+      ["/status", "https://nech.ai/status"],
+    ]);
+  });
 });

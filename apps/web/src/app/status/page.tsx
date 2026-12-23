@@ -1,6 +1,11 @@
+import { shareOpenGraph } from "@nech/contracts";
+import type { Metadata } from "next";
 import { parseStatusOrigins, probeStatus } from "../../lib/status";
 
-export const metadata = { title: "System status" };
+export const metadata: Metadata = {
+  title: "System status",
+  openGraph: { ...shareOpenGraph("home"), url: "/status" },
+};
 export const dynamic = "force-dynamic";
 
 export default async function StatusPage() {

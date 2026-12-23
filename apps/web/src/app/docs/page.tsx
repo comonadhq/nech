@@ -1,9 +1,14 @@
+import { shareOpenGraph } from "@nech/contracts";
+import type { Metadata } from "next";
 import { AgentTile } from "../../components/docs/agent-tile";
 import { DirectoryRow } from "../../components/docs/directory-row";
 import { DOCS_GUIDES } from "../../components/docs/docs-pages";
 import { AGENT_GUIDE_CATALOG } from "../../lib/agent-guides";
 
-export const metadata = { title: "Documentation" };
+export const metadata: Metadata = {
+  title: "Documentation",
+  openGraph: { ...shareOpenGraph("docs"), url: "/docs" },
+};
 
 export default function Docs() {
   return (

@@ -151,4 +151,29 @@ test.describe("[control:b24-web-e2e]", () => {
       expect(html).toContain("/icon-128.png");
     }
   });
+
+  test("[control:share-images] the root of each host gives a chat the address of the page that it shows", async ({
+    request,
+  }) => {
+    for (const [host, address] of [
+      ["nech.ai", "https://nech.ai"],
+      ["docs.nech.ai", "https://nech.ai/docs"],
+      ["status.nech.ai", "https://nech.ai/status"],
+    ] as const) {
+      const response = await request.get("/", {
+        headers: {
+          host,
+          accept: "*/*",
+          "user-agent": "Slackbot-LinkExpanding 1.0",
+        },
+      });
+      const [head = ""] = (await response.text()).split("</head>");
+      expect(
+        [...head.matchAll(/<meta property="og:url" content="([^"]*)"/g)].map(
+          ([, url]) => url,
+        ),
+        host,
+      ).toEqual([address]);
+    }
+  });
 });
