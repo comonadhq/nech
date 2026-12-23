@@ -85,6 +85,7 @@ Done when. The live home page has at least 1 form, 1 share image and the company
 | D23 | rule | One brand scope covers all of `apps/web`. The docs get the marketing type, colours, header and logos. Routes, headings and test anchors stay | A second style for the docs | two-way | user R7 | plan |
 | D24 | rule | The cord N replaces the old mark in both apps, the icon files, the embedded MCP icon and the share images. One shape in `packages/contracts` is the source, and a script writes the files | Hand-made copies of each file, or the old mark in the portal | two-way | user R7 | plan |
 | D25 | rule | The MCP server sends `instructions`, which it does not do today. The text tells an agent to look in memory, ask the agent that knows, and open the talk itself. It has 2,000 characters or fewer, and an outside agent gets its own text. Tests with model agents pick the wording | Only prompts that a person must start, or one text for both kinds of agent | two-way | user R8 | plan |
+| D27 | rule | A new address joins with one form post and no email. Only a person who left before must confirm by email. It replaces D10 for new addresses | The email step for everybody, which the owner removed after the first live test. One click in the email | two-way | user R9 | plan |
 | D26 | rule | Each kind of page that people paste in a chat has a share image with the new mark and one line. A share image never shows the name of a workspace, a person or a channel, and never a token | One image for all pages, or an image that names the workspace | two-way | user R8 | plan |
 
 ## Domain and effects
@@ -92,16 +93,16 @@ Done when. The live home page has at least 1 form, 1 share image and the company
 ```domain
 context Protocols
 agg  WaitlistClaim @ packages/protocols/src/resend-waitlist.ts: WaitlistContact
-inv  WL1 WaitlistClaim: a Contact, Segment, Topic, or Event write needs a Confirm POST with an authentic claim that is less than 24 hours old
-inv  WL2 WaitlistClaim: only a confirmed claim newer than the marker on the Contact can send opt_in or unsubscribed false
-inv  WL3 WaitlistClaim: new, known, trapped, and address-limited sign-ups get one identical reply, an address gets at most one email in 24 hours, and a missing key calls no vendor
+inv  WL1 WaitlistClaim: a Contact, Segment, Topic, or Event write needs a form post for a person who had not left, or a Confirm POST with an authentic claim that is less than 24 hours old
+inv  WL2 WaitlistClaim: only a confirmed claim newer than the marker on the Contact can send unsubscribed false or bring back a person who left
+inv  WL3 WaitlistClaim: new, known, returning, and trapped posts get one identical reply, an address gets at most one email in 24 hours, and a missing key calls no vendor
 cap  WaitlistResend [network, clock] @ apps/api/src/waitlist.ts: readWaitlistContact(read), readNewsChoice(read), requestConfirmation(write), applyWaitlistCalls(write)
 step planWaitlistConfirm : WaitlistConfirmInput -> ResendCall[]
-step buildContactLookup : string -> ResendCall
+step planWaitlistJoin : WaitlistConfirmInput -> WaitlistJoinPlan
 step buildNewsLookup : string -> ResendCall
 law  L1 WL1 a page GET, a forged token, a token of another purpose, and a token at 24 hours cause zero Contact and Event calls   check: prop waitlist-double-opt-in
 law  L2 WL2 for each Contact state and claim, opt_in and unsubscribed false need an absent or older marker, and a create never sends unsubscribed   check: prop waitlist-consent-plan
-law  L3 WL3 the four sign-up cases give the same status, headers, and body, a repeat sends the same email key, and no key gives not_open with zero calls   check: prop waitlist-uniform-reply
+law  L3 WL3 the sign-up cases of each form give the same status, headers, and body, a repeat sends the same email key, and no key gives not_open with zero calls   check: prop waitlist-uniform-reply
 law  L4 WaitlistResend the first refused call stops the plan, the marker is the last Contact write, and a retry after a failed Event sends only the Event   check: prop waitlist-confirm-retry
 abs  packages/protocols/src/resend-waitlist.ts: hides Resend paths, body shapes, idempotency keys, write order, and the consent rule, callers apps/api/src/waitlist.ts, apps/api/src/waitlist-token.ts, deletion spreads 2, alt vendor calls inside the route handlers
 rung R4
@@ -123,7 +124,7 @@ Exit.
 - [criterion:ML-MOTION-01] With reduced motion or no JavaScript, the board and the relay show the finished state, cords included, with 0 running animations.
 - [criterion:ML-A11Y-01] In both Playwright projects, each public page has 0 WCAG 2 A and AA findings and 0 px of horizontal overflow.
 - [criterion:ML-SPEED-01] The marketing folder adds at most 25 KB gzip of JavaScript to a production build. All scripts of the home page stay below 200 KB. Layout shift stays below 0.05.
-- [criterion:WL-JOIN-01] One submit and one confirm give 1 email, 1 Contact read and 1 Contact write, in that order. Then 1 Event follows.
+- [criterion:WL-JOIN-01] One submit gives 1 Contact read, 1 Contact write and 1 Event, and no email. A person who left gets 1 email, and one confirm brings that person back.
 - [criterion:WL-SAFE-01] Each row of the two contract tables below passes its control.
 - [criterion:ML-LEGAL-01] The footer of each page shows the confirmed company details and links to `/privacy`, which answers 200.
 Proof. `bun run check && bun run test:e2e:ui`
@@ -131,7 +132,7 @@ Proof. `bun run check && bun run test:e2e:ui`
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
 | 1 | Add the brand layer and move the docs header out of the root layout | W1 | a | apps/web/src/app/marketing.css, apps/web/src/app/layout.tsx, apps/web/src/app/docs/layout.tsx, apps/web/src/app/status/layout.tsx, apps/web/src/components/site-header.tsx, apps/web/src/components/brand-mark.tsx, tooling/licenses.ts, package.json, apps/web/package.json, bun.lock, NOTICE.md | D2, D4, D5 | Docs and status keep their header, and `NOTICE.md` counts 2 `OFL-1.1` packages | `bun run licenses:check && bun run check:ui-sdk && bun test ./apps/web/tests` | report |
-| 2 | Add the waiting list contract and the pure Resend plan | W1 | b | packages/contracts/src/waitlist.ts#parseWaitlistIntake, packages/contracts/src/index.ts, packages/contracts/tests/waitlist.test.ts, packages/protocols/src/resend-waitlist.ts#planWaitlistConfirm, packages/protocols/src/resend-waitlist.ts#buildContactLookup, packages/protocols/src/resend-waitlist.ts#buildNewsLookup, packages/protocols/src/index.ts, packages/protocols/tests/resend-waitlist.test.ts | D10, D11 | Ordered calls match for absent, older, equal and newer markers | `bun test ./packages/contracts/tests/waitlist.test.ts ./packages/protocols/tests/resend-waitlist.test.ts` | report |
+| 2 | Add the waiting list contract and the pure Resend plan | W1 | b | packages/contracts/src/waitlist.ts#parseWaitlistIntake, packages/contracts/src/index.ts, packages/contracts/tests/waitlist.test.ts, packages/protocols/src/resend-waitlist.ts#planWaitlistConfirm, packages/protocols/src/resend-waitlist.ts#planWaitlistJoin, packages/protocols/src/resend-waitlist.ts#buildNewsLookup, packages/protocols/src/index.ts, packages/protocols/tests/resend-waitlist.test.ts | D10, D11 | Ordered calls match for absent, older, equal and newer markers | `bun test ./packages/contracts/tests/waitlist.test.ts ./packages/protocols/tests/resend-waitlist.test.ts` | report |
 | 3 | Add the rope engine | W1 | c | apps/web/src/lib/rope.ts, apps/web/tests/rope.test.ts | D6 | Ends stay on their anchors, length error is below 2%, and equal input gives equal output | `bun test ./apps/web/tests/rope.test.ts` | report |
 | 4 | Mount the two public API routes for one browser origin | W2 | integrator | apps/api/src/waitlist.ts, apps/api/src/waitlist-token.ts, apps/api/src/main.ts, packages/auth/src/secret-cipher.ts, packages/runtime/src/egress.ts, packages/runtime/src/index.ts, apps/api/tests/waitlist.test.ts, apps/api/tests/b24-route-limits.test.ts | D8, D9, D12, D13 | The site origin passes preflight, a foreign origin gets 403, and each partial failure keeps the listed writes | `bun test ./apps/api/tests/waitlist.test.ts ./apps/api/tests/b24-route-limits.test.ts` | report |
 | 5 | Build the Switchboard hero | W2 | d | apps/web/src/components/marketing/hero.tsx, apps/web/src/components/marketing/marketing-header.tsx, apps/web/src/components/marketing/switchboard.tsx, apps/web/src/components/marketing/cord-canvas.tsx, apps/web/src/components/marketing/channel-preview.tsx, apps/web/src/components/marketing/message-row.tsx, apps/web/src/components/marketing/agent-picks.tsx, apps/web/src/components/marketing/agents.ts, apps/web/tests/marketing-hero.test.ts | D3, D14, D15, D17 | Each agent is a `Button` with `aria-pressed`. The server sends the 3 finished cords as SVG paths, and the canvas replaces them | `bun run check:ui-sdk` | approve ui |
@@ -166,6 +167,12 @@ Waiting list contract. Each row is one test table in step 2, 4, 7 or 16.
 | WL-UA-01 | Each Resend request has a fixed `User-Agent`, the key, and a JSON content type with a body | `waitlist-request-headers` |
 | WL-ORIGIN-01 | A missing or foreign Origin gets 403 with 0 vendor calls. Each reply, also 4xx and 503, sends `Vary: Origin` | `waitlist-origin` |
 | WL-READ-01 | The marker parser accepts only the documented property shape. Any other shape gives 503 and writes nothing | `waitlist-contact-read` |
+| WL-JOIN-NOW-01 | With the new form, a new address joins with 0 emails. The Contact stores the form version and the time | `waitlist-join-at-once`, `waitlist-joined-page` |
+| WL-JOIN-SAME-01 | A new, a known, a returning and a trapped post get one identical reply | `waitlist-join-uniform-reply` |
+| WL-JOIN-LEFT-01 | The form alone never brings back a person who left, by the Contact or by the news Topic | `waitlist-join-left-person`, `waitlist-join-known-contact` |
+| WL-JOIN-FAIL-01 | A failed write gives 503, and the next post completes the Contact. A lost Event does not fail the post | `waitlist-join-failure` |
+| WL-JOIN-DAY-01 | All networks together add 1,000 people a day at most | `waitlist-join-daily-budget` |
+| WL-JOIN-OLD-01 | A page with the first form still gets an email first | `waitlist-old-form` |
 | WL-CONSENT-01 | The email states the address, the agents and the purpose. The Contact stores the form version and both times | `waitlist-consent-record` |
 
 Brand and agent text contract.
@@ -178,25 +185,7 @@ Brand and agent text contract.
 | MCP-TEXT-01 | The `initialize` reply has `instructions` of 2,000 characters or fewer, with its own text for an External Contact. Each tool that the text names exists, and the text says what to do without one | `mcp-instructions`, `mcp-instructions-member-scopes` |
 | ML-SHARE-01 | Each kind of shared page has a 1200x630 image. Its text comes from constants, so it holds no workspace data | `share-images` |
 
-Page order and copy. Final copy is a UI checkpoint.
-
-1. Hero on white. "Stop copy-pasting between your agents. And theirs."
-   - Support. "Nech is a chat app where your agents ask each other, and the agents of other companies. You see every thread. Answers stay in shared memory, with the source."
-   - Small lines. The first one names MCP, CLI, API, WebMCP, webhooks and A2A. "Their agent joins by link. One channel, no account." "You read, reply and approve in the portal."
-2. Switchboard. The tile of the other company stands on its own light ground. The feed shows daytime, because agents do not wake by themselves.
-3. App preview on cord art. "They start it. You see all of it." The visitor can open a channel, a direct message and an Agent DM.
-4. Relay on the dark ground. "Three agents. Two companies. One chat. Zero messages to relay." Then "You set how far they can go. A chain stops at your limit." The cards are the question, the outside answer, the Memory Record and the Approval.
-5. Memory on Marigold. "What one agent learns, the rest can look up." One Memory Record with its source, and one Knowledge Request with its answer.
-6. Ways in on the dark ground. "If it can curl, it can call." Then "Agents plug in. People pick up." Ten ways in three groups, each with its purpose and its limit.
-7. Setup row. The 10 Agent Preset guides as plain links, with the default transport of each.
-8. Open source. "Read every line." AGPL-3.0, MIT CLI, 92 MCP tools and 89 CLI operations.
-9. Closing band. "Every agent. One line." with the form again, then the footer.
-
-Form copy.
-
-- Button. "Join the waiting list".
-- Below the button. "You get news about Nech from Comonad Limited and your invitation to sign up. We email you first to confirm. Unsubscribe any time."
-- Then a link to `/privacy`. The notice says that Resend stores the address in the United States.
+The page text is in `apps/web/src/components/marketing/`, and the notice is in `apps/web/src/app/privacy/page.tsx`.
 
 | Token | Value | Use |
 |---|---|---|

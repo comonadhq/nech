@@ -4,6 +4,7 @@ Status: Accepted
 Date: 2026-12-23
 Supersedes: none
 Amends: 0004, 0010, 0023, 0024, 0028
+Amended by: 0036
 
 ## Context
 
@@ -38,6 +39,8 @@ With no Resend key, both routes answer `not_open`. With only part of the values,
 A public build flag shows the form. With the flag off, the page links to the docs and GitHub.
 
 ### D3. Store a Contact only after a person confirms the address
+
+`ADR 0036` amends this decision. It holds for the first form version and for a person who left before.
 
 The form has one stated purpose, which is news about Nech and one invitation to sign up.
 A sign-up sends one email and stores nothing. The email link holds a sealed claim that is valid for 24 hours.
