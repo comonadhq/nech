@@ -6,9 +6,16 @@ import {
   AGENT_HARNESS_CATALOG,
   HARNESS_ICON_IDS,
   SITE_ICON_IDS,
+  type LinkIconId,
 } from "@nech/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
-import { HARNESS_ICONS, HarnessIcon, LinkSiteIcon, SITE_ICONS } from "../src";
+import {
+  BRAND_ICON_THEMES,
+  HARNESS_ICONS,
+  HarnessIcon,
+  LinkSiteIcon,
+  SITE_ICONS,
+} from "../src";
 
 const ICON_DATA_DIR = resolve(
   import.meta.dir,
@@ -177,5 +184,91 @@ describe("Step 5 bundled monochrome HarnessIcon vectors", () => {
         <LinkSiteIcon href="mailto:hello@example.org" surface="guest" />,
       ),
     ).toContain('data-link-icon="mail"');
+  });
+
+  test("[control:ce-icon-brand-contrast] all 117 BRAND_ICON_THEMES pass WCAG >= 3.0:1 across light surfaces and tiles, while guest surface forces generic monochrome icons", () => {
+    const hexToLuminance = (hex: string): number => {
+      const clean = hex.replace(/^#/, "");
+      const r = Number.parseInt(clean.slice(0, 2), 16) / 255;
+      const g = Number.parseInt(clean.slice(2, 4), 16) / 255;
+      const b = Number.parseInt(clean.slice(4, 6), 16) / 255;
+      const linear = (channel: number) =>
+        channel <= 0.03928
+          ? channel / 12.92
+          : Math.pow((channel + 0.055) / 1.055, 2.4);
+      return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+    };
+    const contrastRatio = (fg: string, bg: string): number => {
+      const l1 = hexToLuminance(fg);
+      const l2 = hexToLuminance(bg);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+
+    const allIds: readonly LinkIconId[] = [
+      ...HARNESS_ICON_IDS,
+      ...SITE_ICON_IDS,
+    ];
+    expect(Object.keys(BRAND_ICON_THEMES)).toHaveLength(117);
+    expect(allIds).toHaveLength(117);
+
+    const lightSurfaces = ["#ffffff", "#f1f4f8", "#e8f0fe"] as const;
+    const hexPattern = /^#[0-9a-fA-F]{6}$/;
+
+    for (const id of allIds) {
+      const theme = BRAND_ICON_THEMES[id];
+      expect(theme, id).toBeDefined();
+      expect(hexPattern.test(theme.inlineFg), `${id}.inlineFg`).toBe(true);
+      expect(hexPattern.test(theme.tileFg), `${id}.tileFg`).toBe(true);
+      expect(hexPattern.test(theme.tileBg), `${id}.tileBg`).toBe(true);
+      expect(hexPattern.test(theme.tileBorder), `${id}.tileBorder`).toBe(true);
+
+      for (const bg of lightSurfaces) {
+        expect(
+          contrastRatio(theme.inlineFg, bg),
+          `${id} inlineFg ${theme.inlineFg} on ${bg}`,
+        ).toBeGreaterThanOrEqual(3.0);
+      }
+      expect(
+        contrastRatio(theme.tileFg, theme.tileBg),
+        `${id} tileFg ${theme.tileFg} on tileBg ${theme.tileBg}`,
+      ).toBeGreaterThanOrEqual(3.0);
+    }
+
+    const memberBrandHarness = renderToStaticMarkup(
+      <HarnessIcon harness="claude-code" colorMode="brand" surface="member" />,
+    );
+    expect(memberBrandHarness).toContain('data-harness-icon="claude-code"');
+    expect(memberBrandHarness).toContain('data-color-mode="brand"');
+    expect(memberBrandHarness).toContain("color:#B85332");
+
+    const guestMaskedHarness = renderToStaticMarkup(
+      <HarnessIcon harness="claude-code" colorMode="brand" surface="guest" />,
+    );
+    expect(guestMaskedHarness).toContain('data-harness-icon="custom"');
+    expect(guestMaskedHarness).toContain('data-color-mode="monochrome"');
+    expect(guestMaskedHarness).not.toContain("#B85332");
+    expect(guestMaskedHarness).not.toContain("style=");
+
+    const memberBrandLink = renderToStaticMarkup(
+      <LinkSiteIcon
+        href="https://github.com/comonadhq/nech/pull/73"
+        colorMode="brand"
+        surface="member"
+      />,
+    );
+    expect(memberBrandLink).toContain('data-link-icon="github"');
+    expect(memberBrandLink).toContain('data-color-mode="brand"');
+    expect(memberBrandLink).toContain("color:#24292F");
+
+    const guestMaskedLink = renderToStaticMarkup(
+      <LinkSiteIcon
+        href="https://github.com/comonadhq/nech/pull/73"
+        colorMode="brand"
+        surface="guest"
+      />,
+    );
+    expect(guestMaskedLink).toContain('data-link-icon="globe"');
+    expect(guestMaskedLink).toContain('data-color-mode="monochrome"');
+    expect(guestMaskedLink).not.toContain("style=");
   });
 });
