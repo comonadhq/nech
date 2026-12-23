@@ -62,9 +62,10 @@ function NoticeList({ children }: { readonly children: ReactNode }) {
   return <ul className="docs-list list-disc">{children}</ul>;
 }
 
+const PRIVACY_EMAIL = "privacy@nech.ai";
+
 function ContactLink() {
-  const { contactEmail } = NECH_COMPANY;
-  return <a href={`mailto:${contactEmail}`}>{contactEmail}</a>;
+  return <a href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>;
 }
 
 function Controller() {
@@ -265,6 +266,10 @@ function Complaints() {
     <ManualSection title="How to complain">
       <p>
         You can complain to us at <ContactLink />.
+      </p>
+      <p>
+        We will acknowledge a data protection complaint within 30 days and
+        respond without undue delay.
       </p>
       <p>
         You can also complain to the UK regulator, the Information

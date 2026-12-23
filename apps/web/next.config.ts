@@ -42,8 +42,7 @@ const config: NextConfig = {
         destination: "https://nech.ai/docs/:path*",
         statusCode: 301,
       },
-      { source: "/updates", destination: "/", statusCode: 301 },
-      { source: "/updates/:path*", destination: "/", statusCode: 301 },
+      { source: "/updates/starting", destination: "/updates", statusCode: 301 },
       {
         source: "/status",
         destination: "https://status.nech.ai",

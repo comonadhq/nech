@@ -36,7 +36,7 @@ const ARTICLE_13_ITEMS: ReadonlyArray<
       "Comonad Limited is the controller of your data",
       "registered with the Information Commissioner's Office, number ZB690438",
       "71-75 Shelton Street, Covent Garden, London WC2H 9JQ",
-      "Write to alex@comonad.co.uk",
+      "Write to privacy@nech.ai",
     ],
   ],
   [
@@ -55,7 +55,7 @@ const ARTICLE_13_ITEMS: ReadonlyArray<
     "What we collect",
     [
       "If you did not join, use the unsubscribe link in our news email, and we send you no more news.",
-      "To have your address deleted, write to alex@comonad.co.uk",
+      "To have your address deleted, write to privacy@nech.ai",
     ],
   ],
   [
@@ -110,14 +110,15 @@ const ARTICLE_13_ITEMS: ReadonlyArray<
     "Your choice",
     [
       "You can withdraw your consent at any time.",
-      "Use the unsubscribe link in a news email, or write to alex@comonad.co.uk",
+      "Use the unsubscribe link in a news email, or write to privacy@nech.ai",
     ],
   ],
   [
     "the complaint to the company and to the regulator",
     "How to complain",
     [
-      "You can complain to us at alex@comonad.co.uk",
+      "You can complain to us at privacy@nech.ai",
+      "We will acknowledge a data protection complaint within 30 days and respond without undue delay.",
       "Information Commissioner",
     ],
   ],
@@ -186,9 +187,13 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
       ["alex@comonad.co.uk", "mailto:alex@comonad.co.uk"],
       ["About", "/about"],
       ["Docs", "/docs"],
+      ["Updates", "/updates"],
+      ["Changelog", "/changelog"],
       ["GitHub", "https://github.com/comonadhq/nech"],
       ["Status", "https://status.nech.ai"],
+      ["Support", "/support"],
       ["Privacy", "/privacy"],
+      ["Terms", "/terms"],
       ["Sign in", "https://app.nech.ai/login"],
     ]);
   });

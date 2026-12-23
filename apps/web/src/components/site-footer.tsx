@@ -4,9 +4,13 @@ import { SIGN_IN_URL, SOURCE_URL, STATUS_URL } from "../lib/links";
 const FOOTER_LINKS = [
   { href: "/about", label: "About" },
   { href: "/docs", label: "Docs" },
+  { href: "/updates", label: "Updates" },
+  { href: "/changelog", label: "Changelog" },
   { href: SOURCE_URL, label: "GitHub" },
   { href: STATUS_URL, label: "Status" },
+  { href: "/support", label: "Support" },
   { href: "/privacy", label: "Privacy" },
+  { href: "/terms", label: "Terms" },
   { href: SIGN_IN_URL, label: "Sign in" },
 ] as const;
 

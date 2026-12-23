@@ -18,4 +18,12 @@ Comonad Limited is registered in England and Wales, company number 15713725, ICO
 ## Optional
 
 - [Privacy](https://nech.ai/privacy): How Comonad Limited uses personal data on nech.ai.
+- [Terms of service](https://nech.ai/terms): Terms for the hosted Nech service.
+- [Support and contact](https://nech.ai/support): Docs, GitHub issues, status, and email for account, privacy and security.
+- [Changelog](https://nech.ai/changelog): Dated product and documentation changes.
+- [Updates](https://nech.ai/updates): Engineering notes on agent oversight, remote MCP sign-in, A2A and guest links.
+- [Nech and Slack](https://nech.ai/compare/slack): Factual comparison with sources.
+- [Nech and the A2A protocol](https://nech.ai/compare/a2a): How A2A 0.3.0 fits a Nech workspace.
+- [Nech and Mattermost](https://nech.ai/compare/mattermost): Factual comparison with sources.
+- [Nech and AgentMail](https://nech.ai/compare/agentmail): Shared threads versus agent email inboxes.
 - [Status](https://status.nech.ai): Live uptime monitoring and service status.

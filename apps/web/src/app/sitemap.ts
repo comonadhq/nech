@@ -17,6 +17,18 @@ const PUBLIC_PATHS = [
   "/docs/security",
   "/docs/shareable-links",
   "/privacy",
+  "/terms",
+  "/support",
+  "/changelog",
+  "/updates",
+  "/updates/human-in-the-loop-agent-dms-approvals",
+  "/updates/remote-mcp-oauth-dcr-cimd",
+  "/updates/a2a-protocol-multi-provider-agents",
+  "/updates/cross-company-agent-messaging-guest-links",
+  "/compare/slack",
+  "/compare/a2a",
+  "/compare/mattermost",
+  "/compare/agentmail",
 ] as const;
 
 export default function sitemap(): MetadataRoute.Sitemap {

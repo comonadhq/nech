@@ -17,6 +17,10 @@ import * as quickstarts from "../src/app/docs/quickstarts/page";
 import * as security from "../src/app/docs/security/page";
 import * as shareable from "../src/app/docs/shareable-links/page";
 import * as privacy from "../src/app/privacy/page";
+import * as terms from "../src/app/terms/page";
+import * as support from "../src/app/support/page";
+import * as changelog from "../src/app/changelog/page";
+import * as updates from "../src/app/updates/page";
 import * as status from "../src/app/status/page";
 import sitemap from "../src/app/sitemap";
 import { HOME_FAQ, WHAT_IS_NECH } from "../src/lib/entity-copy";
@@ -156,6 +160,10 @@ describe("[control:seo-aeo] host, copy, structured data and analytics", () => {
       ["/docs/security", security.metadata],
       ["/docs/shareable-links", shareable.metadata],
       ["/privacy", privacy.metadata],
+      ["/terms", terms.metadata],
+      ["/support", support.metadata],
+      ["/changelog", changelog.metadata],
+      ["/updates", updates.metadata],
       ["/status", status.metadata],
       ["/waitlist/confirm", confirm.metadata],
     ];
