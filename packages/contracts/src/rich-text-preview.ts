@@ -182,16 +182,16 @@ function extractRawPreviewSource(
 
 type PreviewPiece =
   | { readonly kind: "raw"; readonly text: string }
-  | { readonly kind: "code"; readonly text: string };
+  | { readonly kind: "literal"; readonly text: string };
 
 function finalizePreviewPieces(pieces: readonly PreviewPiece[]): string {
-  const codeSpans: string[] = [];
+  const literalSpans: string[] = [];
   for (const piece of pieces) {
-    if (piece.kind === "code") {
-      codeSpans.push(piece.text);
+    if (piece.kind === "literal") {
+      literalSpans.push(piece.text);
     }
   }
-  if (codeSpans.length === 0) {
+  if (literalSpans.length === 0) {
     return stripUnsafeMarkdownLinksInText(
       pieces.map((piece) => piece.text).join(""),
     );
@@ -205,12 +205,12 @@ function finalizePreviewPieces(pieces: readonly PreviewPiece[]): string {
   while (combined.includes(closeToken)) {
     closeToken += "\uFDD1";
   }
-  let codeIndex = 0;
+  let literalIndex = 0;
   const masked = pieces
     .map((piece) => {
-      if (piece.kind === "code") {
-        const token = `${openToken}${codeIndex}${closeToken}`;
-        codeIndex += 1;
+      if (piece.kind === "literal") {
+        const token = `${openToken}${literalIndex}${closeToken}`;
+        literalIndex += 1;
         return token;
       }
       return piece.text;
@@ -218,8 +218,8 @@ function finalizePreviewPieces(pieces: readonly PreviewPiece[]): string {
     .join("");
   const stripped = stripUnsafeMarkdownLinksInText(masked);
   let restored = stripped;
-  for (let idx = 0; idx < codeSpans.length; idx += 1) {
-    const span = codeSpans[idx];
+  for (let idx = 0; idx < literalSpans.length; idx += 1) {
+    const span = literalSpans[idx];
     if (span !== undefined) {
       restored = restored.replaceAll(
         `${openToken}${idx}${closeToken}`,
@@ -240,7 +240,7 @@ function collectPhrasePieces(
         out.push({ kind: "raw", text: node.text });
         break;
       case "code":
-        out.push({ kind: "code", text: node.text });
+        out.push({ kind: "literal", text: node.text });
         break;
       case "strong":
       case "emphasis":
@@ -271,7 +271,7 @@ function collectInlinePieces(
         out.push({ kind: "raw", text: node.text });
         break;
       case "code":
-        out.push({ kind: "code", text: node.text });
+        out.push({ kind: "literal", text: node.text });
         break;
       case "strong":
       case "emphasis":
@@ -281,26 +281,26 @@ function collectInlinePieces(
       case "external_link": {
         const smart = resolveBareSmartLink(node);
         if (smart !== null) {
-          out.push({ kind: "raw", text: smart.label });
+          out.push({ kind: "literal", text: smart.label });
         } else {
           const label = flattenPhrases(node.children).trim();
-          out.push({ kind: "raw", text: label === "" ? node.href : label });
+          out.push({ kind: "literal", text: label === "" ? node.href : label });
         }
         break;
       }
       case "workspace_link": {
         const label = flattenPhrases(node.children).trim();
-        out.push({ kind: "raw", text: label === "" ? node.href : label });
+        out.push({ kind: "literal", text: label === "" ? node.href : label });
         break;
       }
       case "channel_link":
-        out.push({ kind: "raw", text: node.text });
+        out.push({ kind: "literal", text: node.text });
         break;
       case "mention":
-        out.push({ kind: "raw", text: node.label });
+        out.push({ kind: "literal", text: node.label });
         break;
       case "status":
-        out.push({ kind: "raw", text: `[${node.tag}]` });
+        out.push({ kind: "literal", text: `[${node.tag}]` });
         break;
       default: {
         const unhandled: never = node;
