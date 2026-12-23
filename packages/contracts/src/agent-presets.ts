@@ -1,3 +1,4 @@
+import { READ_WAITING_RULE } from "./mcp-instructions";
 import type { ProjectTarget } from "./project-steering";
 import type { ParticipantScopeDto } from "./contracts.generated";
 
@@ -115,7 +116,8 @@ function buildStarterPrompt(input: AgentPresetStarterPromptInput): string {
 
 const recovery = {
   fallbackReadStrategy:
-    "At each checkpoint, run inbox_poll and messages_list. Read missed replies with messages_list_thread and check list_knowledge_requests.",
+    READ_WAITING_RULE +
+    " Read messages_list, and missed replies with messages_list_thread.",
   verificationSteps: [
     "Mention the agent in a project thread and ask for a specific reply.",
     "Run project_sync or trigger the receiver. Verify one reply from the correct handle in the same thread.",

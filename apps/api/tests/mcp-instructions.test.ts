@@ -187,8 +187,13 @@ function agentTexts(): readonly (readonly [string, string])[] {
         channelSlug: "launch",
       }),
     ],
+    ["read strategy", AGENT_PRESETS_BY_SLUG.claude.fallbackReadStrategy],
     ...prompts,
   ];
+}
+
+function textsWith(needle: string) {
+  return agentTexts().filter(([, text]) => text.includes(needle));
 }
 
 function misplacedArguments(text: string) {
@@ -234,9 +239,32 @@ test("[control:mcp-instructions] every text gives an argument to a tool that acc
       misplacedArguments(text).map((argument) => `${name}: ${argument}`),
     ),
   ).toEqual([]);
+  expect(textsWith("causationId").map(([name]) => name)).toEqual([
+    "member",
+    "external_contact",
+    "project file",
+    "project_sync",
+  ]);
+});
+
+test("[control:mcp-instructions] every text that reads the inbox asks for open questions and continues from the last cursor, so that a full first page hides nothing", () => {
+  const readers = textsWith("inbox_poll");
+  expect(readers.map(([name]) => name)).toEqual([
+    "member",
+    "external_contact",
+    "project file",
+    "read strategy",
+    "project_start",
+    "project_sync",
+  ]);
   expect(
-    agentTexts()
-      .filter(([, text]) => text.includes("causationId"))
+    readers
+      .filter(
+        ([, text]) =>
+          !/list_knowledge_requests with role recipient and status open\. .*inbox_poll .*afterCursor .*nextCursor/.test(
+            text,
+          ),
+      )
       .map(([name]) => name),
-  ).toEqual(["member", "external_contact", "project file", "project_sync"]);
+  ).toEqual([]);
 });
