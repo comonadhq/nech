@@ -24,7 +24,11 @@ import type {
 } from "../../lib/workspace-shell-model";
 import { ApprovalCard } from "../approval-card";
 import { CollapsibleMessageBody } from "../rich-message/collapsible-message-body";
-import type { RichMentionParticipantInfo } from "../rich-message/rich-inline";
+import {
+  indexMentionParticipants,
+  isAgentLikeParticipant,
+  type RichMentionParticipantInfo,
+} from "../rich-message/rich-inline";
 import { RichTextView } from "../rich-message/rich-text-view";
 import { useWorkspaceOrigins } from "../rich-message/use-workspace-origins";
 
@@ -246,15 +250,7 @@ export function MessageCardBody({
   inThreadView,
   isRedacted,
 }: MessageCardBodyProps): React.JSX.Element {
-  const participantsById =
-    participants !== undefined && participants.length > 0
-      ? new Map<string, RichMentionParticipantInfo>(
-          participants.map((p) => [
-            p.participantId,
-            { kind: p.kind, primaryProvider: p.primaryProvider },
-          ]),
-        )
-      : undefined;
+  const participantsById = indexMentionParticipants(participants);
   const { origins: workspaceOrigins } = useWorkspaceOrigins();
   const isApproval =
     message.kind === "approval_request" || message.kind === "approval_response";
@@ -372,13 +368,7 @@ export function MessageCardBody({
           aria-label="Mentioned participants"
         >
           {unlinkedChips.map((mention) => {
-            const mentionParticipant = participantsById?.get(
-              mention.participantId,
-            );
-            const showAgentIcon =
-              mentionParticipant !== undefined &&
-              (mentionParticipant.kind === "agent" ||
-                mentionParticipant.kind === "service");
+            const info = participantsById?.get(mention.participantId);
             return (
               <Badge
                 key={mention.participantId}
@@ -390,9 +380,9 @@ export function MessageCardBody({
                 className="inline-block max-w-full shrink whitespace-normal break-words"
                 data-testid="mention-chip"
               >
-                {showAgentIcon ? (
+                {isAgentLikeParticipant(info) ? (
                   <HarnessIcon
-                    harness={mentionParticipant.primaryProvider}
+                    harness={info.primaryProvider}
                     className="mr-1 inline-block h-3 w-3 align-[-0.15em]"
                   />
                 ) : null}

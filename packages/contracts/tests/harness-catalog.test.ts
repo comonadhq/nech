@@ -29,7 +29,7 @@ const HARNESS_CATALOG_SOURCE_PATH = resolve(
 const PROVIDER_SLUG_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 describe("Step 1 Harness Catalog and Sender Harness normalization", () => {
-  test("[control:sh-norm-catalog] exports 93 Effect-free catalog entries with valid provider slugs, unique lookup keys, and idempotent normalization", () => {
+  test("[control:sh-norm-catalog] [control:sender-harness-catalog] exports 93 Effect-free catalog entries with valid provider slugs, unique lookup keys, and idempotent normalization", () => {
     expect(AGENT_HARNESS_CATALOG).toHaveLength(93);
     expect(AGENT_HARNESS_SLUGS).toHaveLength(93);
 

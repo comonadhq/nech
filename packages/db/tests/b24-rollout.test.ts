@@ -28,24 +28,29 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(29);
-    const addMetadata = files.at(-5);
-    const validateMetadata = files.at(-4);
-    const addCimd = files.at(-3);
-    const validateCimd = files.at(-2);
-    const addWorkspaceIdentity = files.at(-1);
+    expect(files).toHaveLength(31);
+    const addMetadata = files.at(-7);
+    const validateMetadata = files.at(-6);
+    const addCimd = files.at(-5);
+    const validateCimd = files.at(-4);
+    const addWorkspaceIdentity = files.at(-3);
+    const addSenderHarness = files.at(-2);
+    const validateSenderHarness = files.at(-1);
     if (
       addMetadata !== "20261226000100_mcp_connection_metadata.sql" ||
       validateMetadata !==
         "20261226000200_mcp_connection_metadata_validate.sql" ||
       addCimd !== "20261227000100_oauth_cimd.sql" ||
       validateCimd !== "20261227000200_oauth_cimd_validate.sql" ||
-      addWorkspaceIdentity !== "20261228000100_workspace_identity.sql"
+      addWorkspaceIdentity !== "20261228000100_workspace_identity.sql" ||
+      addSenderHarness !== "20261229000100_message_sender_harness.sql" ||
+      validateSenderHarness !==
+        "20261229000200_message_sender_harness_validate.sql"
     )
       throw new Error(
-        "expected metadata (25, 26), CIMD (27, 28), and workspace identity (29) migrations",
+        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), and sender harness (30, 31) migrations",
       );
-    for (const file of files.slice(0, -5)) await apply(file);
+    for (const file of files.slice(0, -7)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
     const creatorUserId = crypto.randomUUID();
@@ -108,6 +113,27 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
       })),
     );
     await apply(addWorkspaceIdentity);
+    await apply(addSenderHarness);
+    const senderHarnessConstraints = ["messages_sender_harness_check"];
+    const afterM30 = await db<
+      { readonly conname: string; readonly convalidated: boolean }[]
+    >`select conname, convalidated from pg_constraint where conrelid = 'public.messages'::regclass and conname in ${db(senderHarnessConstraints)} order by conname`;
+    expect([...afterM30]).toEqual(
+      senderHarnessConstraints.map((conname) => ({
+        conname,
+        convalidated: false,
+      })),
+    );
+    await apply(validateSenderHarness);
+    const afterM31 = await db<
+      { readonly conname: string; readonly convalidated: boolean }[]
+    >`select conname, convalidated from pg_constraint where conrelid = 'public.messages'::regclass and conname in ${db(senderHarnessConstraints)} order by conname`;
+    expect([...afterM31]).toEqual(
+      senderHarnessConstraints.map((conname) => ({
+        conname,
+        convalidated: true,
+      })),
+    );
     expect([
       ...(await db`select id,created_slug,created_name from public.workspaces where id=${workspaceId}`),
     ]).toEqual([

@@ -2841,7 +2841,7 @@ describe("shareable-webmcp-links S2", () => {
     expect(html).toContain('rel="noopener noreferrer"');
   });
 
-  test("[control:sh-guest-ui-mask] masks Sender Harness, provider badges, and link brand icons to generic icons in GuestMessagesPanel", () => {
+  test("[control:sh-guest-ui-mask] [control:sender-harness-guest-mask] masks Sender Harness, provider badges, and link brand icons to generic icons in GuestMessagesPanel", () => {
     const guestHtml = renderToStaticMarkup(
       React.createElement(GuestMessagesPanel, {
         session: SAMPLE_PUBLIC_VIEW,

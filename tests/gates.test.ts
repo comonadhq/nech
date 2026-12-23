@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] rich-message-presentation spec-links matrix, ChangeProof, and formal/RichMessagePresentation reference existing files, all 7 criteria, 7 invariants, 8 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/rich-message-presentation.md";
-    const linksPath = ".astack/rich-message-presentation-links.json";
-    const proofPath = ".astack/proof/rich-message-presentation.json";
+  test("[control:spec-trace-valid] message-sender-harness spec-links matrix, ChangeProof, and formal/MessageSenderHarness reference existing files, all 7 criteria, 7 invariants, 10 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/message-sender-harness.md";
+    const linksPath = ".astack/message-sender-harness-links.json";
+    const proofPath = ".astack/proof/message-sender-harness.json";
     for (const path of [
       planPath,
       linksPath,
@@ -223,6 +223,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/oauth-cimd.json",
       ".astack/archive/workspace-urls-and-switching.json",
       ".astack/archive/nech-project-channel-agents-md.json",
+      ".astack/archive/rich-message-presentation.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -234,6 +235,11 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(
       existsSync(
         join(REPO_ROOT, ".astack/proof/nech-project-channel-agents-md.json"),
+      ),
+    ).toBe(false);
+    expect(
+      existsSync(
+        join(REPO_ROOT, ".astack/proof/rich-message-presentation.json"),
       ),
     ).toBe(false);
     expect(existsSync(join(REPO_ROOT, "CLAUDE.md"))).toBe(false);
@@ -249,7 +255,7 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(flyToml).toMatch(/memory\s*=\s*"1gb"/);
 
     const plan = read(planPath);
-    const criteria = [...plan.matchAll(/\[criterion:(RM-[A-Z0-9-]+)\]/g)]
+    const criteria = [...plan.matchAll(/\[criterion:(SH-[A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
     expect(criteria).toHaveLength(7);
@@ -284,15 +290,15 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "rich-text-link-policy",
-      "rich-text-guest-isolation",
-      "rich-text-mention-parity",
-      "rich-message-collapse",
+      "sender-harness-catalog",
+      "sender-harness-lifecycle",
+      "sender-harness-guest-mask",
+      "sender-harness-idempotency",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
-    expect(exemptions).toHaveLength(25);
+    expect(exemptions).toHaveLength(50);
     const exempt = exemptions.map((entry) => {
       const id = textValue(entry.control);
       expect(entry.kind).toBe("regression");
@@ -308,36 +314,36 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("rich-message-presentation");
-    expect(proof.base).toBe("f35d4ee5656efbc2867a2e267456bea45d69ed11");
+    expect(proof.change).toBe("message-sender-harness");
+    expect(proof.base).toBe("c636121c4f3a95c60b5d5159f048d389f7548691");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Communication");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "packages/contracts/src/rich-text.ts",
-      symbol: "RichTextDocument",
+      path: "packages/contracts/src/harness-catalog.ts",
+      symbol: "SenderHarnessResult",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/RichMessagePresentation.tla");
-    expect(model.config).toBe("formal/RichMessagePresentation.cfg");
+    expect(model.module).toBe("formal/MessageSenderHarness.tla");
+    expect(model.config).toBe("formal/MessageSenderHarness.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
     expect(invariants).toHaveLength(7);
     expect(invariants[0]).toBe("TypeOK");
-    expect(invariants.at(-1)).toBe("RichMessagePresentationSafety");
+    expect(invariants.at(-1)).toBe("MessageSenderHarnessSafety");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
       (match) => textValue(match[1]),
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter(
-      (id) => id !== "TypeOK" && id !== "RichMessagePresentationSafety",
+      (id) => id !== "TypeOK" && id !== "MessageSenderHarnessSafety",
     );
     expect(safety).toHaveLength(5);
     expect(
@@ -352,13 +358,13 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(8);
+    expect(negatives).toHaveLength(10);
     for (const requiredAction of [
-      "ParseRichText",
-      "MeasureBody",
-      "ToggleBody",
-      "ChangeMembership",
+      "SendMessage",
       "EditMessage",
+      "DeleteMessage",
+      "PurgeMessage",
+      "ReadMessage",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -423,49 +429,59 @@ describe("PR CI workflow security and pin invariants", () => {
       }),
     ).toEqual([
       {
-        modelAction: "ParseRichText",
-        path: "packages/contracts/src/rich-text.ts",
-        symbol: "parseRichText",
+        modelAction: "SendMessage",
+        path: "packages/contracts/src/harness-catalog.ts",
+        symbol: "normalizeSenderHarness",
       },
       {
-        modelAction: "ParseRichText",
-        path: "packages/contracts/src/rich-text-links.ts",
-        symbol: "resolveRichLink",
+        modelAction: "SendMessage",
+        path: "packages/domain/src/messaging.ts",
+        symbol: "parseSendMessageCommand",
       },
       {
-        modelAction: "ParseRichText",
-        path: "packages/contracts/src/rich-text-links.ts",
-        symbol: "shortenUrlLabel",
+        modelAction: "SendMessage",
+        path: "packages/application/src/messaging.ts",
+        symbol: "sendMessage",
       },
       {
-        modelAction: "ParseRichText",
-        path: "apps/app/src/lib/rich-message.ts",
-        symbol: "buildRichMessageView",
-      },
-      {
-        modelAction: "ParseRichText",
-        path: "apps/app/src/lib/mention-render.ts",
-        symbol: "unlinkedStoredMentions",
-      },
-      {
-        modelAction: "MeasureBody",
-        path: "apps/app/src/components/rich-message/collapsible-message-body.tsx",
-        symbol: "computeCollapseDisplay",
-      },
-      {
-        modelAction: "ToggleBody",
-        path: "apps/app/src/components/rich-message/collapsible-message-body.tsx",
-        symbol: "CollapsibleMessageBody",
-      },
-      {
-        modelAction: "ChangeMembership",
-        path: "apps/app/src/components/feed/message-block-renderer.tsx",
-        symbol: "MessageCardBody",
+        modelAction: "SendMessage",
+        path: "packages/db/src/messaging.ts",
+        symbol: "appendMessageInTx",
       },
       {
         modelAction: "EditMessage",
-        path: "apps/app/src/lib/rich-message.ts",
-        symbol: "createRichMessageBuilder",
+        path: "packages/db/src/messaging.ts",
+        symbol: "editMessageInTx",
+      },
+      {
+        modelAction: "DeleteMessage",
+        path: "packages/db/src/messaging.ts",
+        symbol: "deleteMessageInTx",
+      },
+      {
+        modelAction: "PurgeMessage",
+        path: "packages/db/src/compliance.ts",
+        symbol: "purgeDeletedMessageMetadataInTx",
+      },
+      {
+        modelAction: "ReadMessage",
+        path: "packages/db/src/messaging.ts",
+        symbol: "hydrateConversationMessagesInTx",
+      },
+      {
+        modelAction: "ReadMessage",
+        path: "apps/app/src/lib/agent-onboarding-model.ts",
+        symbol: "resolveSenderBadgeSpec",
+      },
+      {
+        modelAction: "ReadMessage",
+        path: "packages/ui/src/components/harness-icon.tsx",
+        symbol: "HarnessIcon",
+      },
+      {
+        modelAction: "ReadMessage",
+        path: "packages/ui/src/components/link-site-icon.tsx",
+        symbol: "LinkSiteIcon",
       },
     ]);
 

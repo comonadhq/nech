@@ -10,6 +10,25 @@ export interface RichMentionParticipantInfo {
   readonly primaryProvider?: string | null | undefined;
 }
 
+export function isAgentLikeParticipant(
+  info: RichMentionParticipantInfo | undefined,
+): info is RichMentionParticipantInfo {
+  return (
+    info !== undefined && (info.kind === "agent" || info.kind === "service")
+  );
+}
+
+export function indexMentionParticipants(
+  participants:
+    | readonly (RichMentionParticipantInfo & {
+        readonly participantId: string;
+      })[]
+    | undefined,
+): ReadonlyMap<string, RichMentionParticipantInfo> | undefined {
+  if (participants === undefined || participants.length === 0) return undefined;
+  return new Map(participants.map((p) => [p.participantId, p]));
+}
+
 export interface RichInlineRenderContext {
   readonly surface?: "member" | "guest" | undefined;
   readonly participantsById?:
@@ -144,10 +163,6 @@ export function renderRichInlines(
           surface === "guest"
             ? undefined
             : context?.participantsById?.get(node.participantId);
-        const showAgentIcon =
-          mentionParticipant !== undefined &&
-          (mentionParticipant.kind === "agent" ||
-            mentionParticipant.kind === "service");
         return (
           <Link
             key={key}
@@ -156,7 +171,7 @@ export function renderRichInlines(
             data-testid="mention-link"
             className="break-words font-medium text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
           >
-            {showAgentIcon ? (
+            {isAgentLikeParticipant(mentionParticipant) ? (
               <HarnessIcon
                 harness={mentionParticipant.primaryProvider}
                 className="mr-1 inline-block h-3.5 w-3.5 align-[-0.18em]"

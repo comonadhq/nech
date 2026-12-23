@@ -37,7 +37,7 @@ export function SenderBadge({
       data-sender-kind={spec.kind}
       data-sender-provider={spec.presetSlug ?? undefined}
       data-sender-harness={spec.senderHarness ?? undefined}
-      className="inline-flex max-w-full min-w-0 items-center gap-1 whitespace-normal break-words"
+      className="inline-flex max-w-full min-w-0 shrink items-center gap-1 whitespace-normal [overflow-wrap:anywhere]"
     >
       {surface !== "guest" && spec.harnessIconId !== null ? (
         <HarnessIcon iconId={spec.harnessIconId} className="h-3 w-3 shrink-0" />
@@ -48,7 +48,7 @@ export function SenderBadge({
       ) : (
         <Globe className="h-3 w-3 shrink-0" aria-hidden="true" />
       )}
-      <span className="min-w-0 break-words">{spec.label}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{spec.label}</span>
     </Badge>
   );
 }

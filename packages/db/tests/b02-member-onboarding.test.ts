@@ -1297,7 +1297,7 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
     }
   });
 
-  test("[control:sh-db-lifecycle] [control:sh-db-mask] hashes v5 senderHarness idempotently, hydrates member reads, masks guests and tombstones, and gates primaryProvider", async () => {
+  test("[control:sh-db-lifecycle] [control:sh-db-mask] [control:sender-harness-lifecycle] [control:sender-harness-idempotency] hashes v5 senderHarness idempotently, hydrates member reads, masks guests and tombstones, and gates primaryProvider", async () => {
     const fx = await createOnboardingFixture();
     try {
       const baseBlocks = [{ type: "text" as const, text: "Hello v5" }];

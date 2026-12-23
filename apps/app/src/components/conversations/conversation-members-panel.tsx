@@ -1,6 +1,5 @@
 "use client";
 
-import { resolveAgentHarness } from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -28,6 +27,7 @@ import { LogOut, Shield, UserMinus, UserPlus } from "lucide-react";
 import * as React from "react";
 import { initialsFor } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { SenderBadge } from "../feed/sender-badge";
 import { InviteAgentDialog } from "../invite-agent-dialog";
 import {
   submitAddConversationMember,
@@ -302,36 +302,11 @@ export function ConversationMembersPanel({
                         {isSelf ? " (you)" : ""}
                       </p>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                        <Badge
-                          tone="neutral"
-                          className="inline-flex items-center gap-1"
-                        >
-                          {member.kind === "agent" ||
-                          member.kind === "service" ? (
-                            <HarnessIcon
-                              harness={member.primaryProvider}
-                              className="h-3 w-3"
-                            />
-                          ) : null}
-                          <span>{member.kind}</span>
-                        </Badge>
-                        {(member.kind === "agent" ||
-                          member.kind === "service") &&
-                        member.primaryProvider ? (
-                          <Badge
-                            tone="accent"
-                            className="inline-flex items-center gap-1"
-                          >
-                            <HarnessIcon
-                              harness={member.primaryProvider}
-                              className="h-3 w-3"
-                            />
-                            <span>
-                              {resolveAgentHarness(member.primaryProvider)
-                                ?.displayName ?? member.primaryProvider}
-                            </span>
-                          </Badge>
-                        ) : null}
+                        <Badge tone="neutral">{member.kind}</Badge>
+                        <SenderBadge
+                          senderKind={member.kind}
+                          senderPrimaryProvider={member.primaryProvider}
+                        />
                         <Badge
                           tone={
                             member.conversationRole === "owner"
