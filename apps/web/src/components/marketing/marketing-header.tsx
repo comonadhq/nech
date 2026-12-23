@@ -27,19 +27,22 @@ const LINKS = [
 ] as const;
 
 const DOCS_LINK = { label: "Read the docs", href: "/docs" } as const;
+const SIGN_IN_LINK = { label: "Sign in", href: SIGN_IN_URL } as const;
 
 export function MarketingHeader({
   website = "",
 }: {
   readonly website?: string;
 }) {
+  const isLanding = website === "";
   const homeHref = `${website}/`;
+  const closedListLink = isLanding ? DOCS_LINK : SIGN_IN_LINK;
   const mainLink = isWaitlistOpen(process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN)
     ? {
         label: "Join the waiting list",
-        href: website === "" ? "#join" : `${homeHref}#join`,
+        href: isLanding ? "#join" : `${homeHref}#join`,
       }
-    : DOCS_LINK;
+    : closedListLink;
   const textLinks = LINKS.filter(({ href }) => href !== mainLink.href);
   return (
     <header>

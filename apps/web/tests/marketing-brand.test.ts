@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, mock, test } from "bun:test";
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import DocsLayout from "../src/app/docs/layout";
 import NotFound from "../src/app/not-found";
@@ -271,6 +271,17 @@ describe("agent cords", () => {
   });
 });
 
+function markupWithWaitlist(flag: "true" | "", page: ReactElement): string {
+  const before = process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN;
+  process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN = flag;
+  try {
+    return renderToStaticMarkup(page);
+  } finally {
+    if (before === undefined) delete process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN;
+    else process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN = before;
+  }
+}
+
 describe("site shell", () => {
   const baseRules = siteRules.filter((rule) =>
     rule.context.includes("@layer base"),
@@ -324,29 +335,50 @@ describe("site shell", () => {
   ] as const)(
     "%s has the landing header, and each home link names the website, because docs.nech.ai and status.nech.ai have another home page",
     (_name, page) => {
-      const before = process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN;
-      process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN = "true";
-      try {
-        const html = renderToStaticMarkup(page);
-        const landingHeader = renderToStaticMarkup(
-          createElement(MarketingHeader),
-        );
-        expect(landingHeader).toContain('href="#join"');
-        expect(html.match(/<header.*?<\/header>/g)).toEqual([
-          landingHeader
-            .replace('href="#join"', 'href="https://nech.ai/#join"')
-            .replace('href="/"', 'href="https://nech.ai/"'),
-        ]);
-        expect(html).not.toMatch(/href="\/(?:#[^"]*)?"/);
-        expect(html.match(/<main/g)).toHaveLength(1);
-      } finally {
-        if (before === undefined)
-          delete process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN;
-        else process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN = before;
-      }
+      const html = markupWithWaitlist("true", page);
+      const landingHeader = markupWithWaitlist(
+        "true",
+        createElement(MarketingHeader),
+      );
+      expect(landingHeader).toContain('href="#join"');
+      expect(html.match(/<header.*?<\/header>/g)).toEqual([
+        landingHeader
+          .replace('href="#join"', 'href="https://nech.ai/#join"')
+          .replace('href="/"', 'href="https://nech.ai/"'),
+      ]);
+      expect(html).not.toMatch(/href="\/(?:#[^"]*)?"/);
+      expect(html.match(/<main/g)).toHaveLength(1);
     },
   );
 });
+
+test.each([
+  ["open", "true", "Join the waiting list", "https://nech.ai/#join"],
+  ["closed", "", "Sign in", "https://app.nech.ai/login"],
+] as const)(
+  "with the waiting list %s the docs header keeps Docs as a text link, and its pill leads to another place",
+  (_state, flag, label, href) => {
+    const html = markupWithWaitlist(
+      flag,
+      createElement(DocsLayout, null, "Page body"),
+    );
+    const header = /<header.*?<\/header>/s.exec(html)?.[0] ?? "";
+    const links = [
+      ...header.matchAll(/<a href="([^"]+)" class="([^"]*)"[^>]*>(.*?)<\/a>/gs),
+    ].map(([, target, classes, content]) => ({
+      target,
+      isPill: classes?.includes("rounded-full"),
+      text: content?.replace(/<[^>]+>/g, ""),
+    }));
+    expect(links.filter(({ isPill }) => isPill)).toEqual([
+      { target: href, isPill: true, text: label },
+    ]);
+    expect(links.filter(({ target }) => target === "/docs")).toEqual([
+      { target: "/docs", isPill: false, text: "Docs" },
+    ]);
+    expect(links.filter(({ target }) => target === href)).toHaveLength(1);
+  },
+);
 
 test("the wordmark reads as one word with a decorative mark", () => {
   const html = renderToStaticMarkup(createElement(BrandMark));
