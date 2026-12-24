@@ -767,6 +767,10 @@
       grid-template-rows: subgrid;
     }
 
+    .docs-layout:has(.page-band) > .docs-rail {
+      padding-bottom: 7rem;
+    }
+
     .docs-content > .page-band {
       margin-left: calc(
         (var(--mk-gutter) + var(--page-rail) + var(--page-rail-gap)) * -1
