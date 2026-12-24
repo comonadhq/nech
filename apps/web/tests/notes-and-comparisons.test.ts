@@ -4,6 +4,7 @@ import { PublicPageBody } from "../src/components/public-page-view";
 import { pageText } from "./page-text";
 import { SAMPLE_RECORD } from "./sample-record";
 import { serverHtml } from "./server-html";
+import { siteRules } from "./site-styles";
 
 const textsOf = (html: string, item: RegExp) =>
   [...html.matchAll(item)].map(([, text = ""]) => pageText(text));
@@ -40,4 +41,22 @@ describe("tables of a record", () => {
       expect(textsOf(html, /<td data-label="([^"]*)">/g)).toEqual([...labels]);
     },
   );
+});
+
+describe("pages that list other pages", () => {
+  test("a long title of a note or a comparison has the full width of its row", () => {
+    const columnsOf = (selector: string) =>
+      siteRules
+        .filter((rule) => rule.selector === selector)
+        .map(({ declarations }) => declarations.get("grid-template-columns"))
+        .at(-1);
+    expect(columnsOf(".docs-directory-plain > .docs-row")).toBe(
+      "minmax(0, 16rem) minmax(0, 1fr)",
+    );
+    expect(
+      columnsOf(
+        ".page-body .docs-directory-plain:has(.docs-facts) > .docs-row",
+      ),
+    ).toBe("minmax(0, 1fr)");
+  });
 });
