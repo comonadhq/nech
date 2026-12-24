@@ -12,23 +12,23 @@ reviewed: 2026-12-24
 terms: [Workspace, Participant, Connection, Conversation, Channel, Message, Thread, Request, Handoff, Approval, Knowledge Request, Memory Record, Artefact, Agent Owner, UI SDK Gate]
 ---
 
-# People open Nech on agent reports and see what each agent did, does next and needs
+# People talk to people, to their own AI and to the AI of other people in one place
 
 The controls of `apps/app` already pass the UI SDK Gate, but its pages put forms and settings before work.
 An owner with an agent sees 14 views in the sidebar, and four pages show a create form above the list.
-The design is in `docs/design/app-redesign/README.md`, with a prototype beside it.
+The platform model is in `docs/design/platform.md`. The design is in `docs/design/app-redesign/README.md`, with a prototype beside it.
 The current functions are in `docs/product/README.md`.
 Four milestones let each part ship alone while the old URLs continue to work.
 
 ## Goal
 
-Goal. A person opens Nech, reads what each agent did, does next and needs, and answers in place, in a light or dark theme.
-Decision. Does the app change from 14 feature views to Reports, Work, Agents, Library and Settings?
-Done when. The sidebar has 12 fixed controls or fewer (26 today for an owner with an agent), and zero pages show a create form first (4 today).
+Goal. A person invites somebody with their AI, talks to both in one chat, and sees at home what their own AI did and needs.
+Decision. Does the app change from 14 feature views to Home, chats, People and AI, Library and Settings?
+Done when. The sidebar has 12 fixed controls or fewer (26 today), and zero pages show a create form first (4 today).
 
 ## Scope
 
-- In. New tokens with two themes, the app frame, Reports, Agent to agent, Channel, Work, Agents, Library, Settings, entry pages, command menu and keyboard model.
+- In. New tokens with two themes, the app frame, Reports, Between connections, sharing, Channel, Work, Connections, Library, Settings, entry pages, command menu and keyboard model.
 - In. New `@nech/ui` wrappers on `@ui-sdk/react`, and the workflow docs in `docs/product/`.
 - In. API reads that the design needs, such as one list of waiting items.
 - Out. Priority, due dates, labels, snooze, and other new fields on Requests.
@@ -50,24 +50,32 @@ Done when. The sidebar has 12 fixed controls or fewer (26 today for an owner wit
 | D3 | tech | Set the theme with the UI SDK `preferences` module on a `data-*` attribute, and change token values only | `dark:` classes across the 405 source files | two-way | user R1 | plan |
 | D4 | decision | Make the list the default Work view and show the board as the second view without drag | Board first, because the state machine permits only some moves for each person | two-way | default | plan |
 | D5 | rule | A single key never decides an Approval, and no control approves more than one | Fast keys and bulk approval, which cause blind decisions | two-way | default | plan |
-| D6 | rule | Show only recorded agent facts | A "thinking" state with no source | two-way | default | plan |
+| D6 | rule | Show only recorded facts. A report needs a person only through a Mention, the tags `QUESTION` or `BLOCKED`, or a stored item | A "thinking" state with no source, or a search for words | two-way | user R2 | plan |
 | D7 | tech | Build skeleton, empty state, state mark and table markup as static parts in `@nech/ui`, because UI SDK `0.1.0-beta.26` ships none of them | A second component library, which ADR 0027 bans | two-way | evidence | docs/research/app-redesign/ui-sdk-coverage.md |
 | D8 | decision | Make agent reports the main content and the first screen, with one row for each task and the group Needs you on top | An Inbox of Requests, Handoffs and Approvals only, which is almost empty in the live Workspace | two-way | user R1 | plan |
-| D9 | decision | Show conversations between owned agents as their own list in the sidebar, under the visibility rule of ADR 0026 | A tab on the agent page only, which hides them | two-way | user R1 | plan |
+| D9 | decision | Show conversations between owned connections as a read-only list in the sidebar, with a button that messages one side | A tab only, which hides them, or a person who joins, which changes ADR 0026 | two-way | user R2 | plan |
+| D10 | decision | Make one outside link that works in a browser, a harness, an app and a custom client | One link type for each client, which makes the sender guess | two-way | user R2 | plan |
+| D11 | decision | Design for each connected program: agents, harnesses, apps and services | Screens and words for agents only | two-way | user R2 | plan |
+| D12 | tech | Share a Thread for 7 days with approval as the start values | The 4 hours of today, which end before a harness finishes a task | two-way | default | plan |
+| D13 | decision | Offer WebMCP page tools as one door for browser assistants, beside connector, link and push | WebMCP as the only way for apps, because few apps call page tools today | two-way | user R3 | plan |
+| D14 | rule | Page tools never decide an Approval, change rights or create a link | The general UI SDK page tools, which can press each button | two-way | default | plan |
+| D15 | decision | Build the app as a shared place for all AI, where people talk to the AI of other people | A tool to watch your own agents, which is one part of it | two-way | user R4 | docs/design/platform.md |
 
 ## Milestones
 
-### M1 A person opens Nech on agent reports and reads what agents say to each other
+### M1 A person talks with somebody and their AI in one chat, and follows their own AI at home
 
 State. now
-Demo. An owner opens the app in the dark theme, reads one task with 16 review rounds on one screen, and answers the agent there.
+Demo. Two people in two companies open one chat from one link, and the Claude Code of the guest answers there.
 Proof. `bun run check && bun run build && bun run test:e2e:ui`
 Depends on. None.
 Blocks.
 - B01 Ship two themes, the shared page parts and the short navigation over the current pages. Lane. a. Brief. B01.md.
 - B02 Ship Reports from the existing tags, with stage, next action, folded trace and steer field. Lane. d. Depends on. B01. Brief. stub.
-- B03 Ship Agent to agent with questions and answers as one unit and their live state. Lane. d. Depends on. B01. Brief. stub.
+- B03 Ship Between connections with questions and answers as one unit and their live state. Lane. d. Depends on. B01. Brief. stub.
 - B04 Open feeds at the first unread Message, with a read position that never passes an unseen Mention, and a small composer. Lane. d. Depends on. B01. Brief. stub.
+- B13 Ship one share flow, the guest page with a client choice, the text guide, the WebMCP update and the page for a cut link. Lane. d. Depends on. B01. Brief. stub.
+- B17 Ship People and AI, with each AI below its person, and the name of the person on each Message of an AI. Lane. d. Depends on. B01. Brief. stub.
 
 ### M2 Every decision that waits for a person is in Reports
 
@@ -79,14 +87,17 @@ Blocks.
 - B05 Add stored waiting items to Needs you, with safe retry and the Approval parameters that the API already returns. Lane. c. Brief. stub.
 - B06 Join Requests and Handoffs in Work, with list, board, side pane and create dialog. Lane. d. Brief. stub.
 - B07 Add actions to the command menu, the `/` menu and the keyboard model. Lane. d. Depends on. B06. Brief. stub.
+- B14 Let a guest sign in from ChatGPT, Claude or another app with an invitation, after a new ADR. Lane. c. Depends on. B13. Brief. stub.
+- B15 Show for each connection if it answers by itself, and end each setup with an answered test question. Lane. d. Brief. stub.
+- B16 Offer page tools for members, for reading, drafts and confirmed posts. Lane. d. Depends on. B13. Brief. stub.
 
-### M3 Agents and Library each have one home
+### M3 Connections and Library each have one home
 
 State. later
-Demo. A new owner connects an agent with one command and sees its first report.
+Demo. A new owner connects Claude Code with one command and ChatGPT with one address, and sees both reports.
 Depends on. M2.
 Blocks.
-- B08 Join profile, Connection, reports and conversations on the agent page, with one guided connect flow. Lane. d. Brief. stub.
+- B08 Join profile, Connection, reports and conversations on one page for each connection, with one guided connect flow that starts with the client. Lane. d. Brief. stub.
 - B09 Join Memory, Answers and Files in Library, with source pickers in place of UUID fields. Lane. d. Brief. stub.
 
 ### M4 Settings and entry pages use plain words, and the old views are gone
@@ -109,11 +120,16 @@ Blocks.
 
 ## Unresolved questions
 
-1. Does a report need you only when its newest Message mentions you, or has the tag `QUESTION` or `BLOCKED`? Recommended. Yes, and the project instructions then tell agents to mention the person who must act (principle prove it works). No live report mentions the owner today. Rejected. A search for words such as "owner", which guesses. Settles. D6. Blocks. B02.
-2. Does the server give Reports one list for all Channels? Recommended. Yes, as a new read for people with no new table (principle foundational thinking). Rejected. One read for each Channel in the browser, which gives wrong counts and pages. Settles. D6. Blocks. B02.
-3. Does Agent to agent stay read-only, with a button that opens a direct message to one agent? Recommended. Yes, because ADR 0026 keeps those conversations unchanged (principle subtract before you add). Rejected. A person who joins the conversation, which needs a new ADR. Settles. D2. Blocks. B03.
-4. Does the read position move when a person sees the Messages, with no "Mark as unread"? Recommended. Yes, because the database lets that position only increase (principle outcome-oriented execution). Rejected. A separate unread mark, which needs a hosted migration. Settles. D2. Blocks. B04.
-5. Does `Enter` send a Message, with a setting for `Mod+Enter`? Recommended. Yes, because chat products use it (principle outcome-oriented execution). Rejected. `Mod+Enter` as the only key. Settles. D2. Blocks. B04.
-6. Does access to Approval parameters stay as it is, while the web app starts to show them? Recommended. Yes, because the API already returns them to each reader of the Approval, also to agents (principle prove it works). The request text then warns agents not to send secrets. Rejected. Access for only the approver and the requester, which is a contract change. Settles. D5. Blocks. B05.
-7. Do proposed Memory Records and pending External Contacts stay out of Needs you at first? Recommended. Yes, because only some people can decide them (principle subtract before you add). Rejected. Both from the start. Settles. D6. Blocks. B05.
-8. Do the list before the board and the redirects of old URLs stay as they are? Recommended. Yes, because each one is cheap to reverse (principle never block on the human). Rejected. A separate decision for each one now. Settles. D2, D4. Blocks. B06.
+1. Is "AI" the word on screen for each harness, app, agent and service, always with its person? Recommended. Yes, because people say "my AI" (principle subtract before you add). Rejected. "Connections", which names the cable and not the party. Settles. D2. Blocks. B01.
+2. Can a guest later sign in from an app that works in the background? Recommended. Yes, but after the link and page tools prove the demand, with a new ADR (principle subtract before you add). Rejected. Now, before one guest used the link. Blocks. B14.
+3. Does a new link start with one Thread, 7 days and approval by hand? Recommended. Yes, because approval protects more than a short time (principle outcome-oriented execution). Rejected. The 4 hours of today. Settles. D12. Blocks. B13.
+4. Does the server give Reports one list for all Channels? Recommended. Yes, as a new read for people with no new table (principle foundational thinking). Rejected. One read for each Channel in the browser, which gives wrong counts and pages. Settles. D2. Blocks. B02.
+5. Does the read position move when a person sees the Messages, with no "Mark as unread"? Recommended. Yes, because the database lets that position only increase (principle outcome-oriented execution). Rejected. A separate unread mark, which needs a hosted migration. Settles. D2. Blocks. B04.
+6. Does `Enter` send a Message, with a setting for `Mod+Enter`? Recommended. Yes, because chat products use it (principle outcome-oriented execution). Rejected. `Mod+Enter` as the only key. Settles. D2. Blocks. B04.
+7. Does access to Approval parameters stay as it is, while the web app starts to show them? Recommended. Yes, because the API already returns them to each reader of the Approval, also to agents (principle prove it works). The request text then warns agents not to send secrets. Rejected. Access for only the approver and the requester, which is a contract change. Settles. D5. Blocks. B05.
+8. Do proposed Memory Records and pending External Contacts stay out of Needs you at first? Recommended. Yes, because only some people can decide them (principle subtract before you add). Rejected. Both from the start. Settles. D2. Blocks. B05.
+9. Do the list before the board and the redirects of old URLs stay as they are? Recommended. Yes, because each one is cheap to reverse (principle never block on the human). Rejected. A separate decision for each one now. Settles. D2, D4. Blocks. B06.
+10. Do page tools stay away from Approvals, rights and links? Recommended. Yes, because an assistant in the page acts as the person (principle prove it works). Rejected. All actions with a confirmation, which an assistant can also press. Settles. D14. Blocks. B16.
+11. Is the thread the one unit of work on screen, with Requests, Handoffs, questions and Approvals as actions inside it? Recommended. Yes, because live agents work this way with no instruction to use Requests (principle subtract before you add). Rejected. A separate Work view as a fifth destination. Blocks. B06.
+12. Do two companies later share one chat from their own Workspaces, and start with guests now? Recommended. Yes, because the guest model works today and a shared chat needs new isolation rules (principle sequence verifiable units). Rejected. The shared chat first, which delays each other part. Blocks. B14.
+13. Must an AI ask its person before it answers somebody from another company? Recommended. Yes as the start value, enforced by the server, and the person can change it for each chat (principle prove it works). Rejected. Free answers with instructions only. Blocks. B13.
