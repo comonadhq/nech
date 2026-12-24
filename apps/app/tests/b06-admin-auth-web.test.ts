@@ -801,8 +801,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     const connectHtml = renderWithProviders(
       React.createElement(ConnectRedeemClient, { manifest }),
     );
-    expect(connectHtml).toContain("Connect an agent");
-    expect(connectHtml).toContain("Alice Owner");
+    expect(connectHtml).toContain(
+      "Alice Owner wants to talk with you and your AI",
+    );
   });
 
   test("[control:b06-module-size] every refactored B06 top-level and domain module stays at or below 400 lines", () => {
@@ -1481,10 +1482,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           queryClient: secretAuditClient,
         }),
       );
-      const displayInput = findById(connectMounted.container, "displayName");
-      const extInput = findById(connectMounted.container, "externalIdentifier");
+      const displayInput = findFirstByTag(connectMounted.container, "INPUT");
       await setInputValue(displayInput, "Connected Agent");
-      await setInputValue(extInput, "ext-agent-1");
       const form = findFirstByTag(connectMounted.container, "FORM");
       expect(form).toBeDefined();
       await submitNode(form);
@@ -1495,9 +1494,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           .getAll()
           .map((entry) => entry.state),
       );
-      expect(connectMounted.container.textContent).toContain(
-        "Invitation redeemed",
-      );
+      expect(connectMounted.container.textContent).toContain("You joined");
       expect(connectCache).not.toContain(inviteSegment);
       expect(connectCache).not.toContain("nech_connect_raw_secret_999");
       expect(connectCache).not.toContain("nech_challenge_secret_888");
