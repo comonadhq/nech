@@ -122,7 +122,7 @@ function stripUnsafeMarkdownLinksInText(value: string): string {
   return out;
 }
 
-function stripDisallowedPreviewChars(value: string): string {
+export function stripDisallowedPreviewChars(value: string): string {
   let out = "";
   for (const ch of value) {
     const cp = ch.codePointAt(0);
@@ -310,13 +310,16 @@ function collectInlinePieces(
   }
 }
 
-function flattenInlines(inlines: readonly RichInline[]): string {
+export function flattenInlines(inlines: readonly RichInline[]): string {
   const pieces: PreviewPiece[] = [];
   collectInlinePieces(inlines, pieces);
   return finalizePreviewPieces(pieces);
 }
 
-function collectBlockParts(blocks: readonly RichBlock[], out: string[]): void {
+export function collectBlockParts(
+  blocks: readonly RichBlock[],
+  out: string[],
+): void {
   for (const block of blocks) {
     switch (block.kind) {
       case "paragraph":
@@ -361,7 +364,10 @@ function collectBlockParts(blocks: readonly RichBlock[], out: string[]): void {
   }
 }
 
-function truncateCodePoints(value: string, maxCodePoints: number): string {
+export function truncateCodePoints(
+  value: string,
+  maxCodePoints: number,
+): string {
   if (maxCodePoints <= 0) return "";
   const points = Array.from(value);
   if (points.length <= maxCodePoints) return value;

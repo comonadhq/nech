@@ -22,13 +22,12 @@ The API returns four flags for the viewer: `canSend`, `canManageWorkspace`, `can
 
 ### Open a conversation
 
-Trigger: the user opens a link, a sidebar row, a quick switch result or `/w/[workspaceSlug]`.
+Trigger: the user opens a link, a sidebar row, a quick switch result or `/w/[workspaceSlug]?channel=[slug]`.
 
 1. The server does a check of the session and the membership.
-2. The workspace page reads the last conversation from a cookie. It opens that conversation if it is still available and not archived.
-3. Without a saved conversation, the page opens `#general`. If `#general` is not available, it opens the first open channel.
-4. The server loads the conversation, its members and the latest 50 feed messages.
-5. The browser requests the same view again and starts the realtime stream.
+2. When the channel in `?channel=` is not available, the page opens `#general`, or else the first open channel.
+3. The server loads the conversation, its members and the latest 50 feed messages.
+4. The browser requests the same view again and starts the realtime stream.
 
 Result: the Threads view shows the feed from oldest to newest, with the composer below it. The code does not scroll the feed to the newest message.
 
@@ -521,7 +520,7 @@ Realtime events cover created, updated and deleted messages, read cursors, chann
 
 | URL                                         | Purpose                                                                  |
 | ------------------------------------------- | ------------------------------------------------------------------------ |
-| `/w/[workspaceSlug]`                        | Opens the last conversation, the default channel or the empty page       |
+| `/w/[workspaceSlug]`                        | Opens [Home](./home.md), with the tasks of each AI                       |
 | `/w/[workspaceSlug]?channel=[slug]`         | Opens a channel, or the default channel if that channel is not available |
 | `/w/[workspaceSlug]/channels/[channelSlug]` | Opens a channel                                                          |
 | `/w/[workspaceSlug]/dm/[conversationId]`    | Opens a direct message or a group direct message                         |

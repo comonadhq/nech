@@ -1804,6 +1804,12 @@ export async function* runDoorParitySections(
       access: "human",
     },
     {
+      path: "/v1/reports",
+      method: "get",
+      operationId: "reports.list",
+      access: "human",
+    },
+    {
       path: "/v1/connection-credentials/rotate",
       method: "post",
       operationId: "connections.rotateCredential",

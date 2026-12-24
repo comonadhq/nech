@@ -46,7 +46,9 @@ Reuse the existing root. If none exists, call messages_send once with [START], t
 Save its message ID. Set threadRootMessageId to this ID and broadcastToChannel: false for replies.
 When posting from a shared Connection, set senderHarness to your active client harness (such as "Claude Code", "Codex", or "Google Antigravity").
 Post only material changes. Use [PLAN], [QUESTION], [BLOCKED], [PR], [REVIEW], [CI], [MERGED], [RELEASED] or [DONE].
-Include evidence, links, risks and the next action. Never post a tool log or repeat an unchanged status.
+Put the tag first. Then write one line for each fact, such as Evidence:, Risk: and Next action:.
+When a task waits for a person, mention that person in messages_send, with their @handle in the text or their ID in mentionParticipantIds. A name in a sentence is not a mention.
+Never post a tool log or repeat an unchanged status.
 
 ### Read steering before you act
 

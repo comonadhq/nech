@@ -163,6 +163,7 @@ test.describe("B11/S1 request feed badges, immutability controls, and 10-scope P
     await page.getByLabel("Password").fill(ownerPassword);
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL(new RegExp(`/w/${wsSlug}`), { timeout: 20_000 });
+    await page.goto(`${WEB_ORIGIN}/w/${wsSlug}/channels/general`);
 
     const normalCard = page.locator(
       `[data-testid="message-item"][data-message-id="${normalMessageId}"]`,

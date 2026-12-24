@@ -4,6 +4,7 @@ import {
   OUTSIDE_SHARE_RULE,
   READ_WAITING_RULE,
   REACTION_RULE,
+  WAITING_PERSON_RULE,
 } from "./mcp-instructions";
 
 export const PROJECT_TARGETS = {
@@ -66,7 +67,9 @@ export function buildProjectInstructions(
       "Save its message ID. Set threadRootMessageId to this ID and broadcastToChannel: false for replies.",
       'When posting from a shared Connection, set senderHarness to your active client harness (such as "Claude Code", "Codex", or "Google Antigravity").',
       "Post only material changes. Use [PLAN], [QUESTION], [BLOCKED], [PR], [REVIEW], [CI], [MERGED], [RELEASED] or [DONE].",
-      "Include evidence, links, risks and the next action. Never post a tool log or repeat an unchanged status.",
+      "Put the tag first. Then write one line for each fact, such as Evidence:, Risk: and Next action:.",
+      WAITING_PERSON_RULE,
+      "Never post a tool log or repeat an unchanged status.",
       "",
       "### Read steering before you act",
       "Sync at start and resume, before a material design choice or risky action, and after each checkpoint.",

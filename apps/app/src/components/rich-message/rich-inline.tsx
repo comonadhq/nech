@@ -39,7 +39,7 @@ export interface RichInlineRenderContext {
     ReadonlyMap<string, RichMentionParticipantInfo> | undefined;
 }
 
-function statusTagTone(tag: WorkflowStatusTag): BadgeProps["tone"] {
+export function statusTagTone(tag: WorkflowStatusTag): BadgeProps["tone"] {
   switch (tag) {
     case "BLOCKED":
       return "danger";

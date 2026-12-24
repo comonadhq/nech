@@ -240,6 +240,7 @@ import {
   type ListMessageRevisionsResponse,
   type ListRequestsResponse,
   type ListSigningSecretsResponse,
+  type ListAgentReportsResponse,
   type ListMessagesResponse,
   type ListThreadMessagesResponse,
   type ListWorkspaceInvitesResponse,
@@ -409,6 +410,7 @@ import {
   decodeListMemoryConflictsInput,
   decodeListMemoryVersionsInput,
   decodeListMessageRevisionsInput,
+  decodeListAgentReportsInput,
   decodeListMessagesInput,
   decodeListRequestsInput,
   decodeListSigningSecretsInput,
@@ -491,6 +493,7 @@ import {
   encodeListMemoryConflicts,
   encodeListMemoryVersions,
   encodeListMessageRevisions,
+  encodeListAgentReports,
   encodeListMessages,
   encodeListRequests,
   encodeListSigningSecrets,
@@ -1531,6 +1534,11 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<DeleteMessageResponse, MessageOperationFailure>>;
+  readonly runListAgentReports: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListAgentReportsResponse, MessageOperationFailure>>;
   readonly runListMessages: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -3123,6 +3131,25 @@ export function createProcessRuntime(
         principal,
         program,
         "message delete interrupted or failed",
+        options,
+      );
+    },
+
+    runListAgentReports: (principal, rawInput, options) => {
+      const now = new Date();
+      const program = decodeListAgentReportsInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const messaging = yield* MessagingService;
+            return yield* messaging.listReports(query, now);
+          }),
+        ),
+        Effect.flatMap(encodeListAgentReports),
+      );
+      return runTenant(
+        principal,
+        program,
+        "report listing interrupted or failed",
         options,
       );
     },
