@@ -4078,9 +4078,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const renameDialog = tab2.getByTestId("rename-workspace-dialog");
       await renameDialog.getByLabel("Workspace URL slug").fill(movedSlug);
       await renameDialog.getByRole("button", { name: "Save changes" }).click();
-      await expect(tab2).toHaveURL(
-        `${WEB_ORIGIN}/w/${movedSlug}/channels/general`,
-      );
+      await expect(tab2).toHaveURL(`${WEB_ORIGIN}/w/${movedSlug}`);
 
       await tab2.goto("/onboarding");
       await tab2.getByLabel("Workspace name").fill("Second Tenant");
