@@ -130,7 +130,7 @@ export function HomeClient({
 
   const listRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
-  const isOwnHistoryEntry = React.useRef(false);
+  const ownHistoryEntry = React.useRef<Promise<unknown> | null>(null);
   const isGoingBack = React.useRef(false);
   const keepsFocus = React.useRef(false);
   const lastOpenId = React.useRef(openId);
@@ -143,7 +143,7 @@ export function HomeClient({
       return;
     }
     if (openId === null) {
-      isOwnHistoryEntry.current = false;
+      ownHistoryEntry.current = null;
       listRef.current
         ?.querySelector<HTMLElement>(
           `[data-report-row="${CSS.escape(closedId ?? "")}"]`,
@@ -157,24 +157,25 @@ export function HomeClient({
   function changeFilters(next: Parameters<typeof setUrl>[0]) {
     setHeld(null);
     keepsFocus.current = openId !== null;
-    isOwnHistoryEntry.current = false;
+    ownHistoryEntry.current = null;
     void setUrl({ ...next, report: null });
   }
   function open(report: AgentReportDto) {
     setPinnedId(report.rootMessageId);
-    if (openId === null) isOwnHistoryEntry.current = true;
-    void setUrl(
+    const written = setUrl(
       { report: report.rootMessageId },
       { history: openId === null ? "push" : "replace" },
     );
+    if (openId === null) ownHistoryEntry.current = written;
   }
   function close() {
     if (openId === null) return;
     setPinnedId(openId);
-    if (isOwnHistoryEntry.current) {
-      isOwnHistoryEntry.current = false;
+    if (ownHistoryEntry.current !== null) {
+      const written = ownHistoryEntry.current;
+      ownHistoryEntry.current = null;
       isGoingBack.current = true;
-      window.history.back();
+      void written.then(() => window.history.back());
     } else if (!isGoingBack.current) void setUrl({ report: null });
   }
   useShortcut("escape", close, { when: () => openId !== null });
