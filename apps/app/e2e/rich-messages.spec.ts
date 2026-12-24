@@ -1428,9 +1428,9 @@ test.describe("Rich message presentation E2E", () => {
       await quickDialog.getByRole("button", { name: "Close" }).click();
 
       await mobilePage.goto(`${webOrigin}/w/${board.slug}/communications`);
-      await mobilePage.getByLabel("Include my conversations").click();
+      await mobilePage.getByLabel("Also conversations that I am in").click();
       await mobilePage
-        .getByLabel("Search agent messages")
+        .getByLabel("Search the messages of your AI")
         .fill("previewwrapcheck");
       await mobilePage.getByRole("button", { name: "Search" }).click();
       const oversightSnippet = mobilePage

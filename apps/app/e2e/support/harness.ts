@@ -224,10 +224,26 @@ async function createWorkspace(
   await sql`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values
  (${id},${general},${alice.id},'owner'), (${id},${general},${bob.id},'member'), (${id},${general},${bot},'member'), (${id},${vault},${alice.id},'owner')`;
   const base = "/api/workspaces/" + slug + "/";
-  async function invite(page: Page, requireApproval: boolean) {
+  async function invite(
+    page: Page,
+    requireApproval: boolean,
+    accessMode?: "web_view",
+  ) {
     const response = await page.request.post(webOrigin + base + "invitations", {
       headers: { origin: webOrigin },
-      data: { conversationId: general, requireApproval, historyMode: "none" },
+      data: {
+        conversationId: general,
+        requireApproval,
+        historyMode: "none",
+        ...(accessMode === undefined
+          ? {}
+          : {
+              accessMode,
+              scopes: ["messages:read", "messages:send"],
+              credentialTtlSeconds: 3600,
+              expiresInSeconds: 3600,
+            }),
+      },
     });
     expect(response.status()).toBe(201);
     const invitation = parseCreatedInvitation(await response.json());
@@ -274,7 +290,7 @@ export const test = base.extend<{
 
 export type Board = Awaited<ReturnType<typeof createWorkspace>>;
 export async function seedAgentToken(
-  { sql, id, bot }: Board,
+  { sql, id, bot }: Pick<Board, "sql" | "id"> & { readonly bot: string },
   scopes: string[],
 ) {
   const connection = randomUUID(),
