@@ -226,6 +226,24 @@ for (const { name, width, height } of [
     }
   });
 
+test("a menu that a mouse opens has no chosen item before a key or the pointer chooses one", async ({
+  page,
+}) => {
+  await page.goto(PATH, { waitUntil: "networkidle" });
+  await menuButton(page).click();
+  const first = items(page).first();
+  await expect(first).toBeVisible();
+  await expect(first).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await page.keyboard.press("ArrowDown");
+  const chosen = page.getByRole("menu").locator(":focus");
+  await expect(chosen).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await items(page).last().hover();
+  await expect(items(page).last()).not.toHaveCSS(
+    "background-color",
+    "rgba(0, 0, 0, 0)",
+  );
+});
+
 test("the chosen item of the menu has a line around it when the browser removes backgrounds", async ({
   page,
 }) => {

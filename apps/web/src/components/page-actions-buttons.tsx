@@ -25,7 +25,7 @@ import { ProductLogo } from "./product-logo";
 const BUTTON_CLASS =
   "h-11 rounded-none border border-edge-strong text-[0.9375rem] text-ink md:h-10";
 const ITEM_CLASS =
-  "min-h-11 justify-start gap-3 rounded-lg px-3 text-[0.9375rem] no-underline lg:min-h-10 forced-colors:data-highlighted:outline-2 forced-colors:data-highlighted:outline-solid";
+  "min-h-11 justify-start gap-3 rounded-lg px-3 text-[0.9375rem] no-underline not-hover:not-focus-visible:data-highlighted:bg-transparent lg:min-h-10 forced-colors:data-highlighted:outline-2 forced-colors:data-highlighted:outline-solid";
 
 const ASSISTANTS = [
   { name: "chatgpt", label: "Open in ChatGPT" },
