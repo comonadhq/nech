@@ -197,6 +197,7 @@ export function OversightConversationClient({
         workspaceSlug={workspaceSlug}
         accessibleChannelSlugs={accessibleChannelSlugs}
         participants={participants}
+        members={conversation.members}
         conversationId={conversationId}
         threadRootMessageId={activeThreadRootId}
         targetMessageId={activeTargetMessageId}

@@ -3,6 +3,7 @@
 import type {
   OversightListConversationsResponseDto,
   ParticipantProfileDto,
+  WorkspaceShellParticipantDto,
 } from "@nech/contracts";
 import {
   Alert,
@@ -47,7 +48,9 @@ import {
   parseOversightSearchMessagesResponse,
   type OversightConversationSummary,
   type WebOversightSearchResponse,
+  identifyOversightSender,
 } from "../../lib/oversight-model";
+import { formatSenderName } from "../../lib/sender-person";
 import { UUID_PATTERN } from "../../lib/return-url";
 import {
   formatUtcDateTime,
@@ -60,12 +63,14 @@ import { useOptionalWorkspaceId } from "../providers";
 interface CommunicationsListClientProps {
   readonly workspaceSlug: string;
   readonly ownedAgents: readonly ParticipantProfileDto[];
+  readonly participants?: readonly WorkspaceShellParticipantDto[] | undefined;
   readonly initialList: OversightListConversationsResponseDto;
 }
 
 export function CommunicationsListClient({
   workspaceSlug,
   ownedAgents,
+  participants = [],
   initialList,
 }: CommunicationsListClientProps): React.JSX.Element {
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
@@ -439,7 +444,17 @@ export function CommunicationsListClient({
                                     )}
                               </Badge>
                               <span className="font-semibold text-ink">
-                                {hit.senderDisplayName}
+                                {formatSenderName(
+                                  identifyOversightSender(
+                                    hit,
+                                    conversations.find(
+                                      (item) =>
+                                        item.conversationId ===
+                                        hit.conversationId,
+                                    )?.members ?? [],
+                                    participants,
+                                  ),
+                                )}
                               </span>
                               <span className="font-mono text-ink-muted">
                                 #{hit.sequence}
@@ -551,7 +566,14 @@ export function CommunicationsListClient({
                           className="min-w-0 flex-1 truncate"
                         >
                           <span className="font-semibold text-ink">
-                            {conv.latestMessagePreview.senderDisplayName}:
+                            {formatSenderName(
+                              identifyOversightSender(
+                                conv.latestMessagePreview,
+                                conv.members,
+                                participants,
+                              ),
+                            )}
+                            :
                           </span>{" "}
                           {conv.latestMessagePreview.snippet}
                         </p>

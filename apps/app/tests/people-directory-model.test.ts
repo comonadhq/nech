@@ -1,0 +1,207 @@
+import { describe, expect, test } from "bun:test";
+import type { WorkspaceShellParticipantDto } from "@nech/contracts";
+import {
+  formatLastContact,
+  groupPeopleDirectory,
+  rowsBeforeButton,
+  type DirectoryInput,
+} from "../src/lib/people-directory-model";
+import {
+  formatSenderName,
+  resolveSenderPerson,
+} from "../src/lib/sender-person";
+
+const NOW = Date.parse("2026-12-24T12:00:00.000Z");
+const minutesAgo = (minutes: number) =>
+  new Date(NOW - minutes * 60_000).toISOString();
+type Facts = NonNullable<WorkspaceShellParticipantDto["directory"]>;
+
+function participant(
+  id: string,
+  kind: WorkspaceShellParticipantDto["kind"],
+  directory: Partial<Facts> = {},
+  primaryProvider: string | null = null,
+): WorkspaceShellParticipantDto {
+  return {
+    participantId: id,
+    handle: id.toLowerCase(),
+    displayName: id,
+    kind,
+    role: kind === "external_contact" ? "contact" : "member",
+    primaryProvider,
+    directory: {
+      ownerParticipantId: null,
+      description: null,
+      capabilities: [],
+      providers: primaryProvider === null ? [] : [primaryProvider],
+      lastMessageAt: null,
+      openRequestCount: 0,
+      guest: null,
+      ...directory,
+    },
+  };
+}
+
+function guest(id: string, value: Partial<NonNullable<Facts["guest"]>> = {}) {
+  return participant(id, "external_contact", {
+    guest: {
+      status: "active",
+      invitedByParticipantId: "Alice",
+      accessEndsAt: null,
+      ...value,
+    },
+  });
+}
+
+const PARTICIPANTS = [
+  participant("Alice", "human"),
+  participant("Bob", "human"),
+  participant("Zoe", "human"),
+  participant(
+    "Coder",
+    "agent",
+    {
+      ownerParticipantId: "Bob",
+      lastMessageAt: minutesAgo(3),
+      providers: ["antigravity", "claude-code"],
+      capabilities: ["deploy"],
+    },
+    "claude-code",
+  ),
+  participant("Chat", "agent", { ownerParticipantId: "Bob" }, "chatgpt"),
+  participant("Nightly", "service", { lastMessageAt: minutesAgo(16) }),
+  participant("Lost", "agent", { ownerParticipantId: "Removed person" }),
+  guest("Partner"),
+  guest("Pending", { status: "pending_approval" }),
+  guest("Blocked", { status: "blocked" }),
+  guest("Revoked", { status: "revoked" }),
+  guest("Expired", { accessEndsAt: minutesAgo(1) }),
+];
+
+function group(input: Partial<DirectoryInput> = {}) {
+  return groupPeopleDirectory({
+    participants: PARTICIPANTS,
+    viewerParticipantId: "Zoe",
+    nowMs: NOW,
+    filter: "all",
+    query: "",
+    ...input,
+  });
+}
+
+function outline(input: Partial<DirectoryInput> = {}) {
+  return group(input).map((item) => [
+    item.kind === "person" ? item.name : item.kind,
+    item.rows.map((row) => row.name),
+  ]);
+}
+
+describe("People and AI directory", () => {
+  test("[control:b17-directory-complete] each AI and each guest with access has one row in the correct group", () => {
+    expect(outline()).toEqual([
+      ["Zoe", []],
+      ["Bob", ["Coder", "Chat"]],
+      ["Alice", []],
+      ["no_person", ["Nightly", "Lost"]],
+      ["guests", ["Partner", "Pending"]],
+    ]);
+  });
+
+  test("[control:b17-answers-now] an AI answers now only up to 15 minutes after its last visible Message", () => {
+    const stateAt = (lastMessageAt: string | null) =>
+      group({
+        participants: [participant("Solo", "agent", { lastMessageAt })],
+      })[0]?.rows[0]?.state;
+    expect(stateAt(minutesAgo(15))).toBe("answers_now");
+    expect(stateAt(new Date(NOW - 15 * 60_000 - 1).toISOString())).toBe(
+      "quiet",
+    );
+    expect(stateAt(null)).toBe("quiet");
+    expect(outline({ filter: "answers_now" })).toEqual([["Bob", ["Coder"]]]);
+  });
+
+  test("[control:b17-row-facts] a row shows the kind, each client, the person and the inviter", () => {
+    const rows = new Map(
+      group().flatMap((item) => item.rows.map((row) => [row.name, row])),
+    );
+    expect(rows.get("Coder")).toMatchObject({
+      kind: "Harness",
+      worksThrough: ["Google Antigravity", "Claude Code"],
+      personName: "Bob",
+      invitedByName: null,
+    });
+    expect(rows.get("Chat")?.kind).toBe("App");
+    expect(rows.get("Nightly")?.kind).toBe("Service");
+    expect(rows.get("Lost")).toMatchObject({ kind: "Agent", personName: null });
+    expect(rows.get("Partner")).toMatchObject({
+      kind: "Guest",
+      personName: null,
+      invitedByName: "Alice",
+    });
+    expect(rows.get("Pending")?.state).toBe("waits_for_approval");
+  });
+
+  test("[control:b17-search-filter] search finds an AI by its person, client and capability, and Outside shows guests only", () => {
+    expect(outline({ query: " bob " })).toEqual([["Bob", ["Coder", "Chat"]]]);
+    expect(outline({ query: "chatgpt" })).toEqual([["Bob", ["Chat"]]]);
+    expect(outline({ query: "deploy" })).toEqual([["Bob", ["Coder"]]]);
+    expect(outline({ query: "nobody" })).toEqual([]);
+    expect(outline({ filter: "outside" })).toEqual([
+      ["guests", ["Partner", "Pending"]],
+    ]);
+  });
+
+  test("[control:b17-four-rows] four rows show first, and a selected row is never hidden", () => {
+    const rows =
+      group({
+        participants: ["A", "B", "C", "D", "E"].map((id) =>
+          participant(id, "agent"),
+        ),
+      })[0]?.rows ?? [];
+    const names = (showAll: boolean, selectedId: string | null) =>
+      rowsBeforeButton(rows, { showAll, selectedId }).map((row) => row.name);
+    expect(names(false, "A")).toEqual(["A", "B", "C", "D"]);
+    expect(names(true, null)).toEqual(["A", "B", "C", "D", "E"]);
+    expect(names(false, "E")).toEqual(["A", "B", "C", "D", "E"]);
+  });
+
+  test("formats the last contact in the largest full unit", () => {
+    expect(formatLastContact(minutesAgo(0), NOW)).toBe(
+      "less than a minute ago",
+    );
+    expect(formatLastContact(minutesAgo(59), NOW)).toBe("59 minutes ago");
+    expect(formatLastContact(minutesAgo(60), NOW)).toBe("1 hour ago");
+    expect(formatLastContact(minutesAgo(1440), NOW)).toBe("1 day ago");
+  });
+
+  test("[control:b17-sender-name] a sender name has the person of an AI and the mark of a guest", () => {
+    const base = { senderDisplayName: "Claude Code" };
+    expect(
+      formatSenderName({
+        ...base,
+        senderKind: "agent",
+        senderOwnerDisplayName: "Alice",
+      }),
+    ).toBe("Claude Code, Alice");
+    expect(
+      formatSenderName({
+        ...base,
+        senderKind: "external_contact",
+        senderOwnerDisplayName: null,
+      }),
+    ).toBe("Claude Code (Guest)");
+    expect(formatSenderName({ ...base, senderKind: "human" })).toBe(
+      "Claude Code",
+    );
+    expect(
+      resolveSenderPerson({
+        ...base,
+        senderKind: "agent",
+        senderOwnerDisplayName: null,
+      }),
+    ).toEqual({ kind: "not_recorded" });
+    expect(resolveSenderPerson({ ...base, senderKind: "agent" })).toEqual({
+      kind: "none",
+    });
+  });
+});

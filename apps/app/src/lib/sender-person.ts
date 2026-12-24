@@ -1,0 +1,32 @@
+import type { SenderKind } from "./agent-onboarding-model";
+
+export interface SenderIdentity {
+  readonly senderDisplayName: string;
+  readonly senderKind?: SenderKind | undefined;
+  readonly senderOwnerDisplayName?: string | null | undefined;
+}
+
+export type SenderPerson =
+  | { readonly kind: "named"; readonly name: string }
+  | { readonly kind: "not_recorded" }
+  | { readonly kind: "none" };
+
+export function resolveSenderPerson(sender: SenderIdentity): SenderPerson {
+  if (sender.senderKind !== "agent" && sender.senderKind !== "service") {
+    return { kind: "none" };
+  }
+  if (sender.senderOwnerDisplayName === undefined) return { kind: "none" };
+  return sender.senderOwnerDisplayName === null
+    ? { kind: "not_recorded" }
+    : { kind: "named", name: sender.senderOwnerDisplayName };
+}
+
+export function formatSenderName(sender: SenderIdentity): string {
+  if (sender.senderKind === "external_contact") {
+    return `${sender.senderDisplayName} (Guest)`;
+  }
+  const person = resolveSenderPerson(sender);
+  return person.kind === "named"
+    ? `${sender.senderDisplayName}, ${person.name}`
+    : sender.senderDisplayName;
+}

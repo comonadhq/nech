@@ -194,6 +194,7 @@ export function OversightMessagesFeed({
               workspaceSlug={workspaceSlug}
               accessibleChannelSlugs={accessibleChannelSlugs}
               participants={participants}
+              members={conversation.members}
               message={message}
               isActiveThread={activeThreadRootId === message.id}
               onOpenThread={onOpenThread}

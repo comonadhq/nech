@@ -3,24 +3,40 @@
 import {
   Alert,
   Button,
-  HarnessIcon,
+  SegmentedControl,
+  SegmentedControlItem,
   Tabs,
   TabsList,
   TabsPanel,
   TabsTab,
 } from "@nech/ui";
-import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
 import * as React from "react";
+import {
+  groupPeopleDirectory,
+  type DirectoryFilter,
+} from "../lib/people-directory-model";
 import { UUID_PATTERN } from "../lib/return-url";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { AgentProfileCard } from "./agents/agent-profile-card";
-import { AGENT_DIRECTORY_KINDS } from "./agents/agents-model";
+import { KnowledgeSources } from "./agents/knowledge-sources";
+import { PeopleDirectory } from "./agents/people-directory";
 import { useAgentsData } from "./agents/use-agents-data";
+import { usePeopleDirectory } from "./agents/use-people-directory";
 import { ConnectAgentDrawer } from "./connections/connect-agent-drawer";
-import { Check, MultiChoice, TextField } from "./workspace-chrome";
+import { TextField } from "./workspace-chrome";
+
+const DIRECTORY_FILTERS = [
+  { id: "all", label: "All" },
+  { id: "answers_now", label: "Answers now" },
+  { id: "outside", label: "Outside" },
+] as const;
+
+function countLabel(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
 
 export interface AgentsClientProps {
   readonly view: WorkspaceShellView;
@@ -34,7 +50,6 @@ export function AgentsClient({
   docsOrigin,
 }: AgentsClientProps): React.JSX.Element {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const [connectOpen, setConnectOpen] = React.useState(false);
   const connectableRole =
     view.viewer.role === "owner" ||
@@ -61,16 +76,46 @@ export function AgentsClient({
     [setUrlParticipantId],
   );
 
+  const directory = usePeopleDirectory(view.workspace.slug);
+  const [filter, setFilter] = React.useState<DirectoryFilter>("all");
+  const [search, setSearch] = React.useState("");
+  const groupInput = {
+    participants: directory.participants ?? [],
+    viewerParticipantId: view.viewer.participantId,
+    nowMs: directory.loadedAtMs,
+  };
+  const allRows = groupPeopleDirectory({
+    ...groupInput,
+    filter: "all",
+    query: "",
+  }).flatMap((group) => group.rows);
+  const groups = groupPeopleDirectory({ ...groupInput, filter, query: search });
+
   const data = useAgentsData({
     workspaceSlug: view.workspace.slug,
     selectedId,
+    firstAiId: allRows[0]?.participantId,
     onSelect: handleSelect,
+    onDirectoryChange: directory.refresh,
   });
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Agents</h1>
+        <div>
+          <h1 className="text-2xl font-semibold">People and AI</h1>
+          {directory.participants === undefined ? null : (
+            <p className="text-sm text-ink-secondary">
+              {countLabel(
+                directory.participants.filter((item) => item.kind === "human")
+                  .length,
+                "person",
+                "people",
+              )}
+              , {allRows.length} AI and guests
+            </p>
+          )}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           {connectableRole !== null ? (
             <Button
@@ -97,74 +142,59 @@ export function AgentsClient({
           <Tabs
             value={data.tab}
             onValueChange={(value) => {
-              data.setTab(value === "sources" ? "sources" : "agents");
+              data.setTab(value === "sources" ? "sources" : "people");
             }}
           >
             <TabsList aria-label="Directory">
-              <TabsTab value="agents">Agents</TabsTab>
+              <TabsTab value="people">People and AI</TabsTab>
               <TabsTab value="sources">Knowledge sources</TabsTab>
             </TabsList>
-            <TabsPanel value="agents">
+            <TabsPanel value="people" className="space-y-4">
               <TextField
-                label="Find agents"
-                value={data.text}
-                onChange={data.setText}
+                label="Find a person or an AI"
+                value={search}
+                onChange={setSearch}
               />
+              <SegmentedControl<DirectoryFilter>
+                aria-label="Filter"
+                value={filter}
+                onValueChange={(next) => {
+                  if (next !== null) setFilter(next);
+                }}
+              >
+                {DIRECTORY_FILTERS.map(({ id, label }) => (
+                  <SegmentedControlItem key={id} value={id}>
+                    {label}
+                  </SegmentedControlItem>
+                ))}
+              </SegmentedControl>
+              <p className="text-xs text-ink-secondary">
+                &quot;Answers now&quot; means a Message in the last 15 minutes
+                that you can see.
+              </p>
+              {directory.error ? (
+                <Alert tone="danger">{directory.error}</Alert>
+              ) : null}
+              {directory.participants === undefined ? (
+                directory.error ? null : (
+                  <p className="text-sm text-ink-secondary">
+                    Loading people and AI
+                  </p>
+                )
+              ) : (
+                <PeopleDirectory
+                  groups={groups}
+                  nowMs={directory.loadedAtMs}
+                  selectedId={data.activeId}
+                  showAllRows={filter !== "all" || search.trim() !== ""}
+                  onSelect={(id) => data.open(id)}
+                />
+              )}
             </TabsPanel>
-            <TabsPanel value="sources">
-              Choose at least one knowledge domain.
+            <TabsPanel value="sources" className="space-y-4">
+              <KnowledgeSources data={data} />
             </TabsPanel>
           </Tabs>
-          <MultiChoice
-            label={data.tab === "sources" ? "Domains" : "Capabilities"}
-            values={data.filters}
-            onChange={data.setFilters}
-          />
-          <div className="flex flex-wrap gap-3 sm:gap-4">
-            {AGENT_DIRECTORY_KINDS.map((kind) => (
-              <Check
-                key={kind}
-                label={kind}
-                checked={data.kinds.includes(kind)}
-                onChange={(on) =>
-                  data.setKinds(
-                    on
-                      ? [...data.kinds, kind]
-                      : data.kinds.filter((item) => item !== kind),
-                  )
-                }
-              />
-            ))}
-          </div>
-          {data.directoryError ? (
-            <Alert tone="danger">{data.directoryError}</Alert>
-          ) : null}
-          <ul className="divide-y divide-edge">
-            {data.rows.map((item) => (
-              <li key={item.participantId}>
-                <Button
-                  className="h-auto w-full justify-start gap-2 whitespace-normal text-left"
-                  variant="ghost"
-                  onClick={() => data.open(item.participantId)}
-                >
-                  {item.kind === "agent" || item.kind === "service" ? (
-                    <HarnessIcon
-                      harness={item.primaryProvider}
-                      className="h-4 w-4"
-                    />
-                  ) : null}
-                  <span>
-                    {item.displayName} · @{item.handle}
-                  </span>
-                </Button>
-              </li>
-            ))}
-          </ul>
-          {data.hasMore ? (
-            <Button disabled={data.loadingMore} onClick={data.loadMore}>
-              Load more participants
-            </Button>
-          ) : null}
         </section>
         <AgentProfileCard
           view={view}
@@ -208,9 +238,7 @@ export function AgentsClient({
           apiOrigin={apiOrigin}
           docsOrigin={docsOrigin}
           onCreated={async (created) => {
-            await queryClient.invalidateQueries({
-              queryKey: ["agents-directory", view.workspace.id],
-            });
+            await directory.refresh();
             data.open(created.participantId);
           }}
         />

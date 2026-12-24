@@ -18,6 +18,7 @@ import {
   parseMemoryRecord,
 } from "./m5-client-model";
 import { UUID_PATTERN } from "./return-url";
+import type { SenderIdentity } from "./sender-person";
 import { isRecord } from "./shared";
 import {
   parseConversationMessage,
@@ -769,6 +770,36 @@ export function canDownloadOversightArtefact(
   const latest = artefact.latestVersion;
   if (latest === null || latest.revokedAt !== null) return false;
   return latest.scanStatus === "clean";
+}
+
+interface NamedParticipant {
+  readonly participantId: string;
+  readonly displayName: string;
+}
+
+export function identifyOversightSender<
+  T extends SenderIdentity & { readonly senderParticipantId: string },
+>(
+  sender: T,
+  members: OversightConversationSummary["members"],
+  people: readonly NamedParticipant[],
+): T & SenderIdentity {
+  const member = members.find(
+    (item) => item.participantId === sender.senderParticipantId,
+  );
+  if (member === undefined) return sender;
+  const owner = [...members, ...people].find(
+    (item) => item.participantId === member.ownerParticipantId,
+  );
+  return {
+    ...sender,
+    senderKind: member.kind,
+    ...(member.ownerParticipantId === null
+      ? { senderOwnerDisplayName: null }
+      : owner !== undefined
+        ? { senderOwnerDisplayName: owner.displayName }
+        : {}),
+  };
 }
 
 export function formatOversightConversationLabel(

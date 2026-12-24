@@ -5,6 +5,7 @@ import type * as React from "react";
 import type { FormattedMessageTimestamp } from "../../lib/message-feed-model";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
 import { SenderBadge } from "./sender-badge";
+import { SenderName } from "./sender-name";
 
 export function MessageCardGutter({
   message,
@@ -67,9 +68,7 @@ export function MessageCardHeader({
 
   return (
     <div className="flex flex-wrap items-baseline gap-2">
-      <span className="text-sm font-semibold text-ink">
-        {message.senderDisplayName}
-      </span>
+      <SenderName sender={message} />
       <SenderBadge
         senderKind={message.senderKind}
         senderPrimaryProvider={message.senderPrimaryProvider}

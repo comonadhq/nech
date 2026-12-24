@@ -30,6 +30,10 @@ import type {
 } from "@nech/contracts";
 import { isRecord } from "./shared";
 
+type ParticipantDirectoryFacts = NonNullable<
+  WorkspaceShellParticipantDto["directory"]
+>;
+
 export interface UnsupportedBlock {
   readonly type: "unsupported";
   readonly rawType: string;
@@ -72,6 +76,7 @@ export type WebConversationMessage =
       readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderPrimaryProvider?: string | null;
       readonly senderHarness?: string | null;
+      readonly senderOwnerDisplayName?: string | null;
       readonly latestReply: WebThreadReplyPreview | null;
     }
   | {
@@ -102,6 +107,7 @@ export type WebConversationMessage =
       readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderPrimaryProvider?: string | null;
       readonly senderHarness?: string | null;
+      readonly senderOwnerDisplayName?: string | null;
       readonly latestReply: WebThreadReplyPreview | null;
     };
 
@@ -615,8 +621,39 @@ function isThreadReplyPreview(value: unknown): value is WebThreadReplyPreview {
       isNullableString(value.senderPrimaryProvider)) &&
     (value.senderHarness === undefined ||
       isNullableString(value.senderHarness)) &&
+    (value.senderOwnerDisplayName === undefined ||
+      isNullableString(value.senderOwnerDisplayName)) &&
     typeof value.snippet === "string" &&
     typeof value.postedAt === "string"
+  );
+}
+
+function isDirectoryGuest(
+  value: unknown,
+): value is ParticipantDirectoryFacts["guest"] {
+  return (
+    value === null ||
+    (isRecord(value) &&
+      (value.status === "pending_approval" ||
+        value.status === "active" ||
+        value.status === "blocked" ||
+        value.status === "revoked") &&
+      isNullableString(value.invitedByParticipantId) &&
+      isNullableString(value.accessEndsAt))
+  );
+}
+
+function isDirectoryFacts(value: unknown): value is ParticipantDirectoryFacts {
+  return (
+    isRecord(value) &&
+    isNullableString(value.ownerParticipantId) &&
+    isNullableString(value.description) &&
+    isStringArray(value.capabilities) &&
+    isStringArray(value.providers) &&
+    isNullableString(value.lastMessageAt) &&
+    (value.openRequestCount === null ||
+      isNonNegativeInt(value.openRequestCount)) &&
+    isDirectoryGuest(value.guest)
   );
 }
 
@@ -631,7 +668,8 @@ function isShellParticipant(
     isParticipantKind(value.kind) &&
     isWorkspaceRole(value.role) &&
     (value.primaryProvider === undefined ||
-      isNullableString(value.primaryProvider))
+      isNullableString(value.primaryProvider)) &&
+    (value.directory === undefined || isDirectoryFacts(value.directory))
   );
 }
 
@@ -779,6 +817,8 @@ export function parseConversationMessage(
       !isNullableString(value.senderPrimaryProvider)) ||
     (value.senderHarness !== undefined &&
       !isNullableString(value.senderHarness)) ||
+    (value.senderOwnerDisplayName !== undefined &&
+      !isNullableString(value.senderOwnerDisplayName)) ||
     (value.latestReply !== null && !isThreadReplyPreview(value.latestReply))
   ) {
     return undefined;
@@ -787,6 +827,7 @@ export function parseConversationMessage(
   const senderKind = value.senderKind;
   const senderPrimaryProvider = value.senderPrimaryProvider;
   const senderHarness = value.senderHarness;
+  const senderOwnerDisplayName = value.senderOwnerDisplayName;
   const latestReply = value.latestReply;
 
   const kind = parseMessageKind(value.kind);
@@ -854,6 +895,9 @@ export function parseConversationMessage(
       ...(senderKind === undefined ? {} : { senderKind }),
       ...(senderPrimaryProvider === undefined ? {} : { senderPrimaryProvider }),
       ...(senderHarness === undefined ? {} : { senderHarness }),
+      ...(senderOwnerDisplayName === undefined
+        ? {}
+        : { senderOwnerDisplayName }),
       latestReply,
     };
   }
@@ -902,6 +946,9 @@ export function parseConversationMessage(
       ...(senderKind === undefined ? {} : { senderKind }),
       ...(senderPrimaryProvider === undefined ? {} : { senderPrimaryProvider }),
       ...(senderHarness === undefined ? {} : { senderHarness }),
+      ...(senderOwnerDisplayName === undefined
+        ? {}
+        : { senderOwnerDisplayName }),
       latestReply,
     };
   }
@@ -1240,6 +1287,9 @@ export function parseSearchMessagesResponse(
       typeof item.broadcastToChannel !== "boolean" ||
       typeof item.postedAt !== "string" ||
       (item.editedAt !== null && typeof item.editedAt !== "string") ||
+      (item.senderKind !== undefined && !isParticipantKind(item.senderKind)) ||
+      (item.senderOwnerDisplayName !== undefined &&
+        !isNullableString(item.senderOwnerDisplayName)) ||
       typeof item.snippet !== "string"
     ) {
       return undefined;
@@ -1268,6 +1318,10 @@ export function parseSearchMessagesResponse(
       channelName: item.channelName,
       senderParticipantId: item.senderParticipantId,
       senderDisplayName: item.senderDisplayName,
+      ...(item.senderKind === undefined ? {} : { senderKind: item.senderKind }),
+      ...(item.senderOwnerDisplayName === undefined
+        ? {}
+        : { senderOwnerDisplayName: item.senderOwnerDisplayName }),
       sequence: item.sequence,
       threadRootMessageId: item.threadRootMessageId,
       broadcastToChannel: item.broadcastToChannel,

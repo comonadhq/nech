@@ -8,6 +8,10 @@ import { Badge, Button, HarnessIcon, ParticipantAvatar } from "@nech/ui";
 import { History, MessageSquare } from "lucide-react";
 import * as React from "react";
 import {
+  identifyOversightSender,
+  type OversightConversationSummary,
+} from "../../lib/oversight-model";
+import {
   buildRichMessageView,
   richTextDocumentAt,
 } from "../../lib/rich-message";
@@ -18,6 +22,7 @@ import type {
 } from "../../lib/workspace-shell-model";
 import { LatestReplySummaryBar } from "../feed/latest-reply-summary-bar";
 import { SenderBadge } from "../feed/sender-badge";
+import { SenderName } from "../feed/sender-name";
 import {
   indexMentionParticipants,
   isAgentLikeParticipant,
@@ -115,6 +120,7 @@ interface OversightMessageCardProps {
   readonly workspaceSlug: string;
   readonly accessibleChannelSlugs?: readonly string[] | undefined;
   readonly participants?: readonly WorkspaceShellParticipantDto[] | undefined;
+  readonly members?: OversightConversationSummary["members"] | undefined;
   readonly message: WebConversationMessage;
   readonly isActiveThread?: boolean | undefined;
   readonly isHighlighted?: boolean | undefined;
@@ -127,6 +133,7 @@ export function OversightMessageCard({
   workspaceSlug,
   accessibleChannelSlugs = [],
   participants,
+  members = [],
   message,
   isActiveThread = false,
   isHighlighted = false,
@@ -134,6 +141,7 @@ export function OversightMessageCard({
   onOpenThread,
   onOpenRevisions,
 }: OversightMessageCardProps): React.JSX.Element {
+  const people = participants ?? [];
   const participantsById = indexMentionParticipants(participants);
   const { origins: workspaceOrigins } = useWorkspaceOrigins();
   const richView =
@@ -177,9 +185,9 @@ export function OversightMessageCard({
             surface="member"
             size="sm"
           />
-          <span className="text-sm font-semibold text-ink">
-            {message.senderDisplayName}
-          </span>
+          <SenderName
+            sender={identifyOversightSender(message, members, people)}
+          />
           <SenderBadge
             senderKind={message.senderKind}
             senderPrimaryProvider={message.senderPrimaryProvider}
@@ -251,7 +259,11 @@ export function OversightMessageCard({
         onOpenThread !== undefined ? (
           message.latestReply !== null ? (
             <LatestReplySummaryBar
-              latestReply={message.latestReply}
+              latestReply={identifyOversightSender(
+                message.latestReply,
+                members,
+                people,
+              )}
               replyCount={message.replyCount}
               variant="secondary"
               testId="oversight-latest-reply-bar"
