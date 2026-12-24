@@ -41,7 +41,7 @@ export function markdownAddress(path: PublicPath): string {
 }
 
 export function fullMarkdownAddress(path: PublicPath): string {
-  return `${NECH_WEBSITE_URL}${path}/full.md`;
+  return markdownAddress(path).replace(/\.md$/, "/full.md");
 }
 
 export function pullRequestUrl(pullRequest: number): string {
@@ -73,14 +73,14 @@ function indexLine({ name, access, summary, schema }: ReferenceEntry): string {
   return `- ${target} (${access})${summary === "" ? "" : `: ${summary}`}`;
 }
 
-function fullEntry({ name, access, summary, schema }: ReferenceEntry): string {
+function fullEntry(entry: ReferenceEntry): string {
+  const { name, access, summary, schema } = entry;
+  if (schema.kind === "page") return indexLine(entry);
   return [
     `### ${name}`,
-    ...(summary === "" ? [] : [summary]),
     `Required access: ${access}`,
-    schema.kind === "inline"
-      ? codeFence(schemaJson(schema.value, schema.leftToOpenApi), "json")
-      : `Schema: ${markdownAddress(schema.path)}`,
+    ...(summary === "" ? [] : [summary]),
+    codeFence(schemaJson(schema.value, schema.leftToOpenApi), "json", name),
   ].join("\n\n");
 }
 

@@ -4,7 +4,11 @@ import type {
   Change,
   PublicDocument,
 } from "../src/content/public-document";
-import { documentMarkdown } from "../src/lib/public-page/page-markdown";
+import type { PublicPage } from "../src/lib/public-page/page";
+import {
+  documentMarkdown,
+  pageMarkdown,
+} from "../src/lib/public-page/page-markdown";
 import { writeInline, writeProse } from "../src/lib/public-page/prose-markdown";
 import {
   readDocument,
@@ -250,6 +254,55 @@ describe("[control:public-one-record] one text for two readers", () => {
     expect(
       documentMarkdown({ path: "/docs/security", document: SAMPLE_RECORD }),
     ).toBe(SAMPLE_MARKDOWN);
+  });
+
+  test("a reference has its schemas only in the full file, and leaves the named keys to OpenAPI", () => {
+    const page: PublicPage = {
+      path: "/docs/mcp",
+      updated: "2026-12-24",
+      document: recordOf([
+        {
+          kind: "reference",
+          markdown: "index",
+          entries: [
+            {
+              id: "ask_agent",
+              name: "ask_agent",
+              access: "knowledge:write",
+              summary: "Ask one question.",
+              schema: {
+                kind: "inline",
+                value: { type: "object", responses: { "200": "An answer" } },
+                leftToOpenApi: ["responses"],
+              },
+            },
+          ],
+        },
+      ]),
+    };
+    const textOf = (markdown: string) =>
+      markdown.slice(markdown.indexOf("Last updated"));
+    expect(textOf(pageMarkdown(page))).toBe(`Last updated: 24 December 2026
+
+Each schema is in the full file: https://nech.ai/docs/mcp/full.md
+
+- \`ask_agent\` (knowledge:write): Ask one question.
+`);
+    expect(textOf(pageMarkdown(page, "full")))
+      .toBe(`Last updated: 24 December 2026
+
+### ask_agent
+
+Required access: knowledge:write
+
+Ask one question.
+
+\`\`\`json ask_agent
+{
+  "type": "object"
+}
+\`\`\`
+`);
   });
 
   test("[control:public-markdown-round-trip] written prose reads back as the same tree", () => {
