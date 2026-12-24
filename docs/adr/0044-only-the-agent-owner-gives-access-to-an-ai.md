@@ -45,6 +45,9 @@ They can revoke a token, a signing secret, a Connection and the agent itself, fo
 They still see the lists of Connections, tokens and deliveries, because they need them to revoke. The lists have no Message text.
 They cannot clear the webhook address of the agent of a different person. They revoke the Connection instead.
 
+They also still release a Held Wake (`ADR 0019 D5`). It has identifiers and no Message text, and it goes to the address that the Agent Owner set.
+A new seal of a stored secret stays an operator tool. It has no door and does not show the secret.
+
 ### D4. A change of the Agent Owner stays a right of an owner or admin, and Nech records it
 
 `ADR 0026 D1` does not change. An owner or admin can set each person of the Workspace as the Agent Owner, also themselves, and the present Agent Owner does not have to agree.
@@ -64,7 +67,7 @@ The Connections page shows the AI of a different person without the controls tha
 
 ## Domain and effects
 
-Terms. Workspace, Participant, Connection, Conversation, Delivery, Agent Owner, Agent Oversight, External Contact, Audit Event
+Terms. Workspace, Participant, Connection, Conversation, Delivery, Held Wake, Agent Owner, Agent Oversight, External Contact, Audit Event
 
 None. `docs/plans/agent-owner-access.md` holds the executable domain block, and `formal/AgentOwnerAccess.tla` holds the model.
 
@@ -74,6 +77,7 @@ None. `docs/plans/agent-owner-access.md` holds the executable domain block, and 
 - When a person leaves, an owner or admin sets a new Agent Owner. No function removes a person today.
 - Sign-ins, tokens and webhooks that exist already continue. The migration changes functions and no rows.
 - The migration adds one function and replaces nine. It adds no table, role or table grant.
+- The API of this change needs the migration. A rollback of the API keeps the migration.
 
 ## Alternatives considered
 

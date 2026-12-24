@@ -52,7 +52,7 @@ test("[control:access-functions-call-the-rule] each function that a person can c
       from pg_proc p
      where p.pronamespace = 'private'::regnamespace
        and has_function_privilege('nech_tenant', p.oid, 'execute')
-       and p.prosrc ~ '(insert into (private\\.(credentials|connection_secrets|oauth_authorization_codes)|public\\.connections)|update public\\.(connections|deliveries))\\M'
+       and p.prosrc ~ '(insert into (private\\.(credentials|connection_secrets|oauth_authorization_codes)|public\\.connections)|update (public\\.(connections|deliveries)|private\\.(credentials|connection_secrets))|private\\.release_held_wake\\()'
      order by p.proname`;
   const names = (callsTheRule: boolean) =>
     rows
@@ -71,8 +71,14 @@ test("[control:access-functions-call-the-rule] each function that a person can c
       "update_connection_provider_in_tx",
     ],
     otherRule: [
+      "release_held_wake_admin_in_tx",
+      "reseal_connection_secret_in_tx",
       "revoke_agent_participant_in_tx",
       "revoke_connection_in_tx",
+      "revoke_connection_secret_in_tx",
+      "revoke_contact_in_tx",
+      "revoke_credential_in_tx",
+      "revoke_oauth_family_for_credential_in_tx",
       "rotate_contact_credential_in_tx",
       "set_contact_webhook_in_tx",
     ],
