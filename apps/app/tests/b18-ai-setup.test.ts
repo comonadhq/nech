@@ -84,12 +84,14 @@ function makeServer() {
     answer: string | null;
     approvalsStatus: number;
     questionStatus: number;
+    held: Promise<void> | null;
   } = {
     now: 0,
     approvals: [],
     answer: null,
     approvalsStatus: 200,
     questionStatus: 201,
+    held: null,
   };
   const calls: Recorded[] = [];
   const request = () => ({
@@ -175,6 +177,7 @@ function makeServer() {
     const body: unknown =
       typeof init?.body === "string" ? JSON.parse(init.body) : null;
     calls.push({ method, path, body });
+    await state.held;
     return handle(path, method);
   };
   return {
@@ -612,9 +615,12 @@ describe("B18 Add your AI dialog", () => {
     await settle();
     server.state.now = 8;
     server.state.approvals = [makeApproval({ signedInAt: at(7) })];
+    const response = Promise.withResolvers<void>();
+    server.state.held = response.promise;
     jest.advanceTimersByTime(AI_SETUP_POLL_MS);
     expect(server.polls()).toBe(2);
     dialog.close();
+    response.resolve();
     await settle();
     expect(server.questions()).toHaveLength(0);
   });
