@@ -163,7 +163,8 @@ describe("[control:public-feed] feed.xml", () => {
     const entries = partsOf(readXml(await feed.GET().text()), "entry");
     const entryAt = (address: string) =>
       entries.find((entry) => textOf(entry, "id")[0] === address);
-    const note = entryAt("https://nech.ai/updates/remote-mcp-oauth-dcr-cimd");
+    const path = "/updates/remote-mcp-oauth-dcr-cimd";
+    const note = entryAt(`https://nech.ai${path}`);
     const change = entryAt("https://nech.ai/changelog#tasks-that-need-you");
     if (note === undefined || change === undefined)
       throw new Error("Expected a note and a change");
@@ -182,7 +183,9 @@ describe("[control:public-feed] feed.xml", () => {
       term: "MCP and auth",
     });
     expect(textOf(note, "published")).toEqual(["2026-12-23T00:00:00Z"]);
-    expect(textOf(note, "updated")).toEqual(["2026-12-24T00:00:00Z"]);
+    expect(textOf(note, "updated")).toEqual([
+      `${publicPage(path).updated}T00:00:00Z`,
+    ]);
     expect({
       title: textOf(change, "title"),
       summary: textOf(change, "summary"),

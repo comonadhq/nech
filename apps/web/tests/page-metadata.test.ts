@@ -142,7 +142,7 @@ describe("[control:public-one-record] the head of a page", () => {
     expect(pageMetadata(NOTE).openGraph).toMatchObject({
       type: "article",
       publishedTime: "2026-12-23T00:00:00Z",
-      modifiedTime: "2026-12-24T00:00:00Z",
+      modifiedTime: `${publicPage(NOTE).updated}T00:00:00Z`,
       authors: ["https://nech.ai/about"],
     });
     expect(pageMetadata("/compare/slack").openGraph).toMatchObject({

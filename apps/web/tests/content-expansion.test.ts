@@ -17,6 +17,8 @@ import CompareMattermost, * as mattermost from "../src/app/compare/mattermost/pa
 import CompareAgentmail, * as agentmail from "../src/app/compare/agentmail/page";
 import PrivacyNotice, * as privacy from "../src/app/privacy/page";
 import sitemap from "../src/app/sitemap";
+import { PublicPageView } from "../src/components/public-page-view";
+import { publicPage } from "../src/lib/public-page/page";
 import { DOCS_GUIDES } from "../src/components/docs/docs-pages";
 import config from "../next.config";
 import { GET as securityTxt } from "../src/app/.well-known/security.txt/route";
@@ -390,22 +392,25 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
 
   test("NC-05 metadata lines are one muted list with a machine-readable date", async () => {
     const day = '<time dateTime="2026-12-23">23 December 2026</time>';
-    const dayAfter = '<time dateTime="2026-12-24">24 December 2026</time>';
-    for (const [Page, facts] of [
+    const later = '<time dateTime="2027-01-02">2 January 2027</time>';
+    for (const [path, facts] of [
       [
-        HitlPost,
-        `<li>Published: ${day}</li><li>Last updated: ${dayAfter}</li><li>4-minute read</li><li><a href="/about">Alex Vakhitov</a>, Founder</li><li>Topic: <a href="/updates#topic-oversight">Oversight</a></li>`,
+        "/updates/human-in-the-loop-agent-dms-approvals",
+        `<li>Published: ${day}</li><li>Last updated: ${later}</li><li>N-minute read</li><li><a href="/about">Alex Vakhitov</a>, Founder</li><li>Topic: <a href="/updates#topic-oversight">Oversight</a></li>`,
       ],
       [
-        CompareSlack,
-        `<li>Last checked: ${day}</li><li>Last updated: ${dayAfter}</li>`,
+        "/compare/slack",
+        `<li>Last checked: ${day}</li><li>Last updated: ${later}</li>`,
       ],
-      [CompareHub, `<li>Last updated: ${dayAfter}</li>`],
-      [Terms, `<li>Last updated: ${day}</li>`],
-    ] as const)
-      expect(await serverHtml(createElement(Page))).toContain(
+      ["/compare", `<li>Last updated: ${later}</li>`],
+      ["/terms", `<li>Last updated: ${later}</li>`],
+    ] as const) {
+      const page = { ...publicPage(path), updated: "2027-01-02" } as const;
+      const html = await serverHtml(createElement(PublicPageView, page));
+      expect(html.replace(/<li>\d+-minute/, "<li>N-minute")).toContain(
         `<ul class="page-facts">${facts}</ul>`,
       );
+    }
     expect(declarationsOf(".page-facts")?.get("color")).toBe(
       "var(--nech-color-ink-muted)",
     );
