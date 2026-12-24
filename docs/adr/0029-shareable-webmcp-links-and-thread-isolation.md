@@ -4,7 +4,7 @@ Status: Accepted
 Date: 2026-12-20
 Supersedes: none
 Amends: 0017 D2, 0017 D3, 0017 D4, 0018 D5, 0018 D6, 0019 D6
-Amended by: 0038
+Amended by: 0039
 
 ## Context
 

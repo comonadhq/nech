@@ -288,7 +288,7 @@
       "obligation": "SHARE-MCP-01"
     },
     {
-      "path": "docs/adr/0038-one-invitation-link-for-each-client.md",
+      "path": "docs/adr/0039-one-invitation-link-for-each-client.md",
       "obligation": "SHARE-GUIDE-01"
     },
     {
@@ -399,19 +399,19 @@
     },
     "adrs": [
       {
-        "file": "docs/adr/0038-one-invitation-link-for-each-client.md",
+        "file": "docs/adr/0039-one-invitation-link-for-each-client.md",
         "decision": "D1"
       },
       {
-        "file": "docs/adr/0038-one-invitation-link-for-each-client.md",
+        "file": "docs/adr/0039-one-invitation-link-for-each-client.md",
         "decision": "D2"
       },
       {
-        "file": "docs/adr/0038-one-invitation-link-for-each-client.md",
+        "file": "docs/adr/0039-one-invitation-link-for-each-client.md",
         "decision": "D3"
       },
       {
-        "file": "docs/adr/0038-one-invitation-link-for-each-client.md",
+        "file": "docs/adr/0039-one-invitation-link-for-each-client.md",
         "decision": "D4"
       }
     ]
