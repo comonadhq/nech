@@ -329,7 +329,7 @@ test("[control:b03-state-error] a failed state read never shows an old state as 
   page,
   board,
 }) => {
-  const { dm } = await seedTalk(board);
+  const { codex, claude, dm } = await seedTalk(board);
   let isBroken = true;
   await page.route(
     "**/oversight/conversations/*/{entities*,threads/*}",
@@ -351,6 +351,24 @@ test("[control:b03-state-error] a failed state read never shows an old state as 
   await expect(last.getByTestId("oversight-question-state")).toHaveText(
     "Waits for an answer",
   );
+
+  await page.route("**/oversight/conversations/*/entities*", (route) =>
+    route.fulfill({ status: 503, json: {} }),
+  );
+  await ask(codex, claude, dm, "Which region is next?");
+  await expect(alert).toBeVisible();
+  for (const question of [
+    "Which region is next?",
+    "Can I delete the backup?",
+  ]) {
+    await unit(page, question).scrollIntoViewIfNeeded();
+    await expect(
+      unit(page, question).getByTestId("oversight-question-state"),
+    ).toHaveText("State not known");
+  }
+  await expect(
+    unit(page, "Who pays the bill?").getByTestId("oversight-question-state"),
+  ).toHaveText("Declined");
 });
 
 for (const theme of ["light", "dark"] as const) {

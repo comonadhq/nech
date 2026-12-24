@@ -1,13 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import type { KnowledgeRequestSummaryDto } from "@nech/contracts";
+import type {
+  KnowledgeRequestSummaryDto,
+  OversightListEntitiesResponseDto,
+} from "@nech/contracts";
 import {
   describeQuestionState,
   describeWorkRef,
   findQuestionClosing,
   hasAnswerText,
+  indexLiveWork,
   needsThreadRead,
   nextQuestionRefreshMs,
   NO_LIVE_WORK,
+  readQuestionThread,
   resolveQuestionState,
   withoutStoredPrefix,
   type QuestionFacts,
@@ -79,6 +84,21 @@ function question(
     terminalAt: null,
     responseOutcome: null,
     ...overrides,
+  };
+}
+
+function entities(
+  knowledgeRequests: readonly KnowledgeRequestSummaryDto[],
+): OversightListEntitiesResponseDto {
+  return {
+    accessScope: "agent_owner",
+    conversationId: OTHER,
+    requests: [],
+    handoffs: [],
+    approvals: [],
+    knowledgeRequests,
+    memories: [],
+    artefacts: [],
   };
 }
 
@@ -178,6 +198,29 @@ describe("The state of a question between two AI", () => {
     expect(
       at("read", { status: "read", closing: null, isComplete: false }),
     ).toBe("not_known");
+  });
+
+  test("[control:b03-failed-refresh] a refresh that failed keeps a final state and shows nothing else as current", () => {
+    const kept = (item: KnowledgeRequestSummaryDto) => {
+      const live = indexLiveWork(entities([item]), true);
+      return resolveQuestionState({
+        stored: live.questions.get(QUESTION) ?? null,
+        storedRead: live.read,
+        thread: { status: "read", closing: null, isComplete: true },
+      }).kind;
+    };
+    expect(kept(question({ id: OTHER }))).toBe("not_known");
+    expect(kept(question({}))).toBe("not_known");
+    expect(kept(question({ status: "cancelled" }))).toBe("cancelled");
+    expect(kept(question({ overdue: true }))).toBe("expired");
+    expect(indexLiveWork(entities([]), false).read).toBe("read");
+    expect(
+      readQuestionThread(QUESTION, {
+        replies: [],
+        hasMore: false,
+        hasFailed: true,
+      }).thread,
+    ).toEqual({ status: "read", closing: null, isComplete: false });
   });
 
   test("[control:b03-answer-in-thread] the answer is the reply that names the question, not the newest reply", () => {
@@ -291,10 +334,14 @@ describe("The state of a question between two AI", () => {
     );
     const live = {
       ...NO_LIVE_WORK,
+      read: "read" as const,
       requests: new Map([[QUESTION, "completed"]]),
       handoffs: new Map([[OTHER, "accepted"]]),
     };
     expect(describeWorkRef(request, live)).toBe("ask input · now completed");
     expect(describeWorkRef(handoff, live)).toBe("create · now accepted");
+    expect(describeWorkRef(request, { ...live, read: "failed" })).toBe(
+      "ask input · completed at the last read",
+    );
   });
 });

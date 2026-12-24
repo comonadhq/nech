@@ -65,7 +65,8 @@ export function resolveQuestionState(facts: QuestionFacts): QuestionState {
     return thread.closing;
   }
   if (stored !== null) {
-    return { kind: stored.overdue ? "expired" : "waiting" };
+    if (stored.overdue) return { kind: "expired" };
+    return { kind: storedRead === "failed" ? "not_known" : "waiting" };
   }
   if (storedRead !== "read") {
     return { kind: storedRead === "failed" ? "not_known" : "loading" };
@@ -179,6 +180,37 @@ export function findQuestionClosing(
   return { closing: null, answer: null };
 }
 
+export function readQuestionThread(
+  knowledgeRequestId: string,
+  read: {
+    readonly replies: readonly WebConversationMessage[] | undefined;
+    readonly hasMore: boolean;
+    readonly hasFailed: boolean;
+  },
+): {
+  readonly thread: QuestionThread;
+  readonly answer: WebConversationMessage | null;
+} {
+  if (read.replies === undefined) {
+    return {
+      thread: { status: read.hasFailed ? "failed" : "loading" },
+      answer: null,
+    };
+  }
+  const { closing, answer } = findQuestionClosing(
+    knowledgeRequestId,
+    read.replies,
+  );
+  return {
+    thread: {
+      status: "read",
+      closing,
+      isComplete: !read.hasMore && !read.hasFailed,
+    },
+    answer,
+  };
+}
+
 const STORED_PREFIX =
   /^Knowledge (?:request|answer(?: \((?:answered|partial)\))?): /;
 
@@ -204,7 +236,7 @@ export function indexLiveWork(
   hasFailed: boolean,
 ): LiveWork {
   return {
-    read: entities !== undefined ? "read" : hasFailed ? "failed" : "loading",
+    read: hasFailed ? "failed" : entities === undefined ? "loading" : "read",
     questions: new Map(
       entities?.knowledgeRequests.map((item) => [item.id, item]),
     ),
@@ -221,8 +253,11 @@ export function describeWorkRef(block: WorkRef, live: LiveWork): string {
       ? live.requests.get(block.requestId)
       : live.handoffs.get(block.handoffId);
   const words = (value: string) => value.replaceAll("_", " ");
-  return current === undefined
-    ? `${words(block.action)} · ${words(block.status)} at that time`
+  if (current === undefined) {
+    return `${words(block.action)} · ${words(block.status)} at that time`;
+  }
+  return live.read === "failed"
+    ? `${words(block.action)} · ${words(current)} at the last read`
     : `${words(block.action)} · now ${words(current)}`;
 }
 

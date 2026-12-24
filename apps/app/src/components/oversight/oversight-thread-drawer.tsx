@@ -17,8 +17,8 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import * as React from "react";
 import {
-  findQuestionClosing,
   readKnowledgeRef,
+  readQuestionThread,
   resolveQuestionState,
   type LiveWork,
 } from "../../lib/ai-questions-model";
@@ -124,14 +124,11 @@ export function OversightThreadDrawer({
       : resolveQuestionState({
           stored: live.questions.get(questionRef.knowledgeRequestId) ?? null,
           storedRead: live.read,
-          thread: {
-            status: "read",
-            closing: findQuestionClosing(
-              questionRef.knowledgeRequestId,
-              replies,
-            ).closing,
-            isComplete: !threadQuery.hasNextPage,
-          },
+          thread: readQuestionThread(questionRef.knowledgeRequestId, {
+            replies,
+            hasMore: threadQuery.hasNextPage,
+            hasFailed: threadQuery.isError,
+          }).thread,
         });
 
   React.useEffect(() => {

@@ -13,13 +13,12 @@ import { MessageSquare } from "lucide-react";
 import * as React from "react";
 import {
   describeQuestionState,
-  findQuestionClosing,
   hasAnswerText,
   needsThreadRead,
+  readQuestionThread,
   resolveQuestionState,
   withoutStoredPrefix,
   type LiveWork,
-  type QuestionThread,
 } from "../../lib/ai-questions-model";
 import {
   identifyOversightSender,
@@ -110,18 +109,11 @@ export function OversightQuestionCard({
         onAccessLost,
       }),
   });
-  const found = findQuestionClosing(
-    knowledgeRequestId,
-    threadQuery.data?.replies ?? [],
-  );
-  const thread: QuestionThread =
-    threadQuery.data !== undefined
-      ? {
-          status: "read",
-          closing: found.closing,
-          isComplete: !threadQuery.data.hasMore,
-        }
-      : { status: threadQuery.isError ? "failed" : "loading" };
+  const { thread, answer } = readQuestionThread(knowledgeRequestId, {
+    replies: threadQuery.data?.replies,
+    hasMore: threadQuery.data?.hasMore ?? true,
+    hasFailed: threadQuery.isError,
+  });
   const state = resolveQuestionState({
     stored,
     storedRead: live.read,
@@ -148,7 +140,6 @@ export function OversightQuestionCard({
             people,
           ),
         );
-  const { answer } = found;
   const showsAnswer = hasAnswerText(state);
   return (
     <li

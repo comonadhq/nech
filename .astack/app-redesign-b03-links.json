@@ -17,6 +17,7 @@
         "b03-current-state",
         "b03-never-reopens",
         "b03-not-known",
+        "b03-failed-refresh",
         "b03-reads-thread",
         "b03-expiry-refresh",
         "b03-live-work"
