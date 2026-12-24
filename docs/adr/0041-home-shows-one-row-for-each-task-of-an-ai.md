@@ -49,7 +49,7 @@ The app no longer opens the last Conversation at the start (amends `0031`).
 ### D6. Live data never moves the row that a person opened
 
 While a task is open, new data changes the text of each row and not its place. A button shows the new order.
-Home reads again at most once in 10 seconds after a live event.
+After a live event, Home reads again 10 seconds after the end of its last read. It never stops a read that runs.
 
 ## Domain and effects
 

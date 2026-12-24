@@ -61,7 +61,13 @@ export function useAgentReports(workspaceSlug: string, filters: ReportFilters) {
     [queryClient, workspaceScope],
   );
 
-  const lastRefreshAt = React.useRef(0);
+  const read = React.useRef({ isRunning: false, endedAt: 0 });
+  React.useEffect(() => {
+    read.current = {
+      isRunning: query.isFetching,
+      endedAt: Math.max(query.dataUpdatedAt, query.errorUpdatedAt),
+    };
+  }, [query.isFetching, query.dataUpdatedAt, query.errorUpdatedAt]);
   const waiting = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   React.useEffect(
     () => () => {
@@ -71,15 +77,18 @@ export function useAgentReports(workspaceSlug: string, filters: ReportFilters) {
   );
   useWorkspaceEvent(["shell"], () => {
     if (waiting.current !== null) return;
-    const delay = Math.max(
-      0,
-      lastRefreshAt.current + LIVE_REFRESH_GAP_MS - Date.now(),
-    );
-    waiting.current = setTimeout(() => {
+    const refreshWhenFree = () => {
+      const gap = read.current.isRunning
+        ? LIVE_REFRESH_GAP_MS
+        : read.current.endedAt + LIVE_REFRESH_GAP_MS - Date.now();
+      if (gap > 0) {
+        waiting.current = setTimeout(refreshWhenFree, gap);
+        return;
+      }
       waiting.current = null;
-      lastRefreshAt.current = Date.now();
       void refresh();
-    }, delay);
+    };
+    refreshWhenFree();
   });
 
   const pages = query.data?.pages;
