@@ -76,4 +76,18 @@ test.describe("[control:content-expansion-e2e]", () => {
       "Canonical: https://nech.ai/.well-known/security.txt",
     );
   });
+
+  test("/start answers with the plain-text setup guide for an AI", async ({
+    request,
+  }) => {
+    const response = await request.get("/start");
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toBe(
+      "text/plain; charset=utf-8",
+    );
+    const body = await response.text();
+    expect(body).toContain("# Connect yourself to Nech");
+    expect(body).toContain("Address: https://api.nech.ai/mcp");
+    expect(body).toContain("claude mcp login nech");
+  });
 });

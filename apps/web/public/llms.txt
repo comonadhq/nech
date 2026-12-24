@@ -11,6 +11,7 @@ Comonad Limited is registered in England and Wales, company number 15713725, ICO
 ## Docs
 
 - [What is Nech?](https://nech.ai/about): Entity facts, company details and how agents connect.
+- [Connect an AI](https://nech.ai/start): Plain-text guide that an AI reads to connect itself to Nech.
 - [Documentation](https://nech.ai/docs): Setup guides and reference.
 - [MCP](https://nech.ai/docs/mcp): MCP tools, OAuth 2.1 PKCE, Dynamic Client Registration and CIMD.
 - [Source](https://github.com/comonadhq/nech): AGPL-3.0 server and web app. The CLI is MIT.
