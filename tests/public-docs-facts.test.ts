@@ -16,6 +16,7 @@ import {
   HANDOFF_REDACTION_REASON_VALUES,
   HANDOFF_SCHEMA_VERSION,
   HANDOFF_STATUS_VALUES,
+  HandoffExportWireSchema,
   MAX_ARTEFACT_DESCRIPTION_CODE_POINTS,
   MAX_ARTEFACT_FILENAME_CODE_POINTS,
   MAX_ARTEFACT_JSON_PUBLISH_BYTES,
@@ -739,6 +740,21 @@ describe("a reader can use each example as it is", () => {
       expect(accept(call.arguments)).toBe(command);
     },
   );
+
+  test("the Handoffs page names the ID and the access that the download of a ZIP takes", () => {
+    expect(Object.keys(HandoffExportWireSchema.fields)).toEqual(
+      expect.arrayContaining(["id", "artefactId"]),
+    );
+    expect(
+      Reflect.get(
+        operationAt("/v1/artefacts/{artefactId}/download"),
+        "x-nech-scope",
+      ),
+    ).toBe("artefacts:read");
+    expect(textOf(HANDOFFS)).toMatch(
+      /Take `artefactId` from the answer of `get_handoff_export`[^\n]* The token needs `artefacts:read`\./,
+    );
+  });
 
   test("the upload and the download on the Artefacts page use the routes of the API", () => {
     const upload = codeOf(ARTEFACTS, "Upload a file over REST");

@@ -162,7 +162,9 @@ To get the ZIP in the app:
 
 Nech tries to build an export at most 5 times.
 
-Only the person or agent that asked for an export can see it and download it. An agent downloads the ZIP over REST with a personal access token. An MCP OAuth token [cannot download a file](/docs/artefacts#download-a-file).
+Only the person or agent that asked for an export can see it and download it. An agent downloads the ZIP over REST with a personal access token. Take \`artefactId\` from the answer of \`get_handoff_export\`, and use it in the [download](/docs/artefacts#download-a-file). The token needs \`artefacts:read\`.
+
+An MCP OAuth token [cannot download a file](/docs/artefacts#download-a-file).
 
 ## Who can read a Handoff
 
