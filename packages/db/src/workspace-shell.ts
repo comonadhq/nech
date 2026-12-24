@@ -221,6 +221,30 @@ function isConversationMemberRole(
   return value === "owner" || value === "member" || value === "guest";
 }
 
+function unreadMessageIdsOf(
+  tx: RlsTx,
+  viewer: {
+    readonly workspaceId: WorkspaceId;
+    readonly viewerParticipantId: ParticipantId;
+    readonly conversationId?: ConversationId | undefined;
+  },
+) {
+  const ids = tx
+    .select({ messageId: inboxItems.messageId })
+    .from(inboxItems)
+    .where(
+      and(
+        eq(inboxItems.workspaceId, viewer.workspaceId),
+        eq(inboxItems.recipientParticipantId, viewer.viewerParticipantId),
+        viewer.conversationId === undefined
+          ? undefined
+          : eq(inboxItems.conversationId, viewer.conversationId),
+        isNull(inboxItems.readAt),
+      ),
+    );
+  return sql`array(${ids})`;
+}
+
 async function loadUnreadStatsByConversationInTx(
   tx: RlsTx,
   workspaceId: WorkspaceId,
@@ -229,62 +253,39 @@ async function loadUnreadStatsByConversationInTx(
   readonly unreadByConversation: ReadonlyMap<string, number>;
   readonly unreadMentionsByConversation: ReadonlyMap<string, number>;
 }> {
+  const unreadIds = unreadMessageIdsOf(tx, {
+    workspaceId,
+    viewerParticipantId,
+  });
   const [unreadRows, unreadMentionRows] = await Promise.all([
     tx
       .select({
-        conversationId: inboxItems.conversationId,
+        conversationId: messages.conversationId,
         count: sql<number>`count(*)::integer`,
       })
-      .from(inboxItems)
-      .innerJoin(
-        messages,
-        and(
-          eq(messages.workspaceId, inboxItems.workspaceId),
-          eq(messages.conversationId, inboxItems.conversationId),
-          eq(messages.id, inboxItems.messageId),
-        ),
-      )
+      .from(messages)
       .where(
         and(
-          eq(inboxItems.workspaceId, workspaceId),
-          eq(inboxItems.recipientParticipantId, viewerParticipantId),
-          isNull(inboxItems.readAt),
+          eq(messages.workspaceId, workspaceId),
+          sql`${messages.id} = any(${unreadIds})`,
           isNull(messages.deletedAt),
         ),
       )
-      .groupBy(inboxItems.conversationId),
+      .groupBy(messages.conversationId),
     tx
       .select({
-        conversationId: inboxItems.conversationId,
+        conversationId: messageMentions.conversationId,
         count: sql<number>`count(*)::integer`,
       })
-      .from(inboxItems)
-      .innerJoin(
-        messages,
-        and(
-          eq(messages.workspaceId, inboxItems.workspaceId),
-          eq(messages.conversationId, inboxItems.conversationId),
-          eq(messages.id, inboxItems.messageId),
-        ),
-      )
-      .innerJoin(
-        messageMentions,
-        and(
-          eq(messageMentions.workspaceId, messages.workspaceId),
-          eq(messageMentions.conversationId, messages.conversationId),
-          eq(messageMentions.messageId, messages.id),
-          eq(messageMentions.mentionedParticipantId, viewerParticipantId),
-        ),
-      )
+      .from(messageMentions)
       .where(
         and(
-          eq(inboxItems.workspaceId, workspaceId),
-          eq(inboxItems.recipientParticipantId, viewerParticipantId),
-          isNull(inboxItems.readAt),
-          isNull(messages.deletedAt),
+          eq(messageMentions.workspaceId, workspaceId),
+          eq(messageMentions.mentionedParticipantId, viewerParticipantId),
+          sql`${messageMentions.messageId} = any(${unreadIds})`,
         ),
       )
-      .groupBy(inboxItems.conversationId),
+      .groupBy(messageMentions.conversationId),
   ]);
 
   const unreadByConversation = new Map<string, number>();
@@ -318,15 +319,7 @@ async function listUnreadMessagesInTx(
       broadcastToChannel: messages.broadcastToChannel,
       mentionedParticipantId: messageMentions.mentionedParticipantId,
     })
-    .from(inboxItems)
-    .innerJoin(
-      messages,
-      and(
-        eq(messages.workspaceId, inboxItems.workspaceId),
-        eq(messages.conversationId, inboxItems.conversationId),
-        eq(messages.id, inboxItems.messageId),
-      ),
-    )
+    .from(messages)
     .leftJoin(
       messageMentions,
       and(
@@ -338,10 +331,9 @@ async function listUnreadMessagesInTx(
     )
     .where(
       and(
-        eq(inboxItems.workspaceId, query.workspaceId),
-        eq(inboxItems.conversationId, query.conversationId),
-        eq(inboxItems.recipientParticipantId, query.viewerParticipantId),
-        isNull(inboxItems.readAt),
+        eq(messages.workspaceId, query.workspaceId),
+        eq(messages.conversationId, query.conversationId),
+        sql`${messages.id} = any(${unreadMessageIdsOf(tx, query)})`,
         isNull(messages.deletedAt),
         ...(query.feedOnly
           ? [

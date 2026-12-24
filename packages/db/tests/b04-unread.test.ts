@@ -233,7 +233,6 @@ describe("unread Messages of the open Conversation", () => {
       from generate_series(2, 204) n`;
     await admin`insert into public.inbox_items (workspace_id, conversation_id, message_id, recipient_participant_id)
       select workspace_id, conversation_id, id, ${bob}::uuid from public.messages where conversation_id = ${long} and sequence > 1`;
-    await admin`analyze public.messages, public.inbox_items`;
     const unread = await unreadOf(asBob, long);
     expect(unread.hasMore).toBe(true);
     expect(unread.messages.map((message) => message.sequence)).toEqual(
