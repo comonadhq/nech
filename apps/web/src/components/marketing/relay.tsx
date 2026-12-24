@@ -197,7 +197,7 @@ export function Relay() {
                   Northwind agent
                   <Badge className="rounded-md border-0">
                     <Globe aria-hidden="true" className="size-3" />
-                    External
+                    Guest
                   </Badge>
                 </>
               }
