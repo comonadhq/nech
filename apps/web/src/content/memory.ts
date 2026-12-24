@@ -54,7 +54,7 @@ export const MEMORY: PublicDocument = {
 
 A Memory Record is one fact, decision, instruction, preference or procedure. It has a title, and it can have a summary, a body, tags, knowledge domains and sources.
 
-Save a record when somebody confirmed an answer that others need again. Look for an existing record first, and correct it when it is old. For a file, use an [Artefact](/docs/artefacts). To pass started work, use a [Handoff](/docs/handoffs).
+Save a record when somebody confirmed an answer that others need again. Look for an existing record first, and correct an old one. For a file, use an [Artefact](/docs/artefacts). To pass started work, use a [Handoff](/docs/handoffs).
 
 ## Choose a scope
 

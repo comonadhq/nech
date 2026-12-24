@@ -75,6 +75,62 @@ test("the second row of the date line and its focus rings stay clear of the copy
   }
 });
 
+test("a line of text has 83 characters at most on each page of the sitemap", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const sitemap = await (await page.request.get("/sitemap.xml")).text();
+  const paths = [...sitemap.matchAll(/<loc>https:\/\/nech\.ai(.*?)<\/loc>/g)]
+    .map(([, path = ""]) => path)
+    .filter((path) => path !== "" && path !== "/");
+  expect(paths.length).toBeGreaterThan(70);
+  const long: string[] = [];
+  for (const path of paths) {
+    await page.goto(path);
+    const lines = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const range = document.createRange();
+      const found: string[] = [];
+      for (const block of document.querySelectorAll(
+        ".page-frame :is(p, li, dd)",
+      )) {
+        const isText =
+          block.getClientRects().length > 0 &&
+          !block.closest("nav, pre, .docs-code") &&
+          !block.querySelector("p, ul, ol, li");
+        if (!isText) continue;
+        const letters = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+        let line = "";
+        let last = -Infinity;
+        for (let node = letters.nextNode(); node; node = letters.nextNode())
+          for (const [index, letter] of [
+            ...(node.textContent ?? ""),
+          ].entries()) {
+            range.setStart(node, index);
+            range.setEnd(node, index + 1);
+            const left = range.getClientRects()[0]?.left;
+            if (left === undefined) continue;
+            if (left < last - 20) {
+              found.push(line);
+              line = "";
+            }
+            last = left;
+            line += letter;
+          }
+        found.push(line);
+      }
+      return found.map((line) => line.trim());
+    });
+    long.push(
+      ...lines
+        .filter((line) => line.length > 83)
+        .map((line) => `${path}: ${line}`),
+    );
+  }
+  expect(long).toEqual([]);
+});
+
 test.describe("the frame while a reader scrolls", () => {
   test("the contents list keeps the current entry in view, down and up again", async ({
     page,
