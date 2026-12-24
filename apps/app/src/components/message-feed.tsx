@@ -77,12 +77,15 @@ export function MessageFeed({
     pageLimit: MAX_SEEK_PAGES,
     hasAskedForPage: false,
   }));
+  const isAtEndRef = React.useRef(false);
+  const isAtEndNow = React.useCallback(() => isAtEndRef.current, []);
   const history = useFeedHistory({
     workspaceSlug,
     view,
     refreshTick,
     isSeeking: place.kind === "seeking",
     isAtEnd: reading.view.isAtEnd,
+    isAtEndNow,
   });
   const { messages: orderedMessages, loading, error, loadOlder } = history;
   const { refresh } = history;
@@ -113,7 +116,10 @@ export function MessageFeed({
     isReady: place.kind === "ready",
     isUnseen: reading.isUnseen,
     onSeen: reading.reportSeen,
-    onViewChange: reading.reportView,
+    onViewChange: (next) => {
+      isAtEndRef.current = next.isAtEnd;
+      reading.reportView(next);
+    },
   });
 
   const oldest = orderedMessages[0];

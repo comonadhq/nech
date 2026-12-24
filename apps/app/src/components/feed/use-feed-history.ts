@@ -38,12 +38,14 @@ export function useFeedHistory({
   refreshTick,
   isSeeking,
   isAtEnd,
+  isAtEndNow,
 }: {
   readonly workspaceSlug: string;
   readonly view: WorkspaceShellView;
   readonly refreshTick: number | undefined;
   readonly isSeeking: boolean;
   readonly isAtEnd: boolean;
+  readonly isAtEndNow: () => boolean;
 }): FeedHistory {
   const conversation = activeConversationIdOf(view) ?? "";
   const headCursorRef = React.useRef<string | null>(view.nextBeforeSequence);
@@ -189,13 +191,27 @@ export function useFeedHistory({
 
   const hasKeptOlder = leftHead.length > 0 || history.pagesLoaded > 0;
   React.useEffect(() => {
-    if (!isAtEnd) hasLoadedAtEndRef.current = false;
-    if (!isAtEnd || isSeeking || !hasKeptOlder || hasLoadedAtEndRef.current)
+    const isStillAtEnd = isAtEnd && isAtEndNow();
+    if (!isStillAtEnd) hasLoadedAtEndRef.current = false;
+    if (
+      !isStillAtEnd ||
+      isSeeking ||
+      !hasKeptOlder ||
+      hasLoadedAtEndRef.current
+    )
       return;
     queue.dropReload();
     setLeftHead([]);
     controller.reset(conversation);
-  }, [controller, conversation, hasKeptOlder, isAtEnd, isSeeking]);
+  }, [
+    controller,
+    conversation,
+    hasKeptOlder,
+    isAtEnd,
+    isAtEndNow,
+    isSeeking,
+    queue,
+  ]);
 
   useWorkspaceEvent(["history"], () => void queue.requestReload(), {
     conversationId: conversation,

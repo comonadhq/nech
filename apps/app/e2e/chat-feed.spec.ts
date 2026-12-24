@@ -682,6 +682,13 @@ test.describe("on a phone", () => {
   });
 });
 
+async function readAll({ sql, general }: Board, person: Sender) {
+  await sql`update public.inbox_items set read_at = now() where recipient_participant_id = ${person.id}`;
+  await sql`update public.conversation_members set last_read_sequence =
+    (select last_sequence from public.conversations where id = ${general})
+    where conversation_id = ${general} and participant_id = ${person.id}`;
+}
+
 test("[control:b04-e2e-audit-scroll] on a phone, Load more of the Channel Audit comes into the view", async ({
   board,
   page,
@@ -699,6 +706,41 @@ test("[control:b04-e2e-audit-scroll] on a phone, Load more of the Channel Audit 
   await page.mouse.wheel(0, 5_000);
   await expect(more).toBeInViewport({ ratio: 1 });
 });
+
+for (const state of ["visible", "hidden"] as const) {
+  test(`[control:b04-e2e-gap] in a ${state} tab, more than one page of new Messages at once leaves no gap and keeps the old text`, async ({
+    board,
+    page,
+  }) => {
+    const { alice, bob } = board;
+    await page.addInitScript(() => {
+      let tab: DocumentVisibilityState = "visible";
+      Object.defineProperty(document, "visibilityState", { get: () => tab });
+      window.addEventListener("test:visibility", (event) => {
+        tab = event instanceof CustomEvent ? event.detail : tab;
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    });
+    await seedMessages(board, alice, bob, notes(1, 60));
+    await readAll(board, bob);
+    await bob.login(page);
+    await waitForPlace(page);
+    await expect(inFeed(page, "Board note 60")).toBeInViewport();
+    await page.evaluate(
+      (detail) =>
+        window.dispatchEvent(new CustomEvent("test:visibility", { detail })),
+      state,
+    );
+    await seedMessages(board, alice, bob, notes(61, 180));
+    await alice.message("Board note 181");
+    await expect(inFeed(page, "Board note 181")).toHaveCount(1);
+    for (const text of ["Board note 60", "Board note 61", "Board note 120"])
+      await expect(inFeed(page, text)).toHaveCount(1);
+    await expect(
+      inFeed(page, state === "visible" ? "Board note 61" : "Board note 60"),
+    ).toBeInViewport();
+  });
+}
 
 test("[control:b04-e2e-many-files] with 50 files on a small phone, the list scrolls and the field and Send stay in view", async ({
   board,
