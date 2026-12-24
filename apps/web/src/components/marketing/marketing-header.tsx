@@ -2,6 +2,7 @@ import { BookOpen, LogIn } from "lucide-react";
 import { SIGN_IN_URL, SOURCE_URL } from "../../lib/links";
 import { isWaitlistOpen } from "../../lib/waitlist-client";
 import { BrandMark } from "../brand-mark";
+import { CurrentLink } from "../current-link";
 import { ProductLogo } from "../product-logo";
 
 const LINKS = [
@@ -53,14 +54,14 @@ export function MarketingHeader({
           <BrandMark />
         </a>
         {textLinks.map(({ label, href, icon, visibility }) => (
-          <a
+          <CurrentLink
             key={href}
             href={href}
             className={`${visibility} items-center gap-1.5 py-2 underline-offset-4 hover:underline`}
           >
             {icon}
             {label}
-          </a>
+          </CurrentLink>
         ))}
         <a
           href={mainLink.href}

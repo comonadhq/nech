@@ -20,6 +20,7 @@ export default function GuestLinksPage() {
   return (
     <PublicArticle
       source={GUEST_POST_MARKDOWN}
+      backHref="/updates"
       jsonLd={pageJsonLd({
         type: "Article",
         path: PATH,
