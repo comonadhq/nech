@@ -10,6 +10,7 @@ import {
   PageFrame,
   type PageFrameProps,
 } from "../src/components/page-frame/page-frame";
+import { scrollToShow } from "../src/components/page-frame/scroll-to-show";
 import type { DaySection } from "../src/lib/public-page/read";
 import { serverHtml } from "./server-html";
 import { selectorList, siteRules } from "./site-styles";
@@ -246,6 +247,27 @@ describe("current entry of the contents list", () => {
     expect(currentSection(sections, { place, hash })).toBe(expected);
   });
 
+  test.each([
+    ["stays while the entry is in view", 200, { top: 300, bottom: 330 }, 200],
+    [
+      "goes down to an entry below the view",
+      0,
+      { top: 1261, bottom: 1291 },
+      439,
+    ],
+    ["goes up to an entry above the view", 439, { top: 23, bottom: 53 }, 414],
+    [
+      "stops at the start for the first entries",
+      20,
+      { top: 10, bottom: 40 },
+      0,
+    ],
+  ])("the list %s", (_name, scrollTop, entry, expected) => {
+    expect(scrollToShow(scrollTop, entry, { top: 0, bottom: 900 })).toBe(
+      expected,
+    );
+  });
+
   test("a page with no section has no current entry", () => {
     expect(currentSection([], { place: "end", hash: "" })).toBeUndefined();
   });
@@ -322,6 +344,7 @@ describe("reading aids", () => {
       ".docs-nav",
       ".mk-relay[data-pinned] .mk-relay-stage",
       ".page-contents",
+      ".page-contents::after",
       ".release-date",
     ]);
     expect(

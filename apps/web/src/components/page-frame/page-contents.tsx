@@ -1,9 +1,10 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { onFirstUse } from "../docs/first-use";
 import { ContentsLinks, type ContentsEntry } from "./contents-links";
 import { currentSection, type ReadingPlace } from "./current-section";
+import { scrollToShow } from "./scroll-to-show";
 
 const PLACE_EVENTS = ["scroll", "resize", "hashchange"] as const;
 
@@ -39,6 +40,16 @@ const ClosedContents = onFirstUse(
   ContentsLinks,
 );
 
+function showCurrentEntry(list: HTMLElement): void {
+  const entry = list.querySelector("[aria-current]")?.getBoundingClientRect();
+  if (entry === undefined) return;
+  const { top, bottom } = list.getBoundingClientRect();
+  list.scrollTop = scrollToShow(list.scrollTop, entry, {
+    top: Math.max(0, top),
+    bottom: Math.min(window.innerHeight, bottom),
+  });
+}
+
 function ScrolledContents({
   entries,
 }: {
@@ -49,7 +60,16 @@ function ScrolledContents({
     () => sectionInView(entries),
     () => entries[0]?.id,
   );
-  return <ContentsLinks entries={entries} current={current} />;
+  const list = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (list.current !== null) showCurrentEntry(list.current);
+  }, [current]);
+  return (
+    <nav ref={list} aria-label="On this page" className="page-contents">
+      <p aria-hidden="true">On this page</p>
+      <ContentsLinks entries={entries} current={current} />
+    </nav>
+  );
 }
 
 export function PageContents({
@@ -62,10 +82,7 @@ export function PageContents({
       <nav aria-label="On this page" className="page-contents-closed">
         <ClosedContents entries={entries} />
       </nav>
-      <nav aria-label="On this page" className="page-contents">
-        <p aria-hidden="true">On this page</p>
-        <ScrolledContents entries={entries} />
-      </nav>
+      <ScrolledContents entries={entries} />
     </>
   );
 }

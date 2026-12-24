@@ -792,6 +792,22 @@
       scrollbar-width: none;
     }
 
+    @supports (animation-timeline: scroll()) {
+      .page-contents::after {
+        content: "";
+        position: sticky;
+        bottom: -0.75rem;
+        display: block;
+        height: 4rem;
+        margin-top: -4rem;
+        background: linear-gradient(transparent, var(--nech-color-canvas));
+        opacity: 0;
+        pointer-events: none;
+        animation: more-contents linear both;
+        animation-timeline: scroll();
+      }
+    }
+
     .page-contents > p {
       margin: 0 0 0.375rem;
       font-size: 0.875rem;
@@ -1002,6 +1018,17 @@
     border: 2px solid CanvasText;
     background: Canvas;
     color: CanvasText;
+  }
+}
+
+@keyframes more-contents {
+  from,
+  90% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
   }
 }
 
