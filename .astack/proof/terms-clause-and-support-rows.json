@@ -1,0 +1,521 @@
+{
+  "version": 1,
+  "change": "terms-clause-and-support-rows",
+  "base": "bb49374b159f49b2159faf028f0ae7cbb3968f08",
+  "scope": [
+    {
+      "path": ".astack/archive/app-redesign-b17.json",
+      "obligation": "ML-LEGAL-01"
+    },
+    {
+      "path": ".astack/marketing-landing-links.json",
+      "obligation": "ML-LEGAL-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b17.json",
+      "obligation": "ML-LEGAL-01"
+    },
+    {
+      "path": ".astack/proof/terms-clause-and-support-rows.json",
+      "obligation": "ML-LEGAL-01"
+    },
+    {
+      "path": "apps/web/src/content/support.ts",
+      "obligation": "ML-LEGAL-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page.tsx",
+      "obligation": "ML-LEGAL-01"
+    },
+    {
+      "path": "apps/web/tests/content-expansion.test.ts",
+      "obligation": "ML-LEGAL-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "WL-SAFE-01"
+    }
+  ],
+  "domain": {
+    "context": "Protocols",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/marketing-landing.md",
+    "aggregate": {
+      "path": "packages/protocols/src/resend-waitlist.ts",
+      "symbol": "WaitlistClaim"
+    },
+    "terms": [
+      "Waiting List",
+      "Waitlist Claim",
+      "Shared Rate Limit",
+      "Fallback Limiter",
+      "Data Residency",
+      "External Contact",
+      "Agent Preset",
+      "MCP Prompt",
+      "UI SDK Gate"
+    ],
+    "invariants": [
+      {
+        "name": "A write to the Contact needs a fresh authentic press on Confirm, or a form post for a person who had not left",
+        "modelRef": "WL1WritesNeedConsent"
+      },
+      {
+        "name": "Only a confirmed claim newer than the marker on the Contact can bring a person back",
+        "modelRef": "WL2OptInNeedsNewerClaim"
+      },
+      {
+        "name": "A claim that is older than an unsubscribe never subscribes the person again",
+        "modelRef": "WL2LeftPersonStaysOut"
+      },
+      {
+        "name": "The form never writes for a person who left, and no form write clears an unsubscribe",
+        "modelRef": "FormNeverBringsBackALeaver"
+      },
+      {
+        "name": "The form writes nothing for a person who is on the list",
+        "modelRef": "FormWritesOnlyOnce"
+      },
+      {
+        "name": "The first refused Resend call stops the plan of a press and of the form",
+        "modelRef": "L4FirstRefusalStopsPlan"
+      },
+      {
+        "name": "The marker is the last write to the Contact, and the Event follows it",
+        "modelRef": "L4MarkerIsLastContactWrite"
+      },
+      {
+        "name": "A retry of Confirm after a stored marker sends only the Event",
+        "modelRef": "L4RetrySendsOnlyEvent"
+      },
+      {
+        "name": "One address gets at most one accepted email in 24 hours",
+        "modelRef": "WL3OneEmailInADay"
+      },
+      {
+        "name": "The accepted emails of one UTC day stay within the daily budget",
+        "modelRef": "WL3DailyBudgetHolds"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/marketing-landing-links.json",
+      "criteria": [
+        "ML-HERO-01",
+        "ML-MOTION-01",
+        "ML-A11Y-01",
+        "ML-SPEED-01",
+        "WL-JOIN-01",
+        "WL-SAFE-01",
+        "ML-LEGAL-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
+        "decision": "D7"
+      },
+      {
+        "file": "docs/adr/0036-waiting-list-adds-a-new-address-at-once.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0036-waiting-list-adds-a-new-address-at-once.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0036-waiting-list-adds-a-new-address-at-once.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0036-waiting-list-adds-a-new-address-at-once.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0036-waiting-list-adds-a-new-address-at-once.md",
+        "decision": "D5"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The Resend paths, body shapes, idempotency keys, write order and consent rule behind packages/protocols, and the sealed claim, the pinned host, the limits and the uniform replies behind two public routes of apps/api.",
+    "callersKnow": [
+      "parseWaitlistIntake and parseWaitlistConfirmToken read untrusted form bodies once, and WAITLIST_HTTP_STATUS gives each reply one status.",
+      "sealWaitlistToken and openWaitlistToken carry the claim for 24 hours, and no table stores it.",
+      "planWaitlistConfirm returns the ordered calls for one claim and one Contact state, and mountWaitlistRoutes sends them until the first refusal."
+    ],
+    "deletionTest": "Without packages/protocols/src/resend-waitlist.ts, the route handlers must hold the write order, the marker rule and the idempotency keys, and no test can check the consent rule without a network fake.",
+    "alternatives": [
+      {
+        "name": "Call Resend from the route handlers",
+        "rejectedBecause": "The consent rule and the write order then mix with HTTP replies, and each test needs a fake network."
+      },
+      {
+        "name": "Keep the claims in a Postgres table",
+        "rejectedBecause": "It adds a migration and a second copy of personal data for people who never confirm."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/api/src/waitlist.ts",
+          "symbol": "mountWaitlistRoutes"
+        },
+        "modelAction": "ReceiveRequest"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/waitlist-token.ts",
+          "symbol": "openWaitlistToken"
+        },
+        "modelAction": "ReceiveRequest"
+      },
+      {
+        "concrete": {
+          "path": "packages/protocols/src/resend-waitlist.ts",
+          "symbol": "parseContactLookup"
+        },
+        "modelAction": "PlanConfirm"
+      },
+      {
+        "concrete": {
+          "path": "packages/protocols/src/resend-waitlist.ts",
+          "symbol": "planWaitlistConfirm"
+        },
+        "modelAction": "PlanConfirm"
+      },
+      {
+        "concrete": {
+          "path": "packages/protocols/src/resend-waitlist.ts",
+          "symbol": "planWaitlistJoin"
+        },
+        "modelAction": "PlanForm"
+      },
+      {
+        "concrete": {
+          "path": "packages/protocols/src/resend-waitlist.ts",
+          "symbol": "parseNewsChoice"
+        },
+        "modelAction": "FailContactRead"
+      },
+      {
+        "concrete": {
+          "path": "packages/protocols/src/resend-waitlist.ts",
+          "symbol": "readResendWrite"
+        },
+        "modelAction": "ApplyCall"
+      },
+      {
+        "concrete": {
+          "path": "packages/protocols/src/resend-waitlist.ts",
+          "symbol": "buildConfirmationEmail"
+        },
+        "modelAction": "SendEmail"
+      }
+    ],
+    "omitted": []
+  },
+  "model": {
+    "module": "formal/WaitlistConsent.tla",
+    "config": "formal/WaitlistConsent.cfg",
+    "invariants": [
+      "TypeOK",
+      "WL1WritesNeedConsent",
+      "WL2OptInNeedsNewerClaim",
+      "WL2LeftPersonStaysOut",
+      "FormNeverBringsBackALeaver",
+      "FormWritesOnlyOnce",
+      "L4FirstRefusalStopsPlan",
+      "L4MarkerIsLastContactWrite",
+      "L4RetrySendsOnlyEvent",
+      "WL3OneEmailInADay",
+      "WL3DailyBudgetHolds",
+      "WaitlistConsentSafety"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "One listed address and one stranger, one form post and one press on Confirm at the same time, three clock ticks with two ticks for one day, a daily budget of one email, at most three Contact writes and one Event for each plan, and four results for each vendor call: written, refused, lost before the effect and lost after the effect."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "ReceiveRequest",
+      "original": "  /\\ method = \"POST\"\n",
+      "replacement": "",
+      "defect": "N01: a page GET is handled like a press on Confirm",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL1WritesNeedConsent"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "ReceiveRequest",
+      "original": "  /\\ sealed\n",
+      "replacement": "",
+      "defect": "N02: a forged link is accepted",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL1WritesNeedConsent"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "ReceiveRequest",
+      "original": "now - claim < Day",
+      "replacement": "now - claim <= MaxNow",
+      "defect": "N03: the expiry is not checked",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL1WritesNeedConsent"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "ReceiveRequest",
+      "original": "now - claim < Day",
+      "replacement": "now - claim <= Day",
+      "defect": "N04: a link at exactly 24 hours is accepted",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL1WritesNeedConsent"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "PlanConfirm",
+      "original": "marker < press[p].claim",
+      "replacement": "marker # press[p].claim",
+      "defect": "N05: an older claim is accepted over a newer marker",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL2OptInNeedsNewerClaim"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "PlanConfirm",
+      "original": "marker < press[p].claim",
+      "replacement": "marker <= press[p].claim",
+      "defect": "N06: an equal marker counts as an older one",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL2OptInNeedsNewerClaim"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "Leave",
+      "original": "  /\\ UNCHANGED <<now, mailing, contactExists, marker, applied, press, form, confirmed, history>>",
+      "replacement": "  /\\ marker' = Nothing\n  /\\ UNCHANGED <<now, mailing, contactExists, applied, press, form, confirmed, history>>",
+      "defect": "N07: an unsubscribe drops the marker",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL2LeftPersonStaysOut"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "ApplyCall",
+      "original": "THEN Tail(@) ELSE <<>>,",
+      "replacement": "THEN Tail(@) ELSE Tail(@),",
+      "defect": "N08: the plan goes on after a refused call",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4FirstRefusalStopsPlan"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "PlanConfirm",
+      "original": "           THEN <<\"add_segment\", \"opt_in_topic\", \"patch_contact\", \"send_event\">>",
+      "replacement": "           THEN <<\"patch_contact\", \"add_segment\", \"opt_in_topic\", \"send_event\">>",
+      "defect": "N09: the marker is written before the Segment and the Topic",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4MarkerIsLastContactWrite"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "PlanConfirm",
+      "original": "<<\"create_contact\", \"send_event\">>\n         ELSE IF marker = Nothing",
+      "replacement": "<<\"send_event\", \"create_contact\">>\n         ELSE IF marker = Nothing",
+      "defect": "N10: the Event goes out before the Contact",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4MarkerIsLastContactWrite"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "ApplyCall",
+      "original": "          ![p].calls = IF outcome = \"written\" THEN Tail(@) ELSE <<>>,\n          ![p].refused = (@ \\/ outcome # \"written\")]",
+      "replacement": "          ![p].calls = IF outcome # \"refused\" THEN Tail(@) ELSE <<>>,\n          ![p].refused = (@ \\/ outcome = \"refused\")]",
+      "defect": "N11: a lost answer counts as a written call",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4MarkerIsLastContactWrite"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "PlanConfirm",
+      "original": "THEN <<\"send_event\">>",
+      "replacement": "THEN <<>>",
+      "defect": "N12: a retry with a stored marker drops the failed Event",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4RetrySendsOnlyEvent"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "PlanConfirm",
+      "original": "THEN <<\"send_event\">>",
+      "replacement": "THEN <<\"add_segment\", \"send_event\">>",
+      "defect": "N13: a retry with a stored marker writes the Segment again",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4RetrySendsOnlyEvent"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "SendEmail",
+      "original": "email.address = address /\\ now - email.acceptedAt < Day",
+      "replacement": "email.address = address /\\ email.claim = signup[address] /\\ now - email.acceptedAt < Day",
+      "defect": "N14: the email key changes with the submit time",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL3OneEmailInADay"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "SendEmail",
+      "original": "  /\\ UNCHANGED <<now, charges, contact, press, form, confirmed, history>>",
+      "replacement": "  /\\ charges' = IF outcome = \"written\"\n                   THEN charges\n                   ELSE [charges EXCEPT ![signup[address] \\div Day] = @ - 1]\n  /\\ UNCHANGED <<now, contact, press, form, confirmed, history>>",
+      "defect": "N15: the charge is given back after a lost answer",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL3DailyBudgetHolds"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "ReceiveRequest",
+      "original": "!.markerStored = (\"marker\" \\in applied[claim])]]\n  /\\ UNCHANGED <<now, mailing, contact, form, confirmed, history>>",
+      "replacement": "!.markerStored = (\"marker\" \\in applied[claim])]]\n  /\\ applied' = [applied EXCEPT ![claim] = @ \\cup {\"segment\"}]\n  /\\ UNCHANGED <<now, mailing, contactExists, marker, left, form, confirmed, history>>",
+      "defect": "N16: the receipt of a request writes to the Contact",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL1WritesNeedConsent"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "PlanForm",
+      "original": "IF left \\/ marker # Nothing",
+      "replacement": "IF marker # Nothing",
+      "defect": "N17: the form writes for a person who left",
+      "expect": {
+        "kind": "invariant",
+        "name": "FormNeverBringsBackALeaver"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "ApplyFormCall",
+      "original": "left' = left\n",
+      "replacement": "left' = (left /\\ call \\notin SubscribingCalls)\n",
+      "defect": "N18: a form write clears an unsubscribe",
+      "expect": {
+        "kind": "invariant",
+        "name": "FormNeverBringsBackALeaver"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "PlanForm",
+      "original": "IF left \\/ marker # Nothing",
+      "replacement": "IF left",
+      "defect": "N19: the form writes again for a person on the list",
+      "expect": {
+        "kind": "invariant",
+        "name": "FormWritesOnlyOnce"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "ApplyFormCall",
+      "original": "rest == IF outcome = \"written\" THEN Tail(form.calls) ELSE <<>>",
+      "replacement": "rest == Tail(form.calls)",
+      "defect": "N20: the form goes on after a refused call",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4FirstRefusalStopsPlan"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "PlanForm",
+      "original": "           ELSE <<\"add_segment\", \"opt_in_topic\", \"patch_contact\", \"send_event\">>",
+      "replacement": "           ELSE <<\"patch_contact\", \"add_segment\", \"opt_in_topic\", \"send_event\">>",
+      "defect": "N21: the form writes the marker before the Segment and the Topic",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4MarkerIsLastContactWrite"
+      }
+    },
+    {
+      "file": "formal/WaitlistConsent.tla",
+      "action": "PlanForm",
+      "original": "             THEN <<\"create_contact\", \"send_event\">>",
+      "replacement": "             THEN <<\"send_event\", \"create_contact\">>",
+      "defect": "N22: the form sends the Event before the Contact",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4MarkerIsLastContactWrite"
+      }
+    }
+  ],
+  "limits": [
+    "The formal model covers the waiting list only, and this change does not touch it. The control content-expansion covers the role of each line on the public pages: the acceptance clause of the terms is body text, one metadata line follows each page title, and each support row holds the title and the detail of its docs page.",
+    "The model does not hold the idempotency key of the Event. The control waitlist-event-key covers it.",
+    "WL2LeftPersonStaysOut and the first part of L4RetrySendsOnlyEvent exclude the states in which an older claim overwrote a newer marker. Resend has no conditional write, so two overlapped writes for one address can do that.",
+    "The gate runs one press on Confirm. One run with two presses and one form post was clean too, with 2,204,548 distinct states. It is too slow for the gate. It ran before the first form counted every post. That change only removes steps from the model, so it adds no state.",
+    "The model has no choice for the news Topic alone. The controls waitlist-join-left-person and waitlist-left-person cover it. ADR 0036 records the rest: a failed last write plus a later opt-out of the news only.",
+    "The model does not hold the limit of 1,000 posts a day, the equal reply or the rule that no shared count shows who left. The controls waitlist-join-daily-budget, waitlist-join-uniform-reply and waitlist-join-no-shared-count cover them.",
+    "The refusal for a person who left ends the press with no change, as the action FailContactRead does. The model has no rule about the words of that reply. The control waitlist-left-person covers them.",
+    "The daily budget counts by the UTC day of the request. When Redis is out, each API machine uses its own local budget.",
+    "The model assumes the documented Resend behaviour of idempotency keys, Contact properties and Topics. Two runs of the API code and one run of the live site used the real Resend with test addresses on 23 December 2026. No automatic test does.",
+    "The brand, the pages, the cords, the share images and the MCP text have no formal model. The linked unit, render and Playwright controls check them, and Playwright ran only in Chromium."
+  ]
+}
