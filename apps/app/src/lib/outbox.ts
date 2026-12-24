@@ -73,7 +73,15 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
         ...outbox,
         {
           submission: event.submission,
-          afterSequence: event.afterSequence,
+          afterSequence: outbox
+            .flatMap(({ status }) =>
+              status.kind === "sent" ? [status.sequence] : [],
+            )
+            .reduce(
+              (last, sequence) =>
+                BigInt(sequence) > BigInt(last) ? sequence : last,
+              event.afterSequence,
+            ),
           status: { kind: "waiting" },
           mayHaveArrived: false,
         },

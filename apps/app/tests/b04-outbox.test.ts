@@ -205,6 +205,19 @@ describe("Outbox", () => {
     expect(nextFailedKey(write(EMPTY_OUTBOX, "a"), "a")).toBeNull();
   });
 
+  test("[control:b04-outbox-after-sent] a text written after a confirmed send stays below it, also before the feed shows that send", () => {
+    let outbox = write(EMPTY_OUTBOX, "a");
+    outbox = reduceOutbox(outbox, { kind: "send", key: "a" });
+    outbox = reduceOutbox(outbox, {
+      kind: "confirm",
+      key: "a",
+      messageId: "id-a",
+      sequence: "9",
+    });
+    outbox = write(outbox, "b");
+    expect(outbox.map((entry) => entry.afterSequence)).toEqual(["7", "9"]);
+  });
+
   test("[control:b04-outbox-delete] only a failed text can be deleted, and the others stay", () => {
     let outbox = write(write(EMPTY_OUTBOX, "a"), "b");
     outbox = reduceOutbox(outbox, { kind: "send", key: "a" });
