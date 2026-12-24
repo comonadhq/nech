@@ -23,7 +23,7 @@ const COMPANY_FACTS = [
   "15713725",
   "GB 519 2326 95",
   "71-75 Shelton Street, Covent Garden, London WC2H 9JQ",
-  "alex@comonad.co.uk",
+  "support@nech.ai",
 ];
 
 const ARTICLE_13_ITEMS: ReadonlyArray<
@@ -239,8 +239,8 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
       ],
     ]);
     expect(linksIn(html)).toContainEqual([
-      "alex@comonad.co.uk",
-      "mailto:alex@comonad.co.uk",
+      "support@nech.ai",
+      "mailto:support@nech.ai",
     ]);
     expect(
       readableText(html).match(
