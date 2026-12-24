@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type {
-  HumanWorkspaceMembershipDto,
-  WorkspaceShellChannelDto,
-  WorkspaceShellDirectMessageDto,
-} from "@nech/contracts";
+import type { HumanWorkspaceMembershipDto } from "@nech/contracts";
 import { NextRequest } from "next/server";
 import { proxy } from "../src/proxy";
 import {
@@ -17,7 +13,6 @@ import {
   parseActiveWorkspaceCookie,
   readCookieValueFromHeader,
   recordActiveWorkspaceEntry,
-  resolveLastConversationPath,
   resolveWorkspaceEntry,
   serializeActiveWorkspaceCookie,
 } from "../src/lib/active-workspace";
@@ -32,9 +27,7 @@ const WS_B = "22222222-2222-4222-8222-222222222222";
 const WS_C = "33333333-3333-4333-8333-333333333333";
 const CONV_GEN = "44444444-4444-4444-8444-444444444444";
 const CONV_ENG = "55555555-5555-4555-8555-555555555555";
-const CONV_ARCHIVED = "66666666-6666-4666-8666-666666666666";
 const CONV_DM = "77777777-7777-4777-8777-777777777777";
-const CONV_OVERSIGHT = "88888888-8888-4888-8888-888888888888";
 
 function membership(
   workspaceId: string,
@@ -47,39 +40,6 @@ function membership(
     workspaceName,
     participantId: "99999999-9999-4999-8999-999999999999",
     role: "owner",
-  };
-}
-
-function channel(
-  conversationId: string,
-  slug: string,
-  archivedAt: string | null = null,
-): WorkspaceShellChannelDto {
-  return {
-    conversationId,
-    slug,
-    name: slug,
-    purpose: "",
-    kind: "public_channel",
-    archivedAt,
-    lastSequence: "1",
-    lastReadSequence: "1",
-    unreadCount: 0,
-    unreadMentionCount: 0,
-    viewerRole: "owner",
-    instructionVersion: 0,
-  };
-}
-
-function dm(conversationId: string): WorkspaceShellDirectMessageDto {
-  return {
-    conversationId,
-    kind: "dm",
-    unreadCount: 0,
-    unreadMentionCount: 0,
-    lastSequence: "1",
-    lastReadSequence: "1",
-    participants: [],
   };
 }
 
@@ -214,53 +174,6 @@ describe("active-workspace cookie, entry resolver, and expectedWorkspaceId guard
         { workspaceId: WS_C, conversationId: CONV_GEN },
       ]),
     ).toEqual({ kind: "redirect", location: "/w/alex" });
-
-    const channels = [
-      channel(CONV_GEN, "general"),
-      channel(CONV_ENG, "engineering"),
-      channel(CONV_ARCHIVED, "old-ops", "2026-12-01T00:00:00.000Z"),
-    ];
-    const directMessages = [dm(CONV_DM)];
-
-    expect(
-      resolveLastConversationPath({
-        workspaceSlug: "alex",
-        workspaceId: WS_A,
-        channels,
-        directMessages,
-        cookieEntries: [{ workspaceId: WS_A, conversationId: CONV_ENG }],
-      }),
-    ).toBe("/w/alex/channels/engineering");
-
-    expect(
-      resolveLastConversationPath({
-        workspaceSlug: "alex",
-        workspaceId: WS_A,
-        channels,
-        directMessages,
-        cookieEntries: [{ workspaceId: WS_A, conversationId: CONV_DM }],
-      }),
-    ).toBe(`/w/alex/dm/${CONV_DM}`);
-
-    expect(
-      resolveLastConversationPath({
-        workspaceSlug: "alex",
-        workspaceId: WS_A,
-        channels,
-        directMessages,
-        cookieEntries: [{ workspaceId: WS_A, conversationId: CONV_ARCHIVED }],
-      }),
-    ).toBeNull();
-
-    expect(
-      resolveLastConversationPath({
-        workspaceSlug: "alex",
-        workspaceId: WS_A,
-        channels,
-        directMessages,
-        cookieEntries: [{ workspaceId: WS_A, conversationId: CONV_OVERSIGHT }],
-      }),
-    ).toBeNull();
 
     expect(checkExpectedWorkspaceId(WS_A, null)).toEqual({ ok: true });
     expect(checkExpectedWorkspaceId(WS_A, undefined)).toEqual({ ok: true });

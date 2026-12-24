@@ -1,8 +1,4 @@
-import type {
-  HumanWorkspaceMembershipDto,
-  WorkspaceShellChannelDto,
-  WorkspaceShellDirectMessageDto,
-} from "@nech/contracts";
+import type { HumanWorkspaceMembershipDto } from "@nech/contracts";
 import {
   sanitizeReturnUrl,
   UUID_PATTERN,
@@ -268,48 +264,4 @@ export function resolveWorkspaceEntry(
       return unhandled;
     }
   }
-}
-
-export function resolveLastConversationPath(params: {
-  readonly workspaceSlug: string;
-  readonly workspaceId: string;
-  readonly channels: readonly WorkspaceShellChannelDto[];
-  readonly directMessages: readonly WorkspaceShellDirectMessageDto[];
-  readonly cookieEntries: readonly ActiveWorkspaceEntry[];
-}): string | null {
-  const normalizedWorkspaceId = normalizeUuid(params.workspaceId);
-  if (
-    normalizedWorkspaceId === null ||
-    !WORKSPACE_SLUG_PATTERN.test(params.workspaceSlug)
-  ) {
-    return null;
-  }
-  const matchedEntry = params.cookieEntries.find(
-    (entry) => entry.workspaceId === normalizedWorkspaceId,
-  );
-  const savedConversationId = matchedEntry?.conversationId ?? null;
-  if (savedConversationId === null) {
-    return null;
-  }
-  const activeChannel = params.channels.find(
-    (channel) =>
-      channel.conversationId.toLowerCase() === savedConversationId &&
-      channel.archivedAt === null,
-  );
-  if (activeChannel !== undefined) {
-    const candidate = sanitizeReturnUrl(
-      `/w/${params.workspaceSlug}/channels/${activeChannel.slug}`,
-    );
-    return candidate === "/" ? null : candidate;
-  }
-  const activeDm = params.directMessages.find(
-    (dm) => dm.conversationId.toLowerCase() === savedConversationId,
-  );
-  if (activeDm !== undefined) {
-    const candidate = sanitizeReturnUrl(
-      `/w/${params.workspaceSlug}/dm/${activeDm.conversationId}`,
-    );
-    return candidate === "/" ? null : candidate;
-  }
-  return null;
 }

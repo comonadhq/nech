@@ -133,8 +133,11 @@ export interface AgentReportPage {
   readonly counts: AgentReportCounts;
   readonly ais: readonly AgentReportAi[];
   readonly conversations: readonly AgentReportConversation[];
-  readonly hasOlderReports: boolean;
   readonly nextCursor: AgentReportCursor | null;
+}
+
+export interface AgentReportListing extends AgentReportPage {
+  readonly hasOlderReports: boolean;
 }
 
 function resolveNeed(
@@ -240,7 +243,7 @@ export function pageAgentReports(
   reports: readonly AgentReport[],
   query: AgentReportQuery,
   viewer: ReportViewer,
-): Omit<AgentReportPage, "hasOlderReports"> {
+): AgentReportPage {
   const { observedAt } = viewer;
   const offered = reports.filter((report) =>
     isForAudience(report, query.audience, viewer),
@@ -454,7 +457,7 @@ export function parseAgentReportQuery(
 }
 
 export function toListAgentReportsWireRecord(
-  page: AgentReportPage,
+  page: AgentReportListing,
 ): ListAgentReportsResponse {
   return {
     ...page,

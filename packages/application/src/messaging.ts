@@ -4,7 +4,7 @@ import {
   classifyAgentReport,
   pageAgentReports,
   type AgentReportFactsSnapshot,
-  type AgentReportPage,
+  type AgentReportListing,
   type AgentReportQuery,
 } from "@nech/domain";
 import { Forbidden, InvalidInput } from "@nech/domain";
@@ -320,7 +320,7 @@ export function listAgentReports(
   query: AgentReportQuery,
   now: Date,
 ): Effect.Effect<
-  AgentReportPage,
+  AgentReportListing,
   Unauthenticated | MessageQueryFailure | StorageUnavailable,
   ParticipantInvocation | UnitOfWork
 > {
@@ -495,7 +495,7 @@ export interface MessagingServiceShape {
     query: AgentReportQuery,
     now: Date,
   ) => Effect.Effect<
-    AgentReportPage,
+    AgentReportListing,
     Unauthenticated | MessageQueryFailure | StorageUnavailable,
     ParticipantInvocation
   >;

@@ -691,7 +691,7 @@ import {
   type ListMessagesInput,
   ListAgentReportsInputSchema,
   ListAgentReportsResponseSchema,
-  type AgentReportPage,
+  type AgentReportListing,
   type AgentReportQuery,
   type ListAgentReportsInput,
   type ListAgentReportsResponse,
@@ -3226,7 +3226,7 @@ export function decodeListAgentReportsInput(
 }
 
 export function encodeListAgentReports(
-  page: AgentReportPage,
+  page: AgentReportListing,
 ): Effect.Effect<ListAgentReportsResponse, OutputEncodingFailure> {
   if (
     !isValidDate(page.observedAt) ||

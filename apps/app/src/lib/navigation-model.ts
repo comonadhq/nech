@@ -2,7 +2,7 @@ import { canOpenContactsView } from "./contacts-model";
 import type { WorkspaceShellView } from "./workspace-shell-model";
 
 export type NavigationGroupId =
-  "approvals" | "work" | "people" | "library" | "settings";
+  "home" | "work" | "people" | "library" | "settings";
 
 export interface NavigationView {
   readonly name: string;
@@ -42,8 +42,17 @@ export function workspaceNavigation({
       views,
     };
   };
+  const homeHref = `/w/${view.workspace.slug}`;
   return [
-    group("approvals", "Approvals", "Approvals"),
+    {
+      id: "home",
+      name: "Home",
+      href: homeHref,
+      views: [
+        { name: "Home", href: homeHref },
+        { name: "Approvals", href: `${homeHref}/approvals` },
+      ],
+    },
     group("work", "Work", "Requests", "Handoffs"),
     group(
       "people",
@@ -70,6 +79,9 @@ export function isActiveGroup(
   pathname: string | null,
 ): boolean {
   return group.views.some(
-    ({ href }) => pathname === href || pathname?.startsWith(href + "/"),
+    ({ href }) =>
+      pathname === href ||
+      (!(group.id === "home" && href === group.href) &&
+        pathname?.startsWith(href + "/")),
   );
 }

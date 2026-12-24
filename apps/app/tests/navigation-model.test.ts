@@ -94,7 +94,10 @@ describe("workspace navigation", () => {
       expect(
         groups.flatMap(({ views }) => views.map(({ href }) => href)).toSorted(),
       ).toEqual(
-        [...EVERY_MEMBER, ...extra].map((path) => "/w/team/" + path).toSorted(),
+        [
+          "/w/team",
+          ...[...EVERY_MEMBER, ...extra].map((path) => "/w/team/" + path),
+        ].toSorted(),
       );
     },
   );
@@ -105,7 +108,7 @@ describe("workspace navigation", () => {
       hasOwnedAgents: true,
     });
     expect(groups.map(({ name, href }) => [name, href])).toEqual([
-      ["Approvals", "/w/team/approvals"],
+      ["Home", "/w/team"],
       ["Work", "/w/team/requests"],
       ["People and AI", "/w/team/agents"],
       ["Library", "/w/team/memory"],
@@ -121,6 +124,8 @@ describe("workspace navigation", () => {
       })
         .filter((group) => isActiveGroup(group, pathname))
         .map(({ name }) => name);
+    expect(activeAt("/w/team")).toEqual(["Home"]);
+    expect(activeAt("/w/team/approvals")).toEqual(["Home"]);
     expect(activeAt("/w/team/handoffs")).toEqual(["Work"]);
     expect(activeAt("/w/team/communications/" + id)).toEqual(["People and AI"]);
     expect(activeAt("/w/team/channels/general")).toEqual([]);

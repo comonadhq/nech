@@ -442,9 +442,7 @@ describe("B01 mobile shell model and chrome", () => {
     expect(
       resolveMobileHeaderTitle("/w/acme/connections", SAMPLE_VIEW, []),
     ).toBe("Connections");
-    expect(resolveMobileHeaderTitle("/w/acme", SAMPLE_VIEW, [])).toBe(
-      "Acme HQ",
-    );
+    expect(resolveMobileHeaderTitle("/w/acme", SAMPLE_VIEW, [])).toBe("Home");
   });
 
   test("[control:b01-mobile-shell-ssr] renders single sidebar nav landmark, mobile top bar, and side-left navigation drawer", () => {

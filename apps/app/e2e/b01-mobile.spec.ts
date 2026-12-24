@@ -72,7 +72,7 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
       ["Library", "Knowledge", `/w/${board.slug}/knowledge`],
       ["Library", "Memory", `/w/${board.slug}/memory`],
       ["People and AI", "Connections", `/w/${board.slug}/connections`],
-      ["Approvals", "Approvals", `/w/${board.slug}/approvals`],
+      ["Home", "Approvals", `/w/${board.slug}/approvals`],
       ["Settings", "Governance", `/w/${board.slug}/governance`],
       ["Settings", "Adapters", `/w/${board.slug}/adapters`],
       ["Settings", "Billing", `/w/${board.slug}/billing`],
@@ -88,12 +88,10 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
       await drawer
         .getByRole("link", { name: destination, exact: true })
         .click();
-      if (destination !== label) {
-        await page
-          .getByRole("navigation", { name: destination + " pages" })
-          .getByRole("link", { name: label, exact: true })
-          .click();
-      }
+      await page
+        .getByRole("navigation", { name: destination + " pages" })
+        .getByRole("link", { name: label, exact: true })
+        .click();
       await page.waitForURL((url) => url.pathname === expectedPath);
       await expect(drawer).not.toBeVisible();
       await expect(
