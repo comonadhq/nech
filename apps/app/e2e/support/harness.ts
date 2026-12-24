@@ -108,6 +108,21 @@ export async function choose(page: Page, label: string, option: string) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
 }
+export async function openWorkspacePage(
+  page: Page,
+  destination: string,
+  name: string,
+) {
+  await page.getByRole("link", { name: destination, exact: true }).click();
+  await page
+    .getByRole("navigation", { name: destination + " pages" })
+    .getByRole("link", { name, exact: true })
+    .click();
+}
+export async function signOut(page: Page) {
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+}
 export async function redeemInvitation(url: string, displayName: string) {
   const token = new URL(url).pathname.split("/")[2];
   if (token === undefined || CONNECT_TOKEN_PATTERN.test(token) === false)

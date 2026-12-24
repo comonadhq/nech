@@ -16,7 +16,7 @@ export default function ForbiddenPage() {
       <BrandLockup />
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-2 text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-danger text-accent-ink shadow-card">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-danger text-danger-ink shadow-card">
             <ShieldAlert className="h-5 w-5" aria-hidden="true" />
           </div>
           <p className="text-sm font-semibold uppercase tracking-widest text-danger">

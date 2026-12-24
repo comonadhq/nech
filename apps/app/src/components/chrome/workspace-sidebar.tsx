@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  Avatar,
-  AvatarFallback,
   Badge,
   Button,
   Collapsible,
@@ -18,9 +16,7 @@ import {
   Eye,
   Hash,
   Lock,
-  LogOut,
   MessageCircle,
-  PanelLeftClose,
   Search,
   Users,
 } from "lucide-react";
@@ -33,14 +29,16 @@ import {
   type OversightConversationSummary,
 } from "../../lib/oversight-model";
 import type { RealtimeConnectionStatus } from "../../lib/realtime-client";
-import { initialsFor, readApiError, readJsonSafe } from "../../lib/shared";
+import { readApiError, readJsonSafe } from "../../lib/shared";
+import { workspaceNavigation } from "../../lib/navigation-model";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
-import { workspaceViews } from "../quick-switcher";
 import {
   CreateChannelDialog,
   NewDirectMessageDialog,
 } from "../workspace-dialogs";
 import { formatDirectMessageLabel } from "./workspace-data-hooks";
+import { AccountMenu } from "./account-menu";
+import { NavigationLinks } from "./navigation-links";
 import { WorkspaceMenu } from "./workspace-menu";
 
 export interface WorkspaceSidebarContentProps {
@@ -56,7 +54,6 @@ export interface WorkspaceSidebarContentProps {
   readonly onChannelJoinResult?:
     ((outcome: "succeeded" | "failed") => void) | undefined;
   readonly onMinimizeSidebar?: (() => void) | undefined;
-  readonly onCollapseSidebar?: (() => void) | undefined;
   readonly headerAction?: React.ReactNode | undefined;
 }
 
@@ -72,7 +69,6 @@ export function WorkspaceSidebarContent({
   onNavigate,
   onChannelJoinResult,
   onMinimizeSidebar,
-  onCollapseSidebar,
   headerAction,
 }: WorkspaceSidebarContentProps): React.JSX.Element {
   const pathname = usePathname();
@@ -131,7 +127,11 @@ export function WorkspaceSidebarContent({
     (channel) => !channel.isMember,
   );
   const showAgentDms = hasOwnedAgents || agentDms.length > 0;
-  const navViews = workspaceViews(view, { hasOwnedAgents: showAgentDms });
+  const navigation = workspaceNavigation(view, {
+    hasOwnedAgents: showAgentDms,
+  });
+  const mainGroups = navigation.filter(({ id }) => id !== "settings");
+  const settingsGroups = navigation.filter(({ id }) => id === "settings");
   const handleLinkClick = () => {
     onNavigate?.();
   };
@@ -156,20 +156,6 @@ export function WorkspaceSidebarContent({
                 <ChevronsLeft className="h-4 w-4" aria-hidden="true" />
               </Button>
             ) : null}
-            {onCollapseSidebar !== undefined ? (
-              <Button
-                type="button"
-                variant="sidebar"
-                size="icon"
-                aria-label="Collapse sidebar"
-                title="Collapse sidebar"
-                data-testid="sidebar-collapse-button"
-                onClick={onCollapseSidebar}
-                className="h-7 w-7 shrink-0 justify-center text-sidebar-muted hover:text-sidebar-ink"
-              >
-                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            ) : null}
             {headerAction ?? null}
           </div>
         </div>
@@ -189,6 +175,13 @@ export function WorkspaceSidebarContent({
         aria-label="Workspace navigation"
         className="flex-1 space-y-5 overflow-y-auto px-3 py-4"
       >
+        <div data-testid="sidebar-destinations">
+          <NavigationLinks
+            groups={mainGroups}
+            pathname={pathname}
+            onNavigate={onNavigate}
+          />
+        </div>
         <Collapsible defaultOpen>
           <div className="flex items-center justify-between gap-1 px-2 pb-1">
             <CollapsibleTrigger
@@ -439,20 +432,13 @@ export function WorkspaceSidebarContent({
                   className="h-3.5 w-3.5 shrink-0"
                   aria-hidden="true"
                 />
-                <span>Agent DMs</span>
+                <span>AI to AI</span>
               </CollapsibleTrigger>
-              <Link
-                href={`/w/${encodedSlug}/communications`}
-                onClick={handleLinkClick}
-                className="text-[11px] font-medium text-sidebar-muted hover:text-sidebar-ink"
-              >
-                View all
-              </Link>
             </div>
             <CollapsiblePanel className="mt-1">
               {agentDms.length === 0 ? (
                 <p className="px-2 text-xs text-sidebar-muted">
-                  No agent DMs yet.
+                  No conversations between AI yet.
                 </p>
               ) : (
                 <ul className="space-y-1">
@@ -495,99 +481,36 @@ export function WorkspaceSidebarContent({
             </CollapsiblePanel>
           </Collapsible>
         ) : null}
-
-        <Collapsible
-          defaultOpen
-          className="border-t border-sidebar-border pt-3"
-        >
-          <div className="px-2 pb-1">
-            <CollapsibleTrigger
-              data-testid="sidebar-section-workspace"
-              className="w-auto justify-start gap-1.5 py-1 text-xs font-semibold uppercase tracking-wider text-sidebar-muted hover:text-sidebar-ink"
-            >
-              <ChevronDown
-                className="h-3.5 w-3.5 shrink-0"
-                aria-hidden="true"
-              />
-              <span>Workspace</span>
-            </CollapsibleTrigger>
-          </div>
-          <CollapsiblePanel className="mt-1">
-            {navViews.map(({ name, icon: Icon, href }) => (
-              <React.Fragment key={href}>
-                {name === "Approvals" ? (
-                  <p className="mt-3 px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
-                    Governance and access
-                  </p>
-                ) : null}
-                {name === "Requests" ? (
-                  <p className="mt-4 px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
-                    Workflows
-                  </p>
-                ) : null}
-                <Button
-                  variant="sidebar"
-                  size="sm"
-                  data-active={pathname === href}
-                  aria-current={pathname === href ? "page" : undefined}
-                  render={<Link href={href} onClick={handleLinkClick} />}
-                  className="justify-start px-2.5"
-                >
-                  <Icon className="h-4 w-4" aria-hidden />
-                  {name}
-                </Button>
-              </React.Fragment>
-            ))}
-          </CollapsiblePanel>
-        </Collapsible>
       </nav>
 
-      <div className="border-t border-sidebar-border p-3">
-        <div className="flex items-center justify-between gap-2 rounded-lg bg-sidebar-surface px-3 py-2.5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <Avatar className="h-8 w-8 border-sidebar-border bg-accent text-accent-ink">
-              <AvatarFallback>
-                {initialsFor(view.viewer.displayName)}
-              </AvatarFallback>
-            </Avatar>
-            <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-sidebar-ink">
-                {view.viewer.displayName}
-              </p>
-              <p className="truncate text-[11px] text-sidebar-muted">
-                @{view.viewer.handle}
-              </p>
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <Badge
-              tone="sidebar"
-              data-testid="realtime-status"
-              data-realtime-state={realtimeStatus}
-            >
-              {realtimeStatus === "connected"
-                ? "Live"
-                : realtimeStatus === "revoked"
-                  ? "Revoked"
-                  : realtimeStatus === "reconnecting"
-                    ? "Reconnecting"
-                    : realtimeStatus === "connecting"
-                      ? "Connecting"
-                      : "Offline"}
-            </Badge>
-            <Button
-              type="button"
-              variant="sidebar"
-              size="sm"
-              aria-label="Sign out"
-              onClick={() => void onSignOut()}
-              disabled={signingOut}
-              className="w-auto px-2"
-            >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-              <span className="sr-only">Sign out</span>
-            </Button>
-          </div>
+      <div className="space-y-1 border-t border-sidebar-border p-3">
+        <NavigationLinks
+          groups={settingsGroups}
+          pathname={pathname}
+          onNavigate={onNavigate}
+        />
+        <div className="flex items-center justify-between gap-2">
+          <AccountMenu
+            viewer={view.viewer}
+            signingOut={signingOut}
+            onSignOut={onSignOut}
+            variant="sidebar"
+          />
+          <Badge
+            tone="sidebar"
+            data-testid="realtime-status"
+            data-realtime-state={realtimeStatus}
+          >
+            {realtimeStatus === "connected"
+              ? "Live"
+              : realtimeStatus === "revoked"
+                ? "Revoked"
+                : realtimeStatus === "reconnecting"
+                  ? "Reconnecting"
+                  : realtimeStatus === "connecting"
+                    ? "Connecting"
+                    : "Offline"}
+          </Badge>
         </div>
       </div>
     </div>

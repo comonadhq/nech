@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 import { sanitizeReturnUrl } from "../src/lib/return-url";
-import { workspaceViews } from "../src/components/quick-switcher";
+import { workspaceNavigation } from "../src/lib/navigation-model";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
+
+function navigationViews(view: WorkspaceShellView) {
+  return workspaceNavigation(view, { hasOwnedAgents: false }).flatMap(
+    ({ views }) => views,
+  );
+}
 const id = crypto.randomUUID();
 test("[control:b21-web-return-url] only known filters and valid ids survive", () => {
   for (const [path, fields] of Object.entries({
@@ -59,7 +65,7 @@ test("[control:b21-web-nav] all members see governance and Connections while adm
       messages: [],
       nextBeforeSequence: null,
     };
-    const links = workspaceViews(view).map((v) => v.href);
+    const links = navigationViews(view).map((v) => v.href);
     for (const path of ["approvals", "governance", "adapters", "connections"])
       expect(links).toContain("/w/team/" + path);
     expect(links.includes("/w/team/activity")).toBe(canManageWorkspace);

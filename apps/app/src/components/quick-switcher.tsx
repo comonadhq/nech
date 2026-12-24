@@ -17,25 +17,10 @@ import {
   DialogTitle,
 } from "@nech/ui";
 import { useQueries } from "@tanstack/react-query";
-import {
-  BookOpen,
-  Brain,
-  ClipboardCheck,
-  CreditCard,
-  Eye,
-  FileArchive,
-  Mail,
-  Package,
-  Plug,
-  ShieldCheck,
-  SlidersHorizontal,
-  UserPlus,
-  Users,
-} from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
-import { canOpenContactsView } from "../lib/contacts-model";
+import { workspaceNavigation } from "../lib/navigation-model";
 import {
   parseFindAgentsResponse,
   parseMemorySearchResponse,
@@ -51,40 +36,6 @@ import {
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
 import { SearchDialog } from "./search-dialog";
-
-export interface WorkspaceViewsOptions {
-  readonly hasOwnedAgents?: boolean | undefined;
-}
-
-export function workspaceViews(
-  view: WorkspaceShellView,
-  options: WorkspaceViewsOptions = {},
-) {
-  const views = [
-    { name: "Approvals", icon: ShieldCheck },
-    { name: "Governance", icon: SlidersHorizontal },
-    { name: "Adapters", icon: Mail },
-    { name: "Agents", icon: Users },
-    { name: "Knowledge", icon: BookOpen },
-    { name: "Memory", icon: Brain },
-    { name: "Requests", icon: ClipboardCheck },
-    { name: "Artefacts", icon: FileArchive },
-    { name: "Handoffs", icon: Package },
-    { name: "Billing", icon: CreditCard },
-    { name: "Connections", icon: Plug },
-  ];
-  if (options.hasOwnedAgents) {
-    views.splice(3, 0, { name: "Communications", icon: Eye });
-  }
-  if (canOpenContactsView(view))
-    views.push({ name: "Contacts", icon: UserPlus });
-  if (view.viewer.canManageWorkspace)
-    views.push({ name: "Activity", icon: ShieldCheck });
-  return views.map((item) => ({
-    ...item,
-    href: "/w/" + view.workspace.slug + "/" + item.name.toLowerCase(),
-  }));
-}
 
 interface Option {
   readonly value: string;
@@ -300,11 +251,13 @@ export function QuickSwitcher({
       : []),
     {
       name: "Views",
-      items: workspaceViews(view, { hasOwnedAgents }).map((item) => ({
-        value: "view:" + item.name,
-        label: item.name,
-        href: item.href,
-      })),
+      items: workspaceNavigation(view, { hasOwnedAgents })
+        .flatMap(({ views }) => views)
+        .map((item) => ({
+          value: "view:" + item.name,
+          label: item.name,
+          href: item.href,
+        })),
     },
     ...(view.memberships.length > 0
       ? [

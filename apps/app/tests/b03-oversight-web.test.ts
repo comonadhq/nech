@@ -1,3 +1,4 @@
+import { workspaceNavigation } from "../src/lib/navigation-model";
 import { describe, expect, spyOn, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -15,10 +16,7 @@ import { loadOAuthWorkspaces } from "../src/lib/oauth-workspaces";
 import { buildAdminProfilePatch } from "../src/lib/m5-client-model";
 import { OAuthConsentClient } from "../src/components/oauth-consent-client";
 import { MemberConnectionsClient } from "../src/components/member-connections-client";
-import {
-  QuickSwitcher,
-  workspaceViews,
-} from "../src/components/quick-switcher";
+import { QuickSwitcher } from "../src/components/quick-switcher";
 import { CommunicationsListClient } from "../src/components/oversight/communications-list-client";
 import { SearchDialog } from "../src/components/search-dialog";
 import { DEFAULT_WORKSPACE_ORIGINS } from "@nech/contracts";
@@ -101,6 +99,12 @@ import {
   handleRotateCredentialPost,
   handleSetSigningSecretPost,
 } from "../src/lib/connections-bff-routes";
+
+function navigationViews(
+  ...args: Parameters<typeof workspaceNavigation>
+): readonly { readonly name: string; readonly href: string }[] {
+  return workspaceNavigation(...args).flatMap(({ views }) => views);
+}
 
 const WS_ID = "11111111-1111-4111-8111-111111111111";
 const OWNER_ID = "22222222-2222-4222-8222-222222222222";
@@ -1480,10 +1484,10 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       messages: [],
       nextBeforeSequence: null,
     };
-    const withoutOwned = workspaceViews(baseView, {
+    const withoutOwned = navigationViews(baseView, {
       hasOwnedAgents: false,
     }).map((v) => v.href);
-    const withOwned = workspaceViews(baseView, { hasOwnedAgents: true }).map(
+    const withOwned = navigationViews(baseView, { hasOwnedAgents: true }).map(
       (v) => v.href,
     );
     expect(withoutOwned).not.toContain("/w/team/communications");

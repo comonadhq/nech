@@ -18,7 +18,7 @@ import {
 } from "../src/components/workspace-chrome";
 import { CONTACT_SCOPES } from "@nech/domain";
 import * as shell from "../src/lib/workspace-shell";
-import { workspaceViews } from "../src/components/quick-switcher";
+import { workspaceNavigation } from "../src/lib/navigation-model";
 import {
   canOpenContactsView,
   contactActionsFor,
@@ -33,6 +33,12 @@ import {
   createRefreshConsumer,
 } from "../src/lib/realtime-refresh";
 import { sanitizeReturnUrl } from "../src/lib/return-url";
+
+function navigationViews(view: shell.WorkspaceShellView) {
+  return workspaceNavigation(view, { hasOwnedAgents: false }).flatMap(
+    ({ views }) => views,
+  );
+}
 
 const workspaceId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const conversationId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -162,7 +168,7 @@ test("[control:b18-contacts-gating] workspace navigation and actions require pos
   };
   for (const view of [admin, owner, otherOwner]) {
     expect(canOpenContactsView(view)).toBe(true);
-    expect(workspaceViews(view).find((v) => v.name === "Contacts")?.href).toBe(
+    expect(navigationViews(view).find((v) => v.name === "Contacts")?.href).toBe(
       "/w/acme-team/contacts",
     );
   }
@@ -171,7 +177,9 @@ test("[control:b18-contacts-gating] workspace navigation and actions require pos
     { ...member, channels: [{ ...owned, archivedAt: contact.createdAt }] },
   ]) {
     expect(canOpenContactsView(view)).toBe(false);
-    expect(workspaceViews(view).some((v) => v.name === "Contacts")).toBe(false);
+    expect(navigationViews(view).some((v) => v.name === "Contacts")).toBe(
+      false,
+    );
   }
   const actions = (view: shell.WorkspaceShellView, row: ContactRow) =>
     [...contactActionsFor(view, row)].sort();

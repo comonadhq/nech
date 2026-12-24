@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
-import { workspaceViews } from "../src/components/quick-switcher";
+import { workspaceNavigation } from "../src/lib/navigation-model";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
+
+function navigationViews(view: WorkspaceShellView) {
+  return workspaceNavigation(view, { hasOwnedAgents: false }).flatMap(
+    ({ views }) => views,
+  );
+}
 const id = crypto.randomUUID();
 test("[control:b22-web-nav] members and admins can open billing", () => {
   for (const canManageWorkspace of [true, false]) {
@@ -31,7 +37,7 @@ test("[control:b22-web-nav] members and admins can open billing", () => {
       messages: [],
       nextBeforeSequence: null,
     };
-    expect(workspaceViews(view).find((v) => v.name === "Billing")?.href).toBe(
+    expect(navigationViews(view).find((v) => v.name === "Billing")?.href).toBe(
       "/w/team/billing",
     );
   }
