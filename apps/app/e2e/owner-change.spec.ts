@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
   choose,
+  closeContext,
   field,
   test,
   type Board,
@@ -70,7 +71,7 @@ test("[control:owner-change-journey] an owner of the Workspace reads the message
     await board.bob.login(bobPage, `dm/${field(message)}`);
     await expect(bobPage.getByText(TO_BOB)).toBeVisible();
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 
   await page.goto(`${board.url}connections`);
