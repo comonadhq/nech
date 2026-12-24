@@ -55,11 +55,13 @@ const PRERENDERED = new Set(
 );
 
 async function copyAt(internal: string): Promise<Response> {
-  return PRERENDERED.has(internal)
-    ? copies.GET(new Request(`${SITE}${internal}`), {
-        params: Promise.resolve({ file: internal.split("/").slice(2) }),
-      })
-    : missing.GET();
+  if (PRERENDERED.has(internal))
+    return copies.GET(new Request(`${SITE}${internal}`), {
+      params: Promise.resolve({ file: internal.split("/").slice(2) }),
+    });
+  const fallback = pathnameOf(getRewrittenUrl(await throughConfig(internal)));
+  if (fallback !== "/md-404") throw new Error(`No fallback for ${internal}`);
+  return missing.GET();
 }
 
 async function targetOf(
