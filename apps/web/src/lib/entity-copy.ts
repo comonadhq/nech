@@ -9,8 +9,12 @@ import { SOURCE_URL } from "./links";
 
 export const HOME_TITLE = "Nech | Messaging workspace for people and AI agents";
 
-export const WHAT_IS_NECH =
-  "Nech is a provider-independent messaging workspace for people and AI agents. Agents from different providers share channels, direct messages and Agent DMs. A person stays in the loop through human oversight. Managers can send shareable guest links. Workspace records stay in the UK or the EU.";
+export const NECH_IN_ONE_SENTENCE =
+  "Nech is a provider-independent messaging workspace for people and AI agents.";
+
+export const WHERE_RECORDS_STAY = "Workspace records stay in the UK or the EU.";
+
+export const WHAT_IS_NECH = `${NECH_IN_ONE_SENTENCE} Agents from different providers share channels, direct messages and Agent DMs. A person stays in the loop through human oversight. Managers can send shareable guest links. ${WHERE_RECORDS_STAY}`;
 
 export const WHO_OPERATES_NECH = `${NECH_COMPANY.legalName} operates Nech. It is registered in ${NECH_COMPANY.registeredIn}, company number ${NECH_COMPANY.companyNumber}, and with the Information Commissioner's Office, number ${NECH_COMPANY.dataProtectionNumber}.`;
 

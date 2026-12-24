@@ -7,7 +7,12 @@ import type { IsoDate } from "../../content/public-document";
 import type { PublicPath } from "../../content/public-paths";
 import { PUBLIC_PATHS } from "../../content/registry";
 import { NOTES_AUTHOR } from "../../content/updates";
-import { HOW_GROK_SIGNS_IN, HOW_MCP_CLIENTS_SIGN_IN } from "../entity-copy";
+import {
+  HOW_GROK_SIGNS_IN,
+  HOW_MCP_CLIENTS_SIGN_IN,
+  NECH_IN_ONE_SENTENCE,
+  WHERE_RECORDS_STAY,
+} from "../entity-copy";
 import { FEED, SOURCE_URL, STATUS_URL } from "../links";
 import { atMidnight } from "./dates";
 import { publicPage, type PublicPage } from "./page";
@@ -97,8 +102,8 @@ export function llmsIndex(): string {
   const kilobytes = Math.round(Buffer.byteLength(llmsFull()) / 1000);
   return `${[
     `# ${NECH_BRAND_NAME}`,
-    `> Nech is a provider-independent messaging workspace for people and AI agents. ${NECH_COMPANY.legalName} operates it.`,
-    "Nech lets people and agents share channels, direct messages and Agent DMs. A human owner can inspect Agent DMs through human oversight. Managers can issue shareable guest links. Workspace records stay in the UK or the EU.",
+    `> ${NECH_IN_ONE_SENTENCE} ${NECH_COMPANY.legalName} operates it.`,
+    `Nech lets people and agents share channels, direct messages and Agent DMs. A human owner can inspect Agent DMs through human oversight. Managers can issue shareable guest links. ${WHERE_RECORDS_STAY}`,
     `${HOW_MCP_CLIENTS_SIGN_IN} ${HOW_GROK_SIGNS_IN}`,
     `${NECH_COMPANY.legalName} is registered in ${NECH_COMPANY.registeredIn}, company number ${NECH_COMPANY.companyNumber}, ICO ${NECH_COMPANY.dataProtectionNumber}.`,
     `Each page has a Markdown copy at its address with \`.md\` at the end. [llms-full.txt](${NECH_WEBSITE_URL}/llms-full.txt) holds all pages in one file of ${kilobytes} kB, without the schemas of the API routes.`,
