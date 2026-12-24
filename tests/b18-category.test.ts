@@ -70,6 +70,7 @@ const headers = {
   "X-Robots-Tag": "noindex",
   "X-Frame-Options": "DENY",
   "Content-Security-Policy": "frame-ancestors 'none'",
+  Vary: "Accept",
 };
 const requests = [
   {
@@ -89,7 +90,7 @@ const requests = [
   },
   {
     input: { method: "GET", pathname: "/connect/bad", accept: null },
-    route: { kind: "not_found" },
+    route: { kind: "not_found", format: "page" },
     expected: headers,
   },
   {

@@ -37,7 +37,7 @@ function checkHeaders(response: Response) {
     expect(response.headers.get(name)).toBe(value);
 }
 
-test("[control:b18-connect-negotiation] classify 40 requests and keep the token out of rewrite targets", async () => {
+test("[control:b18-connect-negotiation] classify 60 requests and keep the token out of rewrite targets", async () => {
   expect(CONNECT_TOKEN_PATTERN.source).toBe(INVITATION_TOKEN_PATTERN.source);
   const cases = [
     [path, null, "page"],
@@ -45,21 +45,20 @@ test("[control:b18-connect-negotiation] classify 40 requests and keep the token 
     [path, "application/*", "page"],
     [path, "application/json;q=0", "manifest"],
     [path, "text/html, Application/JSON ; q=0.5", "manifest"],
+    [path, "text/plain", "guide"],
+    [path, "text/markdown, text/html, */*", "guide"],
     ["/connect/_", "application/json", "passthrough"],
-    ["/connect", null, "not_found"],
-    [path + "/nested", "application/json", "not_found"],
-    [path.slice(0, -1), null, "not_found"],
-    [path.slice(0, -1) + "!", "text/html", "not_found"],
+    ["/connect", null, "page"],
+    [path + "/nested", "application/json", "manifest"],
+    [path.slice(0, -1), null, "page"],
+    [path.slice(0, -1), "text/plain", "guide"],
+    [path.slice(0, -1) + "!", "text/html", "page"],
+    ["/connect/", "text/html", "page"],
+    [path + "/", "text/html", "page"],
   ] as const;
   for (const method of ["GET", "HEAD", "POST", "DELETE"]) {
     for (const [pathname, accept, expected] of cases) {
-      const kind =
-        pathname === path && method !== "GET" && method !== "HEAD"
-          ? "method_not_allowed"
-          : expected;
-      expect(classifyConnectRequest({ method, pathname, accept })).toEqual(
-        kind === "page" || kind === "manifest" ? { kind, token } : { kind },
-      );
+      const reads = method === "GET" || method === "HEAD";
       const response = await proxy(
         new NextRequest(origin + pathname, {
           method,
@@ -70,33 +69,55 @@ test("[control:b18-connect-negotiation] classify 40 requests and keep the token 
         }),
       );
       checkHeaders(response);
+      expect(response.headers.get("vary")).toBe("Accept");
+      const route = classifyConnectRequest({ method, pathname, accept });
       const rewrite = response.headers.get("x-middleware-rewrite");
-      if (kind === "page" || kind === "manifest") {
-        expect(rewrite).toBe(
-          origin + (kind === "page" ? "/connect/_" : "/api/connect/_/manifest"),
-        );
-        expect(
-          response.headers.get("x-middleware-request-" + CONNECT_TOKEN_HEADER),
-        ).toBe(token);
-      } else {
-        expect(rewrite).toBeNull();
-        expect(response.status).toBe(
-          kind === "not_found"
-            ? 404
-            : kind === "method_not_allowed"
-              ? 405
-              : 200,
-        );
-        if (kind === "method_not_allowed")
-          expect(response.headers.get("allow")).toBe("GET, HEAD");
-        if (kind === "not_found")
-          expect(await response.json()).toEqual({
-            error: {
-              code: "INVITE_UNAVAILABLE",
-              message: "invitation is unavailable",
-            },
-          });
+      const forwardedToken = response.headers.get(
+        "x-middleware-request-" + CONNECT_TOKEN_HEADER,
+      );
+      if (expected === "passthrough") {
+        expect(route).toEqual({ kind: "passthrough" });
+        expect([rewrite, response.status]).toEqual([null, 200]);
+        continue;
       }
+      if (pathname === path) {
+        if (!reads) {
+          expect(route).toEqual({ kind: "method_not_allowed" });
+          expect(response.status).toBe(405);
+          expect(response.headers.get("allow")).toBe("GET, HEAD");
+          continue;
+        }
+        expect(route).toEqual({ kind: expected, token });
+        expect(rewrite).toBe(
+          origin +
+            {
+              page: "/connect/_",
+              guide: "/api/connect/_/guide",
+              manifest: "/api/connect/_/manifest",
+            }[expected],
+        );
+        expect(forwardedToken).toBe(token);
+        continue;
+      }
+      const format = reads ? expected : "manifest";
+      expect(route).toEqual({ kind: "not_found", format });
+      if (format === "page") {
+        expect(rewrite).toBe(origin + "/connect/_");
+        expect(forwardedToken).toBeNull();
+        continue;
+      }
+      expect([rewrite, response.status]).toEqual([null, 404]);
+      if (format === "guide")
+        expect(await response.text()).toStartWith(
+          "# This link does not open a chat",
+        );
+      else
+        expect(await response.json()).toEqual({
+          error: {
+            code: "INVITE_UNAVAILABLE",
+            message: "invitation is unavailable",
+          },
+        });
     }
   }
 });
