@@ -25,6 +25,8 @@ import {
 
 type ReferenceDetail = "index" | "full";
 
+const WORDS_PER_MINUTE = 220;
+
 const KNOWN_PATHS: ReadonlyMap<string, PublicPath> = new Map(
   PUBLIC_PATHS.map((path) => [path, path]),
 );
@@ -182,8 +184,6 @@ function pageWriter(path: PublicPath, detail: ReferenceDetail | null) {
         return part.sources
           .map(({ mark, text }) => `- [${mark}] ${line(text)}`)
           .join("\n");
-      case "changes":
-        return part.changes.map(writeChange).join("\n\n");
       case "reference":
         return (detail ?? part.markdown) === "index"
           ? part.entries.map(indexLine).join("\n")
@@ -193,7 +193,7 @@ function pageWriter(path: PublicPath, detail: ReferenceDetail | null) {
     }
   };
 
-  return { addressOf, line, writePart };
+  return { addressOf, line, writeChange, writePart };
 }
 
 export function documentMarkdown(
@@ -201,18 +201,27 @@ export function documentMarkdown(
   detail: ReferenceDetail | null = null,
 ): string {
   const { opening, sections } = readDocument(document);
-  const { addressOf, line, writePart } = pageWriter(path, detail);
+  const { addressOf, line, writeChange, writePart } = pageWriter(path, detail);
   return [
     ...(document.lead === undefined ? [] : [line(document.lead)]),
     ...(document.facts === undefined
       ? []
       : [document.facts.map((fact) => `- ${fact}`).join("\n")]),
     ...opening.map(writePart),
-    ...sections.flatMap(({ heading, parts }) => [
-      `## ${writeInline(heading, addressOf)}`,
-      ...parts.map(writePart),
+    ...sections.flatMap((section) => [
+      `## ${writeInline(section.heading, addressOf)}`,
+      ...(section.kind === "day"
+        ? section.changes.map(writeChange)
+        : section.parts.map(writePart)),
     ]),
   ].join("\n\n");
+}
+
+export function readingMinutes(
+  page: Pick<PublicPage, "path" | "document">,
+): number {
+  const words = documentMarkdown(page).split(/\s+/).length;
+  return Math.max(1, Math.round(words / WORDS_PER_MINUTE));
 }
 
 function dateLine(document: PublicDocument, updated: IsoDate): string {

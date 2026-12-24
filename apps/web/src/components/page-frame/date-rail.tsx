@@ -1,29 +1,13 @@
-import type { ReactNode } from "react";
+import type { Change } from "../../content/public-document";
+import { pullRequestUrl } from "../../lib/public-page/page-markdown";
+import type { DaySection } from "../../lib/public-page/read";
 import { CORD_STRANDS } from "../docs/cord-strands";
+import { Line } from "../rich-prose";
 import { BrassSocket, CordPlug } from "./cord-parts";
-
-export interface DatedChange {
-  readonly id: string;
-  readonly title: string;
-  readonly label: string;
-  readonly source: { readonly name: string; readonly href: string };
-  readonly children: ReactNode;
-}
-
-export interface ChangeDay {
-  readonly date: string;
-  readonly changes: readonly DatedChange[];
-}
-
-const MONTH_AND_YEAR = new Intl.DateTimeFormat("en-GB", {
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
-});
 
 const CORD_ENTRY = "M-140 96C-60 88 22 96 22 236";
 
-function DateCord() {
+export function DateCord() {
   return (
     <svg aria-hidden="true" className="release-cord docs-cord-cobalt">
       {CORD_STRANDS.map((strand) => (
@@ -40,56 +24,61 @@ function DateCord() {
   );
 }
 
-function Change({
-  change: { id, title, label, source, children },
+function ChangeEntry({
+  change: { id, title, label, text, points, pullRequest },
 }: {
-  readonly change: DatedChange;
+  readonly change: Change;
 }) {
   return (
     <article id={id} className="release-entry">
       <h3>
-        <a href={`#${id}`}>{title}</a>
+        <a href={`#${id}`}>
+          <Line markdown={title} />
+        </a>
       </h3>
-      <div className="release-text">{children}</div>
+      <div className="release-text">
+        <p>
+          <Line markdown={text} />
+        </p>
+        {points === undefined ? null : (
+          <ul className="docs-list list-disc">
+            {points.map((point) => (
+              <li key={point}>
+                <Line markdown={point} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       <p className="release-source">
         <span className="release-label">{label}</span>{" "}
-        <a href={source.href}>
-          <span className="sr-only">Pull request </span>
-          {source.name}
+        <a href={pullRequestUrl(pullRequest)}>
+          <span className="sr-only">Pull request </span>#{pullRequest}
         </a>
       </p>
     </article>
   );
 }
 
-function Day({ day: { date, changes } }: { readonly day: ChangeDay }) {
-  const time = new Date(`${date}T00:00:00Z`);
-  const dayNumber = time.getUTCDate();
-  const monthAndYear = MONTH_AND_YEAR.format(time);
-  const id = `${dayNumber} ${monthAndYear}`.toLowerCase().replaceAll(" ", "-");
+export function ChangeDay({
+  day: { id, title, date, changes },
+}: {
+  readonly day: DaySection;
+}) {
+  const [dayNumber, ...monthAndYear] = title.split(" ");
   return (
     <section aria-labelledby={id} className="release-day">
       <h2 id={id} className="release-date">
         <time dateTime={date}>
-          <span className="docs-socket">{dayNumber}</span> {monthAndYear}
+          <span className="docs-socket">{dayNumber}</span>{" "}
+          {monthAndYear.join(" ")}
         </time>
       </h2>
       <div className="release-entries">
         {changes.map((change) => (
-          <Change key={change.id} change={change} />
+          <ChangeEntry key={change.id} change={change} />
         ))}
       </div>
     </section>
-  );
-}
-
-export function DateRail({ days }: { readonly days: readonly ChangeDay[] }) {
-  return (
-    <>
-      <DateCord />
-      {days.map((day) => (
-        <Day key={day.date} day={day} />
-      ))}
-    </>
   );
 }

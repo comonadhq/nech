@@ -92,7 +92,8 @@ const LEGAL_TEXTS_ON_MAIN = [
   },
 ] as const;
 
-const LEGAL_DATE = /Last updated:? 23 December 2026 /g;
+const LEGAL_DATE = /Last updated: 23 December 2026 /g;
+const NAVIGATION = /<nav\b[\s\S]*?<\/nav>/g;
 
 function legalTextOf(text: string) {
   const dates = text.match(LEGAL_DATE) ?? [];
@@ -136,7 +137,8 @@ describe("[control:public-one-record] what a reader of main keeps", () => {
     "[control:public-legal-words] $path shows the $words words of main in the same order, and one date",
     async ({ Page, words, sha256 }) => {
       const html = await serverHtml(createElement(Page));
-      expect(legalTextOf(mainText(html))).toEqual({ dates: 1, words, sha256 });
+      const text = mainText(html.replace(NAVIGATION, ""));
+      expect(legalTextOf(text)).toEqual({ dates: 1, words, sha256 });
     },
   );
 
@@ -227,10 +229,19 @@ describe("[control:public-one-record] one record for each address", () => {
         places: ids.filter((id) => id === target).length,
       }));
     };
-    expect(await linksOf(SAMPLE_RECORD)).toEqual([
-      { target: "source-n1", places: 1 },
-      { target: "sources", places: 1 },
-    ]);
+    expect(await linksOf(SAMPLE_RECORD)).toEqual(
+      [
+        "compare-the-nech-tool",
+        "source-n1",
+        "sources",
+        "facts",
+        "pages",
+        "steps",
+        "rename-a-workspace",
+        "reference",
+        "sources",
+      ].map((target) => ({ target, places: 1 })),
+    );
     const links = await Promise.all(
       PUBLIC_PATHS.map((path) => linksOf(publicDocument(path))),
     );
@@ -270,7 +281,7 @@ describe("[control:public-one-record] outputs of one record", () => {
         },
         openGraph: { title: document.metaTitle, url: path },
       });
-      const [page, trail] = pageJsonLd(path)["@graph"];
+      const [page, trail] = pageJsonLd(publicPage(path))["@graph"];
       expect(page).toMatchObject({
         name: document.title,
         description: document.description,
@@ -343,7 +354,7 @@ describe("[control:public-one-record] outputs of one record", () => {
     ).toContain(
       "\n\nBy [Nech team](https://nech.ai/about.md). Published: 23 December 2026. Topic: MCP and auth\n\n",
     );
-    expect(pageJsonLd(path)["@graph"][0]).toMatchObject({
+    expect(pageJsonLd(publicPage(path))["@graph"][0]).toMatchObject({
       "@type": "BlogPosting",
       datePublished: "2026-12-23T00:00:00Z",
       author: { name: "Nech team", url: "https://nech.ai/about" },

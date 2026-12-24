@@ -2,6 +2,7 @@ import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 
 export interface ReferenceEntry {
+  readonly id?: string;
   readonly label: string;
   readonly name: ReactNode;
   readonly access: string;

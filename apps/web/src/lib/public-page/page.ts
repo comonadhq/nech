@@ -5,6 +5,7 @@ import type { IsoDate, PublicDocument } from "../../content/public-document";
 import type { PublicPath } from "../../content/public-paths";
 import { PUBLIC_PATHS, publicDocument } from "../../content/registry";
 import { NOTES_AUTHOR } from "../../content/updates";
+import { pageEntries } from "./page-entry";
 import { markdownPath } from "./page-markdown";
 
 export interface PublicPage {
@@ -33,6 +34,21 @@ export function crumbsOf(path: PublicPath): readonly Crumb[] {
     name: publicDocument(href).label,
     href,
   }));
+}
+
+export function noteAfter(path: PublicPath) {
+  const notes = pageEntries(
+    PUBLIC_PATHS.filter((known) => publicDocument(known).family === "post"),
+  );
+  const place = notes.findIndex((note) => note.path === path);
+  const next = notes[(place + 1) % notes.length];
+  return (
+    next && {
+      href: next.path,
+      title: next.document.title,
+      detail: next.summary,
+    }
+  );
 }
 
 function shareImageOf(document: PublicDocument) {
@@ -101,8 +117,7 @@ function schemaTypeOf(document: PublicDocument) {
 
 const atMidnight = (date: IsoDate) => `${date}T00:00:00Z`;
 
-export function pageJsonLd(path: PublicPath) {
-  const { document, updated } = publicPage(path);
+export function pageJsonLd({ path, document, updated }: PublicPage) {
   const url = `${NECH_WEBSITE_URL}${path}`;
   return {
     "@context": "https://schema.org",

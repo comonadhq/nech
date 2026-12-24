@@ -154,6 +154,11 @@
     margin-top: 0;
   }
 
+  .page-body > h3,
+  .page-body > section > h3 {
+    margin-block: 2rem 0.375rem;
+  }
+
   .page-body :is(h2, h3) > a[href^="#"] {
     padding-block: 0.5625rem;
     text-decoration: none;
@@ -203,6 +208,12 @@
 
   .page-body .docs-table td:first-child code {
     overflow-wrap: break-word;
+  }
+
+  .page-rows {
+    display: grid;
+    gap: 1rem;
+    max-width: var(--page-measure);
   }
 
   .note-cord {

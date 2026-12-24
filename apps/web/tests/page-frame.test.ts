@@ -4,11 +4,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import DocsLayout from "../src/app/docs/layout";
 import { DocsCode } from "../src/components/docs/docs-code";
 import { currentSection } from "../src/components/page-frame/current-section";
-import { DateRail } from "../src/components/page-frame/date-rail";
+import { ChangeDay } from "../src/components/page-frame/date-rail";
 import {
   PageFrame,
   type PageFrameProps,
 } from "../src/components/page-frame/page-frame";
+import type { DaySection } from "../src/lib/public-page/read";
 import { serverHtml } from "./server-html";
 import { selectorList, siteRules } from "./site-styles";
 
@@ -49,20 +50,23 @@ const DOCS_PAGE: PageFrameProps = {
   title: "Security",
 };
 
-const CHANGE_DAYS = [
-  {
-    date: "2026-12-04",
-    changes: [
-      {
-        id: "dark-theme",
-        title: "Choose a light or a dark theme",
-        label: "New",
-        source: { name: "#78", href: "https://example.com/pull/78" },
-        text: "The app follows your device.",
-      },
-    ],
-  },
-] as const;
+const CHANGE_DAY: DaySection = {
+  kind: "day",
+  id: "4-december-2026",
+  title: "4 December 2026",
+  heading: [{ kind: "text", text: "4 December 2026" }],
+  date: "2026-12-04",
+  changes: [
+    {
+      id: "dark-theme",
+      title: "Choose a light or a dark theme",
+      label: "New",
+      text: "The app follows your device.",
+      points: ["Open the account menu to change it."],
+      pullRequest: 78,
+    },
+  ],
+};
 
 function markup(props: PageFrameProps): string {
   return renderToStaticMarkup(createElement(PageFrame, props));
@@ -120,7 +124,7 @@ describe("page frame", () => {
       "Home Terms of service Terms of service These terms cover the hosted service. Last updated: 23 December 2026 Copy as Markdown The full text of the terms.",
     );
     expect(count(main, /<h1/g)).toBe(1);
-    expect(main).toContain('<a href="/">Home</a>');
+    expect(main).toContain('<a href="https://nech.ai/">Home</a>');
     expect(main).toContain('<span aria-current="page">Terms of service</span>');
     expect(main).not.toContain('href="/terms"');
   });
@@ -248,15 +252,7 @@ describe("current entry of the contents list", () => {
 
 describe("date rail", () => {
   const html = renderToStaticMarkup(
-    createElement(DateRail, {
-      days: CHANGE_DAYS.map(({ date, changes }) => ({
-        date,
-        changes: changes.map(({ text, ...change }) => ({
-          ...change,
-          children: createElement("p", null, text),
-        })),
-      })),
-    }),
+    createElement(ChangeDay, { day: CHANGE_DAY }),
   );
 
   test("each date keeps the address that older links use and puts its day number in a socket", () => {
@@ -266,16 +262,18 @@ describe("date rail", () => {
     );
   });
 
-  test("a change reads as title, text, label and pull request, and its title links to itself", () => {
+  test("a change reads as title, text, points, label and pull request, and its title links to itself", () => {
     const [change = ""] = /<article.*?<\/article>/s.exec(html) ?? [];
     expect(readableText(change)).toBe(
-      "Choose a light or a dark theme The app follows your device. New Pull request #78",
+      "Choose a light or a dark theme The app follows your device. Open the account menu to change it. New Pull request #78",
     );
     expect(change).toContain('<article id="dark-theme"');
     expect(change).toContain(
       '<h3><a href="#dark-theme">Choose a light or a dark theme</a></h3>',
     );
-    expect(change).toContain('href="https://example.com/pull/78"');
+    expect(change).toContain(
+      'href="https://github.com/comonadhq/nech/pull/78"',
+    );
   });
 });
 

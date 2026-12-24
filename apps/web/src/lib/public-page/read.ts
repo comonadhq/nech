@@ -62,13 +62,20 @@ export type ProseBlock =
 export type Part =
   | { readonly kind: "prose"; readonly blocks: readonly ProseBlock[] }
   | { readonly kind: "answer"; readonly blocks: readonly ProseBlock[] }
-  | { readonly kind: "changes"; readonly changes: readonly Change[] }
   | Exclude<Block, { readonly kind: "prose" | "changelog" }>;
 
-export interface Section extends Heading {
-  readonly date?: IsoDate;
+type TextSection = Heading & {
+  readonly kind: "text";
   readonly parts: readonly Part[];
-}
+};
+
+export type DaySection = Heading & {
+  readonly kind: "day";
+  readonly date: IsoDate;
+  readonly changes: readonly Change[];
+};
+
+export type Section = TextSection | DaySection;
 
 export interface ReadDocument {
   readonly opening: readonly Part[];
@@ -311,8 +318,6 @@ function anchorsOf(part: Part): readonly string[] {
       return part.steps.map(({ title }) => headingId(title));
     case "sources":
       return part.sources.map(({ mark }) => sourceId(mark));
-    case "changes":
-      return part.changes.map(({ id }) => id);
     case "reference":
       return part.entries.map(({ id }) => id);
     case "code":
@@ -332,7 +337,12 @@ function checkAnchors(
   const anchors = new Set<string>();
   for (const id of [
     ...opening.flatMap(anchorsOf),
-    ...sections.flatMap(({ id, parts }) => [id, ...parts.flatMap(anchorsOf)]),
+    ...sections.flatMap((section) => [
+      section.id,
+      ...(section.kind === "day"
+        ? section.changes.map(({ id }) => id)
+        : section.parts.flatMap(anchorsOf)),
+    ]),
   ]) {
     if (anchors.has(id)) throw new Error(`Two parts have the id ${id}`);
     anchors.add(id);
@@ -351,9 +361,14 @@ export function readDocument(document: PublicDocument): ReadDocument {
     headingIds: document.headingIds ?? {},
   };
   const opening: Part[] = [];
-  const sections: (Section & { readonly parts: Part[] })[] = [];
-  const addPart = (part: Part) =>
-    (sections.at(-1)?.parts ?? opening).push(part);
+  const sections: (DaySection | (TextSection & { readonly parts: Part[] }))[] =
+    [];
+  const addPart = (part: Part) => {
+    const section = sections.at(-1);
+    if (section?.kind === "day")
+      throw new Error("Start a section with ## after the changelog");
+    (section?.parts ?? opening).push(part);
+  };
 
   if (document.family === "post" && document.answer !== undefined)
     addPart({
@@ -366,11 +381,12 @@ export function readDocument(document: PublicDocument): ReadDocument {
       for (const { date, changes } of block.days) {
         const title = longDate(date);
         sections.push({
+          kind: "day",
           id: headingId(title),
           title,
           heading: [{ kind: "text", text: title }],
           date,
-          parts: [{ kind: "changes", changes }],
+          changes,
         });
       }
       continue;
@@ -387,7 +403,11 @@ export function readDocument(document: PublicDocument): ReadDocument {
     for (const node of parse(block.markdown)) {
       if (node.kind === "heading" && node.level === 2) {
         closeProse();
-        sections.push({ ...readHeading(node.children, context), parts: [] });
+        sections.push({
+          kind: "text",
+          ...readHeading(node.children, context),
+          parts: [],
+        });
       } else prose.push(readBlock(node, context));
     }
     closeProse();

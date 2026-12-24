@@ -388,7 +388,7 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
   });
 
   test("NC-05 metadata lines use middots and muted styling", async () => {
-    const pages = [HitlPost, Terms, CompareSlack, Updates] as const;
+    const pages = [HitlPost, CompareSlack, Updates] as const;
     for (const Page of pages) {
       const html = await serverHtml(createElement(Page));
       expect(html).toContain("docs-meta");
@@ -401,8 +401,10 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     expect(post).toContain(
       "By Nech team · Published: 23 December 2026 · Topic:",
     );
-    const terms = readableText(await serverHtml(createElement(Terms)));
-    expect(terms).toContain("Last updated: 23 December 2026");
+    const terms = await serverHtml(createElement(Terms));
+    expect(terms).toContain(
+      '<ul class="page-facts"><li>Last updated: <time dateTime="2026-12-23">23 December 2026</time></li></ul>',
+    );
     const compare = readableText(await serverHtml(createElement(CompareSlack)));
     expect(compare).toContain("Last checked: 23 December 2026");
   });
@@ -412,7 +414,8 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     expect(terms.match(/<p[^>]*>By creating a workspace.*?<\/p>/)?.[0]).toBe(
       "<p>By creating a workspace, signing in, or authorising an OAuth connection to the hosted service, you agree to these terms.</p>",
     );
-    for (const Page of [Terms, HitlPost, McpPost, CompareSlack]) {
+    expect(terms.match(/class="page-facts"/g)).toHaveLength(1);
+    for (const Page of [HitlPost, McpPost, CompareSlack]) {
       const html = await serverHtml(createElement(Page));
       expect(html.match(/class="docs-meta"/g)).toHaveLength(1);
       expect(html).toMatch(/<\/h1><p class="docs-meta">/);
@@ -445,8 +448,8 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     );
   });
 
-  test("NC-09 and NC-10 changelog, support and terms use ManualSection layout", async () => {
-    for (const Page of [Changelog, Support, Terms]) {
+  test("NC-09 and NC-10 changelog and support use ManualSection layout", async () => {
+    for (const Page of [Changelog, Support]) {
       const html = await serverHtml(createElement(Page));
       expect(html).toContain("md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]");
       expect(html).toMatch(/<h2[^>]*id="/);

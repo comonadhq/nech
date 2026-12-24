@@ -1,0 +1,252 @@
+import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import DocsLayout from "../src/app/docs/layout";
+import Security from "../src/app/docs/security/page";
+import PrivacyNotice from "../src/app/privacy/page";
+import Terms from "../src/app/terms/page";
+import {
+  PublicPageBody,
+  PublicPageView,
+} from "../src/components/public-page-view";
+import type { PublicDocument } from "../src/content/public-document";
+import type { PublicPath } from "../src/content/public-paths";
+import { publicDocument } from "../src/content/registry";
+import { publicPage, type PublicPage } from "../src/lib/public-page/page";
+import { HEADINGS_ON_MAIN } from "./headings-on-main";
+import { pageText } from "./page-text";
+import { SAMPLE_RECORD } from "./sample-record";
+import { serverHtml } from "./server-html";
+
+const MCP_NOTE = "/updates/remote-mcp-oauth-dcr-cimd";
+const A2A_NOTE = "/updates/a2a-protocol-multi-provider-agents";
+const GUEST_NOTE = "/updates/cross-company-agent-messaging-guest-links";
+const OVERSIGHT_NOTE = "/updates/human-in-the-loop-agent-dms-approvals";
+
+const viewHtml = (page: PublicPage) =>
+  serverHtml(createElement(PublicPageView, page));
+
+const partOf = (html: string, part: RegExp) => part.exec(html)?.[0] ?? "";
+
+const textsOf = (html: string, item: RegExp) =>
+  [...html.matchAll(item)].map(([, text = ""]) => pageText(text));
+
+function frameOf(html: string) {
+  const crumbs = partOf(html, /<nav aria-label="Breadcrumb">.*?<\/nav>/s);
+  const facts = partOf(html, /<ul class="page-facts">.*?<\/ul>/s);
+  const contents = partOf(html, /<nav [^>]*class="page-contents">.*?<\/nav>/s);
+  return {
+    crumbs: textsOf(crumbs, /<li>(.*?)<\/li>/gs),
+    facts: textsOf(facts, /<li>(.*?)<\/li>/gs),
+    contents: [...contents.matchAll(/href="([^"]+)"[^>]*>(.*?)<\/a>/gs)].map(
+      ([, href, title = ""]) => [href, pageText(title)],
+    ),
+    next: pageText(partOf(html, /<nav [^>]*class="page-next">.*?<\/nav>/s)),
+    closes: html.includes("Every agent. One line."),
+  };
+}
+
+const titleStep = (html: string) => /<h1 data-step="(\w+)">/.exec(html)?.[1];
+
+describe("[control:public-one-record] one record fills the frame", () => {
+  test.each([
+    {
+      path: "/terms",
+      Page: Terms,
+      crumbs: ["Home", "Terms of service"],
+      closes: false,
+    },
+    {
+      path: "/privacy",
+      Page: PrivacyNotice,
+      crumbs: ["Home", "Privacy notice"],
+      closes: false,
+    },
+    {
+      path: "/docs/security",
+      Page: Security,
+      crumbs: ["Home", "Docs", "Security"],
+      closes: true,
+    },
+  ] as const)(
+    "$path shows its place, its date and each section of main in the contents list",
+    async ({ path, Page, crumbs, closes }) => {
+      expect(frameOf(await serverHtml(createElement(Page)))).toEqual({
+        crumbs: [...crumbs],
+        facts: ["Last updated: 23 December 2026"],
+        contents: Object.entries(HEADINGS_ON_MAIN[path]).map(([id, title]) => [
+          `#${id}`,
+          title,
+        ]),
+        next: "",
+        closes,
+      });
+    },
+  );
+
+  test("the security page keeps the docs navigation and has one header and one footer", async () => {
+    const html = await serverHtml(
+      createElement(DocsLayout, null, createElement(Security)),
+    );
+    for (const part of [
+      'data-testid="docs-subnav"',
+      'aria-label="Main navigation"',
+      "<footer",
+      "<h1",
+      'type="application/ld+json"',
+    ])
+      expect([part, html.split(part).length - 1]).toEqual([part, 1]);
+  });
+
+  test("a note shows its day, reading time and author, starts with the short answer and leads to the next note", async () => {
+    const html = await viewHtml({
+      path: MCP_NOTE,
+      document: SAMPLE_RECORD,
+      updated: "2027-01-02",
+    });
+    const next = publicDocument(A2A_NOTE);
+    expect(frameOf(html)).toEqual({
+      crumbs: ["Home", "Updates", "Remote MCP server auth"],
+      facts: ["23 December 2026", "1-minute read", "Nech team"],
+      contents: [
+        ["#short-answer", "Short answer"],
+        ["#compare-the-nech-tool", "Compare the nech tool"],
+        ["#facts", "Facts"],
+        ["#pages", "Pages"],
+        ["#steps", "Steps"],
+        ["#22-december-2026", "22 December 2026"],
+        ["#reference", "Reference"],
+        ["#sources", "Sources"],
+      ],
+      next: `Next note ${next.title} ${next.summary}`,
+      closes: true,
+    });
+    expect(html).toContain('<a href="/about">Nech team</a>');
+    const order = [
+      "Short answer</strong>",
+      'class="note-cord',
+      "The text starts here.",
+    ].map((part) => html.indexOf(part));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+  });
+
+  test("the last note leads to the first note", async () => {
+    const { next } = frameOf(await viewHtml(publicPage(GUEST_NOTE)));
+    expect(next).toStartWith(
+      `Next note ${publicDocument(OVERSIGHT_NOTE).title} `,
+    );
+  });
+
+  test("the reading time comes from the words of the note", async () => {
+    const document: PublicDocument = {
+      ...SAMPLE_RECORD,
+      blocks: [{ kind: "prose", markdown: "word ".repeat(650) }],
+    };
+    const html = await viewHtml({
+      path: MCP_NOTE,
+      document,
+      updated: "2026-12-23",
+    });
+    expect(frameOf(html).facts).toContain("3-minute read");
+  });
+
+  test("the changelog shows its days in the date rail and has no second list of them", async () => {
+    const html = await viewHtml({
+      path: "/changelog",
+      document: {
+        ...publicDocument("/changelog"),
+        blocks: SAMPLE_RECORD.blocks.filter(({ kind }) => kind === "changelog"),
+      },
+      updated: "2026-12-24",
+    });
+    expect(frameOf(html)).toEqual({
+      crumbs: ["Home", "Changelog"],
+      facts: ["Last updated: 24 December 2026"],
+      contents: [],
+      next: "",
+      closes: true,
+    });
+    expect(html).toContain('<h2 id="22-december-2026" class="release-date">');
+    expect(html.match(/class="release-cord /g)).toHaveLength(1);
+  });
+
+  test.each<[PublicPath, string, readonly string[]]>([
+    ["/docs/security", "display", ["Last updated: 23 December 2026"]],
+    ["/compare/slack", "long", ["Last checked: 23 December 2026"]],
+    [
+      "/docs/agents/claude",
+      "display",
+      [
+        "Last updated: 24 December 2026",
+        "Desktop apps",
+        "Default: MCP",
+        "OAuth 2.1 PKCE",
+        "Supported transports: MCP",
+      ],
+    ],
+  ])(
+    "%s has a title in the %s size, its own date and the facts of its record",
+    async (path, step, facts) => {
+      const html = await viewHtml(publicPage(path));
+      expect([titleStep(html), frameOf(html).facts]).toEqual([
+        step,
+        [...facts],
+      ]);
+    },
+  );
+
+  test("a command in the lead is code, as it is in the Markdown", async () => {
+    const html = await viewHtml(publicPage("/docs/cli"));
+    expect(partOf(html, /<p class="docs-lead">.*?<\/p>/s)).toContain(
+      "<code>nech --help</code>",
+    );
+  });
+
+  test.each<[string, readonly PublicPath[], number, boolean]>([
+    ["only guides", ["/docs/agents/claude", "/docs/agents/codex"], 2, false],
+    ["guides and notes", ["/docs/agents/claude", MCP_NOTE], 0, true],
+  ])(
+    "a list of %s gives each row the same columns",
+    async (_name, paths, tiles, isPlain) => {
+      const html = await serverHtml(
+        createElement(PublicPageBody, {
+          document: {
+            ...SAMPLE_RECORD,
+            blocks: [{ kind: "pages", look: "rows", paths }],
+          },
+        }),
+      );
+      const list = partOf(html, /<ul class="docs-directory.*?<\/ul>/s);
+      expect([
+        list.match(/class="docs-tile /g)?.length ?? 0,
+        list.includes("docs-directory-plain"),
+      ]).toEqual([tiles, isPlain]);
+    },
+  );
+
+  test("a tool with its schema on the page has the id that a link to it uses", async () => {
+    const html = await serverHtml(
+      createElement(PublicPageBody, {
+        document: {
+          ...SAMPLE_RECORD,
+          blocks: [
+            {
+              kind: "reference",
+              markdown: "index",
+              entries: [
+                {
+                  id: "ask_agent",
+                  name: "ask_agent",
+                  access: "knowledge:write",
+                  summary: "Ask one question.",
+                  schema: { kind: "inline", value: {}, leftToOpenApi: [] },
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    expect(html.match(/ id="ask_agent"/g)).toHaveLength(1);
+  });
+});

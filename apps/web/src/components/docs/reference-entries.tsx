@@ -13,9 +13,10 @@ export function ReferenceEntries({
 }: {
   readonly entries: readonly ReferenceEntry[];
 }) {
-  return entries.map(({ label, name, access, detail, code }) => (
+  return entries.map(({ id, label, name, access, detail, code }) => (
     <Collapsible
       key={label}
+      {...(id === undefined ? {} : { id })}
       defaultOpen={false}
       className="border-b border-edge"
     >

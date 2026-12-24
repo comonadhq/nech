@@ -1,33 +1,45 @@
 import type { ReactNode } from "react";
 import type {
-  Change,
   PublicDocument,
   ReferenceEntry,
   Row,
   Source,
 } from "../content/public-document";
-import { pageDate, longDate } from "../lib/public-page/dates";
-import type { PublicPage } from "../lib/public-page/page";
+import { NOTES_AUTHOR } from "../content/updates";
+import { longDate, pageDate } from "../lib/public-page/dates";
+import {
+  crumbsOf,
+  noteAfter,
+  pageJsonLd,
+  type PublicPage,
+} from "../lib/public-page/page";
 import { pageEntries, type PageEntry } from "../lib/public-page/page-entry";
-import { pullRequestUrl } from "../lib/public-page/page-markdown";
+import { readingMinutes } from "../lib/public-page/page-markdown";
 import {
   headingId,
   readDocument,
   SHORT_ANSWER,
   sourceId,
   type Part,
+  type ReadDocument,
 } from "../lib/public-page/read";
 import { AGENT_CORDS, AgentTile } from "./docs/agent-tile";
 import { DocsCode } from "./docs/docs-code";
-import { ManualSection } from "./docs/manual-section";
 import { ReferenceDirectory } from "./docs/reference-directory";
 import { StepCord } from "./docs/step-cord";
+import { JsonLd } from "./json-ld";
+import type { ContentsEntry } from "./page-frame/contents-links";
+import { ChangeDay, DateCord } from "./page-frame/date-rail";
+import { NoteCord } from "./page-frame/note-cord";
+import { PageFrame, type PageFrameProps } from "./page-frame/page-frame";
 import { RecipePanels } from "./recipe-panels";
 import { Line, RichProse } from "./rich-prose";
 
+const LONG_TITLE_CHARACTERS = 40;
+
 function Rows({ rows }: { readonly rows: readonly Row[] }) {
   return (
-    <dl className="max-w-[42.5em] space-y-4 leading-relaxed">
+    <dl className="page-rows">
       {rows.map(({ term, detail, facts = [] }) => (
         <div key={term}>
           <dt className="font-semibold">
@@ -48,7 +60,7 @@ function Rows({ rows }: { readonly rows: readonly Row[] }) {
 }
 
 function PageRows({ entries }: { readonly entries: readonly PageEntry[] }) {
-  const hasTiles = entries.some(({ document }) => document.family === "guide");
+  const hasTiles = entries.every(({ document }) => document.family === "guide");
   return (
     <ul
       className={
@@ -57,7 +69,7 @@ function PageRows({ entries }: { readonly entries: readonly PageEntry[] }) {
     >
       {entries.map(({ path, document, summary, facts, id }) => (
         <li key={path} className="docs-row" {...(id === null ? {} : { id })}>
-          {document.family === "guide" ? (
+          {hasTiles && document.family === "guide" ? (
             <AgentTile slug={document.agent} className="size-11" />
           ) : null}
           <a href={path} className="docs-row-link">
@@ -144,34 +156,6 @@ function Sources({ sources }: { readonly sources: readonly Source[] }) {
   );
 }
 
-function Changes({ changes }: { readonly changes: readonly Change[] }) {
-  return changes.map(({ id, label, title, text, points, pullRequest }) => (
-    <article key={id}>
-      <h3 id={id}>
-        <Line markdown={title} />
-      </h3>
-      <p>
-        <Line markdown={text} />
-      </p>
-      {points === undefined ? null : (
-        <ul className="docs-list list-disc">
-          {points.map((point) => (
-            <li key={point}>
-              <Line markdown={point} />
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="docs-meta">
-        <span>{label}</span>{" "}
-        <a href={pullRequestUrl(pullRequest)}>
-          <span className="sr-only">Pull request </span>#{pullRequest}
-        </a>
-      </p>
-    </article>
-  ));
-}
-
 function ReferenceIndex({
   entries,
 }: {
@@ -206,10 +190,11 @@ function Reference({
       ? [[entry, `${entry.schema.path}#${entry.id}`] as const]
       : [],
   );
-  const inline = entries.flatMap(({ name, access, summary, schema }) =>
+  const inline = entries.flatMap(({ id, name, access, summary, schema }) =>
     schema.kind === "inline"
       ? [
           {
+            id,
             label: name,
             name: <span className="min-w-0 wrap-anywhere">{name}</span>,
             access,
@@ -237,16 +222,19 @@ function PartView({ part }: { readonly part: Part }): ReactNode {
       return <RichProse blocks={part.blocks} />;
     case "answer":
       return (
-        <section
-          id={SHORT_ANSWER.id}
-          aria-label={SHORT_ANSWER.title}
-          className="docs-note mb-8"
-        >
-          <p>
-            <strong>{SHORT_ANSWER.title}</strong>
-          </p>
-          <RichProse blocks={part.blocks} />
-        </section>
+        <>
+          <section
+            id={SHORT_ANSWER.id}
+            aria-label={SHORT_ANSWER.title}
+            className="docs-note"
+          >
+            <p>
+              <strong>{SHORT_ANSWER.title}</strong>
+            </p>
+            <RichProse blocks={part.blocks} />
+          </section>
+          <NoteCord />
+        </>
       );
     case "code":
       return (
@@ -272,8 +260,6 @@ function PartView({ part }: { readonly part: Part }): ReactNode {
       return <RecipePanels />;
     case "sources":
       return <Sources sources={part.sources} />;
-    case "changes":
-      return <Changes changes={part.changes} />;
     case "reference":
       return <Reference entries={part.entries} />;
     default:
@@ -284,18 +270,6 @@ function PartView({ part }: { readonly part: Part }): ReactNode {
 const Parts = ({ parts }: { readonly parts: readonly Part[] }) =>
   parts.map((part, index) => <PartView key={index} part={part} />);
 
-export function PageDateLine({
-  document,
-  updated,
-}: Pick<PublicPage, "document" | "updated">) {
-  const { label, date } = pageDate(document, updated);
-  return (
-    <>
-      {label}: <time dateTime={date}>{longDate(date)}</time>
-    </>
-  );
-}
-
 export function PublicPageBody({
   document,
 }: {
@@ -304,12 +278,79 @@ export function PublicPageBody({
   const { opening, sections } = readDocument(document);
   return (
     <>
+      {sections.some(({ kind }) => kind === "day") ? <DateCord /> : null}
       <Parts parts={opening} />
-      {sections.map(({ id, title, parts }) => (
-        <ManualSection key={id} id={id} title={title}>
-          <Parts parts={parts} />
-        </ManualSection>
-      ))}
+      {sections.map((section) =>
+        section.kind === "day" ? (
+          <ChangeDay key={section.id} day={section} />
+        ) : (
+          <section key={section.id}>
+            <h2 id={section.id}>
+              <a href={`#${section.id}`}>{section.title}</a>
+            </h2>
+            <Parts parts={section.parts} />
+          </section>
+        ),
+      )}
     </>
+  );
+}
+
+function titleStepOf(title: string): PageFrameProps["titleStep"] {
+  return title.length > LONG_TITLE_CHARACTERS ? "long" : "display";
+}
+
+function factsOf(page: PublicPage): readonly ReactNode[] {
+  const { document, updated } = page;
+  const { label, date } = pageDate(document, updated);
+  const day = <time dateTime={date}>{longDate(date)}</time>;
+  if (document.family === "post")
+    return [
+      day,
+      `${readingMinutes(page)}-minute read`,
+      <a href={NOTES_AUTHOR.path}>{NOTES_AUTHOR.name}</a>,
+    ];
+  return [
+    <>
+      {label}: {day}
+    </>,
+    ...(document.facts ?? []),
+  ];
+}
+
+function contentsOf({
+  opening,
+  sections,
+}: ReadDocument): readonly ContentsEntry[] {
+  return [
+    ...(opening.some(({ kind }) => kind === "answer") ? [SHORT_ANSWER] : []),
+    ...sections.map(({ id, title }) => {
+      const [, number, name] = /^(\d+)\. (.+)$/.exec(title) ?? [];
+      return number === undefined || name === undefined
+        ? { id, title }
+        : { id, title: name, number };
+    }),
+  ];
+}
+
+export function PublicPageView(page: PublicPage) {
+  const { path, document } = page;
+  const { family, title, lead } = document;
+  return (
+    <PageFrame
+      crumbs={crumbsOf(path)}
+      title={title}
+      titleStep={titleStepOf(title)}
+      lead={lead === undefined ? undefined : <Line markdown={lead} />}
+      facts={factsOf(page)}
+      contents={
+        family === "changelog" ? [] : contentsOf(readDocument(document))
+      }
+      next={family === "post" ? noteAfter(path) : undefined}
+      closing={family !== "legal"}
+    >
+      <PublicPageBody document={document} />
+      <JsonLd data={pageJsonLd(page)} />
+    </PageFrame>
   );
 }

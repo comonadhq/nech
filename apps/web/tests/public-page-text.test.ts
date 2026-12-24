@@ -241,6 +241,20 @@ describe("[control:public-one-record] one text for two readers", () => {
     ).toThrow(message);
   });
 
+  test("a record refuses a block that follows the changelog with no section of its own", () => {
+    const [changelog] = SAMPLE_RECORD.blocks.filter(
+      ({ kind }) => kind === "changelog",
+    );
+    if (changelog === undefined) throw new Error("Add a changelog to it");
+    const older = (markdown: string) =>
+      readDocument(recordOf([changelog, { kind: "prose", markdown }]));
+    expect(older("## Older\n\nMore.").sections.map(({ id }) => id)).toEqual([
+      "22-december-2026",
+      "older",
+    ]);
+    expect(() => older("More.")).toThrow("Start a section");
+  });
+
   test("a section can keep an id of main, and a wrong title for it fails", () => {
     const blocks = [{ kind: "prose", markdown: "## The `nech` tool" }] as const;
     const withId = (title: string) =>

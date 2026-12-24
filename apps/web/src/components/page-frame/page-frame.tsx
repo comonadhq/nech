@@ -1,27 +1,26 @@
+import { NECH_WEBSITE_URL } from "@nech/contracts";
 import type { ReactNode } from "react";
+import type { Crumb } from "../../lib/public-page/page";
 import { SiteShell } from "../site-header";
 import type { ContentsEntry } from "./contents-links";
 import { PageBand } from "./page-band";
 import { PageContents } from "./page-contents";
 
-interface Crumb {
-  readonly name: string;
-  readonly href: string;
-}
-
 export interface PageFrameProps {
   readonly crumbs: readonly Crumb[];
   readonly title: string;
   readonly titleStep: "display" | "long";
-  readonly lead?: string;
+  readonly lead?: ReactNode;
   readonly facts: readonly ReactNode[];
   readonly actions?: ReactNode;
   readonly contents: readonly ContentsEntry[];
-  readonly next?: {
-    readonly href: string;
-    readonly title: string;
-    readonly detail: string;
-  };
+  readonly next?:
+    | {
+        readonly href: string;
+        readonly title: string;
+        readonly detail: string;
+      }
+    | undefined;
   readonly closing: boolean;
   readonly children: ReactNode;
 }
@@ -35,7 +34,7 @@ function Breadcrumb({ crumbs }: Pick<PageFrameProps, "crumbs">) {
             {index === crumbs.length - 1 ? (
               <span aria-current="page">{name}</span>
             ) : (
-              <a href={href}>{name}</a>
+              <a href={href === "/" ? `${NECH_WEBSITE_URL}/` : href}>{name}</a>
             )}
           </li>
         ))}

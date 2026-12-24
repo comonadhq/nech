@@ -155,7 +155,9 @@ function linksIn(html: string): ReadonlyArray<readonly [string, string]> {
 function noticeSection(title: string): string {
   const html = renderToStaticMarkup(createElement(PrivacyNotice));
   const sections = html.match(/<section.*?<\/section>/g) ?? [];
-  return sections.find((section) => section.includes(`>${title}</h2>`)) ?? "";
+  return (
+    sections.find((section) => section.includes(`>${title}</a></h2>`)) ?? ""
+  );
 }
 
 function footerOf(html: string): string {
@@ -294,6 +296,7 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
 
   test("the notice links the agreement behind each transfer", () => {
     expect(linksIn(noticeSection("Who receives it"))).toEqual([
+      ["Who receives it", "#who-receives-it"],
       ["Resend data processing agreement", "https://resend.com/legal/dpa"],
       ["Vercel data processing agreement", "https://vercel.com/legal/dpa"],
     ]);
