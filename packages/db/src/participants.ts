@@ -131,7 +131,7 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function mapPgErrorToStorageFailure(error: unknown): StorageFailure {
+export function mapPgErrorToStorageFailure(error: unknown): StorageFailure {
   const quota = mapQuotaError(error);
   if (quota) return quota;
   const code = readPgErrorCode(error);
@@ -157,7 +157,7 @@ function storageFailure(reason: string): {
   return { ok: false, error: { _tag: "StorageUnavailable", reason } };
 }
 
-async function applyParticipantTxTimeouts(tx: RlsTx): Promise<void> {
+export async function applyParticipantTxTimeouts(tx: RlsTx): Promise<void> {
   await tx.execute(sql`set local lock_timeout = '2s'`);
   await tx.execute(sql`set local statement_timeout = '5s'`);
 }

@@ -598,13 +598,13 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
         expect(raceResult.error._tag).toBe("Forbidden");
       }
 
-      const [connRow] = await fx.admin<{ readonly destination_url: string }[]>`
+      const [connRow] = await fx.admin<
+        { readonly destination_url: string | null }[]
+      >`
         select destination_url
           from public.connections
          where id = ${memberAgent.connectionId}::uuid`;
-      expect(connRow?.destination_url).toBe(
-        "https://member-before.example.test/hook",
-      );
+      expect(connRow?.destination_url).toBeNull();
     } finally {
       await Promise.all([lockConn.end({ timeout: 5 }), fx.close()]);
     }

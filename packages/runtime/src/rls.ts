@@ -177,7 +177,7 @@ import {
   adminCancelRequestInTx,
   adminRevokeArtefactInTx,
   renameAgentInTx,
-  adminUpdateParticipantProfileInTx,
+  adminUpdateParticipantInTx,
   answerKnowledgeRequestInTx,
   appendMessageInTx,
   archiveChannelInTx,
@@ -2777,7 +2777,7 @@ function createParticipantProfileRepositoryScope(
     adminUpdateParticipantProfile: (command) =>
       runDbCall(
         () =>
-          adminUpdateParticipantProfileInTx(rlsTx, principal, {
+          adminUpdateParticipantInTx(rlsTx, principal, {
             participantId: command.participantId,
             setHandle: command.setHandle,
             handle: command.handle,

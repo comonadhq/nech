@@ -11,6 +11,7 @@ import {
   type GetParticipantQuery,
   type HandleTaken,
   type InvalidInput,
+  type AdminUpdatedParticipantSnapshot,
   type ParticipantProfileSnapshot,
   ParticipantUnavailable,
   type SelfProfileSnapshot,
@@ -58,7 +59,10 @@ export interface ParticipantProfileRepository {
   ) => Effect.Effect<ParticipantProfileSnapshot, ParticipantMutationTxFailure>;
   readonly adminUpdateParticipantProfile: (
     command: AdminUpdateParticipantProfileCommand,
-  ) => Effect.Effect<ParticipantProfileSnapshot, ParticipantMutationTxFailure>;
+  ) => Effect.Effect<
+    AdminUpdatedParticipantSnapshot,
+    ParticipantMutationTxFailure
+  >;
 }
 
 export interface ParticipantProfileUnitOfWorkService {
@@ -152,7 +156,7 @@ export interface ParticipantProfileServiceShape {
   readonly adminUpdateProfile: (
     command: AdminUpdateParticipantProfileCommand,
   ) => Effect.Effect<
-    ParticipantProfileSnapshot,
+    AdminUpdatedParticipantSnapshot,
     Unauthenticated | ParticipantMutationTxFailure,
     ParticipantInvocation
   >;

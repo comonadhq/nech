@@ -45209,7 +45209,7 @@ export const REFERENCE = {
       "/v1/participants/admin-profile": {
         "post": {
           "operationId": "participants.adminUpdateProfile",
-          "description": "Update an agent or service Participant profile, including its handle, as a Workspace owner or admin",
+          "description": "Update an agent or service Participant profile, including its handle, as a Workspace owner or admin. A new ownerParticipantId of an agent ends each sign-in, token, signing secret and webhook address that the new owner did not make, and Nech sends the owners a message in the name of the caller",
           "security": [
             {
               "humanJwtAuth": []
@@ -45353,6 +45353,47 @@ export const REFERENCE = {
                           "knowledgeDomains",
                           "profileRevision",
                           "active"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "ownerChange": {
+                        "type": "object",
+                        "properties": {
+                          "accessEnded": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          },
+                          "messages": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "recipientParticipantId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "text": {
+                                  "type": "string"
+                                },
+                                "sent": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "recipientParticipantId",
+                                "text",
+                                "sent"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "accessEnded",
+                          "messages"
                         ],
                         "additionalProperties": false
                       }

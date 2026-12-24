@@ -3761,7 +3761,7 @@ export function createAppRouter() {
             status: 200,
           },
           description:
-            "Update an agent or service Participant profile, including its handle, as a Workspace owner or admin",
+            "Update an agent or service Participant profile, including its handle, as a Workspace owner or admin. A new ownerParticipantId of an agent ends each sign-in, token, signing secret and webhook address that the new owner did not make, and Nech sends the owners a message in the name of the caller",
           contract: {
             inputJsonSchema:
               adminUpdateParticipantProfileContract.inputJsonSchema,

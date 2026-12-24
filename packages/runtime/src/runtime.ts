@@ -4692,6 +4692,20 @@ export function createProcessRuntime(
             return yield* profiles.adminUpdateProfile(command);
           }),
         ),
+        Effect.tap((updated) =>
+          Effect.forEach(
+            updated.ownerChange?.messages ?? [],
+            ({ outboxId }) =>
+              outboxId === null
+                ? Effect.void
+                : enqueueDeliveryNotification({
+                    workspaceId: principal.workspaceId,
+                    outboxId,
+                    idempotencyKey: `outbox:${outboxId}`,
+                  }),
+            { discard: true },
+          ),
+        ),
         Effect.flatMap(encodeAdminUpdateParticipantProfile),
       );
       return runTenant(
