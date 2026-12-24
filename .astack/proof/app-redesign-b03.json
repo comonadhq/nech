@@ -108,6 +108,14 @@
       "obligation": "AITOAI-SIDES-01"
     },
     {
+      "path": "apps/app/src/lib/restart-queries.ts",
+      "obligation": "AITOAI-STATE-01"
+    },
+    {
+      "path": "apps/app/tests/restart-queries.test.ts",
+      "obligation": "AITOAI-STATE-01"
+    },
+    {
       "path": "apps/app/tests/ai-questions-model.test.ts",
       "obligation": "AITOAI-STATE-01"
     },

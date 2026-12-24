@@ -11,6 +11,7 @@ import {
 } from "@tanstack/react-query";
 import * as React from "react";
 import { nextQuestionRefreshMs } from "../../lib/ai-questions-model";
+import { restartQueries } from "../../lib/restart-queries";
 import {
   parseOversightGetConversationResponse,
   parseOversightListEntitiesResponse,
@@ -200,11 +201,30 @@ export function useOversightConversationData({
       ),
   });
 
-  const refreshAnswers = React.useCallback(
+  const refreshStates = React.useCallback(
     () =>
-      queryClient.invalidateQueries({
-        queryKey: ["oversight", workspaceScope, "answer", conversationId],
-      }),
+      Promise.all(
+        ["entities", "answer"].map((key) =>
+          restartQueries(queryClient, [
+            "oversight",
+            workspaceScope,
+            key,
+            conversationId,
+          ]),
+        ),
+      ),
+    [queryClient, workspaceScope, conversationId],
+  );
+
+  const refreshThread = React.useCallback(
+    (threadRootId: string) =>
+      restartQueries(queryClient, [
+        "oversight",
+        workspaceScope,
+        "thread",
+        conversationId,
+        threadRootId,
+      ]),
     [queryClient, workspaceScope, conversationId],
   );
 
@@ -213,33 +233,18 @@ export function useOversightConversationData({
     await Promise.all([
       detailQuery.refetch(),
       messagesQuery.refetch(),
-      readsEntities ? entitiesQuery.refetch() : Promise.resolve(),
-      refreshAnswers(),
+      refreshStates(),
     ]);
-    if (activeThreadRootId !== null) {
-      await queryClient.invalidateQueries({
-        queryKey: [
-          "oversight",
-          workspaceScope,
-          "thread",
-          conversationId,
-          activeThreadRootId,
-        ],
-      });
-    }
+    if (activeThreadRootId !== null) await refreshThread(activeThreadRootId);
     if (revisionsMessageId !== null) onBumpRevisionsTick();
   }, [
     accessLost,
     detailQuery,
     messagesQuery,
-    entitiesQuery,
-    readsEntities,
-    refreshAnswers,
+    refreshStates,
+    refreshThread,
     activeThreadRootId,
     revisionsMessageId,
-    queryClient,
-    workspaceScope,
-    conversationId,
     onBumpRevisionsTick,
   ]);
 
@@ -250,19 +255,10 @@ export function useOversightConversationData({
       if (matched.has("oversight-detail")) {
         void detailQuery.refetch();
         void messagesQuery.refetch();
-        if (readsEntities) void entitiesQuery.refetch();
-        void refreshAnswers();
+        void refreshStates();
       }
       if (matched.has("thread") && activeThreadRootId !== null) {
-        void queryClient.invalidateQueries({
-          queryKey: [
-            "oversight",
-            workspaceScope,
-            "thread",
-            conversationId,
-            activeThreadRootId,
-          ],
-        });
+        void refreshThread(activeThreadRootId);
       }
       if (matched.has("revisions") && revisionsMessageId !== null) {
         onBumpRevisionsTick();

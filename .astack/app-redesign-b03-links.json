@@ -4,6 +4,7 @@
   "tests": [
     "apps/app/tests/ai-questions-model.test.ts",
     "apps/app/tests/oversight-sides.test.ts",
+    "apps/app/tests/restart-queries.test.ts",
     "apps/app/e2e/ai-to-ai.spec.ts"
   ],
   "links": [
@@ -19,6 +20,7 @@
         "b03-not-known",
         "b03-failed-refresh",
         "b03-must-have-ended",
+        "b03-event-in-first-read",
         "b03-reads-thread",
         "b03-expiry-refresh",
         "b03-live-work"
