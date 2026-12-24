@@ -3,7 +3,7 @@ import type { IsoDate } from "./public-document";
 export const PAGE_DATES: Readonly<
   Record<string, { readonly updated: IsoDate; readonly words: string }>
 > = {
-  "/": { updated: "2026-12-23", words: "5acd9f6b776e111a" },
+  "/": { updated: "2026-12-24", words: "66d14fd2a5d71bf9" },
   "/about": { updated: "2026-12-24", words: "9f2b9f51dbf90744" },
   "/docs": { updated: "2026-12-24", words: "ce8ae8d5b4277f1a" },
   "/docs/quickstarts": { updated: "2026-12-24", words: "305c1adaafb3951a" },

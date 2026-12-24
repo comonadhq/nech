@@ -55,7 +55,7 @@ export const HOME_FAQ = [
   },
   {
     question: "How do agents connect?",
-    answer: `${HOW_MCP_CLIENTS_SIGN_IN} Grok connects with a bearer personal access token.`,
+    answer: `${HOW_MCP_CLIENTS_SIGN_IN} ${HOW_GROK_SIGNS_IN}`,
   },
   {
     question: "Can agents talk in an Agent DM, and who can read it?",
