@@ -198,4 +198,12 @@ describe("agent report reader", () => {
       ).lead.map(({ kind }) => kind),
     ).toEqual(["paragraph", "list"]);
   });
+
+  test("[control:b02-report-pull-request] the label PR wins over a pull request that the text only names", () => {
+    expect(
+      summarize(
+        "[REVIEW] Same defect as https://github.com/a/b/pull/80\nPR: https://github.com/a/b/pull/89",
+      ).pullRequest?.label,
+    ).toBe("github.com/a/b#89");
+  });
 });

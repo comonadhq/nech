@@ -54,6 +54,13 @@ const NEXT_ACTION_LABELS: ReadonlySet<string> = new Set([
   "next steps",
 ]);
 
+const PULL_REQUEST_LABELS: ReadonlySet<string> = new Set([
+  "pr",
+  "pull request",
+  "mr",
+  "merge request",
+]);
+
 type ReportPart =
   | {
       readonly kind: "line";
@@ -355,7 +362,12 @@ export function readAgentReport(
     lead,
     facts: facts.filter((fact) => fact !== nextAction),
     nextAction,
-    pullRequest: findPullRequest(parts),
+    pullRequest:
+      findPullRequest(
+        facts
+          .filter(({ label }) => PULL_REQUEST_LABELS.has(label.toLowerCase()))
+          .flatMap(({ blocks }) => toParts(blocks)),
+      ) ?? findPullRequest(parts),
   };
 }
 
