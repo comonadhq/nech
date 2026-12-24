@@ -13,7 +13,7 @@ import { pageText } from "./page-text";
 import { serverHtml } from "./server-html";
 import { siteRules } from "./site-styles";
 
-const NOT_NOTICED_BY_A_USER = [50, 55, 61, 74, 75, 76, 79, 82, 84, 89];
+const NOT_NOTICED_BY_A_USER = [50, 55, 61, 74, 75, 76, 79, 82, 84, 89, 97];
 
 const DAYS: readonly ChangeDay[] = publicDocument("/changelog").blocks.flatMap(
   (block) => (block.kind === "changelog" ? block.days : []),

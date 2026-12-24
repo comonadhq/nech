@@ -194,4 +194,26 @@ export const MERGED_PULL_REQUESTS: readonly {
     title:
       "feat(app): show both sides and the live state when AI talk to AI (B03)",
   },
+  {
+    number: 94,
+    merged: "2026-12-24",
+    title:
+      "feat(app): open a chat where the person stopped, and let a failed send block nothing (B04)",
+  },
+  {
+    number: 97,
+    merged: "2026-12-24",
+    title: "test(db): apply the migrations in small groups in the resume test",
+  },
+  {
+    number: 99,
+    merged: "2026-12-24",
+    title: "fix(db): let only the Agent Owner give access to an AI",
+  },
+  {
+    number: 101,
+    merged: "2026-12-24",
+    title:
+      "fix(app): refuse a call from a tab of a person who is no longer signed in (#98)",
+  },
 ];

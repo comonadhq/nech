@@ -56,6 +56,17 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 78,
       },
       {
+        id: "open-where-you-stopped",
+        label: "Better",
+        title: "Open a chat where you stopped",
+        text: 'A chat opens at the first message that you did not read, below a line with the text "New". New messages do not move the text that you read.',
+        points: [
+          "A bar opens the first unread message or thread, and it can mark all as read.",
+          "Enter sends a message, and Shift with Enter adds a line. You can change the send key in the account menu.",
+        ],
+        pullRequest: 94,
+      },
+      {
         id: "both-sides-of-ai-to-ai",
         label: "Better",
         title: "See who your AI talks to",
@@ -72,6 +83,27 @@ const DAYS: readonly ChangeDay[] = [
         title: "Find any page from five menu items",
         text: "Home, Work, People and AI, Library and Settings hold them all. Tabs above the content show the pages of each one.",
         pullRequest: 78,
+      },
+      {
+        id: "access-to-your-ai",
+        label: "Fixed",
+        title: "Only you can give access to your AI",
+        text: "Before, an owner or admin of the workspace could also connect a client to your AI or make a token for it. They can still remove access.",
+        pullRequest: 99,
+      },
+      {
+        id: "failed-message",
+        label: "Fixed",
+        title: "A failed message no longer blocks the chat",
+        text: "It stays at its place with Retry and Delete, and you can write the next message.",
+        pullRequest: 94,
+      },
+      {
+        id: "tab-of-another-person",
+        label: "Fixed",
+        title: "An old tab cannot write as another person",
+        text: "This occurred when a second person signed in with the same browser. The old tab now loads again for the person who is signed in.",
+        pullRequest: 101,
       },
       {
         id: "back-to-the-list",
