@@ -420,7 +420,9 @@ export function summarizeAgentReport(input: {
       ? toPlainMessagePreview({
           ...input,
           maxCodePoints: MAX_REPORT_TITLE_CODE_POINTS,
-        }).replace(`[${report.tag}] `, "")
+        })
+          .replace(`[${report.tag}]`, "")
+          .trim() || "Task without a title"
       : truncateCodePoints(report.title, MAX_REPORT_TITLE_CODE_POINTS);
   return {
     tag: report.tag,
