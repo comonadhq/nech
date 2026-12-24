@@ -250,4 +250,29 @@ describe("who can give access to an AI", () => {
       }),
     }).toEqual({ token: 200, secret: 200, connection: 200, ai: 200 });
   });
+
+  test("[control:access-token-audit] the Audit Event of a new and a replaced token names the AI and its Agent Owner", async () => {
+    const ws = await fixture.workspace();
+    const person = await fixture.human(ws, "member");
+    const ai = await fixture.ai(ws, person, { transport: "webhook" });
+    for (const operation of OPERATIONS) {
+      if (!operation.path.startsWith("/v1/connection-credentials")) continue;
+      expect((await call(ai, person, operation)).ok).toBe(true);
+    }
+    const events = await fixture.admin`
+      select event_type, actor_participant_id,
+             metadata->>'participantId' as participant_id,
+             metadata->>'ownerParticipantId' as owner_participant_id
+        from public.audit_events
+       where workspace_id = ${ws} and event_type like 'credential.%'
+       order by event_type`;
+    expect(events.map((event) => ({ ...event }))).toEqual(
+      ["credential.issued", "credential.rotated"].map((event_type) => ({
+        event_type,
+        actor_participant_id: person.id,
+        participant_id: ai.participantId,
+        owner_participant_id: person.id,
+      })),
+    );
+  });
 });

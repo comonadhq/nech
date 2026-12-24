@@ -1028,6 +1028,8 @@ begin
     v_inserted.id,
     pg_catalog.jsonb_build_object(
       'connectionId', v_conn.id,
+      'participantId', v_target.id,
+      'ownerParticipantId', v_target.owner_participant_id,
       'scopes', v_clean_scopes,
       'tokenHint', p_token_hint
     )
@@ -1356,6 +1358,8 @@ begin
     v_new.id,
     pg_catalog.jsonb_build_object(
       'connectionId', v_old.connection_id,
+      'participantId', v_target.id,
+      'ownerParticipantId', v_target.owner_participant_id,
       'rotatedFromCredentialId', v_old.id,
       'overlapSeconds', p_overlap_seconds,
       'predecessorRevoked', v_pred_revoked
