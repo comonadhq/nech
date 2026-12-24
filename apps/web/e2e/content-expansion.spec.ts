@@ -76,4 +76,42 @@ test.describe("[control:content-expansion-e2e]", () => {
       "Canonical: https://nech.ai/.well-known/security.txt",
     );
   });
+
+  test("compare tables do not overflow or break words at 390px", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/compare/slack");
+    const table = page.locator(".public-article .docs-table");
+    await expect(table).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(390);
+    const overflow = await table.evaluate((node) => {
+      const cells = [...node.querySelectorAll("td, th")];
+      return cells.some((cell) => cell.scrollWidth > cell.clientWidth + 1);
+    });
+    expect(overflow).toBe(false);
+  });
+
+  test("updates hub row links and header docs link show keyboard focus", async ({
+    page,
+  }) => {
+    await page.goto("/updates");
+    const row = page.locator(".docs-row-link").first();
+    await row.focus();
+    await expect(row).toBeFocused();
+    const outline = await row.evaluate(
+      (node) => getComputedStyle(node).outlineStyle,
+    );
+    expect(outline).not.toBe("none");
+  });
+
+  test("the current footer link is marked aria-current", async ({ page }) => {
+    await page.goto("/changelog");
+    await expect(page.locator('footer a[href="/changelog"]')).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
 });

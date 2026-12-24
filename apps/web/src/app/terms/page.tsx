@@ -20,6 +20,7 @@ export default function TermsPage() {
   return (
     <PublicArticle
       source={TERMS_MARKDOWN}
+      layout="manual"
       jsonLd={pageJsonLd({
         type: "WebPage",
         path: PATH,

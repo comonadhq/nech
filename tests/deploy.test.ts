@@ -399,6 +399,8 @@ describe("deploy workflow security and rollout ordering", () => {
     expect(deployYml).toContain("FLY_API_TOKEN_SCANNER");
     expect(deployYml).toContain("npm publish --provenance --access public");
     expect(deployYml).toContain("bun tooling/release-smoke.ts");
+    expect(deployYml).toContain('--docs "${NECH_WEB_ORIGIN}"');
+    expect(deployYml).not.toContain("NECH_DOCS_ORIGIN");
     expect(deployYml).toContain("bun tooling/deploy.ts verify-api");
     expect(deployYml).toContain("bun tooling/deploy.ts verify");
 
