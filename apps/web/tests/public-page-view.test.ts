@@ -13,7 +13,7 @@ import type { PublicPath } from "../src/content/public-paths";
 import { PUBLIC_PATHS, publicDocument } from "../src/content/registry";
 import { FRAME_IDS } from "../src/lib/public-page/ids";
 import { publicPage, type PublicPage } from "../src/lib/public-page/page";
-import { HEADINGS_ON_MAIN } from "./headings-on-main";
+import { KEPT_HEADING_IDS } from "./kept-heading-ids";
 import { readDocument } from "../src/lib/public-page/read";
 import { pageText } from "./page-text";
 import { SAMPLE_RECORD } from "./sample-record";
@@ -75,12 +75,12 @@ describe("[control:public-one-record] one record fills the frame", () => {
       closes: true,
     },
   ] as const)(
-    "$path shows its place, its date and each section of main in the contents list",
+    "$path shows its place, its date and each published section in the contents list",
     async ({ path, page, crumbs, closes }) => {
       expect(frameOf(await serverHtml(page))).toEqual({
         crumbs: [...crumbs],
         facts: ["Last updated: 23 December 2026"],
-        contents: Object.entries(HEADINGS_ON_MAIN[path]).map(([id, title]) => [
+        contents: Object.entries(KEPT_HEADING_IDS[path]).map(([id, title]) => [
           `#${id}`,
           title,
         ]),

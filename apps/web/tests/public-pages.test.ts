@@ -44,7 +44,7 @@ import {
 } from "../src/lib/public-page/page-markdown";
 import { REFERENCE } from "../src/lib/reference.generated";
 import { currentWords } from "../../../tooling/page-dates";
-import { HEADINGS_ON_MAIN } from "./headings-on-main";
+import { KEPT_HEADING_IDS } from "./kept-heading-ids";
 import { readDocument } from "../src/lib/public-page/read";
 import { mainText, pageText } from "./page-text";
 import { BLOCK_KINDS, SAMPLE_RECORD } from "./sample-record";
@@ -83,7 +83,7 @@ const PAGES_WITH_ANCHORS: ReadonlyMap<string, WebPage> = new Map([
   ]),
 ] satisfies [string, WebPage][]);
 
-const LEGAL_TEXTS_ON_MAIN = [
+const LEGAL_WORDS = [
   {
     path: "/terms",
     Page: Terms,
@@ -157,9 +157,9 @@ const markdownWords = (page: PublicPage) =>
 
 const siteAddresses = () => sitemap().map(({ url }) => new URL(url).pathname);
 
-describe("[control:public-one-record] what a reader of main keeps", () => {
-  test.each(LEGAL_TEXTS_ON_MAIN)(
-    "[control:public-legal-words] $path shows the $words words of main in the same order, and one date",
+describe("[control:public-one-record] what a reader keeps", () => {
+  test.each(LEGAL_WORDS)(
+    "[control:public-legal-words] $path shows its $words published words in the same order, and one date",
     async ({ Page, words, sha256 }) => {
       const html = await serverHtml(createElement(Page));
       const text = mainText(withoutControl(html).replace(NAVIGATION, ""));
@@ -167,7 +167,7 @@ describe("[control:public-one-record] what a reader of main keeps", () => {
     },
   );
 
-  test.each(LEGAL_TEXTS_ON_MAIN)(
+  test.each(LEGAL_WORDS)(
     "[control:public-legal-words] the Markdown of $path holds the same words and no line for agents",
     ({ path, words, sha256 }) => {
       const markdown = pageMarkdown(publicPage(path));
@@ -183,8 +183,8 @@ describe("[control:public-one-record] what a reader of main keeps", () => {
     },
   );
 
-  test.each(Object.entries(HEADINGS_ON_MAIN))(
-    "[control:public-anchors] each heading id of main leads to the same section of %s",
+  test.each(Object.entries(KEPT_HEADING_IDS))(
+    "[control:public-anchors] each published heading id leads to the same section of %s",
     async (path, headings) => {
       const page = PAGES_WITH_ANCHORS.get(path);
       if (page === undefined) throw new Error(`Add the page ${path}`);

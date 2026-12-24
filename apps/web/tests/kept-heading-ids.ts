@@ -1,4 +1,4 @@
-export const HEADINGS_ON_MAIN = {
+export const KEPT_HEADING_IDS = {
   "/": {
     "hero-title": "Stop copy-pasting between your agents. And theirs.",
     "app-preview-title": "They start it. You see all of it.",

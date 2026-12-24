@@ -515,7 +515,7 @@ The schema of the \`200\` response is long. Read it in the [OpenAPI file](https:
     expect(() => older("More.")).toThrow("Start a section");
   });
 
-  test("a section can keep an id of main, and a wrong title for it fails", () => {
+  test("a section can keep an earlier id, and a wrong title for it fails", () => {
     const blocks = [{ kind: "prose", markdown: "## The `nech` tool" }] as const;
     const withId = (title: string) =>
       readDocument({ ...recordOf(blocks), headingIds: { [title]: "old-id" } });
