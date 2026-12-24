@@ -56,6 +56,7 @@ import {
   isArtefactVersionDownloadable,
   memoryCreateStatus,
   nextHandoffState,
+  nextMemoryState,
   parseCreateHandoffCommand,
   parseCreateMemoryCommand,
   parsePublishArtefactCommand,
@@ -64,6 +65,7 @@ import {
   resolveMemoryAuthority,
   scanBytesWithLocalScanner,
   type HandoffStatus,
+  type MemoryAuthority,
   type MemoryKind,
   type MemoryScope,
 } from "@nech/domain";
@@ -565,6 +567,28 @@ test("the Handoffs page says that only the manifest has the text of a Memory Rec
   expect(useOf.get("HANDOFF.md")).toContain("short form");
   expect(useOf.get("Manifest")).toContain(
     "Only this form has the full text of the Memory Records",
+  );
+});
+
+test("only a person who can confirm a decision or an instruction can change it later, and the Memory page says so", () => {
+  const verdictOf = (kind: MemoryKind, authority: MemoryAuthority) =>
+    (["update", "dispute", "supersede", "archive"] as const).map(
+      (action) =>
+        nextMemoryState({ fromStatus: "active", action, kind, authority })
+          .allowed,
+    );
+  const governed = MEMORY_KIND_VALUES.filter(
+    (kind) => !verdictOf(kind, "human").includes(true),
+  );
+  expect(governed).toEqual(["decision", "instruction"]);
+  for (const kind of MEMORY_KIND_VALUES) {
+    const isGoverned = governed.includes(kind);
+    expect(new Set(verdictOf(kind, "governance"))).toEqual(new Set([true]));
+    expect(new Set(verdictOf(kind, "human"))).toEqual(new Set([!isGoverned]));
+    expect(new Set(verdictOf(kind, "machine"))).toEqual(new Set([!isGoverned]));
+  }
+  expect(textOf(MEMORY)).toContain(
+    "When a decision or an instruction is `active`, only a person who can confirm it can change, dispute, supersede or archive it.",
   );
 });
 
