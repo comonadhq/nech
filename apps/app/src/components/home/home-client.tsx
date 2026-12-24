@@ -376,6 +376,9 @@ export function HomeClient({
                 observedAtMs={observedAtMs}
                 headingRef={headingRef}
                 onBack={close}
+                onWrite={() => {
+                  if (openId === null) open(active);
+                }}
                 onChanged={() => void data.refresh()}
               />
             </div>

@@ -45,12 +45,14 @@ export function ReportReply({
   workspaceId,
   report,
   canSend,
+  onWrite,
   onSent,
 }: {
   readonly workspaceSlug: string;
   readonly workspaceId: string;
   readonly report: AgentReportDto;
   readonly canSend: boolean;
+  readonly onWrite: () => void;
   readonly onSent: () => void;
 }): React.JSX.Element {
   const { conversationId, channelSlug, channelName, archived } =
@@ -126,6 +128,7 @@ export function ReportReply({
         onChange={(event) => {
           setText(event.target.value);
           setWasSent(false);
+          onWrite();
         }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {

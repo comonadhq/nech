@@ -50,6 +50,7 @@ export function ReportDetail({
   observedAtMs,
   headingRef,
   onBack,
+  onWrite,
   onChanged,
 }: {
   readonly report: AgentReportDto;
@@ -57,6 +58,7 @@ export function ReportDetail({
   readonly observedAtMs: number;
   readonly headingRef: React.Ref<HTMLHeadingElement>;
   readonly onBack: () => void;
+  readonly onWrite: () => void;
   readonly onChanged: () => void;
 }): React.JSX.Element {
   const workspaceSlug = view.workspace.slug;
@@ -314,6 +316,7 @@ export function ReportDetail({
         workspaceId={view.workspace.id}
         report={report}
         canSend={view.viewer.canSend}
+        onWrite={onWrite}
         onSent={() => {
           void thread.refresh();
           onChanged();
