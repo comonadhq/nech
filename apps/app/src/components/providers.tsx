@@ -56,10 +56,6 @@ export function useClearUnsent(): () => void {
   }, [clearAll, memory]);
 }
 
-export function useClearPendingReplies(): () => void {
-  return React.useContext(PendingSendContext).clearAll;
-}
-
 export function usePendingThreadReply(
   workspaceId: string,
   conversationId: string,
