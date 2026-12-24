@@ -209,7 +209,7 @@ describe("PR CI workflow security and pin invariants", () => {
   test("[control:spec-trace-valid] app-redesign-b17-guest-privacy spec-links matrix, ChangeProof, and formal/PeopleAndAi reference existing files, all 7 criteria, 4 invariants, 3 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/app-redesign/B17.md";
     const linksPath = ".astack/app-redesign-b17-links.json";
-    const proofPath = ".astack/proof/app-redesign-b17-guest-privacy.json";
+    const proofPath = ".astack/archive/app-redesign-b17-guest-privacy.json";
     for (const path of [
       planPath,
       linksPath,
