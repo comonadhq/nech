@@ -269,8 +269,16 @@ describe("B18 Add your AI dialog", () => {
   let server = makeServer();
   let client = new QueryClient();
 
-  const openDialog = (session = 0) => {
-    const setup = { workspaceSlug: "team", session, open: true };
+  const openDialog = (
+    session = 0,
+    readOpenedAtMs: () => number = () => Date.now(),
+  ) => {
+    const setup = {
+      workspaceSlug: "team",
+      session,
+      open: true,
+      readOpenedAtMs,
+    };
     const observer = new QueryObserver(client, aiSetupQueryOptions(setup));
     const close = observer.subscribe(() => {});
     return {
@@ -449,6 +457,45 @@ describe("B18 Add your AI dialog", () => {
       idempotencyKey: buildAiSetupQuestionKey(approval),
     };
     expect(server.questions()).toEqual([question, question]);
+    dialog.close();
+  });
+
+  test("[control:b18-late-first-read] an Allow before the first successful read still counts", async () => {
+    const openedAtMs = Date.now() - 6_000;
+    server.state.approvalsStatus = 503;
+    const dialog = openDialog(0, () => openedAtMs);
+    await settle();
+    expect(dialog.result().isError).toBe(true);
+
+    server.state.approvalsStatus = 200;
+    server.state.now = 8;
+    server.state.approvals = [
+      makeApproval({ connectionId: MESSAGE_ID, approvedAt: at(-60) }),
+      makeApproval(),
+    ];
+    await nextPoll();
+    expect(dialog.data()?.approval?.connectionId).toBe(CONNECTION_ID);
+    dialog.close();
+  });
+
+  test("[control:b18-answer-before-retry] Send again shows the answer that came after a lost reply", async () => {
+    const dialog = openDialog();
+    await settle();
+    server.state.now = 8;
+    server.state.approvals = [makeApproval({ signedInAt: at(7) })];
+    server.state.questionStatus = 503;
+    await nextPoll();
+    expect(dialog.data()?.question.kind).toBe("failed");
+
+    server.state.questionStatus = 201;
+    server.state.answer = "I am Claude Code, and I can read #general.";
+    const again = sendTestQuestionAgain(client, dialog.setup);
+    await settle();
+    await again;
+    expect(resolveSnapshotProgress(dialog.data() ?? null)).toMatchObject({
+      kind: "answered",
+      answer: "I am Claude Code, and I can read #general.",
+    });
     dialog.close();
   });
 

@@ -27,6 +27,7 @@ export interface AiSetupSession {
   readonly workspaceSlug: string;
   readonly session: number;
   readonly open: boolean;
+  readonly readOpenedAtMs: () => number;
 }
 
 function toSetupQuestion({
@@ -96,19 +97,43 @@ async function sendTestQuestion(
   };
 }
 
+async function readAnswer(
+  workspaceSlug: string,
+  snapshot: AiSetupSnapshot,
+  sent: Extract<AiSetupQuestionState, { readonly kind: "sent" }>,
+  signal: AbortSignal,
+): Promise<AiSetupSnapshot> {
+  const detail = await fetchKnowledgeDetail({
+    workspaceSlug,
+    knowledgeRequestId: sent.knowledgeRequestId,
+    signal,
+  });
+  const read: AiSetupSnapshot = {
+    ...snapshot,
+    question: { ...sent, question: toSetupQuestion(detail) },
+  };
+  if (isAnswered(read)) forgetSetupStart(workspaceSlug);
+  return read;
+}
+
 export async function advanceAiSetup({
   workspaceSlug,
+  openedAtMs,
   previous,
   signal,
 }: {
   readonly workspaceSlug: string;
+  readonly openedAtMs: number;
   readonly previous: AiSetupSnapshot | undefined;
   readonly signal: AbortSignal;
 }): Promise<AiSetupSnapshot> {
   const view = await fetchConnectionApprovals({ workspaceSlug, signal });
-  const openedAt = previous?.openedAt ?? view.observedAt;
+  const openForMs = Math.max(0, Date.now() - openedAtMs);
+  const openedAt =
+    previous?.openedAt ??
+    new Date(Date.parse(view.observedAt) - openForMs).toISOString();
   const startedAt =
-    previous?.startedAt ?? rememberSetupStart(workspaceSlug, view.observedAt);
+    previous?.startedAt ?? rememberSetupStart(workspaceSlug, openedAt);
   const approval = findCurrentApproval(view.approvals, startedAt);
   const question = carryQuestion(previous, approval);
   const snapshot: AiSetupSnapshot = {
@@ -119,31 +144,24 @@ export async function advanceAiSetup({
     question,
   };
   if (question.kind === "sent") {
-    const detail = await fetchKnowledgeDetail({
-      workspaceSlug,
-      knowledgeRequestId: question.knowledgeRequestId,
-      signal,
-    });
-    const read: AiSetupSnapshot = {
-      ...snapshot,
-      question: { ...question, question: toSetupQuestion(detail) },
-    };
-    if (isAnswered(read)) forgetSetupStart(workspaceSlug);
-    return read;
+    return readAnswer(workspaceSlug, snapshot, question, signal);
   }
   if (question.kind === "failed" && !question.sendAgain) return snapshot;
   const progress = resolveSnapshotProgress(snapshot);
   if (progress.kind !== "signed_in") return snapshot;
   const sent = await sendTestQuestion(workspaceSlug, progress.approval, signal);
+  if (sent.kind !== "sent" || sent.question.status !== "responded") {
+    return { ...snapshot, question: sent };
+  }
   const answeredBeforeOpen =
-    previous === undefined &&
-    sent.kind === "sent" &&
-    sent.question.status === "responded";
-  if (!answeredBeforeOpen) return { ...snapshot, question: sent };
+    Date.parse(progress.approval.approvedAt) <= Date.parse(openedAt);
+  if (previous !== undefined || !answeredBeforeOpen) {
+    return readAnswer(workspaceSlug, snapshot, sent, signal);
+  }
   forgetSetupStart(workspaceSlug);
   return {
     ...snapshot,
-    startedAt: rememberSetupStart(workspaceSlug, view.observedAt),
+    startedAt: rememberSetupStart(workspaceSlug, openedAt),
     approval: null,
   };
 }
@@ -159,6 +177,7 @@ export function aiSetupQueryOptions({
   workspaceSlug,
   session,
   open,
+  readOpenedAtMs,
 }: AiSetupSession) {
   const queryKey = ["ai-setup", workspaceSlug, session] as const;
   return queryOptions({
@@ -166,6 +185,7 @@ export function aiSetupQueryOptions({
     queryFn: ({ client, signal }) =>
       advanceAiSetup({
         workspaceSlug,
+        openedAtMs: readOpenedAtMs(),
         previous: client.getQueryData<AiSetupSnapshot>(queryKey),
         signal,
       }),

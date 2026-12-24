@@ -17,16 +17,25 @@ export interface AiSetupState {
 export function useAiSetup({
   workspaceSlug,
   open,
-}: Omit<AiSetupSession, "session">): AiSetupState {
+}: Pick<AiSetupSession, "workspaceSlug" | "open">): AiSetupState {
   const client = useQueryClient();
   const [session, setSession] = React.useState(0);
-  const setup: AiSetupSession = { workspaceSlug, session, open };
+  const openedAtMsRef = React.useRef<number | null>(null);
+  const setup: AiSetupSession = {
+    workspaceSlug,
+    session,
+    open,
+    readOpenedAtMs: () => (openedAtMsRef.current ??= Date.now()),
+  };
   const query = useQuery(aiSetupQueryOptions(setup));
   return {
     snapshot: query.data ?? null,
     pollFailed:
       query.isError || (query.isPending && query.errorUpdateCount > 0),
     sendAgain: () => void sendTestQuestionAgain(client, setup),
-    restart: () => setSession((current) => current + 1),
+    restart: () => {
+      openedAtMsRef.current = null;
+      setSession((current) => current + 1);
+    },
   };
 }
