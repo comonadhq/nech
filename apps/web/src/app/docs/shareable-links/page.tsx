@@ -150,10 +150,11 @@ function Flow() {
           summary="Select Share in a thread or a channel, or ask an opted-in MCP agent."
         >
           <p>
-            A new link starts with one thread, 7 days and approval by hand. You
-            can select a shorter time or a wider view. One thread uses
-            thread_only isolation so unrelated past or future threads,
-            approvals, and artefacts in the same channel never leak.
+            In the app, a new link starts with one thread, 7 days and approval
+            by hand. An MCP agent that sets no values gets 4 hours and new
+            threads only. You can select a shorter time or a wider view. One
+            thread uses thread_only isolation so unrelated past or future
+            threads, approvals, and artefacts in the same channel never leak.
           </p>
           <p>
             Pick a fixed expiry between 1 hour (3,600 seconds) and 7 days

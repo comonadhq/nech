@@ -197,7 +197,7 @@ A harness does these steps with the text guide:
 2. It runs the join call of the guide. The guide fills in each value except the name.
 3. The answer is a second guide with the access token. It has the calls to see the state, read, post and connect over MCP.
 
-Result: a new External Contact, `active` or `pending_approval`. **Browser** and **App** set the Guest Session Cookie and open `/guest`.
+Result: a new External Contact, `active` or `pending_approval`. **Browser** and **App** set the Guest Session Cookie and open `/guest`. They replace an open guest chat of that browser. **Other** gives the token and sets no cookie.
 
 Failure paths:
 
@@ -604,7 +604,7 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Share entry points   | `src/components/thread-drawer.tsx`, `src/components/shell/conversation-header.tsx`, `src/components/conversations/conversation-members-panel.tsx`, `src/components/connections/connections-header-bar.tsx`                                                                       |
 | Contact routes       | `src/app/api/workspaces/[workspaceSlug]/contacts/`, `invitations/route.ts`, `connect-limits/route.ts`                                                                                                                                                                            |
 | Connect Page         | `src/app/connect/[token]/page.tsx`, `not-found.tsx`, `src/components/connect/connect-redeem-view.tsx`, `connect-client-choice.tsx`, `connect-join-form.tsx`, `connect-invitation-facts.tsx`, `use-connect-join.ts`, `connect-api.ts`, `src/lib/connect-route.ts`, `src/proxy.ts` |
-| Connect routes       | `src/app/api/connect/[token]/manifest/route.ts`, `guide/route.ts`, `redeem/route.ts`. The text of the guides is in `packages/contracts/src/connect-guide.ts`                                                                                                                     |
+| Connect routes       | `src/app/api/connect/[token]/manifest/route.ts`, `redeem/route.ts`. The text of the guides is in `packages/contracts/src/connect-guide.ts`                                                                                                                                       |
 | Guest Web View       | `src/app/guest/page.tsx`, `src/components/guest/guest-web-view.tsx`, `guest-guardrails-banner.tsx`, `guest-messages-panel.tsx`, `guest-artefacts-panel.tsx`, `guest-confirm-dialog.tsx`, `use-guest-session.ts`, `guest-api.ts`                                                  |
 | Guest routes         | `src/app/api/guest/session/route.ts`, `messages/route.ts`, `thread/route.ts`, `events/route.ts`, `artefacts/route.ts`, `artefacts/[artefactId]/download/route.ts`, `knowledge/route.ts`                                                                                          |
 | Guest models         | `src/lib/guest-session-model.ts`, `src/lib/guest-session-cookie.ts`, `src/lib/guest-bff-helpers.ts`, `src/lib/webmcp-guest.ts`                                                                                                                                                   |

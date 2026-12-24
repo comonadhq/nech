@@ -197,6 +197,72 @@ test("[control:b13-e2e-stop-link] a manager stops a live link of each access mod
     expect((await fetch(url, TEXT)).status).toBe(404);
 });
 
+test("[control:b13-e2e-stop-guest] a manager stops a guest of each access mode, and the list leaves out other channels", async ({
+  board,
+  page,
+}) => {
+  const root = await board.alice.message("Release plan");
+  await board.alice.login(page);
+  const vault = await board.alice.api("invitations", {
+    conversationId: board.vault,
+  });
+  const links = [
+    (await createThreadLink(page, board, root)).url,
+    (await board.invite(page, true)).url,
+    field(vault, "url"),
+  ];
+  const credentials: string[] = [];
+  for (const [index, url] of links.entries()) {
+    const guide = await (await fetch(url, TEXT)).text();
+    const joined = await runShell(shellBlocks(guide)[0]);
+    credentials.push(shellBlocks(joined)[0] ?? "");
+    expect(await runShell(credentials[index])).toContain(
+      "CONTACT_PENDING_APPROVAL",
+    );
+  }
+  await page.getByTestId("share-trigger").click();
+  const share = page.getByTestId("share-dialog");
+  const stop = share.getByRole("button", { name: "Stop access" });
+  for (const left of [1, 0]) {
+    await expect(stop).toHaveCount(left + 1);
+    await stop.first().click();
+    await page.getByRole("button", { name: "Confirm stop access" }).click();
+    await expect(stop).toHaveCount(left);
+  }
+  const states = await Promise.all(credentials.map(runShell));
+  expect(
+    states.map((state) => field(parseRecord(state).error, "code")),
+  ).toEqual(["UNAUTHENTICATED", "UNAUTHENTICATED", "CONTACT_PENDING_APPROVAL"]);
+});
+
+test("[control:b13-e2e-share-hidden] a member and an archived channel have no Share button in a thread", async ({
+  board,
+  browser,
+  page,
+}) => {
+  const root = await board.alice.message("Release plan");
+  await board.bob.login(page);
+  await openThread(page, board, root);
+  await expect(page.getByTestId("thread-drawer")).toContainText("Release plan");
+  await expect(page.getByTestId("share-thread-trigger")).toHaveCount(0);
+
+  const context = await browser.newContext();
+  try {
+    const owner = await context.newPage();
+    await board.alice.login(owner);
+    await openThread(owner, board, root);
+    await expect(owner.getByTestId("share-thread-trigger")).toBeVisible();
+    await board.sql`update public.conversations set archived_at = now() where id = ${board.general}`;
+    await owner.reload();
+    await expect(owner.getByTestId("thread-drawer")).toContainText(
+      "Release plan",
+    );
+    await expect(owner.getByTestId("share-thread-trigger")).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
 test("[control:b13-e2e-harness] a harness joins, reads and writes with only the shell calls of the guide", async ({
   board,
   page,
@@ -283,12 +349,12 @@ async function openGuestPage(
 
 for (const colorScheme of ["light", "dark"] as const) {
   for (const width of [1440, 390]) {
-    test(`[control:b13-e2e-axe] the share dialog, the guest page and the lost page pass axe in the ${colorScheme} theme at ${width} px`, async ({
+    test(`[control:b13-e2e-axe] each changed page of the share flow passes axe in the ${colorScheme} theme at ${width} px`, async ({
       board,
       browser,
       page,
     }) => {
-      test.setTimeout(90_000);
+      test.setTimeout(150_000);
       const label = `${colorScheme} ${width}`;
       const root = await board.alice.message("The export fails");
       await page.emulateMedia({ colorScheme });
@@ -329,6 +395,28 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(tab.getByTestId("connect-guide")).toContainText(
           url.slice(-20),
         );
+        await tab.getByRole("tab", { name: "Browser" }).click();
+        await tab.getByLabel("Your name").fill("Maya Lopez");
+        await tab.getByRole("button", { name: "Join the chat" }).click();
+        await expect(
+          tab.getByTestId("guest-pending-approval-alert"),
+        ).toBeVisible();
+        await assertZeroAxeViolations(tab, "waiting guest " + label);
+        await page.goto(`${webOrigin}/w/${board.slug}/contacts`);
+        await expect(page.getByText("Maya Lopez")).toBeVisible();
+        await assertZeroAxeViolations(page, "contacts " + label);
+        await expectNoSidewaysScroll(page, "contacts " + label);
+        await page.getByRole("tab", { name: "Invitations" }).click();
+        await expect(page.getByText("Used", { exact: true })).toBeVisible();
+        await assertZeroAxeViolations(page, "invitations " + label);
+        await page.getByRole("tab", { name: "Contacts" }).click();
+        await page.getByRole("button", { name: "Approve" }).click();
+        await expect(tab.getByTestId("webmcp-status")).toBeVisible();
+        await expect(tab.getByTestId("guest-messages-panel")).toBeVisible({
+          timeout: 40_000,
+        });
+        await assertZeroAxeViolations(tab, "active guest " + label);
+        await expectNoSidewaysScroll(tab, "active guest " + label);
         await tab.goto(url.slice(0, -5));
         await expect(tab.getByTestId("connect-lost-page")).toBeVisible();
         await assertZeroAxeViolations(tab, "lost page " + label);

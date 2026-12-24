@@ -38,6 +38,7 @@ The guide holds the token of its own request inside the join call (amends `0017 
 The reader already has that token, and each answer has `Cache-Control: no-store`.
 The HTML, the page data, the rewrite target and the JSON never hold it.
 The browser fills the token into the guide on the page from its own address.
+A guest who selects Other gets the credential and no Guest Session Cookie, so an open guest chat stays (amends `0029 D2`).
 
 A `POST` to redeem with `Accept: text/plain` answers with a second guide.
 It holds the new credential and the exact calls to check access, read, post and connect over MCP.
@@ -49,7 +50,7 @@ No read of a link joins.
 ### D3. A link that does not open shows one page
 
 A browser gets a Nech page with status 404 for a cut, unknown, used, ended or stopped link.
-The text is the same for each cause, so `0017 D3` still holds. A program still gets `INVITE_UNAVAILABLE`, and a harness gets one line of text.
+The text is the same for each cause, so `0017 D3` still holds. A program still gets `INVITE_UNAVAILABLE`, and a harness gets a short text with no cause.
 
 ### D4. Page tools register on one surface
 
