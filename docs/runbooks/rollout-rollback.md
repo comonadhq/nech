@@ -6,7 +6,7 @@ Use this procedure for automated `main` releases through `.github/workflows/depl
 
 ## Steps
 
-1. Merge verified pull requests into `main` after `.github/workflows/check.yml` passes (`static`, `test`, `rls`, `web-e2e`, `secret-scan`, `check`). The job `web-e2e` has three parts that run at the same time: `app-1`, `app-2` and `website`. `check` needs all three. The `Protect main` ruleset enforces the `check` status and blocks force pushes.
+1. Merge verified pull requests into `main` after `.github/workflows/check.yml` passes (`static`, `test`, `rls`, `web-e2e`, `secret-scan`, `check`). The job `web-e2e` has four parts that run at the same time: `app-1`, `app-2`, `website-1` and `website-2`. `check` needs all four. The `Protect main` ruleset enforces the `check` status and blocks force pushes.
    - The owner gave agents a standing permission to merge on 2026-12-24. The key is `merge.authority` in `.astack/profile.json`. The merge guard still refuses a PR with a check that is not green or an open review thread.
    - A merge with `--admin` always needs the words of the owner.
    - To stop this permission, set `merge.authority` to `turn` in a new PR. Until that PR is on `main`, the permission stays active.
@@ -19,7 +19,8 @@ Use this procedure for automated `main` releases through `.github/workflows/depl
    - `deploy-worker` deploys `apps/worker` (`node-22`) to Trigger.dev prod.
    - `deploy-app` and `deploy-web` deploy `comonad/nech-app` and `comonad/nech-web` to Vercel `lhr1` in parallel.
    - `publish-cli` builds, runs `bun run test:pack`, and runs `npm publish --provenance --access public` in `packages/sdk/cli` only when the package version is not yet on npm.
-   - `smoke` runs `bun tooling/release-smoke.ts --target https://api.nech.ai --docs https://nech.ai` and `bun tooling/deploy.ts verify`.
+   - `smoke` runs `bun tooling/release-smoke.ts --target https://api.nech.ai --docs https://nech.ai` and `bun tooling/deploy.ts verify`. The first command also reads `/terms.md`, and `/terms` as Markdown and as HTML.
+   - `announce-pages` runs `bun tooling/index-now.ts` after a green `smoke`. It tells IndexNow which public pages have new words. A red `announce-pages` does not fail the release.
 4. To trigger a manual release on `main`, run `workflow_dispatch` on `deploy.yml` with `force_scanner`, `skip_migrations`, or `publish_cli` inputs as needed. Set `publish_cli` to `false` if an npm outage blocks the registry lookup. Set `force_scanner` to `true` to redeploy `nech-scanner`.
 5. If a release fails, restore the previous Fly image with `fly deploy -a nech-api -c infrastructure/fly/fly.toml --image <previous-image>` and revert `nech-scanner` if it changed.
 6. Restore each affected Vercel deployment with `vercel rollback <previous-deployment-url>` in `comonad/nech-app` or `comonad/nech-web`. In `apps/worker`, promote the previous Trigger.dev version with `npx trigger.dev@4.9.1 promote <previous-version> --env prod`.
@@ -38,13 +39,14 @@ To see that both formats work on the live site:
 When a browser gets Markdown at a page address, or a client that asks for Markdown gets HTML there, a cache mixes the formats:
 
 1. Restore the previous web deployment with `vercel rollback <previous-deployment-url>` in `comonad/nech-web`, if that deployment did not have the fault.
-2. Otherwise remove `apps/web/src/proxy.ts` in a new PR. Remove its tests and the checks that send `Accept: text/markdown` to a page address in the same PR.
+2. Otherwise remove `apps/web/src/proxy.ts` in a new PR. In the same PR, remove its tests and each check that sends `Accept: text/markdown` to a page address. These checks are in `tooling/release-smoke.ts`, `tooling/page-formats.ts` and `apps/web/e2e/page-formats.spec.ts`. If the check stays in `tooling/release-smoke.ts`, the release fails.
 3. After the deploy, open `https://nech.ai/terms` in a browser and `https://nech.ai/terms.md` in a client. Each page address now gives only HTML. The `.md` addresses stay, because they are rewrites in `apps/web/next.config.ts`.
 
 To announce the changed pages to search engines again:
 
-1. Open the `deploy` run. Read the output of the announcement. A refused post does not fail the run.
-2. Run `bun tooling/index-now.ts` with the arguments that `.github/workflows/deploy.yml` gives it. A second run sends the same addresses.
+1. Open the `deploy` run and read the output of the job `announce-pages`. It lists each address that it sent, or the reason why it sent nothing.
+2. When the job is red, get its number with `gh run view <run-id> --json jobs --jq '.jobs[] | {name, databaseId}'`.
+3. Run it again with `gh run rerun --job <databaseId>`. It sends the same addresses. If you do nothing, the next deploy sends them.
 
 ## Verify
 
