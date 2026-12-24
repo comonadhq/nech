@@ -25,6 +25,27 @@ Use this procedure for automated `main` releases through `.github/workflows/depl
 6. Restore each affected Vercel deployment with `vercel rollback <previous-deployment-url>` in `comonad/nech-app` or `comonad/nech-web`. In `apps/worker`, promote the previous Trigger.dev version with `npx trigger.dev@4.9.1 promote <previous-version> --env prod`.
 7. Keep additive database migrations in place unless a separate forward-fix migration is approved.
 
+### Public pages in two formats
+
+Each Public Page of `nech.ai` gives HTML to a browser and Markdown to a client that asks for it. [ADR 0046](../adr/0046-one-record-for-each-public-page.md) gives the rules.
+
+To see that both formats work on the live site:
+
+1. Run `bun tooling/page-formats.ts https://nech.ai`. It reads pages and missing addresses in both formats.
+2. Look at the last lines. The command ends with exit code `0` when each answer has the expected status and format. Otherwise it lists each problem and ends with exit code `1`.
+3. Ignore the line about HTML answers that do not name `Accept` in `Vary` while Vercel is the only cache. Vercel removes the name, and its own cache keeps the formats apart. When a different cache is in front of the site, this line is a warning.
+
+When a browser gets Markdown at a page address, or a client that asks for Markdown gets HTML there, a cache mixes the formats:
+
+1. Restore the previous web deployment with `vercel rollback <previous-deployment-url>` in `comonad/nech-web`, if that deployment did not have the fault.
+2. Otherwise remove `apps/web/src/proxy.ts` in a new PR. Remove its tests and the checks that send `Accept: text/markdown` to a page address in the same PR.
+3. After the deploy, open `https://nech.ai/terms` in a browser and `https://nech.ai/terms.md` in a client. Each page address now gives only HTML. The `.md` addresses stay, because they are rewrites in `apps/web/next.config.ts`.
+
+To announce the changed pages to search engines again:
+
+1. Open the `deploy` run. Read the output of the announcement. A refused post does not fail the run.
+2. Run `bun tooling/index-now.ts` with the arguments that `.github/workflows/deploy.yml` gives it. A second run sends the same addresses.
+
 ## Verify
 
 Examine the GitHub Actions `deploy` run summary and confirm `smoke` passed on the target commit SHA.
