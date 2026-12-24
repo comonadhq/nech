@@ -19,7 +19,8 @@
         "b17-answers-now",
         "b17-directory-facts",
         "b17-directory-access",
-        "b17-directory-requests"
+        "b17-directory-requests",
+        "b17-directory-request"
       ]
     },
     {

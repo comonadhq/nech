@@ -6,6 +6,7 @@ import {
   rowsBeforeButton,
   type DirectoryInput,
 } from "../src/lib/people-directory-model";
+import { loadShell } from "../src/lib/api-client";
 import { parseSearchMessagesResponse } from "../src/lib/workspace-shell-model";
 import { identifyOversightSender } from "../src/lib/oversight-model";
 import {
@@ -196,6 +197,33 @@ describe("People and AI directory", () => {
     expect(parsed?.hits.map(formatSenderName)).toEqual(["Coder, Bob"]);
   });
 
+  test("[control:b17-directory-request] the API client asks for the directory only when a caller sets the flag", async () => {
+    const previous = globalThis.fetch;
+    const requested: string[] = [];
+    globalThis.fetch = Object.assign(
+      async (input: string | URL | Request) => {
+        requested.push(
+          new URL(input instanceof Request ? input.url : input).search,
+        );
+        return new Response("{}", { status: 503 });
+      },
+      { preconnect: previous.preconnect },
+    );
+    try {
+      await loadShell("token", "workspace", {
+        includeDirectory: true,
+        messageLimit: 1,
+      });
+      await loadShell("token", "workspace", { messageLimit: 1 });
+    } finally {
+      globalThis.fetch = previous;
+    }
+    expect(requested).toEqual([
+      "?messageLimit=1&includeDirectory=true",
+      "?messageLimit=1",
+    ]);
+  });
+
   test("[control:b17-four-rows] four rows show first, and a selected row is never hidden", () => {
     const rows =
       group({
@@ -261,6 +289,22 @@ describe("People and AI directory", () => {
         ),
       ),
     ).toBe("Coder, Bob");
+    expect(
+      formatSenderName(
+        identifyOversightSender(
+          { senderParticipantId: "job", senderDisplayName: "Job" },
+          [
+            {
+              ...member,
+              participantId: "job",
+              displayName: "Job",
+              ownerParticipantId: "left",
+            },
+          ],
+          [participant("job", "agent", { ownerDisplayName: "Gone" })],
+        ),
+      ),
+    ).toBe("Job, Gone");
     expect(
       formatSenderName(
         identifyOversightSender(
