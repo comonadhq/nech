@@ -315,7 +315,9 @@ export function ConversationMembersPanel({
                         {isSelf ? " (you)" : ""}
                       </p>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                        <Badge tone="neutral">{member.kind}</Badge>
+                        {member.kind === "external_contact" ? null : (
+                          <Badge tone="neutral">{member.kind}</Badge>
+                        )}
                         <SenderBadge
                           senderKind={member.kind}
                           senderPrimaryProvider={member.primaryProvider}

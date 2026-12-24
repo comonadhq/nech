@@ -361,7 +361,7 @@ const message = (
   ...change,
 });
 
-test("Thread options hold the first 50 live roots of the channel", () => {
+test("Thread options hold the first 50 live roots of the channel and name the person of an AI", () => {
   expect(
     shareThreadRootsOf(
       [
@@ -373,6 +373,19 @@ test("Thread options hold the first 50 live roots of the channel", () => {
       CONVERSATION_ID,
     ),
   ).toEqual([{ id: ROOT_ID, label: "Alex · Hello" }]);
+  expect(
+    shareThreadRootsOf(
+      [
+        message({
+          id: ROOT_ID,
+          senderDisplayName: "Release Agent",
+          senderKind: "agent",
+          senderOwnerDisplayName: "Alex",
+        }),
+      ],
+      CONVERSATION_ID,
+    ),
+  ).toEqual([{ id: ROOT_ID, label: "Release Agent, Alex · Hello" }]);
   expect(
     shareThreadRootsOf(
       Array.from({ length: 51 }, () => message({})),

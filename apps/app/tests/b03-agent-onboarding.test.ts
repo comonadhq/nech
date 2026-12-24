@@ -340,7 +340,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     });
     expect(resolveSenderBadgeSpec("external_contact", null)).toEqual({
       kind: "external_contact",
-      label: "External",
+      label: "Guest",
       presetSlug: null,
       harnessIconId: null,
       senderHarness: null,

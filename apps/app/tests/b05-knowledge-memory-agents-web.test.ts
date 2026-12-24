@@ -25,7 +25,7 @@ import {
   canAdminEditProfile,
   canMessageOrAskProfile,
   formatAgentOwnerLabel,
-  isDirectoryQueryEnabled,
+  isSourcesQueryEnabled,
   resolveProfileSavePatch,
 } from "../src/components/agents/agents-model";
 import {
@@ -810,26 +810,15 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
   });
 
   test("[control:b05-agents-model] gates knowledge-sources directory queries, admin edits, 409 conflicts, and SSR stale error hiding", async () => {
+    const sources = { tab: "sources", kinds: ["agent"], domains: ["ops"] };
+    expect(isSourcesQueryEnabled({ ...sources, tab: "sources" })).toBe(true);
+    expect(isSourcesQueryEnabled({ ...sources, tab: "people" })).toBe(false);
     expect(
-      isDirectoryQueryEnabled({ tab: "agents", kinds: ["agent"], filters: [] }),
-    ).toBe(true);
-    expect(
-      isDirectoryQueryEnabled({ tab: "agents", kinds: [], filters: [] }),
+      isSourcesQueryEnabled({ ...sources, tab: "sources", kinds: [] }),
     ).toBe(false);
     expect(
-      isDirectoryQueryEnabled({
-        tab: "sources",
-        kinds: ["agent"],
-        filters: [],
-      }),
+      isSourcesQueryEnabled({ ...sources, tab: "sources", domains: [] }),
     ).toBe(false);
-    expect(
-      isDirectoryQueryEnabled({
-        tab: "sources",
-        kinds: ["agent"],
-        filters: ["ops"],
-      }),
-    ).toBe(true);
 
     expect(canAdminEditProfile(true, "agent")).toBe(true);
     expect(canAdminEditProfile(true, "service")).toBe(true);
@@ -842,6 +831,13 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
     expect(
       canMessageOrAskProfile(
         makeParticipantProfile({ active: false }),
+        VIEWER_ID,
+      ),
+    ).toBe(false);
+
+    expect(
+      canMessageOrAskProfile(
+        makeParticipantProfile({ kind: "external_contact" }),
         VIEWER_ID,
       ),
     ).toBe(false);
@@ -913,7 +909,7 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
         queryClient: erroredClient,
       },
     );
-    expect(agentsHtml).toContain("Agents");
+    expect(agentsHtml).toContain("People and AI");
     expect(agentsHtml).toContain("Profile refetch failed");
     expect(agentsHtml).not.toContain("STALE_AGENT_SHOULD_HIDE");
   });

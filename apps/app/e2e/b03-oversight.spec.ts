@@ -348,6 +348,7 @@ test.describe("[control:b03-oversight-e2e]", () => {
         .click();
       const firstHit = bobPage.getByTestId("oversight-search-hit").first();
       await expect(firstHit).toContainText(editedToken);
+      await expect(firstHit).toContainText("Bob Oversight Agent, Bob Member");
       await firstHit.getByRole("link", { name: "Inspect" }).click();
       await bobPage.waitForURL(`**/w/${board.slug}/communications/${dmId}**`);
       expect(openedStreams).toBe(1);
@@ -468,6 +469,11 @@ test.describe("[control:b03-oversight-e2e]", () => {
 
       await bobPage.goto(`${board.url}communications/${dmId}`);
       await expect(bobPage.getByText(editedToken)).toBeVisible();
+      await expect(
+        bobPage
+          .getByTestId("oversight-message-item")
+          .filter({ hasText: editedToken }),
+      ).toContainText("Bob Oversight Agent, Bob Member");
 
       await board.alice.login(alicePage, "agents");
       await alicePage

@@ -10,6 +10,7 @@ import {
   type InvitationRow,
 } from "../../lib/contacts-model";
 import { UUID_PATTERN } from "../../lib/return-url";
+import { formatSenderName } from "../../lib/sender-person";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
 
 type ShareScope = (typeof CONTACT_SCOPE_OPTIONS)[number];
@@ -287,7 +288,7 @@ export function shareThreadRootsOf(
           : `Message ${message.sequence}`;
       return {
         id: message.id,
-        label: `${message.senderDisplayName} · ${preview}`,
+        label: `${formatSenderName(message)} · ${preview}`,
       };
     });
 }

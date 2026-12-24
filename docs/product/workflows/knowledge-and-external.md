@@ -497,21 +497,21 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 
 ### Guest Web View header
 
-| Function                                | What it does                                                     | Who          | Route or endpoint                                     |
-| --------------------------------------- | ---------------------------------------------------------------- | ------------ | ----------------------------------------------------- |
-| Session identity                        | Shows the workspace, channel, guest name, handle and hard expiry | Guest        | `GET /api/guest/session`                              |
-| External guest and pinned thread badges | Mark the session type                                            | Guest        | Same                                                  |
-| Expiry countdown                        | Updates each second                                              | Guest        | None                                                  |
-| End guest session                       | Clears the Guest Session Cookie                                  | Guest        | `DELETE /api/guest/session`                           |
-| Safety notice                           | Explains untrusted content, visibility and revocation            | Guest        | None                                                  |
-| Page tools status                       | Shows if the browser accepted the page tools, and how many       | Guest        | None                                                  |
-| Scope and tool badges                   | List the granted scopes and registered tools                     | Guest        | None                                                  |
-| Copy anti-injection prompt              | Copies the safety prompt for an agent                            | Guest        | Clipboard                                             |
-| View copyable safety prompt             | Opens the prompt text                                            | Guest        | None                                                  |
-| Live updates badge                      | Shows a connected or syncing stream                              | Active guest | `GET /api/guest/events`                               |
-| Refresh                                 | Loads messages and files again                                   | Active guest | `GET /api/guest/messages`, `GET /api/guest/artefacts` |
-| Retry now                               | Starts the session check again after a temporary failure         | Guest        | `GET /api/guest/session`                              |
-| Reload with newer session               | Reloads the page after another link replaced the session         | Guest        | `/guest`                                              |
+| Function                       | What it does                                                     | Who          | Route or endpoint                                     |
+| ------------------------------ | ---------------------------------------------------------------- | ------------ | ----------------------------------------------------- |
+| Session identity               | Shows the workspace, channel, guest name, handle and hard expiry | Guest        | `GET /api/guest/session`                              |
+| Guest and pinned thread badges | Mark the session type                                            | Guest        | Same                                                  |
+| Expiry countdown               | Updates each second                                              | Guest        | None                                                  |
+| End guest session              | Clears the Guest Session Cookie                                  | Guest        | `DELETE /api/guest/session`                           |
+| Safety notice                  | Explains untrusted content, visibility and revocation            | Guest        | None                                                  |
+| Page tools status              | Shows if the browser accepted the page tools, and how many       | Guest        | None                                                  |
+| Scope and tool badges          | List the granted scopes and registered tools                     | Guest        | None                                                  |
+| Copy anti-injection prompt     | Copies the safety prompt for an agent                            | Guest        | Clipboard                                             |
+| View copyable safety prompt    | Opens the prompt text                                            | Guest        | None                                                  |
+| Live updates badge             | Shows a connected or syncing stream                              | Active guest | `GET /api/guest/events`                               |
+| Refresh                        | Loads messages and files again                                   | Active guest | `GET /api/guest/messages`, `GET /api/guest/artefacts` |
+| Retry now                      | Starts the session check again after a temporary failure         | Guest        | `GET /api/guest/session`                              |
+| Reload with newer session      | Reloads the page after another link replaced the session         | Guest        | `/guest`                                              |
 
 ### Guest messages
 

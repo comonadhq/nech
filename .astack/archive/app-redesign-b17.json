@@ -1,0 +1,433 @@
+{
+  "version": 1,
+  "change": "app-redesign-b17",
+  "base": "f2adac7401313d8e1353e609eed8020953ed3703",
+  "scope": [
+    {
+      "path": ".astack/**",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "apps/app/e2e/b03-oversight.spec.ts",
+      "obligation": "PEOPLE-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/b16-agents-knowledge.spec.ts",
+      "obligation": "PEOPLE-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/people-and-ai.spec.ts",
+      "obligation": "PEOPLE-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/rich-messages.spec.ts",
+      "obligation": "PEOPLE-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/theme-navigation.spec.ts",
+      "obligation": "PEOPLE-AXE-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/communications/page.tsx",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/agents-client.tsx",
+      "obligation": "PEOPLE-GROUP-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/agents-api.ts",
+      "obligation": "PEOPLE-GROUP-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/agents-model.ts",
+      "obligation": "PEOPLE-GROUP-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/knowledge-sources.tsx",
+      "obligation": "PEOPLE-GROUP-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/people-directory.tsx",
+      "obligation": "PEOPLE-GROUP-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/use-agents-data.ts",
+      "obligation": "PEOPLE-GROUP-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/use-people-directory.ts",
+      "obligation": "PEOPLE-GROUP-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/connect-redeem-view.tsx",
+      "obligation": "PEOPLE-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/share-channel-dialog.tsx",
+      "obligation": "PEOPLE-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/conversation-members-panel.tsx",
+      "obligation": "PEOPLE-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/latest-reply-summary-bar.tsx",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card-header.tsx",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/sender-name.tsx",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-guardrails-banner.tsx",
+      "obligation": "PEOPLE-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/components/invite-agent-dialog.tsx",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/memory/thread-memory-actions.tsx",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/message-composer.tsx",
+      "obligation": "PEOPLE-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/communications-list-client.tsx",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-conversation-client.tsx",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-conversation-views.tsx",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-message-blocks.tsx",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-thread-drawer.tsx",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/quick-switcher.tsx",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/search-dialog.tsx",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/agent-onboarding-model.ts",
+      "obligation": "PEOPLE-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "PEOPLE-FACTS-01"
+    },
+    {
+      "path": "apps/app/src/lib/oversight-model.ts",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/people-directory-model.ts",
+      "obligation": "PEOPLE-GROUP-01"
+    },
+    {
+      "path": "apps/app/src/lib/sender-person.ts",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "PEOPLE-FACTS-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-route.ts",
+      "obligation": "PEOPLE-FACTS-01"
+    },
+    {
+      "path": "apps/app/tests/b03-agent-onboarding.test.ts",
+      "obligation": "PEOPLE-GUEST-01"
+    },
+    {
+      "path": "apps/app/tests/b05-knowledge-memory-agents-web.test.ts",
+      "obligation": "PEOPLE-FACTS-01"
+    },
+    {
+      "path": "apps/app/tests/people-directory-model.test.ts",
+      "obligation": "PEOPLE-GROUP-01"
+    },
+    {
+      "path": "apps/app/tests/shareable-webmcp-s2.test.ts",
+      "obligation": "PEOPLE-GUEST-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/shareable-links/page.tsx",
+      "obligation": "PEOPLE-GUEST-01"
+    },
+    {
+      "path": "apps/web/src/content/compare.ts",
+      "obligation": "PEOPLE-FACTS-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "PEOPLE-FACTS-01"
+    },
+    {
+      "path": "docs/adr/0026-agent-oversight-ownership-and-member-mcp-oauth.md",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "docs/adr/0029-shareable-webmcp-links-and-thread-isolation.md",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "docs/adr/0033-message-sender-harness.md",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "docs/adr/0038-ai-shows-its-person-from-recorded-facts.md",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B17.md",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/index.md",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "formal/PeopleAndAi.cfg",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "formal/PeopleAndAi.tla",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "PEOPLE-FACTS-01"
+    },
+    {
+      "path": "packages/db/src/messaging.ts",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "packages/db/src/participant-directory.ts",
+      "obligation": "PEOPLE-FACTS-01"
+    },
+    {
+      "path": "packages/db/src/workspace-shell.ts",
+      "obligation": "PEOPLE-FACTS-01"
+    },
+    {
+      "path": "packages/db/tests/b16-shell-projection.test.ts",
+      "obligation": "PEOPLE-FACTS-01"
+    },
+    {
+      "path": "packages/db/tests/b17-people-directory.test.ts",
+      "obligation": "PEOPLE-GROUP-01"
+    },
+    {
+      "path": "packages/domain/src/messaging.ts",
+      "obligation": "PEOPLE-MESSAGE-01"
+    },
+    {
+      "path": "packages/domain/src/workspace-shell.ts",
+      "obligation": "PEOPLE-FACTS-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "PEOPLE-FACTS-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B17.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/people-directory-model.ts",
+      "symbol": "DirectoryGroup"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Message",
+      "Request",
+      "External Contact",
+      "Agent Owner"
+    ],
+    "invariants": [
+      {
+        "name": "An AI has the state Answers now only with a Message in the last 15 minutes",
+        "modelRef": "AnswersNowHasRecentMessage"
+      },
+      {
+        "name": "A guest never reads the name of the person of an AI",
+        "modelRef": "GuestNeverSeesPerson"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/app-redesign-b17-links.json",
+      "criteria": [
+        "PEOPLE-GROUP-01",
+        "PEOPLE-FACTS-01",
+        "PEOPLE-FIND-01",
+        "PEOPLE-MESSAGE-01",
+        "PEOPLE-GUEST-01",
+        "PEOPLE-AXE-01",
+        "PEOPLE-PROOF-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0038-ai-shows-its-person-from-recorded-facts.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0038-ai-shows-its-person-from-recorded-facts.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0038-ai-shows-its-person-from-recorded-facts.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0038-ai-shows-its-person-from-recorded-facts.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The access rules, the cost of the last contact, the kind of an AI and the order of groups and rows behind one shell option and one pure function.",
+    "callersKnow": [
+      "includeDirectory gives the facts that the caller can see.",
+      "groupPeopleDirectory gives the groups for a filter and a search.",
+      "formatSenderName gives one text for each sender."
+    ],
+    "deletionTest": "Without groupPeopleDirectory, the page, the search and the filters each repeat the rules for a person, a guest and an AI with no person.",
+    "alternatives": [
+      {
+        "name": "A lookup of the owner in the shell participants",
+        "rejectedBecause": "The list has no removed AI, so an old Message loses its person."
+      },
+      {
+        "name": "A new door for the directory",
+        "rejectedBecause": "The shell read already has the Participants and their access rules."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendMessageInTx"
+        },
+        "modelAction": "PostMessage"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/people-directory-model.ts",
+          "symbol": "formatLastContact"
+        },
+        "modelAction": "PassTime"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/people-directory-model.ts",
+          "symbol": "groupPeopleDirectory"
+        },
+        "modelAction": "LoadDirectory"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "listConversationMessagesInTx"
+        },
+        "modelAction": "ReadMessage"
+      }
+    ],
+    "omitted": [
+      "Layout, search text, row order and contrast. Unit and browser controls check them."
+    ]
+  },
+  "model": {
+    "module": "formal/PeopleAndAi.tla",
+    "config": "formal/PeopleAndAi.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One AI, two readers, five time steps and a window of two steps."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "AnswersNowHasRecentMessage",
+      "GuestNeverSeesPerson"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/PeopleAndAi.tla",
+      "action": "LoadDirectory",
+      "original": "IF posted /\\ elapsed <= Window THEN",
+      "replacement": "IF posted THEN",
+      "defect": "N01: A state that ignores the age of the last Message violates AnswersNowHasRecentMessage",
+      "expect": {
+        "kind": "invariant",
+        "name": "AnswersNowHasRecentMessage"
+      }
+    },
+    {
+      "file": "formal/PeopleAndAi.tla",
+      "action": "ReadMessage",
+      "original": "IF r = \"guest\" THEN \"none\" ELSE \"owner\"",
+      "replacement": "\"owner\"",
+      "defect": "N02: A Message read with no guest mask violates GuestNeverSeesPerson",
+      "expect": {
+        "kind": "invariant",
+        "name": "GuestNeverSeesPerson"
+      }
+    }
+  ],
+  "limits": [
+    "The model has one AI and no search, layout or row security detail. The linked database, unit and browser controls check those.",
+    "The state is true at the last load. The page loads again each minute."
+  ]
+}

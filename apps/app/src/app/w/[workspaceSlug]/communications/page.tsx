@@ -63,6 +63,7 @@ export default async function WorkspaceCommunicationsPage({
     <CommunicationsListClient
       workspaceSlug={workspaceSlug}
       ownedAgents={ownedAgents}
+      participants={chrome.view.participants}
       initialList={listed.data}
     />
   );
