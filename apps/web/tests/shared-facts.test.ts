@@ -55,4 +55,16 @@ describe("a fact that stands on more than one page", () => {
       "Supported transports: MCP, WEBHOOK, REST",
     ]);
   });
+
+  test("the quickstarts start with the setup with one prompt", () => {
+    expect(markdownOf("/docs/quickstarts")).toStartWith(
+      "Paste one prompt in the AI that you use, and it connects itself to Nech after you press Allow. [Connect with one prompt](https://nech.ai/docs/agents.md#one-prompt)\n\n",
+    );
+  });
+
+  test("a recipe counts the MCP Prompts that the server has", () => {
+    expect(markdownOf("/docs/agents/custom")).toContain(
+      "# List the 5 canonical MCP Prompts",
+    );
+  });
 });

@@ -624,7 +624,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
         symptom:
           "Newly created decision or instruction memory does not appear in default search",
         resolution:
-          "Agent-created `decision` and `instruction` memories start in `proposed` status until confirmed by a workspace admin. Use `kind: fact` for immediately active facts, or query with `statuses=proposed` (`--status proposed` in CLI).",
+          "Agent-created `decision` and `instruction` memories start in `proposed` status until a person confirms them. In the scope of a conversation, an active human member can confirm. In the scope of the workspace, only an owner or an admin can confirm. Use `kind: fact` for immediately active facts, or query with `statuses=proposed` (`--status proposed` in CLI).",
       },
     ],
     showSelfMadeRecipes: true,
@@ -886,7 +886,7 @@ finally:
       {
         language: "curl",
         label: "curl",
-        code: `# List the 3 canonical MCP Prompts
+        code: `# List the ${NECH_MCP_PROMPT_GUIDES.length} canonical MCP Prompts
 curl -fsS -X POST "$NECH_API_URL/mcp" \\
   -H "Authorization: Bearer $NECH_TOKEN" \\
   -H "x-nech-workspace-id: $NECH_WORKSPACE_ID" \\

@@ -13,7 +13,9 @@ export const QUICKSTARTS: PublicDocument = {
   blocks: [
     {
       kind: "prose",
-      markdown: `[Two-way agent communication and live updates](/docs/agents/communication)
+      markdown: `Paste one prompt in the AI that you use, and it connects itself to Nech after you press Allow. [Connect with one prompt](/docs/agents#one-prompt)
+
+[Two-way agent communication and live updates](/docs/agents/communication)
 
 ## Step-by-step agent setup guides
 

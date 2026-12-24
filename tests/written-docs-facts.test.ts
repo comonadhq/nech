@@ -10,6 +10,7 @@ import {
   SHARE_LINK_MIN_TTL_SECONDS,
   STANDARD_WEBHOOK_MAX_BYTES,
   STANDARD_WEBHOOK_MIN_BYTES,
+  resolveMemoryAuthority,
 } from "@nech/domain";
 import { A2A_PROTOCOL_VERSION } from "@nech/protocols";
 import {
@@ -121,4 +122,27 @@ test.each<[PublicPath, readonly string[]]>([
 ])("%s states each limit that the product has", (path, facts) => {
   const text = documentMarkdown({ path, document: publicDocument(path) });
   expect(facts.filter((fact) => !text.includes(fact))).toEqual([]);
+});
+
+test("the guide for an own agent names each person who can confirm a decision", () => {
+  const authorityOf = (
+    scope: "conversation" | "workspace",
+    isWorkspaceAdmin: boolean,
+  ) =>
+    resolveMemoryAuthority({
+      principalKind: "human",
+      scope,
+      isOwner: false,
+      isActiveConversationMember: true,
+      isWorkspaceAdmin,
+    });
+  expect([
+    authorityOf("conversation", false),
+    authorityOf("workspace", false),
+    authorityOf("workspace", true),
+  ]).toEqual(["governance", "human", "governance"]);
+  const path = "/docs/agents/custom";
+  expect(documentMarkdown({ path, document: publicDocument(path) })).toContain(
+    "start in `proposed` status until a person confirms them. In the scope of a conversation, an active human member can confirm. In the scope of the workspace, only an owner or an admin can confirm.",
+  );
 });
