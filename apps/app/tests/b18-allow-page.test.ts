@@ -456,6 +456,21 @@ describe("the text of the Allow page", () => {
 });
 
 describe("the words that the AI gets after Deny", () => {
+  test("[control:b18-allow-stop-steps] a page that cannot continue gives one next step, which fits a short failure or a bad request", () => {
+    const text = (nextStep: "sign_in_again" | "load_again") =>
+      textOf(
+        renderPage(
+          createElement(OAuthConsentClient, {
+            state: { kind: "invalid", nextStep, title: "Title", message: "M" },
+          }),
+        ),
+      );
+    expect(text("load_again")).toContain("load this page again");
+    expect(text("load_again")).not.toContain("Start the sign-in again");
+    expect(text("sign_in_again")).toContain("Start the sign-in again");
+    expect(text("sign_in_again")).not.toContain("load this page again");
+  });
+
   test("[control:b18-allow-deny-words] Deny sends the shared failure text in the characters that RFC 6749 permits", async () => {
     const response = await handleOAuthDecisionPost(
       new NextRequest(`${DEFAULT_WEB_ORIGIN}/api/oauth/decision`, {

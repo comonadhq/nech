@@ -18,9 +18,12 @@ export interface VerifiedOAuthSummary {
   readonly tosUri?: string | undefined;
 }
 
+export type OAuthInvalidNextStep = "sign_in_again" | "load_again";
+
 export type OAuthConsentState =
   | {
       readonly kind: "invalid";
+      readonly nextStep: OAuthInvalidNextStep;
       readonly title: string;
       readonly message: string;
     }

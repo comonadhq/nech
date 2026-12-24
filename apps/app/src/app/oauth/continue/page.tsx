@@ -29,14 +29,15 @@ export default async function OAuthContinuePage() {
       <OAuthConsentClient
         state={{
           kind: "invalid",
+          nextStep: "sign_in_again",
           title:
             decoded.reason === "expired"
               ? "Authorization session expired"
               : "No pending authorization request",
           message:
             decoded.reason === "expired"
-              ? "You have 10 minutes to sign in, and that time is over. Start the sign-in again from your AI."
-              : "Nech has no sign-in to continue. Start the sign-in again from your AI.",
+              ? "You have 10 minutes to sign in, and that time is over."
+              : "Nech has no sign-in to continue.",
         }}
       />
     );
@@ -52,6 +53,7 @@ export default async function OAuthContinuePage() {
       <OAuthConsentClient
         state={{
           kind: "invalid",
+          nextStep: "load_again",
           title: "Authorization service unavailable",
           message: validated.message,
         }}
@@ -66,6 +68,7 @@ export default async function OAuthContinuePage() {
       <OAuthConsentClient
         state={{
           kind: "invalid",
+          nextStep: "sign_in_again",
           title: "Invalid authorization request",
           message: validated.data.errorDescription,
         }}
@@ -85,9 +88,9 @@ export default async function OAuthContinuePage() {
       <OAuthConsentClient
         state={{
           kind: "invalid",
+          nextStep: "load_again",
           title: "Unable to load workspaces",
-          message:
-            "Nech cannot read your Workspaces now. Wait one minute, then load this page again.",
+          message: "Nech cannot read your Workspaces now.",
         }}
       />
     );

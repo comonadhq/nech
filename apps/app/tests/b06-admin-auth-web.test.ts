@@ -465,6 +465,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       React.createElement(OAuthConsentClient, {
         state: {
           kind: "invalid",
+          nextStep: "sign_in_again",
           title: "Invalid authorization request",
           message: "Malformed PKCE parameter.",
         },
@@ -6254,6 +6255,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           React.createElement(OAuthConsentClient, {
             state: {
               kind: "invalid",
+              nextStep: "sign_in_again",
               title: "Invalid authorization request",
               message: "Unknown client",
             },

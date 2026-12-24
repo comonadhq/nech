@@ -51,7 +51,11 @@ export function OAuthConsentClient({
         </div>
 
         {state.kind === "invalid" ? (
-          <OAuthInvalidCard title={state.title} message={state.message} />
+          <OAuthInvalidCard
+            title={state.title}
+            message={state.message}
+            nextStep={state.nextStep}
+          />
         ) : state.kind === "signed_out" ? (
           <OAuthSignedOutCard
             summary={state.summary}
