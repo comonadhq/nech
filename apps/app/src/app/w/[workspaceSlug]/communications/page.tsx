@@ -60,11 +60,13 @@ export default async function WorkspaceCommunicationsPage({
     : [];
 
   return (
-    <CommunicationsListClient
-      workspaceSlug={workspaceSlug}
-      ownedAgents={ownedAgents}
-      participants={chrome.view.participants}
-      initialList={listed.data}
-    />
+    <main>
+      <CommunicationsListClient
+        workspaceSlug={workspaceSlug}
+        ownedAgents={ownedAgents}
+        participants={chrome.view.participants}
+        initialList={listed.data}
+      />
+    </main>
   );
 }
