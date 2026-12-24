@@ -137,7 +137,9 @@ for (const path of PUBLIC_PATHS) {
         [],
       );
     }
-    expect(await readScriptBytes(page)).toBeLessThanOrEqual(
+    const scriptBytes = await readScriptBytes(page);
+    expect(scriptBytes, "the weight of the scripts").toBeGreaterThan(0);
+    expect(scriptBytes).toBeLessThanOrEqual(
       isHome ? HOME_SCRIPT_LIMIT_BYTES : SCRIPT_LIMIT_BYTES,
     );
     expect(errors).toEqual([]);
