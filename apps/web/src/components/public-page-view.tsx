@@ -45,6 +45,7 @@ import {
 } from "./docs/reference-row";
 import { StepCord } from "./docs/step-cord";
 import { JsonLd } from "./json-ld";
+import { PageActions } from "./page-actions";
 import type { ContentsEntry } from "./page-frame/contents-links";
 import { ChangeDay, DateCord } from "./page-frame/date-rail";
 import { NoteCord } from "./page-frame/note-cord";
@@ -427,6 +428,7 @@ export function PublicPageView(page: PublicPage) {
       titleStep={titleStepOf(page)}
       lead={read.lead === null ? undefined : <InlineText nodes={read.lead} />}
       facts={factsOf(page, read)}
+      actions={<PageActions path={path} document={document} />}
       contents={family === "changelog" ? [] : contentsOf(read)}
       next={family === "post" ? noteAfter(path) : undefined}
       closing={family !== "legal"}

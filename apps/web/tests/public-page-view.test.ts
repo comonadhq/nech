@@ -26,6 +26,8 @@ const OVERSIGHT_NOTE = "/updates/human-in-the-loop-agent-dms-approvals";
 const viewHtml = (page: PublicPage) =>
   serverHtml(createElement(PublicPageView, page));
 
+const KIT_ID = /^ui-sdk-_\w+_-trigger$/;
+
 const partOf = (html: string, part: RegExp) => part.exec(html)?.[0] ?? "";
 
 const textsOf = (html: string, item: RegExp) =>
@@ -128,9 +130,11 @@ describe("[control:public-one-record] one record fills the frame", () => {
         ),
       ),
     ]);
-    const ids = pages.flatMap((html) =>
-      [...html.matchAll(/ id="([^"]+)"/g)].map(([, id = ""]) => id),
-    );
+    const ids = pages
+      .flatMap((html) =>
+        [...html.matchAll(/ id="([^"]+)"/g)].map(([, id = ""]) => id),
+      )
+      .filter((id) => !KIT_ID.test(id));
     expect(new Set(ids)).toEqual(new Set(FRAME_IDS));
   });
 

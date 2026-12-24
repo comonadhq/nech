@@ -100,6 +100,11 @@ const LEGAL_TEXTS_ON_MAIN = [
 const LEGAL_DATE = /Last updated: 23 December 2026 /g;
 const NAVIGATION = /<nav\b[\s\S]*?<\/nav>/g;
 
+const withoutControl = (html: string) =>
+  new HTMLRewriter()
+    .on(".page-control", { element: (control) => void control.remove() })
+    .transform(html);
+
 function legalTextOf(text: string) {
   const dates = text.match(LEGAL_DATE) ?? [];
   const legal = text.replace(LEGAL_DATE, "");
@@ -148,7 +153,7 @@ describe("[control:public-one-record] what a reader of main keeps", () => {
     "[control:public-legal-words] $path shows the $words words of main in the same order, and one date",
     async ({ Page, words, sha256 }) => {
       const html = await serverHtml(createElement(Page));
-      const text = mainText(html.replace(NAVIGATION, ""));
+      const text = mainText(withoutControl(html).replace(NAVIGATION, ""));
       expect(legalTextOf(text)).toEqual({ dates: 1, words, sha256 });
     },
   );
