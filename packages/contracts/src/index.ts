@@ -481,6 +481,7 @@ export {
   type PreviewMentionLike,
 } from "./rich-text-preview";
 export * from "./ai-setup";
+export * from "./agent-owner-change";
 export * from "./participant-access";
 export * from "./workspace-export-access";
 export * from "./ai-setup-guide";

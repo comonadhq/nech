@@ -1290,6 +1290,8 @@ export {
   type KnowledgeSourceProfileWire,
   type ParticipantKind,
   type ParticipantProfileFailure,
+  type AdminUpdatedParticipantSnapshot,
+  type OwnerMessageSnapshot,
   type ParticipantProfileSnapshot,
   type ParticipantProfileWire,
   type ParticipantRole,

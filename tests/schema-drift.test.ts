@@ -376,6 +376,10 @@ describe("SQL and Drizzle schema:drift gate", () => {
       "create trigger t before insert on public.messages for each row execute function private.f('mixedcase arg');",
     ).get("public.messages.t");
     expect(trigMixed?.definition).not.toBe(trigLower?.definition);
+    const trigReplaced = extractTriggerSpecs(
+      "create or replace trigger t before insert on public.messages for each row execute function private.f('mixedcase arg');",
+    ).get("public.messages.t");
+    expect(trigReplaced).toEqual(trigLower);
 
     expect(normalizePolicyExpr("status = 'Active  User'::text")).not.toBe(
       normalizePolicyExpr("status = 'active user'::text"),

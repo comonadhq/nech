@@ -27,6 +27,7 @@ import {
   isSourcesQueryEnabled,
   resolveProfileSavePatch,
   type AgentDirectoryTab,
+  type UnsentOwnerMessages,
 } from "./agents-model";
 
 export interface UseAgentsDataParams {
@@ -59,7 +60,11 @@ export function useAgentsData({
   const [self, setSelf] = React.useState(false);
   const [asking, setAsking] = React.useState(false);
   const [writeError, setWriteError] = React.useState("");
-  const originalRef = React.useRef<ParticipantProfileDto | null>(null);
+  const [unsentOwnerMessages, setUnsentOwnerMessages] =
+    React.useState<UnsentOwnerMessages | null>(null);
+  const [original, setOriginal] = React.useState<ParticipantProfileDto | null>(
+    null,
+  );
   const prevSelectedIdRef = React.useRef<string | null>(selectedId);
   const pendingInternalIdRef = React.useRef<string | null | undefined>(
     undefined,
@@ -189,7 +194,7 @@ export function useAgentsData({
   );
 
   const startEdit = React.useCallback((item: ParticipantProfileDto) => {
-    originalRef.current = item;
+    setOriginal(item);
     setEditing(item);
   }, []);
 
@@ -201,12 +206,12 @@ export function useAgentsData({
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      if (!originalRef.current || !editing) {
+      if (!original || !editing) {
         return { ok: false as const, status: 400, message: "" };
       }
       const patch = resolveProfileSavePatch({
         self,
-        observed: originalRef.current,
+        observed: original,
         edited: editing,
       });
       if (!patch) {
@@ -225,6 +230,7 @@ export function useAgentsData({
     },
     onMutate: () => {
       setWriteError("");
+      setUnsentOwnerMessages(null);
       return { openCount: openCountRef.current };
     },
     onSuccess: (result, _variables, { openCount }) => {
@@ -233,7 +239,13 @@ export function useAgentsData({
         if (result.message && isStillOpen) setWriteError(result.message);
         return;
       }
-      if (isStillOpen) open(result.data.participant.participantId, false);
+      const { participant, unsentOwnerMessages: recipientIds = [] } =
+        result.data;
+      if (isStillOpen) open(participant.participantId, false);
+      setUnsentOwnerMessages({
+        agentName: participant.displayName,
+        recipientIds,
+      });
       refresh();
       void onDirectoryChange();
       if (chrome.status === "ready") void chrome.refreshSidebar();
@@ -271,6 +283,7 @@ export function useAgentsData({
     rows,
     activeId,
     profile,
+    original,
     editing,
     self,
     asking,
@@ -283,6 +296,7 @@ export function useAgentsData({
         ? detailQuery.error.message
         : "",
     writeError,
+    unsentOwnerMessages,
     writeBusy: saveMutation.isPending || dmMutation.isPending,
     hasMore: queryEnabled && Boolean(sourcesQuery.hasNextPage),
     loadingMore: sourcesQuery.isFetchingNextPage,

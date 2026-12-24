@@ -217,7 +217,7 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
   const connServiceId = randomUUID();
   const credAgentAId = randomUUID();
   const credAgentBId = randomUUID();
-  const agentAToken = `nech_pat_${randomUUID().replaceAll("-", "")}`;
+  let agentAToken = `nech_pat_${randomUUID().replaceAll("-", "")}`;
   const agentBToken = `nech_pat_${randomUUID().replaceAll("-", "")}`;
 
   const agentDmId = randomUUID();
@@ -980,6 +980,29 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
       }),
     );
     expect(transferBack.status).toBe(200);
+    expect(
+      (
+        await app.fetch(
+          new Request("http://localhost/v1/participants/me", {
+            headers: authHeaders(agentAToken, wsId),
+          }),
+        )
+      ).status,
+    ).toBe(401);
+    const issued = await app.fetch(
+      new Request("http://localhost/v1/connection-credentials", {
+        method: "POST",
+        headers: memberAHeaders,
+        body: JSON.stringify({
+          connectionId: connAgentAId,
+          scopes: ["messages:read", "messages:send"],
+        }),
+      }),
+    );
+    expect(issued.status).toBe(201);
+    const { rawToken } = asObj(await issued.json());
+    if (typeof rawToken !== "string") throw new Error("missing rawToken");
+    agentAToken = rawToken;
   }, 30_000);
 
   test("[control:b02-member-oauth] active members self-serve owned agent MCP connections and OAuth while staying blocked from admin transports, other owners, signing secrets, and query params on JSON doors", async () => {

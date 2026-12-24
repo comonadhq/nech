@@ -1,6 +1,6 @@
 begin;
 
-select plan(1110);
+select plan(1112);
 
 select is(
   (
@@ -209,6 +209,11 @@ insert into public.participants (id, workspace_id, kind, role, user_id, display_
   ('20000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', 'agent', 'member', null, 'Agent A'),
   ('20000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000001', 'external_contact', 'contact', null, 'Guest A'),
   ('20000000-0000-4000-8000-000000000004', '10000000-0000-4000-8000-000000000002', 'human', 'owner', '30000000-0000-4000-8000-000000000002', 'Bob');
+
+update public.participants
+   set owner_participant_id = '20000000-0000-4000-8000-000000000001'
+ where workspace_id = '10000000-0000-4000-8000-000000000001'
+   and id = '20000000-0000-4000-8000-000000000002';
 
 insert into public.connections (id, workspace_id, participant_id, transport, provider) values
   ('40000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002', 'mcp', 'chatgpt');
@@ -2231,11 +2236,6 @@ select throws_ok(
   'private.connection_secrets enforces purpose/credential_id coupling constraint'
 );
 
-update public.participants
-   set owner_participant_id = '20000000-0000-4000-8000-000000000001'
- where workspace_id = '10000000-0000-4000-8000-000000000001'
-   and id = '20000000-0000-4000-8000-000000000002';
-
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
 select set_config('nech.principal_kind', 'human', true);
@@ -2876,16 +2876,16 @@ select is(
 );
 
 reset role;
-update public.participants
-   set owner_participant_id = null
- where workspace_id = '10000000-0000-4000-8000-000000000001'
-   and id = '20000000-0000-4000-8000-000000000002';
+insert into public.participants (id, workspace_id, kind, role, display_name)
+values ('20000000-0000-4000-8000-0000000e0a01', '10000000-0000-4000-8000-000000000001', 'agent', 'member', 'Owner rule');
+insert into public.connections (id, workspace_id, participant_id, transport, provider)
+values ('40000000-0000-4000-8000-0000000e0a01', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-0000000e0a01', 'mcp', 'codex');
 set local role nech_tenant;
 select is(
   (select outcome from private.issue_oauth_authorization_code_in_tx(
     repeat('c', 64),
     current_setting('pgtap.b10_client_id')::uuid,
-    '40000000-0000-4000-8000-000000000001'::uuid,
+    '40000000-0000-4000-8000-0000000e0a01'::uuid,
     'http://127.0.0.1:8787/callback',
     'http://127.0.0.1:3701/mcp',
     repeat('A', 43),
@@ -2898,13 +2898,13 @@ reset role;
 update public.participants
    set owner_participant_id = '20000000-0000-4000-8000-000000000006'
  where workspace_id = '10000000-0000-4000-8000-000000000001'
-   and id = '20000000-0000-4000-8000-000000000002';
+   and id = '20000000-0000-4000-8000-0000000e0a01';
 set local role nech_tenant;
 select is(
   (select outcome from private.issue_oauth_authorization_code_in_tx(
     repeat('c', 64),
     current_setting('pgtap.b10_client_id')::uuid,
-    '40000000-0000-4000-8000-000000000001'::uuid,
+    '40000000-0000-4000-8000-0000000e0a01'::uuid,
     'http://127.0.0.1:8787/callback',
     'http://127.0.0.1:3701/mcp',
     repeat('A', 43),
@@ -2913,11 +2913,17 @@ select is(
   'forbidden',
   '[control:consent-foreign-owner-sql] issue_oauth_authorization_code_in_tx rejects an admin on an agent with a different Agent Owner'
 );
+select throws_ok(
+  $$select private.end_agent_access('10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-0000000e0a01', null, 'agent_owner_changed', true)$$,
+  '42501', null, '[control:owner-change-sql-private] a tenant session cannot end the access of an AI directly'
+);
+select throws_ok(
+  $$select * from private.list_agent_access('10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-0000000e0a01')$$,
+  '42501', null, '[control:owner-change-sql-private] a tenant session cannot list who made the access of an AI'
+);
 reset role;
-update public.participants
-   set owner_participant_id = '20000000-0000-4000-8000-000000000001'
- where workspace_id = '10000000-0000-4000-8000-000000000001'
-   and id = '20000000-0000-4000-8000-000000000002';
+delete from public.connections where id = '40000000-0000-4000-8000-0000000e0a01';
+delete from public.participants where id = '20000000-0000-4000-8000-0000000e0a01';
 set local role nech_tenant;
 select is(
   (select outcome from private.issue_oauth_authorization_code_in_tx(
