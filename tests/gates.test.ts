@@ -206,7 +206,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] app-redesign-b03 spec-links matrix, ChangeProof, and formal/AiToAi reference existing files, all 7 criteria, 5 invariants, 4 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] app-redesign-b03 spec-links matrix, ChangeProof, and formal/AiToAi reference existing files, all 7 criteria, 6 invariants, 6 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/app-redesign/B03.md";
     const linksPath = ".astack/app-redesign-b03-links.json";
     const proofPath = ".astack/proof/app-redesign-b03.json";
@@ -352,7 +352,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(5);
+    expect(invariants).toHaveLength(6);
     expect(invariants[0]).toBe("TypeOK");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
@@ -360,7 +360,7 @@ describe("PR CI workflow security and pin invariants", () => {
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter((id) => id !== "TypeOK");
-    expect(safety).toHaveLength(4);
+    expect(safety).toHaveLength(5);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -373,13 +373,16 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(4);
+    expect(negatives).toHaveLength(6);
     for (const requiredAction of [
       "OpenPage",
       "CloseQuestion",
+      "PassEnd",
       "AskForState",
       "ReceiveState",
+      "FailState",
       "ReadThread",
+      "FailThread",
       "ShowState",
       "MessageSide",
     ]) {

@@ -211,6 +211,10 @@
         "modelRef": "FinalFactWins"
       },
       {
+        "name": "No answer never shows for an open question before its end",
+        "modelRef": "NoAnswerHasEnded"
+      },
+      {
         "name": "Only the Agent Owner opens the page",
         "modelRef": "OnlyTheAgentOwnerReads"
       },
@@ -319,6 +323,7 @@
       "TypeOK",
       "WaitingIsRecorded",
       "FinalFactWins",
+      "NoAnswerHasEnded",
       "OnlyTheAgentOwnerReads",
       "TheTalkStaysReadOnly"
     ],
@@ -328,8 +333,8 @@
     {
       "file": "formal/AiToAi.tla",
       "action": "ShowState",
-      "original": "/\\ thread \\notin FinalStatuses -> \"not_known\"",
-      "replacement": "/\\ thread \\notin FinalStatuses -> \"waiting\"",
+      "original": "ELSE \"not_known\"\n",
+      "replacement": "ELSE \"waiting\"\n",
       "defect": "N01: The state at the time of sending as a fallback",
       "expect": {
         "kind": "invariant",
@@ -339,8 +344,8 @@
     {
       "file": "formal/AiToAi.tla",
       "action": "ShowState",
-      "original": "[] stored \\notin FinalStatuses /\\ thread \\in FinalStatuses -> thread\n         [] stored = \"open\" /\\ thread \\notin FinalStatuses -> \"waiting\"",
-      "replacement": "[] stored = \"open\" -> \"waiting\"\n         [] stored = \"none\" /\\ thread \\in FinalStatuses -> thread",
+      "original": "ELSE IF thread \\in FinalStatuses THEN thread",
+      "replacement": "ELSE IF stored = \"none\" /\\ thread \\in FinalStatuses THEN thread",
       "defect": "N02: A late open read that opens an answered question again",
       "expect": {
         "kind": "invariant",
@@ -367,6 +372,28 @@
       "expect": {
         "kind": "invariant",
         "name": "TheTalkStaysReadOnly"
+      }
+    },
+    {
+      "file": "formal/AiToAi.tla",
+      "action": "ShowState",
+      "original": "ELSE IF past THEN \"no_answer\"",
+      "replacement": "ELSE IF TRUE THEN \"no_answer\"",
+      "defect": "N05: No answer for a new question with a state that did not arrive yet",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoAnswerHasEnded"
+      }
+    },
+    {
+      "file": "formal/AiToAi.tla",
+      "action": "ShowState",
+      "original": "ELSE IF read = \"failed\" THEN \"not_known\"",
+      "replacement": "ELSE IF read = \"failed\" /\\ stored = \"none\" THEN \"not_known\"",
+      "defect": "N06: An open state from before a failed read that shows as current",
+      "expect": {
+        "kind": "invariant",
+        "name": "WaitingIsRecorded"
       }
     }
   ],

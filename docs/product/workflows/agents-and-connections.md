@@ -315,7 +315,7 @@ Failure paths:
 
 - A Conversation that the person cannot read gives the not-found page. This is also true for an admin.
 - When access ends during a visit, the page shows "Access ended" and removes cached data.
-- When the current states do not load, the page shows an error with "Try again". A question then shows an answer that its Thread has, or "State not known".
+- When the current states do not load, the page shows an error with "Try again". A question then keeps a final state, shows an answer that its Thread has, or says "State not known". A Request or a Handoff shows its status "at the last read".
 - A Thread that is not available shows an error in the Thread panel, and the page stays open.
 
 ### Step in with a message to one side
@@ -672,14 +672,14 @@ A2A has no Adapter screen. It is the transport `a2a` of a Connection. The guide 
 
 A question has one of these states.
 
-| State                                               | Meaning                                                                              |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| "Waits for an answer"                               | The question is open                                                                 |
-| "Answered", "Answered in part"                      | The unit has the answer                                                              |
-| "Answer not known", "Answer restricted", "Declined" | The other side answered without a text                                               |
-| "Cancelled"                                         | The side that asked took the question back                                           |
-| "Expired without an answer"                         | The time of the question ended                                                       |
-| "No answer", "State not known"                      | The page has no stored state. The first one means that the full Thread has no answer |
+| State                                               | Meaning                                                                                                                         |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| "Waits for an answer"                               | The question is open                                                                                                            |
+| "Answered", "Answered in part"                      | The unit has the answer                                                                                                         |
+| "Answer not known", "Answer restricted", "Declined" | The other side answered without a text                                                                                          |
+| "Cancelled"                                         | The side that asked took the question back                                                                                      |
+| "Expired without an answer"                         | The time of the question ended                                                                                                  |
+| "No answer", "State not known"                      | The page has no current state. The first one means that the question is older than seven days and the full Thread has no answer |
 
 The unit does not show the sources of an answer. The oversight reads do not send them.
 
