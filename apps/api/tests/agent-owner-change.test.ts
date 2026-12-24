@@ -372,6 +372,19 @@ describe("a change of the Agent Owner", () => {
     expect({ ...rows }).toEqual({ ended: 3, total: 303 });
   });
 
+  test("[control:owner-change-idle-client] a sign-in with an expired access token ends with a reason that the page can show", async () => {
+    const { admin, first, second, ai } = await team("mcp");
+    const idle = await signIn(ai, first);
+    await f.admin`update private.credentials set created_at = now() - interval '3 hours', expires_at = now() - interval '2 hours' where connection_id = ${ai.connectionId}`;
+    expect((await changeOwner(ai, admin, second)).status).toBe(200);
+    expect(await refresh(idle)).toBeNull();
+    const reasons =
+      await f.admin`select revoke_reason, revoked_at is not null as ended from private.credentials where connection_id = ${ai.connectionId}`;
+    expect(reasons.map((row) => ({ ...row }))).toEqual([
+      { revoke_reason: "agent_owner_changed", ended: true },
+    ]);
+  });
+
   test("[control:owner-change-own-access] an AI with no Agent Owner that goes to the person who made its access keeps it", async () => {
     const { admin, first, second, ai } = await team("mcp");
     const own = await signIn(ai, first);

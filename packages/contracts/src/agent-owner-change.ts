@@ -29,7 +29,8 @@ const NO_LINKS: RichTextPolicy = {
   accessibleChannelSlugs: new Set(),
   mentions: [],
 };
-const MENTION_OR_CHANNEL = /(?:^|[^A-Za-z0-9._%+@-])@|#\p{L}/u;
+const MENTION_OR_CHANNEL =
+  /(?:^|[^A-Za-z0-9._%+@-])@|#(?!\d+(?![\w-]))[\p{L}\p{N}]/u;
 
 function oneLine(name: string): string {
   return name.replace(/\s+/g, " ").trim();

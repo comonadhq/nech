@@ -94,7 +94,8 @@ Independent reviewers read the final diff. One of them looks only for an Agent O
 ## Proof
 
 - `bun run check:all && bun run build && bun run test:e2e:ui` passes on the session branch.
-- The migration ran on 2,000 agents, 6,000 sign-ins and 100,000 Audit Events in 1.6 s, with 286 refreshes at the same time and no error.
+- The migration ran on 2,000 agents, 6,000 sign-ins and 100,000 Audit Events in 1.0 to 1.9 s. 220 to 334 refreshes ran at the same time with no error.
+- A change of the owner of an agent with 60,000 past refreshes took 0.5 s.
 
 ## Premises
 

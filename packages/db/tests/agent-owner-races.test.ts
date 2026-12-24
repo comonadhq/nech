@@ -198,6 +198,30 @@ describe("a change of the Agent Owner beside other work", () => {
     expect(await liveSubscriptions(t)).toBe(0);
   });
 
+  test("[control:owner-change-expiring-subscribe] a change on any path waits for a subscribe whose token expires before it is saved", async () => {
+    const t = await team();
+    await admin`update private.credentials set expires_at = clock_timestamp() + interval '1 second' where id = ${t.credential}`;
+    const saved = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const subscribed = subscribe(t, async () => {
+      saved.resolve();
+      await release.promise;
+    });
+    await saved.promise;
+    for (let live = true; live;) {
+      const [row] =
+        await admin`select expires_at > clock_timestamp() as live from private.credentials where id = ${t.credential}`;
+      live = row?.live === true;
+    }
+    const changed =
+      admin`update public.participants set owner_participant_id = ${t.second.id} where id = ${t.agent}`.execute();
+    await Bun.sleep(150);
+    release.resolve();
+    expect(must(await subscribed).kind).toBe("ok");
+    await changed;
+    expect(await liveSubscriptions(t)).toBe(0);
+  });
+
   test("[control:owner-change-beside-message] a Message in a Channel of the agent passes while the change waits for a direct Message", async () => {
     const t = await team();
     const channel = await t.conversation(

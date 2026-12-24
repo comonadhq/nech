@@ -27,7 +27,9 @@
         "owner-change-beside-secret",
         "owner-change-stale",
         "owner-change-webhook-reason",
-        "owner-change-long-history"
+        "owner-change-long-history",
+        "owner-change-idle-client",
+        "owner-change-expiring-subscribe"
       ]
     },
     {

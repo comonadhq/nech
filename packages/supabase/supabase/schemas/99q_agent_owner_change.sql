@@ -113,18 +113,30 @@ as $$
      and o.consumed_at is null
      and o.expires_at > pg_catalog.clock_timestamp()
   union all
-  select distinct 'sign_in', r.family_id::text, r.connection_id, o.approved_by_participant_id
-    from live_connections c
-    join private.oauth_refresh_tokens r
-      on r.workspace_id = p_workspace_id and r.connection_id = c.id
-    join private.credentials k
-      on k.workspace_id = r.workspace_id and k.id = r.access_credential_id
+  select 'sign_in', f.family_id::text, f.connection_id, o.approved_by_participant_id
+    from (
+      select r.family_id, r.connection_id
+        from live_connections c
+        join private.oauth_refresh_tokens r
+          on r.workspace_id = p_workspace_id and r.connection_id = c.id
+       where r.revoked_at is null
+         and r.consumed_at is null
+         and r.expires_at > pg_catalog.clock_timestamp()
+      union
+      select r.family_id, r.connection_id
+        from live_connections c
+        join private.credentials k
+          on k.workspace_id = p_workspace_id and k.connection_id = c.id
+        join private.oauth_refresh_tokens r
+          on r.workspace_id = p_workspace_id and r.access_credential_id = k.id
+       where k.token_prefix = 'nech_mcp_'
+         and k.revoked_at is null
+         and k.expires_at > pg_catalog.clock_timestamp()
+    ) f
     left join private.oauth_authorization_codes o
-      on o.workspace_id = r.workspace_id
-     and o.connection_id = r.connection_id
-     and o.exchanged_family_id = r.family_id
-   where (r.revoked_at is null and r.consumed_at is null and r.expires_at > pg_catalog.clock_timestamp())
-      or (k.revoked_at is null and k.expires_at > pg_catalog.clock_timestamp())
+      on o.workspace_id = p_workspace_id
+     and o.connection_id = f.connection_id
+     and o.exchanged_family_id = f.family_id
   union all
   select 'token', k.id::text, k.connection_id, k.created_by_participant_id
     from live_connections c
@@ -156,6 +168,7 @@ set search_path = ''
 as $$
 declare
   v_connections uuid[];
+  v_paired_credentials uuid[];
 begin
   select coalesce(pg_catalog.array_agg(c.id order by c.id), '{}')
     into v_connections
@@ -193,12 +206,24 @@ begin
    order by r.id
      for no key update;
 
+  select coalesce(pg_catalog.array_agg(r.access_credential_id), '{}')
+    into v_paired_credentials
+    from private.oauth_refresh_tokens r
+   where r.workspace_id = p_workspace_id
+     and r.connection_id = any (v_connections)
+     and r.revoked_at is null
+     and r.consumed_at is null;
+
   perform 1
     from private.credentials k
    where k.workspace_id = p_workspace_id
      and k.connection_id = any (v_connections)
      and k.revoked_at is null
-     and (k.expires_at is null or k.expires_at > pg_catalog.clock_timestamp())
+     and (
+       k.expires_at is null
+       or k.expires_at > pg_catalog.clock_timestamp()
+       or k.id = any (v_paired_credentials)
+     )
    order by k.id
      for no key update;
 
@@ -271,6 +296,7 @@ declare
   v_owner_id uuid;
   v_access record;
   v_binding_id uuid;
+  v_credentials uuid[];
   v_connections uuid[] := '{}';
   v_subscription record;
   v_now timestamptz;
@@ -310,24 +336,34 @@ begin
           pg_catalog.jsonb_build_object('connectionId', v_access.connection_id, 'reason', p_reason));
 
       when 'sign_in' then
-        update private.oauth_refresh_tokens r
-           set revoked_at = v_now, revocation_reason = 'credential_revoked'
-         where r.workspace_id = p_workspace_id
-           and r.family_id = v_access.access_id::uuid
-           and r.revoked_at is null
-           and r.consumed_at is null;
+        select coalesce(pg_catalog.array_agg(k.id), '{}')
+          into v_credentials
+          from private.credentials k
+          join private.oauth_refresh_tokens r
+            on r.workspace_id = p_workspace_id and r.access_credential_id = k.id
+         where k.workspace_id = p_workspace_id
+           and k.connection_id = v_access.connection_id
+           and k.token_prefix = 'nech_mcp_'
+           and k.revoked_at is null
+           and k.expires_at > v_now
+           and r.family_id = v_access.access_id::uuid;
+        with ended as (
+          update private.oauth_refresh_tokens r
+             set revoked_at = v_now, revocation_reason = 'credential_revoked'
+           where r.workspace_id = p_workspace_id
+             and r.family_id = v_access.access_id::uuid
+             and r.revoked_at is null
+             and r.consumed_at is null
+          returning r.access_credential_id
+        )
+        select v_credentials || coalesce(pg_catalog.array_agg(e.access_credential_id), '{}')
+          into v_credentials
+          from ended e;
         update private.credentials k
            set revoked_at = v_now, revoked_by_participant_id = p_actor_participant_id, revoke_reason = p_reason
          where k.workspace_id = p_workspace_id
-           and k.connection_id = v_access.connection_id
-           and k.revoked_at is null
-           and k.expires_at > v_now
-           and k.id in (
-             select r.access_credential_id
-               from private.oauth_refresh_tokens r
-              where r.workspace_id = p_workspace_id
-                and r.family_id = v_access.access_id::uuid
-           );
+           and k.id = any (v_credentials)
+           and k.revoked_at is null;
         perform private.record_agent_access_audit(p_workspace_id, p_actor_participant_id,
           'oauth.token_revoked', 'oauth_session', v_access.access_id::uuid,
           pg_catalog.jsonb_build_object('connectionId', v_access.connection_id, 'reason', p_reason));
@@ -473,7 +509,10 @@ begin
   end if;
 
   if v_kind = 'machine'
-     and not private.lock_active_credential(v_ws, private.current_credential_id()) then
+     and not (
+       private.lock_active_credential(v_ws, private.current_credential_id())
+       and private.lock_active_connection(v_ws, v_conn)
+     ) then
     return query select 'forbidden'::text, null::text, null::text, null::text, null::bytea, null::bytea, null::bytea;
     return;
   end if;
@@ -727,6 +766,7 @@ grant execute on function private.end_connection_subscriptions(uuid, uuid[], tex
 grant execute on function private.lock_agent_access_in_tx(uuid) to nech_tenant;
 grant execute on function private.lock_own_direct_messages_in_tx(uuid[]) to nech_tenant;
 grant execute on function private.lock_active_credential(uuid, uuid) to nech_mcp_events_writer;
+grant execute on function private.lock_active_connection(uuid, uuid) to nech_mcp_events_writer;
 grant execute on function private.current_credential_id() to nech_mcp_events_writer;
 grant execute on function private.record_owner_message_not_sent_in_tx(uuid, uuid, text) to nech_tenant;
 

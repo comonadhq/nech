@@ -40,7 +40,7 @@ With "Unassigned", all access of the agent ends, because no person can answer fo
 
 The API locks the access, then the agent, then the direct Messages. It sends the Messages and changes the agent last.
 A refresh and a Message take their locks in the same order.
-A subscribe call for events now locks its credential first. It cannot finish for an earlier Agent Owner after the change.
+A subscribe call for events now locks its credential and its Connection first. It cannot finish for an earlier Agent Owner after the change.
 When a lock is not free in 2 seconds, the API answers `503` and changes nothing.
 
 ### D3. The migration calls the function one time for each owned agent
@@ -58,7 +58,7 @@ The person who makes the change gets no Message about it.
 
 The Message comes from the person who makes the change, and its first words say that Nech sends it.
 `describeOwnerChange` in `packages/contracts` makes the text for the Message, the dialog and the API answer.
-The dialog shows the effect, the text and the receivers before the change. In the app, a name cannot add a link, a mention or a format to the text.
+The dialog shows the effect, the text and the receivers before the change. In the app, a name cannot add a link, a mention or a format to the text. One exception is `#` with a number, such as `Codex #2`. It is a link when a Channel has this number as its name.
 
 ### D5. A Message that is not permitted does not stop the change
 
