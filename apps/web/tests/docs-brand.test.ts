@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AGENT_PRESET_SLUGS, resolveHarnessIconId } from "@nech/contracts";
+import {
+  AGENT_PRESET_SLUGS,
+  resolveHarnessIconId,
+  type AgentPresetSlug,
+} from "@nech/contracts";
 import CommunicationPage from "../src/app/docs/agents/communication/page";
 import AgentsDocsHubPage from "../src/app/docs/agents/page";
 import DocsLayout from "../src/app/docs/layout";
@@ -13,17 +17,14 @@ import Quickstarts from "../src/app/docs/quickstarts/page";
 import ShareableLinks from "../src/app/docs/shareable-links/page";
 import PrivacyNotice from "../src/app/privacy/page";
 import StatusPage from "../src/app/status/page";
-import { AgentGuideView } from "../src/components/agent-guide-view";
 import { currentDocsHref } from "../src/components/docs-nav";
+import { PublicPageView } from "../src/components/public-page-view";
 import { AGENT_CORDS } from "../src/components/docs/agent-tile";
 import { DOCS_GROUPS } from "../src/components/docs/docs-pages";
 import { RecipeTabs } from "../src/components/docs/recipe-tabs";
 import { REFERENCE } from "../src/lib/reference.generated";
-import {
-  AGENT_GUIDE_CATALOG,
-  AGENT_GUIDES_BY_SLUG,
-  type AgentGuide,
-} from "../src/lib/agent-guides";
+import { AGENT_GUIDE_CATALOG } from "../src/lib/agent-guides";
+import { publicPage } from "../src/lib/public-page/page";
 import { serverHtml } from "./server-html";
 import { cascadedDeclarations, selectorList, siteRules } from "./site-styles";
 
@@ -151,27 +152,17 @@ describe("[control:docs-brand-overview] overview and agent directory", () => {
   });
 });
 
-function guideHtml(guide: AgentGuide): Promise<string> {
-  return serverHtml(createElement(AgentGuideView, { guide }));
-}
+const guidePage = (slug: AgentPresetSlug) =>
+  createElement(PublicPageView, publicPage(`/docs/agents/${slug}`));
 
 describe("[control:docs-brand-guide] agent guides", () => {
   test.each(AGENT_GUIDE_CATALOG.map((guide) => [guide.slug, guide] as const))(
-    "%s opens with its logo in its cord colour and joins its steps with that cord",
+    "%s joins its steps with the cord of its colour",
     async (slug, guide) => {
-      const html = await guideHtml(guide);
-      expect(html).toMatch(
-        new RegExp(`^<article[^>]* class="docs-cord-${AGENT_CORDS[slug]}"`),
-      );
-      const opening = html.slice(0, html.indexOf("<h1"));
-      expect(opening).toContain(
-        `data-harness-icon="${resolveHarnessIconId(slug)}"`,
-      );
-
+      const html = await serverHtml(guidePage(slug));
       const steps =
-        /<section aria-labelledby="steps-heading".*?<\/ol><\/section>/s.exec(
-          html,
-        )?.[0] ?? "";
+        /<h2 id="steps-heading".*?<\/ol><\/div>/s.exec(html)?.[0] ?? "";
+      expect(steps).toContain(`<div class="docs-cord-${AGENT_CORDS[slug]}">`);
       const sockets = [
         ...steps.matchAll(
           /<span class="docs-socket">(.*?<\/span>\d+)<\/span>/g,
@@ -199,7 +190,8 @@ function withoutSpaces(text: string): string {
 test.each(AGENT_GUIDE_CATALOG)(
   "$slug sets each quoted name as code and keeps every word of its text",
   async (guide) => {
-    const prose = (await guideHtml(guide)).replace(/<pre.*?<\/pre>/gs, "");
+    const html = await serverHtml(guidePage(guide.slug));
+    const prose = html.replace(/<pre.*?<\/pre>/gs, "");
     const text = withoutSpaces(textOf(prose));
     expect(text).not.toContain("`");
     for (const source of [
@@ -222,13 +214,7 @@ describe("[control:docs-brand-code] code blocks", () => {
     ["quickstarts", createElement(Quickstarts), 2],
     ["shareable links", createElement(ShareableLinks), 1],
     ["communication", createElement(CommunicationPage), 15],
-    [
-      "a guide",
-      createElement(AgentGuideView, {
-        guide: AGENT_GUIDES_BY_SLUG["claude-code"],
-      }),
-      4,
-    ],
+    ["a guide", guidePage("claude-code"), 4],
   ])(
     "each block on %s sits on Bakelite and has a copy button",
     async (_name, page, count) => {
@@ -327,7 +313,7 @@ test("no text width depends on the font, so a late font moves nothing", async ()
   ).toEqual([]);
   for (const html of [
     renderToStaticMarkup(createElement(PrivacyNotice)),
-    await guideHtml(AGENT_GUIDES_BY_SLUG.codex),
+    await serverHtml(guidePage("codex")),
   ])
     expect(html).not.toMatch(fontWidth);
 });

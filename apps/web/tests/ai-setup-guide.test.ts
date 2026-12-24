@@ -13,7 +13,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import config from "../next.config";
 import AgentsDocsHubPage from "../src/app/docs/agents/page";
 import * as start from "../src/app/start/route";
-import { ProjectGuide } from "../src/components/project-guide";
+import { publicPage } from "../src/lib/public-page/page";
+import { documentMarkdown } from "../src/lib/public-page/page-markdown";
 import { AGENT_GUIDES_BY_SLUG } from "../src/lib/agent-guides";
 
 const MCP_URL = "https://api.nech.ai/mcp";
@@ -89,7 +90,7 @@ test("[control:b18-guides-no-form] an OAuth guide needs no form before Allow, an
   for (const slug of AGENT_PRESET_SLUGS) {
     const guide = AGENT_GUIDES_BY_SLUG[slug];
     const steps = stepsText(slug);
-    const project = renderToStaticMarkup(createElement(ProjectGuide, { slug }));
+    const project = documentMarkdown(publicPage(`/docs/agents/${slug}`));
     if (guide.defaultAuthKind === "oauth") {
       expect(steps, slug).toContain("press Allow");
       expect(steps, slug).not.toContain("agent in Nech");

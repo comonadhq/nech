@@ -110,3 +110,21 @@ describe("[control:public-one-record] the name of a guide", () => {
     );
   });
 });
+
+describe("[control:public-one-record] the text of a guide", () => {
+  test("a guide links only an address that a reader can open", async () => {
+    const outside = await Promise.all(
+      GUIDE_PATHS.map(async (path) => {
+        const html = await serverHtml(
+          createElement(PublicPageBody, { document: publicDocument(path) }),
+        );
+        return [...html.matchAll(/href="(http[^"]+)"/g)].map(
+          ([, href]) => href,
+        );
+      }),
+    );
+    expect(new Set(outside.flat())).toEqual(
+      new Set(["https://chatgpt.com/plugins", "https://grok.com/connectors"]),
+    );
+  });
+});

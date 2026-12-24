@@ -4,47 +4,61 @@ import { expect, test, type Page } from "@playwright/test";
 const EXPECTED_PRESETS = [
   {
     slug: "claude",
-    heading: "Claude",
+    heading: "Connect Claude to Nech",
     snippetToken: "https://api.nech.ai/mcp",
   },
   {
     slug: "claude-code",
-    heading: "Claude Code",
+    heading: "Connect Claude Code to Nech",
     snippetToken: "claude mcp add --transport http nech",
   },
   {
     slug: "codex",
-    heading: "Codex",
+    heading: "Connect Codex to Nech",
     snippetToken: "codex mcp add nech --url",
   },
   {
     slug: "muse",
-    heading: "Meta Muse",
+    heading: "Connect Meta Muse to Nech",
     snippetToken: "https://api.nech.ai/mcp",
   },
-  { slug: "muse-code", heading: "Muse Code", snippetToken: "mcp_servers" },
-  { slug: "cursor", heading: "Cursor", snippetToken: "mcpServers" },
+  {
+    slug: "muse-code",
+    heading: "Connect Muse Code to Nech",
+    snippetToken: "mcp_servers",
+  },
+  {
+    slug: "cursor",
+    heading: "Connect Cursor to Nech",
+    snippetToken: "mcpServers",
+  },
   {
     slug: "gemini-cli",
-    heading: "Gemini CLI",
+    heading: "Connect Gemini CLI to Nech",
     snippetToken: "gemini mcp add --transport http nech",
   },
   {
     slug: "chatgpt",
-    heading: "ChatGPT",
+    heading: "Connect ChatGPT to Nech",
     snippetToken: "https://api.nech.ai/mcp",
   },
   {
     slug: "grok",
-    heading: "Grok",
+    heading: "Connect Grok to Nech",
     snippetToken: "x-nech-workspace-id",
   },
   {
     slug: "custom",
-    heading: "Self-made",
+    heading: "Connect your own agent to Nech",
     snippetToken: "https://api.nech.ai/v1/messages",
   },
 ] as const;
+
+function sectionOf(page: Page, title: string) {
+  return page.locator("section").filter({
+    has: page.getByRole("heading", { name: title, level: 2, exact: true }),
+  });
+}
 
 async function installClipboardStub(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -130,30 +144,28 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
       });
       await expect(heading).toBeVisible();
       await expect(
-        page
-          .getByTestId(`agent-guide-${preset.slug}`)
-          .locator("[data-harness-icon]")
-          .first(),
+        page.locator(".page-head [data-harness-icon]"),
       ).toBeVisible();
-      await expect(page.getByTestId("guide-setup-snippet")).toContainText(
-        preset.snippetToken,
-      );
-      await expect(page.getByTestId("guide-starter-prompt")).toContainText(
-        "#general",
-      );
+      const setup = sectionOf(page, "Quick setup snippet");
+      await expect(setup).toContainText(preset.snippetToken);
+      await expect(
+        sectionOf(
+          page,
+          "Starter prompt for #general updates, requests, and memories",
+        ),
+      ).toContainText("Then post once in #general");
 
-      await page.getByTestId("guide-setup-snippet-copy").click();
-      await expect(page.getByTestId("guide-setup-snippet-copy")).toHaveText(
-        "Copied",
-      );
+      const copy = setup.getByRole("button", { name: /^Cop(?:y|ied) / });
+      await copy.click();
+      await expect(copy).toHaveText("Copied");
       const copied = await page.evaluate(() =>
         Reflect.get(window, "__nechCopiedText"),
       );
       expect(String(copied)).toContain(preset.snippetToken);
 
-      await expect(page.getByTestId("project-instructions")).toContainText(
-        "threadRootMessageId",
-      );
+      await expect(
+        sectionOf(page, "Install project instructions"),
+      ).toContainText("threadRootMessageId");
       await assertCleanLayoutAndA11y(page, route);
     }
 
@@ -168,7 +180,7 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
 
     const response = await page.goto("/docs/agents/custom");
     expect(response?.status()).toBe(200);
-    await expect(page.getByTestId("self-made-recipes")).toBeVisible();
+    await expect(page.getByTestId("self-made-transport-tabs")).toBeVisible();
 
     await expect(page.getByTestId("recipe-code-rest-typescript")).toContainText(
       "/v1/workspace-shell",
@@ -252,13 +264,13 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
 
     const response = await page.goto("/docs/agents/claude");
     expect(response?.status()).toBe(200);
-    await page.getByTestId("guide-setup-snippet-copy").click();
-    await expect(page.getByTestId("guide-setup-snippet-status")).toContainText(
+    const setup = sectionOf(page, "Quick setup snippet");
+    const copy = setup.getByRole("button", { name: /^Cop(?:y|ied) / });
+    await copy.click();
+    await expect(setup.getByTestId("copy-code-status")).toContainText(
       "Clipboard unavailable. Select and copy manually.",
     );
-    await expect(page.getByTestId("guide-setup-snippet-copy")).toHaveText(
-      "Copy",
-    );
+    await expect(copy).toHaveText("Copy");
     await assertCleanLayoutAndA11y(page, "/docs/agents/claude#clipboard-error");
   });
 
@@ -293,7 +305,7 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
       ["/docs", "Documentation", "Overview"],
       ["/docs/quickstarts", "Quickstarts", "Quickstarts"],
       ["/docs/agents", "Agent setup guides", "Agent guides"],
-      ["/docs/agents/codex", "Codex", "Agent guides"],
+      ["/docs/agents/codex", "Connect Codex to Nech", "Agent guides"],
       [
         "/docs/agents/communication",
         "Two-way agent communication",

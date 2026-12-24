@@ -114,7 +114,7 @@ const CONTROL_OR_SPAN_TAG =
   /<button\b(?![^>]*aria-expanded)[\s\S]*?<\/button>|<\/?span\b[^>]*>/g;
 const FENCE_INFO = /^```(\S+) (.+)$/gm;
 const ACCESS_LABEL = /^Required access: /gm;
-const LIST_NUMBER = /^\s*\d+\. /gm;
+const FENCE_OR_LIST_NUMBER = /^```[\s\S]*?^```$|^\s*\d+\. /gm;
 const LINK_TARGET = /\]\([^)]*\)/g;
 const SECTION_LINK = /href="(?:https:\/\/nech\.ai)?(\/[^"#]*)#([^"]+)"/g;
 
@@ -132,9 +132,11 @@ function markdownWords(document: PublicDocument) {
   const { lead: _lead, facts: _facts, ...body } = document;
   return wordsOf(
     documentMarkdown({ path: "/docs/security", document: body }, "full")
+      .replace(FENCE_OR_LIST_NUMBER, (text) =>
+        text.startsWith("```") ? text : "",
+      )
       .replace(FENCE_INFO, "$2 $1")
       .replace(ACCESS_LABEL, "")
-      .replace(LIST_NUMBER, "")
       .replace(LINK_TARGET, "]"),
   );
 }

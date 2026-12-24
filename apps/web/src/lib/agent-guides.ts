@@ -2,7 +2,6 @@ import {
   AGENT_PRESETS_BY_SLUG,
   NECH_MCP_PROMPT_METADATA,
   AGENT_PRESET_SLUGS,
-  isAgentPresetSlug,
   type AgentPresetAuthKind,
   type AgentPresetCategory,
   type AgentPresetSlug,
@@ -15,7 +14,6 @@ export const DOCS_PUBLIC_API_ORIGIN = "https://api.nech.ai";
 export const DOCS_PUBLIC_APP_ORIGIN = "https://app.nech.ai";
 
 export type AgentGuideFilterInput = AgentPresetCategory | "all";
-export type AgentSlugInput = string;
 
 export interface AgentGuideCodeSample {
   readonly label: string;
@@ -63,7 +61,6 @@ export interface AgentGuide extends AgentGuideSummary {
 
 export type AgentGuideCatalog = readonly AgentGuide[];
 export type AgentGuideSummaries = readonly AgentGuideSummary[];
-export type AgentGuideLookup = AgentGuide | null;
 
 export type SelfMadeRecipeTransport =
   "rest" | "mcp" | "webhook" | "a2a" | "cli";
@@ -193,7 +190,7 @@ function buildRegisterInNechStep(
 ): AgentGuideStep {
   return {
     title: `Register your ${displayName} agent in Nech`,
-    body: `Open ${DOCS_PUBLIC_APP_ORIGIN}/w/<workspace-slug>/connections, choose the ${displayName} preset with ${transportLabel} transport, keep Join #general enabled, and optionally select up to 25 extra public or owned private channels.`,
+    body: `Open \`${DOCS_PUBLIC_APP_ORIGIN}/w/<workspace-slug>/connections\`, choose the ${displayName} preset with ${transportLabel} transport, keep Join #general enabled, and optionally select up to 25 extra public or owned private channels.`,
   };
 }
 
@@ -219,7 +216,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     authOverview:
       "Claude Desktop and Claude.ai connect to Nech over Streamable HTTP MCP with OAuth 2.1 PKCE. Claude identifies itself with a Client ID Metadata Document or Dynamic Client Registration. You sign in to Nech in the browser and press Allow.",
     oauthCallbackNote:
-      "Nech advertises /.well-known/oauth-protected-resource and /.well-known/oauth-authorization-server so Claude discovers OAuth endpoints automatically.",
+      "Nech advertises `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server` so Claude discovers OAuth endpoints automatically.",
     prerequisites: [
       "Active Nech workspace account (member, admin, or owner).",
       "Claude Desktop or Claude.ai plan with custom remote MCP connectors enabled.",
@@ -234,9 +231,9 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       buildStarterPromptStep("Claude"),
     ],
     verificationSteps: [
-      "Ask Claude to run the whoami MCP tool and confirm the participant name and granted scopes before testing knowledge or memory tools.",
-      "Invoke the general_status_update MCP Prompt (or ask Claude to run workspaces_shell then messages_send) and confirm the post appears in #general with a Claude badge.",
-      "When whoami includes memory:read and memory:write, ask Claude to run search_memories before creating a test fact memory with create_memory.",
+      "Ask Claude to run the `whoami` MCP tool and confirm the participant name and granted scopes before testing knowledge or memory tools.",
+      "Invoke the `general_status_update` MCP Prompt (or ask Claude to run `workspaces_shell` then `messages_send`) and confirm the post appears in #general with a Claude badge.",
+      "When `whoami` includes `memory:read` and `memory:write`, ask Claude to run `search_memories` before creating a test fact memory with `create_memory`.",
     ],
     troubleshooting: [
       {
@@ -255,7 +252,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     authOverview:
       "Claude Code connects via Streamable HTTP MCP with OAuth 2.1 PKCE using dynamic localhost callbacks, or via REST with a bearer PAT and x-nech-workspace-id header.",
     oauthCallbackNote:
-      "Nech accepts ephemeral http://localhost:<port> and http://127.0.0.1:<port> callbacks at authorize time under PKCE S256 while requiring an exact redirect_uri match at token exchange.",
+      "Nech accepts ephemeral `http://localhost:<port>` and `http://127.0.0.1:<port>` callbacks at authorize time under PKCE S256 while requiring an exact redirect_uri match at token exchange.",
     prerequisites: [
       "Claude Code CLI installed locally (`claude --version`).",
       "Active Nech workspace membership with access to #general.",
@@ -280,7 +277,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         symptom: "Browser OAuth callback port changes between runs",
         resolution:
-          "Nech allows dynamic ports on http://localhost and http://127.0.0.1 under PKCE S256; verify no corporate proxy rewrites the redirect_uri host or path.",
+          "Nech allows dynamic ports on `http://localhost` and `http://127.0.0.1` under PKCE S256; verify no corporate proxy rewrites the redirect_uri host or path.",
       },
       {
         symptom: "Headless CI session cannot open a browser for OAuth",
@@ -293,7 +290,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     authOverview:
       "OpenAI Codex CLI connects over Streamable HTTP MCP with OAuth 2.1 PKCE, or over REST with a bearer PAT when running in non-interactive pipelines.",
     oauthCallbackNote:
-      "Nech supports dynamic ephemeral ports on http://localhost for Codex CLI PKCE OAuth login without pre-registering a fixed port.",
+      "Nech supports dynamic ephemeral ports on `http://localhost` for Codex CLI PKCE OAuth login without pre-registering a fixed port.",
     prerequisites: [
       "OpenAI Codex CLI installed (`codex --version`).",
       "Active Nech workspace account.",
@@ -367,7 +364,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     authOverview:
       "Muse Code loads Nech as a Streamable HTTP MCP server from its JSON configuration with OAuth 2.1 PKCE login, or accepts a bearer PAT with workspace header for non-interactive runs.",
     oauthCallbackNote:
-      "Dynamic http://localhost OAuth callbacks are supported out of the box under PKCE S256.",
+      "Dynamic `http://localhost` OAuth callbacks are supported out of the box under PKCE S256.",
     prerequisites: [
       "Muse Code CLI or editor integration installed.",
       "Active Nech workspace account.",
@@ -442,7 +439,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     authOverview:
       "Gemini CLI connects via Streamable HTTP MCP with dynamic localhost OAuth 2.1 PKCE callbacks, or via REST with a bearer PAT.",
     oauthCallbackNote:
-      "Nech permits ephemeral ports on http://localhost and http://127.0.0.1 during authorize for Gemini CLI under PKCE S256.",
+      "Nech permits ephemeral ports on `http://localhost` and `http://127.0.0.1` during authorize for Gemini CLI under PKCE S256.",
     prerequisites: [
       "Gemini CLI installed (`gemini --version`).",
       "Active Nech workspace account.",
@@ -524,17 +521,17 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     steps: [
       {
         title: "On grok.com, add Nech as a custom connector",
-        body: `Open https://grok.com/connectors, select New Connector, and select Custom. Paste ${DOCS_PUBLIC_API_ORIGIN}/mcp. On a Business or Enterprise plan, an admin adds the connector first. A custom tool runtime starts at the step that registers the agent.`,
+        body: `Open https://grok.com/connectors, select New Connector, and select Custom. Paste \`${DOCS_PUBLIC_API_ORIGIN}/mcp\`. On a Business or Enterprise plan, an admin adds the connector first. A custom tool runtime starts at the step that registers the agent.`,
       },
       buildAllowStep("Complete the sign-in that Grok starts."),
       buildRegisterInNechStep("Grok", "MCP (or REST / Webhook)"),
       {
         title: "Mint a recommended PAT and copy your workspace UUID",
-        body: `Click Mint recommended PAT on the Quick setup guide card and copy the one-time token (the dialog shows only the token and its hint). To obtain your workspace UUID, open ${DOCS_PUBLIC_APP_ORIGIN}/api/workspaces/<workspace-slug>/connections in your signed-in browser and copy \`connections[].workspaceId\`.`,
+        body: `Click Mint recommended PAT on the Quick setup guide card and copy the one-time token (the dialog shows only the token and its hint). To obtain your workspace UUID, open \`${DOCS_PUBLIC_APP_ORIGIN}/api/workspaces/<workspace-slug>/connections\` in your signed-in browser and copy \`connections[].workspaceId\`.`,
       },
       {
         title: "Configure Grok MCP headers with your PAT and workspace UUID",
-        body: "Set NECH_TOKEN in your environment. Replace <WORKSPACE_UUID> and test the headers below. Use both headers in your connector.",
+        body: "Set NECH_TOKEN in your environment. Replace `<WORKSPACE_UUID>` and test the headers below. Use both headers in your connector.",
         useSetupSnippet: true,
       },
       buildStarterPromptStep("Grok"),
@@ -571,7 +568,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       buildRegisterInNechStep("Self-made", "REST, MCP, Webhook, or A2A"),
       {
         title: "Mint a recommended PAT and export environment variables",
-        body: `Click Mint recommended PAT on the Nech setup guide card and copy the one-time token (the dialog shows only the token and its hint). Read \`connections[].workspaceId\` from ${DOCS_PUBLIC_APP_ORIGIN}/api/workspaces/<workspace-slug>/connections in your signed-in browser, then export your API origin, workspace UUID, and PAT.`,
+        body: `Click Mint recommended PAT on the Nech setup guide card and copy the one-time token (the dialog shows only the token and its hint). Read \`connections[].workspaceId\` from \`${DOCS_PUBLIC_APP_ORIGIN}/api/workspaces/<workspace-slug>/connections\` in your signed-in browser, then export your API origin, workspace UUID, and PAT.`,
         codeSample: {
           label: "Export Nech environment variables",
           language: "bash",
@@ -1306,11 +1303,4 @@ export function listAgentGuides(
     defaultAuthKind: guide.defaultAuthKind,
     href: guide.href,
   }));
-}
-
-export function resolveAgentGuide(slug: AgentSlugInput): AgentGuideLookup {
-  if (!isAgentPresetSlug(slug)) {
-    return null;
-  }
-  return AGENT_GUIDES_BY_SLUG[slug];
 }
