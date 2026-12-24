@@ -33,7 +33,10 @@ Rewrites in `next.config.ts` lead these addresses to one static handler. The ans
 
 `src/proxy.ts` gives the same copy at the page address when `connectFormatOf` returns `guide`.
 The header must name `text/markdown` or `text/plain` before `text/html`, and it must not ask for JSON. The invitation links use the same function (`ADR 0039 D2`).
-The matcher starts the proxy only for a header that names one of these two types, and for the internal addresses below `/md`.
+
+The matcher starts the proxy only for a header that names one of these two types, and for the internal addresses `/md` and `/md-404`. These answer 404 in both formats, also with an escaped letter.
+
+The proxy decodes an escaped letter, because Vercel does the same for a browser. So `/%74erms` gives the copy of `/terms`. It does not decode `%2F`, because that is a different address.
 A missing page answers 404 in the format of the request.
 
 Vercel keeps the two formats of one address apart in its cache. One preview with 79 pages got 474 requests in mixed order. Each answer had the correct format, also from the cache.
@@ -59,7 +62,9 @@ The page, JSON-LD, sitemap, Markdown copy and feed read this date.
 - The changelog shows "Last change", which is the day of its newest entry.
 - Each other page shows "Last updated".
 
-After a deploy, `tooling/index-now.ts` tells search engines only about addresses with new words. With no list that it can read, it sends nothing. A refused post does not fail the deploy.
+After a deploy, `tooling/index-now.ts` tells search engines only about addresses with new words.
+It compares the digests with the newest deploy that announced its pages. With a list that it cannot read, it sends nothing. A refused post does not fail the deploy, and the next deploy sends the same addresses again.
+When none of the last 30 successful deploys announced its pages, it sends all addresses.
 
 ### D5. Each page has its own share image
 
@@ -78,7 +83,7 @@ None. `docs/plans/public-pages-for-agents.md` holds the executable domain block 
 - A person who changes the words of a page runs `bun run docs:generate`, or a test fails.
 - A change of `connectFormatOf` changes the invitation links and the public pages at the same time.
 - Vercel refuses an address with a malformed percent escape before our code runs. It answers 400 with plain text in both formats.
-- `/%74erms` gives a browser the page `/terms`, but it gives 404 to a client that asks for Markdown.
+- The local server does not decode an escape for a browser. There `/%74erms` gives a browser 404 and gives a client that asks for Markdown the copy.
 - A copy that leaves the site does not change later. Each copy has its address and its date at the top.
 
 ## Alternatives considered

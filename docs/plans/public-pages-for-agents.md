@@ -84,14 +84,14 @@ agg  PublicPage @ apps/web/src/lib/public-page/page.ts: PublicPage
 inv  PP1 PublicPage: each public address has one record, each output for it (web page, metadata, date, JSON-LD, breadcrumb, sitemap, index, full text, Markdown, feed, copy, prompt) is a function of that record, and /terms and /privacy keep the words of main
 inv  PP2 PublicPage: Markdown goes only to the .md address or to a client that prefers text to HTML and asks for no JSON, and each HTML page is smaller than 2000000 bytes
 cap  PageCopy [network, env] @ apps/web/src/components/page-actions-control.tsx: readPage(read), writeClipboard(write)
-cap  IndexNow [network] @ tooling/index-now.ts: readSitemap(read), submit(write)
+cap  IndexNow [network] @ tooling/index-now.ts: readAnnounced(read), submit(write)
 step publicPage : PublicPath -> PublicPage
 step pageMarkdown : PublicPage -> string
 flow markdownFile = publicPage >=> pageMarkdown
 law  L1 PP1 each output holds the title, the date and the words of the record in order, a read of written Markdown gives the same tree, and legal words equal the digest from main   check: prop public-one-record
 law  L2 PP2 for each Accept row, method and missing address, the proxy and the build give one format, status and canonical link, and no page reaches the size limit   check: prop public-accept
 law  L3 PageCopy the page is read before one clipboard write of exactly the .md text or its prompt, a failed read or a refused write leaves the clipboard as it was, and a second press only repeats that write   check: prop public-copy-text
-law  L4 IndexNow both sitemaps are read before one post, equal sitemaps send no post, a refused post does not fail the deploy, and a retry sends the same addresses   check: prop public-index-now
+law  L4 IndexNow the word lists of the last announced deploy and of this deploy are read before one post, equal lists send no post, a refused post does not fail the deploy, and a retry sends the same addresses   check: prop public-index-now
 abs  apps/web/src/lib/public-page/read.ts: hides parser policy, link form, placeholder rule and section ids, callers apps/web/src/lib/public-page/page-markdown.ts, apps/web/src/components/public-page-view.tsx, apps/web/src/components/rich-prose.tsx, deletion spreads 3, alt a Markdown parse in each renderer
 rung R4
 ```
