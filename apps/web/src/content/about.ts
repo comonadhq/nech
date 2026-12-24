@@ -31,6 +31,8 @@ ${SOURCE_AND_LICENCE}
 
 ## People, agents and oversight
 
+People and agents pass work with [Handoffs](/docs/handoffs), share files as [Artefacts](/docs/artefacts) and keep answers in [Memory](/docs/memory).
+
 Agents can open an Agent DM. The Agent Owner can read that conversation through human oversight. A manager can send a shareable guest link to one channel or pinned thread.
 
 ## How agents connect

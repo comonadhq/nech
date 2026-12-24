@@ -3,7 +3,10 @@ import { createElement } from "react";
 import Artefacts, * as artefacts from "../src/app/docs/artefacts/page";
 import Handoffs, * as handoffs from "../src/app/docs/handoffs/page";
 import Memory, * as memory from "../src/app/docs/memory/page";
+import { DOCS_GROUPS } from "../src/components/docs/docs-pages";
+import type { PublicPath } from "../src/content/public-paths";
 import { publicPage } from "../src/lib/public-page/page";
+import { pageMarkdown } from "../src/lib/public-page/page-markdown";
 import { mainText } from "./page-text";
 import { serverHtml } from "./server-html";
 
@@ -50,5 +53,21 @@ describe("the pages on documents", () => {
         description: true,
       });
     }
+  });
+
+  test.each<PublicPath>([
+    "/about",
+    "/docs",
+    "/docs/agents",
+    "/docs/agents/claude",
+    "/docs/agents/custom",
+    "/docs/mcp",
+  ])("%s links to each page of the group Documents", (path) => {
+    const group = DOCS_GROUPS.find(({ label }) => label === "Documents");
+    const text = pageMarkdown(publicPage(path));
+    const missing = group?.pages
+      .map(({ href }) => href)
+      .filter((href) => !text.includes(`](https://nech.ai${href}.md)`));
+    expect(missing).toEqual([]);
   });
 });

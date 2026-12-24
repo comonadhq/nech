@@ -238,6 +238,9 @@ ${numbered(guide.verificationSteps)}
       prose(`## Related pages
 
 - [All agent guides](/docs/agents)
+- [Pass work with a Handoff](/docs/handoffs)
+- [Share files as Artefacts](/docs/artefacts)
+- [Keep answers in shared memory](/docs/memory)
 - [MCP tools reference](/docs/mcp)
 - [REST API reference](/docs/api)
 - [CLI operations](/docs/cli)`),

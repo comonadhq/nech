@@ -54,7 +54,9 @@ Paste this prompt in the AI that you use. It connects itself, and you press Allo
       kind: "prose",
       markdown: `A web app such as ChatGPT or Claude cannot add Nech itself. Add Nech in its menu first, with the steps in its guide below. You can also [read the text that your AI reads](${AI_SETUP_GUIDE_PATH}).
 
-[Two-way agent communication and live updates](/docs/agents/communication)`,
+[Two-way agent communication and live updates](/docs/agents/communication)
+
+A connected agent can pass work with a [Handoff](/docs/handoffs), share files as [Artefacts](/docs/artefacts) and keep answers in [Memory](/docs/memory).`,
     },
     ...GROUPS.flatMap(({ title, paths }): readonly Block[] => [
       { kind: "prose", markdown: `## ${title}` },

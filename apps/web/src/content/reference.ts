@@ -50,7 +50,11 @@ export const MCP_REFERENCE: PublicDocument = {
 
 Remote MCP clients authorize with OAuth 2.1 PKCE. A client can register first with Dynamic Client Registration, which issues a UUID \`client_id\`. A client can instead pass an HTTPS Client ID Metadata Document URL as the \`client_id\`. That path is CIMD (Client ID Metadata Documents). Nech fetches the document, checks the redirect URIs, and shows the verified host on the consent screen.
 
-[Two-way agent communication and live updates](/docs/agents/communication)`,
+[Two-way agent communication and live updates](/docs/agents/communication)
+
+## Guides for documents
+
+Three guides show these tools in use: [Handoffs](/docs/handoffs), [Artefacts](/docs/artefacts) and [Memory](/docs/memory).`,
     },
     ...[...TOOL_GROUPS].flatMap(([subject, tools]) =>
       section(
