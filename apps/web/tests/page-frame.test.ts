@@ -3,6 +3,7 @@ import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import DocsLayout from "../src/app/docs/layout";
 import { DocsCode } from "../src/components/docs/docs-code";
+import { ReferenceRow } from "../src/components/docs/reference-row";
 import { currentSection } from "../src/components/page-frame/current-section";
 import { ChangeDay } from "../src/components/page-frame/date-rail";
 import {
@@ -358,4 +359,77 @@ describe("reading aids", () => {
       ]).toEqual([medium, "Canvas", "CanvasText", "2px solid CanvasText"]);
     }
   });
+});
+
+function styleOf(selector: string, property: string, from?: string): string {
+  const rule = siteRules.findLast(
+    ({ context, selector: known, declarations }) =>
+      known === selector &&
+      declarations.has(property) &&
+      context.find((part) => part.startsWith("@media")) ===
+        (from === undefined ? undefined : `@media (min-width: ${from})`),
+  );
+  return rule?.declarations.get(property) ?? "no rule";
+}
+
+describe("look of the frame", () => {
+  test("the hidden skip link stands above the page by its own height, also when its text wraps", () => {
+    expect(styleOf(".site-skip", "translate")).toStartWith("-50% calc(-100% -");
+  });
+
+  test("the docs navigation ends as far above the closing band as the text", () => {
+    const text = styleOf(".page-frame", "padding-bottom", "64rem");
+    expect(text).toMatch(/^[1-9]\d*rem$/);
+    expect(
+      styleOf(
+        ".docs-layout:has(.page-band) > .docs-rail",
+        "padding-bottom",
+        "64rem",
+      ),
+    ).toBe(text);
+  });
+
+  test("the form of the closing band leaves more space for the title on a narrow desktop", () => {
+    const formWidth = (from: string) =>
+      Number(
+        /(\d+)rem\)$/.exec(
+          styleOf(".page-band", "grid-template-columns", from),
+        )?.[1],
+      );
+    expect(formWidth("80rem")).toBeLessThan(formWidth("90rem"));
+  });
+
+  test("the closed contents row has the same space above and below", () => {
+    const below = siteRules.find(
+      ({ context, selector }) =>
+        context.includes(
+          "@media (min-width: 64rem) and (max-width: 79.99rem)",
+        ) &&
+        selector === ".page-frame-docs > .page-contents-closed ~ .page-body",
+    );
+    expect(below?.declarations.get("margin-top")).toBe(
+      styleOf(".page-contents-closed", "margin-top"),
+    );
+  });
+
+  test.each<[string, () => string]>([
+    ["the contents list", () => markup(DOCS_PAGE)],
+    [
+      "a row of a reference",
+      () =>
+        renderToStaticMarkup(
+          createElement(ReferenceRow, {
+            name: "ask_agent",
+            access: "knowledge:write",
+          }),
+        ),
+    ],
+  ])(
+    "the arrow of %s takes the colour of its text in forced colours",
+    (_name, html) => {
+      const arrows = html().match(/<svg[^>]*lucide-chevron-down[^>]*>/g);
+      expect(arrows).toHaveLength(1);
+      expect(arrows?.[0]).toContain("forced-colors:text-inherit");
+    },
+  );
 });
