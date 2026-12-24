@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import {
+  copyFileSync,
   cpSync,
+  mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -21,6 +24,77 @@ const tempAdmin = postgres(tempUrl, {
   prepare: false,
   onnotice: () => {},
 });
+
+const MIGRATIONS_SOURCE = join(SUPABASE_WORKDIR, "supabase", "migrations");
+const MIGRATIONS_PER_APPLY = 8;
+const MIGRATION_VERSIONS = [
+  "20261202000100",
+  "20261203000100",
+  "20261206000100",
+  "20261206000200",
+  "20261207000100",
+  "20261207000200",
+  "20261208000100",
+  "20261209000100",
+  "20261210000100",
+  "20261211000100",
+  "20261212000100",
+  "20261213000100",
+  "20261214000100",
+  "20261215000100",
+  "20261216000100",
+  "20261217000100",
+  "20261218000100",
+  "20261219000100",
+  "20261220000100",
+  "20261221000100",
+  "20261222000100",
+  "20261223000100",
+  "20261224000100",
+  "20261225000100",
+  "20261226000100",
+  "20261226000200",
+  "20261227000100",
+  "20261227000200",
+  "20261228000100",
+  "20261229000100",
+  "20261229000200",
+  "20261230000100",
+  "20261231000100",
+];
+
+function copyMigrations(includes: (version: string) => boolean): void {
+  const target = join(tempWorkdir, "supabase", "migrations");
+  rmSync(target, { recursive: true });
+  mkdirSync(target);
+  for (const file of readdirSync(MIGRATIONS_SOURCE)) {
+    if (includes(file.slice(0, file.indexOf("_"))))
+      copyFileSync(join(MIGRATIONS_SOURCE, file), join(target, file));
+  }
+}
+
+function applyMigrations() {
+  return Bun.spawnSync(
+    [
+      "supabase",
+      "migration",
+      "up",
+      `--remote=${tempUrl}`,
+      "--workdir",
+      tempWorkdir,
+      "--yes",
+    ],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+}
+
+async function recordedVersions(): Promise<string[]> {
+  const rows = await tempAdmin<{ version: string }[]>`
+    select version
+    from supabase_migrations.schema_migrations
+    order by version`;
+  return rows.map((row) => row.version);
+}
 
 beforeAll(async () => {
   await admin.unsafe(`create database ${tempDbName}`);
@@ -50,18 +124,7 @@ test("[control:migration-resume-rollback] failed migration leaves no tables or v
     `${originalSql.slice(0, splitIndex)}\nselect 1 / 0;\n${originalSql.slice(splitIndex)}`,
   );
 
-  const failedApply = Bun.spawnSync(
-    [
-      "supabase",
-      "migration",
-      "up",
-      `--remote=${tempUrl}`,
-      "--workdir",
-      tempWorkdir,
-      "--yes",
-    ],
-    { stdout: "pipe", stderr: "pipe" },
-  );
+  const failedApply = applyMigrations();
   expect(failedApply.exitCode).not.toBe(0);
 
   const partialTables = await tempAdmin<{ count: string }[]>`
@@ -70,82 +133,24 @@ test("[control:migration-resume-rollback] failed migration leaves no tables or v
         where schemaname = 'public'`;
   expect(partialTables[0]?.count).toBe("0");
 
-  const recordedAfterFailure = await tempAdmin<{ version: string }[]>`
-        select version
-        from supabase_migrations.schema_migrations
-        order by version`;
-  expect(recordedAfterFailure.map((row) => row.version)).toEqual([]);
-
-  writeFileSync(migrationPath, originalSql);
+  expect(await recordedVersions()).toEqual([]);
 });
-test("[control:migration-resume-converges] resume and reapply record each migration once", async () => {
-  const resumedApply = Bun.spawnSync(
-    [
-      "supabase",
-      "migration",
-      "up",
-      `--remote=${tempUrl}`,
-      "--workdir",
-      tempWorkdir,
-      "--yes",
-    ],
-    { stdout: "pipe", stderr: "pipe" },
-  );
-  expect(resumedApply.exitCode).toBe(0);
-
-  const secondApply = Bun.spawnSync(
-    [
-      "supabase",
-      "migration",
-      "up",
-      `--remote=${tempUrl}`,
-      "--workdir",
-      tempWorkdir,
-      "--yes",
-    ],
-    { stdout: "pipe", stderr: "pipe" },
-  );
-  expect(secondApply.exitCode).toBe(0);
-
-  const recordedAfterResume = await tempAdmin<{ version: string }[]>`
-        select version
-        from supabase_migrations.schema_migrations
-        order by version`;
-  expect(recordedAfterResume.map((row) => row.version)).toEqual([
-    "20261202000100",
-    "20261203000100",
-    "20261206000100",
-    "20261206000200",
-    "20261207000100",
-    "20261207000200",
-    "20261208000100",
-    "20261209000100",
-    "20261210000100",
-    "20261211000100",
-    "20261212000100",
-    "20261213000100",
-    "20261214000100",
-    "20261215000100",
-    "20261216000100",
-    "20261217000100",
-    "20261218000100",
-    "20261219000100",
-    "20261220000100",
-    "20261221000100",
-    "20261222000100",
-    "20261223000100",
-    "20261224000100",
-    "20261225000100",
-    "20261226000100",
-    "20261226000200",
-    "20261227000100",
-    "20261227000200",
-    "20261228000100",
-    "20261229000100",
-    "20261229000200",
-    "20261230000100",
-    "20261231000100",
-  ]);
+for (
+  let start = 0;
+  start < MIGRATION_VERSIONS.length;
+  start += MIGRATIONS_PER_APPLY
+) {
+  const expected = MIGRATION_VERSIONS.slice(0, start + MIGRATIONS_PER_APPLY);
+  test(`[control:migration-resume-converges] resume through ${expected.at(-1)} records each migration once`, async () => {
+    copyMigrations((version) => expected.includes(version));
+    expect(applyMigrations().exitCode).toBe(0);
+    expect(await recordedVersions()).toEqual(expected);
+  });
+}
+test("[control:migration-reapply-noop] reapply of every migration records nothing new and keeps the roles closed", async () => {
+  copyMigrations(() => true);
+  expect(applyMigrations().exitCode).toBe(0);
+  expect(await recordedVersions()).toEqual(MIGRATION_VERSIONS);
 
   const roleAudit = await tempAdmin<
     {
