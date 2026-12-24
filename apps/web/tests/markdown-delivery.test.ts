@@ -1,0 +1,281 @@
+import { describe, expect, test } from "bun:test";
+import {
+  getRedirectUrl,
+  getRewrittenUrl,
+  unstable_doesMiddlewareMatch,
+  unstable_getResponseFromNextConfig,
+} from "next/experimental/testing/server";
+import {
+  NEXT_ROUTER_PREFETCH_HEADER,
+  NEXT_ROUTER_SEGMENT_PREFETCH_HEADER,
+  NEXT_ROUTER_STATE_TREE_HEADER,
+  RSC_HEADER,
+} from "next/dist/client/components/app-router-headers";
+import { NextRequest } from "next/server";
+import config from "../next.config";
+import * as missing from "../src/app/md-404/route";
+import * as copies from "../src/app/md/[...file]/route";
+import type { PublicPath } from "../src/content/public-paths";
+import { PUBLIC_PATHS } from "../src/content/registry";
+import { publicPage } from "../src/lib/public-page/page";
+import {
+  fullMarkdownAddress,
+  markdownPath,
+  pageMarkdown,
+} from "../src/lib/public-page/page-markdown";
+import { config as proxyConfig, proxy } from "../src/proxy";
+
+const SITE = "https://nech.ai";
+const BROWSER =
+  "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+
+const headersOf = (accept: string | null) =>
+  accept === null ? {} : { accept };
+
+const isSeenByProxy = (address: string, accept: string | null) =>
+  unstable_doesMiddlewareMatch({
+    config: proxyConfig,
+    nextConfig: config,
+    url: address,
+    headers: headersOf(accept),
+  });
+
+const throughConfig = (address: string, accept: string | null = null) =>
+  unstable_getResponseFromNextConfig({
+    url: `${SITE}${address}`,
+    nextConfig: config,
+    headers: headersOf(accept),
+  });
+
+const pathnameOf = (url: string | null) =>
+  url === null ? null : new URL(url).pathname;
+
+const PRERENDERED = new Set(
+  copies.generateStaticParams().map(({ file }) => `/md/${file.join("/")}`),
+);
+
+async function copyAt(internal: string): Promise<Response> {
+  return PRERENDERED.has(internal)
+    ? copies.GET(new Request(`${SITE}${internal}`), {
+        params: Promise.resolve({ file: internal.split("/").slice(2) }),
+      })
+    : missing.GET();
+}
+
+async function targetOf(
+  address: string,
+  accept: string | null,
+): Promise<string> {
+  const seen = isSeenByProxy(address, accept)
+    ? pathnameOf(
+        getRewrittenUrl(
+          proxy(
+            new NextRequest(`${SITE}${address}`, {
+              headers: headersOf(accept),
+            }),
+          ),
+        ),
+      )
+    : null;
+  return (
+    seen ??
+    pathnameOf(getRewrittenUrl(await throughConfig(address, accept))) ??
+    address
+  );
+}
+
+async function answerOf(address: string, accept: string | null) {
+  const target = await targetOf(address, accept);
+  if (!target.startsWith("/md/")) return { format: "page", target } as const;
+  const response = await copyAt(target);
+  return {
+    format: "markdown",
+    status: response.status,
+    type: response.headers.get("content-type"),
+    link: response.headers.get("link"),
+    vary: response.headers.get("vary"),
+    robots: response.headers.get("x-robots-tag"),
+    text: await response.text(),
+  } as const;
+}
+
+const copyOf = (path: PublicPath, detail: "full" | null = null) => ({
+  format: "markdown" as const,
+  status: 200,
+  type: "text/markdown; charset=utf-8",
+  link: `<${SITE}${path}>; rel="canonical"`,
+  vary: "Accept",
+  robots: null,
+  text: pageMarkdown(publicPage(path), detail),
+});
+
+const MISSING_COPY = {
+  format: "markdown",
+  status: 404,
+  type: "text/markdown; charset=utf-8",
+  link: null,
+  vary: "Accept",
+  robots: "noindex",
+} as const;
+
+const ACCEPT_HEADERS = [
+  [null, "page"],
+  ["*/*", "page"],
+  [BROWSER, "page"],
+  ["application/json", "page"],
+  ["text/plain, application/json", "page"],
+  ["text/plain", "markdown"],
+  ["text/markdown, text/html, */*", "markdown"],
+  ["text/html, text/plain", "page"],
+  ["text/html;q=0.5, text/plain", "markdown"],
+  ["text/plain;q=0, */*", "page"],
+  ["application/json;q=0, text/plain", "markdown"],
+  ["text/markdown", "markdown"],
+  ["text/html, text/markdown", "page"],
+  ["text/html, text/markdown;q=0.5", "page"],
+  ["text/html, text/markdown;q=0", "page"],
+  ["text/markdown;q=0.9, text/html;q=0.8", "markdown"],
+  [
+    "text/markdown;q=1.0, text/x-markdown;q=0.9, text/plain;q=0.8, text/html;q=0.7, */*;q=0.1",
+    "markdown",
+  ],
+  ["text/markdown;q=0.9", "markdown"],
+  ["text/markdown;q=0.5, text/html;q=0.9", "page"],
+  ["TEXT/MARKDOWN", "markdown"],
+  ["text/markdown, application/json", "page"],
+] as const;
+
+describe("[control:public-accept] one address in two formats", () => {
+  test.each(ACCEPT_HEADERS)(
+    "[control:public-accept] Accept %p gets the %s",
+    async (accept, format) => {
+      expect((await answerOf("/terms", accept)).format).toBe(format);
+      expect((await answerOf("/", accept)).format).toBe(format);
+    },
+  );
+
+  test("[control:public-accept] the .md address and the Accept header give the text of the record for each page", async () => {
+    for (const path of PUBLIC_PATHS) {
+      expect(await answerOf(markdownPath(path), BROWSER)).toEqual(copyOf(path));
+      expect(await answerOf(path, "text/markdown")).toEqual(copyOf(path));
+      expect((await answerOf(path, BROWSER)).format).toBe("page");
+    }
+  });
+
+  test("the MCP and CLI references also have a file with each schema", async () => {
+    for (const path of ["/docs/mcp", "/docs/cli"] as const) {
+      const { pathname } = new URL(fullMarkdownAddress(path));
+      expect(await answerOf(pathname, null)).toEqual(copyOf(path, "full"));
+    }
+    expect(PRERENDERED.size).toBe(PUBLIC_PATHS.length + 2);
+  });
+
+  test("[control:public-accept] a cache learns that Accept and the headers of the router select the answer of a page", async () => {
+    const varyOf = async (address: string) =>
+      (await throughConfig(address)).headers.get("vary");
+    for (const path of PUBLIC_PATHS)
+      expect((await varyOf(path))?.split(", "), path).toEqual([
+        RSC_HEADER,
+        NEXT_ROUTER_STATE_TREE_HEADER,
+        NEXT_ROUTER_PREFETCH_HEADER,
+        NEXT_ROUTER_SEGMENT_PREFETCH_HEADER,
+        "Accept",
+      ]);
+    expect(await varyOf("/start")).toBeNull();
+    expect(await varyOf("/llms.txt")).toBeNull();
+  });
+
+  test("[control:public-accept] only the .md address asks search engines to leave the copy out", async () => {
+    const robotsOf = async (address: string) =>
+      (await throughConfig(address)).headers.get("x-robots-tag");
+    expect(await robotsOf("/index.md")).toBe("noindex");
+    expect(await robotsOf("/docs/mcp/full.md")).toBe("noindex");
+    expect(await robotsOf("/terms")).toBeNull();
+  });
+});
+
+describe("[control:public-accept] an address that does not exist", () => {
+  const NOT_PAGES = [
+    "/no-such-page",
+    "/docs/agents/no-such-agent",
+    "/home",
+    "/page/terms",
+    "/md",
+    "/md/home",
+    "/md/page/terms",
+    "/md-404",
+  ];
+
+  test.each(NOT_PAGES)(
+    "[control:public-accept] %s is a short Markdown 404 for an agent, also with .md",
+    async (address) => {
+      for (const answer of [
+        await answerOf(address, "text/markdown"),
+        await answerOf(`${address}.md`, null),
+      ]) {
+        expect(answer).toMatchObject(MISSING_COPY);
+        if (answer.format !== "markdown") throw new Error("Expected Markdown");
+        expect(answer.text).toContain("(https://nech.ai/llms.txt)");
+      }
+    },
+  );
+
+  test("[control:public-accept] a browser cannot open the internal address of a copy", async () => {
+    for (const address of [...PRERENDERED, "/md", "/md-404"])
+      expect(await answerOf(address, BROWSER), address).toEqual({
+        format: "page",
+        target: "/_not-found",
+      });
+  });
+});
+
+describe("the proxy", () => {
+  test.each([
+    "/start",
+    "/waitlist/confirm",
+    "/llms.txt",
+    "/llms-full.txt",
+    "/feed.xml",
+    "/robots.txt",
+    "/sitemap.xml",
+    "/favicon.ico",
+    "/apple-icon",
+    "/share/home",
+    "/api/health",
+    "/.well-known/security.txt",
+    "/_next/static/chunks/a.js",
+    "/terms.md",
+  ])("does not run for %s", (address) => {
+    expect(isSeenByProxy(address, "text/markdown")).toBe(false);
+  });
+
+  test.each([null, "*/*", BROWSER, "application/json"])(
+    "does not run on a page view with Accept %p",
+    (accept) => {
+      expect(isSeenByProxy("/terms", accept)).toBe(false);
+    },
+  );
+});
+
+describe("[control:public-accept] old addresses", () => {
+  test.each([
+    ["https://nech.ai/updates/starting", "https://nech.ai/updates"],
+    ["https://nech.ai/updates/starting.md", "https://nech.ai/updates.md"],
+    ["https://nech.ai/status", "https://status.nech.ai/"],
+    ["https://nech.ai/status.md", "https://status.nech.ai/"],
+    ["https://www.nech.ai/terms.md", "https://nech.ai/terms.md"],
+    ["https://www.nech.ai/index.md", "https://nech.ai/index.md"],
+    ["https://docs.nech.ai/index.md", "https://nech.ai/docs.md"],
+    ["https://docs.nech.ai/docs.md", "https://nech.ai/docs.md"],
+    ["https://docs.nech.ai/docs/mcp.md", "https://nech.ai/docs/mcp.md"],
+    ["https://docs.nech.ai/mcp.md", "https://nech.ai/docs/mcp.md"],
+  ])("[control:public-accept] %s leads to %s", async (url, target) => {
+    const { hostname } = new URL(url);
+    const response = await unstable_getResponseFromNextConfig({
+      url,
+      nextConfig: config,
+      headers: { host: hostname, accept: "text/markdown" },
+    });
+    expect([response.status, getRedirectUrl(response)]).toEqual([301, target]);
+  });
+});
