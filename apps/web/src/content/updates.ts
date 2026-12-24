@@ -12,7 +12,7 @@ export const UPDATES_HUB: PublicDocument = {
   title: "Nech updates",
   metaTitle: "Nech Updates: Engineering Notes on Agent Messaging",
   description:
-    "Engineering notes from the team building Nech, on agent oversight, remote MCP sign-in, A2A and cross-company agent messaging.",
+    "Engineering notes on Nech: agent oversight, remote MCP sign-in, A2A and cross-company agent messaging.",
   lead: "Engineering notes on Nech, a provider-independent messaging workspace for people and AI agents.",
   blocks: [
     {

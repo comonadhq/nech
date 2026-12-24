@@ -38,6 +38,7 @@ test("the about page names the person who writes the notes in the section on who
 test.each([
   ["the personal address of the owner", "@comonad.co.uk"],
   ["a team that no page explains", "Nech team"],
+  ["a team as the writer of the notes", "team building Nech"],
 ])("no public page shows %s", async (_name, text) => {
   const pages = await Promise.all(
     PUBLIC_PATHS.map(async (path) => {
