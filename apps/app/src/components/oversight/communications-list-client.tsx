@@ -266,7 +266,7 @@ export function CommunicationsListClient({
                 { id: ALL_AI, label: "All your AI" },
                 ...ownedAgents.map((agent) => ({
                   id: agent.participantId,
-                  label: agent.displayName,
+                  label: `${agent.displayName} (@${agent.handle})`,
                 })),
               ]}
               onChange={(value) =>
