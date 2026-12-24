@@ -25,7 +25,7 @@
     },
     {
       "path": "packages/db/tests/b20-migration-resume.test.ts",
-      "obligation": "CD-WORKFLOW-01"
+      "obligation": "CD-PROOF-01"
     }
   ],
   "domain": {
@@ -256,7 +256,7 @@
     "Bounded to one serialized production rollout at a time across representative trigger, database, scanner, API, downstream, and smoke states.",
     "Actual vendor API auth, CLI flags, YAML parsing, and live HTTP responses are verified by tests/deploy.test.ts and the post-merge GitHub Actions deploy run rather than in TLC.",
     "The model specifies no PROPERTIES and therefore checks safety invariants only, not liveness.",
-    "The model holds one migration step with the result migrated or failed. The controls migration-resume-rollback, migration-resume-converges and migration-reapply-noop cover the real migration files on a local database, in groups of 8.",
+    "The model holds one migration step with the result migrated or failed. The controls migration-resume-rollback, migration-resume-converges and migration-reapply-noop cover the real migration files on a local database. Only the resume runs in groups of 8.",
     "The time of a test depends on the CI runner. A longer list of migrations adds a test and does not make a test longer."
   ]
 }

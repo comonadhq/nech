@@ -14,12 +14,7 @@
     },
     {
       "criterion": "CD-WORKFLOW-01",
-      "controls": [
-        "cd-workflow-security",
-        "migration-resume-rollback",
-        "migration-resume-converges",
-        "migration-reapply-noop"
-      ]
+      "controls": ["cd-workflow-security"]
     },
     {
       "criterion": "CD-VERIFY-01",
@@ -54,6 +49,21 @@
       "control": "web-e2e-lifecycle",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "migration-resume-rollback",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b20-migration-resume.test.ts."
+    },
+    {
+      "control": "migration-resume-converges",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b20-migration-resume.test.ts."
+    },
+    {
+      "control": "migration-reapply-noop",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b20-migration-resume.test.ts."
     }
   ]
 }
