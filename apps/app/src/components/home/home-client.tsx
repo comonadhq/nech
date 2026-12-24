@@ -81,6 +81,16 @@ export function HomeClient({
   if (openId !== null && held === null && reports !== undefined)
     setHeld(groupReports(reports));
   if (openId === null && held !== null) setHeld(null);
+  const isOpenIn = (list: readonly AgentReportDto[]) =>
+    list.some((report) => report.rootMessageId === openId);
+  if (
+    held !== null &&
+    openId !== null &&
+    reports !== undefined &&
+    isOpenIn(reports) &&
+    !isOpenIn(held.flatMap((section) => section.rows))
+  )
+    setHeld(groupReports(reports));
   const shown =
     held === null
       ? { sections: groupReports(reports ?? []), hasNewOrder: false }
@@ -93,6 +103,13 @@ export function HomeClient({
   if (!isPinnedShown && pinnedId !== firstId) setPinnedId(firstId);
   const activeId = openId ?? (isPinnedShown ? pinnedId : firstId);
   const active = rows.find((row) => row.rootMessageId === activeId);
+
+  const isSearching =
+    openId !== null && active === undefined && data.hasMore && !data.error;
+  const { loadMore, loadingMore } = data;
+  React.useEffect(() => {
+    if (isSearching && !loadingMore) void loadMore();
+  }, [isSearching, loadingMore, loadMore]);
 
   const listRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
@@ -337,25 +354,29 @@ export function HomeClient({
             ) : null}
           </div>
           {active === undefined ? (
-            openId === null ? null : (
+            openId === null ? null : isSearching ? (
+              <p className="text-sm text-ink-secondary">Looking for the task</p>
+            ) : (
               <div className="space-y-3 rounded-xl border border-edge bg-surface p-5">
                 <p className="text-sm text-ink-secondary">
                   This task is not in the list that you see now.
                 </p>
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setHeld(null);
-                    void setUrl({
-                      whose: "all",
-                      ai: null,
-                      in: null,
-                      stage: null,
-                    });
-                  }}
-                >
-                  Look in all AI
-                </Button>{" "}
+                {filters.whose === "all" && !hasFilter ? null : (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setHeld(null);
+                      void setUrl({
+                        whose: "all",
+                        ai: null,
+                        in: null,
+                        stage: null,
+                      });
+                    }}
+                  >
+                    Look in all AI
+                  </Button>
+                )}{" "}
                 <Button variant="ghost" onClick={close}>
                   Close
                 </Button>
