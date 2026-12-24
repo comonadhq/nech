@@ -18,8 +18,6 @@ const NOT_PAGES = [
   "/no-such-page",
   "/docs/agents/no-such-agent",
   "/docs/mcp/full",
-  "/%74erms",
-  "/%E0%A4%A",
   "/home",
   "/md/home",
   "/MD/home",
@@ -27,61 +25,92 @@ const NOT_PAGES = [
   "/md-404",
 ] as const;
 
-interface Expected {
-  readonly address: string;
-  readonly accept: typeof BROWSER | typeof AGENT;
-  readonly format: "html" | "markdown";
-  readonly page: string | null;
+type Server = "Vercel" | "next start";
+type Accept = typeof BROWSER | typeof AGENT;
+
+interface Answer {
+  readonly status: 200 | 400 | 404;
+  readonly format: "html" | "markdown" | "plain";
+  readonly canonical?: string;
 }
 
-const inBothFormats = (
+interface Expected extends Answer {
+  readonly address: string;
+  readonly accept: Accept;
+}
+
+const PAGE: Answer = { status: 200, format: "html" };
+const NO_PAGE: Answer = { status: 404, format: "html" };
+const NO_COPY: Answer = { status: 404, format: "markdown" };
+const REFUSED: Answer = { status: 400, format: "plain" };
+
+const copyOf = (page: string): Answer => ({
+  status: 200,
+  format: "markdown",
+  canonical: `<https://nech.ai${page}>; rel="canonical"`,
+});
+
+const asked = (
   address: string,
-  page: string | null,
+  browser: Answer,
+  agent: Answer,
 ): readonly Expected[] => [
-  { address, accept: BROWSER, format: "html", page },
-  { address, accept: AGENT, format: "markdown", page },
+  { address, accept: BROWSER, ...browser },
+  { address, accept: AGENT, ...agent },
 ];
 
-const EXPECTED: readonly Expected[] = [
+const ESCAPED_ADDRESSES: Readonly<Record<Server, readonly Expected[]>> = {
+  Vercel: [
+    ...asked("/%74erms", PAGE, copyOf("/terms")),
+    ...asked("/%E0%A4%A", REFUSED, REFUSED),
+  ],
+  "next start": [
+    ...asked("/%74erms", NO_PAGE, copyOf("/terms")),
+    ...asked("/%E0%A4%A", NO_PAGE, NO_COPY),
+  ],
+};
+
+const expectedOn = (server: Server): readonly Expected[] => [
   ...PAGES.flatMap((page) => [
-    ...inBothFormats(page, page),
-    ...inBothFormats(page, page),
+    ...asked(page, PAGE, copyOf(page)),
+    ...asked(page, PAGE, copyOf(page)),
     {
       address: page === "/" ? "/index.md" : `${page}.md`,
       accept: BROWSER,
-      format: "markdown",
-      page,
+      ...copyOf(page),
     } as const,
   ]),
-  ...NOT_PAGES.flatMap((address) => inBothFormats(address, null)),
+  ...NOT_PAGES.flatMap((address) => asked(address, NO_PAGE, NO_COPY)),
+  ...ESCAPED_ADDRESSES[server],
 ];
 
 const namesAccept = ({ headers }: Response) =>
   /\baccept\b(?!-)/i.test(headers.get("vary") ?? "");
 
-const BODY_START = { html: /^<!doctype html/i, markdown: /^(?:---\n|# )/ };
+const BODY_START = {
+  html: /^<!doctype html/i,
+  markdown: /^(?:---\n|# )/,
+  plain: /^(?!<|---\n|# )/,
+};
 
 function problemsOf(
-  { format, page }: Expected,
+  expected: Expected,
   response: Response,
   body: string | null,
 ): readonly string[] {
+  const { format, canonical } = expected;
   const { status, headers } = response;
   const type = headers.get("content-type") ?? "";
-  const canonical = `<https://nech.ai${page}>; rel="canonical"`;
   return [
-    ...(status === (page === null ? 404 : 200)
-      ? []
-      : [`the status is ${status}`]),
+    ...(status === expected.status ? [] : [`the status is ${status}`]),
     ...(type.startsWith(`text/${format}`) ? [] : [`the type is ${type}`]),
     ...(body === null || BODY_START[format].test(body)
       ? []
       : ["the body has the other format"]),
-    ...(format === "html" || namesAccept(response)
+    ...(format !== "markdown" || namesAccept(response)
       ? []
       : ["Vary does not name Accept"]),
-    ...(format === "html" ||
-    page === null ||
+    ...(canonical === undefined ||
     headers.get("link")?.includes(canonical) === true
       ? []
       : ["the canonical link is wrong"]),
@@ -93,29 +122,34 @@ export async function checkPageFormats(
   send: Transport,
   bypass?: string,
 ): Promise<{
+  readonly server: Server;
   readonly lines: readonly string[];
   readonly problems: readonly string[];
   readonly htmlWithoutAccept: readonly string[];
 }> {
+  const ask = (method: string, address: string, accept: Accept) =>
+    send(
+      new Request(new URL(address, site), {
+        method,
+        headers: {
+          accept,
+          ...(bypass === undefined
+            ? {}
+            : { "x-vercel-protection-bypass": bypass }),
+        },
+        redirect: "manual",
+        signal: AbortSignal.timeout(15_000),
+      }),
+    );
+  const home = await ask("HEAD", "/", BROWSER);
+  const server = home.headers.has("x-vercel-cache") ? "Vercel" : "next start";
   const lines: string[] = [];
   const problems: string[] = [];
   const htmlWithoutAccept: string[] = [];
   for (const method of ["GET", "HEAD"])
-    for (const expected of EXPECTED) {
+    for (const expected of expectedOn(server)) {
       const { address, accept } = expected;
-      const response = await send(
-        new Request(new URL(address, site), {
-          method,
-          headers: {
-            accept,
-            ...(bypass === undefined
-              ? {}
-              : { "x-vercel-protection-bypass": bypass }),
-          },
-          redirect: "manual",
-          signal: AbortSignal.timeout(15_000),
-        }),
-      );
+      const response = await ask(method, address, accept);
       const body = method === "GET" ? await response.text() : null;
       const name = `${method} ${address} as ${accept === BROWSER ? "a browser" : accept}`;
       const { headers, status } = response;
@@ -130,7 +164,7 @@ export async function checkPageFormats(
         ),
       );
     }
-  return { lines, problems, htmlWithoutAccept };
+  return { server, lines, problems, htmlWithoutAccept };
 }
 
 if (import.meta.main) {
@@ -138,7 +172,7 @@ if (import.meta.main) {
   const [site] = positionals;
   if (site === undefined)
     throw new Error("Usage: bun tooling/page-formats.ts <address of the site>");
-  const { lines, problems, htmlWithoutAccept } = await checkPageFormats(
+  const { server, lines, problems, htmlWithoutAccept } = await checkPageFormats(
     site,
     fetch,
     process.env.VERCEL_AUTOMATION_BYPASS_SECRET,
@@ -146,7 +180,7 @@ if (import.meta.main) {
   console.log(lines.join("\n"));
   console.log(
     problems.length === 0
-      ? `${lines.length} answers have the expected status and format.`
+      ? `${lines.length} answers have the status and the format that a site on ${server} must give.`
       : `\nProblems:\n${problems.join("\n")}`,
   );
   if (htmlWithoutAccept.length > 0)
