@@ -272,8 +272,9 @@ test("[control:b04-e2e-composer-size] the empty composer area is 100 px or less 
   const heightOf = async () => (await area.boundingBox())?.height ?? NaN;
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
+    await expect(composerOf(page)).toBeVisible();
+    await expect.poll(heightOf).toBeGreaterThan(40);
     expect(await heightOf()).toBeLessThanOrEqual(100);
-    expect(await heightOf()).toBeGreaterThan(40);
   }
   const empty = await heightOf();
   await composerOf(page).fill("one\ntwo\nthree\nfour");

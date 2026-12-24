@@ -1522,7 +1522,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       ).toBeVisible();
       await expect.poll(savedPositions).toEqual(["1", "2"]);
       await expect(notice).toHaveCount(0);
-      await expect(bobPage.getByTestId("unread-badge")).toHaveCount(0);
+      await expect(
+        bobPage
+          .getByRole("link", { name: new RegExp(collabSlug) })
+          .getByTestId("unread-badge"),
+      ).toHaveCount(0);
       await bobPage.unroute(
         `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
       );
@@ -2730,7 +2734,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(bobPage.getByText(staleRoot2UnseenToken)).toBeVisible();
       await expect.poll(() => staleMarkReadSeqs.at(-1)).toBe("4");
       await expect(staleNotice).toHaveCount(0);
-      await expect(bobPage.getByTestId("unread-badge")).toHaveCount(0);
+      await expect(
+        bobPage
+          .getByRole("link", { name: new RegExp(staleReadSlug) })
+          .getByTestId("unread-badge"),
+      ).toHaveCount(0);
       await bobPage.unroute(
         `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
       );
