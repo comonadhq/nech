@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B13.md"],
+  "tests": [
+    "packages/contracts/tests/connect-guide.test.ts",
+    "apps/api/tests/b13-connect-guide.test.ts",
+    "apps/app/tests/connect-page.test.ts",
+    "apps/app/tests/share-model.test.ts",
+    "apps/app/tests/webmcp-bridge.test.ts",
+    "apps/app/e2e/share-flow.spec.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "SHARE-ONE-01",
+      "controls": ["b13-share-start-values", "b13-e2e-share-thread"]
+    },
+    {
+      "criterion": "SHARE-STOP-01",
+      "controls": ["b13-e2e-stop-link"]
+    },
+    {
+      "criterion": "SHARE-FORMAT-01",
+      "controls": [
+        "b13-connect-format",
+        "b13-read-never-joins",
+        "b13-app-guide",
+        "b13-lost-page",
+        "b13-e2e-formats"
+      ]
+    },
+    {
+      "criterion": "SHARE-GUIDE-01",
+      "controls": [
+        "b13-guide-injection",
+        "b13-guide-end-to-end",
+        "b13-e2e-harness"
+      ]
+    },
+    {
+      "criterion": "SHARE-CLIENT-01",
+      "controls": ["b13-client-choice", "b13-e2e-axe"]
+    },
+    {
+      "criterion": "SHARE-MCP-01",
+      "controls": [
+        "b13-webmcp-one-surface",
+        "b13-webmcp-refused",
+        "b13-webmcp-cancel",
+        "b13-webmcp-cancel-tools"
+      ]
+    },
+    {
+      "criterion": "SHARE-PROOF-01",
+      "controls": ["spec-trace-valid"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

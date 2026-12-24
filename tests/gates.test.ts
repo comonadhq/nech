@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] app-redesign-b01 spec-links matrix, ChangeProof, and formal/AppThemeAndNavigation reference existing files, all 7 criteria, 3 invariants, 2 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/app-redesign/B01.md";
-    const linksPath = ".astack/app-redesign-b01-links.json";
-    const proofPath = ".astack/proof/app-redesign-b01.json";
+  test("[control:spec-trace-valid] app-redesign-b13 spec-links matrix, ChangeProof, and formal/OneInvitationLink reference existing files, all 7 criteria, 4 invariants, 3 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/app-redesign/B13.md";
+    const linksPath = ".astack/app-redesign-b13-links.json";
+    const proofPath = ".astack/proof/app-redesign-b13.json";
     for (const path of [
       planPath,
       linksPath,
@@ -228,6 +228,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/marketing-landing.json",
       ".astack/archive/waiting-list-open.json",
       ".astack/archive/chat-experience-and-avatars.json",
+      ".astack/archive/app-redesign-b01.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -302,7 +303,11 @@ describe("PR CI workflow security and pin invariants", () => {
     const props = [...plan.matchAll(/check:\s*prop\s+([\w.-]+)/g)].map(
       (match) => textValue(match[1]),
     );
-    expect(props).toEqual(["b01-navigation-complete", "b01-theme-contrast"]);
+    expect(props).toEqual([
+      "b13-connect-format",
+      "b13-guide-injection",
+      "b13-share-start-values",
+    ]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
@@ -322,27 +327,27 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("app-redesign-b01");
-    expect(proof.base).toBe("3298afd0164130d14e8dc2326d26980de4b01666");
+    expect(proof.change).toBe("app-redesign-b13");
+    expect(proof.base).toBe("e19cd5306f7a84eec8e282f74581180a872a7939");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Surface");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "apps/app/src/lib/navigation-model.ts",
-      symbol: "NavigationGroup",
+      path: "apps/app/src/lib/connect-route.ts",
+      symbol: "ConnectRoute",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/AppThemeAndNavigation.tla");
-    expect(model.config).toBe("formal/AppThemeAndNavigation.cfg");
+    expect(model.module).toBe("formal/OneInvitationLink.tla");
+    expect(model.config).toBe("formal/OneInvitationLink.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(3);
+    expect(invariants).toHaveLength(4);
     expect(invariants[0]).toBe("TypeOK");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
@@ -350,7 +355,7 @@ describe("PR CI workflow security and pin invariants", () => {
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter((id) => id !== "TypeOK");
-    expect(safety).toHaveLength(2);
+    expect(safety).toHaveLength(3);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -363,13 +368,14 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(2);
+    expect(negatives).toHaveLength(3);
     for (const requiredAction of [
-      "ChooseTheme",
-      "ChangeDevice",
-      "Reload",
-      "OpenPage",
-      "ShowDefaultItem",
+      "Read",
+      "Join",
+      "LetIn",
+      "StopLink",
+      "StopGuest",
+      "Register",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -434,29 +440,39 @@ describe("PR CI workflow security and pin invariants", () => {
       }),
     ).toEqual([
       {
-        modelAction: "ShowDefaultItem",
-        path: "apps/app/src/lib/use-list-selection.ts",
-        symbol: "useListSelection",
+        modelAction: "Read",
+        path: "packages/contracts/src/connect-guide.ts",
+        symbol: "connectFormatOf",
       },
       {
-        modelAction: "ChooseTheme",
-        path: "packages/ui/src/components/color-scheme.tsx",
-        symbol: "useColorScheme",
+        modelAction: "Read",
+        path: "packages/contracts/src/connect-guide.ts",
+        symbol: "renderConnectGuide",
       },
       {
-        modelAction: "Reload",
-        path: "packages/ui/src/components/color-scheme.tsx",
-        symbol: "ColorSchemeProvider",
+        modelAction: "Join",
+        path: "packages/contracts/src/connect-guide.ts",
+        symbol: "renderJoinedGuide",
       },
       {
-        modelAction: "ChangeDevice",
-        path: "packages/design-tokens/src/css.ts",
-        symbol: "renderDesignTokensCss",
+        modelAction: "Join",
+        path: "apps/app/src/components/connect/use-connect-join.ts",
+        symbol: "useConnectJoin",
       },
       {
-        modelAction: "OpenPage",
-        path: "apps/app/src/lib/navigation-model.ts",
-        symbol: "workspaceNavigation",
+        modelAction: "LetIn",
+        path: "apps/app/src/components/contacts/use-share-dialog.ts",
+        symbol: "useShareDialog",
+      },
+      {
+        modelAction: "StopGuest",
+        path: "apps/app/src/components/contacts/share-dialog-access-list.tsx",
+        symbol: "ShareDialogAccessList",
+      },
+      {
+        modelAction: "Register",
+        path: "apps/app/src/lib/webmcp-guest.ts",
+        symbol: "registerGuestWebMcpBridge",
       },
     ]);
 

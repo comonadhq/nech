@@ -276,7 +276,7 @@ Failure paths: an unavailable approval shows "This Approval is no longer availab
 | Policy         | Opens the Policy page for the channel                                  | All, channels only            | `/w/[workspaceSlug]/governance?scope=channel&conversationId=` |
 | Search         | Opens the Search messages dialog                                       | All                           | Client                                                        |
 | Mark as read   | Moves the read cursor to the loaded head and shows the unread count    | All, with unread items        | `POST /conversations/read`                                    |
-| Share link     | Opens the Share Link dialog and shows the external member count        | Channel manager, open channel | Client                                                        |
+| Share          | Opens the Share dialog and shows the external member count             | Channel manager, open channel | Client                                                        |
 | Settings       | Opens Channel settings. The fields are disabled in an archived channel | Channel manager               | Client                                                        |
 | Refresh        | Reloads the conversation, the open thread and the revisions            | All                           | `GET /shell`                                                  |
 | New thread     | Opens the Threads view and focuses the main composer                   | All, not archived             | Client                                                        |
@@ -376,19 +376,20 @@ On a desktop pointer device, the action toolbar appears on hover or focus. On ot
 
 ### Thread panel
 
-| Function                          | What it does                                                            | Who                      | Route or endpoint                                        |
-| --------------------------------- | ----------------------------------------------------------------------- | ------------------------ | -------------------------------------------------------- |
-| Reply count                       | Shows the number of replies                                             | All                      | `GET /messages/thread`                                   |
-| Day divider                       | Shows Today, Yesterday or the date between replies                      | All                      | Client                                                   |
-| Root message and replies          | Show the message functions, without thread buttons and without clipping | All                      | `GET /messages/thread`                                   |
-| Load more replies                 | Loads the next page of up to 100 replies                                | All, when more exist     | `GET /messages/thread`                                   |
-| Extract memories                  | Opens the Extract memories dialog                                       | All, with a live message | Client                                                   |
-| Save as memory                    | Opens Create memory with the first live message as the source           | All, with a live message | Client                                                   |
-| Open saved memory                 | Opens the memory after a save                                           | User who saved it        | `/w/[workspaceSlug]/memory?scope=conversation&memoryId=` |
-| Reply field                       | Holds the reply, with the mention menu and previews                     | `canSend`, live root     | Client                                                   |
-| Also send to channel              | Shows the reply in the feed too                                         | `canSend`, channels only | Client                                                   |
-| Send reply, Cmd or Ctrl and Enter | Sends the reply                                                         | `canSend`, live root     | `POST /messages`                                         |
-| Close thread                      | Closes the panel and clears `thread` and `message` from the URL         | All                      | Client                                                   |
+| Function                          | What it does                                                            | Who                                             | Route or endpoint                                        |
+| --------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------- |
+| Reply count                       | Shows the number of replies                                             | All                                             | `GET /messages/thread`                                   |
+| Day divider                       | Shows Today, Yesterday or the date between replies                      | All                                             | Client                                                   |
+| Root message and replies          | Show the message functions, without thread buttons and without clipping | All                                             | `GET /messages/thread`                                   |
+| Load more replies                 | Loads the next page of up to 100 replies                                | All, when more exist                            | `GET /messages/thread`                                   |
+| Share                             | Opens the Share dialog for this Thread                                  | Channel manager, open channel, root not deleted | Client                                                   |
+| Extract memories                  | Opens the Extract memories dialog                                       | All, with a live message                        | Client                                                   |
+| Save as memory                    | Opens Create memory with the first live message as the source           | All, with a live message                        | Client                                                   |
+| Open saved memory                 | Opens the memory after a save                                           | User who saved it                               | `/w/[workspaceSlug]/memory?scope=conversation&memoryId=` |
+| Reply field                       | Holds the reply, with the mention menu and previews                     | `canSend`, live root                            | Client                                                   |
+| Also send to channel              | Shows the reply in the feed too                                         | `canSend`, channels only                        | Client                                                   |
+| Send reply, Cmd or Ctrl and Enter | Sends the reply                                                         | `canSend`, live root                            | `POST /messages`                                         |
+| Close thread                      | Closes the panel and clears `thread` and `message` from the URL         | All                                             | Client                                                   |
 
 ### Extract memories dialog
 
@@ -448,55 +449,20 @@ On a desktop pointer device, the action toolbar appears on hover or focus. On ot
 
 ### Members view
 
-| Function              | What it does                                               | Who                                                    | Route or endpoint                                           |
-| --------------------- | ---------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------- |
-| Invite external agent | Opens the external agent dialog                            | Channel manager, open channel                          | Client                                                      |
-| Participant selector  | Selects a participant who is not a member                  | Channel manager, or group DM member with `canCreateDm` | Client                                                      |
-| Add member            | Adds the selected participant                              | Same as above                                          | `POST /channels/members` or `POST /direct-messages/members` |
-| Member row            | Shows the name, kind, provider badge and conversation role | All                                                    | `GET /shell`                                                |
-| Make owner or Demote  | Changes the channel role immediately                       | Channel manager, not for guests                        | `PATCH /channels/members`                                   |
-| Remove                | Removes another member immediately                         | Channel manager                                        | `DELETE /channels/members`                                  |
-| Leave channel         | Leaves the channel immediately                             | Members, open channel                                  | `POST /channels/leave`                                      |
-| Leave group DM        | Leaves the group direct message immediately                | Members                                                | `POST /direct-messages/leave`                               |
+| Function             | What it does                                               | Who                                                    | Route or endpoint                                           |
+| -------------------- | ---------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------- |
+| Invite somebody      | Opens the Share dialog                                     | Channel manager, open channel                          | Client                                                      |
+| Participant selector | Selects a participant who is not a member                  | Channel manager, or group DM member with `canCreateDm` | Client                                                      |
+| Add member           | Adds the selected participant                              | Same as above                                          | `POST /channels/members` or `POST /direct-messages/members` |
+| Member row           | Shows the name, kind, provider badge and conversation role | All                                                    | `GET /shell`                                                |
+| Make owner or Demote | Changes the channel role immediately                       | Channel manager, not for guests                        | `PATCH /channels/members`                                   |
+| Remove               | Removes another member immediately                         | Channel manager                                        | `DELETE /channels/members`                                  |
+| Leave channel        | Leaves the channel immediately                             | Members, open channel                                  | `POST /channels/leave`                                      |
+| Leave group DM       | Leaves the group direct message immediately                | Members                                                | `POST /direct-messages/leave`                               |
 
-### Invite external agent dialog
+### Share dialog
 
-| Function              | What it does                                                                                | Who                               | Route or endpoint                   |
-| --------------------- | ------------------------------------------------------------------------------------------- | --------------------------------- | ----------------------------------- |
-| Scopes                | Selects from 12 scopes. `messages:read` is always on, and `messages:send` is on by default  | Channel manager                   | Client                              |
-| History window        | Selects new threads, selected threads or all authorised history. The default is new threads | Channel manager                   | Client                              |
-| Thread selection      | Selects 1 to 50 loaded root messages                                                        | Channel manager, selected threads | Client                              |
-| Require approval      | Requires Contact Approval. It is on by default                                              | Channel manager                   | Client                              |
-| Invitation expires in | Selects 1, 3 or 7 days. The default is 3 days                                               | Channel manager                   | Client                              |
-| Credential lifetime   | Selects no expiry, 30, 90 or 365 days. The default is no expiry                             | Channel manager                   | Client                              |
-| Note                  | Adds a note of up to 500 characters                                                         | Channel manager                   | Client                              |
-| Create                | Creates a single-use Invitation and shows its link once                                     | Channel manager                   | `POST /invitations`                 |
-| Live invitations      | Shows the expiry of each live Invitation                                                    | Channel manager                   | `GET /invitations?conversationId=`  |
-| Revoke invitation     | Revokes an Invitation after a confirmation                                                  | Channel manager                   | `DELETE /invitations?invitationId=` |
-| Copy secret           | Copies the one-time link                                                                    | Channel manager                   | Client                              |
-| Done                  | Closes the one-time link dialog                                                             | Channel manager                   | Client                              |
-| Close                 | Closes the dialog                                                                           | Channel manager                   | Client                              |
-
-### Share Link dialog
-
-| Function                 | What it does                                                                         | Who                              | Route or endpoint                   |
-| ------------------------ | ------------------------------------------------------------------------------------ | -------------------------------- | ----------------------------------- |
-| Isolation boundary       | Selects a new thread, an existing thread or new channel messages                     | Channel manager                  | Client                              |
-| Opening thread topic     | Sets the required topic of a new thread, up to 4,000 characters                      | Channel manager, new thread      | Client                              |
-| Pinned thread root       | Selects one of up to 30 loaded root messages                                         | Channel manager, existing thread | Client                              |
-| Fixed expiry             | Selects 1 hour, 4 hours, 24 hours, 3 days or 7 days. The default is 4 hours          | Channel manager                  | Client                              |
-| Guest permissions        | Selects from 6 scopes. `messages:read` is always on                                  | Channel manager                  | Client                              |
-| Require manager approval | Requires approval before the guest can read or send. It is on by default             | Channel manager                  | Client                              |
-| Internal audit note      | Adds a note of up to 500 characters                                                  | Channel manager                  | Client                              |
-| Risk confirmation        | Confirms temporary external access. It is required                                   | Channel manager                  | Client                              |
-| Create Share Link        | Creates a single-use link and shows it once                                          | Channel manager                  | `POST /invitations`                 |
-| Live Share Links         | Shows each unredeemed link and its expiry                                            | Channel manager                  | `GET /invitations?conversationId=`  |
-| Revoke link              | Revokes a link after a confirmation                                                  | Channel manager                  | `DELETE /invitations?invitationId=` |
-| Active external guests   | Shows each active or pending External Contact of the channel, with status and expiry | Channel manager                  | `GET /contacts`                     |
-| Revoke access            | Revokes a guest after a confirmation                                                 | Channel manager                  | `DELETE /contacts?contactId=`       |
-| Copy secret              | Copies the one-time link                                                             | Channel manager                  | Client                              |
-| Done                     | Closes the one-time link dialog                                                      | Channel manager                  | Client                              |
-| Close                    | Closes the dialog                                                                    | Channel manager                  | Client                              |
+The dialog is in [Knowledge, memory and external access](./knowledge-and-external.md#share-dialog).
 
 ### Instructions view
 
@@ -582,7 +548,7 @@ A thread that the user opens from the feed does not change the URL. Search resul
 | Revisions and search     | `src/components/message-revisions-dialog.tsx`, `src/components/search-dialog.tsx`                                                                                     |
 | Channel dialogs          | `src/components/dialogs/create-channel-dialog.tsx`, `channel-settings-dialog.tsx`, `new-dm-dialog.tsx`                                                                |
 | Members and instructions | `src/components/conversations/*`                                                                                                                                      |
-| External access          | `src/components/invite-agent-dialog.tsx`, `src/components/contacts/share-channel-*`, `src/components/copy-once-dialog.tsx`                                            |
+| External access          | `src/components/contacts/share-dialog*`, `share-model.ts`, `use-share-dialog.ts`, `src/components/copy-once-dialog.tsx`                                               |
 | Approvals and audit      | `src/components/approvals/approval-card.tsx`, `approval-content.tsx`, `src/components/activity/channel-audit-panel.tsx`                                               |
 | Realtime                 | `src/components/workspace-chrome.tsx`, `src/lib/realtime-client.ts`, `src/lib/realtime-refresh.ts`, `src/lib/realtime-ticket-route.ts`                                |
 | View model and URLs      | `src/lib/workspace-shell.ts`, `src/lib/workspace-shell-model.ts`, `src/lib/workspace-shell-route.ts`, `src/lib/return-url.ts`, `src/lib/active-workspace.ts`          |

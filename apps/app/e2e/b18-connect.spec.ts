@@ -58,18 +58,18 @@ test.describe("[control:b18-e2e-connect] Connect Page", () => {
       );
 
     await assertZeroAxeViolations(page, "Connect Page");
-    await page.getByLabel("Display name").fill("Support agent");
-    await page.getByLabel("External identifier").fill("support@acme-agent.dev");
-    await page.getByRole("button", { name: "Redeem" }).click();
+    await page
+      .getByLabel("Name of your client and its person")
+      .fill("Support agent");
+    await page.getByRole("button", { name: "Join and show the token" }).click();
     const dialog = page.getByTestId("copy-once-secret-dialog");
     const secret = dialog.getByTestId("copy-once-secret-value");
     await expect(secret).toBeVisible();
-    await expect(secret).toHaveText(/^nech_ext_[\w-]+$/);
-    expect((await page.content()).split("nech_ext_").length - 1).toBe(1);
+    await expect(secret).toContainText(/- Your access token: nech_ext_[\w-]+/);
     await assertZeroAxeViolations(page, "Copy agent credential");
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByText("Invitation redeemed")).toBeVisible();
+    await expect(page.getByText("You joined", { exact: true })).toBeVisible();
     const reload = await page.reload();
     expect(reload?.status()).toBe(404);
     await inspectPage(reload);

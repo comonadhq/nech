@@ -1,0 +1,519 @@
+{
+  "version": 1,
+  "change": "app-redesign-b13",
+  "base": "e19cd5306f7a84eec8e282f74581180a872a7939",
+  "scope": [
+    {
+      "path": ".astack/app-redesign-b13-links.json",
+      "obligation": "SHARE-PROOF-01"
+    },
+    {
+      "path": ".astack/archive/app-redesign-b01.json",
+      "obligation": "SHARE-PROOF-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b01.json",
+      "obligation": "SHARE-PROOF-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b13.json",
+      "obligation": "SHARE-PROOF-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "SHARE-FORMAT-01"
+    },
+    {
+      "path": "apps/api/src/connect.ts",
+      "obligation": "SHARE-GUIDE-01"
+    },
+    {
+      "path": "apps/api/src/openapi.ts",
+      "obligation": "SHARE-GUIDE-01"
+    },
+    {
+      "path": "apps/api/tests/b13-connect-guide.test.ts",
+      "obligation": "SHARE-GUIDE-01"
+    },
+    {
+      "path": "apps/api/tests/b17-redaction.test.ts",
+      "obligation": "SHARE-GUIDE-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-connect.spec.ts",
+      "obligation": "SHARE-CLIENT-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-contacts.spec.ts",
+      "obligation": "SHARE-CLIENT-01"
+    },
+    {
+      "path": "apps/app/e2e/rich-messages.spec.ts",
+      "obligation": "SHARE-CLIENT-01"
+    },
+    {
+      "path": "apps/app/e2e/share-flow.spec.ts",
+      "obligation": "SHARE-CLIENT-01"
+    },
+    {
+      "path": "apps/app/e2e/shareable-webmcp-links.spec.ts",
+      "obligation": "SHARE-MCP-01"
+    },
+    {
+      "path": "apps/app/src/app/api/connect/[token]/guide/route.ts",
+      "obligation": "SHARE-FORMAT-01"
+    },
+    {
+      "path": "apps/app/src/app/connect/[token]/not-found.tsx",
+      "obligation": "SHARE-FORMAT-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/connect-client-choice.tsx",
+      "obligation": "SHARE-CLIENT-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/connect-command-field.tsx",
+      "obligation": "SHARE-CLIENT-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/connect-invitation-facts.tsx",
+      "obligation": "SHARE-CLIENT-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/connect-join-form.tsx",
+      "obligation": "SHARE-CLIENT-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/connect-redeem-view.tsx",
+      "obligation": "SHARE-CLIENT-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/use-connect-join.ts",
+      "obligation": "SHARE-CLIENT-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connections-header-bar.tsx",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/contacts-api.ts",
+      "obligation": "SHARE-STOP-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/contacts-tab-panel.tsx",
+      "obligation": "SHARE-STOP-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/contacts-view.tsx",
+      "obligation": "SHARE-STOP-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/external-access.ts",
+      "obligation": "SHARE-STOP-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/invitations-tab-panel.tsx",
+      "obligation": "SHARE-STOP-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/share-channel-active-list.tsx",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/share-channel-dialog.tsx",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/share-channel-model.ts",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/share-dialog-access-list.tsx",
+      "obligation": "SHARE-STOP-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/share-dialog-form.tsx",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/share-dialog-ready.tsx",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/share-dialog.tsx",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/share-model.ts",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/use-external-expiry-clock.ts",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/use-share-channel-dialog.ts",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/use-share-dialog.ts",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/conversation-members-panel.tsx",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/copy-once-dialog.tsx",
+      "obligation": "SHARE-CLIENT-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-confirm-dialog.tsx",
+      "obligation": "SHARE-MCP-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-guardrails-banner.tsx",
+      "obligation": "SHARE-MCP-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/use-guest-session.ts",
+      "obligation": "SHARE-MCP-01"
+    },
+    {
+      "path": "apps/app/src/components/invite-agent-dialog.tsx",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/conversation-header.tsx",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/thread-drawer.tsx",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/lib/connect-route.ts",
+      "obligation": "SHARE-FORMAT-01"
+    },
+    {
+      "path": "apps/app/src/lib/contacts-model.ts",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/lib/webmcp-guest.ts",
+      "obligation": "SHARE-MCP-01"
+    },
+    {
+      "path": "apps/app/src/proxy.ts",
+      "obligation": "SHARE-FORMAT-01"
+    },
+    {
+      "path": "apps/app/src/types/webmcp.d.ts",
+      "obligation": "SHARE-MCP-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "SHARE-CLIENT-01"
+    },
+    {
+      "path": "apps/app/tests/b18-connect-route.test.ts",
+      "obligation": "SHARE-FORMAT-01"
+    },
+    {
+      "path": "apps/app/tests/b18-contacts-web.test.ts",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/tests/connect-page.test.ts",
+      "obligation": "SHARE-CLIENT-01"
+    },
+    {
+      "path": "apps/app/tests/share-images.test.ts",
+      "obligation": "SHARE-CLIENT-01"
+    },
+    {
+      "path": "apps/app/tests/share-model.test.ts",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/tests/shareable-webmcp-s2.test.ts",
+      "obligation": "SHARE-MCP-01"
+    },
+    {
+      "path": "apps/app/tests/webmcp-bridge.test.ts",
+      "obligation": "SHARE-MCP-01"
+    },
+    {
+      "path": "apps/web/e2e/b04-agent-docs.spec.ts",
+      "obligation": "SHARE-GUIDE-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/shareable-links/page.tsx",
+      "obligation": "SHARE-GUIDE-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "SHARE-GUIDE-01"
+    },
+    {
+      "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "SHARE-GUIDE-01"
+    },
+    {
+      "path": "docs/adr/0038-one-invitation-link-for-each-client.md",
+      "obligation": "SHARE-GUIDE-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "SHARE-GUIDE-01"
+    },
+    {
+      "path": "docs/design/platform.md",
+      "obligation": "SHARE-MCP-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B13.md",
+      "obligation": "SHARE-PROOF-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/index.md",
+      "obligation": "SHARE-PROOF-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "formal/OneInvitationLink.cfg",
+      "obligation": "SHARE-PROOF-01"
+    },
+    {
+      "path": "formal/OneInvitationLink.tla",
+      "obligation": "SHARE-PROOF-01"
+    },
+    {
+      "path": "packages/contracts/src/connect-guide.ts",
+      "obligation": "SHARE-GUIDE-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "SHARE-GUIDE-01"
+    },
+    {
+      "path": "packages/contracts/tests/connect-guide.test.ts",
+      "obligation": "SHARE-GUIDE-01"
+    },
+    {
+      "path": "tests/b18-category.test.ts",
+      "obligation": "SHARE-PROOF-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "SHARE-PROOF-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B13.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/connect-route.ts",
+      "symbol": "ConnectRoute"
+    },
+    "terms": [
+      "Workspace",
+      "Channel",
+      "Invitation",
+      "External Contact",
+      "Contact Approval",
+      "Connect Page",
+      "Share Link",
+      "Guest Web View",
+      "WebMCP Bridge"
+    ],
+    "invariants": [
+      {
+        "name": "A read of a link never joins, and a link gives one guest at most",
+        "modelRef": "ReadNeverJoins"
+      },
+      {
+        "name": "Only the text guide holds the token of its request",
+        "modelRef": "OnlyGuideHoldsToken"
+      },
+      {
+        "name": "Page tools register on one surface at most",
+        "modelRef": "OneSurface"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/app-redesign-b13-links.json",
+      "criteria": [
+        "SHARE-ONE-01",
+        "SHARE-STOP-01",
+        "SHARE-FORMAT-01",
+        "SHARE-GUIDE-01",
+        "SHARE-CLIENT-01",
+        "SHARE-MCP-01",
+        "SHARE-PROOF-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0038-one-invitation-link-for-each-client.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0038-one-invitation-link-for-each-client.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0038-one-invitation-link-for-each-client.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0038-one-invitation-link-for-each-client.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The choice of the answer format, the text of the two guides and the quoting of names behind packages/contracts, and the shape of each page tool API behind one bridge.",
+    "callersKnow": [
+      "connectFormatOf gives page, manifest or guide for an Accept value.",
+      "renderConnectGuide and renderJoinedGuide give text with complete calls.",
+      "registerGuestWebMcpBridge gives the surface and the accepted names after ready.",
+      "buildShareInput gives a valid Invitation input or nothing."
+    ],
+    "deletionTest": "Without connect-guide.ts, the API route, the app route and the guest page each repeat the format rule and the calls.",
+    "alternatives": [
+      {
+        "name": "Two link types behind one dialog",
+        "rejectedBecause": "The sender must still select the client of the guest."
+      },
+      {
+        "name": "New identifiers in the manifest",
+        "rejectedBecause": "The join answer can hold complete calls with no contract change."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/contracts/src/connect-guide.ts",
+          "symbol": "connectFormatOf"
+        },
+        "modelAction": "Read"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/connect-guide.ts",
+          "symbol": "renderConnectGuide"
+        },
+        "modelAction": "Read"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/connect-guide.ts",
+          "symbol": "renderJoinedGuide"
+        },
+        "modelAction": "Join"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/connect/use-connect-join.ts",
+          "symbol": "useConnectJoin"
+        },
+        "modelAction": "Join"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/contacts/use-share-dialog.ts",
+          "symbol": "useShareDialog"
+        },
+        "modelAction": "LetIn"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/contacts/share-dialog-access-list.tsx",
+          "symbol": "ShareDialogAccessList"
+        },
+        "modelAction": "StopGuest"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/webmcp-guest.ts",
+          "symbol": "registerGuestWebMcpBridge"
+        },
+        "modelAction": "Register"
+      }
+    ],
+    "omitted": [
+      "Expiry, rate limits, the cookie, layout and text. Unit, API and browser controls check them."
+    ]
+  },
+  "model": {
+    "module": "formal/OneInvitationLink.tla",
+    "config": "formal/OneInvitationLink.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One link, one guest, three formats and three page tool surfaces."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "ReadNeverJoins",
+      "OnlyGuideHoldsToken",
+      "OneSurface"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/OneInvitationLink.tla",
+      "action": "Read",
+      "original": "  /\\ guest' = guest",
+      "replacement": "  /\\ guest' = \"waiting\"",
+      "defect": "N01: A read that makes a guest violates ReadNeverJoins",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReadNeverJoins"
+      }
+    },
+    {
+      "file": "formal/OneInvitationLink.tla",
+      "action": "Read",
+      "original": "  /\\ tokenIn' = IF f = \"guide\" THEN tokenIn \\cup {f} ELSE tokenIn",
+      "replacement": "  /\\ tokenIn' = tokenIn \\cup {f}",
+      "defect": "N02: A page or a manifest that holds the token violates OnlyGuideHoldsToken",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyGuideHoldsToken"
+      }
+    },
+    {
+      "file": "formal/OneInvitationLink.tla",
+      "action": "Register",
+      "original": "  /\\ (Earlier(s) \\cap present) \\subseteq refusing\n",
+      "replacement": "",
+      "defect": "N03: A bridge that registers on each surface violates OneSurface",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneSurface"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no time, network or browser detail. No real browser with window.toolManager ran the bridge. The tests use fakes for each published shape."
+  ]
+}

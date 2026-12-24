@@ -1,0 +1,341 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { expect, type Browser, type Page } from "@playwright/test";
+import { parseCreatedInvitation } from "../src/lib/contacts-model";
+import {
+  assertZeroAxeViolations,
+  field,
+  isRecord,
+  test,
+  webOrigin,
+} from "./support/harness";
+
+const run = promisify(execFile);
+const TEXT = { headers: { accept: "text/plain" } };
+
+interface ShareBoard {
+  readonly slug: string;
+  readonly general: string;
+  readonly base: string;
+}
+
+function shellBlocks(text: string): readonly string[] {
+  return [...text.matchAll(/^```sh\n([\s\S]*?)^```$/gm)].map(
+    (match) => match[1] ?? "",
+  );
+}
+
+async function runShell(command: string | undefined): Promise<string> {
+  if (command === undefined) throw new Error("The guide has no such call");
+  return (await run("sh", ["-c", command])).stdout;
+}
+
+function parseRecord(text: string): Readonly<Record<string, unknown>> {
+  const value: unknown = JSON.parse(text);
+  if (!isRecord(value)) throw new Error("Expected a JSON object");
+  return value;
+}
+
+async function createThreadLink(page: Page, board: ShareBoard, root: string) {
+  const response = await page.request.post(
+    webOrigin + board.base + "invitations",
+    {
+      headers: { origin: webOrigin },
+      data: {
+        conversationId: board.general,
+        accessMode: "web_view",
+        historyMode: "thread_only",
+        pinnedThreadRootId: root,
+        scopes: [
+          "messages:read",
+          "messages:send",
+          "artefacts:read",
+          "artefacts:write",
+        ],
+        expiresInSeconds: 604_800,
+        credentialTtlSeconds: 604_800,
+      },
+    },
+  );
+  const created = parseCreatedInvitation(await response.json());
+  if (created === undefined) throw new Error("Expected a link");
+  return created;
+}
+
+async function openThread(page: Page, board: ShareBoard, root: string) {
+  await page.goto(
+    `${webOrigin}/w/${board.slug}/channels/general?thread=${root}`,
+  );
+  await expect(page.getByTestId("thread-drawer")).toBeVisible();
+}
+
+async function expectNoSidewaysScroll(page: Page, label: string) {
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+    `${label} scrolls sideways`,
+  ).toBeLessThanOrEqual(0);
+}
+
+async function installToolManager(page: Page) {
+  await page.addInitScript(() => {
+    const names: string[] = [];
+    const legacy: string[] = [];
+    Object.defineProperty(window, "toolManager", {
+      configurable: true,
+      value: {
+        registerTool: async (tool: {
+          readonly name: string;
+          readonly naturalLanguageProperties?: {
+            readonly outputSchema?: object;
+          };
+        }) => {
+          if (tool.naturalLanguageProperties?.outputSchema === undefined)
+            throw new TypeError("outputSchema is required");
+          names.push(tool.name);
+        },
+      },
+    });
+    Object.defineProperty(document, "modelContext", {
+      configurable: true,
+      value: {
+        registerTool: async (tool: { readonly name: string }) => {
+          legacy.push(tool.name);
+        },
+      },
+    });
+    Reflect.set(window, "__toolNames", { names, legacy });
+  });
+}
+
+test("[control:b13-e2e-share-thread] a manager shares one thread, lets the guest in, and stops the access from one dialog", async ({
+  board,
+  browser,
+  page,
+}) => {
+  const root = await board.alice.message("The export to the partner fails");
+  await board.alice.message("We see error 42", board.general, root);
+  await board.alice.message("An unrelated thread");
+  await board.alice.login(page);
+  await openThread(page, board, root);
+  await page.getByTestId("share-thread-trigger").click();
+  const share = page.getByTestId("share-dialog");
+  await expect(share.getByTestId("share-guest-view")).toContainText(
+    "2 messages",
+  );
+  await share.getByTestId("share-submit").click();
+  const url = await share.getByTestId("share-link-value").innerText();
+  await expect(share.getByTestId("share-link-message")).toContainText(url);
+  const [stored] = await board.sql`
+    select history_mode, pinned_thread_root_id, require_approval, credential_ttl_seconds
+    from public.invitations where workspace_id = ${board.id}`;
+  expect(stored).toEqual({
+    history_mode: "thread_only",
+    pinned_thread_root_id: root,
+    require_approval: true,
+    credential_ttl_seconds: 604_800,
+  });
+
+  const guestContext = await browser.newContext();
+  try {
+    const guest = await guestContext.newPage();
+    await installToolManager(guest);
+    await guest.goto(url);
+    await guest.getByLabel("Your name").fill("Maya Lopez");
+    await guest.getByRole("button", { name: "Join the chat" }).click();
+    await guest.waitForURL((address) => address.pathname === "/guest");
+    await share.getByRole("button", { name: "Let in" }).click();
+    const messages = guest.getByTestId("guest-message-list");
+    await expect(messages).toContainText("We see error 42", {
+      timeout: 40_000,
+    });
+    await expect(messages).not.toContainText("An unrelated thread");
+    await expect
+      .poll(() => guest.evaluate(() => Reflect.get(window, "__toolNames")))
+      .toEqual({
+        names: [
+          "nech_get_channel_context",
+          "nech_list_messages",
+          "nech_post_message",
+          "nech_list_artefacts",
+          "nech_get_artefact",
+          "nech_publish_artefact",
+        ],
+        legacy: [],
+      });
+    await share.getByRole("button", { name: "Stop access" }).click();
+    await page.getByRole("button", { name: "Confirm stop access" }).click();
+    await expect(guest.getByTestId("guest-terminal-state")).toBeVisible({
+      timeout: 20_000,
+    });
+  } finally {
+    await guestContext.close();
+  }
+});
+
+test("[control:b13-e2e-stop-link] a manager stops a live link of each access mode from the dialog", async ({
+  board,
+  page,
+}) => {
+  const root = await board.alice.message("Release plan");
+  await board.alice.login(page);
+  const links = [
+    await createThreadLink(page, board, root),
+    await board.invite(page, true),
+  ];
+  await page.getByTestId("share-trigger").click();
+  const share = page.getByTestId("share-dialog");
+  const stop = share.getByRole("button", { name: "Stop link" });
+  for (const left of [1, 0]) {
+    await expect(stop).toHaveCount(left + 1);
+    await stop.first().click();
+    await page.getByRole("button", { name: "Confirm stop link" }).click();
+    await expect(stop).toHaveCount(left);
+  }
+  for (const { url } of links)
+    expect((await fetch(url, TEXT)).status).toBe(404);
+});
+
+test("[control:b13-e2e-harness] a harness joins, reads and writes with only the shell calls of the guide", async ({
+  board,
+  page,
+}) => {
+  const root = await board.alice.message("The export to the partner fails");
+  await board.alice.login(page);
+  const { url } = await createThreadLink(page, board, root);
+  const first = await fetch(url, TEXT);
+  expect(first.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+  const joined = await runShell(shellBlocks(await first.text())[0]);
+  const [check, read, write] = shellBlocks(joined);
+  expect(await runShell(check)).toContain("CONTACT_PENDING_APPROVAL");
+  const [contact] = await board.sql<{ id: string }[]>`
+    select id from public.contacts where workspace_id = ${board.id}`;
+  await board.alice.api("contacts/approve", { contactId: contact?.id });
+  expect(parseRecord(await runShell(check))).toMatchObject({
+    status: "active",
+    pinnedThreadRootId: root,
+  });
+  expect(await runShell(read)).toContain("The export to the partner fails");
+  field(parseRecord(await runShell(write)));
+  await openThread(page, board, root);
+  await expect(page.getByTestId("thread-drawer")).toContainText(
+    "Hello, I joined this chat.",
+  );
+});
+
+test("[control:b13-e2e-formats] one link gives a page, JSON and a guide, and each read leaves it unused", async ({
+  board,
+  page,
+}) => {
+  const root = await board.alice.message("Release plan");
+  await board.alice.login(page);
+  const { url, token } = await createThreadLink(page, board, root);
+  const answers = await Promise.all(
+    ["text/html", "application/json", "text/plain", "*/*"].map(
+      async (accept) => {
+        const response = await fetch(url, { headers: { accept } });
+        return [
+          response.status,
+          response.headers.get("content-type")?.split(";")[0],
+          (await response.text()).includes(token),
+        ];
+      },
+    ),
+  );
+  expect(answers).toEqual([
+    [200, "text/html", false],
+    [200, "application/json", false],
+    [200, "text/plain", true],
+    [200, "text/html", false],
+  ]);
+  const cut = url.slice(0, -5);
+  const lost = await page.goto(cut);
+  expect(lost?.status()).toBe(404);
+  await expect(
+    page.getByRole("heading", { name: "This link does not open a chat" }),
+  ).toBeVisible();
+  const program = await fetch(cut, { headers: { accept: "application/json" } });
+  expect([program.status, await program.json()]).toEqual([
+    404,
+    {
+      error: {
+        code: "INVITE_UNAVAILABLE",
+        message: "invitation is unavailable",
+      },
+    },
+  ]);
+  const [stored] = await board.sql`
+    select redeemed_at from public.invitations where workspace_id = ${board.id}`;
+  expect(stored).toEqual({ redeemed_at: null });
+});
+
+async function openGuestPage(
+  browser: Browser,
+  options: { readonly colorScheme: "light" | "dark"; readonly width: number },
+) {
+  const context = await browser.newContext({
+    colorScheme: options.colorScheme,
+    viewport: { width: options.width, height: 900 },
+  });
+  return { context, tab: await context.newPage() };
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  for (const width of [1440, 390]) {
+    test(`[control:b13-e2e-axe] the share dialog, the guest page and the lost page pass axe in the ${colorScheme} theme at ${width} px`, async ({
+      board,
+      browser,
+      page,
+    }) => {
+      test.setTimeout(90_000);
+      const label = `${colorScheme} ${width}`;
+      const root = await board.alice.message("The export fails");
+      await page.emulateMedia({ colorScheme });
+      await board.alice.login(page);
+      await page.setViewportSize({ width, height: 900 });
+      const { url } = await createThreadLink(page, board, root);
+      await openThread(page, board, root);
+      await page.getByTestId("share-thread-trigger").click();
+      const share = page.getByTestId("share-dialog");
+      await expect(
+        share.getByRole("button", { name: "Stop link" }),
+      ).toHaveCount(1);
+      await share.getByRole("button", { name: "More options" }).click();
+      await assertZeroAxeViolations(page, "share dialog " + label);
+      await expectNoSidewaysScroll(page, "share dialog " + label);
+      await share.getByTestId("share-submit").click();
+      await expect(share.getByTestId("share-link-value")).toBeVisible();
+      await assertZeroAxeViolations(page, "ready link " + label);
+      await expectNoSidewaysScroll(page, "ready link " + label);
+
+      const { context, tab } = await openGuestPage(browser, {
+        colorScheme,
+        width,
+      });
+      try {
+        await tab.goto(url);
+        for (const [client, step] of [
+          ["Browser", "Talk here, in this browser"],
+          ["Harness", "Give one message to your harness"],
+          ["App", "Open this link in the ChatGPT desktop app"],
+          ["Other", "Get a token for your own client"],
+        ] as const) {
+          await tab.getByRole("tab", { name: client }).click();
+          await expect(tab.getByRole("heading", { name: step })).toBeVisible();
+          await assertZeroAxeViolations(tab, `${client} ${label}`);
+          await expectNoSidewaysScroll(tab, `${client} ${label}`);
+        }
+        await expect(tab.getByTestId("connect-guide")).toContainText(
+          url.slice(-20),
+        );
+        await tab.goto(url.slice(0, -5));
+        await expect(tab.getByTestId("connect-lost-page")).toBeVisible();
+        await assertZeroAxeViolations(tab, "lost page " + label);
+        await expectNoSidewaysScroll(tab, "lost page " + label);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+}

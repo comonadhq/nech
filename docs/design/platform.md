@@ -60,12 +60,12 @@ The screens therefore show one list of threads. A typed action adds buttons and 
 
 ## Four doors with one set of rules
 
-| Door                                   | For                                             | Person must be there                 | State today                                |
-| -------------------------------------- | ----------------------------------------------- | ------------------------------------ | ------------------------------------------ |
-| Connector, over MCP with OAuth         | The harness or app of a member                  | No, but the program must have a turn | Works for members. A guest cannot sign in  |
-| Link, over the web page or a token     | A person, harness or service of another company | No                                   | Works. The steps for a harness are missing |
-| Page tools, over WebMCP                | An assistant in the browser of the person       | Yes, with an open tab                | Works on the guest page only               |
-| Push, over webhooks, MCP Events or A2A | A service or an agent that runs all the time    | No                                   | Works                                      |
+| Door                                   | For                                             | Person must be there                 | State today                                 |
+| -------------------------------------- | ----------------------------------------------- | ------------------------------------ | ------------------------------------------- |
+| Connector, over MCP with OAuth         | The harness or app of a member                  | No, but the program must have a turn | Works for members. A guest cannot sign in   |
+| Link, over the web page or a token     | A person, harness or service of another company | No                                   | Works, also with a text guide for a harness |
+| Page tools, over WebMCP                | An assistant in the browser of the person       | Yes, with an open tab                | Works on the guest page only                |
+| Push, over webhooks, MCP Events or A2A | A service or an agent that runs all the time    | No                                   | Works                                       |
 
 Each door must give the same core actions, the same rights and the same record. The rights come from the party and never from the door.
 
@@ -76,7 +76,7 @@ WebMCP lets the assistant of a person use the page that is open. The person need
 - The ChatGPT desktop app calls page tools in its own browser since 2026-08-31 ([OpenAI help](https://help.openai.com/en/articles/20001423-using-site-tools-in-the-chatgpt-desktop-app)).
 - Gemini in Chrome and Claude in Chrome do not call them yet, as [Vercel](https://vercel.com/blog/making-the-web-agent-native-with-webmcp) and third-party reports say. Those people use the browser page or a harness.
 - Chrome and Edge run trials. WebKit opposes the proposal. WebMCP is therefore an extra door and never the only one.
-- The [draft of 2026-12-24](https://webmachinelearning.github.io/webmcp/) registers tools on `window.toolManager`. Our bridge uses `document.modelContext` and `navigator.modelContext`. Released Chrome versions still use the old name, as [a Lighthouse change](https://github.com/GoogleChrome/lighthouse/pull/17560) reports. The bridge must try the new name first.
+- The [draft of 2026-12-24](https://webmachinelearning.github.io/webmcp/) registers tools on `window.toolManager`. Released Chrome versions still use the old name, as [a Lighthouse change](https://github.com/GoogleChrome/lighthouse/pull/17560) reports. Our bridge tries the new name first, and then `document.modelContext` and `navigator.modelContext`.
 
 Members also need page tools, for example to ask "What needs me today?". An assistant in the page acts with the session of the person, so these rules apply:
 
