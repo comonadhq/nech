@@ -24,7 +24,7 @@ interface FakeItem {
   readonly parts: Readonly<Record<string, Promise<Blob>>>;
 }
 
-type Answer = Response | Error;
+type Answer = Response | Error | Promise<Response>;
 
 function openBrowser({
   answers,
@@ -67,7 +67,7 @@ function openBrowser({
       calls.push(`read ${address}`);
       if (!(init?.signal instanceof AbortSignal))
         throw new Error("The read has no time limit");
-      const answer = left.shift();
+      const answer = await left.shift();
       if (answer instanceof Response) return answer;
       throw answer ?? new Error("The test has no more answers");
     },
@@ -169,8 +169,27 @@ describe("[control:public-copy-text] copy of a page", () => {
     const { shown, copy } = openBrowser({
       answers: [page("Not found", 404), page(TERMS_MARKDOWN)],
     });
-    await Promise.all([copy(), copy()]);
+    await Promise.all([copy(), copy(pagePrompt)]);
     expect(shown).toEqual(["quiet", "quiet", "copied"]);
+  });
+
+  test("a slow read shows after a short time, and the same press again waits for that read", async () => {
+    jest.useFakeTimers();
+    const slow = Promise.withResolvers<Response>();
+    const { calls, shown, clipboard, copy } = openBrowser({
+      answers: [slow.promise],
+    });
+    const press = copy();
+    jest.advanceTimersByTime(299);
+    expect(shown).toEqual(["quiet"]);
+    jest.advanceTimersByTime(1);
+    expect(shown).toEqual(["quiet", "reading"]);
+    await copy();
+    slow.resolve(page(TERMS_MARKDOWN));
+    await press;
+    expect(calls).toEqual(["read /terms.md", "write"]);
+    expect(shown).toEqual(["quiet", "reading", "copied"]);
+    expect(clipboard.text).toBe(`text/plain|${TERMS_MARKDOWN}`);
   });
 
   test("the control offers the copy again after a short time, but a failure stays", async () => {

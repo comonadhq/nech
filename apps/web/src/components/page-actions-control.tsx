@@ -5,11 +5,14 @@ import type { AssistantLinks } from "../lib/public-page/page-prompt";
 import { onFirstUse } from "./docs/first-use";
 
 const READ_LIMIT_MS = 10_000;
+const SLOW_AFTER_MS = 300;
 const COPIED_MS = 2_400;
 
-export type CopyAnswer = "copied" | "failed" | undefined;
+export type CopyAnswer = "reading" | "copied" | "failed" | undefined;
 
-export type CopyPage = (textOf?: (markdown: string) => string) => Promise<void>;
+type TextOf = (markdown: string) => string;
+
+export type CopyPage = (textOf?: TextOf) => Promise<void>;
 
 export interface PageActionsProps {
   readonly markdown: string;
@@ -24,17 +27,24 @@ async function readPage(address: string): Promise<string> {
   return answer.text();
 }
 
+const asMarkdown: TextOf = (markdown) => markdown;
+
 export function pageCopier(
   address: string,
   show: (answer: CopyAnswer) => void,
 ): CopyPage {
   let newest = 0;
-  return async (textOf = (markdown) => markdown) => {
+  let reading: TextOf | undefined;
+  return async (textOf = asMarkdown) => {
+    if (textOf === reading) return;
+    reading = textOf;
     const press = ++newest;
     const answer = (result?: CopyAnswer) => {
       if (press === newest) show(result);
     };
     answer();
+    const slow = setTimeout(answer, SLOW_AFTER_MS, "reading");
+    let result: CopyAnswer = "copied";
     try {
       await navigator.clipboard.write([
         new ClipboardItem({
@@ -43,11 +53,14 @@ export function pageCopier(
           ),
         }),
       ]);
-      answer("copied");
-      setTimeout(answer, COPIED_MS);
     } catch {
-      answer("failed");
+      result = "failed";
     }
+    clearTimeout(slow);
+    if (press !== newest) return;
+    reading = undefined;
+    show(result);
+    if (result === "copied") setTimeout(answer, COPIED_MS);
   };
 }
 
@@ -58,8 +71,14 @@ const PageActionsButtons = onFirstUse<
   PageActionsProps & { readonly copy: CopyPage }
 >(loadButtons, ({ markdown }) => <a href={markdown}>View as Markdown</a>);
 
+const SPOKEN = {
+  reading: "Copying",
+  copied: "Copied",
+  opening: "Opening the menu",
+} as const;
+
 export function PageActionsControl(page: PageActionsProps) {
-  const [answer, setAnswer] = useState<CopyAnswer>();
+  const [answer, setAnswer] = useState<CopyAnswer | "opening">();
   const [copy] = useState(() => pageCopier(page.markdown, setAnswer));
   const region = useRef<HTMLDivElement>(null);
   const buttons = useMemo(
@@ -79,7 +98,16 @@ export function PageActionsControl(page: PageActionsProps) {
           event.preventDefault();
           event.stopImmediatePropagation();
           void copy();
-        } else loadButtons().catch(() => setAnswer("failed"));
+          return;
+        }
+        const slow = setTimeout(setAnswer, SLOW_AFTER_MS, "opening");
+        loadButtons()
+          .then(
+            () =>
+              setAnswer((shown) => (shown === "opening" ? undefined : shown)),
+            () => setAnswer("failed"),
+          )
+          .finally(() => clearTimeout(slow));
       },
       { capture: true, signal: listening.signal },
     );
@@ -88,11 +116,18 @@ export function PageActionsControl(page: PageActionsProps) {
 
   return (
     <>
-      <div ref={region} className="page-copy" data-answer={answer}>
+      <div
+        ref={region}
+        className="page-copy group/copy"
+        data-answer={answer}
+        aria-busy={answer === "reading" || answer === "opening"}
+      >
         {buttons}
       </div>
       <p aria-live="polite" className="page-copy-answer">
-        {answer === "copied" ? <span className="sr-only">Copied</span> : null}
+        {answer === undefined || answer === "failed" ? null : (
+          <span className="sr-only">{SPOKEN[answer]}</span>
+        )}
         {answer === "failed" ? (
           <>
             That did not work. <a href={page.markdown}>Open the Markdown</a> and

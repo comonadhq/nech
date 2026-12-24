@@ -46,14 +46,18 @@ export function PageActionsButtons({
           variant="ghost"
           className={cn(
             BUTTON_CLASS,
-            "grid w-full rounded-l-[0.6875rem] md:w-48",
+            "grid w-full rounded-l-[0.6875rem] group-data-[answer=reading]/copy:cursor-progress group-data-[answer=reading]/copy:bg-surface-hover group-data-[answer=reading]/copy:opacity-75 md:w-48",
           )}
         >
           <span className="page-copy-label">
             <Copy aria-hidden="true" className="size-4 shrink-0" />
             Copy as Markdown
           </span>
-          <span className="page-copy-label">
+          <span className="page-copy-label" data-for="reading">
+            <Copy aria-hidden="true" className="size-4 shrink-0" />
+            Copying
+          </span>
+          <span className="page-copy-label" data-for="copied">
             <Check aria-hidden="true" className="size-4 shrink-0" />
             Copied
           </span>
@@ -65,7 +69,7 @@ export function PageActionsButtons({
           className={cn(
             buttonVariants({ variant: "ghost" }),
             BUTTON_CLASS,
-            "-ml-px w-11 rounded-r-[0.6875rem] p-0 md:w-10",
+            "-ml-px w-11 rounded-r-[0.6875rem] p-0 group-data-[answer=opening]/copy:cursor-progress group-data-[answer=opening]/copy:bg-surface-hover group-data-[answer=opening]/copy:opacity-75 md:w-10",
           )}
         >
           <ChevronDown aria-hidden="true" className="size-5" />

@@ -106,6 +106,46 @@ test.describe("the control of a page", () => {
     await expect(menuButton(page)).toBeFocused();
   });
 
+  test("a press on a slow network shows that the copy runs, and a second press waits for it", async ({
+    page,
+  }) => {
+    const markdown = await readMarkdown(page);
+    await openPage(page);
+    let reads = 0;
+    const slow = Promise.withResolvers<void>();
+    await page.route("**/*.md", async (route) => {
+      reads += 1;
+      await slow.promise;
+      await route.continue();
+    });
+    await copyButton(page).click();
+    const copying = page.getByRole("button", { name: "Copying" });
+    await expect(copying).toBeVisible();
+    await expect(answer(page)).toHaveText("Copying");
+    await expect(page.locator('.page-copy[aria-busy="true"]')).toBeVisible();
+    await copying.click();
+    slow.resolve();
+    await seeCopied(page);
+    expect(await clipboardText(page)).toBe(markdown);
+    expect(reads).toBe(1);
+  });
+
+  test("the menu button shows that the menu loads on a slow network", async ({
+    page,
+  }) => {
+    await openPage(page);
+    const slow = Promise.withResolvers<void>();
+    await page.route("**/_next/static/**", async (route) => {
+      await slow.promise;
+      await route.continue();
+    });
+    await menuButton(page).click();
+    await expect(answer(page)).toHaveText("Opening the menu");
+    slow.resolve();
+    await expect(items(page).first()).toBeVisible();
+    await expect(answer(page)).toBeEmpty();
+  });
+
   test("a failed read leaves the clipboard as it was and links to the Markdown", async ({
     page,
   }) => {

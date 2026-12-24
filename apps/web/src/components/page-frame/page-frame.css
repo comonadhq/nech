@@ -163,12 +163,14 @@
     gap: 0.5rem;
   }
 
-  .page-copy-label + .page-copy-label,
-  .page-copy[data-answer="copied"] .page-copy-label {
+  .page-copy-label[data-for],
+  .page-copy:is([data-answer="reading"], [data-answer="copied"])
+    .page-copy-label {
     visibility: hidden;
   }
 
-  .page-copy[data-answer="copied"] .page-copy-label + .page-copy-label {
+  .page-copy[data-answer="reading"] .page-copy-label[data-for="reading"],
+  .page-copy[data-answer="copied"] .page-copy-label[data-for="copied"] {
     visibility: visible;
   }
 
