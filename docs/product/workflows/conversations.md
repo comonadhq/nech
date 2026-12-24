@@ -29,7 +29,7 @@ Trigger: the user opens a link, a sidebar row, a quick switch result or `/w/[wor
 3. The server loads the conversation, its members and the latest 50 feed messages.
 4. The browser requests the same view again and starts the realtime stream.
 
-Result: the Threads view shows the feed from oldest to newest, with the composer below it. The code does not scroll the feed to the newest message.
+Result: the Threads view shows the feed from oldest to newest, with the composer below it. The feed opens at the first unread message, or at the newest one when all are read.
 
 Failure paths:
 
@@ -120,9 +120,9 @@ Trigger: the user writes in the composer.
 
 Result: the message is in the feed, and the composer is ready for the next one.
 
-The composer starts with one line and grows with the text. A setting in the account menu changes the send key to Cmd or Ctrl with Enter. On a touch screen, Enter adds a line and the button sends. Enter in an IME composition or in the open member menu does not send.
+The composer starts with one line and grows with the text. A setting in the account menu changes the send key to Cmd or Ctrl with Enter. On a touch screen, Enter adds a line and the button sends. Enter in an IME composition does not send. While the member menu shows a match, Enter selects it.
 
-The app keeps one draft for each conversation of each workspace. A draft stays until the user sends it, reloads the page or signs out.
+The app keeps one draft for each conversation of each workspace. A draft stays until the user sends it, reloads the page or signs out. An ended session or a different person on the same browser also removes it.
 
 Failure paths:
 
@@ -131,7 +131,9 @@ Failure paths:
 - Retry uses the same key, so a message that arrived before gives no second one. When earlier messages also failed, the button shows "Retry 2 in order" and sends the oldest first.
 - A failure also stops the messages that wait behind it. A message that the user writes after the failure goes out at once.
 - Delete removes the failed text from the browser. It does not return the text to the composer.
-- A page reload or a sign-out removes failed texts.
+- When the server gave no answer, the text says "Not confirmed". The message can be in the chat already, and Retry is safe.
+- A send that fails after the user opened a different conversation shows a message with the button Open.
+- A page reload, a sign-out or an ended session removes failed texts.
 
 ### Reply in a thread
 

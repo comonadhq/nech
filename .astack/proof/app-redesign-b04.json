@@ -52,6 +52,10 @@
       "obligation": "COMPOSER-KEY-01"
     },
     {
+      "path": "apps/app/src/components/feed/artefact-attachment-picker.tsx",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
       "path": "apps/app/src/components/feed/latest-reply-summary-bar.tsx",
       "obligation": "FEED-READ-01"
     },
@@ -142,6 +146,10 @@
     {
       "path": "apps/app/src/lib/read-position.ts",
       "obligation": "FEED-READ-01"
+    },
+    {
+      "path": "apps/app/src/lib/realtime-refresh.ts",
+      "obligation": "FEED-OPEN-01"
     },
     {
       "path": "apps/app/src/lib/send-key.ts",
@@ -482,6 +490,7 @@
   ],
   "limits": [
     "The model does not show how a person looks at the screen. The browser controls examine scroll, tab and layer.",
-    "The model has no reload during a send. A reload removes unsent texts."
+    "The model has no reload during a send. A reload removes unsent texts.",
+    "A send is one step in the model, and the model has no Delete. The control b04-outbox-order examines each mix of write, send, fail, retry and delete in 8 steps, also during a send."
   ]
 }

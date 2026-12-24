@@ -19,7 +19,9 @@
         "b04-new-line",
         "b04-new-line-place",
         "b04-e2e-open-unread",
-        "b04-e2e-open-newest"
+        "b04-e2e-open-newest",
+        "b04-e2e-return",
+        "b04-e2e-seek-again"
       ]
     },
     {
@@ -38,7 +40,7 @@
     },
     {
       "criterion": "FEED-STILL-01",
-      "controls": ["b04-history-floor", "b04-e2e-still"]
+      "controls": ["b04-history-floor", "b04-e2e-still", "b04-history-events"]
     },
     {
       "criterion": "COMPOSER-KEY-01",
@@ -53,7 +55,10 @@
         "b04-send-queue",
         "b04-unsent-place",
         "b04-e2e-failed-send",
-        "b04-e2e-lost-answer"
+        "b04-e2e-lost-answer",
+        "b04-outbox-retry-ahead",
+        "b04-failed-elsewhere",
+        "b04-e2e-failed-elsewhere"
       ]
     },
     {
@@ -62,12 +67,13 @@
         "b04-draft-scope",
         "b04-send-signed-out",
         "b04-e2e-early-text",
-        "b04-e2e-drafts"
+        "b04-e2e-drafts",
+        "b04-one-person"
       ]
     },
     {
       "criterion": "FEED-AXE-01",
-      "controls": ["b04-e2e-composer-size", "b04-e2e-axe"]
+      "controls": ["b04-e2e-composer-size", "b04-e2e-axe", "b04-e2e-many-files"]
     }
   ],
   "exemptions": []

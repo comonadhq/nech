@@ -43,21 +43,23 @@ It loads 5 pages of 100 at most. Then it opens at the oldest loaded Message, and
 ### D6. New Messages do not move the text
 
 The feed holds the first visible Message at its place after each change. It follows the end only while the person is at the end.
+Messages that leave the newest page stay in memory until the person is at the end again. Older pages load again only after a gap, a refresh or an event that changes them in this Conversation.
 
 ### D7. Enter sends, and a setting changes it
 
 `Enter` sends and `Shift+Enter` adds a line. The account menu changes this to `Cmd` or `Ctrl` with `Enter`.
-On a touch screen `Enter` adds a line, because the screen keyboard has no `Shift+Enter`. `Enter` in an IME composition or in an open Mention menu never sends.
+On a touch screen `Enter` adds a line, because the screen keyboard has no `Shift+Enter`. `Enter` in an IME composition never sends. While the Mention menu shows a match, `Enter` selects it, and a held key does not send.
 
 ### D8. Drafts and unsent Messages belong to one Conversation
 
-They live in the memory of the page, with the Workspace and the Conversation as the key. A sign-out clears them.
+They live in the memory of the page. The key is the Workspace, the Participant and the Conversation. A sign-out, an ended session or a different person on the same browser clears them.
 The browser stores no Message text, so a reload removes them.
 
 ### D9. One send runs at a time, in the order written
 
 A failure stops the texts that wait behind it. Retry sends the failed texts up to the selected one, the oldest first, with their first keys.
-A text that the person writes after a failure goes out at once. The feed then shows the failed text at its place, with Retry and Delete.
+A text that the person writes after a failure goes out at once. A failure in a Conversation that is not open shows a message with a link to it.
+When the server gave no answer, the text says "Not confirmed", because the Message can be in the chat already. The feed then shows the failed text at its place, with Retry and Delete.
 
 ## Domain and effects
 
