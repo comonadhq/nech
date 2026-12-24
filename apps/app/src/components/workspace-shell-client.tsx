@@ -789,7 +789,10 @@ export function WorkspaceShellClient({
             </TabsPanel>
           ) : null}
           {auditConversationId ? (
-            <TabsPanel value="audit">
+            <TabsPanel
+              value="audit"
+              className="mt-0 min-h-0 flex-1 overflow-y-auto"
+            >
               <ChannelAuditPanel
                 key={auditConversationId}
                 workspaceSlug={workspaceSlug}

@@ -682,6 +682,24 @@ test.describe("on a phone", () => {
   });
 });
 
+test("[control:b04-e2e-audit-scroll] on a phone, Load more of the Channel Audit comes into the view", async ({
+  board,
+  page,
+}) => {
+  const { alice, sql, id, general } = board;
+  await sql`insert into public.audit_events (workspace_id, actor_participant_id, event_type, entity_type, entity_id, metadata)
+    select ${id}, ${alice.id}, 'channel.updated', 'conversation', ${general}, ${sql.json({ conversation_id: general })}
+    from generate_series(1, 25)`;
+  await alice.login(page, "channels/general?view=audit");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const more = page.getByRole("button", { name: "Load more" });
+  await expect(more).toBeVisible();
+  const panel = page.getByRole("tabpanel", { name: "Channel Audit" });
+  await panel.hover();
+  await page.mouse.wheel(0, 5_000);
+  await expect(more).toBeInViewport({ ratio: 1 });
+});
+
 test("[control:b04-e2e-many-files] with 50 files on a small phone, the list scrolls and the field and Send stay in view", async ({
   board,
   page,
