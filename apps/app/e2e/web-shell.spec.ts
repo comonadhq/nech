@@ -1423,6 +1423,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(bobPage).toHaveURL(
         new RegExp(`${WEB_ORIGIN}/w/${fixture.wsASlug}`),
       );
+      await expect(bobPage.getByTestId("realtime-status")).toHaveText("Live");
       const browseCollab = bobPage
         .locator("li")
         .filter({ hasText: collabSlug });
