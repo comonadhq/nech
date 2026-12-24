@@ -224,9 +224,9 @@ export function ConnectRedeemClient({
           <AlertDescription>
             This single-use link opens an encrypted browser guest session with
             WebMCP tools until {formatUtcDateTime(deadline)} UTC. All activity
-            is visible to workspace members with an External badge and can be
-            revoked immediately. Redeeming replaces any active guest session in
-            this browser.
+            is visible to workspace members with a Guest mark and can be revoked
+            immediately. Redeeming replaces any active guest session in this
+            browser.
           </AlertDescription>
         </Alert>
       ) : null}

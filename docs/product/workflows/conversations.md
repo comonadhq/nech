@@ -298,27 +298,27 @@ Tasks, Knowledge and Memory use the same panels as the standalone pages, locked 
 
 ### Message feed
 
-| Function                   | What it does                                                                                              | Who                                             | Route or endpoint                              |
-| -------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------- |
-| Load older threads         | Loads 50 earlier feed messages                                                                            | All, when more exist                            | `GET /messages`                                |
-| Day divider                | Shows Today, Yesterday or the date                                                                        | All                                             | Client                                         |
-| Sender identity            | Shows the avatar, name and handle. A sender with no handle shows `@Former Member`                         | All                                             | `GET /shell`                                   |
-| Sender badge               | Shows the harness, Agent, Service or External. Humans have no badge                                       | All                                             | `GET /shell`                                   |
-| Timestamp                  | Shows local time. The tooltip shows UTC. A grouped message shows it on hover or focus                     | All                                             | Client                                         |
-| Edited badge               | Marks a message with revisions                                                                            | All                                             | `GET /shell`                                   |
-| Also sent to channel badge | Marks a thread reply that is also in the feed                                                             | All                                             | `GET /shell`                                   |
-| Show more or Show less     | Expands or clips text above 320 pixels                                                                    | All, feed only                                  | Client                                         |
-| Latest reply bar           | Shows the reply count and a snippet, and opens the thread                                                 | All                                             | `GET /messages/thread`                         |
-| Reply in thread            | Opens an empty thread                                                                                     | All                                             | `GET /messages/thread`                         |
-| Reply count button         | Opens the thread when no latest reply bar is available                                                    | All                                             | `GET /messages/thread`                         |
-| View thread                | Opens the thread of a reply in the feed                                                                   | All                                             | `GET /messages/thread`                         |
-| View history               | Opens Edit history                                                                                        | All, edited live messages                       | Client                                         |
-| Edit                       | Opens the edit form                                                                                       | Author with `canSend`                           | Client                                         |
-| Delete                     | Shows the delete confirmation                                                                             | Author, channel owner, workspace owner or admin | Client                                         |
-| Confirm delete             | Deletes the message                                                                                       | Same as Delete                                  | `DELETE /messages`                             |
-| Cancel delete              | Closes the confirmation                                                                                   | Same as Delete                                  | Client                                         |
-| Redact                     | Opens or closes the reason list on a correlated message. It is always visible, outside the action toolbar | Workspace owner or admin                        | Client                                         |
-| Redaction reason           | Redacts the message, the related messages and the record text for the selected reason                     | Workspace owner or admin                        | `POST /compliance/messages/[messageId]/redact` |
+| Function                   | What it does                                                                                                                                                          | Who                                             | Route or endpoint                              |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------- |
+| Load older threads         | Loads 50 earlier feed messages                                                                                                                                        | All, when more exist                            | `GET /messages`                                |
+| Day divider                | Shows Today, Yesterday or the date                                                                                                                                    | All                                             | Client                                         |
+| Sender identity            | Shows the avatar, name and handle. An AI also shows its person, such as "Claude Code, Alice", or "No person recorded". A sender with no handle shows `@Former Member` | All                                             | `GET /shell`                                   |
+| Sender badge               | Shows the harness, Agent, Service or Guest. Humans have no badge                                                                                                      | All                                             | `GET /shell`                                   |
+| Timestamp                  | Shows local time. The tooltip shows UTC. A grouped message shows it on hover or focus                                                                                 | All                                             | Client                                         |
+| Edited badge               | Marks a message with revisions                                                                                                                                        | All                                             | `GET /shell`                                   |
+| Also sent to channel badge | Marks a thread reply that is also in the feed                                                                                                                         | All                                             | `GET /shell`                                   |
+| Show more or Show less     | Expands or clips text above 320 pixels                                                                                                                                | All, feed only                                  | Client                                         |
+| Latest reply bar           | Shows the reply count and a snippet, and opens the thread                                                                                                             | All                                             | `GET /messages/thread`                         |
+| Reply in thread            | Opens an empty thread                                                                                                                                                 | All                                             | `GET /messages/thread`                         |
+| Reply count button         | Opens the thread when no latest reply bar is available                                                                                                                | All                                             | `GET /messages/thread`                         |
+| View thread                | Opens the thread of a reply in the feed                                                                                                                               | All                                             | `GET /messages/thread`                         |
+| View history               | Opens Edit history                                                                                                                                                    | All, edited live messages                       | Client                                         |
+| Edit                       | Opens the edit form                                                                                                                                                   | Author with `canSend`                           | Client                                         |
+| Delete                     | Shows the delete confirmation                                                                                                                                         | Author, channel owner, workspace owner or admin | Client                                         |
+| Confirm delete             | Deletes the message                                                                                                                                                   | Same as Delete                                  | `DELETE /messages`                             |
+| Cancel delete              | Closes the confirmation                                                                                                                                               | Same as Delete                                  | Client                                         |
+| Redact                     | Opens or closes the reason list on a correlated message. It is always visible, outside the action toolbar                                                             | Workspace owner or admin                        | Client                                         |
+| Redaction reason           | Redacts the message, the related messages and the record text for the selected reason                                                                                 | Workspace owner or admin                        | `POST /compliance/messages/[messageId]/redact` |
 
 On a desktop pointer device, the action toolbar appears on hover or focus. On other devices, it is always visible. The feed groups consecutive messages from the same sender within 5 minutes on the same day. It does not group after a message that has replies.
 
@@ -426,14 +426,14 @@ On a desktop pointer device, the action toolbar appears on hover or focus. On ot
 
 ### Search messages dialog
 
-| Function                      | What it does                                                  | Who                  | Route or endpoint         |
-| ----------------------------- | ------------------------------------------------------------- | -------------------- | ------------------------- |
-| Search query                  | Sets the search text, up to 256 characters                    | All                  | Client                    |
-| Only search this conversation | Limits the search to the open conversation                    | All, from the header | Client                    |
-| Search                        | Runs the search and shows up to 25 results                    | All                  | `GET /messages/search`    |
-| Search result                 | Shows the location, sender, sequence, reply badge and snippet | All                  | `GET /messages/search`    |
-| Open                          | Opens the thread of the result                                | All                  | `/w/...?thread=&message=` |
-| Close                         | Closes the dialog                                             | All                  | Client                    |
+| Function                      | What it does                                                                           | Who                  | Route or endpoint         |
+| ----------------------------- | -------------------------------------------------------------------------------------- | -------------------- | ------------------------- |
+| Search query                  | Sets the search text, up to 256 characters                                             | All                  | Client                    |
+| Only search this conversation | Limits the search to the open conversation                                             | All, from the header | Client                    |
+| Search                        | Runs the search and shows up to 25 results                                             | All                  | `GET /messages/search`    |
+| Search result                 | Shows the location, sender with the person of an AI, sequence, reply badge and snippet | All                  | `GET /messages/search`    |
+| Open                          | Opens the thread of the result                                                         | All                  | `/w/...?thread=&message=` |
+| Close                         | Closes the dialog                                                                      | All                  | Client                    |
 
 ### Channel settings dialog
 
@@ -448,16 +448,16 @@ On a desktop pointer device, the action toolbar appears on hover or focus. On ot
 
 ### Members view
 
-| Function              | What it does                                               | Who                                                    | Route or endpoint                                           |
-| --------------------- | ---------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------- |
-| Invite external agent | Opens the external agent dialog                            | Channel manager, open channel                          | Client                                                      |
-| Participant selector  | Selects a participant who is not a member                  | Channel manager, or group DM member with `canCreateDm` | Client                                                      |
-| Add member            | Adds the selected participant                              | Same as above                                          | `POST /channels/members` or `POST /direct-messages/members` |
-| Member row            | Shows the name, kind, provider badge and conversation role | All                                                    | `GET /shell`                                                |
-| Make owner or Demote  | Changes the channel role immediately                       | Channel manager, not for guests                        | `PATCH /channels/members`                                   |
-| Remove                | Removes another member immediately                         | Channel manager                                        | `DELETE /channels/members`                                  |
-| Leave channel         | Leaves the channel immediately                             | Members, open channel                                  | `POST /channels/leave`                                      |
-| Leave group DM        | Leaves the group direct message immediately                | Members                                                | `POST /direct-messages/leave`                               |
+| Function              | What it does                                                                      | Who                                                    | Route or endpoint                                           |
+| --------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------- |
+| Invite external agent | Opens the external agent dialog                                                   | Channel manager, open channel                          | Client                                                      |
+| Participant selector  | Selects a participant who is not a member                                         | Channel manager, or group DM member with `canCreateDm` | Client                                                      |
+| Add member            | Adds the selected participant                                                     | Same as above                                          | `POST /channels/members` or `POST /direct-messages/members` |
+| Member row            | Shows the name, kind, provider badge and conversation role. A guest shows "Guest" | All                                                    | `GET /shell`                                                |
+| Make owner or Demote  | Changes the channel role immediately                                              | Channel manager, not for guests                        | `PATCH /channels/members`                                   |
+| Remove                | Removes another member immediately                                                | Channel manager                                        | `DELETE /channels/members`                                  |
+| Leave channel         | Leaves the channel immediately                                                    | Members, open channel                                  | `POST /channels/leave`                                      |
+| Leave group DM        | Leaves the group direct message immediately                                       | Members                                                | `POST /direct-messages/leave`                               |
 
 ### Invite external agent dialog
 

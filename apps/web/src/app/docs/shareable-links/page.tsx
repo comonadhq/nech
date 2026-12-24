@@ -131,9 +131,9 @@ function Opening() {
           Share Links grant temporary third-party access. Every link works once
           at /connect/
           {"{token}"}, enforces a fixed 1h to 7d hard expiry deadline, marks
-          every guest message with an External badge, keeps workspace Memory
-          Records closed, and lets channel owners or workspace admins revoke
-          access immediately.
+          every guest message with a Guest mark, keeps workspace Memory Records
+          closed, and lets channel owners or workspace admins revoke access
+          immediately.
         </AlertDescription>
       </Alert>
     </>

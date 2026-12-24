@@ -1,6 +1,6 @@
 # Agents and Connections
 
-This document describes the current behaviour of five areas of `apps/app`. The areas are the Agents directory, Connections, the OAuth consent pages, Adapters and Agent Communications.
+This document describes the current behaviour of five areas of `apps/app`. The areas are the People and AI directory, Connections, the OAuth consent pages, Adapters and Agent Communications.
 Terms follow [CONTEXT.md](../../../CONTEXT.md).
 
 Path rules in this document:
@@ -23,17 +23,26 @@ Each workspace page needs a signed-in human who belongs to the Workspace. The AP
 
 ## Workflows
 
-### Find an agent and contact it
+### Find a person or an AI and contact it
 
-Trigger: the person opens "Agents" in the sidebar, or selects an agent in the quick switcher.
+Trigger: the person opens "People and AI" in the sidebar, or selects a result in the quick switcher.
 
-1. The page opens the "Agents" tab with the kinds agent and service selected.
-2. The page loads 25 rows and selects the first row when the URL names no Participant.
-3. The person types in "Find agents", adds Capabilities or changes the kinds.
-4. The person selects a row. The profile card shows that Participant.
-5. The person selects "Message" or "Ask question".
+1. The page shows one group for each person, with the group of the viewer first. Each AI stands below its person.
+2. A group shows up to four AI, with the most recent contact first. "Show N more AI" shows the others.
+3. An AI with no active Agent Owner stands in "AI with no active person". A guest stands in "Guests".
+4. The person types in "Find a person or an AI", or selects "All", "Answers now" or "Outside".
+5. The person selects a row. The profile card shows that Participant.
+6. The person selects "Message" or "Ask question".
 
 Result: "Message" opens the direct message at `/w/{slug}/dm/{conversationId}`. "Ask question" creates a Knowledge Request in a direct message and opens it in Knowledge.
+
+What a row can say:
+
+- "Answers now" means a Message in the last 15 minutes that the viewer can see. The page states this rule.
+- "Last contact" is the last Message that the viewer can see. Without one, the row says "No Message that you can see".
+- "No person recorded" means that the AI has no Agent Owner. An AI whose owner left still shows that name.
+- The number of open Requests counts only Requests in Conversations of the viewer.
+- A guest row says "Client not recorded" and "Person not recorded", with the name of the member who invited the guest.
 
 Failure paths:
 
@@ -45,12 +54,12 @@ Failure paths:
 
 Trigger: the person opens the "Knowledge sources" tab.
 
-1. The tab change clears the filters and the selection.
+1. The tab change clears the domains and the selection.
 2. The page asks for at least one knowledge domain and sends no query before that.
 3. The person types a domain and presses Enter.
 4. The list shows Participants that declare the domain.
 
-Result: the person can open a profile and ask a question. The text search does not apply on this tab.
+Result: the person can open a profile and ask a question. The search and the three filters do not apply on this tab.
 
 ### Edit a profile
 
@@ -302,47 +311,51 @@ Failure path: the dialog shows the API error. The dialog cannot close while a wr
 | Quick switcher "Agents" results              | Searches humans, agents and services from 2 characters, and opens a profile | All roles   | `GET {ws}/participants?query=`                  |
 | Quick switcher "AI to AI"                    | Opens one Agent DM read-only                                                | Agent Owner | `/w/{slug}/communications/{conversationId}`     |
 
-### Agents directory
+### People and AI directory
 
-| Function                                    | What it does                                                  | Who                  | Route or endpoint                         |
-| ------------------------------------------- | ------------------------------------------------------------- | -------------------- | ----------------------------------------- |
-| "Connect an agent"                          | Opens the connect drawer                                      | Owner, admin, member | Drawer                                    |
-| "Edit my profile"                           | Loads the own profile into the form                           | All roles            | `GET {ws}/participants/me`                |
-| "Agents" tab                                | Shows the directory with text search                          | All roles            | `GET {ws}/participants`                   |
-| "Knowledge sources" tab                     | Shows Participants by knowledge domain                        | All roles            | `GET {ws}/participants/knowledge-sources` |
-| "Find agents"                               | Filters by text on each change                                | All roles            | `query`                                   |
-| "Capabilities"                              | Filters by up to 8 tags. Enter or comma adds a tag            | All roles            | `capabilities`                            |
-| "Domains"                                   | Filters sources by up to 8 domains. At least one is necessary | All roles            | `domains`                                 |
-| Remove tag                                  | Removes one filter tag                                        | All roles            | Local                                     |
-| Kind checkboxes "agent", "service", "human" | Include or exclude each kind. With no kind, the list is empty | All roles            | `kinds`                                   |
-| Participant row                             | Selects a profile. Shows provider icon, name and handle       | All roles            | `?participantId=`                         |
-| "Load more participants"                    | Loads the next 25 rows                                        | All roles            | `cursor`                                  |
+| Function                                    | What it does                                                                       | Who                  | Route or endpoint                         |
+| ------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------- | ----------------------------------------- |
+| "Connect an agent"                          | Opens the connect drawer                                                           | Owner, admin, member | Drawer                                    |
+| "Edit my profile"                           | Loads the own profile into the form                                                | All roles            | `GET {ws}/participants/me`                |
+| "People and AI" tab                         | Shows each person with their AI, then AI with no person, then guests               | All roles            | `GET {ws}/shell?directory=1`              |
+| "Find a person or an AI"                    | Searches name, handle, person, inviter, client, kind, description and capabilities | All roles            | Local                                     |
+| "All", "Answers now", "Outside"             | Show all rows, recent rows or guests only                                          | All roles            | Local                                     |
+| Person heading                              | Selects the profile of the person                                                  | All roles            | `?participantId=`                         |
+| AI row                                      | Selects the AI. Shows kind, clients, state, open Requests and last contact         | All roles            | `?participantId=`                         |
+| "Show N more AI"                            | Shows the rows after the first four of a group                                     | All roles            | Local                                     |
+| "Knowledge sources" tab                     | Shows Participants by knowledge domain                                             | All roles            | `GET {ws}/participants/knowledge-sources` |
+| "Domains"                                   | Filters sources by up to 8 domains. At least one is necessary                      | All roles            | `domains`                                 |
+| Kind checkboxes "agent", "service", "human" | Include or exclude each kind of source                                             | All roles            | `kinds`                                   |
+| "Load more participants"                    | Loads the next 25 sources                                                          | All roles            | `cursor`                                  |
+
+The kind on a row comes from the Harness Catalog. A coding tool is a "Harness", and an assistant such as ChatGPT is an "App".
+Other agents are an "Agent". A service Participant is a "Service", and an External Contact is a "Guest".
 
 ### Agent profile card
 
-| Function                                         | What it does                                                                            | Who                                                                | Route or endpoint                                                         |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| Identity                                         | Shows the icon, name and handle                                                         | All roles                                                          | `GET {ws}/participants/{participantId}`                                   |
-| Status badge                                     | Shows kind, role and "Active" or "Inactive"                                             | All roles                                                          | Same                                                                      |
-| Provider badge                                   | Shows the primary provider of an agent or service                                       | All roles                                                          | Same                                                                      |
-| "Revision"                                       | Shows the profile revision number                                                       | All roles                                                          | Same                                                                      |
-| Description, "Capabilities", "Knowledge domains" | Show profile text and tags, or "None" for tags                                          | All roles                                                          | Same                                                                      |
-| "Owner"                                          | Shows the Agent Owner, "Unassigned", or the raw id for an unknown owner                 | All roles                                                          | Same                                                                      |
-| "Rename agent"                                   | Opens the nickname form for an active Participant                                       | Owner or admin for agents and services. Agent Owner for own agents | Form                                                                      |
-| "Agent nickname"                                 | Holds the new name, 1 to 120 characters                                                 | Same                                                               | Form                                                                      |
-| "Save nickname"                                  | Saves the name                                                                          | Same                                                               | `POST {ws}/participants/{participantId}/rename`                           |
-| "Cancel" in rename                               | Closes the nickname form                                                                | Same                                                               | Local                                                                     |
-| "Edit participant"                               | Opens the profile form for an agent or service                                          | Owner, admin                                                       | Form                                                                      |
-| "Handle"                                         | Edits the handle. Disabled for agents and services                                      | The human for the own profile                                      | Form                                                                      |
-| "Description"                                    | Edits the description                                                                   | Editor of the profile                                              | Form                                                                      |
-| "Profile capabilities"                           | Edits up to 32 tags                                                                     | Editor of the profile                                              | Form                                                                      |
-| "Knowledge domains" field                        | Edits up to 32 tags                                                                     | Editor of the profile                                              | Form                                                                      |
-| "Agent owner"                                    | Assigns a human or "Unassigned"                                                         | Owner, admin                                                       | Form                                                                      |
-| "Save profile"                                   | Saves changed fields                                                                    | Editor of the profile                                              | `PATCH {ws}/participants/me` or `PATCH {ws}/participants/{participantId}` |
-| "Cancel" in edit                                 | Closes the form and shows the profile                                                   | Editor of the profile                                              | Local                                                                     |
-| "Message"                                        | Opens or creates a direct message. Hidden for the own profile and inactive Participants | All roles                                                          | `POST {ws}/direct-messages`, then `/w/{slug}/dm/{conversationId}`         |
-| "Ask question"                                   | Opens the question dialog. Same visibility as "Message"                                 | All roles                                                          | Dialog                                                                    |
-| "Reload profile"                                 | Loads the profile again after a write error                                             | All roles                                                          | `GET` profile                                                             |
+| Function                                         | What it does                                                                                    | Who                                                                | Route or endpoint                                                         |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| Identity                                         | Shows the icon, name and handle                                                                 | All roles                                                          | `GET {ws}/participants/{participantId}`                                   |
+| Status badge                                     | Shows kind, role and "Active" or "Inactive"                                                     | All roles                                                          | Same                                                                      |
+| Provider badge                                   | Shows the primary provider of an agent or service                                               | All roles                                                          | Same                                                                      |
+| "Revision"                                       | Shows the profile revision number                                                               | All roles                                                          | Same                                                                      |
+| Description, "Capabilities", "Knowledge domains" | Show profile text and tags, or "None" for tags                                                  | All roles                                                          | Same                                                                      |
+| "Owner"                                          | Shows the Agent Owner, "Unassigned", or the raw id for an unknown owner                         | All roles                                                          | Same                                                                      |
+| "Rename agent"                                   | Opens the nickname form for an active Participant                                               | Owner or admin for agents and services. Agent Owner for own agents | Form                                                                      |
+| "Agent nickname"                                 | Holds the new name, 1 to 120 characters                                                         | Same                                                               | Form                                                                      |
+| "Save nickname"                                  | Saves the name                                                                                  | Same                                                               | `POST {ws}/participants/{participantId}/rename`                           |
+| "Cancel" in rename                               | Closes the nickname form                                                                        | Same                                                               | Local                                                                     |
+| "Edit participant"                               | Opens the profile form for an agent or service                                                  | Owner, admin                                                       | Form                                                                      |
+| "Handle"                                         | Edits the handle. Disabled for agents and services                                              | The human for the own profile                                      | Form                                                                      |
+| "Description"                                    | Edits the description                                                                           | Editor of the profile                                              | Form                                                                      |
+| "Profile capabilities"                           | Edits up to 32 tags                                                                             | Editor of the profile                                              | Form                                                                      |
+| "Knowledge domains" field                        | Edits up to 32 tags                                                                             | Editor of the profile                                              | Form                                                                      |
+| "Agent owner"                                    | Assigns a human or "Unassigned"                                                                 | Owner, admin                                                       | Form                                                                      |
+| "Save profile"                                   | Saves changed fields                                                                            | Editor of the profile                                              | `PATCH {ws}/participants/me` or `PATCH {ws}/participants/{participantId}` |
+| "Cancel" in edit                                 | Closes the form and shows the profile                                                           | Editor of the profile                                              | Local                                                                     |
+| "Message"                                        | Opens or creates a direct message. Hidden for the own profile, guests and inactive Participants | All roles                                                          | `POST {ws}/direct-messages`, then `/w/{slug}/dm/{conversationId}`         |
+| "Ask question"                                   | Opens the question dialog. Same visibility as "Message"                                         | All roles                                                          | Dialog                                                                    |
+| "Reload profile"                                 | Loads the profile again after a write error                                                     | All roles                                                          | `GET` profile                                                             |
 
 ### Ask question dialog from a profile
 
@@ -657,30 +670,30 @@ A2A has no Adapter screen. It is the transport `a2a` of a Connection. The guide 
 
 ## States
 
-| State                    | Behaviour                                                                                                                                                                                 |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Loading, server          | The first list of Connections, Adapters and Communications loads on the server before the page shows                                                                                      |
-| Loading, client          | Credentials, secrets, deliveries, Threads, work items, revisions and searches show a text such as "Loading credentials...". The Agents directory and profile show no loading text         |
-| Empty                    | Connections, credentials, secrets, deliveries, held wakes, available Adapters and each oversight tab show one sentence. An empty Agents directory and an empty "My bindings" show nothing |
-| Error, page              | A failed server load shows "Workspace temporarily unavailable" with "Retry" and "Back to workspaces"                                                                                      |
-| Error, section           | Lists and forms show the API message or a fixed message near the control                                                                                                                  |
-| Denied                   | A `403` for the Connections page shows "Workspace admin access required". A member gets no admin sections on Adapters. A Conversation with no oversight access gives the not-found page   |
-| Signed out               | Workspace pages redirect to `/login?next=`. A client `401` goes to `/login`                                                                                                               |
-| Read-only                | All of Agent Communications is read-only. These screens have no separate state for the Read-Only Lock. A refused write shows as an error                                                  |
-| Revoked                  | A revoked Connection stays in the list. It has no revoke, issue or secret forms. Its destination and provider fields are disabled                                                         |
-| Archived                 | Oversight shows an "Archived" badge. Archived Channels are not in the Channel pickers                                                                                                     |
-| Inactive Participant     | The profile shows "Inactive" and hides "Message", "Ask question" and "Rename agent"                                                                                                       |
-| Realtime, Agents         | The directory and profile refresh on membership changes, Conversation updates and resync                                                                                                  |
-| Realtime, Connections    | Held wakes refresh on Policy updates, membership changes, Conversation updates and resync. The Connection list, credentials, secrets and deliveries have no realtime refresh of their own |
-| Realtime, Adapters       | The page has no realtime refresh of its own                                                                                                                                               |
-| Realtime, Communications | The list, sidebar, open Conversation, Thread and history refresh on matching events. Search results do not                                                                                |
-| Access loss              | A `404` on an open oversight Conversation shows "Oversight access ended" with a link to the list                                                                                          |
+| State                    | Behaviour                                                                                                                                                                                                      |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Loading, server          | The first list of Connections, Adapters and Communications loads on the server before the page shows                                                                                                           |
+| Loading, client          | Credentials, secrets, deliveries, Threads, work items, revisions and searches show a text such as "Loading credentials...". The directory shows "Loading people and AI", and the profile shows no loading text |
+| Empty                    | Connections, credentials, secrets, deliveries, held wakes, available Adapters and each oversight tab show one sentence. A search with no result shows one sentence. An empty "My bindings" show nothing        |
+| Error, page              | A failed server load shows "Workspace temporarily unavailable" with "Retry" and "Back to workspaces"                                                                                                           |
+| Error, section           | Lists and forms show the API message or a fixed message near the control                                                                                                                                       |
+| Denied                   | A `403` for the Connections page shows "Workspace admin access required". A member gets no admin sections on Adapters. A Conversation with no oversight access gives the not-found page                        |
+| Signed out               | Workspace pages redirect to `/login?next=`. A client `401` goes to `/login`                                                                                                                                    |
+| Read-only                | All of Agent Communications is read-only. These screens have no separate state for the Read-Only Lock. A refused write shows as an error                                                                       |
+| Revoked                  | A revoked Connection stays in the list. It has no revoke, issue or secret forms. Its destination and provider fields are disabled                                                                              |
+| Archived                 | Oversight shows an "Archived" badge. Archived Channels are not in the Channel pickers                                                                                                                          |
+| Inactive Participant     | The profile shows "Inactive" and hides "Message", "Ask question" and "Rename agent"                                                                                                                            |
+| Realtime, People and AI  | The directory refreshes each minute, and on Request updates, membership changes, Conversation updates and resync. The profile refreshes on the last three                                                      |
+| Realtime, Connections    | Held wakes refresh on Policy updates, membership changes, Conversation updates and resync. The Connection list, credentials, secrets and deliveries have no realtime refresh of their own                      |
+| Realtime, Adapters       | The page has no realtime refresh of its own                                                                                                                                                                    |
+| Realtime, Communications | The list, sidebar, open Conversation, Thread and history refresh on matching events. Search results do not                                                                                                     |
+| Access loss              | A `404` on an open oversight Conversation shows "Oversight access ended" with a link to the list                                                                                                               |
 
 ## URLs
 
 | Path                                        | Query parameters                                                                                                      | Notes                                                                                                                    |
 | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `/w/{slug}/agents`                          | `participantId`                                                                                                       | A UUID. The page sets it to the first row when it is absent                                                              |
+| `/w/{slug}/agents`                          | `participantId`                                                                                                       | A UUID. Without it, the page shows the first AI and does not change the URL                                              |
 | `/w/{slug}/connections`                     | `tab` = `connections`, `deliveries` or `held`                                                                         | The selected Connection and the delivery filters are not in the URL                                                      |
 | `/w/{slug}/adapters`                        | None                                                                                                                  |                                                                                                                          |
 | `/w/{slug}/communications`                  | `kind`, `agent`, `includeMine`                                                                                        | `kind` = `all`, `dm`, `group_dm`, `public_channel` or `private_channel`. The search text is not in the URL               |
@@ -698,7 +711,7 @@ All these query states replace the current history entry.
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Pages                   | `src/app/w/[workspaceSlug]/{agents,connections,adapters,communications}/page.tsx`, `src/app/w/[workspaceSlug]/communications/[conversationId]/page.tsx`                                                                                                                                                                                              |
 | OAuth pages and routes  | `src/app/oauth/{authorize,continue}/page.tsx`, `src/app/api/oauth/{pending,decision}/route.ts`, `src/lib/oauth-decision-route.ts`, `src/lib/oauth-cookie.ts`, `src/lib/oauth-workspaces.ts`                                                                                                                                                          |
-| Agents                  | `src/components/agents-client.tsx`, `src/components/agents/`, `src/components/knowledge/ask-question-dialog.tsx`                                                                                                                                                                                                                                     |
+| Agents                  | `src/components/agents-client.tsx`, `src/components/agents/`, `src/lib/people-directory-model.ts`, `src/components/knowledge/ask-question-dialog.tsx`                                                                                                                                                                                                |
 | Guided onboarding       | `src/components/connections/{connect-agent-drawer,create-connection-card,agent-preset-picker,agent-channel-picker,agent-setup-guide-card}.tsx`, `src/components/connections/use-agent-onboarding.ts`, `src/lib/agent-onboarding-model.ts`, `src/components/conversations/project-agent-connect-panel.tsx`, `packages/contracts/src/agent-presets.ts` |
 | Connections             | `src/components/connections/connections-workspace-view.tsx`, the cards, hooks and API files in the same folder, `src/lib/connections-model.ts`                                                                                                                                                                                                       |
 | Held wakes              | `src/components/connections/held-wakes-panel.tsx`, `src/lib/held-wakes-model.ts`                                                                                                                                                                                                                                                                     |

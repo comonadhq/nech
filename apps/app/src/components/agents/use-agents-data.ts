@@ -18,13 +18,13 @@ import { createDirectMessage } from "../knowledge/knowledge-api";
 import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceChrome, useWorkspaceEvent } from "../workspace-chrome";
 import {
-  fetchAgentsDirectoryPage,
+  fetchKnowledgeSourcesPage,
   fetchParticipantDetail,
   fetchSelfProfile,
   submitProfilePatch,
 } from "./agents-api";
 import {
-  isDirectoryQueryEnabled,
+  isSourcesQueryEnabled,
   resolveProfileSavePatch,
   type AgentDirectoryTab,
 } from "./agents-model";
@@ -32,20 +32,23 @@ import {
 export interface UseAgentsDataParams {
   readonly workspaceSlug: string;
   readonly selectedId: string | null;
+  readonly firstAiId: string | undefined;
   readonly onSelect: (nextId: string | null) => void;
+  readonly onDirectoryChange: () => Promise<void>;
 }
 
 export function useAgentsData({
   workspaceSlug,
   selectedId,
+  firstAiId,
   onSelect,
+  onDirectoryChange,
 }: UseAgentsDataParams) {
   const chrome = useWorkspaceChrome();
   const queryClient = useQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
-  const [tab, setTab] = React.useState<AgentDirectoryTab>("agents");
-  const [text, setText] = React.useState("");
-  const [filters, setFilters] = React.useState<readonly string[]>([]);
+  const [tab, setTab] = React.useState<AgentDirectoryTab>("people");
+  const [domains, setDomains] = React.useState<readonly string[]>([]);
   const [kinds, setKinds] = React.useState<readonly string[]>([
     "agent",
     "service",
@@ -76,28 +79,24 @@ export function useAgentsData({
     setWriteError("");
   }, [selectedId]);
 
-  const queryEnabled = isDirectoryQueryEnabled({ tab, kinds, filters });
-  const directoryQueryKey = [
-    "agents-directory",
+  const queryEnabled = isSourcesQueryEnabled({ tab, kinds, domains });
+  const sourcesQueryKey = [
+    "knowledge-sources",
     workspaceScope,
-    tab,
     kinds.join(","),
-    filters.join(","),
-    tab === "agents" ? text.trim() : "",
+    domains.join(","),
   ] as const;
 
-  const directoryQuery = useInfiniteQuery({
-    queryKey: directoryQueryKey,
+  const sourcesQuery = useInfiniteQuery({
+    queryKey: sourcesQueryKey,
     initialPageParam: "",
     enabled: queryEnabled,
     retry: false,
     queryFn: ({ pageParam, signal }) =>
-      fetchAgentsDirectoryPage({
+      fetchKnowledgeSourcesPage({
         workspaceSlug,
-        tab,
         kinds,
-        filters,
-        queryText: text,
+        domains,
         cursor: pageParam !== "" ? pageParam : undefined,
         signal,
       }),
@@ -107,7 +106,7 @@ export function useAgentsData({
 
   const rows = React.useMemo<readonly ParticipantProfileDto[]>(() => {
     if (!queryEnabled) return [];
-    const pages = directoryQuery.data?.pages ?? [];
+    const pages = sourcesQuery.data?.pages ?? [];
     let merged: readonly ParticipantProfileDto[] = [];
     for (const page of pages) {
       merged = mergePaginatedItems(
@@ -117,11 +116,11 @@ export function useAgentsData({
       );
     }
     return merged;
-  }, [queryEnabled, directoryQuery.data]);
+  }, [queryEnabled, sourcesQuery.data]);
 
   const { activeId, select: selectRow } = useListSelection({
     selectedId,
-    firstRowId: rows[0]?.participantId,
+    firstRowId: tab === "people" ? firstAiId : rows[0]?.participantId,
     onSelect,
   });
   const participantId = activeId ?? undefined;
@@ -152,7 +151,7 @@ export function useAgentsData({
 
   const refresh = React.useCallback(() => {
     void queryClient.invalidateQueries({
-      queryKey: ["agents-directory", workspaceScope],
+      queryKey: ["knowledge-sources", workspaceScope],
     });
     void queryClient.invalidateQueries({
       queryKey: ["agent-detail", workspaceScope],
@@ -236,6 +235,7 @@ export function useAgentsData({
       }
       if (isStillOpen) open(result.data.participant.participantId, false);
       refresh();
+      void onDirectoryChange();
       if (chrome.status === "ready") void chrome.refreshSidebar();
     },
   });
@@ -266,15 +266,15 @@ export function useAgentsData({
 
   return {
     tab,
-    text,
-    filters,
+    domains,
     kinds,
     rows,
+    activeId,
     profile,
     editing,
     self,
     asking,
-    directoryError: directoryQuery.isError ? directoryQuery.error.message : "",
+    sourcesError: sourcesQuery.isError ? sourcesQuery.error.message : "",
     profileError: self
       ? meQuery.isError
         ? meQuery.error.message
@@ -284,15 +284,14 @@ export function useAgentsData({
         : "",
     writeError,
     writeBusy: saveMutation.isPending || dmMutation.isPending,
-    hasMore: queryEnabled && Boolean(directoryQuery.hasNextPage),
-    loadingMore: directoryQuery.isFetchingNextPage,
+    hasMore: queryEnabled && Boolean(sourcesQuery.hasNextPage),
+    loadingMore: sourcesQuery.isFetchingNextPage,
     setTab: (next: AgentDirectoryTab) => {
       setTab(next);
-      setFilters([]);
+      setDomains([]);
       open(null, false);
     },
-    setText,
-    setFilters,
+    setDomains,
     setKinds,
     setEditing,
     setAsking,
@@ -315,8 +314,8 @@ export function useAgentsData({
     },
     reloadProfile,
     loadMore: () => {
-      if (directoryQuery.hasNextPage && !directoryQuery.isFetchingNextPage) {
-        void directoryQuery.fetchNextPage();
+      if (sourcesQuery.hasNextPage && !sourcesQuery.isFetchingNextPage) {
+        void sourcesQuery.fetchNextPage();
       }
     },
   };

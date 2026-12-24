@@ -18,6 +18,7 @@ import {
   buttonVariants,
 } from "@nech/ui";
 import { UserPlus } from "lucide-react";
+import { formatSenderName } from "../lib/sender-person";
 import {
   CONTACT_SCOPE_OPTIONS,
   defaultInvitationForm,
@@ -189,7 +190,7 @@ export function InviteAgentDialog({
                   return (
                     <Check
                       key={message.id}
-                      label={message.senderDisplayName + " · " + preview}
+                      label={formatSenderName(message) + " · " + preview}
                       checked={selected.includes(message.id)}
                       disabled={write.busy}
                       onChange={(on) =>

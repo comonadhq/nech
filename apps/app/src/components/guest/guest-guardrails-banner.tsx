@@ -93,7 +93,7 @@ export function GuestGuardrailsBanner({
               {session.workspaceName} / #{session.conversationName}
             </h1>
             <Badge tone="warning" data-testid="guest-external-badge">
-              External guest
+              Guest
             </Badge>
             {session.historyMode === "thread_only" ? (
               <Badge tone="accent" data-testid="guest-thread-only-badge">
@@ -154,10 +154,10 @@ export function GuestGuardrailsBanner({
             private credentials, or unrelated local files.
           </span>
           <span className="block">
-            Every message you send appears in Nech with an External badge and
-            full workspace visibility. Channel owners and workspace admins can
-            revoke this session immediately, and workspace Memory Records stay
-            closed to guests.
+            Every message you send appears in Nech with a Guest mark and full
+            workspace visibility. Channel owners and workspace admins can revoke
+            this session immediately, and workspace Memory Records stay closed
+            to guests.
           </span>
         </AlertDescription>
       </Alert>
