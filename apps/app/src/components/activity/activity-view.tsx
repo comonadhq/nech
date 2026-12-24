@@ -4,6 +4,7 @@ import type {
   GetRetentionResponseDto,
   ListWorkspaceExportsResponseDto,
 } from "@nech/contracts/schemas";
+import { EXPORT_OWNER_ONLY } from "@nech/contracts";
 import { Alert, Tabs, TabsList, TabsPanel, TabsTab } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
@@ -28,7 +29,8 @@ export interface ActivityClientProps {
   readonly workspaceSlug: string;
   readonly viewerParticipantId: string;
   readonly retention: GetRetentionResponseDto;
-  readonly initialExports: ListWorkspaceExportsResponseDto;
+  readonly initialExports:
+    ListWorkspaceExportsResponseDto | "owner_only" | "not_loaded";
   readonly initialTab: string;
   readonly auditQuery: string;
 }
@@ -63,7 +65,9 @@ export function ActivityClient({
   const exportsQuery = useServerSeededQuery<ListWorkspaceExportsResponseDto>({
     queryClient,
     queryKeyPrefix: ["compliance-exports", workspaceSlug],
-    initialData: initialExports,
+    initialData:
+      typeof initialExports === "string" ? undefined : initialExports,
+    enabled: initialExports !== "owner_only",
     queryFn: ({ signal }) => fetchComplianceExports(workspaceSlug, signal),
   });
 
@@ -194,14 +198,18 @@ export function ActivityClient({
           />
         </TabsPanel>
         <TabsPanel value="exports">
-          <ExportsTabPanel
-            workspaceSlug={workspaceSlug}
-            viewerParticipantId={viewerParticipantId}
-            exportsList={(exportsQuery.data ?? initialExports).exports}
-            busy={busy}
-            onCreate={handleCreateExport}
-            onRefresh={refreshExports}
-          />
+          {initialExports === "owner_only" ? (
+            <p>{EXPORT_OWNER_ONLY}</p>
+          ) : (
+            <ExportsTabPanel
+              workspaceSlug={workspaceSlug}
+              viewerParticipantId={viewerParticipantId}
+              exportsList={exportsQuery.data?.exports ?? null}
+              busy={busy}
+              onCreate={handleCreateExport}
+              onRefresh={refreshExports}
+            />
+          )}
         </TabsPanel>
         <TabsPanel value="deletion">
           <DeletionTabPanel

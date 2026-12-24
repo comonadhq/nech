@@ -1,0 +1,367 @@
+{
+  "version": 1,
+  "change": "owner-exports",
+  "base": "3d7f30b5c826211f3442ddc47d3911c472d27050",
+  "scope": [
+    {
+      "path": ".astack/archive/expected-person.json",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": ".astack/owner-exports-links.json",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": ".astack/proof/expected-person.json",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": ".astack/proof/owner-exports.json",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "apps/api/src/openapi.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "apps/api/tests/b23-doors.test.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "apps/api/tests/b23-export-download.test.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "apps/api/tests/workspace-export-access.test.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "apps/app/e2e/b23-compliance.spec.ts",
+      "obligation": "EXPORT-ADMIN-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/activity/page.tsx",
+      "obligation": "EXPORT-ADMIN-01"
+    },
+    {
+      "path": "apps/app/src/components/activity/activity-view.tsx",
+      "obligation": "EXPORT-ADMIN-01"
+    },
+    {
+      "path": "apps/app/src/components/activity/exports-tab-panel.tsx",
+      "obligation": "EXPORT-ADMIN-01"
+    },
+    {
+      "path": "apps/app/tests/activity-exports.test.ts",
+      "obligation": "EXPORT-ADMIN-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "EXPORT-ADMIN-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "docs/adr/0023-audit-redaction-gdpr-export-retention-and-residency.md",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "docs/adr/0047-only-a-workspace-owner-exports-a-workspace.md",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "docs/plans/owner-exports.md",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "docs/product/workflows/governance-and-admin.md",
+      "obligation": "EXPORT-ADMIN-01"
+    },
+    {
+      "path": "formal/WorkspaceExport.cfg",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "formal/WorkspaceExport.tla",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "packages/contracts/src/workspace-export-access.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "packages/db/tests/b23-compliance-sql.test.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270102000100_owner_exports.sql",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99p_owner_exports.sql",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "EXPORT-OWNER-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/owner-exports.md",
+    "aggregate": {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "symbol": "GetWorkspaceExportResponseDto"
+    },
+    "terms": [
+      "Workspace",
+      "Workspace Export",
+      "Participant",
+      "Conversation",
+      "Audit Event",
+      "Retention Window"
+    ],
+    "invariants": [
+      {
+        "name": "Only a person with the role owner makes, lists or downloads an export",
+        "modelRef": "OnlyAnOwnerGetsAnExport"
+      },
+      {
+        "name": "An owner downloads only an own export",
+        "modelRef": "OnlyTheRequesterDownloads"
+      },
+      {
+        "name": "An owner never gets a refusal for an own export, for a new export or for the list",
+        "modelRef": "AnOwnerIsNeverRefused"
+      },
+      {
+        "name": "A refusal stores no export",
+        "modelRef": "ARefusalStoresNothing"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/owner-exports-links.json",
+      "criteria": ["EXPORT-OWNER-01", "EXPORT-ADMIN-01", "EXPORT-OPEN-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0047-only-a-workspace-owner-exports-a-workspace.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0047-only-a-workspace-owner-exports-a-workspace.md",
+        "decision": "D2"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The role of the caller and the state of an export behind three database functions.",
+    "callersKnow": [
+      "The three functions answer forbidden to each person who is not an owner.",
+      "The API gives 403 with a text that says who can do it.",
+      "The Activity page asks for the exports only for an owner."
+    ],
+    "deletionTest": "Without the check in each function, the API and the page must each repeat the rule, and a new door can forget it.",
+    "alternatives": [
+      {
+        "name": "An export for an admin without private Conversations",
+        "rejectedBecause": "A data controller needs one complete copy."
+      },
+      {
+        "name": "A check only in the API",
+        "rejectedBecause": "The database decides each access in this repo."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "createWorkspaceExportInTx"
+        },
+        "modelAction": "CreateExport"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "listWorkspaceExportsInTx"
+        },
+        "modelAction": "ListExports"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "resolveWorkspaceExportDownloadInTx"
+        },
+        "modelAction": "DownloadExport"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "completeWorkspaceExportInTx"
+        },
+        "modelAction": "FinishExport"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "markWorkspaceExportExpiredInTx"
+        },
+        "modelAction": "ExpireExport"
+      }
+    ],
+    "omitted": [
+      "The model keeps the last export of each person. An older export of the same person has the same rule.",
+      "The door that gets one export uses the list function, so it has no own action.",
+      "The lease of the worker and the content of the ZIP do not change.",
+      "The page is not in the model. The browser control proves it."
+    ]
+  },
+  "model": {
+    "module": "formal/WorkspaceExport.tla",
+    "config": "formal/WorkspaceExport.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two people with each combination of the roles owner, admin and member, two new exports and one change of a role. Each person has no export or a ready one from before the change."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "OnlyAnOwnerGetsAnExport",
+      "OnlyTheRequesterDownloads",
+      "AnOwnerIsNeverRefused",
+      "ARefusalStoresNothing"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/WorkspaceExport.tla",
+      "action": "CreateExport",
+      "original": "LET permission == IsOwner(person)",
+      "replacement": "LET permission == role[person] \\in {\"owner\", \"admin\"}",
+      "defect": "N01: An admin who makes an export",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyAnOwnerGetsAnExport"
+      }
+    },
+    {
+      "file": "formal/WorkspaceExport.tla",
+      "action": "ListExports",
+      "original": "LET permission == IsOwner(person) IN",
+      "replacement": "LET permission == role[person] \\in {\"owner\", \"admin\"} IN",
+      "defect": "N02: An admin who sees the exports",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyAnOwnerGetsAnExport"
+      }
+    },
+    {
+      "file": "formal/WorkspaceExport.tla",
+      "action": "DownloadExport",
+      "original": "IsOwner(person) /\\ maker = person",
+      "replacement": "maker = person",
+      "defect": "N03: An admin who downloads an export from before the change",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyAnOwnerGetsAnExport"
+      }
+    },
+    {
+      "file": "formal/WorkspaceExport.tla",
+      "action": "DownloadExport",
+      "original": "IsOwner(person) /\\ maker = person",
+      "replacement": "IsOwner(person)",
+      "defect": "N04: An owner who downloads the export of a different owner",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyTheRequesterDownloads"
+      }
+    },
+    {
+      "file": "formal/WorkspaceExport.tla",
+      "action": "ListExports",
+      "original": "LET permission == IsOwner(person) IN",
+      "replacement": "LET permission == IsOwner(person) /\\ exports[person] # \"none\" IN",
+      "defect": "N05: A rule that is too strict and hides the list from an owner",
+      "expect": {
+        "kind": "invariant",
+        "name": "AnOwnerIsNeverRefused"
+      }
+    },
+    {
+      "file": "formal/WorkspaceExport.tla",
+      "action": "CreateExport",
+      "original": "stores' = IF new THEN stores + 1 ELSE stores",
+      "replacement": "stores' = IF new \\/ ~permission THEN stores + 1 ELSE stores",
+      "defect": "N06: A refusal that stores an export",
+      "expect": {
+        "kind": "invariant",
+        "name": "ARefusalStoresNothing"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the roles and the requester, and not the content of the ZIP.",
+    "The old API and the old web app run for some minutes with the new functions. They answer 403 and show that the page is not available."
+  ]
+}

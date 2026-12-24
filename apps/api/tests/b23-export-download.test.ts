@@ -43,7 +43,7 @@ test("[control:b23-export-doors] exports stay available under lock and refuse co
     }
   }));
 
-test("[control:b23-export-download] download requires an admin JWT and serves the published ZIP with private headers", () =>
+test("[control:b23-export-download] download requires the JWT of an owner and serves the published ZIP with private headers", () =>
   fixture(async (f) => {
     const api = complianceApi(f);
     const db = createWorkerDb(WORKER_RUNTIME_URL);
@@ -104,7 +104,7 @@ test("[control:b23-export-download] download requires an admin JWT and serves th
           await f.admin`select status from public.workspace_exports where id=${exportId}`,
         ),
       ).toEqual({ status: "expired" });
-      await f.admin`update public.participants set role='member' where id=${f.owner}`;
+      await f.admin`update public.participants set role='admin' where id=${f.owner}`;
       expect((await api.request(path)).status).toBe(403);
     } finally {
       await db.close();

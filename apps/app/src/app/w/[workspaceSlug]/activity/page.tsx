@@ -30,9 +30,9 @@ export default async function Page({
   if (outcome.viewerRole === "member") forbidden();
   const [retention, exports] = await Promise.all([
     getRetention(ctx, signal),
-    listExports(ctx, signal, {}),
+    outcome.viewerRole === "owner" ? listExports(ctx, signal, {}) : null,
   ]);
-  if (!retention.ok || !exports.ok)
+  if (!retention.ok)
     return (
       <WorkspaceUnavailable message="Activity is temporarily unavailable." />
     );
@@ -44,7 +44,13 @@ export default async function Page({
       workspaceSlug={workspaceSlug}
       viewerParticipantId={view.viewer.participantId}
       retention={retention.data}
-      initialExports={exports.data}
+      initialExports={
+        exports === null
+          ? "owner_only"
+          : exports.ok
+            ? exports.data
+            : "not_loaded"
+      }
       initialTab={tab}
       auditQuery={query.toString()}
     />

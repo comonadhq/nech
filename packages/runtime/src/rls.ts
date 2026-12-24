@@ -1,4 +1,5 @@
 import { ComplianceStore } from "@nech/application";
+import { EXPORT_OWNER_ONLY, EXPORT_REQUESTER_ONLY } from "@nech/contracts";
 import {
   listAuditEventsInTx,
   getAuditEventInTx,
@@ -4075,14 +4076,17 @@ export function makeComplianceStore(db: RlsDb | undefined) {
             () => withRlsTransaction(db, principal, action),
             storageError,
           );
-        function receipt(row: {
-          readonly outcome: string;
-          readonly [key: string]: unknown;
-        }) {
+        function receipt(
+          row: {
+            readonly outcome: string;
+            readonly [key: string]: unknown;
+          },
+          refusal = "forbidden",
+        ) {
           const { outcome, ...fields } = row;
           switch (outcome) {
             case "forbidden":
-              return Effect.fail(new Forbidden({ reason: outcome }));
+              return Effect.fail(new Forbidden({ reason: refusal }));
             case "not_found":
               return Effect.fail(new MessageUnavailable({ reason: outcome }));
             case "out_of_bounds":
@@ -4172,7 +4176,7 @@ export function makeComplianceStore(db: RlsDb | undefined) {
               createWorkspaceExportInTx(tx, command),
             );
             return {
-              ...(yield* receipt(row)),
+              ...(yield* receipt(row, EXPORT_OWNER_ONLY)),
               replayed: row.outcome === "replayed",
             };
           }
@@ -4187,7 +4191,8 @@ export function makeComplianceStore(db: RlsDb | undefined) {
               }),
             );
             const exports = [];
-            for (const row of rows) exports.push(yield* receipt(row));
+            for (const row of rows)
+              exports.push(yield* receipt(row, EXPORT_OWNER_ONLY));
             if (command.type === "exports.list") return { exports };
             const item = exports[0];
             if (item === undefined)
@@ -4199,6 +4204,7 @@ export function makeComplianceStore(db: RlsDb | undefined) {
               yield* run((tx) =>
                 resolveWorkspaceExportDownloadInTx(tx, command),
               ),
+              EXPORT_REQUESTER_ONLY,
             );
           case "workspaces.requestDeletion":
             return yield* receipt(yield* run(requestWorkspaceDeletionInTx));

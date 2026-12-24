@@ -110,6 +110,23 @@ const TEST_ROUTER: AppRouterInstance = {
 
 const APP_COMPONENTS_ROOT = resolve(import.meta.dir, "..", "src", "components");
 
+const ACTIVITY_RETENTION: GetRetentionResponseDto = {
+  revokedBlobRetentionDays: 30,
+  deletedMessageRetentionDays: 30,
+  auditRetentionDays: 90,
+  aiUsageRetentionDays: 30,
+  deletionScheduledAt: null,
+  deletionDueAt: null,
+  viewerIsOwner: true,
+  plan: "beta",
+  bounds: {
+    revokedBlobRetentionDays: [7, 90],
+    deletedMessageRetentionDays: [7, 90],
+    auditRetentionDays: [30, 365],
+    aiUsageRetentionDays: [7, 90],
+  },
+};
+
 function renderWithProviders(
   node: React.ReactElement,
   options?: {
@@ -1202,22 +1219,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(cacheAfterRotate).not.toContain("nech_rotated_contact_secret_xyz");
       await contactsRotateMounted.unmount();
 
-      const retention: GetRetentionResponseDto = {
-        revokedBlobRetentionDays: 30,
-        deletedMessageRetentionDays: 30,
-        auditRetentionDays: 90,
-        aiUsageRetentionDays: 30,
-        deletionScheduledAt: null,
-        deletionDueAt: null,
-        viewerIsOwner: true,
-        plan: "beta",
-        bounds: {
-          revokedBlobRetentionDays: [7, 90],
-          deletedMessageRetentionDays: [7, 90],
-          auditRetentionDays: [30, 365],
-          aiUsageRetentionDays: [7, 90],
-        },
-      };
       const exportA: ListWorkspaceExportsResponseDto["exports"][number] = {
         exportId: "77777777-7777-4777-8777-777777777701",
         requestedByParticipantId: PART_ID,
@@ -1241,7 +1242,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           React.createElement(ActivityClient, {
             workspaceSlug: "team",
             viewerParticipantId: PART_ID,
-            retention,
+            retention: ACTIVITY_RETENTION,
             initialExports: { exports: [exportA] },
             initialTab: "exports",
             auditQuery: "",
@@ -1257,7 +1258,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           React.createElement(ActivityClient, {
             workspaceSlug: "team",
             viewerParticipantId: PART_ID,
-            retention,
+            retention: ACTIVITY_RETENTION,
             initialExports: { exports: [exportA, exportB] },
             initialTab: "exports",
             auditQuery: "",
@@ -1267,6 +1268,40 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       );
       expect(act2.container.textContent).toContain("queued");
       await act2.unmount();
+    });
+  });
+
+  test("[control:export-list-recovers] an Activity page without the list of exports asks for it again, and says when it is not available", async () => {
+    await withMountedDom(async (dom) => {
+      const answers = [
+        Response.json({ error: { message: "down" } }, { status: 503 }),
+        Response.json({ exports: [] }),
+      ];
+      dom.setFetch(async () => answers.shift() ?? Response.error());
+      const page = await dom.mount(
+        wrapProviders(
+          React.createElement(ActivityClient, {
+            workspaceSlug: "team",
+            viewerParticipantId: PART_ID,
+            retention: ACTIVITY_RETENTION,
+            initialExports: "not_loaded",
+            initialTab: "exports",
+            auditQuery: "",
+          }),
+        ),
+      );
+      await flushDom();
+      const unavailable = "The list of exports is not available now.";
+      expect(page.container.textContent).toContain(unavailable);
+      const refresh = walkNodes(page.container).find(
+        (node) =>
+          node.tagName === "BUTTON" && node.textContent === "Refresh exports",
+      );
+      await clickNode(refresh);
+      await flushDom();
+      expect(page.container.textContent).not.toContain(unavailable);
+      expect(answers).toHaveLength(0);
+      await page.unmount();
     });
   });
 
