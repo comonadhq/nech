@@ -36,6 +36,11 @@ const numbered = (items: readonly string[]) =>
 const codeNames = (names: readonly string[]) =>
   names.map((name) => `\`${name}\``).join(", ");
 
+const TOOL_OR_FIELD = /\b[a-z]+(?:_[a-z]*)+\b|\b[a-z]+(?:[A-Z][a-z]+)+\b/g;
+
+const withCode = (plainText: string) =>
+  plainText.replace(TOOL_OR_FIELD, "`$&`");
+
 const titleOf = ({ slug, displayName }: AgentGuide) =>
   slug === "custom"
     ? "Connect your own agent to Nech"
@@ -66,7 +71,10 @@ function abilities(preset: AgentPreset): readonly Block[] {
           detail:
             "Use `messages_list` and `messages_send` with `messages:read` and `messages:send` through a connected client or tool runtime.",
         },
-        { term: "Live updates", detail: preset.liveUpdateOptions.join(" ") },
+        {
+          term: "Live updates",
+          detail: withCode(preset.liveUpdateOptions.join(" ")),
+        },
         {
           term: "Automatic wake",
           detail: AGENT_WAKE_GUIDANCE[preset.nativeWakeSupport],
@@ -88,7 +96,7 @@ function projectProtocol(preset: AgentPreset): readonly Block[] {
   return [
     prose(`## Two-way communication and live updates
 
-${preset.fallbackReadStrategy}
+${withCode(preset.fallbackReadStrategy)}
 
 Run a bounded sync at each checkpoint. Stop after one read cycle and ignore self-authored events. Keep human approval for risky actions.
 
@@ -112,7 +120,7 @@ Open Instructions in the channel and choose Connect agents to this project. Or r
     },
     prose(`## Verify two-way communication and recover missed messages
 
-${numbered(preset.verificationSteps)}`),
+${numbered(preset.verificationSteps.map(withCode))}`),
   ];
 }
 

@@ -140,6 +140,9 @@ describe("[control:public-one-record] the name of a guide", () => {
   });
 });
 
+const CODE_OR_ADDRESS = /```.*?```|`[^`]*`|\]\([^)]*\)/gs;
+const TOOL_OR_FIELD = /\b[a-z]+(?:_[a-z]*)+\b|\b[a-z]+(?:[A-Z][a-z]+)+\b/g;
+
 const plainWords = (text: string) =>
   text.replaceAll("`", "").replace(/\s+/g, " ").trim();
 
@@ -191,6 +194,25 @@ describe("[control:public-one-record] the text of a guide", () => {
         '<a href="#steps-heading">Go to the steps</a></p>',
       );
       expect(body).toContain('<h2 id="steps-heading">');
+    },
+  );
+
+  test.each<PublicPath>([...GUIDE_PATHS, "/docs/mcp"])(
+    "the text of %s shows each tool and each field as code",
+    (path) => {
+      const { blocks, ...record } = publicDocument(path);
+      const markdown = documentMarkdown({
+        path,
+        document: {
+          ...record,
+          blocks: blocks.filter(
+            ({ kind }) => kind !== "reference" && kind !== "recipes",
+          ),
+        },
+      });
+      const plain = markdown.replace(CODE_OR_ADDRESS, "");
+      expect(plain).toContain("##");
+      expect(plain.match(TOOL_OR_FIELD)).toBeNull();
     },
   );
 

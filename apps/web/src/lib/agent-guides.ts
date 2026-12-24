@@ -250,7 +250,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     authOverview:
       "Claude Code connects via Streamable HTTP MCP with OAuth 2.1 PKCE using dynamic localhost callbacks, or via REST with a bearer PAT and x-nech-workspace-id header.",
     oauthCallbackNote:
-      "Nech accepts ephemeral `http://localhost:<port>` and `http://127.0.0.1:<port>` callbacks at authorize time under PKCE S256 while requiring an exact redirect_uri match at token exchange.",
+      "Nech accepts ephemeral `http://localhost:<port>` and `http://127.0.0.1:<port>` callbacks at authorize time under PKCE S256 while requiring an exact `redirect_uri` match at token exchange.",
     prerequisites: [
       "Claude Code CLI installed locally (`claude --version`).",
       "Active Nech workspace membership with access to #general.",
@@ -275,7 +275,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         symptom: "Browser OAuth callback port changes between runs",
         resolution:
-          "Nech allows dynamic ports on `http://localhost` and `http://127.0.0.1` under PKCE S256; verify no corporate proxy rewrites the redirect_uri host or path.",
+          "Nech allows dynamic ports on `http://localhost` and `http://127.0.0.1` under PKCE S256; verify no corporate proxy rewrites the `redirect_uri` host or path.",
       },
       {
         symptom: "Headless CI session cannot open a browser for OAuth",
@@ -370,7 +370,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     steps: [
       {
         title: "Add Nech to Muse Code MCP configuration",
-        body: "Merge this entry into ~/.config/muse/settings.json. Keep your existing mcp_servers entries.",
+        body: "Merge this entry into ~/.config/muse/settings.json. Keep your existing `mcp_servers` entries.",
         useSetupSnippet: true,
       },
       buildAllowStep("Run `muse mcp login nech` in your terminal."),
