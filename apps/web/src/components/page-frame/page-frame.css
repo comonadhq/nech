@@ -833,6 +833,12 @@
     }
   }
 
+  @media (min-width: 64rem) and (max-width: 79.99rem) {
+    .page-frame-docs > .page-contents-closed ~ .page-body {
+      margin-top: 1.5rem;
+    }
+  }
+
   @media (min-width: 80rem) {
     .page-frame-docs {
       grid-template-columns: minmax(0, var(--page-wide)) var(--page-rail);
