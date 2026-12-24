@@ -3,6 +3,7 @@ import {
   getAgentHarness,
   type ConnectionSummaryDto,
   type EarlierApprovalMatch,
+  type HumanWorkspaceMembershipDto,
   type ParticipantScopeDto,
 } from "@nech/contracts";
 import { inferOAuthProviderSlug } from "./agent-onboarding-model";
@@ -25,6 +26,27 @@ export interface ExistingAi {
   readonly participantId: string;
   readonly name: string;
   readonly provider: string;
+}
+
+export function canAllowClientOn(
+  viewer: Pick<HumanWorkspaceMembershipDto, "participantId" | "role">,
+  connection: Pick<
+    ConnectionSummaryDto,
+    "participantKind" | "ownerParticipantId"
+  >,
+): boolean {
+  switch (connection.participantKind) {
+    case "agent":
+      return connection.ownerParticipantId === viewer.participantId;
+    case "service":
+      return viewer.role === "owner" || viewer.role === "admin";
+    case "external_contact":
+      return false;
+    default: {
+      const unhandled: never = connection.participantKind;
+      return unhandled;
+    }
+  }
 }
 
 export function listExistingAis(

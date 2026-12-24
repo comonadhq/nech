@@ -256,11 +256,14 @@ Result: the browser returns to the redirect address of the client. "Allow" creat
 
 A client with a metadata URL matches only an equal URL. Any other client must have the same name and the same redirect address. The port of a loopback address can differ. A copied name with a different place gets no preselection. See [ADR 0040](../../adr/0040-one-prompt-setup-and-identity-at-consent.md).
 
+The list of AI has only the AI that this person owns. An owner or admin of the Workspace also sees each service. An AI with no owner is in no list until an owner or admin sets one in the profile. See [ADR 0044](../../adr/0044-only-the-agent-owner-gives-access-to-an-ai.md).
+
 Many sessions of one AI use one identity, so they count as one agent in the plan limit.
 
 Failure paths:
 
 - An invalid request that allows a redirect returns to the client with the error.
+- When the AI gets a different owner while the page is open, "Allow" changes nothing. The page says who can allow a client.
 - An invalid request with no safe redirect shows an error page and the next step.
 - When the plan limit is full, the page says so and opens "Change details", where the person can select an existing AI.
 - When Nech cannot read the earlier approvals, the page says so. "Allow" then adds a new AI.

@@ -5,7 +5,11 @@ import {
   listConnections,
   listWorkspaces,
 } from "./api-client";
-import type { EarlierAi, OAuthWorkspaceOption } from "./oauth-consent-model";
+import {
+  canAllowClientOn,
+  type EarlierAi,
+  type OAuthWorkspaceOption,
+} from "./oauth-consent-model";
 
 export interface LoadOAuthWorkspacesInput {
   readonly accessToken: string;
@@ -82,7 +86,10 @@ export async function loadOAuthWorkspaces(
         role: ws.role,
         mcpConnections: connections.ok
           ? connections.data.connections.filter(
-              (conn) => conn.status === "active" && conn.transport === "mcp",
+              (conn) =>
+                conn.status === "active" &&
+                conn.transport === "mcp" &&
+                canAllowClientOn(ws, conn),
             )
           : [],
         earlier,
