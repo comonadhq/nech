@@ -21,6 +21,7 @@ import {
   verifyApiReadiness,
   verifyLiveHealthAndReadiness,
 } from "../tooling/deploy";
+import { gitEnvironment } from "../tooling/git-environment";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 const VALID_SHA = "6d42260be57bc191862da1be71a6884dce0f1ace";
@@ -186,7 +187,7 @@ describe("production deploy planner and trigger authorization", () => {
           cwd: tempRepo,
           encoding: "utf8",
           env: {
-            ...process.env,
+            ...gitEnvironment(),
             GIT_AUTHOR_NAME: "Test",
             GIT_AUTHOR_EMAIL: "test@example.com",
             GIT_COMMITTER_NAME: "Test",

@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { gitEnvironment } from "../tooling/git-environment";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 const BIN_DIR = join(REPO_ROOT, "node_modules", ".bin");
@@ -33,7 +34,7 @@ function run(
   const proc = Bun.spawnSync([...command], {
     cwd,
     env: {
-      ...process.env,
+      ...gitEnvironment(),
       PATH: `${BIN_DIR}:${process.env.PATH ?? ""}`,
       ...env,
     },

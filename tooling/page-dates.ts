@@ -19,6 +19,7 @@ import {
   type ProseBlock,
   type Section,
 } from "../apps/web/src/lib/public-page/read";
+import { gitEnvironment } from "./git-environment";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 export const DATES_FILE = "apps/web/src/content/page-dates.generated.ts";
@@ -159,6 +160,7 @@ export function currentWords(): ReadonlyMap<string, string> {
 function gitOutput(root: string, ...args: readonly string[]): string | null {
   const { success, stdout } = Bun.spawnSync(["git", ...args], {
     cwd: root,
+    env: gitEnvironment(),
     stderr: "ignore",
   });
   return success ? stdout.toString() : null;

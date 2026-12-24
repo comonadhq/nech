@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { gitEnvironment } from "../../../tooling/git-environment";
 import {
   DATES_FILE,
   readRows,
@@ -15,6 +16,7 @@ import type {
 } from "../src/content/public-document";
 import { SAMPLE_RECORD } from "./sample-record";
 
+const TOOL = resolve(import.meta.dir, "../../../tooling/page-dates");
 const TODAY = "2027-01-05";
 const row = (path: string, updated: string, words: string) =>
   `  "${path}": { updated: "${updated}", words: "${words}" },`;
@@ -40,13 +42,10 @@ function repositoryWith(
   const root = mkdtempSync(join(tmpdir(), "page-dates-"));
   const file = join(root, DATES_FILE);
   const git = (...args: readonly string[]) => {
-    const { success, stderr } = Bun.spawnSync([
-      "git",
-      "-C",
-      root,
-      ...TEST_COMMITTER,
-      ...args,
-    ]);
+    const { success, stderr } = Bun.spawnSync(
+      ["git", "-C", root, ...TEST_COMMITTER, ...args],
+      { env: gitEnvironment() },
+    );
     if (!success) throw new Error(stderr.toString());
   };
   const commit = () => {
@@ -195,6 +194,27 @@ describe("[control:public-page-dates] the date of a page", () => {
     commit();
     expect(run(A, "2027-01-06")).toEqual([
       { path: "/terms", updated: "2026-12-23", words: A },
+    ]);
+  });
+
+  test("a git variable of a rebase or a hook leads the tool to no other repository", () => {
+    const other = repositoryWith(PUBLISHED, "holds the file");
+    const { root, read } = repositoryWith(
+      row("/terms", "2026-12-20", A),
+      "holds the file",
+    );
+    const { stderr } = Bun.spawnSync(
+      [
+        process.execPath,
+        "-e",
+        `const { writePageDates } = await import(${JSON.stringify(TOOL)});
+         writePageDates({ root: ${JSON.stringify(root)}, words: new Map([["/terms", "${A}"]]) });`,
+      ],
+      { env: { ...process.env, GIT_DIR: join(other.root, ".git") } },
+    );
+    expect(stderr.toString()).toBe("");
+    expect(readRows(read())).toEqual([
+      { path: "/terms", updated: "2026-12-20", words: A },
     ]);
   });
 
