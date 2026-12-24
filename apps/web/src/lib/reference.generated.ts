@@ -21593,6 +21593,186 @@ export const REFERENCE = {
           }
         }
       },
+      "/v1/connection-approvals": {
+        "get": {
+          "operationId": "connections.listApprovals",
+          "description": "List the newest approval that the caller gave each OAuth client on active MCP Connections of agents and services that the caller owns",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "ListConnectionApprovalsResponse",
+                    "type": "object",
+                    "properties": {
+                      "approvals": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "connectionId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "participantId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "participantDisplayName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120,
+                              "pattern": "^\\s*\\S[\\s\\S]*$"
+                            },
+                            "provider": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            "clientName": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "clientIdUri": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 2048
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "redirectUri": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 2048
+                            },
+                            "scopes": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "messages:send",
+                                  "messages:read",
+                                  "channels:write",
+                                  "conversations:write",
+                                  "requests:read",
+                                  "requests:write",
+                                  "artefacts:read",
+                                  "artefacts:write",
+                                  "handoffs:read",
+                                  "handoffs:write",
+                                  "knowledge:read",
+                                  "knowledge:write",
+                                  "memory:read",
+                                  "memory:write",
+                                  "approvals:read",
+                                  "approvals:write",
+                                  "invitations:write"
+                                ]
+                              },
+                              "minItems": 1,
+                              "maxItems": 17
+                            },
+                            "approvedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "signedInAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "codeExpiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "connectionId",
+                            "participantId",
+                            "participantDisplayName",
+                            "provider",
+                            "clientName",
+                            "clientIdUri",
+                            "redirectUri",
+                            "scopes",
+                            "approvedAt",
+                            "signedInAt",
+                            "codeExpiresAt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "observedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "approvals",
+                      "observedAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
       "/v1/connection-credentials/rotate": {
         "post": {
           "operationId": "connections.rotateCredential",

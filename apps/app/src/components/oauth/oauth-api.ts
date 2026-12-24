@@ -1,10 +1,25 @@
 import type { PendingOAuthRequestParams } from "../../lib/oauth-cookie";
-import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
+import {
+  isRecord,
+  readApiError,
+  readApiErrorDto,
+  readJsonSafe,
+} from "../../lib/shared";
 import type { OAuthDecisionPayload } from "./oauth-consent-types";
 
 export type OAuthSubmitOutcome =
   | { readonly kind: "redirect"; readonly redirectTo: string }
   | { readonly kind: "error"; readonly message: string };
+
+export type OAuthDecisionOutcome =
+  OAuthSubmitOutcome | { readonly kind: "agent_limit" };
+
+function isAgentLimitRefusal(payload: unknown): boolean {
+  const error = readApiErrorDto(payload);
+  return (
+    error?.code === "QUOTA_EXCEEDED" && error.message.includes("active agents")
+  );
+}
 
 export async function submitOAuthPending(
   rawParams: PendingOAuthRequestParams,
@@ -24,7 +39,7 @@ export async function submitOAuthPending(
         kind: "error",
         message: readApiError(
           payload,
-          "Unable to prepare sign-in continuation.",
+          "Nech could not start the sign-in. Try again.",
         ),
       };
     }
@@ -34,13 +49,17 @@ export async function submitOAuthPending(
         : "/login?next=%2Foauth%2Fcontinue";
     return { kind: "redirect", redirectTo };
   } catch {
-    return { kind: "error", message: "Network error while preparing sign-in." };
+    return {
+      kind: "error",
+      message:
+        "Nech could not start the sign-in. Check your connection and try again.",
+    };
   }
 }
 
 export async function submitOAuthDecision(
   payload: OAuthDecisionPayload,
-): Promise<OAuthSubmitOutcome> {
+): Promise<OAuthDecisionOutcome> {
   try {
     const response = await fetch("/api/oauth/decision", {
       method: "POST",
@@ -72,9 +91,13 @@ export async function submitOAuthDecision(
     }
     const data = await readJsonSafe(response);
     if (!response.ok) {
+      if (isAgentLimitRefusal(data)) return { kind: "agent_limit" };
       return {
         kind: "error",
-        message: readApiError(data, "Unable to complete OAuth authorization."),
+        message: readApiError(
+          data,
+          "Nech could not save your decision. Try again.",
+        ),
       };
     }
     if (isRecord(data) && typeof data.redirectTo === "string") {
@@ -82,12 +105,14 @@ export async function submitOAuthDecision(
     }
     return {
       kind: "error",
-      message: "Missing redirect target from authorization server.",
+      message:
+        "Nech did not get an address to continue. Start the sign-in again from your AI.",
     };
   } catch {
     return {
       kind: "error",
-      message: "Network error while submitting authorization decision.",
+      message:
+        "Nech did not get your decision. Check your connection and try again.",
     };
   }
 }

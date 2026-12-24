@@ -59,25 +59,21 @@ export interface CreateConnectionCardProps {
   readonly creating: boolean;
   readonly error: string | null;
   readonly onSubmit: (event: React.FormEvent<HTMLFormElement>) => Promise<void>;
-  readonly idPrefix?: string | undefined;
-  readonly title?: string | undefined;
   readonly description?: string | undefined;
-  readonly submitLabel?: string | undefined;
 }
 
 export function CreateConnectionCard(
   props: CreateConnectionCardProps,
 ): React.JSX.Element {
-  const idPrefix = props.idPrefix ?? "conn";
-  const displayNameId = `${idPrefix}-display-name`;
-  const destinationUrlId = `${idPrefix}-destination-url`;
+  const displayNameId = "conn-display-name";
+  const destinationUrlId = "conn-destination-url";
   const participantKindLocked = props.participantKindLocked === true;
   const effectiveKind = participantKindLocked ? "agent" : props.kind;
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h2">{props.title ?? "Create connection"}</CardTitle>
+        <CardTitle as="h2">Create connection</CardTitle>
         <CardDescription>
           {props.description ??
             (participantKindLocked
@@ -242,7 +238,6 @@ export function CreateConnectionCard(
               selectedChannelIds={props.selectedChannelIds}
               onToggleChannel={props.onToggleChannel}
               disabled={props.creating}
-              idPrefix={idPrefix}
             />
           ) : null}
 
@@ -265,11 +260,7 @@ export function CreateConnectionCard(
 
           <Button type="submit" variant="primary" disabled={props.creating}>
             <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>
-              {props.creating
-                ? "Creating..."
-                : (props.submitLabel ?? "Create connection")}
-            </span>
+            <span>{props.creating ? "Creating..." : "Create connection"}</span>
           </Button>
         </form>
       </CardContent>

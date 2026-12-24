@@ -1,0 +1,775 @@
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import {
+  AI_SETUP_ANSWER_SCOPES,
+  AI_SETUP_APPS,
+  AI_SETUP_FAILURES,
+  AI_SETUP_HARNESSES,
+  AI_SETUP_QUESTION,
+  AI_SETUP_QUESTION_PURPOSE,
+  buildAiSetupPrompt,
+  buildAiSetupQuestionKey,
+  type ClientApproval,
+} from "@nech/contracts";
+import { Dialog, DialogContent } from "@nech/ui";
+import {
+  environmentManager,
+  focusManager,
+  QueryClient,
+  QueryObserver,
+} from "@tanstack/react-query";
+import * as React from "react";
+import { AiSetupDialog } from "../src/components/ai-setup/ai-setup-dialog";
+import {
+  buildAiSetupSteps,
+  resolveSnapshotProgress,
+  type AiSetupSnapshot,
+} from "../src/components/ai-setup/ai-setup-model";
+import {
+  AI_SETUP_POLL_MS,
+  aiSetupQueryOptions,
+  sendTestQuestionAgain,
+} from "../src/components/ai-setup/ai-setup-session";
+import {
+  AiSetupView,
+  type AiSetupViewProps,
+} from "../src/components/ai-setup/ai-setup-view";
+import { resolveAiSetupLinks } from "../src/lib/env";
+import { renderPage } from "./render-page";
+
+const VIEWER_ID = "11111111-1111-4111-8111-111111111111";
+const AI_ID = "22222222-2222-4222-8222-222222222222";
+const CONNECTION_ID = "33333333-3333-4333-8333-333333333333";
+const CHAT_ID = "44444444-4444-4444-8444-444444444444";
+const REQUEST_ID = "55555555-5555-4555-8555-555555555555";
+const MESSAGE_ID = "66666666-6666-4666-8666-666666666666";
+const RESPONSE_ID = "77777777-7777-4777-8777-777777777777";
+const OPENED_MS = Date.parse("2026-12-24T10:00:00.000Z");
+const LINKS = {
+  guideUrl: "https://nech.ai/start",
+  mcpUrl: "https://api.nech.ai/mcp",
+  docsUrl: "https://nech.ai/docs/api",
+} as const;
+
+function at(seconds: number): string {
+  return new Date(OPENED_MS + seconds * 1000).toISOString();
+}
+
+function makeApproval(overrides: Partial<ClientApproval> = {}): ClientApproval {
+  return {
+    connectionId: CONNECTION_ID,
+    participantId: AI_ID,
+    participantDisplayName: "Claude Code",
+    provider: "claude-code",
+    clientName: "Claude Code",
+    clientIdUri: null,
+    redirectUri: "http://127.0.0.1/callback",
+    scopes: AI_SETUP_ANSWER_SCOPES,
+    approvedAt: at(5),
+    signedInAt: null,
+    codeExpiresAt: at(65),
+    ...overrides,
+  };
+}
+
+interface Recorded {
+  readonly method: string;
+  readonly path: string;
+  readonly body: unknown;
+}
+
+function makeServer() {
+  const state: {
+    now: number;
+    approvals: readonly ClientApproval[];
+    answer: string | null;
+    approvalsStatus: number;
+    questionStatus: number;
+    held: Promise<void> | null;
+  } = {
+    now: 0,
+    approvals: [],
+    answer: null,
+    approvalsStatus: 200,
+    questionStatus: 201,
+    held: null,
+  };
+  const calls: Recorded[] = [];
+  const request = () => ({
+    id: REQUEST_ID,
+    conversationId: CHAT_ID,
+    correlationId: REQUEST_ID,
+    requesterParticipantId: VIEWER_ID,
+    recipientParticipantId: AI_ID,
+    originMessageId: MESSAGE_ID,
+    status: state.answer === null ? "open" : "responded",
+    question: AI_SETUP_QUESTION,
+    purpose: AI_SETUP_QUESTION_PURPOSE,
+    domains: [],
+    persistencePreference: "none",
+    followUpAllowed: false,
+    sourcesRequested: false,
+    overdue: false,
+    responseOutcome: state.answer === null ? null : "answered",
+    terminalAt: state.answer === null ? null : at(20),
+    createdAt: at(10),
+    updatedAt: at(10),
+    expiresAt: at(86_400),
+    expiryTrigger: null,
+  });
+  const failure = (status: number): Response =>
+    Response.json(
+      { error: { code: "CONFLICT", message: "The service is busy." } },
+      { status },
+    );
+  const handle = (path: string, method: string): Response => {
+    if (path === "/api/workspaces/team/connection-approvals") {
+      return state.approvalsStatus === 200
+        ? Response.json({
+            approvals: state.approvals,
+            observedAt: at(state.now),
+          })
+        : failure(state.approvalsStatus);
+    }
+    if (path === "/api/workspaces/team/direct-messages") {
+      return Response.json({ conversationId: CHAT_ID });
+    }
+    if (path === "/api/workspaces/team/knowledge" && method === "POST") {
+      return state.questionStatus === 201
+        ? Response.json(
+            {
+              messageId: MESSAGE_ID,
+              sequence: "1",
+              request: request(),
+              replayed: false,
+            },
+            { status: 201 },
+          )
+        : failure(state.questionStatus);
+    }
+    if (path === `/api/workspaces/team/knowledge/${REQUEST_ID}`) {
+      return Response.json({
+        request: request(),
+        response:
+          state.answer === null
+            ? null
+            : {
+                id: RESPONSE_ID,
+                messageId: MESSAGE_ID,
+                createdAt: at(20),
+                responderParticipantId: AI_ID,
+                answer: state.answer,
+                note: null,
+                asOfAt: null,
+                outcome: "answered",
+                sources: [],
+                uncertainties: [],
+              },
+      });
+    }
+    throw new Error(`Unexpected request ${method} ${path}`);
+  };
+  const fetchStub = async (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ): Promise<Response> => {
+    const path = input instanceof Request ? input.url : input.toString();
+    const method = init?.method ?? "GET";
+    const body: unknown =
+      typeof init?.body === "string" ? JSON.parse(init.body) : null;
+    calls.push({ method, path, body });
+    await state.held;
+    return handle(path, method);
+  };
+  return {
+    state,
+    fetchStub,
+    polls: () =>
+      calls.filter((call) => call.path.endsWith("/connection-approvals"))
+        .length,
+    questions: () =>
+      calls
+        .filter((call) => call.method === "POST")
+        .filter((call) => call.path.endsWith("/knowledge"))
+        .map((call) => call.body),
+  };
+}
+
+async function settle(): Promise<void> {
+  for (let turn = 0; turn < 60; turn += 1) await Promise.resolve();
+}
+
+function stepStates(snapshot: AiSetupSnapshot | undefined): readonly string[] {
+  return buildAiSetupSteps(resolveSnapshotProgress(snapshot ?? null)).map(
+    (step) => `${step.label}: ${step.state}`,
+  );
+}
+
+function renderView(props: Partial<AiSetupViewProps>): string {
+  return renderPage(
+    React.createElement(
+      Dialog,
+      { open: true },
+      React.createElement(
+        DialogContent,
+        null,
+        React.createElement(AiSetupView, {
+          workspaceSlug: "team",
+          links: LINKS,
+          snapshot: null,
+          pollFailed: false,
+          onSendAgain: () => {},
+          ...props,
+        }),
+      ),
+    ),
+  );
+}
+
+function makeSnapshot(
+  overrides: Partial<AiSetupSnapshot> = {},
+): AiSetupSnapshot {
+  return {
+    startedAt: at(0),
+    openedAt: at(0),
+    observedAt: at(10),
+    approval: null,
+    question: { kind: "unsent" },
+    ...overrides,
+  };
+}
+
+function installStoredWindow(): () => void {
+  const stored = new Map<string, string>();
+  const before = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      localStorage: {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => stored.set(key, value),
+        removeItem: (key: string) => stored.delete(key),
+      },
+    },
+  });
+  return () => {
+    if (before === undefined) Reflect.deleteProperty(globalThis, "window");
+    else Object.defineProperty(globalThis, "window", before);
+  };
+}
+
+const SENT = {
+  kind: "sent",
+  conversationId: CHAT_ID,
+  knowledgeRequestId: REQUEST_ID,
+  question: { status: "open" },
+} as const;
+
+describe("B18 Add your AI dialog", () => {
+  const realFetch = globalThis.fetch;
+  let server = makeServer();
+  let client = new QueryClient();
+
+  const openDialog = (
+    session = 0,
+    readOpenedAtMs: () => number = () => Date.now(),
+  ) => {
+    const setup = {
+      workspaceSlug: "team",
+      session,
+      open: true,
+      readOpenedAtMs,
+    };
+    const observer = new QueryObserver(client, aiSetupQueryOptions(setup));
+    const close = observer.subscribe(() => {});
+    return {
+      setup,
+      close,
+      data: () => observer.getCurrentResult().data,
+      result: () => observer.getCurrentResult(),
+      rerender: () => observer.setOptions(aiSetupQueryOptions(setup)),
+    };
+  };
+  const nextPoll = async (): Promise<void> => {
+    jest.advanceTimersByTime(AI_SETUP_POLL_MS);
+    await settle();
+  };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    environmentManager.setIsServer(() => false);
+    server = makeServer();
+    client = new QueryClient();
+    client.mount();
+    globalThis.fetch = Object.assign(server.fetchStub, {
+      preconnect: realFetch.preconnect,
+    });
+  });
+
+  afterEach(() => {
+    client.unmount();
+    client.clear();
+    globalThis.fetch = realFetch;
+    focusManager.setFocused(undefined);
+    environmentManager.setIsServer(() => typeof window === "undefined");
+    jest.useRealTimers();
+  });
+
+  test("[control:b18-dialog-no-field] the dialog shows one prompt, each client name and no field", () => {
+    const html = renderPage(
+      React.createElement(AiSetupDialog, {
+        open: true,
+        onOpenChange: () => {},
+        onClosed: () => {},
+        workspaceSlug: "team",
+        links: LINKS,
+      }),
+    );
+    expect(html).toContain("Add your AI");
+    expect(html).toContain(
+      "Paste this into the AI that you use. It connects itself, and you press Allow one time.",
+    );
+    expect(html.split(buildAiSetupPrompt(LINKS))).toHaveLength(2);
+    expect(html).toContain("Copy prompt");
+    for (const harness of AI_SETUP_HARNESSES) {
+      expect(html).toContain(harness.name);
+    }
+    expect(html.match(/<(?:input|textarea|select|form)\b/g)).toBeNull();
+  });
+
+  test("[control:b18-dialog-choices] an app gets the address and its steps, and an own program gets Connections and the API guide", () => {
+    const app = renderView({ initialChoice: "app" });
+    expect(app).toContain(LINKS.mcpUrl);
+    for (const item of AI_SETUP_APPS) {
+      expect(app).toContain(`href="${item.url}"`);
+      for (const step of item.steps) expect(app).toContain(step);
+    }
+    expect(app.indexOf(LINKS.mcpUrl)).toBeLessThan(
+      app.indexOf(buildAiSetupPrompt(LINKS)),
+    );
+    const own = renderView({ initialChoice: "own" });
+    expect(own).toContain('href="/w/team/connections"');
+    expect(own).toContain(`href="${LINKS.docsUrl}"`);
+  });
+
+  test("[control:b18-setup-links] the guide is on nech.ai, and on the loopback site when the site is local", () => {
+    expect(
+      resolveAiSetupLinks({
+        NODE_ENV: "production",
+        NECH_DOCS_ORIGIN: "https://docs.nech.ai",
+      }),
+    ).toEqual(LINKS);
+    expect(
+      resolveAiSetupLinks({
+        NODE_ENV: "production",
+        NECH_WEB_ORIGIN: "http://localhost:3700",
+        NECH_API_URL: "http://127.0.0.1:3701",
+        NECH_DOCS_ORIGIN: "http://127.0.0.1:3702",
+      }),
+    ).toEqual({
+      guideUrl: "http://127.0.0.1:3702/start",
+      mcpUrl: "http://127.0.0.1:3701/mcp",
+      docsUrl: "http://127.0.0.1:3702/docs/api",
+    });
+  });
+
+  test("[control:b18-live-steps] each step becomes done only after its row, and an approval from before the dialog does not count", async () => {
+    const earlier = makeApproval({ approvedAt: at(-60), signedInAt: at(-50) });
+    server.state.approvals = [earlier];
+    const dialog = openDialog();
+    await settle();
+    expect(stepStates(dialog.data())).toEqual([
+      "You press Allow: now",
+      "It signs in: next",
+      "It answers the test question: next",
+    ]);
+
+    server.state.now = 6;
+    server.state.approvals = [makeApproval(), earlier];
+    await nextPoll();
+    expect(stepStates(dialog.data())).toEqual([
+      "You allowed it as Claude Code: done",
+      "It signs in: now",
+      "It answers the test question: next",
+    ]);
+    expect(server.questions()).toHaveLength(0);
+
+    server.state.now = 8;
+    server.state.approvals = [makeApproval({ signedInAt: at(7) }), earlier];
+    await nextPoll();
+    expect(stepStates(dialog.data())).toEqual([
+      "You allowed it as Claude Code: done",
+      "It signed in: done",
+      "It answers the test question: now",
+    ]);
+
+    server.state.now = 21;
+    server.state.answer = "I am Claude Code. I can read #general.";
+    await nextPoll();
+    expect(stepStates(dialog.data())).toEqual([
+      "You allowed it as Claude Code: done",
+      "It signed in: done",
+      "It answered the test question: done",
+    ]);
+
+    const polls = server.polls();
+    await nextPoll();
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await settle();
+    expect(server.polls()).toBe(polls);
+    dialog.close();
+  });
+
+  test("[control:b18-one-question-sent] a new render, a poll and Send again use one key and one payload", async () => {
+    const approval = makeApproval({ signedInAt: at(7) });
+    const dialog = openDialog();
+    await settle();
+    server.state.now = 8;
+    server.state.approvals = [approval];
+    server.state.questionStatus = 503;
+    await nextPoll();
+    dialog.rerender();
+    await nextPoll();
+    expect(server.questions()).toHaveLength(1);
+    expect(dialog.data()?.question).toEqual({
+      kind: "failed",
+      message: "The service is busy.",
+      sendAgain: false,
+    });
+
+    server.state.questionStatus = 201;
+    const again = sendTestQuestionAgain(client, dialog.setup);
+    await settle();
+    await again;
+    dialog.rerender();
+    await nextPoll();
+    await nextPoll();
+    expect(dialog.data()?.question).toEqual(SENT);
+    const question = {
+      conversationId: CHAT_ID,
+      recipientParticipantId: AI_ID,
+      question: AI_SETUP_QUESTION,
+      purpose: AI_SETUP_QUESTION_PURPOSE,
+      domains: [],
+      sourcesRequested: false,
+      followUpAllowed: false,
+      persistencePreference: "none",
+      idempotencyKey: buildAiSetupQuestionKey(approval),
+    };
+    expect(server.questions()).toEqual([question, question]);
+    dialog.close();
+  });
+
+  test("[control:b18-late-first-read] an Allow before the first successful read still counts", async () => {
+    const openedAtMs = Date.now() - 6_000;
+    server.state.approvalsStatus = 503;
+    const dialog = openDialog(0, () => openedAtMs);
+    await settle();
+    expect(dialog.result().isError).toBe(true);
+
+    server.state.approvalsStatus = 200;
+    server.state.now = 8;
+    server.state.approvals = [
+      makeApproval({ connectionId: MESSAGE_ID, approvedAt: at(-60) }),
+      makeApproval(),
+    ];
+    await nextPoll();
+    expect(dialog.data()?.approval?.connectionId).toBe(CONNECTION_ID);
+    dialog.close();
+  });
+
+  test("[control:b18-answer-before-retry] Send again shows the answer that came after a lost reply", async () => {
+    const dialog = openDialog();
+    await settle();
+    server.state.now = 8;
+    server.state.approvals = [makeApproval({ signedInAt: at(7) })];
+    server.state.questionStatus = 503;
+    await nextPoll();
+    expect(dialog.data()?.question.kind).toBe("failed");
+
+    server.state.questionStatus = 201;
+    server.state.answer = "I am Claude Code, and I can read #general.";
+    const again = sendTestQuestionAgain(client, dialog.setup);
+    await settle();
+    await again;
+    expect(resolveSnapshotProgress(dialog.data() ?? null)).toMatchObject({
+      kind: "answered",
+      answer: "I am Claude Code, and I can read #general.",
+    });
+    dialog.close();
+  });
+
+  test("[control:b18-no-question-without-rights] an AI without the knowledge rights gets no question", async () => {
+    const dialog = openDialog();
+    await settle();
+    server.state.now = 8;
+    server.state.approvals = [
+      makeApproval({ signedInAt: at(7), scopes: ["messages:read"] }),
+    ];
+    await nextPoll();
+    expect(resolveSnapshotProgress(dialog.data() ?? null).kind).toBe(
+      "cannot_answer",
+    );
+    expect(server.questions()).toHaveLength(0);
+    dialog.close();
+  });
+
+  test("[control:b18-poll-failure] a failed poll keeps the last step and the next poll continues", async () => {
+    const dialog = openDialog();
+    await settle();
+    server.state.now = 6;
+    server.state.approvals = [makeApproval()];
+    await nextPoll();
+    server.state.approvalsStatus = 503;
+    await nextPoll();
+    expect(dialog.result().isError).toBe(true);
+    expect(stepStates(dialog.data())[0]).toBe(
+      "You allowed it as Claude Code: done",
+    );
+    server.state.approvalsStatus = 200;
+    server.state.approvals = [makeApproval({ signedInAt: at(7) })];
+    await nextPoll();
+    expect(dialog.result().isError).toBe(false);
+    expect(stepStates(dialog.data())[1]).toBe("It signed in: done");
+    dialog.close();
+
+    const html = renderView({
+      snapshot: makeSnapshot({ approval: makeApproval() }),
+      pollFailed: true,
+    });
+    expect(html).toContain("You allowed it as Claude Code");
+    expect(html).toContain(
+      "Nech cannot read the newest steps. It tries again by itself.",
+    );
+  });
+
+  test("[control:b18-closed-dialog] a hidden tab polls, a closed dialog does not, and a new dialog starts from a new time", async () => {
+    const dialog = openDialog();
+    await settle();
+    focusManager.setFocused(false);
+    await nextPoll();
+    expect(server.polls()).toBe(2);
+    focusManager.setFocused(true);
+    await settle();
+    expect(server.polls()).toBe(3);
+
+    dialog.close();
+    await nextPoll();
+    await nextPoll();
+    expect(server.polls()).toBe(3);
+
+    server.state.now = 30;
+    server.state.approvals = [makeApproval()];
+    const reopened = openDialog(1);
+    await settle();
+    expect(reopened.data()).toEqual(
+      makeSnapshot({
+        startedAt: at(30),
+        openedAt: at(30),
+        observedAt: at(30),
+      }),
+    );
+    reopened.close();
+  });
+
+  test("[control:b18-resumed-setup] a dialog that opens again continues an unfinished setup for one hour and forgets a finished one", async () => {
+    const restoreWindow = installStoredWindow();
+    try {
+      const first = openDialog();
+      await settle();
+      first.close();
+
+      server.state.now = 100;
+      server.state.approvals = [makeApproval({ signedInAt: at(6) })];
+      const resumed = openDialog(1);
+      await settle();
+      expect(resumed.data()).toMatchObject({
+        startedAt: at(0),
+        openedAt: at(100),
+        question: { kind: "sent" },
+      });
+      server.state.answer = "Claude Code";
+      await nextPoll();
+      expect(resolveSnapshotProgress(resumed.data() ?? null).kind).toBe(
+        "answered",
+      );
+      resumed.close();
+
+      server.state.now = 110;
+      const finished = openDialog(2);
+      await settle();
+      expect(finished.data()).toMatchObject({
+        startedAt: at(110),
+        approval: null,
+      });
+      finished.close();
+
+      server.state.now = 110 + 3_600;
+      const late = openDialog(3);
+      await settle();
+      expect(late.data()).toMatchObject({ startedAt: at(3_710) });
+      late.close();
+    } finally {
+      restoreWindow();
+    }
+  });
+
+  test("[control:b18-answered-while-closed] an answer that came while the dialog was closed starts a new setup for the next AI", async () => {
+    const restoreWindow = installStoredWindow();
+    try {
+      const first = openDialog();
+      await settle();
+      server.state.now = 8;
+      const claude = makeApproval({ signedInAt: at(7) });
+      server.state.approvals = [claude];
+      await nextPoll();
+      expect(first.data()).toMatchObject({ question: { kind: "sent" } });
+      first.close();
+
+      server.state.now = 1_800;
+      server.state.answer = "Claude Code";
+      const second = openDialog(1);
+      await settle();
+      expect(second.data()).toEqual(
+        makeSnapshot({
+          startedAt: at(1_800),
+          openedAt: at(1_800),
+          observedAt: at(1_800),
+        }),
+      );
+
+      server.state.now = 1_810;
+      server.state.approvals = [
+        claude,
+        makeApproval({
+          connectionId: MESSAGE_ID,
+          participantDisplayName: "Codex",
+          approvedAt: at(1_805),
+        }),
+      ];
+      await nextPoll();
+      expect(second.data()).toMatchObject({
+        approval: { participantDisplayName: "Codex" },
+      });
+      second.close();
+    } finally {
+      restoreWindow();
+    }
+  });
+
+  test("[control:b18-closed-before-send] a dialog that closes during a poll sends no question", async () => {
+    const dialog = openDialog();
+    await settle();
+    server.state.now = 8;
+    server.state.approvals = [makeApproval({ signedInAt: at(7) })];
+    const response = Promise.withResolvers<void>();
+    server.state.held = response.promise;
+    jest.advanceTimersByTime(AI_SETUP_POLL_MS);
+    expect(server.polls()).toBe(2);
+    dialog.close();
+    response.resolve();
+    await settle();
+    expect(server.questions()).toHaveLength(0);
+  });
+
+  test("[control:b18-stop-texts] each stop state shows its title and next step beside the prompt", () => {
+    const signedIn = makeApproval({ signedInAt: at(7) });
+    const cases = [
+      ["nothing_yet", makeSnapshot({ observedAt: at(60) })],
+      [
+        "sign_in_stopped",
+        makeSnapshot({ approval: makeApproval(), observedAt: at(65) }),
+      ],
+      [
+        "rights_missing",
+        makeSnapshot({
+          approval: makeApproval({ signedInAt: at(7), scopes: [] }),
+        }),
+      ],
+      [
+        "tools_missing",
+        makeSnapshot({
+          approval: signedIn,
+          observedAt: at(67),
+          question: SENT,
+        }),
+      ],
+      [
+        "question_closed",
+        makeSnapshot({
+          approval: signedIn,
+          question: { ...SENT, question: { status: "expired" } },
+        }),
+      ],
+    ] as const;
+    for (const [id, snapshot] of cases) {
+      const html = renderView({ snapshot }).replaceAll("&quot;", '"');
+      expect(html).toContain(AI_SETUP_FAILURES[id].title);
+      expect(html).toContain(AI_SETUP_FAILURES[id].nextStep);
+      expect(html.match(/ai-setup-failure-/g)).toHaveLength(1);
+      expect(html).toContain("Copy prompt");
+    }
+    expect(renderView({ snapshot: makeSnapshot() })).not.toContain(
+      "ai-setup-failure-",
+    );
+  });
+
+  test("[control:b18-send-failure] a question that Nech did not send shows its message and Send again", () => {
+    const html = renderView({
+      snapshot: makeSnapshot({
+        approval: makeApproval({ signedInAt: at(7) }),
+        observedAt: at(90),
+        question: {
+          kind: "failed",
+          message: "The service is busy.",
+          sendAgain: false,
+        },
+      }),
+    });
+    expect(html).toContain(
+      "Nech did not send the test question. The service is busy.",
+    );
+    expect(html).toContain("Send again");
+    expect(html).not.toContain(AI_SETUP_FAILURES.tools_missing.title);
+  });
+
+  test("[control:b18-ready-view] the ready view quotes the answer as plain text and opens the chat", () => {
+    const html = renderView({
+      snapshot: makeSnapshot({
+        approval: makeApproval({ signedInAt: at(7) }),
+        question: {
+          ...SENT,
+          question: {
+            status: "responded",
+            answer: "I am **Claude Code** <script>",
+          },
+        },
+      }),
+    });
+    expect(html).toContain("Claude Code is ready");
+    expect(html).toContain("I am **Claude Code** &lt;script&gt;");
+    expect(html).toContain(`href="/w/team/dm/${CHAT_ID}"`);
+    expect(html).toContain("Done");
+    expect(html).not.toContain("Copy prompt");
+  });
+
+  test("[control:b18-step-words] each step state has a word, and the steps have one polite region", () => {
+    const html = renderView({
+      snapshot: makeSnapshot({
+        approval: makeApproval(),
+        observedAt: at(10),
+      }),
+    });
+    const start = html.indexOf('data-testid="ai-setup-progress"');
+    const region = html.slice(
+      html.lastIndexOf("<div", start),
+      html.indexOf("</ol>", start),
+    );
+    expect(region.match(/aria-live="polite"/g)).toHaveLength(1);
+    expect(region.match(/>(?:Done|Now|Next)</g)).toEqual([
+      ">Done<",
+      ">Now<",
+      ">Next<",
+    ]);
+  });
+});

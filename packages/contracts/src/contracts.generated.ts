@@ -3401,6 +3401,37 @@ export interface ListConnectionCredentialsResponseDto {
   })[];
 }
 
+export interface ConnectionApprovalDto {
+  readonly approvedAt: string;
+  readonly clientIdUri: string | null;
+  readonly clientName: string;
+  readonly codeExpiresAt: string;
+  readonly connectionId: string;
+  readonly participantDisplayName: string;
+  readonly participantId: string;
+  readonly provider: string;
+  readonly redirectUri: string;
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write" | "invitations:write")[];
+  readonly signedInAt: string | null;
+}
+
+export interface ListConnectionApprovalsResponseDto {
+  readonly approvals: readonly ({
+    readonly approvedAt: string;
+    readonly clientIdUri: string | null;
+    readonly clientName: string;
+    readonly codeExpiresAt: string;
+    readonly connectionId: string;
+    readonly participantDisplayName: string;
+    readonly participantId: string;
+    readonly provider: string;
+    readonly redirectUri: string;
+    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write" | "invitations:write")[];
+    readonly signedInAt: string | null;
+  })[];
+  readonly observedAt: string;
+}
+
 export interface RotateCredentialInputDto {
   readonly credentialId: string;
   readonly overlapSeconds?: number;

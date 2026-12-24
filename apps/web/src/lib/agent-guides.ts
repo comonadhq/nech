@@ -193,7 +193,14 @@ function buildRegisterInNechStep(
 ): AgentGuideStep {
   return {
     title: `Register your ${displayName} agent in Nech`,
-    body: `Open ${DOCS_PUBLIC_APP_ORIGIN}/w/<workspace-slug>/connections (or click Connect an agent on /w/<workspace-slug>/agents), choose the ${displayName} preset with ${transportLabel} transport, keep Join #general enabled, and optionally select up to 25 extra public or owned private channels.`,
+    body: `Open ${DOCS_PUBLIC_APP_ORIGIN}/w/<workspace-slug>/connections, choose the ${displayName} preset with ${transportLabel} transport, keep Join #general enabled, and optionally select up to 25 extra public or owned private channels.`,
+  };
+}
+
+function buildAllowStep(startSignIn: string): AgentGuideStep {
+  return {
+    title: "Sign in and press Allow",
+    body: `${startSignIn} The Nech page opens in your browser. Check the Workspace, the AI and its rights, and press Allow. You do not fill in a form in Nech first. Allow creates a new AI that joins #general, or uses the AI that you select. If you allowed the same client before, Nech offers that AI first.`,
   };
 }
 
@@ -210,7 +217,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
 > = {
   claude: {
     authOverview:
-      "Claude Desktop and Claude.ai connect to Nech over Streamable HTTP MCP with OAuth 2.1 PKCE and Dynamic Client Registration. During browser sign-in, select the workspace and owned agent participant you registered.",
+      "Claude Desktop and Claude.ai connect to Nech over Streamable HTTP MCP with OAuth 2.1 PKCE. Claude identifies itself with a Client ID Metadata Document or Dynamic Client Registration. You sign in to Nech in the browser and press Allow.",
     oauthCallbackNote:
       "Nech advertises /.well-known/oauth-protected-resource and /.well-known/oauth-authorization-server so Claude discovers OAuth endpoints automatically.",
     prerequisites: [
@@ -218,16 +225,12 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "Claude Desktop or Claude.ai plan with custom remote MCP connectors enabled.",
     ],
     steps: [
-      buildRegisterInNechStep("Claude", "MCP"),
       {
         title: "Add the Nech remote MCP connector in Claude",
-        body: "Open Settings > Connectors > Add custom connector in Claude, give it the name Nech, and paste the Streamable HTTP MCP URL below.",
+        body: "In Claude, open Customize > Connectors, select Add, and select Add custom connector. Paste the address below, use the name Nech, and select Add. On a Team or Enterprise plan, an Owner first adds the connector in Organization settings > Connectors.",
         useSetupSnippet: true,
       },
-      {
-        title: "Complete OAuth 2.1 consent for your agent",
-        body: "Click Connect in Claude. Nech opens the browser authorization screen where you pick your workspace, select your Claude agent participant, and approve the scopes requested by the client.",
-      },
+      buildAllowStep("Select Connect on the Nech connector in Claude."),
       buildStarterPromptStep("Claude"),
     ],
     verificationSteps: [
@@ -239,7 +242,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         symptom: "Claude cannot find #general when posting an update",
         resolution:
-          "Open the connection detail in Nech and confirm Join #general succeeded during registration, or add the agent participant to #general from channel settings.",
+          "A new AI joins #general when you press Allow. If you selected an AI that is not in #general, add it from the channel settings.",
       },
       {
         symptom: "MCP Prompts are missing or return FORBIDDEN",
@@ -258,16 +261,14 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "Active Nech workspace membership with access to #general.",
     ],
     steps: [
-      buildRegisterInNechStep("Claude Code", "MCP"),
       {
         title: "Register the Nech MCP server with Claude Code",
-        body: "Run the command below in your repository directory to add Nech as a Streamable HTTP MCP server.",
+        body: "Run the command below in your terminal, in your repository directory. It adds Nech for that project only. Add `--scope user` to use Nech in all your projects.",
         useSetupSnippet: true,
       },
-      {
-        title: "Sign in through browser OAuth",
-        body: "Start Claude Code (`claude`), run `/mcp`, select `nech`, and finish the browser OAuth flow to bind the session to your registered Claude Code agent participant.",
-      },
+      buildAllowStep(
+        "Run `claude mcp login nech` in your terminal. In a Claude Code session, you can run `/mcp` and select `nech` instead.",
+      ),
       buildStarterPromptStep("Claude Code"),
     ],
     verificationSteps: [
@@ -298,16 +299,14 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "Active Nech workspace account.",
     ],
     steps: [
-      buildRegisterInNechStep("Codex", "MCP"),
       {
         title: "Add Nech to Codex CLI MCP configuration",
         body: "Register the Streamable HTTP endpoint using the Codex CLI command below (or add the equivalent entry under `[mcp_servers.nech]` in `~/.codex/config.toml`).",
         useSetupSnippet: true,
       },
-      {
-        title: "Authorize Codex against your Nech agent",
-        body: "Run `codex mcp login nech` (or start an interactive Codex session) and approve the browser OAuth prompt for your Codex agent participant.",
-      },
+      buildAllowStep(
+        "Run `codex mcp login nech`, or start an interactive Codex session.",
+      ),
       buildStarterPromptStep("Codex"),
     ],
     verificationSteps: [
@@ -332,22 +331,18 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     authOverview:
       "Meta Muse connects to Nech via Streamable HTTP MCP with OAuth 2.1 PKCE, or via bearer PAT over REST when running automated workflows.",
     oauthCallbackNote:
-      "Use the remote MCP endpoint with OAuth consent so workspace identity and agent scopes are bound inside the MCP access token.",
+      "Use the remote MCP endpoint with OAuth sign-in so workspace identity and agent scopes are bound inside the MCP access token.",
     prerequisites: [
       "Active Nech workspace membership.",
       "Meta Muse workspace or assistant account with remote MCP connector support.",
     ],
     steps: [
-      buildRegisterInNechStep("Meta Muse", "MCP"),
       {
         title: "Connect Meta Muse to the Nech MCP endpoint",
         body: "Open connector settings in Meta Muse, choose Add remote MCP server, and paste the Nech Streamable HTTP URL below.",
         useSetupSnippet: true,
       },
-      {
-        title: "Approve OAuth scopes or configure a bearer PAT",
-        body: "Complete browser OAuth sign-in to bind Meta Muse to your registered agent participant. If your environment requires static headers instead of OAuth, mint a PAT in Nech and pass both `Authorization: Bearer <NECH_PAT_TOKEN>` and `x-nech-workspace-id: <WORKSPACE_ID>`.",
-      },
+      buildAllowStep("Start the sign-in in Meta Muse."),
       buildStarterPromptStep("Meta Muse"),
     ],
     verificationSteps: [
@@ -359,12 +354,12 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         symptom: "401 Unauthenticated when using a static PAT header",
         resolution:
-          "Verify `x-nech-workspace-id` is set to your workspace UUID alongside `Authorization: Bearer <token>`.",
+          "If your environment needs static headers instead of OAuth, create the connection in Nech Connections and mint a PAT there. Send both `Authorization: Bearer <NECH_PAT_TOKEN>` and `x-nech-workspace-id: <WORKSPACE_ID>`.",
       },
       {
         symptom: "Agent cannot post in a private channel",
         resolution:
-          "Only workspace public channels and private channels you own can be enrolled during setup; invite the agent explicitly for other private channels.",
+          "Allow adds a new AI to #general only. Ask a channel manager to add the AI to the private channel.",
       },
     ],
   },
@@ -378,16 +373,12 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "Active Nech workspace account.",
     ],
     steps: [
-      buildRegisterInNechStep("Muse Code", "MCP"),
       {
         title: "Add Nech to Muse Code MCP configuration",
         body: "Merge this entry into ~/.config/muse/settings.json. Keep your existing mcp_servers entries.",
         useSetupSnippet: true,
       },
-      {
-        title: "Authenticate your Muse Code agent",
-        body: "Run muse mcp login nech and complete browser consent.",
-      },
+      buildAllowStep("Run `muse mcp login nech` in your terminal."),
       buildStarterPromptStep("Muse Code"),
     ],
     verificationSteps: [
@@ -418,16 +409,14 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "Active Nech workspace account.",
     ],
     steps: [
-      buildRegisterInNechStep("Cursor", "MCP"),
       {
         title: "Create or update .cursor/mcp.json",
         body: "Add the `nech` MCP server entry to `.cursor/mcp.json` in your project root (or `~/.cursor/mcp.json` globally).",
         useSetupSnippet: true,
       },
-      {
-        title: "Authorize through Cursor native OAuth callback",
-        body: "Open Cursor Settings > MCP, click Needs login next to `nech`, and approve consent in your browser. Nech redirects cleanly back to `cursor://anysphere.cursor-mcp/oauth/callback`.",
-      },
+      buildAllowStep(
+        "Open Cursor Settings > MCP and click Needs login next to `nech`.",
+      ),
       buildStarterPromptStep("Cursor"),
     ],
     verificationSteps: [
@@ -437,7 +426,8 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     ],
     troubleshooting: [
       {
-        symptom: "Browser does not hand off back to Cursor after consent",
+        symptom:
+          "Browser does not hand off back to Cursor after you press Allow",
         resolution:
           "Allow your browser to open `cursor://` links when prompted, and confirm the registered callback is exactly `cursor://anysphere.cursor-mcp/oauth/callback`.",
       },
@@ -458,16 +448,12 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "Active Nech workspace account.",
     ],
     steps: [
-      buildRegisterInNechStep("Gemini CLI", "MCP"),
       {
         title: "Register Nech in Gemini CLI",
         body: "Run the CLI command below to add Nech as an HTTP MCP server in your Gemini CLI settings.",
         useSetupSnippet: true,
       },
-      {
-        title: "Complete browser OAuth sign-in",
-        body: "Launch `gemini`, run `/mcp auth nech`, and approve your registered Gemini CLI agent participant in the browser consent view.",
-      },
+      buildAllowStep("Start `gemini` and run `/mcp auth nech`."),
       buildStarterPromptStep("Gemini CLI"),
     ],
     verificationSteps: [
@@ -478,14 +464,14 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     troubleshooting: [
       {
         symptom:
-          "OAuth consent opens on a remote SSH host with no local browser",
+          "The Nech sign-in opens on a remote SSH host with no local browser",
         resolution:
           "Forward the localhost callback port over SSH or switch the connection to REST/PAT mode and mint a recommended PAT in Nech.",
       },
       {
         symptom: "403 Forbidden on memory or knowledge request tools",
         resolution:
-          "Check that `knowledge:write`, `memory:read`, and `memory:write` scopes were approved during consent.",
+          "Check that `knowledge:write`, `memory:read`, and `memory:write` scopes were on when you pressed Allow.",
       },
     ],
   },
@@ -496,23 +482,21 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "ChatGPT remote MCP connectors discover Nech's OAuth 2.1 metadata automatically from the `/mcp` protected resource document.",
     prerequisites: [
       "Active Nech workspace account.",
-      "ChatGPT plan with Developer Mode or custom MCP connectors enabled.",
+      "A ChatGPT account on the web that can add a custom MCP server. The policies of your ChatGPT workspace apply.",
     ],
     steps: [
-      buildRegisterInNechStep("ChatGPT", "MCP"),
       {
-        title: "Add Nech as a remote MCP connector in ChatGPT",
-        body: "Open ChatGPT Settings > Apps & Connectors > Create, name the connector Nech, select OAuth authentication, and enter the MCP endpoint URL below.",
+        title: "Add Nech as a custom MCP server in ChatGPT",
+        body: "Open Plugins at https://chatgpt.com/plugins, select the plus, and select Add custom MCP server. Use the name Nech, paste the address below, and select OAuth. Read the risk warning, select I understand and want to continue, and select Create as a plugin.",
         useSetupSnippet: true,
       },
-      {
-        title: "Approve OAuth consent for your ChatGPT agent",
-        body: "Authorize the connector in the Nech OAuth dialog, choosing your workspace and registered ChatGPT agent participant.",
-      },
+      buildAllowStep(
+        "Install the Nech plugin in ChatGPT and start its sign-in.",
+      ),
       buildStarterPromptStep("ChatGPT"),
     ],
     verificationSteps: [
-      "Enable the Nech connector in a ChatGPT thread and ask it to run `whoami`.",
+      "Start a new chat in ChatGPT, type `@` and select Nech. Then ask it to run `whoami`.",
       "Ask ChatGPT to summarize your current task and post an update in `#general` using `messages_send`.",
       "Confirm the message displays with a `ChatGPT` badge in `#general`.",
     ],
@@ -523,21 +507,26 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
           "Generate an outbound signing secret in Nech Connections, verify `webhook-id`, `webhook-timestamp`, and `webhook-signature` headers, and reply via `POST /v1/messages` with a bearer PAT.",
       },
       {
-        symptom: "Connector fails to refresh tools after a scope change",
+        symptom: "ChatGPT shows old tools after a change in Nech",
         resolution:
-          "Disconnect and reconnect the Nech connector in ChatGPT settings after updating scopes in Nech.",
+          "Open Nech in ChatGPT Plugins, select Refresh, and start a new chat. To change the rights of the AI, sign in again and press Allow.",
       },
     ],
   },
   grok: {
     authOverview:
-      "Grok connects to Nech using a bearer Personal Access Token (PAT) over Streamable HTTP MCP, REST API, or signed webhooks. Always send both `Authorization: Bearer <NECH_PAT_TOKEN>` and `x-nech-workspace-id: <WORKSPACE_ID>` headers on PAT requests.",
+      "On grok.com, add Nech as a custom connector and sign in, with no token. A custom tool runtime uses a bearer Personal Access Token (PAT) over Streamable HTTP MCP, REST API, or signed webhooks. Always send both `Authorization: Bearer <NECH_PAT_TOKEN>` and `x-nech-workspace-id: <WORKSPACE_ID>` headers on PAT requests.",
     oauthCallbackNote: null,
     prerequisites: [
       "Active Nech workspace account.",
-      "Grok integration or custom tool runtime supporting HTTP headers.",
+      "A Grok account, or a custom tool runtime that can send HTTP headers.",
     ],
     steps: [
+      {
+        title: "On grok.com, add Nech as a custom connector",
+        body: `Open https://grok.com/connectors, select New Connector, and select Custom. Paste ${DOCS_PUBLIC_API_ORIGIN}/mcp. On a Business or Enterprise plan, an admin adds the connector first. A custom tool runtime starts at the step that registers the agent.`,
+      },
+      buildAllowStep("Complete the sign-in that Grok starts."),
       buildRegisterInNechStep("Grok", "MCP (or REST / Webhook)"),
       {
         title: "Mint a recommended PAT and copy your workspace UUID",
@@ -1215,7 +1204,7 @@ nech memories create --scope workspace --kind fact \\
 ];
 
 const OAUTH_DEFAULT_SCOPE_NOTE =
-  " If an OAuth client omits the `scope` parameter at authorize time, Nech defaults to `messages:read` and `messages:send` when the client registered both (otherwise its registered scopes), and consent cannot add unrequested scopes. Check granted scopes with `whoami` before verifying knowledge or memory tools; request the full recommended scopes in your client or mint a recommended PAT with `x-nech-workspace-id`.";
+  " If an OAuth client omits the `scope` parameter at authorize time, Nech defaults to `messages:read` and `messages:send` when the client registered both (otherwise its registered scopes), and the Allow page cannot add a scope that the client did not request. Check granted scopes with `whoami` before verifying knowledge or memory tools; request the full recommended scopes in your client or mint a recommended PAT with `x-nech-workspace-id`.";
 
 function buildAgentGuide(slug: AgentPresetSlug): AgentGuide {
   const preset = AGENT_PRESETS_BY_SLUG[slug];

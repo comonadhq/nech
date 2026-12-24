@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] app-redesign-b17-guest-privacy spec-links matrix, ChangeProof, and formal/PeopleAndAi reference existing files, all 7 criteria, 4 invariants, 3 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/app-redesign/B17.md";
-    const linksPath = ".astack/app-redesign-b17-links.json";
-    const proofPath = ".astack/proof/app-redesign-b17-guest-privacy.json";
+  test("[control:spec-trace-valid] app-redesign-b18 spec-links matrix, ChangeProof, and formal/AiSetup reference existing files, all 7 criteria, 5 invariants, 4 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/app-redesign/B18.md";
+    const linksPath = ".astack/app-redesign-b18-links.json";
+    const proofPath = ".astack/proof/app-redesign-b18.json";
     for (const path of [
       planPath,
       linksPath,
@@ -232,6 +232,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/app-redesign-b17.json",
       ".astack/archive/app-redesign-b13.json",
       ".astack/archive/deploy-smoke-docs-address.json",
+      ".astack/archive/app-redesign-b17-guest-privacy.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -306,11 +307,15 @@ describe("PR CI workflow security and pin invariants", () => {
     const props = [...plan.matchAll(/check:\s*prop\s+([\w.-]+)/g)].map(
       (match) => textValue(match[1]),
     );
-    expect(props).toEqual(["b17-directory-complete", "b17-answers-now"]);
+    expect(props).toEqual([
+      "b18-same-client-match",
+      "b18-recorded-progress",
+      "b18-one-test-question",
+    ]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
-    expect(exemptions).toHaveLength(4);
+    expect(exemptions).toHaveLength(0);
     const exempt = exemptions.map((entry) => {
       const id = textValue(entry.control);
       expect(entry.kind).toBe("regression");
@@ -326,27 +331,27 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("app-redesign-b17-guest-privacy");
-    expect(proof.base).toBe("f4518ed44dcaa61efc27da629d7095e6b309b82b");
+    expect(proof.change).toBe("app-redesign-b18");
+    expect(proof.base).toBe("454f9843a5edc8fbb004f4dfb37399a1366f808a");
     const domain = record(proof.domain);
-    expect(domain.context).toBe("Surface");
+    expect(domain.context).toBe("Communication");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "apps/app/src/lib/people-directory-model.ts",
-      symbol: "DirectoryGroup",
+      path: "packages/contracts/src/ai-setup.ts",
+      symbol: "AiSetupProgress",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/PeopleAndAi.tla");
-    expect(model.config).toBe("formal/PeopleAndAi.cfg");
+    expect(model.module).toBe("formal/AiSetup.tla");
+    expect(model.config).toBe("formal/AiSetup.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(4);
+    expect(invariants).toHaveLength(5);
     expect(invariants[0]).toBe("TypeOK");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
@@ -354,7 +359,7 @@ describe("PR CI workflow security and pin invariants", () => {
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter((id) => id !== "TypeOK");
-    expect(safety).toHaveLength(3);
+    expect(safety).toHaveLength(4);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -367,13 +372,16 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(3);
+    expect(negatives).toHaveLength(4);
     for (const requiredAction of [
-      "PostMessage",
-      "PassTime",
-      "LoadDirectory",
-      "ReadMessage",
-      "ChangeAccess",
+      "OpenAllowPage",
+      "Allow",
+      "Deny",
+      "SignIn",
+      "Expire",
+      "SendQuestion",
+      "Answer",
+      "Poll",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -438,29 +446,29 @@ describe("PR CI workflow security and pin invariants", () => {
       }),
     ).toEqual([
       {
-        modelAction: "PostMessage",
-        path: "packages/db/src/messaging.ts",
-        symbol: "appendMessageInTx",
+        modelAction: "OpenAllowPage",
+        path: "packages/contracts/src/ai-setup.ts",
+        symbol: "matchEarlierApproval",
       },
       {
-        modelAction: "PassTime",
-        path: "apps/app/src/lib/people-directory-model.ts",
-        symbol: "formatLastContact",
+        modelAction: "Allow",
+        path: "apps/app/src/lib/oauth-decision-route.ts",
+        symbol: "handleOAuthDecisionPost",
       },
       {
-        modelAction: "LoadDirectory",
-        path: "packages/db/src/participant-directory.ts",
-        symbol: "loadParticipantDirectoryInTx",
+        modelAction: "Deny",
+        path: "apps/app/src/lib/oauth-consent-model.ts",
+        symbol: "buildOAuthDenyDescription",
       },
       {
-        modelAction: "ReadMessage",
-        path: "packages/db/src/messaging.ts",
-        symbol: "listConversationMessagesInTx",
+        modelAction: "Poll",
+        path: "packages/contracts/src/ai-setup.ts",
+        symbol: "resolveAiSetupProgress",
       },
       {
-        modelAction: "ChangeAccess",
-        path: "packages/db/src/agent-connect.ts",
-        symbol: "blockContactInTx",
+        modelAction: "SendQuestion",
+        path: "apps/app/src/components/ai-setup/ai-setup-session.ts",
+        symbol: "advanceAiSetup",
       },
     ]);
 

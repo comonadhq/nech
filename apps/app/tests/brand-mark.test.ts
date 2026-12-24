@@ -128,7 +128,12 @@ describe("[control:brand-mark-portal] a person who is new or signed out sees the
       brandBlock(
         renderPage(
           createElement(OAuthConsentClient, {
-            state: { kind: "invalid", title: "Invalid", message: "Unknown" },
+            state: {
+              kind: "invalid",
+              nextStep: "sign_in_again",
+              title: "Invalid",
+              message: "Unknown",
+            },
           }),
         ),
       ),

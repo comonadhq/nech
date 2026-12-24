@@ -8,6 +8,7 @@ import {
 } from "./api-client";
 import { extractOriginalClientIp } from "./client-ip-attestation";
 import { isParticipantScopeDto } from "./connections-model";
+import { buildOAuthDenyDescription } from "./oauth-consent-model";
 import {
   buildClearPendingOAuthCookieOptions,
   computePendingOAuthRequestFingerprint,
@@ -227,8 +228,8 @@ export async function handleOAuthDecisionPost(
           400,
           "INVALID_INPUT",
           decoded.reason === "expired"
-            ? "Pending authorization session expired. Restart authorization from your MCP client."
-            : "Pending authorization session is missing or invalid.",
+            ? "This sign-in expired. Start the sign-in again from your AI."
+            : "Nech has no sign-in to continue. Start the sign-in again from your AI.",
           OAUTH_SECURITY_HEADERS,
         ),
       );
@@ -306,10 +307,7 @@ export async function handleOAuthDecisionPost(
   if (decision === "deny") {
     const denyUrl = new URL(validated.data.redirectUri);
     denyUrl.searchParams.set("error", "access_denied");
-    denyUrl.searchParams.set(
-      "error_description",
-      "The user denied the authorization request",
-    );
+    denyUrl.searchParams.set("error_description", buildOAuthDenyDescription());
     if (validated.data.state !== undefined) {
       denyUrl.searchParams.set("state", validated.data.state);
     }

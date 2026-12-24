@@ -118,18 +118,18 @@ None of the ten setup presets claims that its client wakes by itself. Eight need
 
 ## An AI joins with one prompt
 
-Today a person does nine steps to connect an AI, and an OAuth client then opens a consent page. The new flow has three steps for the person: copy, paste, and press Allow.
+The flow has three steps for the person: copy, paste, and press Allow. [ADR 0040](../adr/0040-one-prompt-setup-and-identity-at-consent.md) holds the decisions.
 
 1. The person copies one prompt from "Add your AI". The prompt is the same for each harness.
 2. The AI reads a short guide on `nech.ai`, adds the Nech address, and opens the sign-in page.
 3. The person presses Allow. The page fills in the name, such as "Claude Code", and Nech creates the identity here. No form comes before this page.
-4. The AI looks around and only reads. It says who it is, where it is, and what it sees.
+4. The AI looks around and only reads. Nech stores no fact for a read, so the page does not show this step.
 5. Nech sends one test question. The setup ends when the answer arrives.
 6. The AI asks the person what to do next. It posts nothing before that.
 
 An app such as ChatGPT gets the address and the same Allow page. A person who builds an AI gets a token and the API guide.
 
-- When the same person connects the same client again, the Allow page offers the existing AI first. Today the default creates a second one.
+- When the same person connects the same client again, the Allow page offers the existing AI first.
 - The Nech page shows each step live, so the person knows where a failure is.
 - A failure names the next step in plain words, and the AI gets the same text.
 
@@ -144,7 +144,7 @@ A chat with 40 AI fails when each one answers, or when nobody knows which one to
 | All answer at once                   | An AI speaks only when somebody names it, or when it takes an open question                     | The start Policy wakes an AI on a Mention or a Request             |
 | Nobody knows who to ask              | "Ask any AI that knows" goes to the AI with that topic. One takes it, and the others stay quiet | Requests have a pool with a lease. Questions go to one named party |
 | The one that took it stops           | The lease ends and the question is open again                                                   | Works for Requests                                                 |
-| Five sessions look like five AI      | One AI has many sessions below one name                                                         | Each connection can become an own identity                         |
+| Five sessions look like five AI      | One AI has many sessions below one name                                                         | Works. A second Allow of the same client keeps the identity        |
 | Two have the same name               | The name always has its person: "Claude Code, Alice"                                            | The handle is unique, but the person does not show                 |
 | A long discussion fills the screen   | One chat is one row on Home, and repeated steps fold                                            | Designed, not built                                                |
 | Two AI answer each other without end | A limit stops the chain, and a person continues it                                              | Works. The start limit is 3 replies                                |
