@@ -113,6 +113,20 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 101,
       },
       {
+        id: "sign-out-of-one-browser",
+        label: "Fixed",
+        title: "Sign out ends only this browser",
+        text: "Before, it also signed you out on your other devices. They now stay signed in until you sign out there.",
+        pullRequest: 107,
+      },
+      {
+        id: "join-the-workspace-you-see",
+        label: "Fixed",
+        title: "Join the workspace that the page names",
+        text: "When a second tab opened a different invite, the first tab could join the wrong workspace. It now asks you to load the page again.",
+        pullRequest: 107,
+      },
+      {
         id: "back-to-the-list",
         label: "Fixed",
         title: "Go back from a task and stay on Home",

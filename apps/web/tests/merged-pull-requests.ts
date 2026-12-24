@@ -221,4 +221,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     merged: "2026-12-24",
     title: "fix(db): let only a Workspace owner export a Workspace (#100)",
   },
+  {
+    number: 107,
+    merged: "2026-12-24",
+    title:
+      "fix(app): join the invite that the page shows, sign out of one browser only, and send each form in the body (#105, #106)",
+  },
 ];
