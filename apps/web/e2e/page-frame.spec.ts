@@ -13,6 +13,36 @@ test("the text of an agent row starts as far left as the text of a prompt row", 
   );
 });
 
+test("the date line of the changelog leaves the whole focus ring in view when a reader goes back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 720, height: 450 });
+  await page.goto("/changelog");
+  await page.locator("footer a").first().focus();
+  const cut: string[] = [];
+  let seen = 0;
+  for (let press = 0; press < 80; press += 1) {
+    await page.keyboard.press("Shift+Tab");
+    const place = await page.evaluate(() => {
+      const link = document.activeElement;
+      const date = link?.closest(".release-day")?.querySelector("h2");
+      if (!link || !date) return null;
+      const { outlineOffset, outlineWidth } = getComputedStyle(link);
+      const ring = parseFloat(outlineOffset) + parseFloat(outlineWidth);
+      return {
+        name: link.textContent ?? "",
+        ringTop: link.getBoundingClientRect().top - ring,
+        dateBottom: date.getBoundingClientRect().bottom,
+      };
+    });
+    if (place === null) continue;
+    seen += 1;
+    if (place.ringTop < place.dateBottom) cut.push(place.name);
+  }
+  expect(seen).toBeGreaterThan(20);
+  expect(cut).toEqual([]);
+});
+
 test.describe("the frame while a reader scrolls", () => {
   test("the contents list keeps the current entry in view, down and up again", async ({
     page,

@@ -422,7 +422,7 @@
   }
 
   :root:has(.release-date) {
-    scroll-padding-top: 3.75rem;
+    scroll-padding-top: 4.25rem;
   }
 
   .release-cord {
