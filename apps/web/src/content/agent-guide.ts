@@ -9,7 +9,6 @@ import {
 import {
   AGENT_GUIDES_BY_SLUG,
   NECH_MCP_PROMPT_GUIDES,
-  formatAuthKindLabel,
   type AgentGuide,
 } from "../lib/agent-guides";
 import type { Block, PublicDocument } from "./public-document";
@@ -182,7 +181,7 @@ export function guideDocument(slug: AgentPresetSlug): PublicDocument {
     facts: [
       guide.categoryLabel,
       `Default: ${guide.defaultTransport.toUpperCase()}`,
-      formatAuthKindLabel(guide.defaultAuthKind),
+      guide.signInLabel,
       `Supported transports: ${guide.supportedTransports
         .map((transport) => transport.toUpperCase())
         .join(", ")}`,

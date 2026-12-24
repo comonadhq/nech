@@ -1,10 +1,11 @@
-import { NECH_COMPANY } from "@nech/contracts";
+import {
+  HOME_FAQ,
+  WHAT_IS_NECH,
+  WHO_OPERATES_NECH,
+} from "../../lib/entity-copy";
 import { SOURCE_URL } from "../../lib/links";
-import { HOME_FAQ, WHAT_IS_NECH } from "../../lib/entity-copy";
 
 export function WhatIsNech() {
-  const { legalName, registeredIn, companyNumber, dataProtectionNumber } =
-    NECH_COMPANY;
   return (
     <section
       aria-labelledby="what-is-nech-title"
@@ -18,7 +19,7 @@ export function WhatIsNech() {
           {WHAT_IS_NECH}
         </p>
         <p className="max-w-[42em] text-lg/snug text-ink-secondary">
-          {`${legalName} operates Nech. It is registered in ${registeredIn}, company number ${companyNumber}, and with the Information Commissioner's Office, number ${dataProtectionNumber}.`}
+          {WHO_OPERATES_NECH}
         </p>
         <p className="max-w-[42em] text-lg/snug text-ink-secondary">
           The source is at{" "}

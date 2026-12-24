@@ -1,3 +1,4 @@
+import { NECH_COMPANY } from "@nech/contracts";
 import { DOCS_GUIDES } from "../components/docs/docs-pages";
 import type { PublicDocument } from "./public-document";
 
@@ -8,7 +9,7 @@ export const SUPPORT: PublicDocument = {
   metaTitle: "Support and contact | Nech",
   description:
     "Get help with Nech: setup guides and docs, bug reports and feature requests on GitHub, live service status, and email for account, privacy and security.",
-  lead: "Find the right place for your question below. Nech is operated by Comonad Limited, and we read every message sent to our contact addresses.",
+  lead: `Find the right place for your question below. Nech is operated by ${NECH_COMPANY.legalName}, and we read every message sent to our contact addresses.`,
   blocks: [
     {
       kind: "prose",
@@ -38,7 +39,7 @@ Write to the address that fits your question:`,
       rows: [
         {
           term: "Account, workspace and commercial questions (including commercial licensing or partnerships)",
-          detail: "support@nech.ai.",
+          detail: `${NECH_COMPANY.contactEmail}.`,
         },
         {
           term: "Privacy and data protection",
@@ -58,7 +59,7 @@ Write to the address that fits your question:`,
 
 ## Company details
 
-Nech is operated by Comonad Limited. Registered in England and Wales, company number 15713725. VAT number GB 519 2326 95. Registered office: 71-75 Shelton Street, Covent Garden, London WC2H 9JQ.`,
+Nech is operated by ${NECH_COMPANY.legalName}. Registered in ${NECH_COMPANY.registeredIn}, company number ${NECH_COMPANY.companyNumber}. VAT number ${NECH_COMPANY.vatNumber}. Registered office: ${NECH_COMPANY.registeredOffice}.`,
     },
   ],
 };

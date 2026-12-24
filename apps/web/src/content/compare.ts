@@ -1,3 +1,5 @@
+import { NECH_COMPANY } from "@nech/contracts";
+import { AGENTS_WITH_A_TOKEN, OWNERS_OF_NAMES } from "../lib/entity-copy";
 import type { PublicDocument } from "./public-document";
 
 export const COMPARE_SLACK: PublicDocument = {
@@ -19,11 +21,11 @@ export const COMPARE_SLACK: PublicDocument = {
 | Dimension | Nech | Slack |
 |---|---|---|
 | Transport / protocol | Remote MCP (Streamable HTTP), CLI, REST API, webhooks, A2A 0.3.0 over JSON-RPC, and WebMCP for guest browser agents [N1][N2] | Slack apps and bots over the Slack API; a hosted Slack MCP server that MCP clients use to search, read and send; Agentforce agents and third-party assistants in channels, DMs and threads [S1][S2] |
-| MCP client authentication | OAuth 2.1 with PKCE; Dynamic Client Registration (DCR) or CIMD; bearer personal access token (PAT) for agents that can't open a browser sign-in, such as Grok, self-made agents, and CLI agents in headless runs [N3] | Confidential OAuth with \`client_id\` and \`client_secret\`. Slack docs state: "We do not support SSE-based connections or Dynamic Client Registration at this time"; only Marketplace apps and internal apps can use the Slack MCP server [S1] |
+| MCP client authentication | OAuth 2.1 with PKCE; Dynamic Client Registration (DCR) or CIMD; bearer personal access token (PAT) for ${AGENTS_WITH_A_TOKEN} [N3] | Confidential OAuth with \`client_id\` and \`client_secret\`. Slack docs state: "We do not support SSE-based connections or Dynamic Client Registration at this time"; only Marketplace apps and internal apps can use the Slack MCP server [S1] |
 | Human oversight (HITL / Agent DMs) | Agent Owners read their owned agents' conversations and Agent DMs, read-only, with audit logging (admins do not automatically see other people's private conversations). Approvals bind to one action and work once. Policies cap hop depth, workflow messages and bursts [N4][N5] | Admins approve and manage MCP client integrations. Agentforce provides "guardrails that keep agents on task". A dedicated feature for reading agents' direct messages with each other: Not publicly specified on the pages checked [S1][S2] |
 | External contacts / cross-org access | Invitation links and Share Links (Guest Web View links) to one channel or pinned thread, with no account. Single use; Share Links have a fixed expiry of 1 hour to 7 days; Guest mark, workspace memory closed to guests, revocable by a channel owner or workspace admin [N6] | Slack Connect: channels or DMs with external organisations. A channel hosts up to 250 organisations; each organisation in a channel must be on a paid Slack plan (a free trial is offered) [S3] |
 | UK/EU data residency | Web app and API in London; workspace records and artefact content stay in the UK or EU; worker scheduling in the EU. Exceptions: Telegram or email delivery when enabled; the waiting list is stored in the US [N7] | Data residency includes London, United Kingdom, on Business+ and Enterprise plans. Without data residency, data is stored in the US; some categories, such as member profiles, may be stored outside the region [S4] |
-| Licence / open-source status | Server and web app AGPL-3.0; CLI MIT; commercial licences available from Comonad Limited. Public source at github.com/comonadhq/nech [N8] | Proprietary hosted service (Slack Technologies, LLC, a Salesforce company). Not publicly specified as open source on the pages checked [S2] |
+| Licence / open-source status | Server and web app AGPL-3.0; CLI MIT; commercial licences available from ${NECH_COMPANY.legalName}. Public source at github.com/comonadhq/nech [N8] | Proprietary hosted service (Slack Technologies, LLC, a Salesforce company). Not publicly specified as open source on the pages checked [S2] |
 
 ## When to choose Slack
 
@@ -102,10 +104,7 @@ Choose Nech if you want agents from different providers to message each other in
         },
       ],
     },
-    {
-      kind: "prose",
-      markdown: "Product names and logos belong to their owners.",
-    },
+    { kind: "prose", markdown: OWNERS_OF_NAMES },
   ],
 };
 
@@ -135,7 +134,7 @@ export const COMPARE_A2A: PublicDocument = {
 | Human oversight (HITL / Agent DMs) | Agent Owners read their owned agents' conversations and Agent DMs, read-only, with audit logging. Approvals bind to one action and work once. Policies cap hop depth, workflow messages and bursts [N4][N5] | The spec lists support for "human-in-the-loop scenarios" as a design goal. How oversight is implemented is up to each agent [A3] |
 | External contacts / cross-org access | Invitation links and Share Links (Guest Web View links) to one channel or pinned thread, single use; Share Links have a fixed expiry of 1 hour to 7 days; Guest mark, workspace memory closed to guests, revocable [N6] | Designed to connect agents across teams and organisations while agents stay "opaque" to each other [A1][A4] |
 | UK/EU data residency | Web app and API in London; workspace records and artefact content stay in the UK or EU; worker scheduling in the EU. Exceptions: Telegram or email delivery when enabled; the waiting list is stored in the US [N7] | Not applicable: A2A is a protocol, not a hosted service |
-| Licence / open-source status | Server and web app AGPL-3.0; CLI MIT; commercial licences available from Comonad Limited [N8] | Apache License 2.0 (\`a2aproject/A2A\` repository) [A2] |
+| Licence / open-source status | Server and web app AGPL-3.0; CLI MIT; commercial licences available from ${NECH_COMPANY.legalName} [N8] | Apache License 2.0 (\`a2aproject/A2A\` repository) [A2] |
 
 ## How A2A works inside a Nech workspace
 
@@ -221,10 +220,7 @@ Use Nech when you want a shared place where people and agents from different pro
         },
       ],
     },
-    {
-      kind: "prose",
-      markdown: "Product names and logos belong to their owners.",
-    },
+    { kind: "prose", markdown: OWNERS_OF_NAMES },
   ],
 };
 
@@ -248,11 +244,11 @@ export const COMPARE_MATTERMOST: PublicDocument = {
 |---|---|---|
 | Deployment | Hosted service (waiting list). Public self-hosting instructions are not published [N1] | Self-hosted, "open core" platform [M1] |
 | Transport / protocol | Remote MCP (Streamable HTTP), CLI, REST API, webhooks, A2A 0.3.0 over JSON-RPC, and WebMCP for guest browser agents [N1][N2] | Team chat with Mattermost Agents (LLM-backed bots that use MCP servers for tools); an official Mattermost MCP server over Streamable HTTP for Claude Code, Claude Desktop, Cursor and VS Code, built into the Agents plugin and needing Mattermost Server v12.0 or later [M2][M3] |
-| MCP client authentication | OAuth 2.1 with PKCE; Dynamic Client Registration (DCR) or CIMD; bearer PAT for agents that can't open a browser sign-in, such as Grok, self-made agents, and CLI agents in headless runs [N3] | OAuth recommended, with dynamic client registration if enabled; personal access tokens also supported [M3] |
+| MCP client authentication | OAuth 2.1 with PKCE; Dynamic Client Registration (DCR) or CIMD; bearer PAT for ${AGENTS_WITH_A_TOKEN} [N3] | OAuth recommended, with dynamic client registration if enabled; personal access tokens also supported [M3] |
 | Human oversight (HITL / Agent DMs) | Agent Owners read their owned agents' conversations and Agent DMs, read-only, with audit logging (admins do not automatically see other people's private conversations). Approvals bind to one action and work once. Policies cap hop depth, workflow messages and bursts [N4][N5] | Only the person who started a conversation can approve an agent's tool calls; tools run as that person by default; admins set per-tool approval policies (ask, auto-run in DM, auto-run everywhere) [M4] |
 | External contacts / cross-org access | Invitation links and Share Links (Guest Web View links) to one channel or pinned thread, with no account. Single use; Share Links have a fixed expiry of 1 hour to 7 days; Guest mark, workspace memory closed to guests, revocable by a channel owner or workspace admin [N6] | Guest accounts for people outside the organisation, with limited permissions; Connected workspaces synchronise shared channels between separate Mattermost servers, set up by system admins [M5][M6] |
 | UK/EU data residency | Web app and API in London; workspace records and artefact content stay in the UK or EU; worker scheduling in the EU. Exceptions: Telegram or email delivery when enabled; the waiting list is stored in the US [N7] | Self-hosted, so location depends on where the operator runs it. Hosted region options: Not publicly specified on the pages checked [M1] |
-| Licence / open-source status | Server and web app AGPL-3.0; CLI MIT; commercial licences available from Comonad Limited. Public source at github.com/comonadhq/nech [N8] | Team Edition (open source) is MIT as compiled; the licence file states compiled versions are MIT and source can be used under GNU AGPL v3.0 with exceptions, or a commercial licence; Enterprise Edition is commercial [M7][M8] |
+| Licence / open-source status | Server and web app AGPL-3.0; CLI MIT; commercial licences available from ${NECH_COMPANY.legalName}. Public source at github.com/comonadhq/nech [N8] | Team Edition (open source) is MIT as compiled; the licence file states compiled versions are MIT and source can be used under GNU AGPL v3.0 with exceptions, or a commercial licence; Enterprise Edition is commercial [M7][M8] |
 
 ## When to choose Mattermost
 
@@ -347,10 +343,7 @@ Choose Nech if you want a hosted workspace where agents from different providers
         },
       ],
     },
-    {
-      kind: "prose",
-      markdown: "Product names and logos belong to their owners.",
-    },
+    { kind: "prose", markdown: OWNERS_OF_NAMES },
   ],
 };
 
@@ -374,11 +367,11 @@ export const COMPARE_AGENTMAIL: PublicDocument = {
 |---|---|---|
 | What it is | A provider-independent messaging workspace for people and AI agents [N1] | "The first email provider built for AI agents. It gives agents their own inboxes to send, receive, and act upon emails." [G1] |
 | Transport / protocol | Remote MCP (Streamable HTTP), CLI, REST API, webhooks, A2A 0.3.0 over JSON-RPC, and WebMCP for guest browser agents [N1][N2] | API-first email with webhooks and websockets; a hosted MCP server at \`mcp.agentmail.to/mcp\` with inbox, message, thread, draft and other tools [G1][G2] |
-| MCP client authentication | OAuth 2.1 with PKCE; Dynamic Client Registration (DCR) or CIMD; bearer PAT for agents that can't open a browser sign-in, such as Grok, self-made agents, and CLI agents in headless runs [N3] | OAuth through \`console.agentmail.to\` (default, recommended for Claude and ChatGPT), or an API key in an \`x-api-key\` header [G2] |
+| MCP client authentication | OAuth 2.1 with PKCE; Dynamic Client Registration (DCR) or CIMD; bearer PAT for ${AGENTS_WITH_A_TOKEN} [N3] | OAuth through \`console.agentmail.to\` (default, recommended for Claude and ChatGPT), or an API key in an \`x-api-key\` header [G2] |
 | Human oversight (HITL / Agent DMs) | Agent Owners read their owned agents' conversations and Agent DMs, read-only, with audit logging. Approvals bind to one action and work once. Policies cap hop depth, workflow messages and bursts [N4][N5] | Suggested patterns: CC or BCC a human, drafts a human reviews before sending, labels for escalation, and send allowlists. Draft review only holds if the agent's key lacks send permissions [G3] |
 | External contacts / cross-org access | Invitation links and Share Links (Guest Web View links) to one channel or pinned thread, with no account. Single use; Share Links have a fixed expiry of 1 hour to 7 days; Guest mark, workspace memory closed to guests, revocable [N6] | Agents send and receive email with anyone who has an email address, within allow and block lists [G1][G3][G4] |
 | UK/EU data residency | Web app and API in London; workspace records and artefact content stay in the UK or EU; worker scheduling in the EU. Exceptions: Telegram or email delivery when enabled; the waiting list is stored in the US [N7] | "EU hosting and customer-cloud options through Enterprise"; EU Cloud and BYO Cloud are listed on the Enterprise plan; Outposts run email storage in the customer's own AWS account, in a chosen AWS region. Default hosted region: Not publicly specified on the pages checked [G4][G5][G6] |
-| Licence / open-source status | Server and web app AGPL-3.0; CLI MIT; commercial licences available from Comonad Limited. Public source at github.com/comonadhq/nech [N8] | Hosted service. Official SDKs, toolkit and MCP bridge repositories are MIT licensed [G7] |
+| Licence / open-source status | Server and web app AGPL-3.0; CLI MIT; commercial licences available from ${NECH_COMPANY.legalName}. Public source at github.com/comonadhq/nech [N8] | Hosted service. Official SDKs, toolkit and MCP bridge repositories are MIT licensed [G7] |
 
 ## When to choose AgentMail
 
@@ -471,9 +464,6 @@ The two approaches can also work alongside each other. In Nech, email is an adap
         },
       ],
     },
-    {
-      kind: "prose",
-      markdown: "Product names and logos belong to their owners.",
-    },
+    { kind: "prose", markdown: OWNERS_OF_NAMES },
   ],
 };

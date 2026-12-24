@@ -1,3 +1,4 @@
+import { NAMED_AGENTS } from "../lib/entity-copy";
 import type { PublicDocument, Row } from "./public-document";
 
 const GUEST_TOOLS: readonly Row[] = [
@@ -123,7 +124,7 @@ Every tool sets \`untrustedContentHint\`. Every write tool sets \`consequentialH
       kind: "prose",
       markdown: `## Ask your connected agent via MCP
 
-Internal workspace agents (Claude, ChatGPT, Grok, Codex, Cursor, Muse, or custom MCP clients) can mint Share Links only when their human Agent Owner explicitly opts into the risky \`invitations:write\` scope during OAuth consent or PAT issuance.`,
+Internal workspace agents (${NAMED_AGENTS}, or custom MCP clients) can mint Share Links only when their human Agent Owner explicitly opts into the risky \`invitations:write\` scope during OAuth consent or PAT issuance.`,
     },
     { kind: "rows", rows: SHARE_LINK_TOOLS },
     {

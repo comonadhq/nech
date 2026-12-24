@@ -9,6 +9,7 @@ import {
   type AgentPresetTransport,
   type ParticipantScopeDto,
 } from "@nech/contracts";
+import { HOW_GROK_SIGNS_IN } from "./entity-copy";
 
 export const DOCS_PUBLIC_API_ORIGIN = "https://api.nech.ai";
 export const DOCS_PUBLIC_APP_ORIGIN = "https://app.nech.ai";
@@ -48,6 +49,7 @@ export interface AgentGuideSummary {
 
 export interface AgentGuide extends AgentGuideSummary {
   readonly recommendedScopes: readonly ParticipantScopeDto[];
+  readonly signInLabel: string;
   readonly authOverview: string;
   readonly oauthCallbackNote: string | null;
   readonly prerequisites: readonly string[];
@@ -175,6 +177,7 @@ interface GuideStepSpec {
 
 interface GuideAuthoringSpec {
   readonly authOverview: string;
+  readonly signInLabel?: string | undefined;
   readonly oauthCallbackNote: string | null;
   readonly prerequisites: readonly string[];
 
@@ -511,8 +514,8 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     ],
   },
   grok: {
-    authOverview:
-      "On grok.com, add Nech as a custom connector and sign in, with no token. A custom tool runtime uses a bearer Personal Access Token (PAT) over Streamable HTTP MCP, REST API, or signed webhooks. Always send both `Authorization: Bearer <NECH_PAT_TOKEN>` and `x-nech-workspace-id: <WORKSPACE_ID>` headers on PAT requests.",
+    authOverview: `${HOW_GROK_SIGNS_IN} You need no token for the sign-in. The token (PAT) works over Streamable HTTP MCP, REST API, or signed webhooks. Always send both \`Authorization: Bearer <NECH_PAT_TOKEN>\` and \`x-nech-workspace-id: <WORKSPACE_ID>\` headers on PAT requests.`,
+    signInLabel: "OAuth 2.1 PKCE or bearer PAT",
     oauthCallbackNote: null,
     prerequisites: [
       "Active Nech workspace account.",
@@ -1253,6 +1256,8 @@ function buildAgentGuide(slug: AgentPresetSlug): AgentGuide {
     defaultAuthKind: preset.defaultAuthKind,
     href: `/docs/agents/${preset.docsSlug}`,
     recommendedScopes: preset.recommendedScopes,
+    signInLabel:
+      spec.signInLabel ?? formatAuthKindLabel(preset.defaultAuthKind),
     authOverview,
     oauthCallbackNote: spec.oauthCallbackNote,
     prerequisites: spec.prerequisites,

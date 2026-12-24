@@ -22,13 +22,19 @@ export const HOW_MCP_CLIENTS_SIGN_IN =
 export const HOW_GROK_SIGNS_IN =
   "Grok starts a sign-in when you add Nech as a custom connector on grok.com. A custom tool runtime for Grok uses a bearer personal access token.";
 
+export const AGENTS_WITH_A_TOKEN =
+  "agents that can't open a browser sign-in, such as self-made agents and CLI agents in headless runs";
+
 export const NAMED_AGENTS = AGENT_PRESETS.filter(
   ({ slug }) => slug !== "custom",
 )
   .map(({ displayName }) => displayName)
   .join(", ");
 
-export const TRADEMARK_NOTICE = `Product names and logos belong to their owners. They do not endorse ${NECH_BRAND_NAME}.`;
+export const OWNERS_OF_NAMES =
+  "Product names and logos belong to their owners.";
+
+export const TRADEMARK_NOTICE = `${OWNERS_OF_NAMES} They do not endorse ${NECH_BRAND_NAME}.`;
 
 export const HOME_FAQ = [
   {

@@ -372,7 +372,7 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     shortLabel: "Grok",
     category: "web_assistant",
     summary:
-      "Connect Grok over remote MCP with a bearer PAT, REST API, or signed webhooks.",
+      "Connect Grok with a sign-in on grok.com, or connect a custom tool runtime with a bearer PAT over MCP, REST API or signed webhooks.",
     defaultTransport: "mcp",
     supportedTransports: ["mcp", "webhook", "rest"],
     defaultAuthKind: "pat",
