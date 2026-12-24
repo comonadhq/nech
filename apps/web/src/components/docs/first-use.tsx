@@ -40,6 +40,16 @@ export function onFirstUse<Props extends object>(
         pressed.current?.click();
         return;
       }
+      const useControl = () =>
+        load().then(markUsed, (error: unknown) => {
+          pressed.current = null;
+          throw error;
+        });
+      const named = document.getElementById(location.hash.slice(1));
+      if (named && region.current?.contains(named)) {
+        pressed.current = named.querySelector("button");
+        void useControl();
+      }
       const listening = new AbortController();
       const onUse = (event: Event) => {
         const { type, target } = event;
@@ -49,10 +59,7 @@ export function onFirstUse<Props extends object>(
           pressed.current = target.closest("button");
           if (pressed.current) event.stopImmediatePropagation();
         }
-        void load().then(markUsed, (error: unknown) => {
-          pressed.current = null;
-          throw error;
-        });
+        void useControl();
       };
       for (const type of FIRST_USE_EVENTS)
         window.addEventListener(type, onUse, {

@@ -93,7 +93,13 @@ test.describe("[control:docs-scripts]", () => {
     });
     await page.goto("/docs/api/messages#post-v1-messages");
     const row = page.locator("#post-v1-messages");
-    await row.getByRole("button", { name: /^POST/ }).click();
+    await expect(row.getByRole("button", { name: /^POST/ })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await expect(
+      page.locator('.docs-directory [aria-expanded="true"]'),
+    ).toHaveCount(1);
     await row.getByRole("button", { name: /^Copy / }).click();
     const copied = await page.evaluate(() =>
       String(Reflect.get(window, "__nechCopiedText")),
