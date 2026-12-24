@@ -231,7 +231,6 @@
     scroll-margin-top: 1.5rem;
   }
 
-  .page-body > h2:first-child,
   .page-body > :is(section:first-child, .page-cord + section) > h2:first-child {
     margin-top: 0;
   }
@@ -370,10 +369,6 @@
   .page-rows dt code {
     font-size: 0.9375rem;
     font-weight: 500;
-  }
-
-  .docs-row-detail > .docs-facts {
-    margin-bottom: 0;
   }
 
   .note-cord {

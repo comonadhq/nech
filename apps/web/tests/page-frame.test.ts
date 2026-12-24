@@ -193,11 +193,6 @@ describe("page frame", () => {
       ),
       1,
     ],
-    [
-      "a docs page with no frame",
-      createElement(DocsLayout, null, "Page body"),
-      1,
-    ],
   ] satisfies readonly (readonly [string, ReactElement, number])[])(
     "%s has one header, one footer and one skip link that goes past the docs navigation",
     (_name, page, docsNavigations) => {

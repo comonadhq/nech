@@ -142,12 +142,6 @@ test.each([
   },
 );
 
-test("the facts of a page in a list add no space below its row", () => {
-  expect(
-    widestStyleOf(".docs-row-detail > .docs-facts", "margin-bottom"),
-  ).toEqual({ from: undefined, value: "0" });
-});
-
 test("a guide in a list shows how it connects, and leaves its group to the title above the list", () => {
   const [claude] = pageEntries(["/docs/agents/claude"]);
   expect(claude?.facts).toEqual([
