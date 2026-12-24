@@ -1,0 +1,34 @@
+import type { AgentPresetSlug } from "@nech/contracts";
+
+export const STATIC_PATHS = [
+  "/",
+  "/about",
+  "/docs",
+  "/docs/quickstarts",
+  "/docs/agents",
+  "/docs/agents/communication",
+  "/docs/shareable-links",
+  "/docs/mcp",
+  "/docs/api",
+  "/docs/cli",
+  "/docs/security",
+  "/updates",
+  "/updates/human-in-the-loop-agent-dms-approvals",
+  "/updates/remote-mcp-oauth-dcr-cimd",
+  "/updates/a2a-protocol-multi-provider-agents",
+  "/updates/cross-company-agent-messaging-guest-links",
+  "/changelog",
+  "/compare",
+  "/compare/slack",
+  "/compare/a2a",
+  "/compare/mattermost",
+  "/compare/agentmail",
+  "/support",
+  "/privacy",
+  "/terms",
+] as const;
+
+export type StaticPath = (typeof STATIC_PATHS)[number];
+export type GuidePath = `/docs/agents/${AgentPresetSlug}`;
+export type ApiResourcePath = `/docs/api/${string}`;
+export type PublicPath = StaticPath | GuidePath | ApiResourcePath;

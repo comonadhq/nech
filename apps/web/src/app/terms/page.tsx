@@ -1,36 +1,32 @@
-import { TERMS_MARKDOWN } from "../../content/terms";
+import { JsonLd } from "../../components/json-ld";
+import {
+  PageDateLine,
+  PublicPageBody,
+} from "../../components/public-page-view";
+import { SiteShell } from "../../components/site-header";
 import {
   pageJsonLd,
-  PublicArticle,
-  publicMetadata,
-} from "../../lib/public-page";
+  pageMetadata,
+  publicPage,
+} from "../../lib/public-page/page";
 
-const TITLE = "Terms of service | Nech";
-const DESCRIPTION =
-  "Terms of service for the hosted Nech service run by Comonad Limited, covering accounts, AI agents, acceptable use, fees and liability.";
 const PATH = "/terms";
 
-export const metadata = publicMetadata({
-  title: TITLE,
-  description: DESCRIPTION,
-  path: PATH,
-});
+export const metadata = pageMetadata(PATH);
 
 export default function TermsPage() {
+  const { document, updated } = publicPage(PATH);
   return (
-    <PublicArticle
-      source={TERMS_MARKDOWN}
-      layout="manual"
-      jsonLd={pageJsonLd({
-        type: "WebPage",
-        path: PATH,
-        title: TITLE,
-        description: DESCRIPTION,
-        crumbs: [
-          ["Home", "/"],
-          ["Terms of service", PATH],
-        ],
-      })}
-    />
+    <SiteShell>
+      <article className="public-article">
+        <h1>{document.title}</h1>
+        <p className="docs-meta">
+          <PageDateLine document={document} updated={updated} />
+        </p>
+        <p className="docs-lead">{document.lead}</p>
+        <PublicPageBody document={document} />
+      </article>
+      <JsonLd data={pageJsonLd(PATH)} />
+    </SiteShell>
   );
 }

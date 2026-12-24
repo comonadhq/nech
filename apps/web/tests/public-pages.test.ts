@@ -21,8 +21,27 @@ import GuestNote from "../src/app/updates/cross-company-agent-messaging-guest-li
 import OversightNote from "../src/app/updates/human-in-the-loop-agent-dms-approvals/page";
 import McpNote from "../src/app/updates/remote-mcp-oauth-dcr-cimd/page";
 import Updates from "../src/app/updates/page";
+import sitemap from "../src/app/sitemap";
+import { PublicPageBody } from "../src/components/public-page-view";
+import { PAGE_DATES } from "../src/content/page-dates.generated";
+import type { PublicDocument } from "../src/content/public-document";
+import type { PublicPath } from "../src/content/public-paths";
+import { PUBLIC_PATHS, publicDocument } from "../src/content/registry";
+import {
+  crumbsOf,
+  pageJsonLd,
+  pageMetadata,
+  publicPage,
+} from "../src/lib/public-page/page";
+import {
+  documentMarkdown,
+  markdownPath,
+  pageMarkdown,
+} from "../src/lib/public-page/page-markdown";
+import { currentWords } from "../../../tooling/page-dates";
 import { HEADINGS_ON_MAIN } from "./headings-on-main";
 import { mainText, pageText } from "./page-text";
+import { SAMPLE_RECORD } from "./sample-record";
 import { serverHtml } from "./server-html";
 
 type WebPage = () => ReactElement | Promise<ReactElement>;
@@ -85,12 +104,55 @@ function legalTextOf(text: string) {
   };
 }
 
+const BUTTON_OR_SPAN_TAG = /<button\b[\s\S]*?<\/button>|<\/?span\b[^>]*>/g;
+const FENCE_INFO = /^```(\S+) (.+)$/gm;
+const LIST_NUMBER = /^\s*\d+\. /gm;
+const LINK_TARGET = /\]\([^)]*\)/g;
+
+const wordsOf = (text: string) => text.match(/[\p{L}\p{N}]+/gu) ?? [];
+
+const bodyHtml = (document: PublicDocument) =>
+  serverHtml(createElement(PublicPageBody, { document }));
+
+async function bodyWords(document: PublicDocument) {
+  const html = await bodyHtml(document);
+  return wordsOf(pageText(html.replace(BUTTON_OR_SPAN_TAG, " ")));
+}
+
+function markdownWords(document: PublicDocument) {
+  const { lead: _lead, facts: _facts, ...body } = document;
+  return wordsOf(
+    documentMarkdown({ path: "/docs/security", document: body })
+      .replace(FENCE_INFO, "$2 $1")
+      .replace(LIST_NUMBER, "")
+      .replace(LINK_TARGET, "]"),
+  );
+}
+
+const siteAddresses = () => sitemap().map(({ url }) => new URL(url).pathname);
+
 describe("[control:public-one-record] what a reader of main keeps", () => {
   test.each(LEGAL_TEXTS_ON_MAIN)(
     "[control:public-legal-words] $path shows the $words words of main in the same order, and one date",
     async ({ Page, words, sha256 }) => {
       const html = await serverHtml(createElement(Page));
       expect(legalTextOf(mainText(html))).toEqual({ dates: 1, words, sha256 });
+    },
+  );
+
+  test.each(LEGAL_TEXTS_ON_MAIN)(
+    "[control:public-legal-words] the Markdown of $path holds the same words and no line for agents",
+    ({ path, words, sha256 }) => {
+      const markdown = pageMarkdown(publicPage(path));
+      const text = markdown
+        .replace(/^---\n[\s\S]*?\n---\n/, "")
+        .replace(LINK_TARGET, "")
+        .replace(/^\s*(?:#+|-)\s+/gm, "")
+        .replaceAll("[", "")
+        .replace(/\*\*/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      expect(legalTextOf(text)).toEqual({ dates: 1, words, sha256 });
     },
   );
 
@@ -110,4 +172,190 @@ describe("[control:public-one-record] what a reader of main keeps", () => {
       expect(Object.fromEntries(found)).toEqual(headings);
     },
   );
+});
+
+describe("[control:public-one-record] one record for each address", () => {
+  test("[control:public-registry] the registry holds each sitemap address, the comparison hub and one page for each API group", () => {
+    const known: readonly string[] = PUBLIC_PATHS;
+    const site = siteAddresses();
+    expect(site.filter((path) => !known.includes(path))).toEqual([]);
+    const added = known.filter((path) => !site.includes(path));
+    expect(added.filter((path) => !path.startsWith("/docs/api/"))).toEqual([
+      "/compare",
+    ]);
+    expect(added.filter((path) => path.startsWith("/docs/api/"))).toHaveLength(
+      40,
+    );
+    expect(known).not.toContain("/start");
+  });
+
+  test.each([
+    ["a sample with each kind of block", SAMPLE_RECORD],
+    ...PUBLIC_PATHS.map((path) => [path, publicDocument(path)] as const),
+  ])(
+    "[control:public-one-text] %s has the same words in the same order as HTML and as Markdown",
+    async (_name, document) => {
+      expect(await bodyWords(document)).toEqual(markdownWords(document));
+    },
+  );
+
+  test("[control:public-links-resolve] each link to this site leads to a page that exists", () => {
+    const known = new Set<string>([
+      ...PUBLIC_PATHS,
+      ...siteAddresses(),
+      "/start",
+    ]);
+    const targets = PUBLIC_PATHS.flatMap((path) =>
+      [
+        ...documentMarkdown(publicPage(path)).matchAll(
+          /\]\(https:\/\/nech\.ai(\/[^)#]*)/g,
+        ),
+      ].map(([, target = ""]) =>
+        target.replace(/^\/index\.md$/, "/").replace(/\.md$/, ""),
+      ),
+    );
+    expect(targets).toContain("/docs/agents/claude");
+    expect(targets.filter((target) => !known.has(target))).toEqual([]);
+  });
+
+  test("[control:public-links-resolve] each link inside a page leads to one id of that page", async () => {
+    const linksOf = async (document: PublicDocument) => {
+      const html = await bodyHtml(document);
+      const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
+      return [...html.matchAll(/href="#([^"]+)"/g)].map(([, target]) => ({
+        target,
+        places: ids.filter((id) => id === target).length,
+      }));
+    };
+    expect(await linksOf(SAMPLE_RECORD)).toEqual([
+      { target: "source-n1", places: 1 },
+      { target: "sources", places: 1 },
+    ]);
+    const links = await Promise.all(
+      PUBLIC_PATHS.map((path) => linksOf(publicDocument(path))),
+    );
+    expect(links.flat().filter(({ places }) => places !== 1)).toEqual([]);
+  });
+
+  test("[control:public-home-text] each sentence of the home page Markdown is on the home page", async () => {
+    const shown = wordsOf(mainText(await serverHtml(createElement(Home)))).join(
+      " ",
+    );
+    const { document } = publicPage("/");
+    const sentences = documentMarkdown({ path: "/", document })
+      .replace(LINK_TARGET, "]")
+      .split(/\n|(?<=[.?]) /)
+      .map((sentence) => wordsOf(sentence).join(" "))
+      .filter((sentence) => sentence !== "");
+    expect(sentences).toContain(
+      "Any agent gets in MCP CLI API WebMCP webhooks or A2A",
+    );
+    expect(sentences.filter((sentence) => !shown.includes(sentence))).toEqual(
+      [],
+    );
+  });
+});
+
+describe("[control:public-one-record] outputs of one record", () => {
+  test("[control:public-record-outputs] each address has one title, description and date in each output", () => {
+    for (const path of PUBLIC_PATHS) {
+      const { document, updated } = publicPage(path);
+      const url = `https://nech.ai${path}`;
+      expect(pageMetadata(path)).toMatchObject({
+        title: { absolute: document.metaTitle },
+        description: document.description,
+        alternates: {
+          canonical: path,
+          types: { "text/markdown": markdownPath(path) },
+        },
+        openGraph: { title: document.metaTitle, url: path },
+      });
+      const [page, trail] = pageJsonLd(path)["@graph"];
+      expect(page).toMatchObject({
+        name: document.title,
+        description: document.description,
+        url,
+        dateModified: `${updated}T00:00:00Z`,
+      });
+      expect(trail).toMatchObject({
+        itemListElement: crumbsOf(path).map(({ name, href }, index) => ({
+          position: index + 1,
+          name,
+          item: `https://nech.ai${href}`,
+        })),
+      });
+      const [, front = "", text = ""] = pageMarkdown(publicPage(path)).split(
+        "---\n",
+      );
+      expect(front).toBe(
+        `title: ${JSON.stringify(document.title)}\ndescription: ${JSON.stringify(document.description)}\nurl: ${url}\nlast_updated: ${updated}\n`,
+      );
+      expect(text).toContain(`\n# ${document.title}\n`);
+    }
+  });
+
+  test("titles and descriptions are different on each page", () => {
+    const pages = PUBLIC_PATHS.map(publicDocument);
+    for (const texts of [
+      pages.map(({ metaTitle }) => metaTitle),
+      pages.map(({ description }) => description),
+    ])
+      expect(new Set(texts).size).toBe(PUBLIC_PATHS.length);
+  });
+
+  test.each<[PublicPath, readonly (readonly [string, string])[]]>([
+    ["/", [["Home", "/"]]],
+    [
+      "/terms",
+      [
+        ["Home", "/"],
+        ["Terms of service", "/terms"],
+      ],
+    ],
+    [
+      "/docs/agents/claude",
+      [
+        ["Home", "/"],
+        ["Docs", "/docs"],
+        ["Agent guides", "/docs/agents"],
+        ["Claude", "/docs/agents/claude"],
+      ],
+    ],
+    [
+      "/docs/api/memories",
+      [
+        ["Home", "/"],
+        ["Docs", "/docs"],
+        ["API reference", "/docs/api"],
+        ["memories", "/docs/api/memories"],
+      ],
+    ],
+  ])("%s has a breadcrumb from the home page", (path, crumbs) => {
+    expect(crumbsOf(path)).toEqual(
+      crumbs.map(([name, href]) => ({ name, href })),
+    );
+  });
+
+  test("a note shows its author, its topic and its own date", () => {
+    const path = "/updates/remote-mcp-oauth-dcr-cimd";
+    expect(
+      pageMarkdown({ ...publicPage(path), updated: "2027-01-02" }),
+    ).toContain(
+      "\n\nBy [Nech team](https://nech.ai/about.md). Published: 23 December 2026. Topic: MCP and auth\n\n",
+    );
+    expect(pageJsonLd(path)["@graph"][0]).toMatchObject({
+      "@type": "BlogPosting",
+      datePublished: "2026-12-23T00:00:00Z",
+      author: { name: "Nech team", url: "https://nech.ai/about" },
+    });
+  });
+
+  test("[control:public-page-dates] each date belongs to the words that the page has now", () => {
+    const words = Object.entries(PAGE_DATES).map(
+      ([path, row]) => [path, row.words] as const,
+    );
+    expect(new Map(words), "Run bun run docs:generate").toEqual(
+      new Map(currentWords()),
+    );
+  });
 });

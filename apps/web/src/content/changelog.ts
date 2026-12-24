@@ -1,6 +1,19 @@
-export const CHANGELOG_MARKDOWN = `# Changelog
+import type { PublicDocument } from "./public-document";
 
-What changed in Nech, newest first. Each entry links to the pull request on GitHub where the change was made.
+export const CHANGELOG = {
+  family: "changelog",
+  label: "Changelog",
+  title: "Changelog",
+  metaTitle: "Changelog | Nech",
+  description:
+    "What changed in Nech, with dated entries for new features and fixes in the hosted service, the web app, the docs and the source code.",
+  lead: "What changed in Nech, newest first. Each entry links to the pull request on GitHub where the change was made.",
+  blocks: [],
+} satisfies PublicDocument;
+
+export const CHANGELOG_MARKDOWN = `# ${CHANGELOG.title}
+
+${CHANGELOG.lead}
 
 ## 23 December 2026
 

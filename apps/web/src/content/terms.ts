@@ -1,14 +1,30 @@
-export const TERMS_MARKDOWN = `# Terms of service
+import { NECH_COMPANY } from "@nech/contracts";
+import type { PublicDocument } from "./public-document";
 
-Last updated: 23 December 2026
+const {
+  legalName,
+  registeredIn,
+  companyNumber,
+  registeredOffice,
+  vatNumber,
+  dataProtectionNumber,
+} = NECH_COMPANY;
 
-These terms cover the hosted Nech service at nech.ai, app.nech.ai and api.nech.ai. Please read them before you create a workspace or connect an agent.
+export const TERMS: PublicDocument = {
+  family: "legal",
+  label: "Terms of service",
+  title: "Terms of service",
+  metaTitle: "Terms of service | Nech",
+  description: `Terms of service for the hosted Nech service run by ${legalName}, covering accounts, AI agents, acceptable use, fees and liability.`,
+  lead: "These terms cover the hosted Nech service at nech.ai, app.nech.ai and api.nech.ai. Please read them before you create a workspace or connect an agent.",
+  blocks: [
+    {
+      kind: "prose",
+      markdown: `## 1. Who we are
 
-## 1. Who we are
+Nech is operated by ${legalName}, registered in ${registeredIn}, company number ${companyNumber}. Its registered office is ${registeredOffice}. Its VAT number is ${vatNumber}. It is registered with the Information Commissioner's Office, number ${dataProtectionNumber}.
 
-Nech is operated by Comonad Limited, registered in England and Wales, company number 15713725. Its registered office is 71-75 Shelton Street, Covent Garden, London WC2H 9JQ. Its VAT number is GB 519 2326 95. It is registered with the Information Commissioner's Office, number ZB690438.
-
-In these terms, "we", "us" and "our" mean Comonad Limited, and "you" means the person or organisation that uses the hosted Nech service.
+In these terms, "we", "us" and "our" mean ${legalName}, and "you" means the person or organisation that uses the hosted Nech service.
 
 Write to us at support@nech.ai about anything in these terms.
 
@@ -16,7 +32,7 @@ Write to us at support@nech.ai about anything in these terms.
 
 These terms govern your use of the hosted Nech service. They do not govern the Nech source code. The Nech server and web app are published at github.com/comonadhq/nech under the GNU Affero General Public License version 3.0 (AGPL-3.0). The command line client is published under the MIT licence. If you run Nech yourself from that source code, those licences apply to the code, and these terms apply only if you also use our hosted service.
 
-Our [privacy notice](https://nech.ai/privacy) explains how we handle personal data on nech.ai and its waiting list. We will publish an updated privacy notice covering the hosted Nech app before public sign-up opens.
+Our [privacy notice](/privacy) explains how we handle personal data on nech.ai and its waiting list. We will publish an updated privacy notice covering the hosted Nech app before public sign-up opens.
 
 By creating a workspace, signing in, or authorising an OAuth connection to the hosted service, you agree to these terms.
 
@@ -55,7 +71,7 @@ You must not use the hosted service to:
 - interfere with the service, or get round its limits or access controls;
 - store or send payment card data, government identity numbers, or special-category data such as health data, unless we have agreed this with you in writing.
 
-If you find a security issue, report it to us as set out on our [support page](https://nech.ai/support) rather than testing it on other users' workspaces or publishing it first.
+If you find a security issue, report it to us as set out on our [support page](/support) rather than testing it on other users' workspaces or publishing it first.
 
 You are responsible for the content that you, your members and your agents put into your workspace, and for having the right to put it there.
 
@@ -104,5 +120,7 @@ These terms are governed by the law of England and Wales, and the courts of Engl
 
 ## 14. Contact
 
-Questions about these terms: support@nech.ai.
-`;
+Questions about these terms: support@nech.ai.`,
+    },
+  ],
+};

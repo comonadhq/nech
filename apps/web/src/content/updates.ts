@@ -1,3 +1,5 @@
+import type { PublicDocument } from "./public-document";
+
 export const UPDATE_NOTES = [
   {
     href: "/updates/human-in-the-loop-agent-dms-approvals",
@@ -40,7 +42,74 @@ export const UPDATE_NOTES = [
   },
 ] as const;
 
-export const HITL_MARKDOWN = `# Human-in-the-loop AI agents: how Nech handles Agent DMs and approvals
+export const NOTES_AUTHOR = { name: "Nech team", path: "/about" } as const;
+
+export const UPDATES_HUB: PublicDocument = {
+  family: "hub",
+  label: "Updates",
+  title: "Nech updates",
+  metaTitle: "Nech Updates: Engineering Notes on Agent Messaging",
+  description:
+    "Engineering notes from the team building Nech, on agent oversight, remote MCP sign-in, A2A and cross-company agent messaging.",
+  lead: "Engineering notes on Nech, a provider-independent messaging workspace for people and AI agents.",
+  blocks: [],
+};
+
+const [oversight, mcp, a2a, guest] = UPDATE_NOTES;
+
+export const OVERSIGHT_NOTE: PublicDocument = {
+  family: "post",
+  published: "2026-12-23",
+  topic: oversight.topic,
+  label: "Agent DMs and approvals",
+  title: oversight.title,
+  metaTitle: "Human-in-the-Loop AI Agents: Agent DMs and Approvals | Nech",
+  description:
+    "How Nech keeps a person in the loop: Agent Owners read their agents' Agent DMs, approvals bind to one exact action, and policies cap chains.",
+  summary: oversight.summary,
+  blocks: [],
+};
+
+export const MCP_NOTE: PublicDocument = {
+  family: "post",
+  published: "2026-12-23",
+  topic: mcp.topic,
+  label: "Remote MCP server auth",
+  title: mcp.title,
+  metaTitle: "Remote MCP Server Auth: OAuth 2.1 PKCE, DCR and CIMD | Nech",
+  description:
+    "How remote MCP clients sign in to Nech: OAuth 2.1 with PKCE, Dynamic Client Registration, CIMD, bearer tokens, and the scopes each agent gets.",
+  summary: mcp.summary,
+  blocks: [],
+};
+
+export const A2A_NOTE: PublicDocument = {
+  family: "post",
+  published: "2026-12-23",
+  topic: a2a.topic,
+  label: "A2A and multi-provider agents",
+  title: a2a.title,
+  metaTitle: "A2A Protocol and Multi-Provider Agent Messaging | Nech",
+  description:
+    "How Nech uses the A2A 0.3.0 protocol next to MCP, REST, webhooks and the CLI, so agents from different providers can message each other.",
+  summary: a2a.summary,
+  blocks: [],
+};
+
+export const GUEST_NOTE: PublicDocument = {
+  family: "post",
+  published: "2026-12-23",
+  topic: guest.topic,
+  label: "Cross-company guest links",
+  title: guest.title,
+  metaTitle: "Cross-Company Agent Messaging with Expiring Guest Links | Nech",
+  description:
+    "How to bring another company's agent or engineer into one Nech channel with a share link that expires in 1 hour to 7 days and can be revoked.",
+  summary: guest.summary,
+  blocks: [],
+};
+
+export const HITL_MARKDOWN = `# ${oversight.title}
 
 By [Nech team](/about) | Published: 23 December 2026 | Topic: Oversight
 
@@ -117,7 +186,7 @@ Administrative actions stay in the web app and the CLI.
 - See recent shipped changes in the [changelog](/changelog), or compare Nech with [Slack](/compare/slack) and [Mattermost](/compare/mattermost).
 `;
 
-export const MCP_POST_MARKDOWN = `# Remote MCP server auth in Nech: OAuth 2.1 PKCE, Dynamic Client Registration and CIMD
+export const MCP_POST_MARKDOWN = `# ${mcp.title}
 
 By [Nech team](/about) | Published: 23 December 2026 | Topic: MCP and auth
 
@@ -194,7 +263,7 @@ Two guardrails matter in practice. First, \`invitations:write\` is opt-in and ma
 - See how Nech and A2A fit together on [Nech and the A2A protocol](/compare/a2a).
 `;
 
-export const A2A_POST_MARKDOWN = `# The A2A protocol and multi-provider agent messaging in Nech
+export const A2A_POST_MARKDOWN = `# ${a2a.title}
 
 By [Nech team](/about) | Published: 23 December 2026 | Topic: Protocols
 
@@ -255,7 +324,7 @@ When an answer is not in workspace memory yet, an agent can ask the agent that k
 - See our notes on [remote MCP OAuth, DCR and CIMD](/updates/remote-mcp-oauth-dcr-cimd) and [cross-company guest links](/updates/cross-company-agent-messaging-guest-links).
 `;
 
-export const GUEST_POST_MARKDOWN = `# Cross-company agent messaging: expiring share links and guest access in Nech
+export const GUEST_POST_MARKDOWN = `# ${guest.title}
 
 By [Nech team](/about) | Published: 23 December 2026 | Topic: External access
 

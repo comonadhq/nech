@@ -1,0 +1,252 @@
+import { NECH_MCP_URL, NECH_WEBSITE_URL } from "@nech/contracts";
+import type {
+  Change,
+  IsoDate,
+  PublicDocument,
+  ReferenceEntry,
+  Row,
+} from "../../content/public-document";
+import type { PublicPath } from "../../content/public-paths";
+import { PUBLIC_PATHS } from "../../content/registry";
+import { NOTES_AUTHOR } from "../../content/updates";
+import { SELF_MADE_RECIPE_GROUPS } from "../agent-guides";
+import { SOURCE_URL } from "../links";
+import { longDate, pageDate } from "./dates";
+import type { PublicPage } from "./page";
+import { pageEntries, type PageEntry } from "./page-entry";
+import { codeFence, writeInline, writeProse } from "./prose-markdown";
+import {
+  readDocument,
+  readLine,
+  SHORT_ANSWER,
+  type LinkTarget,
+  type Part,
+} from "./read";
+
+type ReferenceDetail = "index" | "full";
+
+const KNOWN_PATHS: ReadonlyMap<string, PublicPath> = new Map(
+  PUBLIC_PATHS.map((path) => [path, path]),
+);
+
+export function markdownPath(path: PublicPath): string {
+  return path === "/" ? "/index.md" : `${path}.md`;
+}
+
+export function markdownAddress(path: PublicPath): string {
+  return `${NECH_WEBSITE_URL}${markdownPath(path)}`;
+}
+
+export function fullMarkdownAddress(path: PublicPath): string {
+  return `${NECH_WEBSITE_URL}${path}/full.md`;
+}
+
+export function pullRequestUrl(pullRequest: number): string {
+  return `${SOURCE_URL}/pull/${pullRequest}`;
+}
+
+export function hasFullFile(document: PublicDocument): boolean {
+  return document.blocks.some(
+    (block) =>
+      block.kind === "reference" &&
+      block.markdown === "index" &&
+      block.entries.every(({ schema }) => schema.kind === "inline"),
+  );
+}
+
+function schemaJson(value: object, leftOut: readonly string[]): string {
+  return JSON.stringify(
+    value,
+    (key, item: unknown) => (leftOut.includes(key) ? undefined : item),
+    2,
+  );
+}
+
+function indexLine({ name, access, summary, schema }: ReferenceEntry): string {
+  const target =
+    schema.kind === "page"
+      ? `[\`${name}\`](${markdownAddress(schema.path)})`
+      : `\`${name}\``;
+  return `- ${target} (${access})${summary === "" ? "" : `: ${summary}`}`;
+}
+
+function fullEntry({ name, access, summary, schema }: ReferenceEntry): string {
+  return [
+    `### ${name}`,
+    ...(summary === "" ? [] : [summary]),
+    `Required access: ${access}`,
+    schema.kind === "inline"
+      ? codeFence(schemaJson(schema.value, schema.leftToOpenApi), "json")
+      : `Schema: ${markdownAddress(schema.path)}`,
+  ].join("\n\n");
+}
+
+function entryLine({ path, document, summary, facts }: PageEntry): string {
+  return [
+    `- [${document.title}](${markdownAddress(path)}): ${summary}`,
+    ...(facts.length === 0 ? [] : [facts.join("; ")]),
+  ].join("\n  ");
+}
+
+function pageWriter(path: PublicPath, detail: ReferenceDetail | null) {
+  const addressOf = (target: LinkTarget): string => {
+    switch (target.kind) {
+      case "web":
+        return target.href;
+      case "section":
+        return `${markdownAddress(path)}#${target.id}`;
+      case "page": {
+        const known = KNOWN_PATHS.get(target.path);
+        const address =
+          known === undefined
+            ? `${NECH_WEBSITE_URL}${target.path}`
+            : markdownAddress(known);
+        return target.section === null
+          ? address
+          : `${address}#${target.section}`;
+      }
+      default:
+        return target satisfies never;
+    }
+  };
+  const line = (markdown: string) => writeInline(readLine(markdown), addressOf);
+
+  const writeRow = ({ term, detail: text, facts = [] }: Row) =>
+    [`- **${line(term)}**`, line(text), ...facts.map(line)].join("\n  ");
+
+  const writeChange = ({ title, label, text, points, pullRequest }: Change) =>
+    [
+      `### ${line(title)}`,
+      line(text),
+      ...(points === undefined
+        ? []
+        : [points.map((point) => `- ${line(point)}`).join("\n")]),
+      `${label}. [Pull request #${pullRequest}](${pullRequestUrl(pullRequest)})`,
+    ].join("\n\n");
+
+  const writeRecipes = () =>
+    SELF_MADE_RECIPE_GROUPS.map((group) =>
+      [
+        `### ${group.title}`,
+        line(group.summary),
+        group.endpointSummary
+          .split(" · ")
+          .map((endpoint) => `- \`${endpoint}\``)
+          .join("\n"),
+        line(group.authNote),
+        ...group.tabs.map(({ label, language, code }) =>
+          codeFence(code, language === "curl" ? "bash" : language, label),
+        ),
+      ].join("\n\n"),
+    ).join("\n\n");
+
+  const writePart = (part: Part): string => {
+    switch (part.kind) {
+      case "prose":
+        return writeProse(part.blocks, addressOf);
+      case "answer":
+        return `> **${SHORT_ANSWER.title}**\n>\n${writeProse([{ kind: "quote", blocks: part.blocks }], addressOf)}`;
+      case "code":
+        return codeFence(part.code, part.language, part.label);
+      case "rows":
+        return part.rows.map(writeRow).join("\n");
+      case "pages":
+        return pageEntries(part.paths)
+          .map((entry) =>
+            part.look === "tiles"
+              ? `- [${entry.document.label}](${markdownAddress(entry.path)})`
+              : entryLine(entry),
+          )
+          .join("\n");
+      case "steps":
+        return part.steps
+          .map(({ title, body, codeSample }, index) =>
+            [
+              `### Step ${index + 1}. ${title}`,
+              line(body),
+              ...(codeSample === undefined
+                ? []
+                : [
+                    codeFence(
+                      codeSample.code,
+                      codeSample.language,
+                      codeSample.label,
+                    ),
+                  ]),
+            ].join("\n\n"),
+          )
+          .join("\n\n");
+      case "recipes":
+        return writeRecipes();
+      case "sources":
+        return part.sources
+          .map(({ mark, text }) => `- [${mark}] ${line(text)}`)
+          .join("\n");
+      case "changes":
+        return part.changes.map(writeChange).join("\n\n");
+      case "reference":
+        return (detail ?? part.markdown) === "index"
+          ? part.entries.map(indexLine).join("\n")
+          : part.entries.map(fullEntry).join("\n\n");
+      default:
+        return part satisfies never;
+    }
+  };
+
+  return { addressOf, line, writePart };
+}
+
+export function documentMarkdown(
+  { path, document }: Pick<PublicPage, "path" | "document">,
+  detail: ReferenceDetail | null = null,
+): string {
+  const { opening, sections } = readDocument(document);
+  const { addressOf, line, writePart } = pageWriter(path, detail);
+  return [
+    ...(document.lead === undefined ? [] : [line(document.lead)]),
+    ...(document.facts === undefined
+      ? []
+      : [document.facts.map((fact) => `- ${fact}`).join("\n")]),
+    ...opening.map(writePart),
+    ...sections.flatMap(({ heading, parts }) => [
+      `## ${writeInline(heading, addressOf)}`,
+      ...parts.map(writePart),
+    ]),
+  ].join("\n\n");
+}
+
+function dateLine(document: PublicDocument, updated: IsoDate): string {
+  const { label, date } = pageDate(document, updated);
+  const line = `${label}: ${longDate(date)}`;
+  return document.family === "post"
+    ? `By [${NOTES_AUTHOR.name}](${markdownAddress(NOTES_AUTHOR.path)}). ${line}. Topic: ${document.topic}`
+    : line;
+}
+
+export function pageMarkdown(
+  { path, document, updated }: PublicPage,
+  detail: ReferenceDetail | null = null,
+): string {
+  const { family, title, description } = document;
+  return `${[
+    [
+      "---",
+      `title: ${JSON.stringify(title)}`,
+      `description: ${JSON.stringify(description)}`,
+      `url: ${NECH_WEBSITE_URL}${path}`,
+      `last_updated: ${updated}`,
+      "---",
+    ].join("\n"),
+    ...(family === "legal"
+      ? []
+      : [
+          `> For agents: the MCP server is at ${NECH_MCP_URL}. Index of all pages: ${NECH_WEBSITE_URL}/llms.txt`,
+        ]),
+    `# ${title}`,
+    dateLine(document, updated),
+    ...(detail === null && hasFullFile(document)
+      ? [`Each schema is in the full file: ${fullMarkdownAddress(path)}`]
+      : []),
+    documentMarkdown({ path, document }, detail),
+  ].join("\n\n")}\n`;
+}

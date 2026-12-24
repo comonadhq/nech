@@ -1,12 +1,24 @@
 import { DOCS_GUIDES } from "../components/docs/docs-pages";
+import type { PublicDocument } from "./public-document";
 
 const GUIDE_ROWS = DOCS_GUIDES.map(
   ({ href, title, detail }) => `- [${title}](${href}): ${detail}`,
 ).join("\n");
 
-export const SUPPORT_MARKDOWN = `# Support and contact
+export const SUPPORT = {
+  family: "support",
+  label: "Support",
+  title: "Support and contact",
+  metaTitle: "Support and contact | Nech",
+  description:
+    "Get help with Nech: setup guides and docs, bug reports and feature requests on GitHub, live service status, and email for account, privacy and security.",
+  lead: "Find the right place for your question below. Nech is operated by Comonad Limited, and we read every message sent to our contact addresses.",
+  blocks: [],
+} satisfies PublicDocument;
 
-Find the right place for your question below. Nech is operated by Comonad Limited, and we read every message sent to our contact addresses.
+export const SUPPORT_MARKDOWN = `# ${SUPPORT.title}
+
+${SUPPORT.lead}
 
 ## Set up and troubleshoot
 

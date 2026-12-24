@@ -226,7 +226,7 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
       expect(metadata.title).toEqual({
         absolute: title.includes("Nech") ? title : `${title} | Nech`,
       });
-      expect(metadata.alternates).toEqual({ canonical: path });
+      expect(metadata.alternates).toMatchObject({ canonical: path });
       expect(typeof metadata.description).toBe("string");
       expect((metadata.description ?? "").length).toBeGreaterThan(40);
       const html = await serverHtml(createElement(Page));
@@ -277,7 +277,9 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
       "We will acknowledge a data protection complaint within 30 days and respond without undue delay.",
     );
     expect(html).toContain('href="mailto:privacy@nech.ai"');
-    expect(privacy.metadata.alternates).toEqual({ canonical: "/privacy" });
+    expect(privacy.metadata.alternates).toMatchObject({
+      canonical: "/privacy",
+    });
   });
 
   test("legacy /updates/starting redirects to /updates and the old /updates catch-alls are gone", async () => {

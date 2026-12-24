@@ -1,0 +1,253 @@
+import { describe, expect, test } from "bun:test";
+import type { PublicDocument } from "../src/content/public-document";
+import { documentMarkdown } from "../src/lib/public-page/page-markdown";
+import { writeInline, writeProse } from "../src/lib/public-page/prose-markdown";
+import {
+  readDocument,
+  readLine,
+  type Inline,
+  type LinkTarget,
+  type ProseBlock,
+  type ReadDocument,
+} from "../src/lib/public-page/read";
+import { SAMPLE_MARKDOWN, SAMPLE_RECORD } from "./sample-record";
+
+function recordOf(blocks: PublicDocument["blocks"]): PublicDocument {
+  return {
+    family: "docs",
+    label: "Sample",
+    title: "Sample",
+    metaTitle: "Sample | Nech",
+    description: "A record for the tests.",
+    blocks,
+  };
+}
+
+const read = (markdown: string): ReadDocument =>
+  readDocument(recordOf([{ kind: "prose", markdown }]));
+
+function sourceAddress(target: LinkTarget): string {
+  switch (target.kind) {
+    case "web":
+      return target.href;
+    case "section":
+      return `#${target.id}`;
+    case "page":
+      return target.section === null
+        ? target.path
+        : `${target.path}#${target.section}`;
+    default:
+      return target satisfies never;
+  }
+}
+
+function seededRandom(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const WORDS = [
+  "plain",
+  "snake_case",
+  "_edge_",
+  "*star*",
+  "a*b",
+  "`tick",
+  "back\\slash",
+  "1.",
+  "2)",
+  "-",
+  "+",
+  ">",
+  "#",
+  "##",
+  "[x]",
+  "(y)",
+  "~~gone~~",
+  "a|b",
+  "A&B",
+  "5 < 6",
+  "<id>",
+  "naïve’s",
+];
+
+const TARGETS: readonly LinkTarget[] = [
+  { kind: "page", path: "/docs/mcp", section: null },
+  { kind: "page", path: "/docs/mcp", section: "tools" },
+  { kind: "section", id: "tools" },
+  { kind: "web", href: "https://example.com/a_(b)?c=1" },
+  { kind: "web", href: "mailto:support@nech.ai" },
+];
+
+function proseGenerator(random: () => number) {
+  const count = (most: number) => 1 + Math.floor(random() * most);
+  const pick = <T>(items: readonly T[], fallback: T): T =>
+    items[Math.floor(random() * items.length)] ?? fallback;
+  const many = <T>(most: number, make: () => T): readonly T[] =>
+    Array.from({ length: count(most) }, make);
+  const words = () => many(3, () => pick(WORDS, "plain")).join(" ");
+
+  const inlines = (depth: number): readonly Inline[] =>
+    many(3, (): Inline => {
+      const kind = pick(["code", "strong", "emphasis", "link"], "code");
+      switch (kind) {
+        case "strong":
+        case "emphasis":
+          return depth === 0
+            ? { kind: "code", text: words() }
+            : { kind, children: [{ kind: "text", text: words() }] };
+        case "link":
+          return {
+            kind: "link",
+            target: pick(TARGETS, { kind: "section", id: "tools" }),
+            children: [{ kind: "text", text: "a label" }],
+          };
+        default:
+          return { kind: "code", text: words() };
+      }
+    }).flatMap((node): readonly Inline[] => [
+      { kind: "text", text: `${words()} ` },
+      node,
+      { kind: "text", text: ` ${words()} ` },
+    ]);
+
+  const joined = (nodes: readonly Inline[]): readonly Inline[] => {
+    const out: Inline[] = [];
+    for (const node of nodes) {
+      const last = out.at(-1);
+      if (node.kind === "text" && last?.kind === "text")
+        out[out.length - 1] = { kind: "text", text: last.text + node.text };
+      else out.push(node);
+    }
+    const end = out.at(-1);
+    if (end?.kind === "text")
+      out[out.length - 1] = { kind: "text", text: end.text.trimEnd() };
+    return out;
+  };
+
+  const line = () => joined(inlines(1));
+  const paragraph = (): ProseBlock => ({ kind: "paragraph", children: line() });
+  const list = (depth: number): ProseBlock => ({
+    kind: "list",
+    start: pick([null, 1, 3], null),
+    items: many(3, () =>
+      depth > 0 && random() < 0.4
+        ? [paragraph(), list(depth - 1)]
+        : [paragraph()],
+    ),
+  });
+  const table = (): ProseBlock => {
+    const columns = count(3) + 1;
+    const row = () => Array.from({ length: columns }, line);
+    return {
+      kind: "table",
+      align: Array.from({ length: columns }, () =>
+        pick(["left", "center", "right", null] as const, null),
+      ),
+      header: row(),
+      rows: many(2, row),
+    };
+  };
+
+  return (): readonly ProseBlock[] =>
+    many(4, () => {
+      const kind = pick(["paragraph", "quote", "table"], "paragraph");
+      if (kind === "quote")
+        return { kind, blocks: [paragraph(), list(1)] } as const;
+      return kind === "table" ? table() : paragraph();
+    }).flatMap((block, index) => (index === 0 ? [block, list(2)] : [block]));
+}
+
+describe("[control:public-one-record] one text for two readers", () => {
+  test("each kind of block has its text in the Markdown", () => {
+    expect(
+      documentMarkdown({ path: "/docs/security", document: SAMPLE_RECORD }),
+    ).toBe(SAMPLE_MARKDOWN);
+  });
+
+  test("[control:public-markdown-round-trip] written prose reads back as the same tree", () => {
+    const random = seededRandom(20261224);
+    const nextProse = proseGenerator(random);
+    for (let round = 0; round < 300; round += 1) {
+      const blocks = nextProse();
+      const { opening } = read(writeProse(blocks, sourceAddress));
+      expect(opening).toEqual([{ kind: "prose", blocks }]);
+    }
+  });
+
+  test("[control:public-markdown-round-trip] a link reads as its target, and code stays as it is", () => {
+    const line =
+      "See [tools](/docs/mcp#tools), [below](#more), [Slack](https://slack.com/), https://a.example/b, support@nech.ai and `[x](/y) <id> a@b.co`.";
+    expect(readLine(line)).toEqual([
+      { kind: "text", text: "See " },
+      {
+        kind: "link",
+        target: { kind: "page", path: "/docs/mcp", section: "tools" },
+        children: [{ kind: "text", text: "tools" }],
+      },
+      { kind: "text", text: ", " },
+      {
+        kind: "link",
+        target: { kind: "section", id: "more" },
+        children: [{ kind: "text", text: "below" }],
+      },
+      { kind: "text", text: ", " },
+      {
+        kind: "link",
+        target: { kind: "web", href: "https://slack.com/" },
+        children: [{ kind: "text", text: "Slack" }],
+      },
+      { kind: "text", text: ", " },
+      {
+        kind: "link",
+        target: { kind: "web", href: "https://a.example/b" },
+        children: [{ kind: "text", text: "https://a.example/b" }],
+      },
+      { kind: "text", text: ", " },
+      {
+        kind: "link",
+        target: { kind: "web", href: "mailto:support@nech.ai" },
+        children: [{ kind: "text", text: "support@nech.ai" }],
+      },
+      { kind: "text", text: " and " },
+      { kind: "code", text: "[x](/y) <id> a@b.co" },
+      { kind: "text", text: "." },
+    ]);
+    expect(writeInline(readLine(line), sourceAddress)).toBe(line);
+  });
+
+  test.each([
+    ["a placeholder outside code", "Open /w/<slug>/agents", "in code"],
+    ["a full link to this site", "[Terms](https://nech.ai/terms)", "path"],
+    ["an address that is no link", "[a](docs/mcp)", "refused the address"],
+    ["a text over the parser limit", "a *b* ".repeat(3000), "gave up"],
+    ["a title inside the text", "# Title", "Use ## for a section"],
+    ["a fence inside the text", "```bash\nls\n```", "code block of the record"],
+    ["two sections with one id", "## One\n\n## One", "Two parts have the id"],
+    ["a mark with no source", "Fact [N2]", "No source has the mark N2"],
+  ])("a record refuses %s", (_name, markdown, message) => {
+    expect(() =>
+      readDocument(
+        recordOf([
+          { kind: "prose", markdown },
+          { kind: "sources", sources: [{ mark: "N1", text: "A page" }] },
+        ]),
+      ),
+    ).toThrow(message);
+  });
+
+  test("a section can keep an id of main, and a wrong title for it fails", () => {
+    const blocks = [{ kind: "prose", markdown: "## The `nech` tool" }] as const;
+    const withId = (title: string) =>
+      readDocument({ ...recordOf(blocks), headingIds: { [title]: "old-id" } });
+    expect(withId("The nech tool").sections).toMatchObject([
+      { id: "old-id", title: "The nech tool" },
+    ]);
+    expect(() => withId("The tool")).toThrow("No heading has the title");
+  });
+});
