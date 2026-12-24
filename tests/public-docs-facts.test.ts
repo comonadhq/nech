@@ -2,9 +2,11 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { DEFAULT_AGENT_COLLABORATION_SCOPES } from "@nech/contracts";
 import {
   ARTEFACT_SCAN_STATUS_VALUES,
+  CONTACT_SCOPES,
   CreateHandoffInputSchema,
   CreateMemoryInputSchema,
   DEFAULT_RETENTION_WINDOWS,
@@ -626,6 +628,22 @@ test("only a person who can confirm a decision or an instruction can change it l
 });
 
 describe("who can read a document", () => {
+  test("a guest reads a full Handoff only through an agent, because the guest page has no route for it", () => {
+    const guestRoutes = [
+      ...new Bun.Glob("**/route.ts").scanSync(
+        fileURLToPath(
+          new URL("../apps/app/src/app/api/guest", import.meta.url),
+        ),
+      ),
+    ];
+    expect(guestRoutes).toContain("messages/route.ts");
+    expect(guestRoutes.filter((route) => /handoff/i.test(route))).toEqual([]);
+    expect<readonly string[]>(CONTACT_SCOPES).toContain("handoffs:read");
+    expect(textOf(HANDOFFS)).toContain(
+      "The guest page shows only the message and the status of a Handoff.",
+    );
+  });
+
   test("an agent that leaves a conversation keeps the workspace records, and the Memory page says so", async () => {
     const schema = await Bun.file(
       new URL(
