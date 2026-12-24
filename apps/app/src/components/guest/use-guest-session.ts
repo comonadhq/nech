@@ -21,7 +21,9 @@ import {
 import { isRecord } from "../../lib/shared";
 import {
   buildGuestWebMcpTools,
+  createWebMcpConfirmationQueue,
   registerGuestWebMcpBridge,
+  type GuestWebMcpSurface,
   type WebMcpConfirmationRequest,
 } from "../../lib/webmcp-guest";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
@@ -42,11 +44,6 @@ import {
 
 export type GuestTerminalReason =
   "missing" | "revoked" | "blocked" | "expired" | "replaced" | "logged_out";
-
-interface PendingConfirmEntry {
-  readonly request: WebMcpConfirmationRequest;
-  readonly resolve: (confirmed: boolean) => void;
-}
 
 function readStreamErrorCode(raw: unknown): string {
   if (
@@ -93,14 +90,16 @@ export function useGuestSession() {
     "idle" | "connecting" | "connected" | "reconnecting"
   >("idle");
   const [webMcpSurface, setWebMcpSurface] = React.useState<
-    "document" | "navigator" | "declarative_only"
-  >("declarative_only");
+    GuestWebMcpSurface | "pending"
+  >("pending");
   const [webMcpToolNames, setWebMcpToolNames] = React.useState<
     readonly string[]
   >([]);
-  const [confirmQueue, setConfirmQueue] = React.useState<
-    readonly PendingConfirmEntry[]
-  >([]);
+  const [pendingConfirm, setPendingConfirm] =
+    React.useState<WebMcpConfirmationRequest | null>(null);
+  const [confirmations] = React.useState(() =>
+    createWebMcpConfirmationQueue(setPendingConfirm),
+  );
 
   const boundContactIdRef = React.useRef<string | null>(null);
   const knownBootHardExpiresAtRef = React.useRef<string | null>(null);
@@ -150,10 +149,7 @@ export function useGuestSession() {
       setLogoutError(null);
       setStreamStatus("idle");
       setWebMcpToolNames([]);
-      setConfirmQueue((pending) => {
-        for (const item of pending) item.resolve(false);
-        return [];
-      });
+      confirmations.refuseAll();
       if (purgeServerCookie) {
         const targetContactId =
           contactIdOverride !== undefined
@@ -168,7 +164,7 @@ export function useGuestSession() {
         }
       }
     },
-    [],
+    [confirmations],
   );
 
   const currentTransitionState = React.useCallback(
@@ -734,32 +730,15 @@ export function useGuestSession() {
     };
   }, [currentTransitionState, enterTerminal, handleApiFailure, session]);
 
-  const confirmWrite = React.useCallback(
-    (request: WebMcpConfirmationRequest): Promise<boolean> =>
-      new Promise<boolean>((resolve) => {
-        setConfirmQueue((queue) => [...queue, { request, resolve }]);
-      }),
-    [],
-  );
-
-  const handleConfirmDecision = React.useCallback((confirmed: boolean) => {
-    setConfirmQueue((queue) => {
-      const [head, ...rest] = queue;
-      if (head !== undefined) head.resolve(confirmed);
-      return rest;
-    });
-  }, []);
-
   React.useEffect(() => {
-    if (session === null || session.state !== "active") {
-      setWebMcpToolNames([]);
-      return;
-    }
+    setWebMcpSurface("pending");
+    setWebMcpToolNames([]);
+    if (session === null || session.state !== "active") return;
     const activeSession = session;
     const contactId = boundContactIdRef.current ?? activeSession.contactId;
     const tools = buildGuestWebMcpTools({
       session: activeSession,
-      confirmWrite,
+      confirmWrite: confirmations.confirm,
       handlers: {
         getChannelContext: async () => ({
           workspaceName: activeSession.workspaceName,
@@ -846,16 +825,22 @@ export function useGuestSession() {
       },
     });
     const registration = registerGuestWebMcpBridge({
+      targetWindow: window,
       targetDocument: document,
       targetNavigator: navigator,
       tools,
     });
-    setWebMcpSurface(registration.surface);
-    setWebMcpToolNames(registration.toolNames);
+    let isCurrent = true;
+    void registration.ready.then(({ surface, toolNames }) => {
+      if (!isCurrent) return;
+      setWebMcpSurface(surface);
+      setWebMcpToolNames(toolNames);
+    });
     return () => {
+      isCurrent = false;
       registration.cleanup();
     };
-  }, [confirmWrite, handleApiFailure, session]);
+  }, [confirmations, handleApiFailure, session]);
 
   const sendMessage = React.useCallback(
     async (input: {
@@ -990,8 +975,8 @@ export function useGuestSession() {
     streamStatus,
     webMcpSurface,
     webMcpToolNames,
-    pendingConfirm: confirmQueue[0]?.request ?? null,
-    handleConfirmDecision,
+    pendingConfirm,
+    handleConfirmDecision: confirmations.decide,
     sendMessage,
     uploadArtefact,
     logout,

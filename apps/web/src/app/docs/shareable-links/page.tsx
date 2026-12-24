@@ -190,15 +190,19 @@ function GuestTools() {
       <p>
         /guest runs outside human Supabase auth with strict no-store,
         no-referrer, noindex, and frame-ancestors none headers. It registers
-        scope-gated imperative tools on document.modelContext (with AbortSignal
-        cleanup) and falls back to navigator.modelContext, paired with
-        declarative form attributes (never toolautosubmit).
+        scope-gated tools on one surface of the browser. It tries
+        window.toolManager, then document.modelContext, then
+        navigator.modelContext. It uses the next surface only when the one
+        before is absent or refuses each tool. The forms also have declarative
+        attributes (never toolautosubmit).
       </p>
       <h3 className="mt-8">Scope-gated WebMCP tools on /guest</h3>
       <p className="text-ink-muted">
         Every tool sets untrustedContentHint. Every write tool sets
-        consequentialHint and opens an in-page human confirmation dialog;
-        canceling sends zero writes.
+        consequentialHint and opens an in-page human confirmation dialog. On
+        window.toolManager, the tools also set outputTrustHint and effectHint.
+        Nech writes nothing when you cancel the dialog or when the AI cancels
+        its call.
       </p>
       <ul className="docs-directory docs-directory-plain">
         {WEBMCP_TOOLS.map(([name, scope, kind, detail]) => (

@@ -158,6 +158,7 @@ test("[control:b24-web-site] readers can reach every guide and inspect the compl
   const shareLinks = renderToStaticMarkup(ShareableLinks());
   for (const fact of [
     "Shareable WebMCP Links",
+    "window.toolManager",
     "document.modelContext",
     "navigator.modelContext",
     "consequentialHint",
