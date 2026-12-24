@@ -165,7 +165,7 @@ export function SearchDialog({
           row-level security.
         </DialogDescription>
 
-        <form onSubmit={runSearch} className="mt-4 space-y-3">
+        <form method="post" onSubmit={runSearch} className="mt-4 space-y-3">
           <div className="space-y-1.5">
             <Label htmlFor="workspace-search-input">Search query</Label>
             <div className="flex flex-col gap-2 sm:flex-row">

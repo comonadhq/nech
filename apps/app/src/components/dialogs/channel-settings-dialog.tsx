@@ -181,7 +181,7 @@ export function ChannelSettingsDialog({
           </div>
         ) : null}
 
-        <form onSubmit={handleSave} className="mt-4 space-y-4">
+        <form method="post" onSubmit={handleSave} className="mt-4 space-y-4">
           <Field name="edit-channel-name">
             <FieldLabel htmlFor="edit-channel-name">Channel name</FieldLabel>
             <Input

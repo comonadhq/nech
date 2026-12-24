@@ -99,7 +99,12 @@ export function ConversationComposerFooter({
           </Alert>
         </div>
       ) : null}
-      <form ref={formRef} onSubmit={handleSubmit} className="space-y-1">
+      <form
+        method="post"
+        ref={formRef}
+        onSubmit={handleSubmit}
+        className="space-y-1"
+      >
         <Label htmlFor={COMPOSER_INPUT_ID} className="sr-only">
           Message {activeLabel}
         </Label>

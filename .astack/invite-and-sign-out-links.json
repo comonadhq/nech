@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/invite-and-sign-out.md"],
+  "tests": [
+    "apps/app/e2e/form-body.spec.ts",
+    "apps/app/tests/form-body.test.ts",
+    "tests/ui-sdk.test.ts",
+    "apps/app/e2e/invite-and-sign-out.spec.ts",
+    "apps/app/tests/invite-redeem-route.test.ts",
+    "apps/api/tests/b21-m7-exit-acceptance.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "INVITE-SHOWN-01",
+      "controls": [
+        "invite-shown",
+        "invite-kept-for-retry",
+        "invite-token-stays-secret"
+      ]
+    },
+    {
+      "criterion": "SIGN-OUT-ONE-01",
+      "controls": ["sign-out-one-device"]
+    },
+    {
+      "criterion": "FORM-BODY-01",
+      "controls": [
+        "form-sign-in",
+        "form-sign-up",
+        "form-guest",
+        "form-page-returns",
+        "form-api-unchanged",
+        "form-old-address",
+        "form-clean-address"
+      ]
+    },
+    {
+      "criterion": "FORM-GATE-01",
+      "controls": ["form-method-gate"]
+    },
+    {
+      "criterion": "NOTICE-WAIT-01",
+      "controls": ["b21-m7-exit-acceptance"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b01-migrate-app",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/ui-sdk.test.ts."
+    },
+    {
+      "control": "b01-upgrade-pin",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/ui-sdk.test.ts."
+    },
+    {
+      "control": "ui-sdk-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/ui-sdk.test.ts."
+    },
+    {
+      "control": "ui-sdk-negative",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/ui-sdk.test.ts."
+    },
+    {
+      "control": "ui-sdk-primitive-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/ui-sdk.test.ts."
+    },
+    {
+      "control": "ui-token-fp",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/ui-sdk.test.ts."
+    }
+  ]
+}

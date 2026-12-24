@@ -24,7 +24,7 @@ export function MessageEditForm({
   onCancel,
 }: MessageEditFormProps): React.JSX.Element {
   return (
-    <form onSubmit={onSubmit} className="mt-2 space-y-2.5">
+    <form method="post" onSubmit={onSubmit} className="mt-2 space-y-2.5">
       <Label htmlFor={`edit-message-${messageId}`}>Edit message</Label>
       <MessageComposer
         id={"edit-message-" + messageId}

@@ -16,6 +16,10 @@ import {
 } from "../../../packages/db/tests/b17-schema-counts.test";
 import { signHumanTestJwt } from "../../../packages/db/tests/test-env";
 import {
+  newestNoticeOf,
+  noticeQueue,
+} from "../../../packages/runtime/tests/notices";
+import {
   decideApproval,
   listApprovals,
   getEffectivePolicy,
@@ -174,14 +178,10 @@ describe("[control:b21-m7-exit-acceptance] M7 exit", () => {
 
   test("release-held-wakes sends one pointer after unpausing the channel", async () => {
     const sink = await startReceiver();
-    const jobs: DeliveryEnqueueNotification[] = [];
+    const posted = noticeQueue<DeliveryEnqueueNotification>();
     try {
       await withAgentApi(
-        {
-          deliveryNotifier: async (job) => {
-            jobs.push(job);
-          },
-        },
+        { deliveryNotifier: async (job) => posted.push(job) },
         async (api, f) => {
           const { channel: conversationId, human, ws: workspaceId } = f;
           const delivery = createWorkerRuntime(api.workerDb, {
@@ -199,9 +199,10 @@ describe("[control:b21-m7-exit-acceptance] M7 exit", () => {
                 },
               ),
           });
+          const released: DeliveryEnqueueNotification[] = [];
           const release = createHeldWakeReleaseRuntime(api.workerDb, {
             deliveryNotifier: async (job) => {
-              if (job.workspaceId === workspaceId) jobs.push(job);
+              if (job.workspaceId === workspaceId) released.push(job);
             },
           });
           try {
@@ -231,16 +232,14 @@ describe("[control:b21-m7-exit-acceptance] M7 exit", () => {
               { connectionId, purpose: "outbound_sign" },
               201,
             );
-            async function deliver(sent: number) {
-              expect(jobs).toHaveLength(1);
-              const job = jobs.shift();
-              if (job === undefined) throw Error("missing delivery job");
+            async function deliver(
+              jobs: readonly DeliveryEnqueueNotification[],
+              messageId: unknown,
+              sent: number,
+            ) {
+              const job = await newestNoticeOf(f.admin, messageId);
+              expect<unknown>(jobs).toEqual([job]);
               const { outboxId } = job;
-              expect<unknown>(job).toEqual({
-                workspaceId,
-                outboxId,
-                idempotencyKey: "outbox:" + outboxId,
-              });
               expect(
                 await delivery.runDeliveryJob({ workspaceId, outboxId }),
               ).toMatchObject({
@@ -274,6 +273,7 @@ describe("[control:b21-m7-exit-acceptance] M7 exit", () => {
                 ok: true,
                 value: { stoppedBy: "drained", failed: 0 },
               });
+              return released.splice(0);
             };
             const target = { scope: "channel", conversationId };
             await post("policies", {
@@ -282,8 +282,8 @@ describe("[control:b21-m7-exit-acceptance] M7 exit", () => {
               expectedVersion: 0,
             });
             const latest = await mention();
-            await deliver(0);
-            await sweep();
+            await deliver([await posted.next()], latest.id, 0);
+            expect(await sweep()).toEqual([]);
             expect(await held()).toMatchObject([
               {
                 connectionId,
@@ -292,14 +292,16 @@ describe("[control:b21-m7-exit-acceptance] M7 exit", () => {
                 latestMessageId: latest.id,
               },
             ]);
-            expect(jobs).toEqual([]);
             await post("policies", {
               target,
               rules: { paused: false },
               expectedVersion: 1,
             });
-            await sweep();
-            const { body, outboxId } = await deliver(1);
+            const { body, outboxId } = await deliver(
+              await sweep(),
+              latest.id,
+              1,
+            );
             const [receipt] =
               await f.admin`select id from public.deliveries where outbox_id=${outboxId} and connection_id=${connectionId}`;
             expect(body).toEqual({
@@ -313,8 +315,9 @@ describe("[control:b21-m7-exit-acceptance] M7 exit", () => {
               postedAt: latest.postedAt,
             });
             expect(await held()).toEqual([]);
-            await sweep();
-            expect(jobs).toEqual([]);
+            expect(await sweep()).toEqual([]);
+            const afterRelease = await mention();
+            await deliver([await posted.next()], afterRelease.id, 1);
           } finally {
             await release.dispose();
             await delivery.dispose();

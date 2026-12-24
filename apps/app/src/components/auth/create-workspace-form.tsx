@@ -150,7 +150,11 @@ export function CreateWorkspaceForm({
   }, [name, slug, trimmedSlug]);
 
   return (
-    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+    <form
+      method="post"
+      onSubmit={(e) => void handleSubmit(e)}
+      className="space-y-4"
+    >
       {errorMessage !== null ? (
         <Alert tone="danger">
           <AlertTitle>Could not create workspace</AlertTitle>

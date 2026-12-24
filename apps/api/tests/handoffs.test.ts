@@ -29,6 +29,7 @@ import {
   type HandoffExportProcessRuntime,
 } from "../../worker/src";
 import { readLocalSupabaseStorageEnv } from "../../../packages/db/tests/test-env";
+import { noticeQueue } from "../../../packages/runtime/tests/notices";
 import { createApiApp, createJoseJwtVerifier } from "../src";
 
 const ADMIN_URL =
@@ -77,7 +78,7 @@ describe("apps/api B13 Handoffs 13 doors, message artefact_ref attachments, and 
   let ownerJwt = "";
   let recipientJwt = "";
   let bystanderJwt = "";
-  const exportNotifications: HandoffExportNotification[] = [];
+  const exportNotices = noticeQueue<HandoffExportNotification>();
 
   beforeAll(async () => {
     const storageEnv = readLocalSupabaseStorageEnv();
@@ -136,9 +137,7 @@ describe("apps/api B13 Handoffs 13 doors, message artefact_ref attachments, and 
     runtime = createProcessRuntime(
       createRlsProcessLayer(runtimeDb, { artefactObjectStore: objectStore }),
       {
-        handoffExportNotifier: async (n) => {
-          exportNotifications.push(n);
-        },
+        handoffExportNotifier: async (n) => exportNotices.push(n),
       },
     );
     app = createApiApp({
@@ -422,12 +421,13 @@ describe("apps/api B13 Handoffs 13 doors, message artefact_ref attachments, and 
     );
     expect(exportRes.status).toBe(201);
     const exportBody: unknown = await exportRes.json();
-    if (!isRecord(exportBody) || !isRecord(exportBody.export)) return;
+    if (!isRecord(exportBody) || !isRecord(exportBody.export))
+      throw new Error("the export has no record");
     const exportId = String(exportBody.export.id);
-    await Bun.sleep(25);
-    expect(
-      exportNotifications.some((n) => n.handoffExportId === exportId),
-    ).toBe(true);
+    expect<unknown>(await exportNotices.next()).toMatchObject({
+      workspaceId: wsId,
+      handoffExportId: exportId,
+    });
 
     const jobRes = await exportWorker.runtime.runExportZip({
       workspaceId: wsId,

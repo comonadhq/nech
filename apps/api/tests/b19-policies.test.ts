@@ -10,6 +10,10 @@ import {
   signHumanTestJwt,
   WORKER_RUNTIME_URL,
 } from "../../../packages/db/tests/test-env";
+import {
+  newestNoticeOf,
+  noticeQueue,
+} from "../../../packages/runtime/tests/notices";
 import postgres from "postgres";
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
@@ -417,13 +421,9 @@ test("[control:b19-held-admin] admin bypasses only time gates and delivers froze
   const sink = await startReceiver();
   const session = postgres(WORKER_RUNTIME_URL, { prepare: false });
   try {
-    const jobs: DeliveryEnqueueNotification[] = [];
+    const jobs = noticeQueue<DeliveryEnqueueNotification>();
     await withAgentApi(
-      {
-        deliveryNotifier: async (job) => {
-          jobs.push(job);
-        },
-      },
+      { deliveryNotifier: async (job) => jobs.push(job) },
       async (api, f) => {
         const worker = createWorkerRuntime(api.workerDb, {
           cipher: api.cipher,
@@ -531,13 +531,11 @@ test("[control:b19-held-admin] admin bypasses only time gates and delivers froze
                 outcome: "missing",
                 outboxId: null,
               });
-              expect<unknown>(jobs.splice(0)).toEqual([
-                {
-                  workspaceId: f.ws,
-                  outboxId,
-                  idempotencyKey: "outbox:" + outboxId,
-                },
-              ]);
+              expect<unknown>(await jobs.next()).toEqual({
+                workspaceId: f.ws,
+                outboxId,
+                idempotencyKey: "outbox:" + outboxId,
+              });
               const [delivery] =
                 await f.admin`select id from public.deliveries where outbox_id=${outboxId} and connection_id=${connectionId}`;
               expect(
@@ -580,7 +578,13 @@ test("[control:b19-held-admin] admin bypasses only time gates and delivers froze
             });
           }
           expect(await list()).toEqual([]);
-          expect(jobs).toEqual([]);
+          const afterRelease = await body(
+            await api.request("/v1/messages", f.human, "POST", message(f)),
+            201,
+          );
+          expect<unknown>(await jobs.next()).toEqual(
+            await newestNoticeOf(f.admin, afterRelease.id),
+          );
           expect(sink.wakes).toEqual([]);
         } finally {
           await worker.dispose();

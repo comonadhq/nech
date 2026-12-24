@@ -282,10 +282,10 @@ describe("the person of a tab", () => {
 
   test("[control:person-refused-join] a refused join does not say that the person is a member", async () => {
     const authFetch = globalThis.fetch;
-    const join = async (code: string) => {
+    const join = async (code: string, status = 409) => {
       globalThis.fetch = Object.assign(
         async () =>
-          Response.json({ error: { code, message: code } }, { status: 409 }),
+          Response.json({ error: { code, message: code } }, { status }),
         { preconnect: savedFetch.preconnect },
       );
       return redeemWorkspaceInvite({ displayName: "", fallbackSlug: "acme" });
@@ -293,13 +293,23 @@ describe("the person of a tab", () => {
     const leave = spyOn(tabPerson, "leave").mockReturnValue(undefined);
     try {
       expect(await join("SESSION_REPLACED")).toEqual({
-        kind: "error",
+        kind: "refused",
         message: "SESSION_REPLACED",
       });
       expect(await join("CONFLICT")).toEqual({
         kind: "already-member",
         message: "CONFLICT",
       });
+      for (const status of [403, 404, 428])
+        expect(await join("INVALID_INPUT", status)).toEqual({
+          kind: "refused",
+          message: "INVALID_INPUT",
+        });
+      for (const status of [429, 503])
+        expect(await join("RATE_LIMITED", status)).toEqual({
+          kind: "error",
+          message: "RATE_LIMITED",
+        });
     } finally {
       globalThis.fetch = authFetch;
       leave.mockRestore();

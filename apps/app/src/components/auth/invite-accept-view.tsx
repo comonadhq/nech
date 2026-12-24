@@ -32,6 +32,7 @@ export type InviteAcceptViewState =
       readonly kind: "ready";
       readonly preview: PreviewWorkspaceInviteResponseDto;
       readonly rawToken?: string | undefined;
+      readonly pendingFingerprint?: string | undefined;
     };
 
 export function InviteAcceptView({
@@ -45,6 +46,7 @@ export function InviteAcceptView({
   const [alreadyMemberSlug, setAlreadyMemberSlug] = React.useState<
     string | null
   >(null);
+  const [isAnswerFinal, setIsAnswerFinal] = React.useState(false);
 
   const pendingInviteRef = React.useRef<{
     readonly rawToken: string;
@@ -52,6 +54,7 @@ export function InviteAcceptView({
   } | null>(null);
   const pendingRedeemRef = React.useRef<{
     readonly rawToken?: string;
+    readonly pendingFingerprint?: string;
     readonly displayName: string;
     readonly fallbackSlug: string;
   } | null>(null);
@@ -118,12 +121,14 @@ export function InviteAcceptView({
     event: React.FormEvent<HTMLFormElement>,
   ): Promise<void> {
     event.preventDefault();
-    if (state.kind !== "ready" || submitting) return;
+    if (state.kind !== "ready" || submitting || isAnswerFinal) return;
     setErrorMessage(null);
-    setAlreadyMemberSlug(null);
 
     pendingRedeemRef.current = {
       ...(state.rawToken !== undefined ? { rawToken: state.rawToken } : {}),
+      ...(state.pendingFingerprint !== undefined
+        ? { pendingFingerprint: state.pendingFingerprint }
+        : {}),
       displayName,
       fallbackSlug: state.preview.workspaceSlug,
     };
@@ -136,13 +141,19 @@ export function InviteAcceptView({
           window.location.assign("/login?next=%2Finvite%2Fcontinue");
           return;
         case "already-member":
+          setIsAnswerFinal(true);
           setAlreadyMemberSlug(state.preview.workspaceSlug);
+          setErrorMessage(outcome.message);
+          return;
+        case "refused":
+          setIsAnswerFinal(true);
           setErrorMessage(outcome.message);
           return;
         case "error":
           setErrorMessage(outcome.message);
           return;
         case "joined":
+          setIsAnswerFinal(true);
           window.location.assign(`/w/${encodeURIComponent(outcome.slug)}`);
           return;
         default: {
@@ -264,6 +275,7 @@ export function InviteAcceptView({
               ) : null}
 
               <form
+                method="post"
                 onSubmit={(e) => void handleRedeem(e)}
                 className="space-y-4"
               >
@@ -278,7 +290,7 @@ export function InviteAcceptView({
                     placeholder="Workspace Member"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    disabled={submitting}
+                    disabled={submitting || isAnswerFinal}
                   />
                 </Field>
 
@@ -287,7 +299,7 @@ export function InviteAcceptView({
                   variant="primary"
                   size="lg"
                   className="w-full"
-                  disabled={submitting}
+                  disabled={submitting || isAnswerFinal}
                 >
                   <span>{submitting ? "Joining..." : "Join workspace"}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />

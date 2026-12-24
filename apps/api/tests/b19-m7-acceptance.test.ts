@@ -17,6 +17,10 @@ import {
 } from "./b17-acceptance.test";
 import { field, record } from "./b17-connect-routes.test";
 import { WORKER_RUNTIME_URL } from "../../../packages/db/tests/test-env";
+import {
+  newestNoticeOf,
+  noticeQueue,
+} from "../../../packages/runtime/tests/notices";
 import { member, rpc, withMcp } from "./b18-mcp-sessions.test";
 import { governanceAgent, openGovernanceStream } from "./b19-realtime.test";
 
@@ -32,36 +36,10 @@ function message(conversationId: string, extra: object = {}) {
 describe("[control:b19-m7-acceptance] M7 governance", () => {
   test("policy layers only tighten and the worker and admin each release one coalesced pointer", async () => {
     const sink = await startReceiver();
-    const jobs: DeliveryEnqueueNotification[] = [];
-    const waiters: ((job: DeliveryEnqueueNotification) => void)[] = [];
-    const pushJob = (job: DeliveryEnqueueNotification) => {
-      const waiter = waiters.shift();
-      if (waiter !== undefined) waiter(job);
-      else jobs.push(job);
-    };
-    const nextJob = () => {
-      const existing = jobs.shift();
-      if (existing !== undefined) return Promise.resolve(existing);
-      return new Promise<DeliveryEnqueueNotification>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          const index = waiters.indexOf(onJob);
-          if (index >= 0) waiters.splice(index, 1);
-          reject(new Error("missing delivery job"));
-        }, 2000);
-        const onJob = (job: DeliveryEnqueueNotification) => {
-          clearTimeout(timer);
-          resolve(job);
-        };
-        waiters.push(onJob);
-      });
-    };
+    const posted = noticeQueue<DeliveryEnqueueNotification>();
     try {
       await withAgentApi(
-        {
-          deliveryNotifier: async (job) => {
-            pushJob(job);
-          },
-        },
+        { deliveryNotifier: async (job) => posted.push(job) },
         async (api, f) => {
           const { channel: conversationId, human, ws: workspaceId } = f;
           const delivery = createWorkerRuntime(api.workerDb, {
@@ -79,9 +57,10 @@ describe("[control:b19-m7-acceptance] M7 governance", () => {
                 },
               ),
           });
+          const released: DeliveryEnqueueNotification[] = [];
           const release = createHeldWakeReleaseRuntime(api.workerDb, {
             deliveryNotifier: async (job) => {
-              if (job.workspaceId === workspaceId) pushJob(job);
+              if (job.workspaceId === workspaceId) released.push(job);
             },
           });
           try {
@@ -119,15 +98,14 @@ describe("[control:b19-m7-acceptance] M7 governance", () => {
               ),
               "rawToken",
             );
-            async function deliver(sent: number) {
-              const job = await nextJob();
-              expect(jobs).toHaveLength(0);
+            async function deliver(
+              jobs: readonly DeliveryEnqueueNotification[],
+              messageId: unknown,
+              sent: number,
+            ) {
+              const job = await newestNoticeOf(f.admin, messageId);
+              expect<unknown>(jobs).toEqual([job]);
               const { outboxId } = job;
-              expect<unknown>(job).toEqual({
-                workspaceId,
-                outboxId,
-                idempotencyKey: "outbox:" + outboxId,
-              });
               expect(
                 await delivery.runDeliveryJob({ workspaceId, outboxId }),
               ).toMatchObject({
@@ -153,10 +131,19 @@ describe("[control:b19-m7-acceptance] M7 governance", () => {
                 }),
                 201,
               );
-            await post("messages", message(conversationId), 201);
-            await deliver(0);
+            const untargeted = await post(
+              "messages",
+              message(conversationId),
+              201,
+            );
+            await deliver([await posted.next()], untargeted.id, 0);
             const targeted = await mention();
-            expect((await deliver(1)).body).toMatchObject({
+            const targetedWake = await deliver(
+              [await posted.next()],
+              targeted.id,
+              1,
+            );
+            expect(targetedWake.body).toMatchObject({
               type: "message.appended",
               data: {
                 connectionId,
@@ -175,7 +162,12 @@ describe("[control:b19-m7-acceptance] M7 governance", () => {
               201,
             );
             const requestId = field(request.request, "id");
-            expect((await deliver(1)).body).toMatchObject({
+            const requestWake = await deliver(
+              [await posted.next()],
+              request.messageId,
+              1,
+            );
+            expect(requestWake.body).toMatchObject({
               type: "message.appended",
               data: {
                 connectionId,
@@ -241,16 +233,16 @@ describe("[control:b19-m7-acceptance] M7 governance", () => {
                 ok: true,
                 value: { stoppedBy: "drained", failed: 0 },
               });
+              return released.splice(0);
             };
             let version = 1;
             for (const via of ["worker", "admin"]) {
               await set(participant, { paused: true }, version++);
-              await mention();
-              await deliver(0);
+              const older = await mention();
+              await deliver([await posted.next()], older.id, 0);
               const latest = await mention();
-              await deliver(0);
-              await sweep();
-              expect(jobs).toEqual([]);
+              await deliver([await posted.next()], latest.id, 0);
+              expect(await sweep()).toEqual([]);
               expect(await held()).toMatchObject([
                 {
                   connectionId,
@@ -261,9 +253,10 @@ describe("[control:b19-m7-acceptance] M7 governance", () => {
                   latestSequence: latest.sequence,
                 },
               ]);
+              let releaseJobs: DeliveryEnqueueNotification[];
               if (via === "worker") {
                 await set(participant, { paused: false }, version++);
-                await sweep();
+                releaseJobs = await sweep();
               } else {
                 expect(
                   await post("deliveries/release-held", {
@@ -271,8 +264,13 @@ describe("[control:b19-m7-acceptance] M7 governance", () => {
                     conversationId,
                   }),
                 ).toMatchObject({ outcome: "released" });
+                releaseJobs = [await posted.next()];
               }
-              const { body, outboxId } = await deliver(1);
+              const { body, outboxId } = await deliver(
+                releaseJobs,
+                latest.id,
+                1,
+              );
               const [receipt] =
                 await f.admin`select id from public.deliveries where outbox_id=${outboxId} and connection_id=${connectionId}`;
               expect(body).toEqual({
@@ -286,9 +284,10 @@ describe("[control:b19-m7-acceptance] M7 governance", () => {
                 postedAt: latest.postedAt,
               });
               expect(await held()).toEqual([]);
-              await sweep();
-              expect(jobs).toEqual([]);
+              expect(await sweep()).toEqual([]);
             }
+            const afterRelease = await mention();
+            await deliver([await posted.next()], afterRelease.id, 0);
           } finally {
             await release.dispose();
             await delivery.dispose();

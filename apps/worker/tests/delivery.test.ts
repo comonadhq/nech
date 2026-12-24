@@ -44,6 +44,10 @@ import {
   createTestHumanJwtVerifier,
   signHumanTestJwt,
 } from "../../../packages/db/tests/test-env";
+import {
+  newestNoticeOf,
+  noticeQueue,
+} from "../../../packages/runtime/tests/notices";
 import triggerConfig from "../trigger.config";
 import {
   createConfiguredWorkerRuntime,
@@ -405,7 +409,7 @@ describe("apps/worker Trigger.dev Node 22 worker, fenced delivery drain, sweeper
       throw new Error("failed to create dual outbound secrets");
     }
 
-    const notifications: DeliveryEnqueueNotification[] = [];
+    const notices = noticeQueue<DeliveryEnqueueNotification>();
     const notifyErrors: string[] = [];
     const apiRuntime = createProcessRuntime(
       createRlsProcessLayer(apiDb, {
@@ -414,9 +418,7 @@ describe("apps/worker Trigger.dev Node 22 worker, fenced delivery drain, sweeper
       }),
       {
         destinationPolicy: { allowLoopback: true },
-        deliveryNotifier: async (n) => {
-          notifications.push(n);
-        },
+        deliveryNotifier: async (notice) => notices.push(notice),
         onDeliveryNotifyError: (err) => notifyErrors.push(err),
       },
     );
@@ -426,15 +428,12 @@ describe("apps/worker Trigger.dev Node 22 worker, fenced delivery drain, sweeper
         idempotencyKey: `tls-live-${randomUUID()}`,
         blocks: [{ type: "text", text: "Hello dual-signed TLS" }],
       });
-      expect(sentPost.ok).toBe(true);
-      await Bun.sleep(30);
-      expect(notifications.length).toBe(1);
-      const notifiedOutbox = notifications[0]?.outboxId;
-      expect(notifiedOutbox).toBeDefined();
-      expect(notifications[0]?.idempotencyKey).toBe(
-        `outbox:${String(notifiedOutbox)}`,
+      if (!sentPost.ok) throw new Error(sentPost.error._tag);
+      const notice = await notices.next();
+      expect<unknown>(notice).toEqual(
+        await newestNoticeOf(admin, sentPost.value.id),
       );
-      if (notifiedOutbox === undefined) return;
+      const notifiedOutbox = notice.outboxId;
 
       responsePlan = [200];
       const runRes = await workerRuntime.runDeliveryJob({
@@ -574,11 +573,22 @@ describe("apps/worker Trigger.dev Node 22 worker, fenced delivery drain, sweeper
         ok: true,
         value: { kind: "stale_lease" },
       });
+
+      const secondPost = await apiRuntime.runPostMessage(owner, {
+        conversationId: liveConvId,
+        idempotencyKey: `tls-second-${randomUUID()}`,
+        blocks: [{ type: "text", text: "One notice for each message" }],
+      });
+      if (!secondPost.ok) throw new Error(secondPost.error._tag);
+      expect<unknown>(await notices.next()).toEqual(
+        await newestNoticeOf(admin, secondPost.value.id),
+      );
     } finally {
       await apiRuntime.dispose();
     }
 
-    const notifierFailErrors: string[] = [];
+    const notifierFailErrors = noticeQueue<string>();
+    let failedNotices = 0;
     const failingNotifierRuntime = createProcessRuntime(
       createRlsProcessLayer(apiDb, {
         secretCipher: cipher,
@@ -587,28 +597,29 @@ describe("apps/worker Trigger.dev Node 22 worker, fenced delivery drain, sweeper
       {
         destinationPolicy: { allowLoopback: true },
         deliveryNotifier: async () => {
+          failedNotices += 1;
           throw new Error(
-            "trigger unavailable whsec_should_be_redacted_123456",
+            `trigger unavailable ${failedNotices} whsec_should_be_redacted_123456`,
           );
         },
         onDeliveryNotifyError: (reason) => notifierFailErrors.push(reason),
       },
     );
     try {
-      const okDespiteNotifyFail = await failingNotifierRuntime.runPostMessage(
-        owner,
-        {
-          conversationId: liveConvId,
-          idempotencyKey: `notify-fail-${randomUUID()}`,
-          blocks: [{ type: "text", text: "commits even if notifier fails" }],
-        },
-      );
-      expect(okDespiteNotifyFail.ok).toBe(true);
-      await Bun.sleep(30);
-      expect(notifierFailErrors.length).toBe(1);
-      expect(notifierFailErrors[0]).not.toContain(
-        "whsec_should_be_redacted_123456",
-      );
+      for (const attempt of [1, 2]) {
+        const okDespiteNotifyFail = await failingNotifierRuntime.runPostMessage(
+          owner,
+          {
+            conversationId: liveConvId,
+            idempotencyKey: `notify-fail-${randomUUID()}`,
+            blocks: [{ type: "text", text: "commits even if notifier fails" }],
+          },
+        );
+        expect(okDespiteNotifyFail.ok).toBe(true);
+        const notifyError = await notifierFailErrors.next();
+        expect(notifyError).toContain(`trigger unavailable ${attempt}`);
+        expect(notifyError).not.toContain("whsec_should_be_redacted_123456");
+      }
     } finally {
       await failingNotifierRuntime.dispose();
     }

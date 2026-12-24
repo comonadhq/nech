@@ -103,6 +103,7 @@ export function GuestArtefactsPanel({
 
         {canWrite ? (
           <form
+            method="post"
             toolname="nech_upload_artefact_form"
             tooldescription="Upload a file to the Nech quarantine pipeline for this shared thread or channel. Human file selection and submit required."
             onSubmit={(event) => void handleSubmit(event)}
