@@ -550,16 +550,19 @@ test("[control:b04-e2e-return-before-read] a Message that came behind another ta
 }) => {
   const { alice, bob } = board;
   await seedMessages(board, bob, alice, ["Read before"]);
+  const gate = Promise.withResolvers<void>();
+  let isHeld = false;
+  await page.route("**/shell?*strict=1*", async (route) => {
+    const response = await route.fetch();
+    if (isHeld) await gate.promise;
+    await route.fulfill({ response }).catch(() => undefined);
+  });
   await bob.login(page);
   await waitForPlace(page);
   await expect(page.getByTestId("feed-new-line")).toHaveCount(0);
   await page.getByRole("tab", { name: "Knowledge" }).click();
   await expect(feedOf(page)).toHaveCount(0);
-  const gate = Promise.withResolvers<void>();
-  await page.route("**/shell?*strict=1*", async (route) => {
-    await gate.promise;
-    await route.continue().catch(() => undefined);
-  });
+  isHeld = true;
   await alice.message("Behind the tab");
   await expect(page.getByTestId("unread-badge")).toHaveText("1");
   await page.getByRole("tab", { name: "Threads" }).click();
