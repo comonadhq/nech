@@ -97,7 +97,7 @@ export function ReportReply({
     if (trimmed === "" || isSending || isBlocked) return;
     submission.current =
       pendingReply?.text === trimmed
-        ? pendingReply
+        ? { ...pendingReply, errorMessage: null }
         : createPendingSubmission({
             idempotencyKey: crypto.randomUUID(),
             conversationId,
