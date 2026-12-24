@@ -11,6 +11,7 @@ import { pageDate } from "../src/lib/public-page/dates";
 import { MERGED_PULL_REQUESTS } from "./merged-pull-requests";
 import { pageText } from "./page-text";
 import { serverHtml } from "./server-html";
+import { siteRules } from "./site-styles";
 
 const NOT_NOTICED_BY_A_USER = [55, 61, 74, 75, 76, 79, 82, 84, 89];
 
@@ -108,5 +109,16 @@ describe("[control:public-changelog] the changelog for people who use Nech", () 
       label: "Last change",
       date: "2026-12-24",
     });
+  });
+
+  test("the label stands as near to the points as to the text", () => {
+    const listInPage = siteRules.find(
+      ({ selector }) => selector === ".page-body :is(.docs-list, .docs-note)",
+    );
+    const listInEntry = siteRules.find(
+      ({ selector }) => selector === ".page-body .release-text > ul",
+    );
+    expect(listInPage?.declarations.get("margin-bottom")).toBe("1rem");
+    expect(listInEntry?.declarations.get("margin-bottom")).toBe("0");
   });
 });

@@ -434,7 +434,8 @@
     margin-top: 0.625rem;
   }
 
-  .release-text > ul {
+  .page-body .release-text > ul {
+    margin-bottom: 0;
     font-size: 1rem;
     color: var(--nech-color-ink-secondary);
   }
