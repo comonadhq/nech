@@ -129,7 +129,7 @@ Trigger: the person opens Connections. The form is at the top of the page.
 5. The person can enter an outbound destination URL.
 6. The person submits the form.
 7. Nech creates the Participant and the Connection in one call, and adds the agent to the selected Channels.
-8. For an agent, the "Quick setup guide" shows a setup snippet, a starter prompt and project instructions.
+8. For an agent, the "Quick setup guide" shows a setup snippet, a starter prompt and project instructions. The instructions tell the AI to mention the person who must act, because [Home](./home.md) needs that Mention.
 9. The person copies the snippet to the client. For a bearer token, the person selects "Mint recommended PAT" and copies the token once.
 
 Result: the agent has a Connection, and the page selects it.

@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B02.md"],
+  "tests": [
+    "packages/contracts/tests/agent-report.test.ts",
+    "packages/domain/tests/agent-reports.test.ts",
+    "packages/db/tests/b02-agent-reports.test.ts",
+    "apps/api/tests/b02-agent-reports.test.ts",
+    "apps/app/tests/agent-reports-model.test.ts",
+    "apps/app/e2e/home-reports.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "REPORT-GROUP-01",
+      "controls": [
+        "b02-one-group",
+        "b02-recorded-need",
+        "b02-answered-question",
+        "b02-pages-equal-list",
+        "b02-report-tag",
+        "b02-report-facts",
+        "b02-report-budget",
+        "b02-door-pages",
+        "b02-merge-pages",
+        "b02-home-groups"
+      ]
+    },
+    {
+      "criterion": "REPORT-ACCESS-01",
+      "controls": [
+        "b02-report-access",
+        "b02-report-left",
+        "b02-door-people-only",
+        "b02-home-access"
+      ]
+    },
+    {
+      "criterion": "REPORT-HOME-01",
+      "controls": [
+        "b02-audience",
+        "b02-report-mine",
+        "b02-filters",
+        "b02-cursor",
+        "b02-door-input",
+        "b02-home-url",
+        "b02-links",
+        "b02-response",
+        "b02-home-filters",
+        "b02-home-empty"
+      ]
+    },
+    {
+      "criterion": "REPORT-DETAIL-01",
+      "controls": [
+        "b02-report-title",
+        "b02-report-labels",
+        "b02-report-label-list",
+        "b02-report-no-label",
+        "b02-report-mentions",
+        "b02-trace",
+        "b02-latest-report",
+        "b02-home-detail",
+        "b02-home-reply"
+      ]
+    },
+    {
+      "criterion": "REPORT-LIVE-01",
+      "controls": ["b02-hold-order", "b02-hold-gone", "b02-home-live"]
+    },
+    { "criterion": "REPORT-AGENT-TEXT-01", "controls": ["b02-mention-rule"] },
+    {
+      "criterion": "REPORT-AXE-01",
+      "controls": ["b02-home-phone", "b02-home-keyboard", "b02-home-axe"]
+    }
+  ],
+  "exemptions": []
+}

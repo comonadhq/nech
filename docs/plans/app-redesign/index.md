@@ -122,7 +122,6 @@ Blocks.
 - How each new path enters the allowlist in `return-url.ts`, so that a link survives a sign-in.
 - How much agent activity the trace can show from the events that Nech records today.
 - Which filters the Request, Handoff and Artefact reads need for one Channel.
-- How Reports ranks items inside one group when a Workspace has hundreds of agents.
 - Whether agents later send reports as typed fields and not as labelled text.
 
 ## Unresolved questions

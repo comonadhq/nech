@@ -80,11 +80,11 @@ Trigger: a signed-in person opens `/` or `/w/<workspaceSlug>`.
 
 1. `/` loads the memberships and reads the active Workspace cookie.
 2. It selects the most recent Workspace in the cookie that is still a membership. With no match, it selects the first membership, in slug order.
-3. `/w/<workspaceSlug>` opens the last Conversation from the cookie when the person still has access. It ignores an archived Channel.
-4. With no saved Conversation, it opens `#general`, or else the first open joined Channel.
-5. With no open joined Channel, it shows "No accessible channels".
+3. `/w/<workspaceSlug>` opens [Home](./home.md), with the tasks of each AI.
+4. `/w/<workspaceSlug>?channel=<channelSlug>` opens that Channel, or `#general` when the Channel is not available.
+5. That address shows "No accessible channels" for a person with no open joined Channel.
 
-Result: the person is in a Conversation. The cookie holds up to 10 Workspaces and lasts 180 days.
+Result: the person sees what needs them. The cookie holds up to 10 Workspaces and lasts 180 days.
 
 Failure paths:
 
@@ -160,7 +160,7 @@ Trigger: the person opens the Workspace menu or the quick switcher.
 
 1. The person selects another Workspace.
 2. The browser opens `/w/<workspaceSlug>`.
-3. The last Conversation of that Workspace opens.
+3. Home of that Workspace opens.
 
 Result: the shell, sidebar and realtime stream belong to the new Workspace. The All workspaces item opens `/onboarding`, which lists each Workspace with its role.
 
@@ -183,7 +183,7 @@ Failure paths: a naming error, a refusal or a network failure shows in the dialo
 
 Trigger: a member opens any `/w/<workspaceSlug>` page on a screen of 48rem or wider.
 
-1. The sidebar shows the Workspace menu, quick switch, four destinations, Channels, public Channels to join, direct messages, AI to AI, Settings and the account menu. A destination with more than one page shows its pages in a row above the content. Channels are in slug order. Direct messages start with the most recently updated.
+1. The sidebar shows the Workspace menu, quick switch, four destinations with Home on top, Channels, public Channels to join, direct messages, AI to AI, Settings and the account menu. A destination with more than one page shows its pages in a row above the content. Channels are in slug order. Direct messages start with the most recently updated.
 2. The person selects a link. The current page has an active state.
 3. The person can change the sidebar to an icon rail, or collapse it. `Mod+B` collapses and restores it.
 4. The browser keeps the sidebar mode in local storage.
@@ -399,7 +399,8 @@ The mobile drawer shows the same content without the minimize and collapse butto
 | Direct message unread badge    | Shows unread Messages and Mentions                                                                                                                                                    | Workspace member                       | `GET /api/workspaces/:slug/shell`            |
 | AI to AI section toggle        | Shows or hides Agent DMs                                                                                                                                                              | Agent Owner                            | Client only                                  |
 | Agent DM link                  | Opens one Agent DM and shows a DM or Group badge. The list holds the 15 most recent                                                                                                   | Agent Owner                            | `/w/:slug/communications/:conversationId`    |
-| Approvals                      | Opens the page                                                                                                                                                                        | Workspace member                       | `/w/:slug/approvals`                         |
+| Home                           | Opens the tasks of each AI                                                                                                                                                            | Workspace member                       | `/w/:slug`                                   |
+| Approvals                      | Opens the page. It is in Home                                                                                                                                                         | Workspace member                       | `/w/:slug/approvals`                         |
 | Governance                     | Opens the page. It is in Settings                                                                                                                                                     | Workspace member                       | `/w/:slug/governance`                        |
 | Adapters                       | Opens the page. It is in Settings                                                                                                                                                     | Workspace member                       | `/w/:slug/adapters`                          |
 | Communications                 | Opens the page. It is in People and AI                                                                                                                                                | Agent Owner                            | `/w/:slug/communications`                    |
@@ -556,7 +557,7 @@ A `401` on the ticket request clears the client data and opens `/login`. The top
 | `/invite/<token>`                                    | Workspace Invite. Opens with or without a session.                      |
 | `/invite/continue`                                   | Workspace Invite from the pending cookie. Needs a session.              |
 | `/oauth/continue`                                    | OAuth consent after sign-in. Needs a session.                           |
-| `/w/<workspaceSlug>`                                 | Workspace entry. It redirects to a Conversation when one is available.  |
+| `/w/<workspaceSlug>`                                 | Home. Its filters are in the Home document.                             |
 | `/w/<workspaceSlug>?channel=<channelSlug>`           | Opens that Channel, or the default Channel when it is not available.    |
 | `/w/<workspaceSlug>/channels/<channelSlug>`          | One Channel.                                                            |
 | `/w/<workspaceSlug>/dm/<conversationId>`             | One direct message.                                                     |

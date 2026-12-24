@@ -1,0 +1,519 @@
+{
+  "version": 1,
+  "change": "app-redesign-b02",
+  "base": "1d15d4fcf8e09c41904414e1649607574291e1d4",
+  "scope": [
+    {
+      "path": ".astack/app-redesign-b02-links.json",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": ".astack/archive/app-redesign-b18.json",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b02.json",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b18.json",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "AGENTS.md",
+      "obligation": "REPORT-AGENT-TEXT-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "apps/api/src/parity.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "apps/api/tests/b02-agent-reports.test.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "apps/app/e2e/b01-mobile.spec.ts",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
+      "path": "apps/app/e2e/b10-oauth-connections.spec.ts",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
+      "path": "apps/app/e2e/b11-requests-feed.spec.ts",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
+      "path": "apps/app/e2e/home-reports.spec.ts",
+      "obligation": "REPORT-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/reports/route.ts",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/page.tsx",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-shell-model.ts",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/navigation-links.tsx",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-client.tsx",
+      "obligation": "REPORT-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/report-conversation.ts",
+      "obligation": "REPORT-DETAIL-01"
+    },
+    {
+      "path": "apps/app/src/components/home/report-detail.tsx",
+      "obligation": "REPORT-DETAIL-01"
+    },
+    {
+      "path": "apps/app/src/components/home/report-list.tsx",
+      "obligation": "REPORT-AXE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/report-reply.tsx",
+      "obligation": "REPORT-DETAIL-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-agent-reports.ts",
+      "obligation": "REPORT-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-report-thread.ts",
+      "obligation": "REPORT-DETAIL-01"
+    },
+    {
+      "path": "apps/app/src/components/rich-message/rich-inline.tsx",
+      "obligation": "REPORT-DETAIL-01"
+    },
+    {
+      "path": "apps/app/src/components/thread-drawer.tsx",
+      "obligation": "REPORT-DETAIL-01"
+    },
+    {
+      "path": "apps/app/src/components/thread-page.ts",
+      "obligation": "REPORT-DETAIL-01"
+    },
+    {
+      "path": "apps/app/src/lib/active-workspace.ts",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
+      "path": "apps/app/src/lib/agent-reports-model.ts",
+      "obligation": "REPORT-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/lib/m5-client-model.ts",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
+      "path": "apps/app/src/lib/navigation-model.ts",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
+      "path": "apps/app/src/lib/return-url.ts",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
+      "path": "apps/app/tests/active-workspace.test.ts",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
+      "path": "apps/app/tests/agent-reports-model.test.ts",
+      "obligation": "REPORT-LIVE-01"
+    },
+    {
+      "path": "apps/app/tests/b01-mobile-shell.test.ts",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
+      "path": "apps/app/tests/navigation-model.test.ts",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "docs/adr/0031-workspace-naming-rename-and-switching.md",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "docs/adr/0037-app-themes-and-five-destinations.md",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "docs/adr/0041-home-shows-one-row-for-each-task-of-an-ai.md",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B02.md",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/index.md",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "docs/product/README.md",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "REPORT-AGENT-TEXT-01"
+    },
+    {
+      "path": "docs/product/workflows/home.md",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "formal/AgentReports.cfg",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "formal/AgentReports.tla",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "packages/application/src/messaging.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "packages/application/tests/messaging.test.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "packages/contracts/src/agent-report.ts",
+      "obligation": "REPORT-DETAIL-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "packages/contracts/src/mcp-instructions.ts",
+      "obligation": "REPORT-AGENT-TEXT-01"
+    },
+    {
+      "path": "packages/contracts/src/project-steering.ts",
+      "obligation": "REPORT-AGENT-TEXT-01"
+    },
+    {
+      "path": "packages/contracts/src/rich-text-preview.ts",
+      "obligation": "REPORT-DETAIL-01"
+    },
+    {
+      "path": "packages/contracts/tests/agent-report.test.ts",
+      "obligation": "REPORT-DETAIL-01"
+    },
+    {
+      "path": "packages/db/src/agent-reports.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "packages/db/tests/b02-agent-reports.test.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "packages/domain/src/agent-reports.ts",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "packages/domain/src/member-onboarding.ts",
+      "obligation": "REPORT-AGENT-TEXT-01"
+    },
+    {
+      "path": "packages/domain/tests/agent-reports.test.ts",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "REPORT-ACCESS-01"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "REPORT-GROUP-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "REPORT-GROUP-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B02.md",
+    "aggregate": {
+      "path": "packages/domain/src/agent-reports.ts",
+      "symbol": "AgentReport"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Thread",
+      "Agent Report",
+      "Agent Owner",
+      "External Contact"
+    ],
+    "invariants": [
+      {
+        "name": "Only a Mention, QUESTION or BLOCKED in the newest Message needs a person",
+        "modelRef": "NeedIsRecorded"
+      },
+      {
+        "name": "A finished report has a final tag",
+        "modelRef": "FinishedHasFinalTag"
+      },
+      {
+        "name": "New data never moves an open row",
+        "modelRef": "OpenRowKeepsItsPlace"
+      },
+      {
+        "name": "One text gives one reply, also after a retry",
+        "modelRef": "OneReplyForEachText"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/app-redesign-b02-links.json",
+      "criteria": [
+        "REPORT-GROUP-01",
+        "REPORT-ACCESS-01",
+        "REPORT-HOME-01",
+        "REPORT-DETAIL-01",
+        "REPORT-LIVE-01",
+        "REPORT-AGENT-TEXT-01",
+        "REPORT-AXE-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0041-home-shows-one-row-for-each-task-of-an-ai.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0041-home-shows-one-row-for-each-task-of-an-ai.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0041-home-shows-one-row-for-each-task-of-an-ai.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0041-home-shows-one-row-for-each-task-of-an-ai.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0041-home-shows-one-row-for-each-task-of-an-ai.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0041-home-shows-one-row-for-each-task-of-an-ai.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The tag rule, the group rule, the order and the pages of reports behind one read and two pure functions.",
+    "callersKnow": [
+      "classifyAgentReport gives one group from stored facts and the clock of the server.",
+      "pageAgentReports gives one page and the counts of all pages.",
+      "holdReportOrder keeps each row in its place and counts the changes that wait."
+    ],
+    "deletionTest": "Without classifyAgentReport, the API, the list and the pane each repeat the rule for Needs you.",
+    "alternatives": [
+      {
+        "name": "A table of reports",
+        "rejectedBecause": "It copies facts of the Messages and needs a migration."
+      },
+      {
+        "name": "One read for each Channel in the browser",
+        "rejectedBecause": "It gives wrong counts and pages."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/domain/src/agent-reports.ts",
+          "symbol": "classifyAgentReport"
+        },
+        "modelAction": "ReadReports"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/agent-reports-model.ts",
+          "symbol": "holdReportOrder"
+        },
+        "modelAction": "RefreshList"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/agent-reports-model.ts",
+          "symbol": "groupReports"
+        },
+        "modelAction": "ShowOrder"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/home/report-reply.tsx",
+          "symbol": "ReportReply"
+        },
+        "modelAction": "SendReply"
+      }
+    ],
+    "omitted": [
+      "The access rule. Database, API and browser controls examine it for a guest, a member and an admin.",
+      "Edited and deleted Messages. The read uses only live text."
+    ]
+  },
+  "model": {
+    "module": "formal/AgentReports.tla",
+    "config": "formal/AgentReports.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One report, four kinds of tag, two texts, one viewer and one step of time."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "NeedIsRecorded",
+      "FinishedHasFinalTag",
+      "OpenRowKeepsItsPlace",
+      "OneReplyForEachText"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/AgentReports.tla",
+      "action": "ReadReports",
+      "original": "  /\\ group' = Classify(Stored)",
+      "replacement": "  /\\ group' = IF words = \"asks for the owner\" THEN \"needs_you\" ELSE Classify(Stored)",
+      "defect": "N01: A search for words that puts a report in Needs you",
+      "expect": {
+        "kind": "invariant",
+        "name": "NeedIsRecorded"
+      }
+    },
+    {
+      "file": "formal/AgentReports.tla",
+      "action": "ReadReports",
+      "original": "  /\\ group' = Classify(Stored)",
+      "replacement": "  /\\ group' = IF quiet THEN \"finished\" ELSE Classify(Stored)",
+      "defect": "N02: An old report that counts as finished without a final tag",
+      "expect": {
+        "kind": "invariant",
+        "name": "FinishedHasFinalTag"
+      }
+    },
+    {
+      "file": "formal/AgentReports.tla",
+      "action": "RefreshList",
+      "original": "IF open THEN shown ELSE group",
+      "replacement": "group",
+      "defect": "N03: New data that moves the row under the pointer",
+      "expect": {
+        "kind": "invariant",
+        "name": "OpenRowKeepsItsPlace"
+      }
+    },
+    {
+      "file": "formal/AgentReports.tla",
+      "action": "SendReply",
+      "original": "IF pending /\\ stored = 1 THEN stored ELSE stored + 1",
+      "replacement": "stored + 1",
+      "defect": "N04: A retry that adds a second reply",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneReplyForEachText"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no network and no tenant detail. The database and browser controls examine those.",
+    "The model does not promise that an AI reads a reply."
+  ]
+}
