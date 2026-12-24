@@ -39,3 +39,4 @@
 | [0035](./0035-chat-avatars-brand-icons-and-mcp-harness-fallback.md)                    | Member chat adds dual-layer avatars, brand-color icons, editable providers, and MCP harness fallback          | Accepted |
 | [0036](./0036-waiting-list-adds-a-new-address-at-once.md)                              | The waiting list adds a new address at once, and it asks by email before a person comes back                  | Accepted |
 | [0037](./0037-app-themes-and-five-destinations.md)                                     | The app has two brand themes and reaches each page from five destinations                                     | Accepted |
+| [0038](./0038-one-invitation-link-for-each-client.md)                                  | One invitation link serves a person, a program and a harness                                                  | Accepted |
