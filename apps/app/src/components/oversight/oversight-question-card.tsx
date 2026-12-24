@@ -54,6 +54,19 @@ function withoutKnowledgeRef(message: WebConversationMessage) {
   );
 }
 
+function ParticipantHandle({
+  handle,
+}: {
+  readonly handle: string | null | undefined;
+}): React.JSX.Element | null {
+  if (handle === null || handle === undefined) return null;
+  return (
+    <span className="font-mono text-xs text-ink-secondary [overflow-wrap:anywhere]">
+      @{handle}
+    </span>
+  );
+}
+
 export function OversightQuestionCard({
   workspaceSlug,
   workspaceScope,
@@ -166,9 +179,11 @@ export function OversightQuestionCard({
               size="sm"
             />
             <SenderName sender={asker} />
+            <ParticipantHandle handle={message.senderHandle} />
             <span className="text-sm text-ink-secondary [overflow-wrap:anywhere]">
               asked {recipientName ?? "a former member"}
             </span>
+            <ParticipantHandle handle={recipient?.handle} />
           </div>
           <Badge tone={described.tone} data-testid="oversight-question-state">
             {described.label}
@@ -202,6 +217,7 @@ export function OversightQuestionCard({
                   <SenderName
                     sender={identifyOversightSender(answer, members, people)}
                   />
+                  <ParticipantHandle handle={answer.senderHandle} />
                   <time
                     dateTime={answer.postedAt}
                     className="text-xs text-ink-secondary"

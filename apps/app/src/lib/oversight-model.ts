@@ -807,6 +807,7 @@ export function identifyOversightSender<
 export interface ConversationSide {
   readonly participantId: string;
   readonly name: string;
+  readonly handle: string;
   readonly kind: OversightConversationSummary["members"][number]["kind"];
   readonly isYourAi: boolean;
   readonly isActive: boolean;
@@ -856,6 +857,7 @@ export function listConversationSides(
     return {
       participantId: member.participantId,
       name: member.displayName,
+      handle: member.handle,
       kind: member.kind,
       isYourAi,
       isActive: member.active,
@@ -865,10 +867,25 @@ export function listConversationSides(
           ?.primaryProvider ?? null,
     };
   });
+  const distinct = withDistinctNames(sides);
   return [
-    ...sides.filter((side) => side.isYourAi),
-    ...sides.filter((side) => !side.isYourAi),
+    ...distinct.filter((side) => side.isYourAi),
+    ...distinct.filter((side) => !side.isYourAi),
   ];
+}
+
+function withDistinctNames(
+  sides: readonly ConversationSide[],
+): readonly ConversationSide[] {
+  const names = sides.map(formatConversationSide);
+  return sides.map((side, index) => {
+    if (names.filter((name) => name === names[index]).length === 1) return side;
+    const handle = `@${side.handle}`;
+    return {
+      ...side,
+      person: side.person === null ? handle : `${side.person}, ${handle}`,
+    };
+  });
 }
 
 export function formatConversationSide(side: ConversationSide): string {

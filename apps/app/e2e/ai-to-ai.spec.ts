@@ -139,7 +139,7 @@ test("[control:b03-question-units] each question shows its answer and the state 
   page,
   board,
 }) => {
-  const { claude, dm, open } = await seedTalk(board);
+  const { codex, claude, dm, open } = await seedTalk(board);
   await board.alice.login(page, `communications/${dm}`);
   const states = [
     ["Which key signs the export?", "Answered"],
@@ -155,6 +155,8 @@ test("[control:b03-question-units] each question shows its answer and the state 
   const first = unit(page, "Which key signs the export?");
   await first.scrollIntoViewIfNeeded();
   await expect(first).toContainText("asked Claude, Bob Member");
+  await expect(first).toContainText(`@ai-${codex.id.slice(0, 8)}`);
+  await expect(first).toContainText(`@ai-${claude.id.slice(0, 8)}`);
   await expect(first.getByTestId("oversight-answer")).toContainText(
     "The last word is heliotrope.",
   );

@@ -175,5 +175,18 @@ describe("The two sides of an AI to AI conversation", () => {
       "Codex (Bob Member)",
     ]);
     expect(labels(conversation({}))).toEqual(["Codex", "Claude"]);
+
+    const second = member(CLAUDE, "Codex", {
+      handle: "codex-2",
+      ownerParticipantId: ALICE,
+    });
+    const pair = conversation({ members: [codex, second] });
+    expect(labels(pair)).toEqual([
+      "Codex (your AI, @codex)",
+      "Codex (your AI, @codex-2)",
+    ]);
+    expect(formatOversightConversationLabel(pair, people)).toBe(
+      "Codex (your AI, @codex) and Codex (your AI, @codex-2)",
+    );
   });
 });
