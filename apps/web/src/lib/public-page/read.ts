@@ -133,6 +133,8 @@ export const SHORT_ANSWER = {
   title: "Short answer",
 } as const;
 
+const USED_BY_THE_FRAME: ReadonlySet<string> = new Set(FRAME_IDS);
+
 const SECTION_LINK = "https://section.invalid/#";
 const SITE = `${NECH_WEBSITE_URL}/`;
 const POLICY = {
@@ -439,7 +441,7 @@ function checkAnchors(
   { opening, sections }: Pick<ReadDocument, "opening" | "sections">,
   headingIds: Context["headingIds"],
 ): void {
-  const anchors = new Set<string>(FRAME_IDS);
+  const anchors = new Set<string>();
   for (const id of [
     ...opening.flatMap(anchorsOf),
     ...sections.flatMap((section) => [
@@ -449,7 +451,8 @@ function checkAnchors(
         : section.parts.flatMap(anchorsOf)),
     ]),
   ]) {
-    if (anchors.has(id)) throw new Error(`Two parts have the id ${id}`);
+    if (anchors.has(id) || USED_BY_THE_FRAME.has(id))
+      throw new Error(`Two parts have the id ${id}`);
     anchors.add(id);
   }
   for (const [title, id] of Object.entries(headingIds))

@@ -496,6 +496,9 @@ The schema of the \`200\` response is long. Read it in the [OpenAPI file](https:
     expect(withId("The nech tool").sections).toMatchObject([
       { id: "old-id", title: "The nech tool" },
     ]);
-    expect(() => withId("The tool")).toThrow("No heading has the title");
+    for (const id of ["old-id", "text"])
+      expect(() =>
+        readDocument({ ...recordOf(blocks), headingIds: { "The tool": id } }),
+      ).toThrow("No heading has the title The tool");
   });
 });
