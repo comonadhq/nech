@@ -290,6 +290,7 @@ import {
   parseListMessageRevisionsQuery,
   parseListRequestsQuery,
   parseListSigningSecretsCommand,
+  parseAgentReportQuery,
   parseListMessagesQuery,
   parseListThreadMessagesQuery,
   parseMarkConversationReadCommand,
@@ -408,6 +409,7 @@ import {
   toListMessageRevisionsWireRecord,
   toListRequestsWireRecord,
   toListSigningSecretsWireRecord,
+  toListAgentReportsWireRecord,
   toListMessagesWireRecord,
   toListThreadMessagesWireRecord,
   toMarkConversationReadWireRecord,
@@ -687,6 +689,12 @@ import {
   type ListSigningSecretsInput,
   type ListSigningSecretsResponse,
   type ListMessagesInput,
+  ListAgentReportsInputSchema,
+  ListAgentReportsResponseSchema,
+  type AgentReportPage,
+  type AgentReportQuery,
+  type ListAgentReportsInput,
+  type ListAgentReportsResponse,
   type ListMessagesQuery,
   type ListMessagesResponse,
   type ListThreadMessagesInput,
@@ -1604,6 +1612,16 @@ export const listThreadMessagesContract: ContractBridge<
   ListThreadMessagesInputSchema,
   ListThreadMessagesResponseSchema,
   { input: "ListThreadMessagesInput", output: "ListThreadMessagesResponse" },
+);
+
+export const listAgentReportsContract: ContractBridge<
+  ListAgentReportsInput,
+  ListAgentReportsResponse
+> = createContractBridge(
+  "reports.list",
+  ListAgentReportsInputSchema,
+  ListAgentReportsResponseSchema,
+  { input: "ListAgentReportsInput", output: "ListAgentReportsResponse" },
 );
 
 export const listMessagesContract: ContractBridge<
@@ -3196,6 +3214,34 @@ export function encodeListThreadMessages(
   }
   return listThreadMessagesContract.encodeOutput(
     toListThreadMessagesWireRecord(thread),
+  );
+}
+
+export function decodeListAgentReportsInput(
+  raw: unknown,
+): Effect.Effect<AgentReportQuery, InvalidInput> {
+  return listAgentReportsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseAgentReportQuery));
+}
+
+export function encodeListAgentReports(
+  page: AgentReportPage,
+): Effect.Effect<ListAgentReportsResponse, OutputEncodingFailure> {
+  if (
+    !isValidDate(page.observedAt) ||
+    !page.reports.every(
+      (report) => isValidDate(report.startedAt) && isValidDate(report.newestAt),
+    )
+  ) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "report contains invalid timestamp",
+      }),
+    );
+  }
+  return listAgentReportsContract.encodeOutput(
+    toListAgentReportsWireRecord(page),
   );
 }
 
@@ -5516,6 +5562,21 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "ListThreadMessagesResponseDto",
       listThreadMessagesContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "AgentReportDto",
+      extractArrayItemSchema(
+        listAgentReportsContract.outputJsonSchema,
+        "reports",
+      ),
+    ),
+    renderNamedInterface(
+      "ListAgentReportsInputDto",
+      listAgentReportsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListAgentReportsResponseDto",
+      listAgentReportsContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "ListMessagesInputDto",

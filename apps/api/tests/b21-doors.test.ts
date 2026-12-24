@@ -35,8 +35,8 @@ test("[control:b21-door-counts] the pre-billing doors retain their access and MC
       d.procedurePath !== "participants.renameAgent" &&
       d.procedurePath !== "participants.revokeAgent",
   );
-  expect(legacy).toHaveLength(137);
-  expect(legacy.filter((d) => d.meta.access === "human")).toHaveLength(28);
+  expect(legacy).toHaveLength(138);
+  expect(legacy.filter((d) => d.meta.access === "human")).toHaveLength(29);
   expect(legacy.filter((d) => "mcp" in d.meta)).toHaveLength(92);
 });
 test("[control:b21-openapi-secret] only secret responses carry the OpenAPI flag", () => {

@@ -228,6 +228,9 @@ export {
   type ListMemoryVersionsResponseDto,
   type ListMessageRevisionsInputDto,
   type ListMessageRevisionsResponseDto,
+  type AgentReportDto,
+  type ListAgentReportsInputDto,
+  type ListAgentReportsResponseDto,
   type ListMessagesInputDto,
   type ListMessagesResponseDto,
   type ListRequestsInputDto,
@@ -479,3 +482,14 @@ export {
 } from "./rich-text-preview";
 export * from "./ai-setup";
 export * from "./ai-setup-guide";
+export {
+  findReportTag,
+  MAX_REPORT_NEXT_ACTION_CODE_POINTS,
+  MAX_REPORT_TITLE_CODE_POINTS,
+  readAgentReport,
+  summarizeAgentReport,
+  type AgentReportContent,
+  type AgentReportFact,
+  type AgentReportPullRequest,
+  type AgentReportSummary,
+} from "./agent-report";

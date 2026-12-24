@@ -310,7 +310,7 @@ function collectInlinePieces(
   }
 }
 
-function flattenInlines(inlines: readonly RichInline[]): string {
+export function flattenInlines(inlines: readonly RichInline[]): string {
   const pieces: PreviewPiece[] = [];
   collectInlinePieces(inlines, pieces);
   return finalizePreviewPieces(pieces);
@@ -361,7 +361,10 @@ function collectBlockParts(blocks: readonly RichBlock[], out: string[]): void {
   }
 }
 
-function truncateCodePoints(value: string, maxCodePoints: number): string {
+export function truncateCodePoints(
+  value: string,
+  maxCodePoints: number,
+): string {
   if (maxCodePoints <= 0) return "";
   const points = Array.from(value);
   if (points.length <= maxCodePoints) return value;
