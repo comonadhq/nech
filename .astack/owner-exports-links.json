@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/owner-exports.md"],
+  "tests": [
+    "apps/api/tests/workspace-export-access.test.ts",
+    "apps/app/tests/activity-exports.test.ts",
+    "apps/app/e2e/b23-compliance.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "EXPORT-OWNER-01",
+      "controls": ["export-owner-only"]
+    },
+    {
+      "criterion": "EXPORT-ADMIN-01",
+      "controls": [
+        "export-admin-keeps-activity",
+        "export-admin-text",
+        "export-admin-page",
+        "export-owner-buttons"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b23-e2e-compliance",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/b23-compliance.spec.ts."
+    }
+  ]
+}
