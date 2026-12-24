@@ -113,7 +113,7 @@ test.describe("[control:docs-scripts]", () => {
     });
     await page.goto("/docs/quickstarts", { waitUntil: "networkidle" });
     const copy = page.getByRole("button", {
-      name: "Copy Verify your identity",
+      name: /^Cop(?:y|ied) Verify your identity/,
     });
     await page.route("**/*.js", (route) => route.abort());
     await copy.click();

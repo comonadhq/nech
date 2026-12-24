@@ -166,8 +166,10 @@ export function useAgentsData({
 
   useWorkspaceEvent(["agents"], refresh);
 
+  const openCountRef = React.useRef(0);
   const open = React.useCallback(
     (id: string | null, own = false) => {
+      openCountRef.current += 1;
       const normalized = id !== null ? id.toLowerCase() : null;
       if (normalized !== prevSelectedIdRef.current) {
         pendingInternalIdRef.current = normalized;
@@ -224,13 +226,15 @@ export function useAgentsData({
     },
     onMutate: () => {
       setWriteError("");
+      return { openCount: openCountRef.current };
     },
-    onSuccess: (result) => {
+    onSuccess: (result, _variables, { openCount }) => {
+      const isStillOpen = openCount === openCountRef.current;
       if (!result.ok) {
-        if (result.message) setWriteError(result.message);
+        if (result.message && isStillOpen) setWriteError(result.message);
         return;
       }
-      open(result.data.participant.participantId, false);
+      if (isStillOpen) open(result.data.participant.participantId, false);
       refresh();
       if (chrome.status === "ready") void chrome.refreshSidebar();
     },

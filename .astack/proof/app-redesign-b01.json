@@ -286,6 +286,22 @@
     {
       "path": "tests/gates.test.ts",
       "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "apps/app/e2e/b01-mobile.spec.ts",
+      "obligation": "NAV-AXE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-menu.tsx",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/web/e2e/docs-scripts.spec.ts",
+      "obligation": "NAV-AXE-01"
+    },
+    {
+      "path": "packages/ui/src/components/copy-code-block.tsx",
+      "obligation": "NAV-AXE-01"
     }
   ],
   "domain": {

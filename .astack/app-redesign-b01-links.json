@@ -39,7 +39,7 @@
     },
     {
       "criterion": "NAV-CLICK-01",
-      "controls": ["b01-quiet-default-selection"]
+      "controls": ["b01-quiet-default-selection", "b01-newer-choice-wins"]
     },
     {
       "criterion": "NAV-PROOF-01",

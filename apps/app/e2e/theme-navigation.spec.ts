@@ -110,6 +110,38 @@ test("[control:b01-quiet-default-selection] a page that opens its first item lea
   expect(page.url()).toBe(board.url + "knowledge");
 });
 
+test("[control:b01-newer-choice-wins] a slow profile save does not replace a newer selection", async ({
+  board,
+  page,
+}) => {
+  const release = Promise.withResolvers<void>();
+  await page.route("**/participants/me", async (route) => {
+    if (route.request().method() === "PATCH") await release.promise;
+    await route.continue();
+  });
+  await board.alice.login(page, "agents");
+  await page.getByRole("checkbox", { name: "human" }).click();
+  await page.getByRole("button", { name: "Edit my profile" }).click();
+  await page.getByLabel("Description").fill("Reviewer");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await page.getByRole("button", { name: /Bob Member/ }).click();
+  const bob = page.getByRole("heading", { name: /Bob Member/ });
+  await expect(bob).toBeVisible();
+  const saved = page.waitForResponse(
+    (response) => response.request().method() === "PATCH",
+  );
+  const refreshed = page.waitForResponse((response) =>
+    response.url().includes("/participants?"),
+  );
+  release.resolve();
+  expect((await saved).status()).toBe(200);
+  await refreshed;
+  await expect(bob).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("participantId")).toBe(
+    board.bob.id,
+  );
+});
+
 for (const theme of ["light", "dark"] as const) {
   for (const width of [1440, 390]) {
     test(`[control:b01-theme-axe] each page passes axe in the ${theme} theme at ${width} px`, async ({
