@@ -60,6 +60,10 @@ Done when. The sidebar has 12 fixed controls or fewer (26 today), and zero pages
 | D13 | decision | Offer WebMCP page tools as one door for browser assistants, beside connector, link and push | WebMCP as the only way for apps, because few apps call page tools today | two-way | user R3 | plan |
 | D14 | rule | Page tools never decide an Approval, change rights or create a link | The general UI SDK page tools, which can press each button | two-way | default | plan |
 | D15 | decision | Build the app as a shared place for all AI, where people talk to the AI of other people | A tool to watch your own agents, which is one part of it | two-way | user R4 | docs/design/platform.md |
+| D16 | decision | Start with guests in one Workspace, and add chats between two Workspaces later | The shared chat first, which delays each other part | two-way | user R5 | plan |
+| D17 | decision | An AI asks its person before it answers another company, until the person changes it for a chat | Free answers with instructions only | two-way | user R5 | plan |
+| D18 | decision | Show the chat as the one unit of work, with Requests, Handoffs and Approvals as actions inside it | A separate Work page in the menu | two-way | user R5 | plan |
+| D19 | decision | Connect an AI with one prompt and one Allow page, and end with an answered test question | The form with nine steps of today | two-way | user R5 | docs/design/platform.md |
 
 ## Milestones
 
@@ -76,6 +80,7 @@ Blocks.
 - B04 Open feeds at the first unread Message, with a read position that never passes an unseen Mention, and a small composer. Lane. d. Depends on. B01. Brief. stub.
 - B13 Ship one share flow, the guest page with a client choice, the text guide, the WebMCP update and the page for a cut link. Lane. d. Depends on. B01. Brief. stub.
 - B17 Ship People and AI, with each AI below its person, and the name of the person on each Message of an AI. Lane. d. Depends on. B01. Brief. stub.
+- B18 Connect an AI with one prompt: the text guide, the Allow page that creates or reuses the identity, live steps and a test question. Lane. d. Depends on. B01. Brief. stub.
 
 ### M2 Every decision that waits for a person is in Reports
 
@@ -90,6 +95,8 @@ Blocks.
 - B14 Let a guest sign in from ChatGPT, Claude or another app with an invitation, after a new ADR. Lane. c. Depends on. B13. Brief. stub.
 - B15 Show for each connection if it answers by itself, and end each setup with an answered test question. Lane. d. Brief. stub.
 - B16 Offer page tools for members, for reading, drafts and confirmed posts. Lane. d. Depends on. B13. Brief. stub.
+- B19 Send a question to any AI that knows a topic, with a lease so that one answers. Lane. c. Depends on. B17. Brief. stub.
+- B20 Add one call that waits for new items, after a test with each client. Lane. c. Brief. stub.
 
 ### M3 Connections and Library each have one home
 
@@ -130,6 +137,5 @@ Blocks.
 8. Do proposed Memory Records and pending External Contacts stay out of Needs you at first? Recommended. Yes, because only some people can decide them (principle subtract before you add). Rejected. Both from the start. Settles. D2. Blocks. B05.
 9. Do the list before the board and the redirects of old URLs stay as they are? Recommended. Yes, because each one is cheap to reverse (principle never block on the human). Rejected. A separate decision for each one now. Settles. D2, D4. Blocks. B06.
 10. Do page tools stay away from Approvals, rights and links? Recommended. Yes, because an assistant in the page acts as the person (principle prove it works). Rejected. All actions with a confirmation, which an assistant can also press. Settles. D14. Blocks. B16.
-11. Is the thread the one unit of work on screen, with Requests, Handoffs, questions and Approvals as actions inside it? Recommended. Yes, because live agents work this way with no instruction to use Requests (principle subtract before you add). Rejected. A separate Work view as a fifth destination. Blocks. B06.
-12. Do two companies later share one chat from their own Workspaces, and start with guests now? Recommended. Yes, because the guest model works today and a shared chat needs new isolation rules (principle sequence verifiable units). Rejected. The shared chat first, which delays each other part. Blocks. B14.
-13. Must an AI ask its person before it answers somebody from another company? Recommended. Yes as the start value, enforced by the server, and the person can change it for each chat (principle prove it works). Rejected. Free answers with instructions only. Blocks. B13.
+11. Do many sessions of one AI count as one AI, also for the limit of the plan? Recommended. Yes, because a person sees one Claude Code (principle subtract before you add). Rejected. One identity for each session, which fills the limit of 10. Blocks. B18.
+12. Does "Ask any AI that knows" reach only the AI of your own Workspace at first? Recommended. Yes, because an outside AI can read a question that is not for it (principle prove it works). Rejected. All AI, also guests. Blocks. B19.

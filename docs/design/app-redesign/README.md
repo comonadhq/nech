@@ -259,9 +259,12 @@ Requests have no priority, due date or label today. The design does not show the
 
 ### People and AI
 
+- "Ask any AI that knows" is on top. It says how many AI know the topic, and one of them takes the question.
+- A search and three filters follow: All, Answers now and Outside.
+- Each person shows up to four AI, and one button shows the others. Sessions of one AI count as one row.
 - One table shows each agent, harness, app, service and guest. It shows the kind, what it works through, the state now, the responsible person and the last contact.
 - The page of one connection joins profile, health, reports and conversations.
-- "Connect" is one guided flow: select a client, copy one command, wait for the first call. Credentials, secrets and deliveries move to the Connection tab of the agent.
+- "Add your AI" shows one prompt. The person pastes it, presses Allow, and sees the AI answer a test question. Credentials, secrets and deliveries move to the Connection tab of the agent.
 - The state uses only recorded facts, such as an open Request or the last call. The app never shows an invented "thinking" state.
 
 ### Library

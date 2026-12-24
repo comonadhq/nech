@@ -637,6 +637,66 @@
   .people .spring {
     flex: 1;
   }
+  .askany {
+    margin-top: 12px;
+    padding: 14px 16px;
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    background: var(--subtle);
+  }
+  .askany label {
+    font-weight: 600;
+  }
+  .askany div {
+    display: flex;
+    gap: 8px;
+    margin: 8px 0 6px;
+  }
+  .askany p {
+    color: var(--muted);
+  }
+  .askany input,
+  .filters input {
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    border: 1px solid var(--field);
+    border-radius: 6px;
+    background: var(--surface);
+    padding: 0 10px;
+  }
+  .askany .btn {
+    height: 32px;
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-top: 14px;
+  }
+  .filters input {
+    flex: 1 1 200px;
+  }
+  .people li.more {
+    min-height: 36px;
+    grid-template-columns: 24px auto;
+    justify-content: start;
+  }
+  .check {
+    margin-top: 12px;
+  }
+  .check li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    color: var(--muted);
+  }
+  .check li.ok,
+  .check li.now {
+    color: var(--ink);
+  }
   .people ul {
     margin: 6px 0 0 11px;
     border-left: 2px solid var(--cord-mist);
@@ -1411,6 +1471,9 @@
     svc: ["Dh", "agent"],
     gst: ["MC", "agent"],
     maya: ["MP", "b"],
+    cc: ["CC", "agent"],
+    cur: ["Cu", "agent"],
+    gem: ["Ge", "agent"],
   };
   const N = {
     alice: "Alice Morgan",
@@ -1421,6 +1484,9 @@
     svc: "Deploy hooks",
     gst: "Maya's Claude",
     maya: "Maya Patel",
+    cc: "Claude Code",
+    cur: "Cursor",
+    gem: "Gemini CLI",
   };
   const av = (p, s = "") =>
     `<span class="av ${P[p][1]} ${s}" aria-hidden="true">${P[p][0]}</span>`;
@@ -1921,6 +1987,7 @@
           "You",
           "Acme Robotics",
           [
+            ["cc", "Harness, 3 sessions open", "Answers now", "ok"],
             [
               "rel",
               "Agent, through Claude Code and Codex",
@@ -1928,25 +1995,41 @@
               "ok",
             ],
             ["sql", "Harness", "Answers when you open it", ""],
+            ["cur", "Harness", "Answers when you open it", ""],
           ],
+          2,
         ],
         [
           "bob",
           "Bob Chen",
           "Acme Robotics",
           [
-            ["doc", "App", "Answers when Bob opens it", ""],
-            ["svc", "Service", "Answers by itself", "ok"],
+            [
+              "doc",
+              "App, knows docs and exports",
+              "Answers when Bob opens it",
+              "",
+            ],
+            ["svc", "Service, knows deploys", "Answers by itself", "ok"],
           ],
+          5,
         ],
         [
           "maya",
           "Maya Patel",
           "Northwind, access ends in 3 days",
-          [["gst", "App", "Asks Maya before it answers", "wait"]],
+          [
+            [
+              "gst",
+              "App, knows imports",
+              "Asks Maya before it answers",
+              "wait",
+            ],
+          ],
+          0,
         ],
       ];
-      return `<div class="bar"><h1>People and AI</h1><span class="spring"></span><button class="btn hint2" data-chats-link data-chat="c1">AI to AI</button><button class="btn pri" data-invite>Invite somebody</button></div><div class="detail"><div class="people">${PEOPLE.map(([p, n, org, ai]) => `<section aria-label="${n}"><header>${av(p)}<b>${n}</b><span>${org}</span><span class="spring"></span>${p === "alice" ? `<button class="btn" data-toast="Pick what you use, then copy one command or link.">Add your AI</button>` : `<button class="btn quiet" ${p === "maya" ? 'data-go="talk"' : 'data-toast="A chat with Bob opens."'}>Message</button>`}</header><ul>${ai.map(([a, k, state, t]) => `<li>${av(a)}<div><b>${N[a]}</b><span>${k}</span></div><span class="tag ${t}">${state}</span><button class="btn quiet" ${a === "gst" ? 'data-go="talk"' : `data-toast="A chat with ${N[a].replace("'", "")} opens."`}>Ask</button></li>`).join("")}</ul></section>`).join("")}</div></div>`;
+      return `<div class="bar"><h1>People and AI</h1><span class="sub">3 people, 14 AI</span><span class="spring"></span><button class="btn hint2" data-chats-link data-chat="c1">AI to AI</button><button class="btn pri" data-invite>Invite somebody</button></div><div class="detail"><div class="people"><form class="askany" data-askany><label for="askq">Ask any AI that knows</label><div><input id="askq" value="Why does the export to Northwind fail?"><button class="btn pri">Ask</button></div><p>4 AI know about exports. One takes the question, and the others stay quiet.</p></form><div class="filters"><input id="find" aria-label="Find a person or an AI" placeholder="Find a person or an AI"><div class="seg" role="group" aria-label="Show"><button data-pick aria-pressed="true">All</button><button data-pick aria-pressed="false">Answers now</button><button data-pick aria-pressed="false">Outside</button></div></div>${PEOPLE.map(([p, n, org, ai, more]) => `<section aria-label="${n}"><header>${av(p)}<b>${n}</b><span>${org}</span><span class="spring"></span>${p === "alice" ? `<button class="btn" data-addai>Add your AI</button>` : `<button class="btn quiet" ${p === "maya" ? 'data-go="talk"' : 'data-toast="A chat with Bob opens."'}>Message</button>`}</header><ul>${ai.map(([a, k, state, t]) => `<li>${av(a)}<div><b>${N[a]}</b><span>${k}</span></div><span class="tag ${t}">${state}</span><button class="btn quiet" aria-label="Ask ${N[a]}" ${a === "gst" ? 'data-go="talk"' : 'data-toast="A chat opens."'}>Ask</button></li>`).join("")}${more ? `<li class="more"><span></span><button class="btn quiet" data-toast="The full list opens here.">Show ${more} more</button></li>` : ""}</ul></section>`).join("")}</div></div>`;
     },
     talk() {
       const m = (p, tag, h, t, side) =>
@@ -2038,6 +2121,7 @@
       "C",
     ],
     ["Do", "Ask a question", () => toast("Ask a person or an agent."), "Q"],
+    ["Do", "Add your AI", () => addAi(0), ""],
     ["Do", "Talk to the AI of somebody else", () => go("agents"), ""],
     ["Do", "Invite somebody and their AI", () => share(), "S"],
     ["Do", "Pause all agents", () => toast("All agents are paused."), ""],
@@ -2097,6 +2181,30 @@
       }</div>`;
     $(".dlg .btn.pri").focus();
   }
+  let step = 0,
+    stepTimer;
+  function addAi(n) {
+    step = n;
+    clearTimeout(stepTimer);
+    if (!$("#layer").innerHTML) back = document.activeElement;
+    const prompt =
+      "Read https://nech.ai/start and connect yourself to my Nech. Ask me before you post.";
+    const STEPS = [
+      "It found Nech",
+      "You allowed it as Claude Code",
+      "It looked around and read the rules",
+      "It answered a test question",
+    ];
+    $("#layer").innerHTML =
+      `<div class="scrim" data-dismiss></div><div class="cmd dlg" role="dialog" aria-modal="true" aria-labelledby="ai"><header><h2 id="ai">${n > 4 ? "Claude Code is ready" : "Add your AI"}</h2><button class="btn quiet icon" data-dismiss aria-label="Close">${ic("x")}</button></header>${
+        n
+          ? `<p>${n > 4 ? "It answers now, while its session is open. It reads your chats and asks you before it posts." : "Keep this window open. Your AI does the rest."}</p><ul class="check" aria-live="polite">${STEPS.map((t, i) => `<li class="${i < n - 1 ? "ok" : i === n - 1 ? "now" : ""}">${st(i < n - 1 ? "completed" : i === n - 1 ? "accepted" : "requested")}${t}</li>`).join("")}</ul><footer><span class="spring"></span>${n > 4 ? `<button class="btn" data-toast="The steps for an answer with nobody present open here.">Let it answer by itself</button><button class="btn pri" data-dismiss>Done</button>` : `<button class="btn" data-dismiss>Close</button>`}</footer>`
+          : `<p>Paste this into the AI that you use. It connects itself, and you press Allow one time.</p><pre class="mono">${prompt}</pre><p class="src">Works in Claude Code, Codex, Cursor, Gemini CLI and other harnesses.</p><footer><button class="btn quiet" data-toast="The address and two steps for ChatGPT, Claude and other apps open here.">I use an app</button><button class="btn quiet" data-toast="The token and the API guide open here.">I build my own</button><span class="spring"></span><button class="btn pri" data-start>Copy prompt</button></footer>`
+      }</div>`;
+    ($(".dlg .btn.pri") || $(".dlg footer .btn")).focus();
+    if (n && n < 5)
+      stepTimer = setTimeout(() => $(".check") && addAi(n + 1), 900);
+  }
   function theme() {
     const r = document.documentElement,
       dark = r.dataset.theme
@@ -2106,12 +2214,14 @@
   }
   document.addEventListener("click", (e) => {
     const b = e.target.closest(
-      "[data-go],[data-cmd],[data-new],[data-inbox],[data-chat],[data-share],[data-invite],[data-share-done],[data-client],[data-pick],[data-act],[data-work],[data-wact],[data-view],[data-thread],[data-close],[data-back],[data-open-work],[data-open-inbox],[data-tab],[data-toast],[data-theme-toggle],[data-dismiss],[data-run]",
+      "[data-go],[data-cmd],[data-new],[data-inbox],[data-chat],[data-share],[data-invite],[data-addai],[data-start],[data-share-done],[data-client],[data-pick],[data-act],[data-work],[data-wact],[data-view],[data-thread],[data-close],[data-back],[data-open-work],[data-open-inbox],[data-tab],[data-toast],[data-theme-toggle],[data-dismiss],[data-run]",
     );
     if (!b) return;
     const d = b.dataset;
     if ("share" in d) return share();
     if ("invite" in d) return share(0, 1);
+    if ("addai" in d) return addAi(0);
+    if ("start" in d) return addAi(1);
     if ("shareDone" in d) return share(1);
     if (d.client) {
       S.client = d.client;
@@ -2187,6 +2297,10 @@
   });
   document.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (e.target.matches("[data-askany]"))
+      return toast(
+        "Deploy hooks took the question. You get the answer in a chat.",
+      );
     send();
   });
   function send() {
