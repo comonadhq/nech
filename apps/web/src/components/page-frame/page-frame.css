@@ -335,7 +335,7 @@
 
   .page-rows {
     max-width: var(--page-wide);
-    margin-bottom: 1rem;
+    margin-bottom: 1.5rem;
     border-top: 1px solid var(--nech-color-edge);
   }
 
@@ -847,6 +847,10 @@
 
     .page-frame-docs .page-bar {
       max-width: var(--page-wide);
+    }
+
+    .page-frame-docs .page-facts {
+      row-gap: 0.75rem;
     }
 
     .page-facts {
