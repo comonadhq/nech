@@ -3,11 +3,14 @@ import { createElement, type ReactElement } from "react";
 import { renderToReadableStream } from "react-dom/server";
 import NotFound from "../src/app/not-found";
 import Terms from "../src/app/terms/page";
+import { PageActions } from "../src/components/page-actions";
 import {
   pageCopier,
   type CopyAnswer,
+  type PageActionsProps,
 } from "../src/components/page-actions-control";
 import { PublicPageView } from "../src/components/public-page-view";
+import type { PublicPath } from "../src/content/public-paths";
 import { PUBLIC_PATHS } from "../src/content/registry";
 import { publicPage } from "../src/lib/public-page/page";
 import {
@@ -305,6 +308,14 @@ describe("control of a page", () => {
     }
     const missing = await serverHtml(createElement(NotFound));
     expect(missing).not.toContain("page-control");
+  });
+
+  test("only the two legal pages have no link to an assistant", () => {
+    const menuOf = (path: PublicPath): ReactElement<PageActionsProps> =>
+      PageActions(publicPage(path));
+    expect(
+      PUBLIC_PATHS.filter((path) => menuOf(path).props.assistants === null),
+    ).toEqual(["/privacy", "/terms"]);
   });
 
   test("with no script the control is one plain link to the Markdown", async () => {

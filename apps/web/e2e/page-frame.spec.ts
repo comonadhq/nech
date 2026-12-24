@@ -46,6 +46,38 @@ async function expectStyles(page: Page, styles: readonly Style[]) {
   expect(found).toEqual(styles);
 }
 
+test("[control:public-frame-place] at 1440px the title of each page family starts at 342px, and a paragraph is 608px wide at most", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const places: Record<string, number> = {};
+  const paths = [
+    "/about",
+    "/support",
+    "/terms",
+    "/changelog",
+    "/updates",
+    "/updates/remote-mcp-oauth-dcr-cimd",
+    "/compare/slack",
+    "/docs/handoffs",
+    "/docs/agents/claude",
+    "/docs/api/memories",
+  ];
+  let widest = 0;
+  for (const path of paths) {
+    await page.goto(path);
+    places[path] = await leftOf(page.locator("h1"));
+    const widths = await page
+      .locator(".page-body p")
+      .evaluateAll((texts) =>
+        texts.map((text) => text.getBoundingClientRect().width),
+      );
+    widest = Math.max(widest, ...widths);
+  }
+  expect(places).toEqual(Object.fromEntries(paths.map((path) => [path, 342])));
+  expect(widest).toBe(608);
+});
+
 test("the date of a docs page has its own row, and each other fact has its own grey box", async ({
   page,
 }) => {
