@@ -410,12 +410,18 @@ async function readAccessTargetInTx(
   principal: ParticipantPrincipal,
   participantId: ParticipantId,
 ): Promise<
-  { readonly mayActAs: boolean; readonly revoked: boolean } | undefined
+  | {
+      readonly mayActAs: boolean;
+      readonly revoked: boolean;
+      readonly human: boolean;
+    }
+  | undefined
 > {
   const [target] = await tx.execute(
     sql`select
       private.may_act_as_participant(caller.id, caller.role, target.kind, target.owner_participant_id) as may_act_as,
-      target.revoked_at is not null as revoked
+      target.revoked_at is not null as revoked,
+      target.kind = 'human' as human
       from public.participants target
       join public.participants caller
         on caller.workspace_id = target.workspace_id
@@ -427,6 +433,7 @@ async function readAccessTargetInTx(
     ? {
         mayActAs: target.may_act_as === true,
         revoked: target.revoked === true,
+        human: target.human === true,
       }
     : undefined;
 }
@@ -480,7 +487,7 @@ export async function assertCanCreateConnectionTargetInTx(
     principal,
     participant.participantId,
   );
-  if (target === undefined || (isAdmin && target.revoked)) {
+  if (target === undefined || (isAdmin && (target.revoked || target.human))) {
     return {
       ok: false,
       error: {

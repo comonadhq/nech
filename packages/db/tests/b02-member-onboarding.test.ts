@@ -525,6 +525,20 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
         expect(preDnsForeignAttach.error._tag).toBe("Forbidden");
       }
 
+      const preDnsHumanTarget = await withRlsTransaction(
+        fx.rlsDb,
+        fx.owner,
+        (tx) =>
+          assertCanCreateConnectionTargetInTx(tx, fx.owner, {
+            mode: "existing",
+            participantId: fx.member.participantId,
+          }),
+      );
+      expect(preDnsHumanTarget.ok).toBe(false);
+      if (!preDnsHumanTarget.ok) {
+        expect(preDnsHumanTarget.error._tag).toBe("ParticipantUnavailable");
+      }
+
       const preDnsForeignManage = await withRlsTransaction(
         fx.rlsDb,
         fx.member,
