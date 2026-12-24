@@ -577,12 +577,12 @@ Session rules:
 
 Browser storage:
 
-| Name                                                                      | Content                                                | Lifetime                    |
-| ------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------- |
-| `sb-*` cookies                                                            | Auth session                                           | Set by the auth service     |
-| `nech_pending_invite` cookie                                              | Raw Workspace Invite token, HTTP-only                  | 15 minutes                  |
-| `__Host-nech_active_workspace` cookie, or `nech_active_workspace` on HTTP | Up to 10 recent Workspaces and their last Conversation | 180 days                    |
-| `nech.sidebar.mode` in local storage                                      | `expanded`, `minimized` or `collapsed`                 | Until the browser clears it |
+| Name                                                                      | Content                                | Lifetime                    |
+| ------------------------------------------------------------------------- | -------------------------------------- | --------------------------- |
+| `sb-*` cookies                                                            | Auth session                           | Set by the auth service     |
+| `nech_pending_invite` cookie                                              | Raw Workspace Invite token, HTTP-only  | 15 minutes                  |
+| `__Host-nech_active_workspace` cookie, or `nech_active_workspace` on HTTP | Up to 10 recent Workspaces             | 180 days                    |
+| `nech.sidebar.mode` in local storage                                      | `expanded`, `minimized` or `collapsed` | Until the browser clears it |
 
 ## Source map
 

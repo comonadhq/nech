@@ -15,7 +15,6 @@ export const ACTIVE_WORKSPACE_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 180;
 
 export interface ActiveWorkspaceEntry {
   readonly workspaceId: string;
-  readonly conversationId: string | null;
 }
 
 export type WorkspaceEntryInput =
@@ -84,22 +83,18 @@ export function parseActiveWorkspaceCookie(
     if (wsId === null) {
       return [];
     }
-    const convRaw = part.slice(dotIndex + 1);
-    let conversationId: string | null;
-    if (convRaw === "-") {
-      conversationId = null;
-    } else {
-      const normalizedConv = normalizeUuid(convRaw);
-      if (normalizedConv === null) {
-        return [];
-      }
-      conversationId = normalizedConv;
+    const savedConversation = part.slice(dotIndex + 1);
+    if (
+      savedConversation !== "-" &&
+      normalizeUuid(savedConversation) === null
+    ) {
+      return [];
     }
     if (seen.has(wsId)) {
       continue;
     }
     seen.add(wsId);
-    entries.push({ workspaceId: wsId, conversationId });
+    entries.push({ workspaceId: wsId });
     if (entries.length >= MAX_ACTIVE_WORKSPACE_ENTRIES) {
       break;
     }
@@ -109,31 +104,15 @@ export function parseActiveWorkspaceCookie(
 
 export function recordActiveWorkspaceEntry(
   entries: readonly ActiveWorkspaceEntry[],
-  next: {
-    readonly workspaceId: string;
-    readonly conversationId?: string | null | undefined;
-    readonly preserveConversationWhenNull?: boolean | undefined;
-  },
+  next: ActiveWorkspaceEntry,
 ): readonly ActiveWorkspaceEntry[] {
   const wsId = normalizeUuid(next.workspaceId);
   if (wsId === null) {
     return entries.slice(0, MAX_ACTIVE_WORKSPACE_ENTRIES);
   }
-  const existing = entries.find((item) => item.workspaceId === wsId);
-  const explicitConvId =
-    next.conversationId === undefined || next.conversationId === null
-      ? null
-      : normalizeUuid(next.conversationId);
-  const resolvedConvId =
-    explicitConvId !== null
-      ? explicitConvId
-      : next.preserveConversationWhenNull === true
-        ? (existing?.conversationId ?? null)
-        : null;
-  const remaining = entries.filter((item) => item.workspaceId !== wsId);
   return [
-    { workspaceId: wsId, conversationId: resolvedConvId },
-    ...remaining,
+    { workspaceId: wsId },
+    ...entries.filter((item) => item.workspaceId !== wsId),
   ].slice(0, MAX_ACTIVE_WORKSPACE_ENTRIES);
 }
 
@@ -146,18 +125,14 @@ export function serializeActiveWorkspaceCookie(
     const wsId = normalizeUuid(entry.workspaceId);
     if (wsId === null || seen.has(wsId)) continue;
     seen.add(wsId);
-    const convId =
-      entry.conversationId === null
-        ? null
-        : normalizeUuid(entry.conversationId);
-    clean.push({ workspaceId: wsId, conversationId: convId });
+    clean.push({ workspaceId: wsId });
     if (clean.length >= MAX_ACTIVE_WORKSPACE_ENTRIES) break;
   }
   if (clean.length === 0) return "";
   for (let count = clean.length; count > 0; count -= 1) {
     const serialized = `${ACTIVE_WORKSPACE_COOKIE_VERSION}~${clean
       .slice(0, count)
-      .map((item) => `${item.workspaceId}.${item.conversationId ?? "-"}`)
+      .map((item) => `${item.workspaceId}.-`)
       .join("~")}`;
     if (utf8ByteLength(serialized) <= MAX_ACTIVE_WORKSPACE_COOKIE_BYTES) {
       return serialized;
@@ -198,11 +173,9 @@ export function readCookieValueFromHeader(
   return undefined;
 }
 
-export function writeBrowserActiveWorkspaceCookie(input: {
-  readonly workspaceId: string;
-  readonly conversationId?: string | null | undefined;
-  readonly preserveConversationWhenNull?: boolean | undefined;
-}): void {
+export function writeBrowserActiveWorkspaceCookie(
+  input: ActiveWorkspaceEntry,
+): void {
   if (
     typeof document === "undefined" ||
     typeof window === "undefined" ||

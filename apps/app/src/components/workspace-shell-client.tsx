@@ -23,10 +23,7 @@ import { RotateCcw, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { parseAsString, useQueryStates } from "nuqs";
 import * as React from "react";
-import {
-  EXPECTED_WORKSPACE_ID_HEADER,
-  writeBrowserActiveWorkspaceCookie,
-} from "../lib/active-workspace";
+import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
 import {
   beginEphemeralMutation,
   cancelEphemeralMutation,
@@ -220,29 +217,6 @@ export function WorkspaceShellClient({
 
   const { pendingSend, setPendingSend, clearAllPending } =
     usePendingSend(workspaceId);
-
-  React.useEffect(() => {
-    if (routeKind === "empty") {
-      writeBrowserActiveWorkspaceCookie({
-        workspaceId,
-        conversationId: null,
-      });
-      return;
-    }
-    if (activeConvId === null) return;
-    if (routeKind === "channel" && activeIsArchived) {
-      writeBrowserActiveWorkspaceCookie({
-        workspaceId,
-        conversationId: null,
-        preserveConversationWhenNull: true,
-      });
-      return;
-    }
-    writeBrowserActiveWorkspaceCookie({
-      workspaceId,
-      conversationId: activeConvId,
-    });
-  }, [workspaceId, routeKind, activeConvId, activeIsArchived]);
 
   const [urlState, setUrlState] = useQueryStates(
     {
