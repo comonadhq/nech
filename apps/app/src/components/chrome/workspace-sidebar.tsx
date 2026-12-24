@@ -25,7 +25,9 @@ import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
 import {
-  formatOversightConversationLabel,
+  formatConversationSide,
+  listConversationSides,
+  OVERSIGHT_SIDEBAR_DM_LIMIT,
   type OversightConversationSummary,
 } from "../../lib/oversight-model";
 import type { RealtimeConnectionStatus } from "../../lib/realtime-client";
@@ -448,7 +450,8 @@ export function WorkspaceSidebarContent({
                     const isActive =
                       pathname ===
                       base + "/communications/" + dm.conversationId;
-                    const label = formatOversightConversationLabel(dm);
+                    const sides = listConversationSides(dm, view.participants);
+                    const [first, second, ...others] = sides;
                     return (
                       <li key={dm.conversationId}>
                         <Button
@@ -458,25 +461,55 @@ export function WorkspaceSidebarContent({
                           data-conversation-id={dm.conversationId}
                           data-active={isActive ? "true" : "false"}
                           aria-current={isActive ? "page" : undefined}
+                          title={sides.map(formatConversationSide).join(", ")}
                           render={
                             <Link href={href} onClick={handleLinkClick} />
                           }
-                          className="justify-between px-2.5"
+                          className="h-auto items-start gap-2 px-2.5 py-1.5"
                         >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <Eye
-                              className="h-3.5 w-3.5 shrink-0"
-                              aria-hidden="true"
-                            />
-                            <span className="truncate">{label}</span>
+                          <Eye
+                            className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="min-w-0 flex-1 space-y-0.5">
+                            {first === undefined ? null : (
+                              <span className="block truncate">
+                                {formatConversationSide(first)}
+                              </span>
+                            )}
+                            {second === undefined ? null : (
+                              <span className="block truncate">
+                                <span className="sr-only">and </span>
+                                {formatConversationSide(second)}
+                              </span>
+                            )}
+                            {others.length > 0 ? (
+                              <span className="block">
+                                and {others.length} more
+                              </span>
+                            ) : null}
                           </span>
-                          <Badge tone="sidebar">
-                            {dm.kind === "group_dm" ? "Group" : "DM"}
-                          </Badge>
                         </Button>
                       </li>
                     );
                   })}
+                  {agentDms.length >= OVERSIGHT_SIDEBAR_DM_LIMIT ? (
+                    <li>
+                      <Button
+                        variant="sidebar"
+                        size="sm"
+                        render={
+                          <Link
+                            href={`/w/${encodedSlug}/communications`}
+                            onClick={handleLinkClick}
+                          />
+                        }
+                        className="px-2.5"
+                      >
+                        See all conversations
+                      </Button>
+                    </li>
+                  ) : null}
                 </ul>
               )}
             </CollapsiblePanel>

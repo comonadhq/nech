@@ -8,14 +8,6 @@
       "obligation": "CD-PROOF-01"
     },
     {
-      "path": ".astack/proof/home-back-history.json",
-      "obligation": "CD-PROOF-01"
-    },
-    {
-      "path": ".astack/archive/home-back-history.json",
-      "obligation": "CD-PROOF-01"
-    },
-    {
       "path": ".astack/cicd-auto-deploy-s1-links.json",
       "obligation": "CD-PROOF-01"
     },
@@ -25,6 +17,14 @@
     },
     {
       "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "CD-PROOF-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b03.json",
+      "obligation": "CD-PROOF-01"
+    },
+    {
+      "path": ".astack/archive/app-redesign-b03.json",
       "obligation": "CD-PROOF-01"
     }
   ],

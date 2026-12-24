@@ -21,6 +21,10 @@ export interface NavigationInput {
   readonly hasOwnedAgents: boolean;
 }
 
+const VIEW_NAMES: Readonly<Record<string, string>> = {
+  Communications: "AI to AI",
+};
+
 export function workspaceNavigation({
   view,
   hasOwnedAgents,
@@ -32,7 +36,7 @@ export function workspaceNavigation({
     ...others: readonly string[]
   ): NavigationGroup => {
     const views = [first, ...others].map((viewName) => ({
-      name: viewName,
+      name: VIEW_NAMES[viewName] ?? viewName,
       href: `/w/${view.workspace.slug}/${viewName.toLowerCase()}`,
     }));
     return {
