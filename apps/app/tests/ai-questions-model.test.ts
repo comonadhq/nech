@@ -5,6 +5,7 @@ import {
   describeWorkRef,
   findQuestionClosing,
   hasAnswerText,
+  needsThreadRead,
   nextQuestionRefreshMs,
   NO_LIVE_WORK,
   resolveQuestionState,
@@ -212,6 +213,32 @@ describe("The state of a question between two AI", () => {
       closing: null,
       answer: null,
     });
+  });
+
+  test("[control:b03-reads-thread] an open question with a reply reads its Thread, because the state read can be old", () => {
+    const at = (
+      stored: QuestionFacts["stored"],
+      storedRead: QuestionFacts["storedRead"],
+      replyCount: number,
+    ) => needsThreadRead({ stored, storedRead, replyCount });
+    const open = {
+      status: "open",
+      overdue: false,
+      responseOutcome: null,
+    } as const;
+    const responded = { ...open, status: "responded" } as const;
+    expect(at(open, "read", 1)).toBe(true);
+    expect(at(open, "read", 0)).toBe(false);
+    expect(at({ ...open, overdue: true }, "read", 1)).toBe(true);
+    expect(at({ ...open, status: "cancelled" }, "read", 1)).toBe(false);
+    expect(at({ ...responded, responseOutcome: "answered" }, "read", 1)).toBe(
+      true,
+    );
+    expect(at({ ...responded, responseOutcome: "declined" }, "read", 1)).toBe(
+      false,
+    );
+    expect(at(null, "loading", 1)).toBe(false);
+    expect(at(null, "failed", 1)).toBe(true);
   });
 
   test("[control:b03-withheld] a declined, restricted or unknown answer has no text to load", () => {

@@ -15,6 +15,7 @@ import {
   describeQuestionState,
   findQuestionClosing,
   hasAnswerText,
+  needsThreadRead,
   resolveQuestionState,
   withoutStoredPrefix,
   type LiveWork,
@@ -84,16 +85,11 @@ export function OversightQuestionCard({
   const ref = React.useRef<HTMLLIElement>(null);
   const isOnScreen = useIsOnScreen(ref);
   const stored = live.questions.get(knowledgeRequestId) ?? null;
-  const needsThread =
-    stored === null
-      ? live.read !== "loading"
-      : hasAnswerText(
-          resolveQuestionState({
-            stored,
-            storedRead: live.read,
-            thread: { status: "loading" },
-          }),
-        );
+  const needsThread = needsThreadRead({
+    stored,
+    storedRead: live.read,
+    replyCount: message.replyCount,
+  });
   const threadQuery = useQuery<WebOversightListThreadResponse>({
     queryKey: [
       "oversight",

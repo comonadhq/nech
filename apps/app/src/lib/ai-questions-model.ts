@@ -133,6 +133,20 @@ export function hasAnswerText(state: QuestionState): boolean {
   );
 }
 
+export function needsThreadRead({
+  stored,
+  storedRead,
+  replyCount,
+}: Pick<QuestionFacts, "stored" | "storedRead"> & {
+  readonly replyCount: number;
+}): boolean {
+  if (stored === null) return storedRead !== "loading";
+  if (stored.status === "open") return replyCount > 0;
+  return hasAnswerText(
+    resolveQuestionState({ stored, storedRead, thread: { status: "loading" } }),
+  );
+}
+
 export function readKnowledgeRef(
   message: Pick<WebConversationMessage, "blocks">,
 ): KnowledgeRef | null {
