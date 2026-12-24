@@ -485,11 +485,13 @@ export function WorkspaceSidebarContent({
       </nav>
 
       <div className="space-y-1 border-t border-sidebar-border p-3">
-        <NavigationLinks
-          groups={settingsGroups}
-          pathname={pathname}
-          onNavigate={onNavigate}
-        />
+        <nav aria-label="Workspace settings">
+          <NavigationLinks
+            groups={settingsGroups}
+            pathname={pathname}
+            onNavigate={onNavigate}
+          />
+        </nav>
         <div className="flex items-center justify-between gap-2">
           <AccountMenu
             viewer={view.viewer}

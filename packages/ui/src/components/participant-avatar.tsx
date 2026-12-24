@@ -156,11 +156,9 @@ export function ParticipantAvatar({
           data-avatar-corner-icon={spec.cornerIconId ?? undefined}
           style={baseStyle}
           className={cn(
-            "relative inline-flex shrink-0 select-none items-center justify-center border",
+            "relative inline-flex shrink-0 select-none items-center justify-center border border-edge bg-surface-subtle text-ink-secondary",
             tokens.box,
             tokens.squareRadius,
-            baseTheme === null &&
-              "border-edge bg-surface-subtle text-ink-secondary",
             className,
           )}
         >
@@ -181,7 +179,7 @@ export function ParticipantAvatar({
               data-avatar-corner-badge={spec.cornerIconId}
               style={{ borderColor: brandTileStyle(cornerTheme).borderColor }}
               className={cn(
-                "absolute flex items-center justify-center rounded-full border bg-surface shadow-xs",
+                "absolute flex items-center justify-center rounded-full border border-edge bg-surface shadow-xs",
                 tokens.pipBox,
               )}
             >

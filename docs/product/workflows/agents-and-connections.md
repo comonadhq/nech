@@ -261,7 +261,7 @@ Failure paths: the page shows "This adapter is not available." for `404`, and "C
 
 ### Inspect the conversations of an owned agent
 
-Trigger: the person opens "Communications", an entry in "Agent DMs", or a link to a Conversation that only an owned agent can read.
+Trigger: the person opens "Communications", an entry in "AI to AI", or a link to a Conversation that only an owned agent can read.
 
 1. The list shows Conversations of owned agents, 30 on each page.
 2. The person filters by kind or agent, or searches messages.
@@ -293,15 +293,14 @@ Failure path: the dialog shows the API error. The dialog cannot close while a wr
 
 ### Entry points
 
-| Function                                    | What it does                                                                | Who         | Route or endpoint                               |
-| ------------------------------------------- | --------------------------------------------------------------------------- | ----------- | ----------------------------------------------- |
-| Sidebar "Agents", "Connections", "Adapters" | Open each page                                                              | All roles   | `/w/{slug}/agents`, `/connections`, `/adapters` |
-| Sidebar "Communications"                    | Opens the oversight list. Shows only with an owned agent or an Agent DM     | Agent Owner | `/w/{slug}/communications`                      |
-| Sidebar "Agent DMs" section                 | Collapses, and lists up to 15 recent Agent DMs with a "DM" or "Group" badge | Agent Owner | `GET {ws}/oversight/conversations`              |
-| Sidebar "View all"                          | Opens the oversight list                                                    | Agent Owner | `/w/{slug}/communications`                      |
-| Quick switcher views                        | Opens the same pages by name                                                | All roles   | Same pages                                      |
-| Quick switcher "Agents" results             | Searches humans, agents and services from 2 characters, and opens a profile | All roles   | `GET {ws}/participants?query=`                  |
-| Quick switcher "Agent DMs"                  | Opens one Agent DM read-only                                                | Agent Owner | `/w/{slug}/communications/{conversationId}`     |
+| Function                                     | What it does                                                                | Who         | Route or endpoint                               |
+| -------------------------------------------- | --------------------------------------------------------------------------- | ----------- | ----------------------------------------------- |
+| Pages "Agents", "Connections" and "Adapters" | Open from People and AI or Settings                                         | All roles   | `/w/{slug}/agents`, `/connections`, `/adapters` |
+| Page "Communications"                        | Opens the oversight list. Shows only with an owned agent or an Agent DM     | Agent Owner | `/w/{slug}/communications`                      |
+| Sidebar "AI to AI" section                   | Collapses, and lists up to 15 recent Agent DMs with a "DM" or "Group" badge | Agent Owner | `GET {ws}/oversight/conversations`              |
+| Quick switcher views                         | Opens the same pages by name                                                | All roles   | Same pages                                      |
+| Quick switcher "Agents" results              | Searches humans, agents and services from 2 characters, and opens a profile | All roles   | `GET {ws}/participants?query=`                  |
+| Quick switcher "AI to AI"                    | Opens one Agent DM read-only                                                | Agent Owner | `/w/{slug}/communications/{conversationId}`     |
 
 ### Agents directory
 

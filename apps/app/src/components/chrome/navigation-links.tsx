@@ -37,6 +37,14 @@ export const RAIL_ICON_BUTTON_CLASS = cn(
   "relative h-9 w-9 justify-center text-sidebar-ink",
 );
 
+function groupCurrent(
+  group: NavigationGroup,
+  pathname: string | null,
+): "page" | "true" | undefined {
+  if (!isActiveGroup(group, pathname)) return undefined;
+  return group.href === pathname ? "page" : "true";
+}
+
 export function NavigationLinks({
   groups,
   pathname,
@@ -57,7 +65,7 @@ export function NavigationLinks({
             variant="sidebar"
             size="sm"
             data-active={isActive}
-            aria-current={isActive ? "page" : undefined}
+            aria-current={groupCurrent(group, pathname)}
             render={<Link href={group.href} onClick={() => onNavigate?.()} />}
             className="px-2.5"
           >
@@ -87,7 +95,7 @@ export function RailNavigationLinks({
             <TooltipTrigger
               aria-label={group.name}
               data-active={isActive ? "true" : "false"}
-              aria-current={isActive ? "page" : undefined}
+              aria-current={groupCurrent(group, pathname)}
               render={
                 <Link href={group.href} className={RAIL_ICON_BUTTON_CLASS} />
               }

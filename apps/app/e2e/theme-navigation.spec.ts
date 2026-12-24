@@ -5,6 +5,7 @@ import {
   openWorkspacePage,
   requestApproval,
   test,
+  webOrigin,
 } from "./support/harness";
 
 const PAGES = [
@@ -154,6 +155,26 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+test("[control:b01-entry-pages-axe] the pages before sign-in and the guest page pass axe in both themes", async ({
+  browser,
+}) => {
+  for (const colorScheme of ["light", "dark"] as const) {
+    const context = await browser.newContext({ colorScheme });
+    try {
+      await Promise.all(
+        ["/login", "/guest", "/invite/not-a-real-invite"].map(async (path) => {
+          const tab = await context.newPage();
+          await tab.goto(webOrigin + path);
+          await expect(tab.locator("h1").first()).toBeVisible();
+          await assertZeroAxeViolations(tab, `${path} ${colorScheme}`);
+        }),
+      );
+    } finally {
+      await context.close();
+    }
+  }
+});
 
 test("[control:b01-dark-backdrop] a dialog dims the page in the dark theme", async ({
   board,

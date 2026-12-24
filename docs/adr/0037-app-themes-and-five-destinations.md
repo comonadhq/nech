@@ -25,7 +25,7 @@ Brand icons mix their colour for the dark theme with `light-dark()` (amends `003
 
 `workspaceNavigation` returns Approvals, Work, People and AI, Library and Settings, and each one holds its pages.
 The sidebar, the icon rail, the page tabs and the quick switcher read that function (amends `0021`).
-Each URL stays the same. The section "Agent DMs" has the name "AI to AI" (amends `0026 D4`).
+Each URL stays the same. In the sidebar and the quick switcher, "Agent DMs" has the name "AI to AI" (amends `0026 D4`).
 
 ### D3. A page never writes its default selection to the URL
 
@@ -47,10 +47,10 @@ rung R2
 
 - A new colour token needs a light value and a dark value, or the type check fails.
 - A new page joins one destination, and the navigation test lists it.
-- Browsers without `light-dark()` show brand icons in the text colour.
+- Browsers without `light-dark()` show brand icons in the text colour, on the neutral tile.
 
 ## Alternatives considered
 
-- `dark:` classes in each component. Rejected because 405 source files hold the classes.
+- `dark:` classes in each component. Rejected because approximately 180 component files hold the classes.
 - Dark values under `prefers-color-scheme` alone. Rejected because `apps/web` shares the token sheet and has no dark design.
 - The old list with new styles. Rejected because people did not find the page that they needed.

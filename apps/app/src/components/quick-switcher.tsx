@@ -240,7 +240,7 @@ export function QuickSwitcher({
     ...(agentDms.length > 0
       ? [
           {
-            name: "Agent DMs",
+            name: "AI to AI",
             items: agentDms.map((dm) => ({
               value: "agent-dm:" + dm.conversationId,
               label: formatOversightConversationLabel(dm),

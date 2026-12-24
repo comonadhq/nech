@@ -35,7 +35,7 @@
     },
     {
       "criterion": "NAV-AXE-01",
-      "controls": ["b01-theme-axe"]
+      "controls": ["b01-theme-axe", "b01-entry-pages-axe"]
     },
     {
       "criterion": "NAV-CLICK-01",

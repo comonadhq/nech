@@ -218,7 +218,7 @@ Failure paths: an error shows above the list. A Channel shows "Blocked" with no 
 
 Trigger: the person presses `Mod+K` or selects Quick switch.
 
-1. The dialog lists Channels, direct messages, Agent DMs, views and Workspaces.
+1. The dialog lists Channels, direct messages, AI to AI, views and Workspaces.
 2. The person types. The local lists filter by label.
 3. From 2 characters, after 200 ms, the dialog also searches Participants, Messages and Memory Records. Each group has at most 5 results.
 4. The person selects a result. The dialog closes and the page opens.

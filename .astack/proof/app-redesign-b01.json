@@ -345,7 +345,7 @@
     "alternatives": [
       {
         "name": "dark: classes in each component",
-        "rejectedBecause": "405 source files hold the classes."
+        "rejectedBecause": "Approximately 180 component files hold the classes."
       },
       {
         "name": "A retry of the lost click",

@@ -65,27 +65,35 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     await assertZeroAxeViolations(page, "#general open drawer (390x844)");
 
     const viewsToCheck = [
-      ["Requests", `/w/${board.slug}/requests`],
-      ["Handoffs", `/w/${board.slug}/handoffs`],
-      ["Artefacts", `/w/${board.slug}/artefacts`],
-      ["Agents", `/w/${board.slug}/agents`],
-      ["Knowledge", `/w/${board.slug}/knowledge`],
-      ["Memory", `/w/${board.slug}/memory`],
-      ["Connections", `/w/${board.slug}/connections`],
-      ["Approvals", `/w/${board.slug}/approvals`],
-      ["Governance", `/w/${board.slug}/governance`],
-      ["Adapters", `/w/${board.slug}/adapters`],
-      ["Billing", `/w/${board.slug}/billing`],
-      ["Contacts", `/w/${board.slug}/contacts`],
-      ["Activity", `/w/${board.slug}/activity`],
+      ["Work", "Requests", `/w/${board.slug}/requests`],
+      ["Work", "Handoffs", `/w/${board.slug}/handoffs`],
+      ["Library", "Artefacts", `/w/${board.slug}/artefacts`],
+      ["People and AI", "Agents", `/w/${board.slug}/agents`],
+      ["Library", "Knowledge", `/w/${board.slug}/knowledge`],
+      ["Library", "Memory", `/w/${board.slug}/memory`],
+      ["People and AI", "Connections", `/w/${board.slug}/connections`],
+      ["Approvals", "Approvals", `/w/${board.slug}/approvals`],
+      ["Settings", "Governance", `/w/${board.slug}/governance`],
+      ["Settings", "Adapters", `/w/${board.slug}/adapters`],
+      ["Settings", "Billing", `/w/${board.slug}/billing`],
+      ["People and AI", "Contacts", `/w/${board.slug}/contacts`],
+      ["Settings", "Activity", `/w/${board.slug}/activity`],
     ] as const;
 
-    for (const [label, expectedPath] of viewsToCheck) {
+    for (const [destination, label, expectedPath] of viewsToCheck) {
       if (!(await drawer.isVisible())) {
         await page.getByTestId("mobile-nav-trigger").click();
         await expect(drawer).toBeVisible();
       }
-      await drawer.getByRole("link", { name: label, exact: true }).click();
+      await drawer
+        .getByRole("link", { name: destination, exact: true })
+        .click();
+      if (destination !== label) {
+        await page
+          .getByRole("navigation", { name: destination + " pages" })
+          .getByRole("link", { name: label, exact: true })
+          .click();
+      }
       await page.waitForURL((url) => url.pathname === expectedPath);
       await expect(drawer).not.toBeVisible();
       await expect(
