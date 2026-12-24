@@ -594,6 +594,10 @@
     text-wrap: balance;
   }
 
+  .release-entry h3 a {
+    scroll-margin-top: 0.625rem;
+  }
+
   .release-text {
     margin-top: 0.5rem;
   }

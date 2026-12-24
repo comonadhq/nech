@@ -30,7 +30,7 @@ export default defineConfig({
     },
     {
       name: "webkit",
-      testMatch: /page-(actions|formats)\.spec\.ts/,
+      testMatch: /page-(actions|formats|frame)\.spec\.ts/,
       use: { ...devices["Desktop Safari"] },
     },
   ],
