@@ -484,6 +484,7 @@ export {
 } from "./rich-text-preview";
 export * from "./ai-setup";
 export * from "./participant-access";
+export * from "./workspace-export-access";
 export * from "./ai-setup-guide";
 export {
   findReportTag,

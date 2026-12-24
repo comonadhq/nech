@@ -145,6 +145,15 @@ function projectQueryParameters(
   return params;
 }
 
+const OWNER_DOORS: ReadonlySet<string> = new Set([
+  "exports.create",
+  "exports.get",
+  "exports.list",
+  "workspaces.cancelDeletion",
+  "workspaces.rename",
+  "workspaces.requestDeletion",
+]);
+
 export function buildOpenApiDocument(
   doors: readonly ProjectedDoor[],
 ): OpenApiDocument {
@@ -553,10 +562,11 @@ export function buildOpenApiDocument(
     "/v1/exports/{exportId}/download": {
       get: {
         operationId: "exports.download",
-        description: "Download the published workspace ZIP",
+        description:
+          "Download the published workspace ZIP. Only the Workspace owner who made it",
         security: [{ humanJwtAuth: [] }],
         "x-nech-access": "workspace-admin",
-        "x-nech-roles": ["owner", "admin"],
+        "x-nech-roles": ["owner"],
         parameters: [
           {
             name: "x-nech-workspace-id",
@@ -587,7 +597,7 @@ export function buildOpenApiDocument(
           },
           "400": { description: "Invalid export identifier" },
           "401": { description: "Missing JWT or query authentication" },
-          "403": { description: "Workspace owner or admin required" },
+          "403": { description: "Workspace owner required" },
           "404": { description: "Export unavailable" },
           "405": { description: "Download requires GET" },
           "409": { description: "Export is pending, failed, or expired" },
@@ -908,10 +918,9 @@ export function buildOpenApiDocument(
           security: [{ humanJwtAuth: [] }],
           parameters,
           "x-nech-access": "workspace-admin",
-          "x-nech-roles":
-            door.procedurePath === "workspaces.rename"
-              ? ["owner"]
-              : ["owner", "admin"],
+          "x-nech-roles": OWNER_DOORS.has(door.procedurePath)
+            ? ["owner"]
+            : ["owner", "admin"],
           ...(door.meta.secretResponse === true
             ? { "x-nech-secret-response": true }
             : {}),
@@ -929,10 +938,9 @@ export function buildOpenApiDocument(
             "400": { description: "Invalid input or destination rejected" },
             "401": { description: "Unauthenticated" },
             "403": {
-              description:
-                door.procedurePath === "workspaces.rename"
-                  ? "Workspace owner required"
-                  : "Workspace owner or admin required",
+              description: OWNER_DOORS.has(door.procedurePath)
+                ? "Workspace owner required"
+                : "Workspace owner or admin required",
             },
             "404": { description: "Resource unavailable" },
             "409": { description: "Conflict" },

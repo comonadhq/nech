@@ -2884,7 +2884,7 @@ export const REFERENCE = {
       "/v1/exports/{exportId}/download": {
         "get": {
           "operationId": "exports.download",
-          "description": "Download the published workspace ZIP",
+          "description": "Download the published workspace ZIP. Only the Workspace owner who made it",
           "security": [
             {
               "humanJwtAuth": []
@@ -2892,8 +2892,7 @@ export const REFERENCE = {
           ],
           "x-nech-access": "workspace-admin",
           "x-nech-roles": [
-            "owner",
-            "admin"
+            "owner"
           ],
           "parameters": [
             {
@@ -2942,7 +2941,7 @@ export const REFERENCE = {
               "description": "Missing JWT or query authentication"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Workspace owner required"
             },
             "404": {
               "description": "Export unavailable"
@@ -15045,8 +15044,7 @@ export const REFERENCE = {
           ],
           "x-nech-access": "workspace-admin",
           "x-nech-roles": [
-            "owner",
-            "admin"
+            "owner"
           ],
           "responses": {
             "200": {
@@ -15097,7 +15095,7 @@ export const REFERENCE = {
               "description": "Unauthenticated"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Workspace owner required"
             },
             "404": {
               "description": "Resource unavailable"
@@ -15178,8 +15176,7 @@ export const REFERENCE = {
           ],
           "x-nech-access": "workspace-admin",
           "x-nech-roles": [
-            "owner",
-            "admin"
+            "owner"
           ],
           "responses": {
             "201": {
@@ -15230,7 +15227,7 @@ export const REFERENCE = {
               "description": "Unauthenticated"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Workspace owner required"
             },
             "404": {
               "description": "Resource unavailable"
@@ -42366,7 +42363,7 @@ export const REFERENCE = {
       "/v1/exports/{exportId}": {
         "get": {
           "operationId": "exports.get",
-          "description": "Read the status of a workspace export",
+          "description": "Read the status of a workspace export. Only a Workspace owner",
           "security": [
             {
               "humanJwtAuth": []
@@ -42395,8 +42392,7 @@ export const REFERENCE = {
           ],
           "x-nech-access": "workspace-admin",
           "x-nech-roles": [
-            "owner",
-            "admin"
+            "owner"
           ],
           "responses": {
             "200": {
@@ -42520,7 +42516,7 @@ export const REFERENCE = {
               "description": "Unauthenticated"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Workspace owner required"
             },
             "404": {
               "description": "Resource unavailable"
@@ -42583,7 +42579,7 @@ export const REFERENCE = {
       "/v1/exports": {
         "get": {
           "operationId": "exports.list",
-          "description": "List workspace exports",
+          "description": "List workspace exports. Only a Workspace owner",
           "security": [
             {
               "humanJwtAuth": []
@@ -42613,8 +42609,7 @@ export const REFERENCE = {
           ],
           "x-nech-access": "workspace-admin",
           "x-nech-roles": [
-            "owner",
-            "admin"
+            "owner"
           ],
           "responses": {
             "200": {
@@ -42750,7 +42745,7 @@ export const REFERENCE = {
               "description": "Unauthenticated"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Workspace owner required"
             },
             "404": {
               "description": "Resource unavailable"
@@ -42811,7 +42806,7 @@ export const REFERENCE = {
         },
         "post": {
           "operationId": "exports.create",
-          "description": "Request a workspace export",
+          "description": "Request a workspace export. Only a Workspace owner",
           "security": [
             {
               "humanJwtAuth": []
@@ -42831,8 +42826,7 @@ export const REFERENCE = {
           ],
           "x-nech-access": "workspace-admin",
           "x-nech-roles": [
-            "owner",
-            "admin"
+            "owner"
           ],
           "responses": {
             "200": {
@@ -42938,7 +42932,7 @@ export const REFERENCE = {
               "description": "Unauthenticated"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Workspace owner required"
             },
             "404": {
               "description": "Resource unavailable"

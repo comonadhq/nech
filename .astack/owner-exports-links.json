@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/owner-exports.md"],
+  "tests": [
+    "apps/api/tests/workspace-export-access.test.ts",
+    "apps/app/tests/activity-exports.test.ts",
+    "apps/app/e2e/b23-compliance.spec.ts",
+    "apps/app/tests/b06-admin-auth-web.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "EXPORT-OWNER-01",
+      "controls": ["export-owner-only", "export-owner-documented"]
+    },
+    {
+      "criterion": "EXPORT-ADMIN-01",
+      "controls": [
+        "export-admin-keeps-activity",
+        "export-admin-text",
+        "export-admin-page",
+        "export-owner-buttons"
+      ]
+    },
+    {
+      "criterion": "EXPORT-OPEN-01",
+      "controls": ["export-list-failed", "export-list-recovers"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b23-e2e-compliance",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/b23-compliance.spec.ts."
+    },
+    {
+      "control": "b06-connections-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-oauth-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-governance-approvals-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-billing-auth-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-auth-connect-ui",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-module-size",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mc-mounted-invites",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mc-mounted-shell",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mc-mounted-thread",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mc-mounted-memory",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mcp-consent-branding",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "cimd-consent-ui",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b18-allow-page-choice",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b18-allow-page-limit",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    }
+  ]
+}

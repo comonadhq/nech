@@ -3429,7 +3429,8 @@ export function createAppRouter() {
         .meta({
           access: "workspace-admin",
           rest: { method: "GET", path: "/v1/exports/{exportId}", status: 200 },
-          description: "Read the status of a workspace export",
+          description:
+            "Read the status of a workspace export. Only a Workspace owner",
           contract: {
             inputJsonSchema: getWorkspaceExportContract.inputJsonSchema,
             outputJsonSchema: getWorkspaceExportContract.outputJsonSchema,
@@ -3449,7 +3450,7 @@ export function createAppRouter() {
         .meta({
           access: "workspace-admin",
           rest: { method: "GET", path: "/v1/exports", status: 200 },
-          description: "List workspace exports",
+          description: "List workspace exports. Only a Workspace owner",
           contract: {
             inputJsonSchema: listWorkspaceExportsContract.inputJsonSchema,
             outputJsonSchema: listWorkspaceExportsContract.outputJsonSchema,
@@ -3469,7 +3470,7 @@ export function createAppRouter() {
         .meta({
           access: "workspace-admin",
           rest: { method: "POST", path: "/v1/exports", status: 201 },
-          description: "Request a workspace export",
+          description: "Request a workspace export. Only a Workspace owner",
           contract: {
             inputJsonSchema: createWorkspaceExportContract.inputJsonSchema,
             outputJsonSchema: createWorkspaceExportContract.outputJsonSchema,
