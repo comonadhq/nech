@@ -73,6 +73,7 @@ export function ShareDialogAccessList({
             </div>
             <ConfirmAction
               label="Stop link"
+              target={`${describeShareWindow(link.historyMode)}, ends on ${formatUtcDateTime(link.hardExpiresAt ?? link.expiresAt)} UTC`}
               disabled={busy}
               onConfirm={() => void onStopLink(link.id)}
             />
@@ -104,6 +105,7 @@ export function ShareDialogAccessList({
                 <Button
                   type="button"
                   variant="primary"
+                  aria-label={`Let in ${guest.displayName}`}
                   disabled={busy}
                   onClick={() => void onLetIn(guest.id)}
                 >
@@ -112,6 +114,7 @@ export function ShareDialogAccessList({
               ) : null}
               <ConfirmAction
                 label="Stop access"
+                target={guest.displayName}
                 disabled={busy}
                 onConfirm={() => void onStopGuest(guest.id)}
               />

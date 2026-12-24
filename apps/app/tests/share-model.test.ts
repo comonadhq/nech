@@ -21,6 +21,7 @@ import {
   type ContactRow,
   type InvitationRow,
 } from "../src/lib/contacts-model";
+import { formatUtcDateTime } from "../src/lib/shared";
 import type { WebConversationMessage } from "../src/lib/workspace-shell-model";
 
 const CONVERSATION_ID = "55555555-5555-4555-8555-555555555555";
@@ -214,6 +215,9 @@ describe("guest view sentence", () => {
       "The guest sees only the new Thread that starts with your topic.",
     );
     expect(sentence({ mode: "channel_new" })).toBe(
+      "The guest sees only the Threads that start after you let the guest in.",
+    );
+    expect(sentence({ mode: "channel_new", requireApproval: false })).toBe(
       "The guest sees only the Threads that start after the guest joins.",
     );
     expect(sentence({ mode: "channel_all" })).toBe(
@@ -222,9 +226,9 @@ describe("guest view sentence", () => {
     const selected = (count: number) =>
       sentence({ mode: "selected_threads", selectedRootIds: rootIds(count) });
     expect([0, 1, 3].map(selected)).toEqual([
-      "The guest sees the Threads that you select, and each Thread that starts after the guest joins.",
-      "The guest sees the Thread that you selected, and each Thread that starts after the guest joins.",
-      "The guest sees the 3 Threads that you selected, and each Thread that starts after the guest joins.",
+      "The guest sees the Threads that you select, and each Thread that starts after you let the guest in.",
+      "The guest sees the Thread that you selected, and each Thread that starts after you let the guest in.",
+      "The guest sees the 3 Threads that you selected, and each Thread that starts after you let the guest in.",
     ]);
   });
 });
@@ -296,8 +300,16 @@ describe("live links and guests", () => {
 
   test("only a waiting guest has Let in, and each link and guest has a stop action", () => {
     const waiting = renderList([invitation, apiInvitation], [guest]);
-    expect(waiting.match(/Stop link/g)).toHaveLength(2);
-    expect(waiting.match(/Stop access/g)).toHaveLength(1);
+    const end = formatUtcDateTime(invitation.expiresAt);
+    const names = [...waiting.matchAll(/aria-label="([^"]+)"/g)].map(
+      ([, name]) => name,
+    );
+    expect(names).toEqual([
+      `Stop link for One Thread, ends on ${end} UTC`,
+      `Stop link for New Threads, ends on ${end} UTC`,
+      `Let in ${guest.displayName}`,
+      `Stop access for ${guest.displayName}`,
+    ]);
     expect(waiting).toContain("Waits for you");
     expect(waiting).toContain("Let in");
     const active = renderList(

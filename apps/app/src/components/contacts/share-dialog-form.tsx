@@ -18,6 +18,11 @@ import {
 } from "@nech/ui";
 import { ChevronDown } from "lucide-react";
 import type * as React from "react";
+import {
+  MAX_NOTE_CODE_POINTS,
+  MAX_SELECTED_ROOTS,
+  MAX_TOPIC_CODE_POINTS,
+} from "../../lib/contacts-model";
 import { Check, Choice } from "../workspace-chrome";
 import {
   describeGuestView,
@@ -25,8 +30,6 @@ import {
   extraScopesFor,
   isShareExpiryOption,
   isShareMode,
-  MAX_NOTE_CODE_POINTS,
-  MAX_TOPIC_CODE_POINTS,
   SHARE_EXPIRY_OPTIONS,
   SHARE_MODE_LABELS,
   type ShareAccess,
@@ -56,16 +59,24 @@ function toggled<T>(items: readonly T[], item: T, on: boolean): readonly T[] {
   return on ? [...items, item] : items.filter((current) => current !== item);
 }
 
+function isTooLong(text: string, limit: number): boolean {
+  return [...text.trim()].length > limit;
+}
+
 function LengthLimit({
+  id,
   text,
   limit,
 }: {
+  readonly id: string;
   readonly text: string;
   readonly limit: number;
-}): React.JSX.Element | null {
-  return [...text.trim()].length > limit ? (
-    <p className="text-sm text-danger">Use {limit} characters or fewer.</p>
-  ) : null;
+}): React.JSX.Element {
+  return (
+    <p id={id} aria-live="polite" className="text-xs font-medium text-danger">
+      {isTooLong(text, limit) ? `Use ${limit} characters or fewer.` : null}
+    </p>
+  );
 }
 
 export function ShareDialogForm({
@@ -127,12 +138,18 @@ export function ShareDialogForm({
             <Input
               id="share-topic"
               data-testid="share-topic-input"
+              aria-describedby="share-topic-limit"
+              aria-invalid={isTooLong(form.topic, MAX_TOPIC_CODE_POINTS)}
               disabled={busy}
               value={form.topic}
               placeholder="Plan the move to the new API"
               onChange={(event) => change({ topic: event.target.value })}
             />
-            <LengthLimit text={form.topic} limit={MAX_TOPIC_CODE_POINTS} />
+            <LengthLimit
+              id="share-topic-limit"
+              text={form.topic}
+              limit={MAX_TOPIC_CODE_POINTS}
+            />
           </Field>
         ) : null}
         {form.mode === "existing_thread" && thread === undefined ? (
@@ -147,7 +164,7 @@ export function ShareDialogForm({
         {form.mode === "selected_threads" ? (
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">
-              Select 1 to 50 Threads
+              Select 1 to {MAX_SELECTED_ROOTS} Threads
             </legend>
             <div className="max-h-40 space-y-2 overflow-y-auto">
               {threadRoots.map((root) => (
@@ -257,12 +274,18 @@ export function ShareDialogForm({
             </FieldLabel>
             <Textarea
               id="share-note"
+              aria-describedby="share-note-limit"
+              aria-invalid={isTooLong(form.note, MAX_NOTE_CODE_POINTS)}
               rows={2}
               disabled={busy}
               value={form.note}
               onChange={(event) => change({ note: event.target.value })}
             />
-            <LengthLimit text={form.note} limit={MAX_NOTE_CODE_POINTS} />
+            <LengthLimit
+              id="share-note-limit"
+              text={form.note}
+              limit={MAX_NOTE_CODE_POINTS}
+            />
           </Field>
         </CollapsiblePanel>
       </Collapsible>

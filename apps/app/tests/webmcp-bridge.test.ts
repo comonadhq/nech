@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
@@ -476,6 +476,31 @@ describe("[control:b13-webmcp-cancel] a cancelled call writes nothing", () => {
     expect(await second).toEqual({ ok: true });
     expect(shown.at(-1)).toBeNull();
     expect(posted).toEqual(["second"]);
+  });
+
+  test("the page waits 500 ms before it opens the next confirmation", () => {
+    jest.useFakeTimers();
+    try {
+      const shown: Array<string | null> = [];
+      const queue = createWebMcpConfirmationQueue((request) => {
+        shown.push(request?.id ?? null);
+      });
+      for (const id of ["first", "second"])
+        void queue.confirm({
+          id,
+          toolName: "nech_post_message",
+          kind: "post_message",
+          summary: id,
+          details: [],
+        });
+      queue.decide("first", false);
+      jest.advanceTimersByTime(499);
+      expect(shown).toEqual(["first", null]);
+      jest.advanceTimersByTime(1);
+      expect(shown).toEqual(["first", null, "second"]);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("a cancelled call that waits in the queue never opens", async () => {

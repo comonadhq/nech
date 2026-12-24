@@ -70,6 +70,10 @@ export function contactActionsFor(
   return actions;
 }
 
+export const MAX_TOPIC_CODE_POINTS = 2000;
+export const MAX_NOTE_CODE_POINTS = 500;
+export const MAX_SELECTED_ROOTS = 50;
+
 export const CONTACT_SCOPE_OPTIONS = [
   "messages:read",
   "messages:send",
@@ -178,12 +182,12 @@ export function parseInvitationInput(
     (note !== undefined &&
       (typeof note !== "string" ||
         note.length === 0 ||
-        [...note].length > 500)) ||
+        [...note].length > MAX_NOTE_CODE_POINTS)) ||
     (pinnedThreadRootId !== undefined && !isId(pinnedThreadRootId)) ||
     (topic !== undefined &&
       (typeof topic !== "string" ||
         topic.trim().length === 0 ||
-        [...topic].length > 2000)) ||
+        [...topic].length > MAX_TOPIC_CODE_POINTS)) ||
     (credentialTtlSeconds !== undefined &&
       (!isCount(credentialTtlSeconds) ||
         credentialTtlSeconds < 3600 ||
@@ -196,7 +200,7 @@ export function parseInvitationInput(
     (selectedRootMessageIds !== undefined &&
       (!Array.isArray(selectedRootMessageIds) ||
         selectedRootMessageIds.length < 1 ||
-        selectedRootMessageIds.length > 50 ||
+        selectedRootMessageIds.length > MAX_SELECTED_ROOTS ||
         !selectedRootMessageIds.every(isId)))
   )
     return;

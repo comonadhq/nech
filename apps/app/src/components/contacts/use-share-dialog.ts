@@ -153,7 +153,12 @@ export function useShareDialog(options: {
       ),
     stopGuest: (contactId: string) =>
       write(
-        () => deleteWorkspaceContact(workspaceSlug, contactId),
+        () =>
+          deleteWorkspaceContact(
+            workspaceSlug,
+            contactId,
+            "Stopped in the Share dialog",
+          ),
         () => undefined,
       ),
     letIn: (contactId: string) =>

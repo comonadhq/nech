@@ -4,16 +4,15 @@ import {
 } from "@nech/contracts";
 import {
   CONTACT_SCOPE_OPTIONS,
+  MAX_NOTE_CODE_POINTS,
+  MAX_SELECTED_ROOTS,
+  MAX_TOPIC_CODE_POINTS,
   type InvitationRow,
 } from "../../lib/contacts-model";
 import { UUID_PATTERN } from "../../lib/return-url";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
 
 type ShareScope = (typeof CONTACT_SCOPE_OPTIONS)[number];
-
-export const MAX_TOPIC_CODE_POINTS = 2000;
-export const MAX_NOTE_CODE_POINTS = 500;
-const MAX_SELECTED_ROOTS = 50;
 
 export const SHARE_EXPIRY_OPTIONS = [
   { id: "3600", label: "1 hour" },
@@ -226,6 +225,9 @@ export function describeGuestView(
   form: ShareForm,
   thread?: ShareThreadFacts,
 ): string {
+  const entry = form.requireApproval
+    ? "you let the guest in"
+    : "the guest joins";
   switch (form.mode) {
     case "new_thread":
       return "The guest sees only the new Thread that starts with your topic.";
@@ -234,7 +236,7 @@ export function describeGuestView(
         thread?.id === form.pinnedThreadRootId ? thread : undefined,
       );
     case "channel_new":
-      return "The guest sees only the Threads that start after the guest joins.";
+      return `The guest sees only the Threads that start after ${entry}.`;
     case "selected_threads": {
       const count = form.selectedRootIds.length;
       const selected =
@@ -243,7 +245,7 @@ export function describeGuestView(
           : count === 1
             ? "the Thread that you selected"
             : `the ${count} Threads that you selected`;
-      return `The guest sees ${selected}, and each Thread that starts after the guest joins.`;
+      return `The guest sees ${selected}, and each Thread that starts after ${entry}.`;
     }
     case "channel_all":
       return "The guest sees each message and file in this channel, old and new.";

@@ -146,8 +146,12 @@ export function submitContactTransition(
 export function deleteWorkspaceContact(
   workspaceSlug: string,
   contactId: string,
+  reason?: string,
 ) {
-  const query = new URLSearchParams({ contactId });
+  const query = new URLSearchParams({
+    contactId,
+    ...(reason === undefined ? {} : { reason }),
+  });
   return writeChecked(
     `/api/workspaces/${encodeURIComponent(workspaceSlug)}/contacts?${query}`,
     "DELETE",
