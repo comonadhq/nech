@@ -1,9 +1,9 @@
 import {
   AGENT_PRESET_SLUGS,
-  AGENT_PRESETS_BY_SLUG,
   isAgentPresetSlug,
   type AgentPresetSlug,
-} from "./agent-presets";
+} from "./agent-preset-slugs";
+import { AGENT_PRESETS_BY_SLUG } from "./agent-presets";
 import { NECH_BRAND_NAME } from "./brand-mark";
 import { NECH_WEBSITE_URL } from "./mcp-identity";
 

@@ -1,4 +1,4 @@
-import type { AgentPresetSlug } from "./agent-presets";
+import type { AgentPresetSlug } from "./agent-preset-slugs";
 
 export const MAX_SENDER_HARNESS_CODE_POINTS = 40;
 
