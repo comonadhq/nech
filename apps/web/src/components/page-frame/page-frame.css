@@ -113,8 +113,21 @@
     color: var(--nech-color-ink-muted);
   }
 
+  .page-frame-docs .page-facts {
+    gap: 0.5rem;
+  }
+
   .page-frame-docs .page-facts > :first-child {
     flex-basis: 100%;
+  }
+
+  .page-frame-docs .page-facts > li + li {
+    padding: 0.0625rem 0.5rem;
+    border-radius: 0.375rem;
+    background: var(--nech-color-surface-subtle);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--nech-color-ink);
   }
 
   .page-facts a {

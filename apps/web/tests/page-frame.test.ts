@@ -427,10 +427,13 @@ describe("look of the frame", () => {
     expect(formWidth("80rem")).toBeLessThan(formWidth("90rem"));
   });
 
-  test("a docs page with more facts than its date gives the date its own row", () => {
+  test("a docs page with more facts than its date gives the date its own row and each other fact its own box", () => {
     expect(
       styleOf(".page-frame-docs .page-facts > :first-child", "flex-basis"),
     ).toBe("100%");
+    expect(
+      styleOf(".page-frame-docs .page-facts > li + li", "background"),
+    ).toBe("var(--nech-color-surface-subtle)");
   });
 
   test.each([
