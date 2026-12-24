@@ -1,3 +1,4 @@
+import { dayOfMonth, monthAndYear } from "../../lib/public-page/dates";
 import { pullRequestUrl } from "../../lib/public-page/page-markdown";
 import type { DaySection, ReadChange } from "../../lib/public-page/read";
 import { CORD_STRANDS } from "../docs/cord-strands";
@@ -60,17 +61,16 @@ function ChangeEntry({
 }
 
 export function ChangeDay({
-  day: { id, title, date, changes },
+  day: { id, date, changes },
 }: {
   readonly day: DaySection;
 }) {
-  const [dayNumber, ...monthAndYear] = title.split(" ");
   return (
     <section aria-labelledby={id} className="release-day">
       <h2 id={id} className="release-date">
         <time dateTime={date}>
-          <span className="docs-socket">{dayNumber}</span>{" "}
-          {monthAndYear.join(" ")}
+          <span className="docs-socket">{dayOfMonth(date)}</span>{" "}
+          {monthAndYear(date)}
         </time>
       </h2>
       <div className="release-entries">

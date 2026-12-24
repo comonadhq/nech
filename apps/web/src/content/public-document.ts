@@ -116,7 +116,11 @@ type Family =
     }
   | { readonly family: "comparison"; readonly checked: IsoDate }
   | { readonly family: "docs" }
-  | { readonly family: "guide"; readonly agent: AgentPresetSlug }
+  | {
+      readonly family: "guide";
+      readonly agent: AgentPresetSlug;
+      readonly category: string;
+    }
   | { readonly family: "reference" };
 
 export type PublicDocument = Family & {

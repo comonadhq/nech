@@ -1,7 +1,6 @@
 import type { PublicDocument } from "../../content/public-document";
 import type { PublicPath } from "../../content/public-paths";
 import { publicDocument } from "../../content/registry";
-import { AGENT_GUIDES_BY_SLUG } from "../agent-guides";
 import { longDate } from "./dates";
 import { topicId } from "./ids";
 
@@ -23,10 +22,8 @@ function factsOf(document: PublicDocument): readonly string[] {
       ];
     case "comparison":
       return [`Last checked: ${longDate(document.checked)}`];
-    case "guide": {
-      const { categoryLabel } = AGENT_GUIDES_BY_SLUG[document.agent];
-      return (document.facts ?? []).filter((fact) => fact !== categoryLabel);
-    }
+    case "guide":
+      return document.facts ?? [];
     case "home":
     case "about":
     case "support":

@@ -13,6 +13,20 @@ export function longDate(date: IsoDate): string {
   return LONG_DATE.format(new Date(atMidnight(date)));
 }
 
+const MONTH_AND_YEAR = new Intl.DateTimeFormat("en-GB", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+export function monthAndYear(date: IsoDate): string {
+  return MONTH_AND_YEAR.format(new Date(atMidnight(date)));
+}
+
+export function dayOfMonth(date: IsoDate): number {
+  return new Date(atMidnight(date)).getUTCDate();
+}
+
 export interface PageDate {
   readonly label: "Published" | "Last checked" | "Last change" | "Last updated";
   readonly date: IsoDate;

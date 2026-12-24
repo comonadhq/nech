@@ -103,8 +103,14 @@ export type Part =
   | { readonly kind: "sources"; readonly sources: readonly ReadSource[] }
   | BlockOf<"code" | "recipes" | "reference">;
 
+interface NumberedTitle {
+  readonly number: string;
+  readonly title: string;
+}
+
 type TextSection = Heading & {
   readonly kind: "text";
+  readonly numbered: NumberedTitle | null;
   readonly parts: readonly Part[];
 };
 
@@ -146,6 +152,7 @@ const NO_CONTEXT: Context = { marks: new Set(), headingIds: {} };
 const CODE_OR_TEXT = /\\[\s\S]|(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|`+|[^`\\]+/g;
 const BARE_TAG = /<[a-z/!?]/i;
 const WEB_ADDRESS = /https?:\/\/[^\s)\]]+/gi;
+const NUMBERED_TITLE = /^(\d+)\. (.+)$/;
 const SOURCE_MARK = /^[A-Z]\d+$/;
 const BRACKET_WITH_MARK = /\[[A-Z]\d+\]/;
 const BRACKET_WITH_MARKS = /\[[A-Z]\d+(?:[,; ]+[A-Z]\d+)+\]/;
@@ -300,6 +307,11 @@ function readHeading(
   const heading = readInlines(children, context);
   const title = plainText(heading);
   return { heading, title, id: context.headingIds[title] ?? headingId(title) };
+}
+
+function readNumber(whole: string): NumberedTitle | null {
+  const [, number, title] = NUMBERED_TITLE.exec(whole) ?? [];
+  return number === undefined || title === undefined ? null : { number, title };
 }
 
 function readBlock(block: RichBlock, context: Context): ProseBlock {
@@ -533,9 +545,11 @@ export function readDocument(document: PublicDocument): ReadDocument {
     for (const node of parse(block.markdown)) {
       if (node.kind === "heading" && node.level === 2) {
         closeProse();
+        const heading = readHeading(node.children, context);
         sections.push({
           kind: "text",
-          ...readHeading(node.children, context),
+          ...heading,
+          numbered: readNumber(heading.title),
           parts: [],
         });
       } else prose.push(readBlock(node, context));
@@ -545,7 +559,10 @@ export function readDocument(document: PublicDocument): ReadDocument {
   checkAnchors({ opening, sections }, context.headingIds);
   return {
     lead: document.lead === undefined ? null : line(document.lead),
-    facts: (document.facts ?? []).map(line),
+    facts: [
+      ...(document.family === "guide" ? [document.category] : []),
+      ...(document.facts ?? []),
+    ].map(line),
     opening,
     sections,
   };

@@ -402,12 +402,11 @@ function contentsOf({
 }: ReadDocument): readonly ContentsEntry[] {
   return [
     ...(opening.some(({ kind }) => kind === "answer") ? [SHORT_ANSWER] : []),
-    ...sections.map(({ id, title }) => {
-      const [, number, name] = /^(\d+)\. (.+)$/.exec(title) ?? [];
-      return number === undefined || name === undefined
-        ? { id, title }
-        : { id, title: name, number };
-    }),
+    ...sections.map((section) => ({
+      id: section.id,
+      title: section.title,
+      ...(section.kind === "text" ? section.numbered : null),
+    })),
   ];
 }
 

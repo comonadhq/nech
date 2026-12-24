@@ -137,7 +137,8 @@ async function pageWords(page: PublicPage) {
   const facts = [...line.matchAll(/<li>(.*?)<\/li>/gs)].map(
     ([, fact = ""]) => fact,
   );
-  const shown = page.document.facts?.length ?? 0;
+  const { family, facts: ownFacts = [] } = page.document;
+  const shown = ownFacts.length + (family === "guide" ? 1 : 0);
   return [
     ...htmlWords([lead, ...facts.slice(facts.length - shown)].join(" ")),
     ...htmlWords(await bodyHtml(page.document)),

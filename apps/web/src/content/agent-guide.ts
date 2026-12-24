@@ -199,6 +199,7 @@ export function guideDocument(slug: AgentPresetSlug): PublicDocument {
   return {
     family: "guide",
     agent: slug,
+    category: guide.categoryLabel,
     label: guide.displayName,
     title: titleOf(guide),
     metaTitle: `${guide.displayName} agent setup | Nech`,
@@ -206,7 +207,6 @@ export function guideDocument(slug: AgentPresetSlug): PublicDocument {
     summary: guide.summary,
     lead: `${guide.summary} [Go to the steps](#${HEADING_IDS["Step-by-step setup"]})`,
     facts: [
-      guide.categoryLabel,
       `Default: ${formatTransportLabel(guide.defaultTransport)}`,
       guide.signInLabel,
       `Supported transports: ${guide.supportedTransports
