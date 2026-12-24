@@ -188,7 +188,11 @@ export function MessageComposer({
           value={value}
           onChange={(event) => onChange(event.currentTarget.value)}
           onKeyDown={(event) => {
-            const isChoosing = isMenuOpen && matches.length > 0;
+            const isChoosing =
+              isMenuOpen &&
+              matches.length > 0 &&
+              !event.metaKey &&
+              !event.ctrlKey;
             const isSend = isSendPress(
               {
                 key: event.key,
