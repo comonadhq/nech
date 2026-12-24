@@ -18,41 +18,23 @@ import {
   TabsTab,
   Textarea,
 } from "@nech/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { parseAsString, useQueryStates } from "nuqs";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
 import {
-  beginEphemeralMutation,
-  cancelEphemeralMutation,
-  consumeEphemeralMutation,
-  EPHEMERAL_MUTATION_OPTIONS,
-  initialEphemeralMutationState,
-  settleEphemeralMutation,
-  type EphemeralMutationState,
-} from "../lib/ephemeral-mutation";
-import {
   filterAttachableCleanArtefacts,
   parseListArtefactsResponse,
   type AttachableArtefactOption,
 } from "../lib/m4-client-model";
-import {
-  createPendingSubmission,
-  toRetrySendInput,
-  type PendingSubmission,
-} from "../lib/pending-send";
 import { conversationViews, UUID_PATTERN } from "../lib/return-url";
 import { readApiError, readJsonSafe } from "../lib/shared";
 import {
   activeConversationIdOf,
   channelAuditConversationId,
-  composeShellMessage,
-  parseMarkConversationReadResponse,
-  parseSendMessageResponse,
   parseWorkspaceShellView,
-  resolveLoadedReadSequence,
   type WebSearchMessageHit,
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
@@ -68,7 +50,9 @@ import { RequestsPanel } from "./m4-requests-client";
 import { MemoryPanel } from "./memory-client";
 import { MessageFeed } from "./message-feed";
 import { MessageRevisionsDialog } from "./message-revisions-dialog";
-import { usePendingSend } from "./providers";
+import { useChatMemory, useOutbox } from "./chat-memory-provider";
+import { UnreadNoticeBar } from "./feed/unread-notice-bar";
+import { useReading } from "./feed/use-reading";
 import { ConversationComposerFooter } from "./shell/conversation-composer-footer";
 import { ConversationHeader } from "./shell/conversation-header";
 import { ThreadDrawer } from "./thread-drawer";
@@ -149,6 +133,7 @@ export function WorkspaceShellClient({
         url.searchParams.set("channel", targetChannelSlug);
         url.searchParams.set("strict", "1");
       }
+      url.searchParams.set("unread", "1");
       const response = await fetch(url.toString(), {
         method: "GET",
         cache: "no-store",
@@ -215,9 +200,6 @@ export function WorkspaceShellClient({
       (activeChannel.kind === "public_channel" &&
         view.viewer.canManageWorkspace));
 
-  const { pendingSend, setPendingSend, clearAllPending } =
-    usePendingSend(workspaceId);
-
   const [urlState, setUrlState] = useQueryStates(
     {
       view: parseAsString.withDefault(""),
@@ -249,6 +231,7 @@ export function WorkspaceShellClient({
   const [localThread, setLocalThread] = React.useState<{
     readonly rootId: string;
     readonly targetMessageId: string | null;
+    readonly newFromMessageId: string | null;
   } | null>(null);
 
   const activeThreadRootId = localThread?.rootId ?? urlThreadRootId;
@@ -257,9 +240,16 @@ export function WorkspaceShellClient({
       ? localThread.targetMessageId
       : urlThreadTargetMessageId;
 
-  const [draftText, setDraftText] = React.useState("");
-  const [selectedArtefactVersionIds, setSelectedArtefactVersionIds] =
-    React.useState<readonly string[]>([]);
+  const memory = useChatMemory();
+  const scope = React.useMemo(
+    () => ({
+      workspaceId,
+      workspaceSlug,
+      conversationId: activeConvId ?? "none",
+    }),
+    [workspaceId, workspaceSlug, activeConvId],
+  );
+  const outbox = useOutbox(scope);
 
   const attachableArtefactsQuery = useQuery<
     readonly AttachableArtefactOption[]
@@ -307,7 +297,7 @@ export function WorkspaceShellClient({
       return;
     }
     const expectedPath = `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(activeChannelSlug)}`;
-    if (draftText === "") {
+    if (memory.getDraft(scope).text === "") {
       router.replace(expectedPath);
     } else if (
       typeof window !== "undefined" &&
@@ -321,31 +311,18 @@ export function WorkspaceShellClient({
     workspaceSlug,
     targetChannelSlug,
     activeChannelSlug,
-    draftText,
+    memory,
+    scope,
     router,
   ]);
 
   const [threadRefreshTick, setThreadRefreshTick] = React.useState(0);
   const [historyRefreshTick, setHistoryRefreshTick] = React.useState(0);
-  const [loadedThreadSequences, setLoadedThreadSequences] = React.useState<
-    readonly string[]
-  >([]);
   const [revisionsMessageId, setRevisionsMessageId] = React.useState<
     string | null
   >(null);
   const [revisionsRefreshTick, setRevisionsRefreshTick] = React.useState(0);
-  const [markReadError, setMarkReadError] = React.useState<string | null>(null);
-  const markReadAbortRef = React.useRef<AbortController | null>(null);
-  const markReadSeqRef = React.useRef(0);
-  const [composerError, setComposerError] = React.useState<string | null>(null);
-
   const activeMemberOptions = activeConversation?.members ?? [];
-  const activeUnreadCount =
-    activeChannel !== null
-      ? activeChannel.unreadCount
-      : activeDm !== null
-        ? activeDm.unreadCount
-        : 0;
   const activeLastReadSequence =
     activeChannel !== null
       ? activeChannel.lastReadSequence
@@ -353,36 +330,35 @@ export function WorkspaceShellClient({
         ? activeDm.lastReadSequence
         : "0";
   const activeLastSequence =
-    activeChannel !== null
-      ? activeChannel.lastSequence
-      : activeDm !== null
-        ? activeDm.lastSequence
-        : null;
-  const activeLoadedHeadSequence = resolveLoadedReadSequence(
-    view.messages,
-    loadedThreadSequences,
-    activeLastSequence,
-  );
-  const canMarkLoadedRead =
-    activeUnreadCount > 0 &&
-    activeConvId !== null &&
-    activeLoadedHeadSequence !== null &&
-    /^(0|[1-9][0-9]*)$/.test(activeLastReadSequence) &&
-    BigInt(activeLoadedHeadSequence) > BigInt(activeLastReadSequence);
+    activeChannel?.lastSequence ?? activeDm?.lastSequence ?? "0";
+  const reading = useReading({
+    workspaceId,
+    workspaceSlug,
+    conversationId: activeConvId,
+    lastReadSequence: activeLastReadSequence,
+    snapshotSequence: activeLastSequence,
+    unread: view.unread,
+    onSignedOut: () => {
+      memory.clear();
+      queryClient.clear();
+      window.location.assign("/login");
+    },
+  });
 
   React.useEffect(() => {
-    markReadSeqRef.current += 1;
-    markReadAbortRef.current?.abort();
     setLocalThread(null);
-    setLoadedThreadSequences([]);
     setRevisionsMessageId(null);
-    setSelectedArtefactVersionIds([]);
-    setMarkReadError(null);
-    return () => {
-      markReadSeqRef.current += 1;
-      markReadAbortRef.current?.abort();
-    };
   }, [activeConvId]);
+
+  function openThread(rootId: string): void {
+    const firstUnread =
+      reading.unreadThreads.get(rootId)?.firstMessageId ?? null;
+    setLocalThread({
+      rootId,
+      targetMessageId: firstUnread,
+      newFromMessageId: firstUnread,
+    });
+  }
 
   const refreshShell = React.useCallback(async (): Promise<void> => {
     setThreadRefreshTick((tick) => tick + 1);
@@ -413,82 +389,17 @@ export function WorkspaceShellClient({
     },
   );
 
-  const markReadMutation = useMutation<
-    void,
-    Error,
-    { readonly conversationId: string; readonly lastReadSequence: string }
-  >({
-    mutationFn: async ({ conversationId, lastReadSequence }) => {
-      markReadAbortRef.current?.abort();
-      const controller = new AbortController();
-      markReadAbortRef.current = controller;
-      const reqSeq = ++markReadSeqRef.current;
-
-      try {
-        const response = await fetch(
-          `/api/workspaces/${encodeURIComponent(workspaceSlug)}/conversations/read`,
-          {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              accept: "application/json",
-              [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId,
-            },
-            signal: controller.signal,
-            body: JSON.stringify({ conversationId, lastReadSequence }),
-          },
-        );
-        if (markReadSeqRef.current !== reqSeq) return;
-        if (response.status === 401) {
-          clearAllPending();
-          queryClient.clear();
-          window.location.assign("/login");
-          return;
-        }
-        const payload = await readJsonSafe(response);
-        if (markReadSeqRef.current !== reqSeq) return;
-        if (!response.ok) {
-          setMarkReadError(readApiError(payload, "Unable to mark as read."));
-          return;
-        }
-        if (parseMarkConversationReadResponse(payload) === undefined) {
-          setMarkReadError("Received an invalid mark-read confirmation.");
-          return;
-        }
-        await refreshShell();
-      } catch (err: unknown) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (markReadSeqRef.current === reqSeq) {
-          setMarkReadError("Network error while marking conversation read.");
-        }
-      }
-    },
-    onMutate: () => {
-      setMarkReadError(null);
-    },
-  });
-
-  function handleMarkActiveRead(): void {
-    if (
-      activeConvId === null ||
-      activeLoadedHeadSequence === null ||
-      markReadMutation.isPending
-    ) {
-      return;
-    }
-    markReadMutation.mutate({
-      conversationId: activeConvId,
-      lastReadSequence: activeLoadedHeadSequence,
-    });
-  }
-
   function handleSelectSearchHit(hit: WebSearchMessageHit): void {
     const targetThreadRootId = hit.threadRootMessageId ?? hit.messageId;
     const targetMessageId =
       hit.threadRootMessageId !== null ? hit.messageId : null;
     if (hit.conversationId === activeConvId) {
       void setUrlState({ view: "" });
-      setLocalThread({ rootId: targetThreadRootId, targetMessageId });
+      setLocalThread({
+        rootId: targetThreadRootId,
+        targetMessageId,
+        newFromMessageId: null,
+      });
       return;
     }
     const queryParams = new URLSearchParams({ thread: targetThreadRootId });
@@ -507,153 +418,11 @@ export function WorkspaceShellClient({
     }
   }
 
-  const sendSlotRef = React.useRef<EphemeralMutationState<PendingSubmission>>(
-    initialEphemeralMutationState(),
-  );
-
-  React.useEffect(() => {
-    return () => {
-      sendSlotRef.current = cancelEphemeralMutation(sendSlotRef.current).state;
-    };
-  }, []);
-
-  const sendMessageMutation = useMutation<void, Error, number>({
-    ...EPHEMERAL_MUTATION_OPTIONS,
-    mutationFn: async (runId) => {
-      const consumed = consumeEphemeralMutation(sendSlotRef.current, runId);
-      sendSlotRef.current = consumed.state;
-      const submission = consumed.payload;
-      if (submission === null) return;
-
-      setComposerError(null);
-      setPendingSend(submission);
-      try {
-        const response = await fetch(
-          `/api/workspaces/${encodeURIComponent(workspaceSlug)}/messages`,
-          {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              accept: "application/json",
-              [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId,
-            },
-            body: JSON.stringify(toRetrySendInput(submission)),
-          },
-        );
-        if (response.status === 401) {
-          clearAllPending();
-          queryClient.clear();
-          window.location.assign("/login");
-          return;
-        }
-        const payload = await readJsonSafe(response);
-        if (!response.ok) {
-          setPendingSend({
-            ...submission,
-            errorMessage: readApiError(
-              payload,
-              "Message delivery failed. Retry to preserve order without duplicates.",
-            ),
-          });
-          return;
-        }
-        if (parseSendMessageResponse(payload) === undefined) {
-          setPendingSend({
-            ...submission,
-            errorMessage: "Received an invalid confirmation from the API.",
-          });
-          return;
-        }
-        setPendingSend(null);
-        await queryClient.invalidateQueries({
-          queryKey: ["workspace-shell", workspaceId],
-        });
-      } catch {
-        setPendingSend({
-          ...submission,
-          errorMessage:
-            "Network error while sending. Retry will reuse the original conversation and idempotency key.",
-        });
-      }
-    },
-  });
-
-  const isSending = sendMessageMutation.isPending;
-
-  function runSendMessage(submission: PendingSubmission): void {
-    const started = beginEphemeralMutation(sendSlotRef.current, submission);
-    if (!started.accepted) return;
-    sendSlotRef.current = started.state;
-    void (async () => {
-      try {
-        await sendMessageMutation.mutateAsync(started.runId);
-      } finally {
-        const settled = settleEphemeralMutation(
-          sendSlotRef.current,
-          started.runId,
-        );
-        sendSlotRef.current = settled.state;
-        if (settled.shouldResetMutation) {
-          sendMessageMutation.reset();
-        }
-      }
-    })();
-  }
-
-  function handleSendMessage(event: React.FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    if (
-      sendSlotRef.current.run.activeRunId !== null ||
-      isSending ||
-      pendingSend !== null ||
-      !conversationReady
-    ) {
-      return;
-    }
-    const key = crypto.randomUUID();
-    const composed = composeShellMessage(
-      view,
-      draftText,
-      key,
-      selectedArtefactVersionIds.length > 0
-        ? { artefactVersionIds: selectedArtefactVersionIds }
-        : {},
-    );
-    if (!composed.ok) {
-      setComposerError(composed.reason);
-      return;
-    }
-    const submission = createPendingSubmission({
-      idempotencyKey: composed.input.idempotencyKey,
-      conversationId: composed.input.conversationId,
-      channelSlug: activeChannel !== null ? activeChannel.slug : activeLabel,
-      channelName: activeChannel !== null ? activeChannel.name : activeLabel,
-      text: draftText,
-      ...(composed.input.mentionParticipantIds !== undefined
-        ? { mentionParticipantIds: composed.input.mentionParticipantIds }
-        : {}),
-      ...(composed.input.artefactVersionIds !== undefined
-        ? { artefactVersionIds: composed.input.artefactVersionIds }
-        : {}),
-    });
-    setDraftText("");
-    setSelectedArtefactVersionIds([]);
-    runSendMessage(submission);
-  }
-
   const showThreadPanel = activeThreadRootId !== null && activeConvId !== null;
 
   const feedAndComposer = (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ScrollArea className="flex-1 px-4 py-4 sm:px-6 sm:py-5">
-        {markReadError !== null ? (
-          <div className="mb-4">
-            <Alert tone="danger">
-              <AlertDescription>{markReadError}</AlertDescription>
-            </Alert>
-          </div>
-        ) : null}
-
         {activeIsArchived ? (
           <div className="mb-4">
             <Alert tone="warning">
@@ -674,34 +443,26 @@ export function WorkspaceShellClient({
           activeLabel={activeLabel}
           members={activeMemberOptions}
           refreshTick={historyRefreshTick}
-          onOpenThread={(rootId) =>
-            setLocalThread({ rootId, targetMessageId: null })
-          }
+          reading={reading}
+          outbox={outbox}
+          onRetryUnsent={(key) => memory.retry(scope, key)}
+          onDeleteUnsent={(key) => memory.remove(scope, key)}
+          onOpenThread={openThread}
           onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
           onMutated={refreshShell}
         />
       </ScrollArea>
 
+      <UnreadNoticeBar reading={reading} onOpenThread={openThread} />
+
       <ConversationComposerFooter
+        scope={scope}
+        view={view}
         activeLabel={activeLabel}
         activeIsArchived={activeIsArchived}
-        canSend={view.viewer.canSend}
         conversationReady={conversationReady}
         activeMemberOptions={activeMemberOptions}
         attachableArtefacts={attachableArtefacts}
-        draftText={draftText}
-        selectedArtefactVersionIds={selectedArtefactVersionIds}
-        pendingSend={pendingSend}
-        composerError={composerError}
-        isSending={isSending}
-        onDraftChange={(text) => {
-          setDraftText(text);
-          setComposerError(null);
-        }}
-        onSelectedArtefactsChange={setSelectedArtefactVersionIds}
-        onRetryPending={(submission) => runSendMessage(submission)}
-        onDiscardPending={() => setPendingSend(null)}
-        onSubmit={handleSendMessage}
       />
     </div>
   );
@@ -714,6 +475,8 @@ export function WorkspaceShellClient({
         conversationId={activeConvId}
         threadRootMessageId={activeThreadRootId}
         targetMessageId={activeThreadTargetMessageId}
+        newFromMessageId={localThread?.newFromMessageId ?? null}
+        reading={reading}
         refreshTick={threadRefreshTick}
         isChannel={activeChannel !== null}
         isArchived={activeIsArchived}
@@ -726,16 +489,14 @@ export function WorkspaceShellClient({
           if (urlThreadRootId !== null || urlThreadTargetMessageId !== null) {
             void setUrlState({ thread: "", message: "" });
           }
-          setLoadedThreadSequences([]);
         }}
-        onLoadedSequencesChange={setLoadedThreadSequences}
         onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
         onMutated={refreshShell}
       />
     ) : null;
 
   return (
-    <ShellMain className="relative min-h-[calc(100dvh-3rem)] md:h-dvh md:min-h-0 md:overflow-hidden">
+    <ShellMain className="relative h-[calc(100dvh-3rem)] min-h-0 overflow-hidden md:h-dvh">
       <ConversationHeader
         workspaceSlug={workspaceSlug}
         activeLabel={activeLabel}
@@ -743,7 +504,6 @@ export function WorkspaceShellClient({
         activeChannel={activeChannel}
         activeDm={activeDm}
         activeIsArchived={activeIsArchived}
-        activeUnreadCount={activeUnreadCount}
         activeExternalCount={
           activeMemberOptions.filter((m) => m.kind === "external_contact")
             .length
@@ -753,12 +513,9 @@ export function WorkspaceShellClient({
             ? []
             : shareThreadRootsOf(view.messages, activeConvId)
         }
-        canMarkLoadedRead={canMarkLoadedRead}
-        markingRead={markReadMutation.isPending}
         canManageActiveChannel={canManageActiveChannel}
         hasActiveConversation={activeConversation !== null}
         onSelectSearchHit={handleSelectSearchHit}
-        onMarkActiveRead={handleMarkActiveRead}
         onChannelUpdated={(nextSlug) => {
           void queryClient.invalidateQueries({
             queryKey: ["workspace-shell", workspaceId],

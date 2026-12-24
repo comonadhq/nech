@@ -34,7 +34,7 @@ import {
 } from "../lib/workspace-shell-model";
 import { WorkspaceChromeShell } from "./chrome/mobile-shell-bar";
 import { fetchOversightSidebarData } from "./chrome/workspace-data-hooks";
-import { usePendingSend, WorkspaceIdentityProvider } from "./providers";
+import { useClearUnsent, WorkspaceIdentityProvider } from "./providers";
 
 export {
   Check,
@@ -172,9 +172,9 @@ function LiveWorkspace({
   const [realtimeStatus, setStatus] =
     React.useState<RealtimeConnectionStatus>("connecting");
   const loop = React.useRef<RealtimeStreamLoopHandle | null>(null);
-  const { clearAllPending } = usePendingSend(workspaceId);
-  const clearPending = React.useRef(clearAllPending);
-  clearPending.current = clearAllPending;
+  const clearUnsent = useClearUnsent();
+  const clearPending = React.useRef(clearUnsent);
+  clearPending.current = clearUnsent;
 
   React.useEffect(() => {
     writeBrowserActiveWorkspaceCookie({ workspaceId });
@@ -336,7 +336,7 @@ function LiveWorkspace({
       await queryClient.cancelQueries();
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {
-      clearAllPending();
+      clearUnsent();
       queryClient.removeQueries();
       window.location.assign("/login");
     }

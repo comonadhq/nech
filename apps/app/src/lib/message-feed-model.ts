@@ -1,4 +1,5 @@
 import * as React from "react";
+import type { Outbox, OutboxEntry } from "./outbox";
 import { formatUtcDateTime } from "./shared";
 import type { WebConversationMessage } from "./workspace-shell-model";
 
@@ -32,6 +33,11 @@ export type MessageFeedRow =
       readonly message: WebConversationMessage;
       readonly grouped: boolean;
     };
+
+export type LinedFeedRow = MessageFeedRow | { readonly kind: "new_line" };
+
+export type PlacedFeedRow =
+  LinedFeedRow | { readonly kind: "unsent"; readonly entry: OutboxEntry };
 
 function resolveBrowserTimeZone(): string {
   try {
@@ -343,4 +349,56 @@ export function buildMessageFeedRows(
   }
 
   return rows;
+}
+
+export function placeNewLine(
+  rows: readonly MessageFeedRow[],
+  newLineSequence: string | null,
+): readonly LinedFeedRow[] {
+  if (newLineSequence === null) return rows;
+  const index = rows.findIndex(
+    (row) =>
+      row.kind === "message" &&
+      BigInt(row.message.sequence) >= BigInt(newLineSequence),
+  );
+  const first = rows[index];
+  if (first === undefined || first.kind !== "message") return rows;
+  return [
+    ...rows.slice(0, index),
+    { kind: "new_line" },
+    { ...first, grouped: false },
+    ...rows.slice(index + 1),
+  ];
+}
+
+export function placeUnsent(
+  rows: readonly LinedFeedRow[],
+  outbox: Outbox,
+): readonly PlacedFeedRow[] {
+  const shown = new Set(
+    rows.map((row) => (row.kind === "message" ? row.message.id : null)),
+  );
+  const placed: PlacedFeedRow[] = [...rows];
+  for (const entry of outbox) {
+    if (entry.status.kind === "sent" && shown.has(entry.status.messageId)) {
+      continue;
+    }
+    const after = BigInt(entry.afterSequence);
+    const lastBefore = placed.findLastIndex(
+      (row) =>
+        row.kind === "unsent" ||
+        (row.kind === "message" && BigInt(row.message.sequence) <= after),
+    );
+    placed.splice(lastBefore + 1, 0, { kind: "unsent", entry });
+  }
+  return placed;
+}
+
+export function orderBySequence(
+  messages: readonly WebConversationMessage[],
+): readonly WebConversationMessage[] {
+  return messages.toSorted((left, right) => {
+    const distance = BigInt(left.sequence) - BigInt(right.sequence);
+    return distance < 0n ? -1 : distance > 0n ? 1 : 0;
+  });
 }

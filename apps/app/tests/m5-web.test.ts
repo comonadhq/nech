@@ -2004,7 +2004,7 @@ test("canonical routes request distinct strict selectors and reject fallback res
         { channelSlug: "unknown" },
       ].map((selector) => [
         "team",
-        { ...selector, messageLimit: 50 },
+        { ...selector, messageLimit: 50, includeUnread: true },
         { allowFallback: false },
       ]),
     );

@@ -262,6 +262,7 @@ export interface FeedHistoryState<T> {
   readonly nextCursor: BoundListCursor | null;
   readonly pagesLoaded: number;
   readonly anchorHeadCursor: MaybeCursor;
+  readonly floorKey?: string | undefined;
 }
 
 export function emptyFeedHistory<T>(conversationId = ""): FeedHistoryState<T> {
@@ -305,6 +306,7 @@ export async function reloadFeedHistoryPages<T>(options: {
   readonly conversationId: string;
   readonly headNextBeforeSequence: MaybeCursor;
   readonly pagesLoaded: number;
+  readonly floorKey?: string | undefined;
   readonly fetchPage: (beforeSequence: string) => Promise<
     | {
         readonly ok: true;
@@ -322,6 +324,7 @@ export async function reloadFeedHistoryPages<T>(options: {
     conversationId,
     headNextBeforeSequence,
     pagesLoaded,
+    floorKey,
     fetchPage,
     getKey,
   } = options;
@@ -340,7 +343,9 @@ export async function reloadFeedHistoryPages<T>(options: {
   let cursor: MaybeCursor = headNextBeforeSequence;
   let merged: readonly T[] = [];
   let loaded = 0;
-  for (let page = 0; page < pagesLoaded && cursor !== null; page += 1) {
+  const isFloorLoaded = (): boolean =>
+    floorKey === undefined || merged.some((item) => getKey(item) === floorKey);
+  while (cursor !== null && (loaded < pagesLoaded || !isFloorLoaded())) {
     const result = await fetchPage(cursor);
     if (!result.ok) return result;
     merged = mergePaginatedItems(result.messages, merged, getKey);
@@ -357,8 +362,9 @@ export async function reloadFeedHistoryPages<T>(options: {
       conversationId,
       items: merged,
       nextCursor: bindCursor(conversationId, cursor),
-      pagesLoaded: loaded,
+      pagesLoaded: Math.min(loaded, pagesLoaded),
       anchorHeadCursor: headNextBeforeSequence,
+      ...(floorKey !== undefined ? { floorKey } : {}),
     },
   };
 }
@@ -385,6 +391,7 @@ export interface FeedHistoryController<T> {
   readonly sync: (
     conversationId: string,
     headNextBeforeSequence: MaybeCursor,
+    keepFromKey?: string,
   ) => Promise<void>;
   readonly loadOlder: (
     conversationId: string,
@@ -416,7 +423,10 @@ export function createFeedHistoryController<T>(options: {
 
   return {
     getState: () => state,
-    cancel: () => guard.cancel(),
+    cancel: () => {
+      guard.cancel();
+      if (state.loading) setState({ ...state, loading: false });
+    },
     reset: (conversationId: string) => {
       guard.cancel();
       setState({
@@ -428,12 +438,14 @@ export function createFeedHistoryController<T>(options: {
     sync: async (
       conversationId: string,
       headNextBeforeSequence: MaybeCursor,
+      keepFromKey?: string,
     ) => {
       const current = state.history;
+      const floorKey = current.floorKey ?? keepFromKey;
       if (
         !conversationId ||
         current.conversationId !== conversationId ||
-        current.pagesLoaded <= 0
+        (current.pagesLoaded <= 0 && floorKey === undefined)
       ) {
         return;
       }
@@ -442,7 +454,8 @@ export function createFeedHistoryController<T>(options: {
         const synced = await reloadFeedHistoryPages({
           conversationId,
           headNextBeforeSequence,
-          pagesLoaded: current.pagesLoaded,
+          pagesLoaded: Math.max(1, current.pagesLoaded),
+          floorKey,
           fetchPage: (beforeSequence) =>
             options.fetchPage(conversationId, beforeSequence, ticket.signal),
           getKey: options.getKey,
@@ -483,6 +496,7 @@ export function createFeedHistoryController<T>(options: {
             conversationId,
             headNextBeforeSequence,
             pagesLoaded: targetPages,
+            floorKey: state.history.floorKey,
             fetchPage: (beforeSequence) =>
               options.fetchPage(conversationId, beforeSequence, ticket.signal),
             getKey: options.getKey,
@@ -523,6 +537,7 @@ export function createFeedHistoryController<T>(options: {
           setState({ ...state, loading: false, error: page.error });
           return;
         }
+        const oldest = page.messages[0];
         const priorItems =
           state.history.conversationId === conversationId
             ? state.history.items
@@ -546,6 +561,9 @@ export function createFeedHistoryController<T>(options: {
             nextCursor: bindCursor(conversationId, page.nextBeforeSequence),
             pagesLoaded: priorPages + 1,
             anchorHeadCursor: priorAnchor,
+            ...(oldest !== undefined
+              ? { floorKey: options.getKey(oldest) }
+              : {}),
           },
           loading: false,
           error: "",

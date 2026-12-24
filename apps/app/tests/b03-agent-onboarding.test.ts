@@ -1,5 +1,6 @@
 import { ProjectAgentConnectPanel } from "../src/components/conversations/project-agent-connect-panel";
 import { describe, expect, spyOn, test } from "bun:test";
+import { STILL_READING } from "./still-reading";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
@@ -1945,6 +1946,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           },
         },
         React.createElement(MessageFeed, {
+          reading: STILL_READING,
           workspaceSlug: "team",
           view,
           activeLabel: "#general",

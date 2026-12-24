@@ -210,7 +210,16 @@ async function createWorkspace(
       await page.waitForURL((url) => url.pathname === path.split("?")[0]);
       await expect(page.getByTestId("realtime-status")).toHaveText("Live");
     }
-    return { id: randomUUID(), email, user, api, write, message, login };
+    return {
+      id: randomUUID(),
+      email,
+      password,
+      user,
+      api,
+      write,
+      message,
+      login,
+    };
   }
   const alice = await person("alice"),
     bob = await person("bob");

@@ -18,8 +18,11 @@ import {
   TriggerMenuList,
   TriggerMenuItem,
   TriggerMenuEmpty,
+  useSendKey,
 } from "@nech/ui";
 import * as React from "react";
+import { useIsTouchScreen } from "./feed/use-touch-screen";
+import { isSendPress } from "../lib/send-key";
 import { useWorkspaceOrigins } from "./rich-message/use-workspace-origins";
 
 const EMPTY_CHANNEL_SLUGS: ReadonlySet<string> = new Set();
@@ -131,6 +134,9 @@ export function MessageComposer({
   placeholder,
 }: ComposerProps) {
   const [query, setQuery] = React.useState("");
+  const [isMenuOpen, setIsMenuOpen] = React.useState(false);
+  const [sendKey] = useSendKey();
+  const isTouch = useIsTouchScreen();
   const matches = members.filter((member) =>
     [member.handle, member.displayName].some((label) =>
       label.toLowerCase().includes(query.toLowerCase()),
@@ -160,21 +166,33 @@ export function MessageComposer({
       <TriggerMenu
         triggers={[{ char: "@", insert: (item) => "@" + item.value + " " }]}
         onQueryChange={setQuery}
+        onOpenChange={setIsMenuOpen}
         autoHighlight
       >
         <TriggerMenuInput
           id={id}
-          rows={2}
+          rows={1}
+          autoResize
+          className="block max-h-[min(12rem,30dvh)] min-h-10 resize-none"
           placeholder={placeholder}
           disabled={disabled}
           value={value}
           onChange={(event) => onChange(event.currentTarget.value)}
           onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              (event.metaKey || event.ctrlKey) &&
-              !event.nativeEvent.isComposing
-            ) {
+            const isChoosing = isMenuOpen && matches.length > 0;
+            const isSend = isSendPress(
+              {
+                key: event.key,
+                shiftKey: event.shiftKey,
+                altKey: event.altKey,
+                metaKey: event.metaKey,
+                ctrlKey: event.ctrlKey,
+                isComposing: event.nativeEvent.isComposing,
+                keyCode: event.keyCode,
+              },
+              { sendKey, isTouch },
+            );
+            if (isSend && !isChoosing) {
               event.preventDefault();
               event.currentTarget.form?.requestSubmit();
             }

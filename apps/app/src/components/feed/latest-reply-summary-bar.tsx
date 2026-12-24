@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, ParticipantAvatar } from "@nech/ui";
+import { Badge, Button, ParticipantAvatar } from "@nech/ui";
 import type * as React from "react";
 import { formatSenderName } from "../../lib/sender-person";
 import type { WebThreadReplyPreview } from "../../lib/workspace-shell-model";
@@ -10,6 +10,7 @@ export interface LatestReplySummaryBarProps {
   readonly replyCount: number;
   readonly variant?: "ghost" | "secondary" | undefined;
   readonly testId?: string | undefined;
+  readonly unreadCount?: number | undefined;
   readonly onOpenThread: () => void;
 }
 
@@ -18,6 +19,7 @@ export function LatestReplySummaryBar({
   replyCount,
   variant = "ghost",
   testId = "latest-reply-bar",
+  unreadCount = 0,
   onOpenThread,
 }: LatestReplySummaryBarProps): React.JSX.Element {
   const replyCountLabel = `${replyCount} ${replyCount === 1 ? "reply" : "replies"}`;
@@ -47,6 +49,11 @@ export function LatestReplySummaryBar({
       <span className="shrink-0 text-xs font-semibold text-accent">
         {replyCountLabel}
       </span>
+      {unreadCount > 0 ? (
+        <Badge tone="accent" data-testid="unread-replies" className="shrink-0">
+          {unreadCount} new
+        </Badge>
+      ) : null}
       <span
         data-testid="latest-reply"
         className="min-w-0 truncate text-xs text-ink-secondary"
@@ -63,6 +70,7 @@ export function MessageCardLatestReply({
   replyCount,
   threadRootMessageId,
   threadTargetId,
+  unreadCount,
   onOpenThread,
 }: {
   readonly inThreadView: boolean;
@@ -70,6 +78,7 @@ export function MessageCardLatestReply({
   readonly replyCount: number;
   readonly threadRootMessageId: string | null;
   readonly threadTargetId: string;
+  readonly unreadCount: number;
   readonly onOpenThread?: ((rootMessageId: string) => void) | undefined;
 }): React.JSX.Element | null {
   if (inThreadView || latestReply === null) return null;
@@ -83,6 +92,7 @@ export function MessageCardLatestReply({
         <LatestReplySummaryBar
           latestReply={latestReply}
           replyCount={replyCount}
+          unreadCount={unreadCount}
           onOpenThread={() => onOpenThread(threadTargetId)}
         />
       </div>

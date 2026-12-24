@@ -2718,6 +2718,7 @@ export interface WorkspaceShellInputDto {
   readonly channelSlug?: string;
   readonly conversationId?: string;
   readonly includeDirectory?: boolean;
+  readonly includeUnread?: boolean;
   readonly messageLimit?: number;
 }
 
@@ -3323,6 +3324,23 @@ export interface WorkspaceShellResponseDto {
     readonly primaryProvider?: string | null;
     readonly role: "owner" | "admin" | "member" | "contact";
   })[];
+  readonly unread?: {
+    readonly firstInFeed: {
+      readonly broadcastToChannel: boolean;
+      readonly mentionsViewer: boolean;
+      readonly messageId: string;
+      readonly sequence: string;
+      readonly threadRootMessageId: string | null;
+    } | null;
+    readonly hasMore: boolean;
+    readonly messages: readonly ({
+      readonly broadcastToChannel: boolean;
+      readonly mentionsViewer: boolean;
+      readonly messageId: string;
+      readonly sequence: string;
+      readonly threadRootMessageId: string | null;
+    })[];
+  };
   readonly viewer: {
     readonly canCreateChannel: boolean;
     readonly canCreateDm: boolean;
@@ -8050,6 +8068,9 @@ export const WORKSPACE_SHELL_INPUT_JSON_SCHEMA = {
     "includeDirectory": {
       "type": "boolean"
     },
+    "includeUnread": {
+      "type": "boolean"
+    },
     "messageLimit": {
       "maximum": 100,
       "minimum": 1,
@@ -10366,6 +10387,110 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
         "type": "object"
       },
       "type": "array"
+    },
+    "unread": {
+      "additionalProperties": false,
+      "properties": {
+        "firstInFeed": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "broadcastToChannel": {
+                  "type": "boolean"
+                },
+                "mentionsViewer": {
+                  "type": "boolean"
+                },
+                "messageId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                  "type": "string"
+                },
+                "sequence": {
+                  "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
+                  "type": "string"
+                },
+                "threadRootMessageId": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "messageId",
+                "sequence",
+                "threadRootMessageId",
+                "broadcastToChannel",
+                "mentionsViewer"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hasMore": {
+          "type": "boolean"
+        },
+        "messages": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "broadcastToChannel": {
+                "type": "boolean"
+              },
+              "mentionsViewer": {
+                "type": "boolean"
+              },
+              "messageId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "type": "string"
+              },
+              "sequence": {
+                "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
+                "type": "string"
+              },
+              "threadRootMessageId": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "messageId",
+              "sequence",
+              "threadRootMessageId",
+              "broadcastToChannel",
+              "mentionsViewer"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "messages",
+        "firstInFeed",
+        "hasMore"
+      ],
+      "type": "object"
     },
     "viewer": {
       "additionalProperties": false,
