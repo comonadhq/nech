@@ -76,6 +76,10 @@
       "obligation": "ACCESS-PAGES-01"
     },
     {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
       "path": "apps/app/src/app/w/[workspaceSlug]/connections/page.tsx",
       "obligation": "ACCESS-PAGES-01"
     },
