@@ -1,44 +1,59 @@
 "use client";
 
 import { Alert, Button } from "@nech/ui";
+import { ArrowDown } from "lucide-react";
 import * as React from "react";
-import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
-import {
-  createFeedHistoryController,
-  emptyFeedHistory,
-  mergePaginatedItems,
-  needsFeedHistorySync,
-  resolveFeedHistoryCursor,
-  type FeedHistoryViewState,
-} from "../lib/list-sync";
-import { parseListMessagesResponse } from "../lib/m5-client-model";
 import {
   buildMessageFeedRows,
+  placeNewLine,
+  placeUnsent,
   useClientTimeContext,
 } from "../lib/message-feed-model";
-import { readApiError, readJsonSafe } from "../lib/shared";
-import type {
-  WebConversationMessage,
-  WorkspaceShellView,
-} from "../lib/workspace-shell-model";
+import {
+  countRetried,
+  EMPTY_OUTBOX,
+  nextFailedKey,
+  type Outbox,
+} from "../lib/outbox";
+import { isInFeed, type UnreadMessage } from "../lib/read-position";
+import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { ArtefactAttachmentPicker } from "./feed/artefact-attachment-picker";
 import { MessageCard } from "./feed/message-card";
-import { FeedDayDivider } from "./feed/message-card-header";
-import type { ActiveMemberOption } from "./message-composer";
-import { useWorkspaceEvent } from "./workspace-chrome";
+import { FeedDayDivider, FeedNewLine } from "./feed/message-card-header";
+import { UnsentMessage } from "./feed/unsent-message";
+import { useFeedHistory } from "./feed/use-feed-history";
+import { useMessageScroll } from "./feed/use-message-scroll";
+import type { Reading } from "./feed/use-reading";
+import { useIsTouchScreen } from "./feed/use-touch-screen";
+import { COMPOSER_INPUT_ID, type ActiveMemberOption } from "./message-composer";
 
 export { ArtefactAttachmentPicker, MessageCard };
+
+const MAX_SEEK_PAGES = 5;
+
+type FeedPlace =
+  | { readonly kind: "ready" }
+  | {
+      readonly kind: "seeking";
+      readonly target: UnreadMessage | null;
+      readonly pageLimit: number;
+      readonly hasAskedForPage: boolean;
+    };
 
 export interface MessageFeedProps {
   readonly workspaceSlug: string;
   readonly view: WorkspaceShellView;
   readonly activeLabel: string;
   readonly members: readonly ActiveMemberOption[];
+  readonly reading: Reading;
+  readonly outbox?: Outbox | undefined;
   readonly activeThreadRootId?: string | null;
   readonly refreshTick?: number | undefined;
   readonly onOpenThread: (rootMessageId: string) => void;
   readonly onOpenRevisions: (messageId: string) => void;
   readonly onMutated: () => Promise<void>;
+  readonly onRetryUnsent?: ((key: string) => void) | undefined;
+  readonly onDeleteUnsent?: ((key: string) => void) | undefined;
 }
 
 export function MessageFeed({
@@ -46,170 +61,38 @@ export function MessageFeed({
   view,
   activeLabel,
   members,
+  reading,
+  outbox = EMPTY_OUTBOX,
   activeThreadRootId = null,
   refreshTick,
   onOpenThread,
   onOpenRevisions,
   onMutated,
+  onRetryUnsent,
+  onDeleteUnsent,
 }: MessageFeedProps): React.JSX.Element {
-  const conversation = view.messages[0]?.conversationId ?? "";
-  const headCursorRef = React.useRef<string | null>(view.nextBeforeSequence);
-  headCursorRef.current = view.nextBeforeSequence;
-  const refreshTickRef = React.useRef<number>(refreshTick ?? 0);
-  refreshTickRef.current = refreshTick ?? 0;
-  const lastRefreshRef = React.useRef<{
-    headCursor: string | null;
-    refreshTick: number;
-  }>({
-    headCursor: view.nextBeforeSequence,
-    refreshTick: refreshTick ?? 0,
-  });
-
-  const fetchHistoryPage = React.useCallback(
-    async (
-      targetConversation: string,
-      beforeSequence: string,
-      signal: AbortSignal,
-    ): Promise<
-      | {
-          readonly ok: true;
-          readonly messages: readonly WebConversationMessage[];
-          readonly nextBeforeSequence: string | null;
-        }
-      | { readonly ok: false; readonly error: string }
-    > => {
-      try {
-        const response = await fetch(
-          "/api/workspaces/" +
-            workspaceSlug +
-            "/messages?" +
-            new URLSearchParams({
-              conversationId: targetConversation,
-              beforeSequence,
-              limit: "50",
-            }),
-          {
-            signal,
-            headers: { [EXPECTED_WORKSPACE_ID_HEADER]: view.workspace.id },
-          },
-        );
-        const raw = await readJsonSafe(response);
-        const page = parseListMessagesResponse(raw);
-        if (!response.ok || !page) {
-          return {
-            ok: false,
-            error: readApiError(raw, "Unable to load older threads."),
-          };
-        }
-        return {
-          ok: true,
-          messages: page.messages,
-          nextBeforeSequence: page.nextBeforeSequence,
-        };
-      } catch {
-        return { ok: false, error: "Unable to load older threads." };
-      }
-    },
-    [workspaceSlug, view.workspace.id],
-  );
-  const fetchHistoryPageRef = React.useRef(fetchHistoryPage);
-  fetchHistoryPageRef.current = fetchHistoryPage;
-
-  const [feedState, setFeedState] = React.useState<
-    FeedHistoryViewState<WebConversationMessage>
-  >(() => ({
-    history: emptyFeedHistory<WebConversationMessage>(conversation),
-    loading: false,
-    error: "",
+  const [place, setPlace] = React.useState<FeedPlace>(() => ({
+    kind: "seeking",
+    target: reading.unseen.find(isInFeed) ?? null,
+    pageLimit: MAX_SEEK_PAGES,
+    hasAskedForPage: false,
   }));
-  const [controller] = React.useState(() =>
-    createFeedHistoryController<WebConversationMessage>({
-      initialConversationId: conversation,
-      fetchPage: (targetConversation, beforeSequence, signal) =>
-        fetchHistoryPageRef.current(targetConversation, beforeSequence, signal),
-      getKey: (item) => item.id,
-      onChange: setFeedState,
-    }),
-  );
-
-  const mountedConversationRef = React.useRef(conversation);
-  const lastAutoAnchorSyncRef = React.useRef<{
-    head: string | null;
-    anchor: string | null;
-    pages: number;
-  } | null>(null);
-  React.useEffect(() => {
-    if (mountedConversationRef.current !== conversation) {
-      mountedConversationRef.current = conversation;
-      controller.reset(conversation);
-      lastAutoAnchorSyncRef.current = null;
-      lastRefreshRef.current = {
-        headCursor: headCursorRef.current,
-        refreshTick: refreshTickRef.current,
-      };
-    }
-    return () => controller.cancel();
-  }, [controller, conversation]);
-
-  React.useEffect(() => {
-    const nextTick = refreshTick ?? 0;
-    const prev = lastRefreshRef.current;
-    lastRefreshRef.current = {
-      headCursor: view.nextBeforeSequence,
-      refreshTick: nextTick,
-    };
-    const refreshChanged =
-      prev.headCursor !== view.nextBeforeSequence ||
-      prev.refreshTick !== nextTick;
-    const anchorDrifted = needsFeedHistorySync(
-      feedState.history,
-      conversation,
-      view.nextBeforeSequence,
-    );
-    if (!refreshChanged && !anchorDrifted) {
-      return;
-    }
-    if (!refreshChanged && anchorDrifted) {
-      const attempt = lastAutoAnchorSyncRef.current;
-      if (
-        attempt !== null &&
-        attempt.head === view.nextBeforeSequence &&
-        attempt.anchor === feedState.history.anchorHeadCursor &&
-        attempt.pages === feedState.history.pagesLoaded
-      ) {
-        return;
-      }
-      lastAutoAnchorSyncRef.current = {
-        head: view.nextBeforeSequence,
-        anchor: feedState.history.anchorHeadCursor,
-        pages: feedState.history.pagesLoaded,
-      };
-    } else {
-      lastAutoAnchorSyncRef.current = null;
-    }
-    void controller.sync(conversation, view.nextBeforeSequence);
-  }, [
-    controller,
-    conversation,
-    view.nextBeforeSequence,
+  const isAtEndRef = React.useRef(false);
+  const isAtEndNow = React.useCallback(() => isAtEndRef.current, []);
+  const history = useFeedHistory({
+    workspaceSlug,
+    view,
     refreshTick,
-    feedState.history,
-  ]);
-
-  const refreshLoadedHistory = React.useCallback(async () => {
-    await controller.sync(conversation, headCursorRef.current);
-  }, [controller, conversation]);
-
+    isSeeking: place.kind === "seeking",
+    isAtEnd: reading.view.isAtEnd,
+    isAtEndNow,
+  });
+  const { messages: orderedMessages, loading, error, loadOlder } = history;
+  const { refresh } = history;
   const handleMutated = React.useCallback(async () => {
     await onMutated();
-    if (refreshTick === undefined) {
-      await refreshLoadedHistory();
-    }
-  }, [onMutated, refreshTick, refreshLoadedHistory]);
-
-  useWorkspaceEvent(["shell"], () => {
-    void refreshLoadedHistory();
-  });
+    if (refreshTick === undefined) await refresh();
+  }, [onMutated, refresh, refreshTick]);
 
   const latestViewMessage = view.messages[view.messages.length - 1];
   const timeRefreshKey =
@@ -217,47 +100,129 @@ export function MessageFeed({
       ? `${view.messages.length}:${latestViewMessage.id}:${latestViewMessage.postedAt}`
       : "empty";
   const timeContext = useClientTimeContext(timeRefreshKey);
-  const { history, loading, error } = feedState;
-  const older = history.conversationId === conversation ? history.items : [];
-  const cursor = resolveFeedHistoryCursor(
-    history,
-    conversation,
-    view.nextBeforeSequence,
-  );
-  async function loadOlder(): Promise<void> {
-    await controller.loadOlder(conversation, view.nextBeforeSequence);
+  const [seek, setSeek] = React.useState(reading.seek);
+  if (seek !== reading.seek) {
+    setSeek(reading.seek);
+    if (reading.seek !== null) {
+      setPlace({
+        kind: "seeking",
+        target: reading.seek.target,
+        pageLimit: history.pagesLoaded + MAX_SEEK_PAGES,
+        hasAskedForPage: false,
+      });
+    }
   }
-  if (view.messages.length === 0) {
+  const { contentRef, showMessage, showEnd, focusView } = useMessageScroll({
+    isReady: place.kind === "ready",
+    isUnseen: reading.isUnseen,
+    onSeen: reading.reportSeen,
+    onViewChange: (next) => {
+      isAtEndRef.current = next.isAtEnd;
+      reading.reportView(next);
+    },
+  });
+
+  const oldest = orderedMessages[0];
+  const mustLoadOlder =
+    place.kind === "seeking" &&
+    place.target !== null &&
+    oldest !== undefined &&
+    BigInt(oldest.sequence) > BigInt(place.target.sequence) &&
+    history.hasOlder &&
+    (error === "" || !place.hasAskedForPage) &&
+    history.pagesLoaded < place.pageLimit;
+
+  React.useEffect(() => {
+    if (!mustLoadOlder || loading) return;
+    setPlace((current) =>
+      current.kind === "seeking"
+        ? { ...current, hasAskedForPage: true }
+        : current,
+    );
+    loadOlder();
+  }, [loadOlder, loading, mustLoadOlder]);
+
+  React.useLayoutEffect(() => {
+    if (place.kind !== "seeking" || mustLoadOlder) return;
+    const { target } = place;
+    if (target === null) {
+      showEnd();
+    } else {
+      const shown =
+        orderedMessages.find(
+          (message) => BigInt(message.sequence) >= BigInt(target.sequence),
+        ) ?? orderedMessages.at(-1);
+      if (shown !== undefined) showMessage(shown.id);
+    }
+    setPlace({ kind: "ready" });
+  }, [mustLoadOlder, orderedMessages, place, showEnd, showMessage]);
+
+  const writtenCount = React.useRef(outbox.length);
+  React.useLayoutEffect(() => {
+    if (outbox.length > writtenCount.current) showEnd();
+    writtenCount.current = outbox.length;
+  }, [outbox.length, showEnd]);
+
+  const isTouch = useIsTouchScreen();
+  const keepFocus = (unsentKey: string | null): void => {
+    requestAnimationFrame(() => {
+      const nextButton =
+        unsentKey === null
+          ? null
+          : document.querySelector<HTMLElement>(
+              `[data-unsent-key="${CSS.escape(unsentKey)}"] button`,
+            );
+      if (nextButton !== null) nextButton.focus();
+      else if (isTouch) focusView();
+      else document.getElementById(COMPOSER_INPUT_ID)?.focus();
+    });
+  };
+
+  if (orderedMessages.length === 0 && outbox.length === 0) {
     return (
-      <div className="mx-auto w-full max-w-4xl rounded-xl border border-dashed border-edge-strong bg-surface p-8 text-center">
-        <h2 className="text-base font-semibold text-ink">
-          Start the conversation in {activeLabel}
-        </h2>
-        <p className="mt-1 text-sm text-ink-muted">
-          Messages posted here are persisted atomically through the Nech API
-          with monotonic sequence numbers.
-        </p>
+      <div ref={contentRef} className="w-full max-w-4xl">
+        <div className="mx-auto w-full rounded-xl border border-dashed border-edge-strong bg-surface p-8 text-center">
+          <h2 className="text-base font-semibold text-ink">
+            Start the conversation in {activeLabel}
+          </h2>
+          <p className="mt-1 text-sm text-ink-muted">
+            Messages posted here are persisted atomically through the Nech API
+            with monotonic sequence numbers.
+          </p>
+        </div>
       </div>
     );
   }
 
-  const orderedMessages = mergePaginatedItems(
-    older,
-    view.messages,
-    (item) => item.id,
+  const feedRows = placeUnsent(
+    placeNewLine(
+      buildMessageFeedRows(orderedMessages, timeContext),
+      reading.newLine?.sequence ?? null,
+    ),
+    outbox,
   );
-  const feedRows = buildMessageFeedRows(orderedMessages, timeContext);
+  const { firstVisibleSequence, isAtEnd } = reading.view;
+  const newBelow = reading.unseen.filter(
+    (message) =>
+      isInFeed(message) &&
+      firstVisibleSequence !== null &&
+      BigInt(message.sequence) >= BigInt(firstVisibleSequence),
+  ).length;
 
   return (
-    <div className="w-full max-w-4xl">
+    <div ref={contentRef} className="w-full max-w-4xl">
       {error ? <Alert tone="danger">{error}</Alert> : null}
-      {cursor ? (
+      {mustLoadOlder ? (
+        <p aria-live="polite" className="mb-3 text-xs text-ink-muted">
+          Loading the first unread Message...
+        </p>
+      ) : history.hasOlder ? (
         <div className="mb-3">
           <Button
             size="sm"
             variant="secondary"
             disabled={loading}
-            onClick={() => void loadOlder()}
+            onClick={loadOlder}
           >
             Load older threads
           </Button>
@@ -265,7 +230,9 @@ export function MessageFeed({
       ) : null}
       <ol
         data-testid="message-feed"
+        data-place={place.kind}
         aria-label="Conversation messages"
+        aria-busy={place.kind === "seeking"}
         className="space-y-0.5"
       >
         {feedRows.map((row) => {
@@ -278,6 +245,8 @@ export function MessageFeed({
                   label={row.label}
                 />
               );
+            case "new_line":
+              return <FeedNewLine key="new-line" />;
             case "message":
               return (
                 <MessageCard
@@ -289,11 +258,32 @@ export function MessageFeed({
                   activeThreadRootId={activeThreadRootId}
                   grouped={row.grouped}
                   timeContext={timeContext}
+                  unreadReplyCount={
+                    reading.unreadThreads.get(row.message.id)?.count
+                  }
                   onOpenThread={onOpenThread}
                   onOpenRevisions={onOpenRevisions}
                   onMutated={handleMutated}
                 />
               );
+            case "unsent": {
+              const key = row.entry.submission.idempotencyKey;
+              return (
+                <UnsentMessage
+                  key={key}
+                  entry={row.entry}
+                  retriedCount={countRetried(outbox, key)}
+                  onRetry={() => {
+                    onRetryUnsent?.(key);
+                    keepFocus(null);
+                  }}
+                  onDelete={() => {
+                    onDeleteUnsent?.(key);
+                    keepFocus(nextFailedKey(outbox, key));
+                  }}
+                />
+              );
+            }
             default: {
               const unhandled: never = row;
               return unhandled;
@@ -301,6 +291,26 @@ export function MessageFeed({
           }
         })}
       </ol>
+      {place.kind === "ready" && !isAtEnd ? (
+        <div className="pointer-events-none sticky bottom-2 z-10 -mt-8 flex h-8 justify-center">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            data-testid="jump-to-newest"
+            className="pointer-events-auto rounded-full shadow-card"
+            onClick={() => {
+              showEnd();
+              focusView();
+            }}
+          >
+            <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>
+              Newest{newBelow > 0 ? ` (${newBelow} new)` : " Message"}
+            </span>
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

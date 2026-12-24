@@ -122,6 +122,7 @@ export {
   useColorScheme,
   type ColorSchemeValue,
 } from "./components/color-scheme";
+export { useSendKey, type SendKey } from "./components/send-key";
 export { cn } from "./lib/cn";
 export { isElementVisibleInScrollAncestors } from "./lib/scroll-visibility";
 export {

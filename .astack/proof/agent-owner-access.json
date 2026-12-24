@@ -1,14 +1,14 @@
 {
   "version": 1,
   "change": "agent-owner-access",
-  "base": "e8c07600aa0d26c9788a7ac31ce053c7c41061d2",
+  "base": "94e055ea9f8bde3c47ade7c6cc9b3baaa494bfe4",
   "scope": [
     {
       "path": ".astack/agent-owner-access-links.json",
       "obligation": "ACCESS-REFUSED-01"
     },
     {
-      "path": ".astack/archive/migration-resume-batches.json",
+      "path": ".astack/archive/app-redesign-b04.json",
       "obligation": "ACCESS-REFUSED-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "ACCESS-REFUSED-01"
     },
     {
-      "path": ".astack/proof/migration-resume-batches.json",
+      "path": ".astack/proof/app-redesign-b04.json",
       "obligation": "ACCESS-REFUSED-01"
     },
     {
@@ -113,6 +113,10 @@
     },
     {
       "path": "apps/app/src/components/connections/selected-connection-panel.tsx",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/lib/agent-onboarding-model.ts",
       "obligation": "ACCESS-PAGES-01"
     },
     {
@@ -309,6 +313,10 @@
     },
     {
       "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
       "obligation": "ACCESS-REFUSED-01"
     },
     {

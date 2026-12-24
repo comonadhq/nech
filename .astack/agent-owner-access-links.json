@@ -55,7 +55,12 @@
         "access-page-no-owner",
         "access-page-revoked",
         "access-page-permitted",
+        "access-page-member",
         "access-page-deliveries",
+        "access-page-deliveries-states",
+        "access-page-deliveries-unknown",
+        "access-page-deliveries-warning",
+        "access-page-created-guide",
         "access-connections-journey",
         "access-connections-late-owner",
         "access-connections-axe"

@@ -18,9 +18,10 @@ export function ArtefactAttachmentPicker({
   disabled = false,
   onChange,
 }: ArtefactAttachmentPickerProps): React.JSX.Element | null {
-  if (artefacts.length === 0) return null;
-
   const selectedSet = new Set(selectedVersionIds);
+  const listed = new Set(artefacts.map((item) => item.versionId));
+  const unavailable = selectedVersionIds.filter((id) => !listed.has(id));
+  if (artefacts.length === 0 && unavailable.length === 0) return null;
 
   function toggleVersion(versionId: string): void {
     if (selectedSet.has(versionId)) {
@@ -36,7 +37,21 @@ export function ArtefactAttachmentPicker({
         <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
         <span>Attach clean artefacts (max 10)</span>
       </p>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex max-h-[min(8rem,20dvh)] flex-wrap gap-1.5 overflow-y-auto p-0.5">
+        {unavailable.map((versionId) => (
+          <Button
+            key={versionId}
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={disabled}
+            className="h-7 px-2 text-xs"
+            data-testid="unavailable-artefact-chip"
+            onClick={() => toggleVersion(versionId)}
+          >
+            Remove a file that is not available
+          </Button>
+        ))}
         {artefacts.map((item) => {
           const isSelected = selectedSet.has(item.versionId);
           return (

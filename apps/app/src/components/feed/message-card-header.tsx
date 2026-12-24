@@ -96,6 +96,21 @@ export function MessageCardHeader({
   );
 }
 
+export function FeedNewLine(): React.JSX.Element {
+  return (
+    <li data-testid="feed-new-line" className="py-2">
+      <div
+        role="separator"
+        aria-label="New Messages"
+        className="flex items-center gap-3"
+      >
+        <span aria-hidden="true" className="h-px flex-1 bg-accent" />
+        <span className="text-xs font-semibold text-accent">New</span>
+      </div>
+    </li>
+  );
+}
+
 export function FeedDayDivider({
   dayKey,
   label,

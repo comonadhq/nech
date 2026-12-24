@@ -5,7 +5,7 @@ import type {
   WorkspaceShellDirectMessageDto,
 } from "@nech/contracts";
 import { Badge, Button, ShellHeader } from "@nech/ui";
-import { CheckCheck, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import Link from "next/link";
 import type * as React from "react";
 import type { WebSearchMessageHit } from "../../lib/workspace-shell-model";
@@ -21,15 +21,11 @@ interface ConversationHeaderProps {
   readonly activeChannel: WorkspaceShellChannelDto | null;
   readonly activeDm: WorkspaceShellDirectMessageDto | null;
   readonly activeIsArchived: boolean;
-  readonly activeUnreadCount: number;
   readonly activeExternalCount?: number | undefined;
   readonly shareThreadRoots?: readonly ShareThreadRoot[] | undefined;
-  readonly canMarkLoadedRead: boolean;
-  readonly markingRead: boolean;
   readonly canManageActiveChannel: boolean;
   readonly hasActiveConversation: boolean;
   readonly onSelectSearchHit: (hit: WebSearchMessageHit) => void;
-  readonly onMarkActiveRead: () => void;
   readonly onChannelUpdated: (nextSlug: string) => void;
   readonly onChannelArchived: () => void;
   readonly onRefresh: () => void;
@@ -43,15 +39,11 @@ export function ConversationHeader({
   activeChannel,
   activeDm,
   activeIsArchived,
-  activeUnreadCount,
   activeExternalCount = 0,
   shareThreadRoots = [],
-  canMarkLoadedRead,
-  markingRead,
   canManageActiveChannel,
   hasActiveConversation,
   onSelectSearchHit,
-  onMarkActiveRead,
   onChannelUpdated,
   onChannelArchived,
   onRefresh,
@@ -117,23 +109,6 @@ export function ConversationHeader({
           activeConversationLabel={activeLabel}
           onSelectHit={onSelectSearchHit}
         />
-        {canMarkLoadedRead ? (
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            data-testid="mark-read-button"
-            disabled={markingRead}
-            onClick={onMarkActiveRead}
-          >
-            <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>
-              {markingRead
-                ? "Marking..."
-                : `Mark as read (${activeUnreadCount})`}
-            </span>
-          </Button>
-        ) : null}
         {canManageActiveChannel &&
         activeChannel !== null &&
         !activeIsArchived ? (

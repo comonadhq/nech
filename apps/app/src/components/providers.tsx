@@ -20,6 +20,7 @@ import {
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import * as React from "react";
 import type { PendingSubmission } from "../lib/pending-send";
+import { ChatMemoryProvider, useChatMemory } from "./chat-memory-provider";
 
 interface PendingSendContextValue {
   readonly getPending: (workspaceId: string) => PendingSubmission | null;
@@ -46,22 +47,17 @@ export function useOptionalWorkspaceId(): string | undefined {
   return React.useContext(WorkspaceIdentityContext);
 }
 
-export function usePendingSend(workspaceId: string): {
-  readonly pendingSend: PendingSubmission | null;
-  readonly setPendingSend: (pending: PendingSubmission | null) => void;
-  readonly clearAllPending: () => void;
-} {
-  const ctx = React.useContext(PendingSendContext);
-  return {
-    pendingSend: ctx.getPending(workspaceId),
-    setPendingSend: React.useCallback(
-      (pending: PendingSubmission | null) => {
-        ctx.setPending(workspaceId, pending);
-      },
-      [ctx, workspaceId],
-    ),
-    clearAllPending: ctx.clearAll,
-  };
+export function useClearUnsent(): () => void {
+  const { clearAll } = React.useContext(PendingSendContext);
+  const memory = useChatMemory();
+  return React.useCallback(() => {
+    clearAll();
+    memory.clear();
+  }, [clearAll, memory]);
+}
+
+export function useClearPendingReplies(): () => void {
+  return React.useContext(PendingSendContext).clearAll;
 }
 
 export function usePendingThreadReply(
@@ -199,7 +195,7 @@ export function Providers({
       <NuqsAdapter>
         <QueryClientProvider client={queryClient}>
           <PendingSendContext.Provider value={pendingContextValue}>
-            {children}
+            <ChatMemoryProvider>{children}</ChatMemoryProvider>
             <OverlayHost
               toast={{
                 className: TOAST_REGION_CLASS,

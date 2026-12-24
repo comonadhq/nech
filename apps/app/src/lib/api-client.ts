@@ -683,6 +683,7 @@ export async function loadShell(
           ? String(query.messageLimit)
           : undefined,
       includeDirectory: query?.includeDirectory === true ? "true" : undefined,
+      includeUnread: query?.includeUnread === true ? "true" : undefined,
     },
     parse: parseWorkspaceShellResponse,
     malformedMessage: "malformed workspace shell response",

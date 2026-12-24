@@ -32,7 +32,7 @@ export default async function WorkspaceDirectMessagePage({
   const normalizedId = conversationId.toLowerCase();
   const outcome = await loadWorkspaceShell(
     workspaceSlug,
-    { conversationId: normalizedId, messageLimit: 50 },
+    { conversationId: normalizedId, messageLimit: 50, includeUnread: true },
     { allowFallback: false },
   );
 
@@ -45,7 +45,13 @@ export default async function WorkspaceDirectMessagePage({
       ) {
         notFound();
       }
-      return <WorkspaceShellClient initialView={outcome.view} routeKind="dm" />;
+      return (
+        <WorkspaceShellClient
+          key={normalizedId}
+          initialView={outcome.view}
+          routeKind="dm"
+        />
+      );
     }
     case "unauthenticated": {
       const nextTarget = workspaceTarget(

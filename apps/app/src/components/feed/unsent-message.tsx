@@ -1,0 +1,79 @@
+"use client";
+
+import { Alert, Button } from "@nech/ui";
+import { RotateCcw, Trash2 } from "lucide-react";
+import type * as React from "react";
+import type { OutboxEntry } from "../../lib/outbox";
+
+export function UnsentMessage({
+  entry,
+  retriedCount,
+  onRetry,
+  onDelete,
+}: {
+  readonly entry: OutboxEntry;
+  readonly retriedCount: number;
+  readonly onRetry: () => void;
+  readonly onDelete: () => void;
+}): React.JSX.Element {
+  const { status, submission } = entry;
+  const isFailed = status.kind === "failed";
+  const fileCount = submission.artefactVersionIds?.length ?? 0;
+  return (
+    <li
+      data-testid="unsent-message"
+      data-status={status.kind}
+      data-unsent-key={submission.idempotencyKey}
+      className={
+        isFailed
+          ? "rounded-lg border-l-2 border-l-danger bg-danger-subtle px-3 py-2"
+          : "rounded-lg px-3 py-2"
+      }
+    >
+      <div className="pl-11">
+        <p className="whitespace-pre-wrap break-words text-sm text-ink">
+          {submission.text}
+        </p>
+        {fileCount > 0 ? (
+          <p className="mt-1 text-xs text-ink-muted">
+            {fileCount === 1
+              ? "1 file attached"
+              : `${fileCount} files attached`}
+          </p>
+        ) : null}
+        {isFailed ? (
+          <Alert
+            tone="danger"
+            className="mt-1 border-0 bg-transparent p-0 text-xs font-medium"
+          >
+            {entry.mayHaveArrived ? "Not confirmed." : "Not sent."}{" "}
+            {status.reason}
+          </Alert>
+        ) : (
+          <p aria-live="polite" className="mt-1 text-xs text-ink-muted">
+            {status.kind === "sent" ? "Sent" : "Sending..."}
+          </p>
+        )}
+        {isFailed ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" onClick={onRetry}>
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                {retriedCount > 1 ? `Retry ${retriedCount} in order` : "Retry"}
+              </span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={onDelete}
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Delete</span>
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    </li>
+  );
+}

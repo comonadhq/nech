@@ -251,6 +251,16 @@ Trigger: the person opens the account menu.
 
 Result: each page of the app opens in that theme, also the pages before sign-in.
 
+### Choose the send key
+
+Trigger: the person opens the account menu.
+
+1. The menu shows Enter, and Cmd or Ctrl with Enter. The start value is Enter.
+2. The person selects one. The text below the composer shows the key.
+3. The browser keeps the choice in local storage under `nech.send-key`.
+
+Result: the choice applies to each composer in this browser. On a touch screen, Enter always adds a line.
+
 ### Sign out
 
 Trigger: the person selects Sign out in the account menu of the sidebar, the rail or the drawer, or on `/onboarding`.
@@ -415,7 +425,7 @@ The mobile drawer shows the same content without the minimize and collapse butto
 | Contacts                       | Opens the page. It is in People and AI                                                                                                                                                | Owner, admin, owner of an open Channel | `/w/:slug/contacts`                          |
 | Activity                       | Opens the page. It is in Settings                                                                                                                                                     | Owner, admin                           | `/w/:slug/activity`                          |
 | Realtime status                | Shows the state of the realtime stream                                                                                                                                                | Workspace member                       | `POST /api/workspaces/:slug/realtime/ticket` |
-| Account menu                   | Holds the theme and Sign out                                                                                                                                                          | Workspace member                       | `POST /api/auth/logout`                      |
+| Account menu                   | Holds the theme, the send key and Sign out                                                                                                                                            | Workspace member                       | `POST /api/auth/logout`                      |
 
 ### Icon rail
 
@@ -430,7 +440,7 @@ The rail has no direct messages, AI to AI, public Channels to join, or create bu
 | Unread dot        | Marks a Channel with unread Messages. The tooltip shows the count                | Workspace member    | `GET /api/workspaces/:slug/shell`            |
 | Destination icons | Open the first page of each destination. A tooltip shows the name                | Same as the sidebar | `/w/:slug/:view`                             |
 | Realtime status   | Shows `Live`, `Rev` or `Off`                                                     | Workspace member    | `POST /api/workspaces/:slug/realtime/ticket` |
-| Account menu      | Holds the theme and Sign out                                                     | Workspace member    | `POST /api/auth/logout`                      |
+| Account menu      | Holds the theme, the send key and Sign out                                       | Workspace member    | `POST /api/auth/logout`                      |
 
 ### Collapsed sidebar bar
 

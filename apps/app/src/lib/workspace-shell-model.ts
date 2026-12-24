@@ -28,6 +28,7 @@ import type {
   WorkspaceShellParticipantDto,
   WorkspaceShellResponseDto,
 } from "@nech/contracts";
+import { type UnreadMessage, type UnreadMessages } from "./read-position";
 import { isRecord } from "./shared";
 
 type ParticipantDirectoryFacts = NonNullable<
@@ -122,6 +123,7 @@ export interface WebWorkspaceShellResponse {
   readonly activeConversation: WorkspaceShellResponseDto["activeConversation"];
   readonly messages: readonly WebConversationMessage[];
   readonly nextBeforeSequence: string | null;
+  readonly unread?: UnreadMessages | undefined;
 }
 
 export interface WorkspaceShellView extends WebWorkspaceShellResponse {
@@ -958,6 +960,37 @@ export function parseConversationMessage(
   return undefined;
 }
 
+const POSITIVE_SEQUENCE_PATTERN = /^[1-9][0-9]*$/;
+
+function isUnreadMessage(raw: unknown): raw is UnreadMessage {
+  return (
+    isRecord(raw) &&
+    typeof raw.messageId === "string" &&
+    typeof raw.sequence === "string" &&
+    POSITIVE_SEQUENCE_PATTERN.test(raw.sequence) &&
+    isNullableString(raw.threadRootMessageId) &&
+    typeof raw.broadcastToChannel === "boolean" &&
+    typeof raw.mentionsViewer === "boolean"
+  );
+}
+
+function parseUnreadMessages(raw: unknown): UnreadMessages | undefined {
+  if (
+    !isRecord(raw) ||
+    !Array.isArray(raw.messages) ||
+    !raw.messages.every(isUnreadMessage) ||
+    typeof raw.hasMore !== "boolean" ||
+    (raw.firstInFeed !== null && !isUnreadMessage(raw.firstInFeed))
+  ) {
+    return undefined;
+  }
+  return {
+    messages: raw.messages,
+    firstInFeed: raw.firstInFeed,
+    hasMore: raw.hasMore,
+  };
+}
+
 export function parseWorkspaceShellResponse(
   raw: unknown,
 ): WebWorkspaceShellResponse | undefined {
@@ -1027,6 +1060,9 @@ export function parseWorkspaceShellResponse(
     if (parsedMsg === undefined) return undefined;
     messages.push(parsedMsg);
   }
+  const unread =
+    raw.unread === undefined ? undefined : parseUnreadMessages(raw.unread);
+  if (raw.unread !== undefined && unread === undefined) return undefined;
   return {
     workspace: {
       id: raw.workspace.id,
@@ -1056,6 +1092,7 @@ export function parseWorkspaceShellResponse(
     activeConversation: parsedActiveConv.value,
     messages,
     nextBeforeSequence: raw.nextBeforeSequence,
+    ...(unread !== undefined ? { unread } : {}),
   };
 }
 

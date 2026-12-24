@@ -10,6 +10,7 @@ import {
   TriggerMenuEmpty as UiTriggerMenuEmpty,
   TriggerMenuStatus as UiTriggerMenuStatus,
 } from "@ui-sdk/react/trigger-menu";
+import { Textarea as UiTextarea } from "@ui-sdk/react/textarea";
 import type * as React from "react";
 import { cn } from "../lib/cn";
 
@@ -21,13 +22,15 @@ export {
 type UiTriggerMenuInputProps = React.ComponentProps<typeof UiTriggerMenuInput>;
 export interface TriggerMenuInputProps extends Omit<
   UiTriggerMenuInputProps,
-  "className"
+  "className" | "render"
 > {
   readonly className?: string | undefined;
+  readonly autoResize?: boolean | undefined;
 }
 
 export function TriggerMenuInput({
   className,
+  autoResize = false,
   ...props
 }: TriggerMenuInputProps): React.JSX.Element | null {
   return (
@@ -36,6 +39,7 @@ export function TriggerMenuInput({
         "flex min-h-[84px] w-full rounded-md border border-edge bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted transition-colors hover:border-edge-strong focus-visible:border-accent disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-60",
         className,
       )}
+      {...(autoResize ? { render: <UiTextarea autoResize /> } : {})}
       {...props}
     />
   );
