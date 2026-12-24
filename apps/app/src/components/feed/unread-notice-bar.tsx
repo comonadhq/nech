@@ -23,20 +23,22 @@ function describeNotice(notice: Reading["notice"]): string | null {
 export function UnreadNoticeBar({
   reading,
   onOpenThread,
-  onMarked,
+  onClosedAfterPress,
 }: {
   readonly reading: Reading;
   readonly onOpenThread: (rootMessageId: string) => void;
-  readonly onMarked: () => void;
+  readonly onClosedAfterPress: (readerIsIn: "feed" | "thread") => void;
 }): React.JSX.Element | null {
   const { notice, isMarking, markError } = reading;
   const text = describeNotice(notice);
-  const hasMarkedRef = React.useRef(false);
+  const pressedForRef = React.useRef<"feed" | "thread" | null>(null);
   React.useEffect(() => {
-    if (text !== null || !hasMarkedRef.current) return;
-    hasMarkedRef.current = false;
-    if (document.activeElement === document.body) onMarked();
-  }, [onMarked, text]);
+    const readerIsIn = pressedForRef.current;
+    if (text !== null || readerIsIn === null) return;
+    pressedForRef.current = null;
+    if (document.activeElement === document.body)
+      onClosedAfterPress(readerIsIn);
+  }, [onClosedAfterPress, text]);
   if (text === null) return null;
   return (
     <div
@@ -57,9 +59,13 @@ export function UnreadNoticeBar({
         size="sm"
         variant="secondary"
         onClick={() => {
-          if (notice.kind === "threads")
+          if (notice.kind === "threads") {
+            pressedForRef.current = "thread";
             onOpenThread(notice.firstThread.rootMessageId);
-          else reading.goToUnread();
+          } else {
+            pressedForRef.current = "feed";
+            reading.goToUnread();
+          }
         }}
       >
         {notice.kind === "threads" ? "Open Thread" : "Go to the first"}
@@ -71,7 +77,7 @@ export function UnreadNoticeBar({
         data-testid="mark-read-button"
         disabled={isMarking}
         onClick={() => {
-          hasMarkedRef.current = true;
+          pressedForRef.current = "feed";
           reading.markAllRead();
         }}
       >

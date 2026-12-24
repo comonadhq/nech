@@ -70,10 +70,13 @@ interface WorkspaceShellClientProps {
   readonly routeKind?: WorkspaceShellRouteKind | undefined;
 }
 
-function focusFeed(): void {
+function focusReader(readerIsIn: "feed" | "thread"): void {
+  const viewport = '[data-slot="scroll-area-viewport"]';
   document
     .querySelector<HTMLElement>(
-      '[data-slot="scroll-area-viewport"]:has([data-testid="message-feed"])',
+      readerIsIn === "feed"
+        ? `${viewport}:has([data-testid="message-feed"])`
+        : `[data-testid="thread-drawer"] ${viewport}`,
     )
     ?.focus({ preventScroll: true });
 }
@@ -504,7 +507,7 @@ export function WorkspaceShellClient({
       <UnreadNoticeBar
         reading={reading}
         onOpenThread={openThread}
-        onMarked={focusFeed}
+        onClosedAfterPress={focusReader}
       />
 
       <ConversationComposerFooter

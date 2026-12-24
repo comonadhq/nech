@@ -770,6 +770,36 @@ test("[control:b04-e2e-next-thread] a long Thread opens at its root after a shor
   await expect(drawer.getByText("Long root")).toBeInViewport();
 });
 
+test("[control:b04-e2e-bar-focus] the focus moves to the text when the bar goes away", async ({
+  board,
+  page,
+}) => {
+  const { alice, bob } = board;
+  await seedMessages(board, alice, bob, notes(1, 45));
+  await bob.login(page);
+  await waitForPlace(page);
+  await page.getByTestId("jump-to-newest").click();
+  const notice = page.getByTestId("unread-notice");
+  await notice.getByRole("button", { name: "Go to the first" }).press("Enter");
+  await expect(notice).toHaveCount(0);
+  const isFocusAround = (testId: string) =>
+    page.getByTestId(testId).evaluate((content) => {
+      const active = document.activeElement;
+      return (
+        active !== document.body &&
+        (active?.contains(content) === true || content.contains(active))
+      );
+    });
+  await expect.poll(() => isFocusAround("message-feed")).toBe(true);
+  await readAll(board, bob);
+  const root = await alice.message("Release plan");
+  await alice.message("New reply", board.general, root);
+  await notice.getByRole("button", { name: "Open Thread" }).press("Enter");
+  await expect(page.getByTestId("thread-drawer")).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await expect.poll(() => isFocusAround("thread-drawer")).toBe(true);
+});
+
 test("[control:b04-e2e-many-files] with 50 files on a small phone, the list scrolls and the field and Send stay in view", async ({
   board,
   page,
