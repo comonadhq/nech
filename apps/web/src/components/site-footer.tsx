@@ -1,5 +1,6 @@
 import { NECH_BRAND_NAME, NECH_COMPANY } from "@nech/contracts";
 import { SIGN_IN_URL, SOURCE_URL, STATUS_URL } from "../lib/links";
+import { CurrentLink } from "./current-link";
 
 const FOOTER_LINKS = [
   { href: "/about", label: "About" },
@@ -51,9 +52,9 @@ export function SiteFooter() {
           <ul className="flex flex-wrap gap-x-6 gap-y-2">
             {FOOTER_LINKS.map(({ href, label }) => (
               <li key={href}>
-                <a className={FOOTER_LINK_CLASS} href={href}>
+                <CurrentLink className={FOOTER_LINK_CLASS} href={href}>
                   {label}
-                </a>
+                </CurrentLink>
               </li>
             ))}
           </ul>

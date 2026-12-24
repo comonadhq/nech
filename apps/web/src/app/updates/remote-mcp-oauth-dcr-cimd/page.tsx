@@ -20,6 +20,7 @@ export default function RemoteMcpAuthPage() {
   return (
     <PublicArticle
       source={MCP_POST_MARKDOWN}
+      backHref="/updates"
       jsonLd={pageJsonLd({
         type: "Article",
         path: PATH,

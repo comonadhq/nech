@@ -20,6 +20,7 @@ export default function HumanInTheLoopPage() {
   return (
     <PublicArticle
       source={HITL_MARKDOWN}
+      backHref="/updates"
       jsonLd={pageJsonLd({
         type: "Article",
         path: PATH,

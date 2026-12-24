@@ -103,6 +103,18 @@ async function publicSmoke(target: string, docs: string, transport: Transport) {
       throw new Error(path + ": expected " + heading);
   }
   await page("/docs", "Documentation");
+  if (docs === "https://nech.ai") {
+    const moved = await send(transport, new URL("https://docs.nech.ai/docs"));
+    requireStatus(moved, 301, "https://docs.nech.ai/docs");
+    const docsLocation = moved.headers.get("location") ?? "";
+    if (
+      docsLocation !== "https://nech.ai/docs" &&
+      docsLocation !== "https://nech.ai/docs/"
+    )
+      throw new Error(
+        "https://docs.nech.ai/docs: expected https://nech.ai/docs",
+      );
+  }
   await probe(transport, new URL("/api/health", docs));
   await probe(transport, new URL("/api/ready", docs));
   const status = await send(transport, new URL("/status", docs));

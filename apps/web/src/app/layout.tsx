@@ -71,9 +71,14 @@ export default function Layout({ children }: { readonly children: ReactNode }) {
         <ProductLogoSprite />
         {children}
         <script
-          defer
-          data-domain="nech.ai"
-          src="https://plausible.io/js/script.js"
+          async
+          src="https://plausible.io/js/pa-U2CFj3c3zSaEXocwplO9g.js"
+        />
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};plausible.init()",
+          }}
         />
       </body>
     </html>
