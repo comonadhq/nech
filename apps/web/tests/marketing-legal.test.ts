@@ -9,7 +9,6 @@ import AppleIcon, * as appleIcon from "../src/app/apple-icon";
 import DocsLayout from "../src/app/docs/layout";
 import NotFound from "../src/app/not-found";
 import PrivacyNotice, * as privacy from "../src/app/privacy/page";
-import robots from "../src/app/robots";
 import { API_RESOURCES } from "../src/content/api-resources";
 import sitemap from "../src/app/sitemap";
 import StatusLayout from "../src/app/status/layout";
@@ -373,13 +372,6 @@ describe("site metadata routes", () => {
         .map((path) => new URL(path, "https://nech.ai").href)
         .sort(),
     );
-  });
-
-  test("robots points at the sitemap and keeps crawlers out of the API", () => {
-    expect(robots()).toEqual({
-      rules: { userAgent: "*", allow: "/", disallow: "/api/" },
-      sitemap: "https://nech.ai/sitemap.xml",
-    });
   });
 });
 

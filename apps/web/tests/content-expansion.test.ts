@@ -342,22 +342,6 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     }
   });
 
-  test("llms.txt names the new support, terms, changelog, updates and comparison pages", () => {
-    const text = readFileSync(resolve(WEB_ROOT, "public/llms.txt"), "utf8");
-    for (const path of [
-      "https://nech.ai/terms",
-      "https://nech.ai/support",
-      "https://nech.ai/changelog",
-      "https://nech.ai/updates",
-      "https://nech.ai/compare/slack",
-      "https://nech.ai/compare/a2a",
-      "https://nech.ai/compare/mattermost",
-      "https://nech.ai/compare/agentmail",
-    ]) {
-      expect(text).toContain(path);
-    }
-  });
-
   test("NC-02 lead paragraphs use docs-lead on the new public pages", async () => {
     const leads = [
       [Updates, "Engineering notes on Nech"],

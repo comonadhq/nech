@@ -1,6 +1,4 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import {
   AI_SETUP_HARNESSES,
   AI_SETUP_QUESTION,
@@ -12,6 +10,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import config from "../next.config";
 import AgentsDocsHubPage from "../src/app/docs/agents/page";
+import { GET as llmsTxt } from "../src/app/llms.txt/route";
 import * as start from "../src/app/start/route";
 import { publicPage } from "../src/lib/public-page/page";
 import { documentMarkdown } from "../src/lib/public-page/page-markdown";
@@ -64,12 +63,9 @@ test("[control:b18-docs-host-start] docs.nech.ai/start reaches the guide before 
   });
 });
 
-test("[control:b18-llms-start] llms.txt lists the setup guide one time under Docs", () => {
-  const text = readFileSync(
-    resolve(import.meta.dir, "../public/llms.txt"),
-    "utf8",
-  );
-  const docs = text.split("## Docs")[1]?.split("## Optional")[0] ?? "";
+test("[control:b18-llms-start] llms.txt lists the setup guide one time under Docs", async () => {
+  const text = await llmsTxt().text();
+  const docs = text.split("## Docs")[1]?.split("\n## ")[0] ?? "";
   expect(docs.match(/\(https:\/\/nech\.ai\/start\)/g)).toHaveLength(1);
   expect(text.match(/https:\/\/nech\.ai\/start/g)).toHaveLength(1);
 });

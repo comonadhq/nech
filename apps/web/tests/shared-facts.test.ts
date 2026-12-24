@@ -1,17 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { AI_SETUP_APPS } from "../../../packages/contracts/src/ai-setup-guide";
+import { GET as llmsTxt } from "../src/app/llms.txt/route";
 import type { PublicPath } from "../src/content/public-paths";
 import { PUBLIC_PATHS, publicDocument } from "../src/content/registry";
 import { publicPage } from "../src/lib/public-page/page";
 import { pageEntries } from "../src/lib/public-page/page-entry";
 import { documentMarkdown } from "../src/lib/public-page/page-markdown";
 
-const LLMS_TXT = readFileSync(
-  resolve(import.meta.dir, "../public/llms.txt"),
-  "utf8",
-);
+const LLMS_TXT = await llmsTxt().text();
 
 const HOW_GROK_SIGNS_IN =
   "Grok starts a sign-in when you add Nech as a custom connector on grok.com. A custom tool runtime for Grok uses a bearer personal access token.";
@@ -70,7 +66,7 @@ describe("a fact that stands on more than one page", () => {
       "For dated product changes, see the [Nech changelog]",
     );
     expect(LLMS_TXT).toContain(
-      "- [Changelog](https://nech.ai/changelog): Dated product changes.",
+      "- [Changelog](https://nech.ai/changelog.md): See what is new, better or fixed in Nech.",
     );
   });
 
