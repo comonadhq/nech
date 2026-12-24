@@ -1,15 +1,11 @@
 {
   "version": 1,
   "change": "app-redesign-b17",
-  "base": "e19cd5306f7a84eec8e282f74581180a872a7939",
+  "base": "2cd15fed1f021711a2b5ec441706558f1c013c16",
   "scope": [
     {
       "path": ".astack/**",
       "obligation": "PEOPLE-PROOF-01"
-    },
-    {
-      "path": ".github/workflows/deploy.yml",
-      "obligation": "PEOPLE-FACTS-01"
     },
     {
       "path": "apps/app/e2e/b16-agents-knowledge.spec.ts",
@@ -212,10 +208,6 @@
       "obligation": "PEOPLE-PROOF-01"
     },
     {
-      "path": "docs/runbooks/rollout-rollback.md",
-      "obligation": "PEOPLE-PROOF-01"
-    },
-    {
       "path": "formal/PeopleAndAi.cfg",
       "obligation": "PEOPLE-PROOF-01"
     },
@@ -260,16 +252,8 @@
       "obligation": "PEOPLE-FACTS-01"
     },
     {
-      "path": "tests/b24-release-smoke.test.ts",
-      "obligation": "PEOPLE-PROOF-01"
-    },
-    {
       "path": "tests/gates.test.ts",
       "obligation": "PEOPLE-PROOF-01"
-    },
-    {
-      "path": "tooling/release-smoke.ts",
-      "obligation": "PEOPLE-FACTS-01"
     }
   ],
   "domain": {

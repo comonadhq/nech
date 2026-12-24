@@ -16,7 +16,7 @@ Use this procedure for automated `main` releases through `.github/workflows/depl
    - `deploy-worker` deploys `apps/worker` (`node-22`) to Trigger.dev prod.
    - `deploy-app` and `deploy-web` deploy `comonad/nech-app` and `comonad/nech-web` to Vercel `lhr1` in parallel.
    - `publish-cli` builds, runs `bun run test:pack`, and runs `npm publish --provenance --access public` in `packages/sdk/cli` only when the package version is not yet on npm.
-   - `smoke` runs `bun tooling/release-smoke.ts --target https://api.nech.ai --docs https://docs.nech.ai` and `bun tooling/deploy.ts verify`.
+   - `smoke` runs `bun tooling/release-smoke.ts --target https://api.nech.ai --docs https://nech.ai` and `bun tooling/deploy.ts verify`.
 4. To trigger a manual release on `main`, run `workflow_dispatch` on `deploy.yml` with `force_scanner`, `skip_migrations`, or `publish_cli` inputs as needed. Set `publish_cli` to `false` if an npm outage blocks the registry lookup. Set `force_scanner` to `true` to redeploy `nech-scanner`.
 5. If a release fails, restore the previous Fly image with `fly deploy -a nech-api -c infrastructure/fly/fly.toml --image <previous-image>` and revert `nech-scanner` if it changed.
 6. Restore each affected Vercel deployment with `vercel rollback <previous-deployment-url>` in `comonad/nech-app` or `comonad/nech-web`. In `apps/worker`, promote the previous Trigger.dev version with `npx trigger.dev@4.9.1 promote <previous-version> --env prod`.
@@ -25,6 +25,6 @@ Use this procedure for automated `main` releases through `.github/workflows/depl
 ## Verify
 
 Examine the GitHub Actions `deploy` run summary and confirm `smoke` passed on the target commit SHA.
-Confirm `bun tooling/release-smoke.ts --target https://api.nech.ai --docs https://docs.nech.ai` and `bun tooling/deploy.ts verify --api https://api.nech.ai --app https://app.nech.ai --web https://nech.ai` return exit code `0`.
+Confirm `bun tooling/release-smoke.ts --target https://api.nech.ai --docs https://nech.ai` and `bun tooling/deploy.ts verify --api https://api.nech.ai --app https://app.nech.ai --web https://nech.ai` return exit code `0`.
 
 For a local round trip, set `NECH_TOKEN` to a local human access token and run `bun tooling/release-smoke.ts` after starting the local API and export workers.

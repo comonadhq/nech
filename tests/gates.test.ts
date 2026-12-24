@@ -229,6 +229,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/waiting-list-open.json",
       ".astack/archive/chat-experience-and-avatars.json",
       ".astack/archive/app-redesign-b01.json",
+      ".astack/archive/deploy-smoke-docs-address.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -324,7 +325,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
     expect(proof.change).toBe("app-redesign-b17");
-    expect(proof.base).toBe("e19cd5306f7a84eec8e282f74581180a872a7939");
+    expect(proof.base).toBe("2cd15fed1f021711a2b5ec441706558f1c013c16");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Surface");
     expect(domain.glossary).toBe("CONTEXT.md");
