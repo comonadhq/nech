@@ -474,3 +474,5 @@ export {
   type PlainMessagePreviewInput,
   type PreviewMentionLike,
 } from "./rich-text-preview";
+export * from "./ai-setup";
+export * from "./ai-setup-guide";

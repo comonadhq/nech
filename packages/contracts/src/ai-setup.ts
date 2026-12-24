@@ -1,0 +1,197 @@
+import type { ParticipantScopeDto } from "./contracts.generated";
+
+export interface AiSetupClient {
+  readonly clientIdUri: string | null;
+  readonly clientName: string;
+  readonly redirectUri: string;
+}
+
+export interface ClientApproval extends AiSetupClient {
+  readonly connectionId: string;
+  readonly participantId: string;
+  readonly participantDisplayName: string;
+  readonly provider: string;
+  readonly scopes: readonly ParticipantScopeDto[];
+  readonly approvedAt: string;
+  readonly signedInAt: string | null;
+  readonly codeExpiresAt: string;
+}
+
+export type EarlierApprovalMatch =
+  | { readonly kind: "same_client"; readonly approval: ClientApproval }
+  | { readonly kind: "none" };
+
+export const AI_SETUP_ANSWER_SCOPES = [
+  "knowledge:read",
+  "knowledge:write",
+] as const satisfies readonly ParticipantScopeDto[];
+
+export const AI_SETUP_QUESTION =
+  "Setup test: what is your name here, and which channels can you read?";
+export const AI_SETUP_QUESTION_PURPOSE = "Finish the setup of this AI.";
+
+export const AI_SETUP_QUIET_AFTER_MS = 60_000;
+
+const LOOPBACK_HOSTS: readonly string[] = ["127.0.0.1", "[::1]", "localhost"];
+
+function redirectDestination(redirectUri: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(redirectUri);
+  } catch {
+    return null;
+  }
+  if (url.protocol === "http:" && LOOPBACK_HOSTS.includes(url.hostname)) {
+    return "loopback";
+  }
+  if (url.protocol === "https:") return url.origin;
+  if (url.protocol === "cursor:") return redirectUri;
+  return null;
+}
+
+function isSameClient(left: AiSetupClient, right: AiSetupClient): boolean {
+  if (left.clientIdUri !== null && left.clientIdUri === right.clientIdUri) {
+    return true;
+  }
+  const destination = redirectDestination(left.redirectUri);
+  return (
+    destination !== null &&
+    destination === redirectDestination(right.redirectUri) &&
+    left.clientName === right.clientName
+  );
+}
+
+export function matchEarlierApproval(
+  client: AiSetupClient,
+  approvals: readonly ClientApproval[],
+): EarlierApprovalMatch {
+  let newest: ClientApproval | null = null;
+  for (const approval of approvals) {
+    if (!isSameClient(client, approval)) continue;
+    if (
+      newest === null ||
+      Date.parse(approval.approvedAt) > Date.parse(newest.approvedAt)
+    ) {
+      newest = approval;
+    }
+  }
+  return newest === null
+    ? { kind: "none" }
+    : { kind: "same_client", approval: newest };
+}
+
+export type AiSetupQuestion =
+  | { readonly status: "open" | "cancelled" | "expired" }
+  | { readonly status: "responded"; readonly answer: string | null };
+
+export interface AiSetupFacts {
+  readonly openedAtMs: number;
+  readonly nowMs: number;
+  readonly approval: ClientApproval | null;
+  readonly question: AiSetupQuestion | null;
+}
+
+export type AiSetupProgress =
+  | { readonly kind: "waiting"; readonly quiet: boolean }
+  | { readonly kind: "allowed"; readonly approval: ClientApproval }
+  | { readonly kind: "sign_in_stopped"; readonly approval: ClientApproval }
+  | { readonly kind: "cannot_answer"; readonly approval: ClientApproval }
+  | {
+      readonly kind: "signed_in";
+      readonly approval: ClientApproval;
+      readonly signedInAt: string;
+      readonly quiet: boolean;
+    }
+  | { readonly kind: "question_closed"; readonly approval: ClientApproval }
+  | {
+      readonly kind: "answered";
+      readonly approval: ClientApproval;
+      readonly answer: string | null;
+    };
+
+export function resolveAiSetupProgress(facts: AiSetupFacts): AiSetupProgress {
+  const { approval, question, nowMs } = facts;
+  if (approval === null) {
+    return {
+      kind: "waiting",
+      quiet: nowMs - facts.openedAtMs >= AI_SETUP_QUIET_AFTER_MS,
+    };
+  }
+  if (approval.signedInAt === null) {
+    return Date.parse(approval.codeExpiresAt) <= nowMs
+      ? { kind: "sign_in_stopped", approval }
+      : { kind: "allowed", approval };
+  }
+  if (question?.status === "responded") {
+    return { kind: "answered", approval, answer: question.answer };
+  }
+  if (
+    !AI_SETUP_ANSWER_SCOPES.every((scope) => approval.scopes.includes(scope))
+  ) {
+    return { kind: "cannot_answer", approval };
+  }
+  if (question?.status === "cancelled" || question?.status === "expired") {
+    return { kind: "question_closed", approval };
+  }
+  return {
+    kind: "signed_in",
+    approval,
+    signedInAt: approval.signedInAt,
+    quiet: nowMs - Date.parse(approval.signedInAt) >= AI_SETUP_QUIET_AFTER_MS,
+  };
+}
+
+export function buildAiSetupQuestionKey(
+  approval: Pick<ClientApproval, "connectionId" | "approvedAt">,
+): string {
+  return `ai-setup:${approval.connectionId}:${approval.approvedAt}`;
+}
+
+export interface AiSetupFailure {
+  readonly title: string;
+  readonly nextStep: string;
+}
+
+export const AI_SETUP_FAILURES = {
+  nothing_yet: {
+    title: "No AI has signed in yet",
+    nextStep:
+      "Look at the AI. It can wait for your permission to run a command or to open the sign-in page.",
+  },
+  denied: {
+    title: "The person pressed Deny",
+    nextStep:
+      "Nech created nothing. To try again, start the sign-in again and press Allow.",
+  },
+  sign_in_stopped: {
+    title: "The sign-in did not finish",
+    nextStep:
+      "Allow was pressed, but the AI did not collect its access in 60 seconds. Start the sign-in again. Nech offers the same AI.",
+  },
+  tools_missing: {
+    title: "The AI signed in, but it did not answer yet",
+    nextStep:
+      "Most AI see a new server only in a new session. Start a new session and paste the same prompt again.",
+  },
+  rights_missing: {
+    title: "The AI cannot answer questions",
+    nextStep:
+      "Its access has no right to read and answer questions. Start the sign-in again and keep both knowledge rights on.",
+  },
+  agent_limit: {
+    title: "This Workspace has no free place for a new AI",
+    nextStep:
+      "Select an AI that you already have, or ask an owner or admin to remove one that nobody uses.",
+  },
+  workspace_missing: {
+    title: "You have no Workspace yet",
+    nextStep:
+      "Create a Workspace or accept an invitation first. Then start the sign-in again from your AI.",
+  },
+  question_closed: {
+    title: "The test question closed with no answer",
+    nextStep: 'Open "Add your AI" again and paste the prompt again.',
+  },
+} as const satisfies Readonly<Record<string, AiSetupFailure>>;
+
+export type AiSetupFailureId = keyof typeof AI_SETUP_FAILURES;
