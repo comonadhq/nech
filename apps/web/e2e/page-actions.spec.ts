@@ -197,6 +197,35 @@ test.describe("the control of a page", () => {
   });
 });
 
+for (const { name, width, height } of [
+  { name: "a phone on its side", width: 844, height: 390 },
+  { name: "a laptop at 200% zoom", width: 640, height: 360 },
+])
+  test(`in the low window of ${name} each item of the menu can come into view`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    for (const path of [
+      "/updates/remote-mcp-oauth-dcr-cimd",
+      "/docs/agents/claude",
+    ]) {
+      await page.goto(path, { waitUntil: "networkidle" });
+      await menuButton(page).click();
+      await expect(items(page)).toHaveCount(4);
+      const menu = await page.getByRole("menu").boundingBox();
+      if (menu === null) throw new Error("The menu has no box");
+      expect(Math.round(menu.y)).toBeGreaterThanOrEqual(8);
+      expect(Math.round(menu.y + menu.height)).toBeLessThanOrEqual(height - 8);
+      const scrolled = await page.evaluate(() => window.scrollY);
+      for (const item of await items(page).all()) {
+        await page.keyboard.press("ArrowDown");
+        await item.focus();
+        await expect(item).toBeInViewport({ ratio: 1 });
+      }
+      expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+    }
+  });
+
 test("the chosen item of the menu has a line around it when the browser removes backgrounds", async ({
   page,
 }) => {

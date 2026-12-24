@@ -77,7 +77,7 @@ export function PageActionsButtons({
         <MenuContent
           align="end"
           sideOffset={6}
-          className="w-76 max-w-[calc(100vw-2rem)] rounded-xl p-1.5"
+          className="max-h-(--available-height) w-76 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl p-1.5"
         >
           <MenuItem
             label="Copy as prompt"
