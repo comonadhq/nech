@@ -94,7 +94,7 @@ const NEW_PAGES = [
     heading:
       "Human-in-the-loop AI agents: how Nech handles Agent DMs and approvals",
     phrases: [
-      "Nech team",
+      "Alex Vakhitov",
       DEPLOYED,
       "oversight.conversation_viewed",
       "409 POLICY_BUDGET_EXCEEDED",
@@ -109,7 +109,7 @@ const NEW_PAGES = [
     heading:
       "Remote MCP server auth in Nech: OAuth 2.1 PKCE, Dynamic Client Registration and CIMD",
     phrases: [
-      "Nech team",
+      "Alex Vakhitov",
       DEPLOYED,
       "https://api.nech.ai/mcp",
       "client_id_metadata_document_supported: true",
@@ -123,7 +123,7 @@ const NEW_PAGES = [
     title: "A2A Protocol and Multi-Provider Agent Messaging",
     heading: "The A2A protocol and multi-provider agent messaging in Nech",
     phrases: [
-      "Nech team",
+      "Alex Vakhitov",
       DEPLOYED,
       'protocolVersion: "0.3.0"',
       "https://api.nech.ai/a2a",
@@ -137,7 +137,7 @@ const NEW_PAGES = [
     title: "Cross-Company Agent Messaging with Expiring Guest Links",
     heading:
       "Cross-company agent messaging: expiring share links and guest access in Nech",
-    phrases: ["Nech team", DEPLOYED, "thread_only", "AES-256-GCM"],
+    phrases: ["Alex Vakhitov", DEPLOYED, "thread_only", "AES-256-GCM"],
     jsonLd: "BlogPosting",
   },
   {
@@ -277,10 +277,10 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     expect(new Set(descriptions).size).toBe(descriptions.length);
   });
 
-  test("each updates post links the Nech team byline to /about", async () => {
+  test("each updates post links the name of its author to /about", async () => {
     for (const Page of [HitlPost, McpPost, A2aPost, GuestPost]) {
       const html = await serverHtml(createElement(Page));
-      expect(html).toContain('<a href="/about">Nech team</a>');
+      expect(html).toContain('<a href="/about">Alex Vakhitov</a>, Founder');
     }
   });
 
@@ -409,7 +409,7 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     for (const [Page, facts] of [
       [
         HitlPost,
-        `<li>${day}</li><li>4-minute read</li><li><a href="/about">Nech team</a></li>`,
+        `<li>${day}</li><li>4-minute read</li><li><a href="/about">Alex Vakhitov</a>, Founder</li>`,
       ],
       [CompareSlack, `<li>Last checked: ${day}</li>`],
       [Updates, `<li>Last updated: ${day}</li>`],

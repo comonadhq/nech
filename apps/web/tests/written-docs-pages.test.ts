@@ -13,27 +13,46 @@ import {
 } from "../src/lib/agent-guides";
 import { publicPage } from "../src/lib/public-page/page";
 import { pageEntries } from "../src/lib/public-page/page-entry";
+import { pageMarkdown } from "../src/lib/public-page/page-markdown";
 import { mainText, pageText } from "./page-text";
 import { serverHtml } from "./server-html";
 import { siteRules } from "./site-styles";
 
-test("the company data for search engines has the support address, and no public page shows a personal one", async () => {
-  const home = await serverHtml(createElement(Home));
-  expect(home).toContain('"email":"support@nech.ai"');
-  const pages = await Promise.all(
-    PUBLIC_PATHS.filter((path) => path !== "/").map(
-      async (path) =>
-        [
-          path,
-          await serverHtml(createElement(PublicPageView, publicPage(path))),
-        ] as const,
-    ),
+test("the company data for search engines has the support address", async () => {
+  expect(await serverHtml(createElement(Home))).toContain(
+    '"email":"support@nech.ai"',
   );
-  expect(
-    [["/", home] as const, ...pages]
-      .filter(([, html]) => html.includes("@comonad.co.uk"))
-      .map(([path]) => path),
-  ).toEqual([]);
+});
+
+test("the about page names the person who writes the notes in the section on who operates Nech", async () => {
+  const html = await serverHtml(createElement(About));
+  const [section = ""] = html
+    .split('<h2 id="who-operates-nech">')
+    .slice(1)
+    .map((rest) => rest.split("</section>")[0]);
+  expect(section).toContain(
+    "<p>Alex Vakhitov, founder of Nech, writes the update notes.</p>",
+  );
+});
+
+test.each([
+  ["the personal address of the owner", "@comonad.co.uk"],
+  ["a team that no page explains", "Nech team"],
+])("no public page shows %s", async (_name, text) => {
+  const pages = await Promise.all(
+    PUBLIC_PATHS.map(async (path) => {
+      const html = await serverHtml(
+        path === "/"
+          ? createElement(Home)
+          : createElement(PublicPageView, publicPage(path)),
+      );
+      return html.includes(text) ||
+        pageMarkdown(publicPage(path)).includes(text)
+        ? [path]
+        : [];
+    }),
+  );
+  expect(pages.flat()).toEqual([]);
 });
 
 test.each<[string, ComponentType]>([

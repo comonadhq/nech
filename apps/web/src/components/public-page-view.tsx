@@ -324,7 +324,9 @@ function factsOf(
     return [
       day,
       `${readingMinutes(page)}-minute read`,
-      <a href={NOTES_AUTHOR.path}>{NOTES_AUTHOR.name}</a>,
+      <>
+        <a href={NOTES_AUTHOR.path}>{NOTES_AUTHOR.name}</a>, {NOTES_AUTHOR.role}
+      </>,
     ];
   return [
     <>

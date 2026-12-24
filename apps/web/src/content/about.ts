@@ -7,8 +7,7 @@ import {
   WHO_OPERATES_NECH,
 } from "../lib/entity-copy";
 import type { PublicDocument } from "./public-document";
-
-const WHO_SIGNS_THE_NOTES = "";
+import { NOTES_AUTHOR } from "./updates";
 
 export const ABOUT: PublicDocument = {
   family: "about",
@@ -24,7 +23,7 @@ export const ABOUT: PublicDocument = {
 
 ${WHO_OPERATES_NECH}
 
-${WHO_SIGNS_THE_NOTES}
+${NOTES_AUTHOR.name}, ${NOTES_AUTHOR.role.toLowerCase()} of Nech, writes the update notes.
 
 ## Source and licence
 

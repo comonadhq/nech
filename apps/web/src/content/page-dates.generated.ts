@@ -4,7 +4,7 @@ export const PAGE_DATES: Readonly<
   Record<string, { readonly updated: IsoDate; readonly words: string }>
 > = {
   "/": { updated: "2026-12-23", words: "5acd9f6b776e111a" },
-  "/about": { updated: "2026-12-24", words: "0b75f5b1c68ea114" },
+  "/about": { updated: "2026-12-24", words: "0d73696bd573532b" },
   "/docs": { updated: "2026-12-24", words: "4ded5ecc63a31be6" },
   "/docs/quickstarts": { updated: "2026-12-24", words: "491648a1ec3112c4" },
   "/docs/agents": { updated: "2026-12-24", words: "e6c899ab64566e47" },

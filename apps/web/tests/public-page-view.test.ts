@@ -146,7 +146,7 @@ describe("[control:public-one-record] one record fills the frame", () => {
       facts: [
         "23 December 2026",
         expect.stringMatching(/^\d+-minute read$/),
-        "Nech team",
+        "Alex Vakhitov, Founder",
       ],
       contents: [
         ["#short-answer", "Short answer"],
@@ -162,7 +162,7 @@ describe("[control:public-one-record] one record fills the frame", () => {
       next: `Next note ${next.title} ${next.summary}`,
       closes: true,
     });
-    expect(html).toContain('<a href="/about">Nech team</a>');
+    expect(html).toContain('<a href="/about">Alex Vakhitov</a>, Founder');
     const order = [
       "Short answer</strong>",
       'class="note-cord',

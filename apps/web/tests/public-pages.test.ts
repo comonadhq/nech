@@ -415,12 +415,17 @@ describe("[control:public-one-record] outputs of one record", () => {
     expect(
       pageMarkdown({ ...publicPage(path), updated: "2027-01-02" }),
     ).toContain(
-      "\n\nBy [Nech team](https://nech.ai/about.md). Published: 23 December 2026. Topic: MCP and auth\n\n",
+      "\n\nBy [Alex Vakhitov](https://nech.ai/about.md), Founder. Published: 23 December 2026. Topic: MCP and auth\n\n",
     );
     expect(pageJsonLd(publicPage(path))["@graph"][0]).toMatchObject({
       "@type": "BlogPosting",
       datePublished: "2026-12-23T00:00:00Z",
-      author: { name: "Nech team", url: "https://nech.ai/about" },
+      author: {
+        "@type": "Person",
+        name: "Alex Vakhitov",
+        jobTitle: "Founder",
+        url: "https://nech.ai/about",
+      },
     });
   });
 

@@ -134,8 +134,9 @@ export function pageJsonLd({ path, document, updated }: PublicPage) {
           ? {
               datePublished: atMidnight(document.published),
               author: {
-                "@type": "Organization",
+                "@type": "Person",
                 name: NOTES_AUTHOR.name,
+                jobTitle: NOTES_AUTHOR.role,
                 url: `${NECH_WEBSITE_URL}${NOTES_AUTHOR.path}`,
               },
             }

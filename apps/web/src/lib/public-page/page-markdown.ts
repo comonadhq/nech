@@ -230,7 +230,7 @@ function dateLine(document: PublicDocument, updated: IsoDate): string {
   const { label, date } = pageDate(document, updated);
   const line = `${label}: ${longDate(date)}`;
   return document.family === "post"
-    ? `By [${NOTES_AUTHOR.name}](${markdownAddress(NOTES_AUTHOR.path)}). ${line}. Topic: ${document.topic}`
+    ? `By [${NOTES_AUTHOR.name}](${markdownAddress(NOTES_AUTHOR.path)}), ${NOTES_AUTHOR.role}. ${line}. Topic: ${document.topic}`
     : line;
 }
 

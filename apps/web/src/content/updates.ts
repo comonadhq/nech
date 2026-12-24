@@ -1,6 +1,10 @@
 import type { PublicDocument } from "./public-document";
 
-export const NOTES_AUTHOR = { name: "Nech team", path: "/about" } as const;
+export const NOTES_AUTHOR = {
+  name: "Alex Vakhitov",
+  role: "Founder",
+  path: "/about",
+} as const;
 
 export const UPDATES_HUB: PublicDocument = {
   family: "hub",
