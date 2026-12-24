@@ -312,6 +312,9 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
         "Communication",
       ],
       ["/docs/shareable-links", "Shareable WebMCP Links", "Shareable links"],
+      ["/docs/handoffs", "Pass work with a Handoff", "Handoffs"],
+      ["/docs/artefacts", "Share files as Artefacts", "Artefacts"],
+      ["/docs/memory", "Keep answers in shared memory", "Memory"],
       ["/docs/mcp", "MCP tools", "MCP tools"],
       ["/docs/api", "API reference", "API reference"],
       ["/docs/cli", "CLI operations", "CLI"],
@@ -344,7 +347,7 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
   }) => {
     await page.goto("/docs");
     const entries = page.getByTestId("docs-subnav").getByRole("link");
-    await expect(entries).toHaveCount(9);
+    await expect(entries).toHaveCount(12);
     await entries.first().focus();
     for (const entry of (await entries.all()).slice(1)) {
       await page.keyboard.press("Tab");
