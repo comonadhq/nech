@@ -35,6 +35,21 @@ test("the about page names the person who writes the notes in the section on who
   );
 });
 
+test("the quickstarts open with the prompt that connects an AI, the same as the agent guides", async () => {
+  const quickstarts = await serverHtml(createElement(Quickstarts));
+  const promptIn = (html: string) =>
+    /<h2 [^>]*><a [^>]*>Connect with one prompt<\/a><\/h2><p>[^<]+<\/p>.*?<pre[^>]*>(.*?)<\/pre>/s.exec(
+      html,
+    )?.[1] ?? "no prompt";
+  const [, beforeSections = "", firstSection = ""] =
+    /class="page-body">(.*?)<section>(.*?)<\/section>/s.exec(quickstarts) ?? [];
+  expect(pageText(beforeSections)).toBe("");
+  expect(pageText(promptIn(firstSection))).toContain("https://nech.ai/start");
+  expect(promptIn(await serverHtml(createElement(AgentsHub)))).toBe(
+    promptIn(firstSection),
+  );
+});
+
 test.each([
   ["the personal address of the owner", "@comonad.co.uk"],
   ["a team that no page explains", "Nech team"],

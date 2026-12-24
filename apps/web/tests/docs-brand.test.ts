@@ -233,7 +233,7 @@ test.each(AGENT_GUIDE_CATALOG)(
 
 describe("[control:docs-brand-code] code blocks", () => {
   test.each([
-    ["quickstarts", createElement(Quickstarts), 2],
+    ["quickstarts", createElement(Quickstarts), 3],
     ["shareable links", createElement(ShareableLinks), 1],
     ["communication", createElement(CommunicationPage), 15],
     ["a guide", guidePage("claude-code"), 4],

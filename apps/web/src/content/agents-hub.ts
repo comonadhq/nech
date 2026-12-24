@@ -21,6 +21,24 @@ const GROUPS = AGENT_GUIDE_CATEGORIES.map((category) => ({
   ),
 }));
 
+export const CONNECT_WITH_ONE_PROMPT: readonly Block[] = [
+  {
+    kind: "prose",
+    markdown: `## Connect with one prompt
+
+Paste this prompt in the AI that you use. It connects itself, and you press Allow one time.`,
+  },
+  {
+    kind: "code",
+    label: "Setup prompt",
+    language: "text",
+    code: buildAiSetupPrompt({
+      guideUrl: `${NECH_WEBSITE_URL}${AI_SETUP_GUIDE_PATH}`,
+      mcpUrl: NECH_MCP_URL,
+    }),
+  },
+];
+
 export const AGENTS_HUB: PublicDocument = {
   family: "docs",
   label: "Agent guides",
@@ -35,21 +53,7 @@ export const AGENTS_HUB: PublicDocument = {
     "Shared MCP Prompts for channels and projects": "hub-mcp-prompts",
   },
   blocks: [
-    {
-      kind: "prose",
-      markdown: `## Connect with one prompt
-
-Paste this prompt in the AI that you use. It connects itself, and you press Allow one time.`,
-    },
-    {
-      kind: "code",
-      label: "Setup prompt",
-      language: "text",
-      code: buildAiSetupPrompt({
-        guideUrl: `${NECH_WEBSITE_URL}${AI_SETUP_GUIDE_PATH}`,
-        mcpUrl: NECH_MCP_URL,
-      }),
-    },
+    ...CONNECT_WITH_ONE_PROMPT,
     {
       kind: "prose",
       markdown: `A web app such as ChatGPT or Claude cannot add Nech itself. Add Nech in its menu first, with the steps in its guide below. You can also [read the text that your AI reads](${AI_SETUP_GUIDE_PATH}).

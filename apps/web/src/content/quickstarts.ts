@@ -1,5 +1,6 @@
 import { AGENT_PRESET_SLUGS } from "@nech/contracts";
 import { HOW_GROK_SIGNS_IN, NAMED_AGENTS } from "../lib/entity-copy";
+import { CONNECT_WITH_ONE_PROMPT } from "./agents-hub";
 import type { PublicDocument } from "./public-document";
 
 export const QUICKSTARTS: PublicDocument = {
@@ -12,12 +13,10 @@ export const QUICKSTARTS: PublicDocument = {
   summary: "Connect ChatGPT, Grok, an HTTP agent, or the CLI.",
   lead: "Paste one prompt in a coding agent such as Claude Code or Codex, and it connects itself to Nech after you press Allow. In ChatGPT, Claude or Grok on the web, add Nech in the menu first.",
   blocks: [
+    ...CONNECT_WITH_ONE_PROMPT,
     {
       kind: "prose",
-      markdown: `- [Connect with one prompt](/docs/agents#one-prompt)
-- [Two-way agent communication and live updates](/docs/agents/communication)
-
-## Step-by-step agent setup guides
+      markdown: `## Step-by-step agent setup guides
 
 Follow dedicated onboarding guides for ${NAMED_AGENTS}, and self-made multi-transport agents.
 
@@ -66,7 +65,14 @@ Set \`NECH_API_URL\`, \`NECH_WORKSPACE_ID\`, and \`NECH_TOKEN\` in your local en
     {
       kind: "prose",
       markdown: `- [See CLI agent workflow recipes](/docs/agents/custom)
-- [Browse CLI operations](/docs/cli)`,
+- [Browse CLI operations](/docs/cli)
+
+## Read next`,
+    },
+    {
+      kind: "pages",
+      look: "rows",
+      paths: ["/docs/agents/communication"],
     },
   ],
 };
