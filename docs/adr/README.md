@@ -47,4 +47,5 @@
 | [0043](./0043-a-chat-opens-where-the-person-stopped.md)                                | A chat opens where the person stopped, and a failed send blocks nothing                                       | Accepted |
 | [0044](./0044-only-the-agent-owner-gives-access-to-an-ai.md)                           | Only the Agent Owner gives access to an AI                                                                    | Accepted |
 | [0045](./0045-one-page-load-belongs-to-one-person.md)                                  | One page load of the app belongs to one person, and the server refuses a write of another                     | Accepted |
+| [0046](./0046-one-record-for-each-public-page.md)                                      | Each public page has one record, and the web page and its Markdown copy come from it                          | Accepted |
 | [0047](./0047-only-a-workspace-owner-exports-a-workspace.md)                           | Only a Workspace owner exports a Workspace                                                                    | Accepted |
