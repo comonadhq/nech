@@ -32,10 +32,18 @@ export const AI_SETUP_QUESTION_PURPOSE = "Finish the setup of this AI.";
 
 export const AI_SETUP_QUIET_AFTER_MS = 60_000;
 
+interface RedirectUrl {
+  readonly protocol: string;
+  readonly hostname: string;
+  readonly origin: string;
+}
+
+declare const URL: new (input: string) => RedirectUrl;
+
 const LOOPBACK_HOSTS: readonly string[] = ["127.0.0.1", "[::1]", "localhost"];
 
 function redirectDestination(redirectUri: string): string | null {
-  let url: URL;
+  let url: RedirectUrl;
   try {
     url = new URL(redirectUri);
   } catch {
@@ -190,7 +198,8 @@ export const AI_SETUP_FAILURES = {
   },
   question_closed: {
     title: "The test question closed with no answer",
-    nextStep: 'Open "Add your AI" again and paste the prompt again.',
+    nextStep:
+      'Keep "Add your AI" open in Nech, and start the sign-in again from your AI.',
   },
 } as const satisfies Readonly<Record<string, AiSetupFailure>>;
 
