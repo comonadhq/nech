@@ -16,6 +16,7 @@ import CompareMattermost, * as mattermost from "../src/app/compare/mattermost/pa
 import CompareAgentmail, * as agentmail from "../src/app/compare/agentmail/page";
 import PrivacyNotice, * as privacy from "../src/app/privacy/page";
 import sitemap from "../src/app/sitemap";
+import { DOCS_GUIDES } from "../src/components/docs/docs-pages";
 import config from "../next.config";
 import { GET as securityTxt } from "../src/app/.well-known/security.txt/route";
 import { serverHtml } from "./server-html";
@@ -451,6 +452,17 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     const support = await serverHtml(createElement(Support));
     expect(support).toContain("docs-row-link");
     expect(support).toContain('href="/docs/quickstarts"');
+  });
+
+  test("each guide row on the support page has the title and the full detail of its docs page", async () => {
+    const html = await serverHtml(createElement(Support));
+    const rows = [...html.matchAll(/<li class="docs-row">(.*?)<\/li>/g)].map(
+      ([, row]) => readableText(row ?? ""),
+    );
+    expect(rows).toHaveLength(8);
+    expect(rows).toEqual(
+      DOCS_GUIDES.map(({ title, detail }) => `${title} ${detail}`),
+    );
   });
 
   test("NC-13 updates posts link back to the updates hub", async () => {
