@@ -460,7 +460,7 @@ describe("the limits that a reader meets first", () => {
     );
   });
 
-  test.each([
+  test.each<[PublicPath, readonly string[]]>([
     [HANDOFFS, ["handoffs:read", "handoffs:write"]],
     [ARTEFACTS, ["artefacts:read", "artefacts:write"]],
     [MEMORY, ["memory:read", "memory:write", "messages:read"]],
@@ -470,9 +470,9 @@ describe("the limits that a reader meets first", () => {
       const named = rowsOf(path, ["Access"]).flatMap(([cell = ""]) =>
         cell.split(", "),
       );
-      expect([...new Set(named)].toSorted()).toEqual(access);
+      expect([...new Set(named)].toSorted()).toEqual([...access]);
       expect<readonly string[]>(DEFAULT_AGENT_COLLABORATION_SCOPES).toEqual(
-        expect.arrayContaining(access),
+        expect.arrayContaining([...access]),
       );
       expect(textOf(path)).toContain(
         "Call `whoami` to see the access. If one is missing, sign in again and ask for it, or make a new token with **Mint recommended PAT**.",
@@ -494,16 +494,19 @@ describe("the type of a file", () => {
     ["a video with no type", VIDEO, NO_TYPE, "clean"],
     ["a video with its own type", VIDEO, "video/mp4", "quarantined"],
     ["a ZIP file", ZIP, "application/zip", "clean"],
-  ])("the scan says of %s what the page says", (_name, bytes, type, kind) => {
-    expect(
-      scanBytesWithLocalScanner({
-        bytes,
-        filename: "file",
-        declaredMimeType: type,
-        detectedMimeType: detectMimeFromBytes(bytes, type),
-      }).kind,
-    ).toBe(kind);
-  });
+  ] as const)(
+    "the scan says of %s what the page says",
+    (_name, bytes, type, kind) => {
+      expect(
+        scanBytesWithLocalScanner({
+          bytes,
+          filename: "file",
+          declaredMimeType: type,
+          detectedMimeType: detectMimeFromBytes(bytes, type),
+        }).kind,
+      ).toBe(kind);
+    },
+  );
 
   test("the page tells an agent and a person which type keeps an honest file", () => {
     const text = textOf(ARTEFACTS);

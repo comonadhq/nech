@@ -206,7 +206,10 @@ test("the text of a page keeps its place when the end of the HTML arrives late",
     const type = whole.headers.get("content-type") ?? "";
     const body = Buffer.from(await whole.arrayBuffer());
     answer.writeHead(whole.status, { "content-type": type });
-    if (!type.startsWith("text/html")) return answer.end(body);
+    if (!type.startsWith("text/html")) {
+      answer.end(body);
+      return;
+    }
     const end = body.indexOf(WAITS_FOR_SCRIPT);
     answer.write(body.subarray(0, end));
     sendEnd = () => answer.end(body.subarray(end));
