@@ -570,6 +570,28 @@ test("[control:b04-e2e-return-before-read] a Message that came behind another ta
   await expect(page.getByTestId("feed-new-line")).toHaveCount(1);
 });
 
+test("[control:b04-e2e-second-return] each return starts a read, also when the read of the last return failed", async ({
+  board,
+  page,
+}) => {
+  const { alice, bob } = board;
+  await seedMessages(board, bob, alice, ["Read before"]);
+  await bob.login(page);
+  await waitForPlace(page);
+  await page.waitForTimeout(1_000);
+  let reads = 0;
+  await page.route("**/shell?*strict=1*", (route) => {
+    reads += 1;
+    return route.abort("failed");
+  });
+  for (const expected of [1, 2]) {
+    await page.getByRole("tab", { name: "Knowledge" }).click();
+    await expect(feedOf(page)).toHaveCount(0);
+    await page.getByRole("tab", { name: "Threads" }).click();
+    await expect.poll(() => reads).toBe(expected);
+  }
+});
+
 test("[control:b04-e2e-failed-refresh] a return with a failed refresh keeps the newer page of the server", async ({
   board,
   page,

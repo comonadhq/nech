@@ -153,17 +153,19 @@ export function useReading({
   const wanted = position.kind === "advance" ? position.sequence : null;
 
   const [wasFeedShown, setWasFeedShown] = React.useState(isFeedShown);
-  const [returnedAtCount, setReturnedAtCount] = React.useState(-1);
+  const [lastReturn, setLastReturn] = React.useState<{
+    readonly atCount: number;
+  } | null>(null);
   if (wasFeedShown !== isFeedShown) {
     setWasFeedShown(isFeedShown);
-    if (isFeedShown) setReturnedAtCount(loadedCount);
+    if (isFeedShown) setLastReturn({ atCount: loadedCount });
   }
-  const isCatchingUp = loadedCount <= returnedAtCount;
+  const isCatchingUp = lastReturn !== null && loadedCount <= lastReturn.atCount;
   const refreshRef = React.useRef(refresh);
   refreshRef.current = refresh;
   React.useEffect(() => {
-    if (returnedAtCount >= 0) refreshRef.current();
-  }, [returnedAtCount]);
+    if (lastReturn !== null) refreshRef.current();
+  }, [lastReturn]);
 
   const wasCatchingUpRef = React.useRef(false);
   React.useEffect(() => {
