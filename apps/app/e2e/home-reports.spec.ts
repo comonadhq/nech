@@ -230,7 +230,17 @@ test("[control:b02-home-reply] a reply that failed goes to the Thread once, also
   await page.getByRole("button", { name: "Send reply" }).click();
   await expect(page.getByText("Your text is still here.")).toBeVisible();
   await page.unroute("**/messages");
+  let release = () => {};
+  const isReleased = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/messages", async (route) => {
+    await isReleased;
+    await route.continue();
+  });
   await page.getByRole("button", { name: "Send again" }).click();
+  await expect(page.getByRole("button", { name: "Sending" })).toBeDisabled();
+  release();
   await expect(page.getByText("Reply sent.")).toBeVisible();
   await expect(page.getByTestId("report-trace")).toContainText(
     "Reply from Alice Owner",
@@ -267,6 +277,53 @@ test("[control:b02-home-live] live data changes an open row in its place, and a 
   await page.getByRole("button", { name: "Show new order" }).click();
   await expect(group(page, "needs_you")).toContainText("Make search fast");
   await expect(page.getByTestId("report-title")).toHaveText("Make search fast");
+});
+
+test("[control:b02-home-answered] a reply to the AI of another person keeps the task open, and the next text stays in the new order", async ({
+  page,
+  board,
+}) => {
+  await seedTasks(board);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await row(page, "Bob needs Alice").click();
+  await expect(page.getByTestId("report-next-action")).toContainText(
+    "Needs you",
+  );
+  const field = page.getByLabel("Steer Claude");
+  await field.fill("I approve the copy");
+  await page.getByRole("button", { name: "Send reply" }).click();
+  await expect(page.getByText("Reply sent.")).toBeVisible();
+  await expect(page.getByTestId("report-next-action")).not.toContainText(
+    "Needs you",
+  );
+  await field.fill("One more thing");
+  await page.getByRole("button", { name: "Show new order" }).click();
+  await expect(row(page, "Bob needs Alice")).toHaveCount(0);
+  await expect(page.getByTestId("report-title")).toHaveText("Bob needs Alice");
+  await expect(field).toHaveValue("One more thing");
+});
+
+test("[control:b02-home-link] a link opens a task that is not on the first page", async ({
+  page,
+  board,
+}) => {
+  const { codex } = await seedTasks(board);
+  const old = await post(board, codex, {
+    text: "[DONE] The oldest task",
+    hoursAgo: 900,
+  });
+  await board.sql`insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, posted_at)
+    select gen_random_uuid(), ${board.id}, ${board.vault}, ${codex}, 100 + g, 'many-' || g, repeat('0', 64),
+      jsonb_build_array(jsonb_build_object('type', 'text', 'text', '[DONE] Small task ' || g)), now() - g * interval '1 hour'
+    from generate_series(1, 60) g`;
+  await board.alice.login(page);
+  await openHome(page, board, `?report=${old}`);
+  await expect(page.getByTestId("report-title")).toHaveText("The oldest task");
+  await expect(row(page, "The oldest task")).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
 });
 
 test("[control:b02-home-phone] on a phone a task opens over the list, and Back and Escape return to its row", async ({
