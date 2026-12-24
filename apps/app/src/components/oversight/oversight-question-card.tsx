@@ -99,6 +99,7 @@ export function OversightQuestionCard({
       message.id,
     ],
     enabled: needsThread && isOnScreen,
+    staleTime: Infinity,
     retry: false,
     queryFn: ({ signal }) =>
       fetchOversightThreadPage({

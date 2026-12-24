@@ -162,6 +162,18 @@ test("[control:b03-question-units] each question shows its answer and the state 
   await expect(first.locator("strong")).toHaveText("blue key");
   await expect(page.getByText("ask · open")).toHaveCount(0);
 
+  let threadReads = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/threads/")) threadReads += 1;
+  });
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await unit(page, "Can I delete the backup?").scrollIntoViewIfNeeded();
+  await expect(first).not.toBeInViewport();
+  await first.scrollIntoViewIfNeeded();
+  await expect(first).toBeInViewport();
+  await page.waitForTimeout(500);
+  expect(threadReads).toBe(0);
+
   await answer(claude, open, { outcome: "partial", answer: "Keep one copy" });
   const last = unit(page, "Can I delete the backup?");
   await expect(last.getByTestId("oversight-question-state")).toHaveText(
