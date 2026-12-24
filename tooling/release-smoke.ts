@@ -2,14 +2,12 @@ import { parseArgs } from "node:util";
 import { INVITATION_TOKEN_PATTERN } from "@nech/auth";
 import { NECH_WEBSITE_URL } from "@nech/contracts";
 import { isRecord } from "@nech/runtime";
+import { BROWSER } from "./page-formats";
 
 type SmokeOptions =
   { mode: "local" } | { mode: "target"; target: string; docs: string };
 type Transport = (request: Request) => Promise<Response>;
 type Pause = (ms: number) => Promise<void>;
-
-const BROWSER =
-  "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
 
 function origin(value: string) {
   const url = new URL(value);

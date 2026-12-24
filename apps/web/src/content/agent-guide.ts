@@ -13,6 +13,7 @@ import {
   type AgentGuide,
 } from "../lib/agent-guides";
 import type { Block, PublicDocument } from "./public-document";
+import { codeNames } from "./tool-access";
 
 const HEADING_IDS = {
   Prerequisites: "prerequisites-heading",
@@ -33,9 +34,6 @@ const bullets = (items: readonly string[]) =>
 
 const numbered = (items: readonly string[]) =>
   items.map((item, index) => `${index + 1}. ${item}`).join("\n");
-
-const codeNames = (names: readonly string[]) =>
-  names.map((name) => `\`${name}\``).join(", ");
 
 const CODE_IN_PRESETS = new RegExp(
   [

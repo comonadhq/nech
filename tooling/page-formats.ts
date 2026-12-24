@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 
 type Transport = (request: Request) => Promise<Response>;
 
-const BROWSER =
+export const BROWSER =
   "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
 const AGENT = "text/markdown";
 

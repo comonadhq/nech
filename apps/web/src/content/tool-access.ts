@@ -1,6 +1,6 @@
 import { REFERENCE } from "../lib/reference.generated";
 
-const codeNames = (names: readonly string[]) =>
+export const codeNames = (names: readonly string[]) =>
   names.map((name) => `\`${name}\``).join(", ");
 
 const WHEN_ACCESS_IS_MISSING =

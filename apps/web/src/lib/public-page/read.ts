@@ -1,4 +1,5 @@
 import {
+  DEFAULT_WORKSPACE_ORIGINS,
   NECH_WEBSITE_URL,
   parseRichText,
   resolveRichLink,
@@ -145,7 +146,7 @@ const SECTION_LINK = "https://section.invalid/#";
 const SITE = `${NECH_WEBSITE_URL}/`;
 const POLICY = {
   allowInternalWorkspaceLinks: false,
-  workspaceOrigins: ["https://app.nech.ai"],
+  workspaceOrigins: DEFAULT_WORKSPACE_ORIGINS,
 } as const;
 const NO_CONTEXT: Context = { marks: new Set(), headingIds: {} };
 
