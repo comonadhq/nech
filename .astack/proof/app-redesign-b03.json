@@ -36,6 +36,10 @@
       "obligation": "AITOAI-SIDES-01"
     },
     {
+      "path": "apps/app/src/app/w/[workspaceSlug]/communications/page.tsx",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
       "path": "apps/app/src/components/chrome/mobile-shell-model.ts",
       "obligation": "AITOAI-SIDES-01"
     },

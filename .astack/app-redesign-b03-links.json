@@ -9,7 +9,7 @@
   "links": [
     {
       "criterion": "AITOAI-SIDES-01",
-      "controls": ["b03-both-sides", "b03-side-left"]
+      "controls": ["b03-both-sides", "b03-side-left", "b03-filtered-side"]
     },
     {
       "criterion": "AITOAI-STATE-01",
@@ -17,6 +17,7 @@
         "b03-current-state",
         "b03-never-reopens",
         "b03-not-known",
+        "b03-reads-thread",
         "b03-expiry-refresh",
         "b03-live-work"
       ]
@@ -31,7 +32,7 @@
     },
     {
       "criterion": "AITOAI-MESSAGE-01",
-      "controls": ["b03-message-sides", "b03-journey"]
+      "controls": ["b03-message-sides", "b03-same-name", "b03-journey"]
     },
     {
       "criterion": "AITOAI-STATES-01",
