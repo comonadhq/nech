@@ -4,6 +4,7 @@ import type {
   GetRetentionResponseDto,
   ListWorkspaceExportsResponseDto,
 } from "@nech/contracts/schemas";
+import { EXPORT_OWNER_ONLY } from "@nech/contracts";
 import { Alert, Tabs, TabsList, TabsPanel, TabsTab } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
@@ -28,7 +29,7 @@ export interface ActivityClientProps {
   readonly workspaceSlug: string;
   readonly viewerParticipantId: string;
   readonly retention: GetRetentionResponseDto;
-  readonly initialExports: ListWorkspaceExportsResponseDto;
+  readonly initialExports: ListWorkspaceExportsResponseDto | null;
   readonly initialTab: string;
   readonly auditQuery: string;
 }
@@ -63,7 +64,8 @@ export function ActivityClient({
   const exportsQuery = useServerSeededQuery<ListWorkspaceExportsResponseDto>({
     queryClient,
     queryKeyPrefix: ["compliance-exports", workspaceSlug],
-    initialData: initialExports,
+    initialData: initialExports ?? undefined,
+    enabled: initialExports !== null,
     queryFn: ({ signal }) => fetchComplianceExports(workspaceSlug, signal),
   });
 
@@ -194,14 +196,18 @@ export function ActivityClient({
           />
         </TabsPanel>
         <TabsPanel value="exports">
-          <ExportsTabPanel
-            workspaceSlug={workspaceSlug}
-            viewerParticipantId={viewerParticipantId}
-            exportsList={(exportsQuery.data ?? initialExports).exports}
-            busy={busy}
-            onCreate={handleCreateExport}
-            onRefresh={refreshExports}
-          />
+          {initialExports === null ? (
+            <p>{EXPORT_OWNER_ONLY}</p>
+          ) : (
+            <ExportsTabPanel
+              workspaceSlug={workspaceSlug}
+              viewerParticipantId={viewerParticipantId}
+              exportsList={(exportsQuery.data ?? initialExports).exports}
+              busy={busy}
+              onCreate={handleCreateExport}
+              onRefresh={refreshExports}
+            />
+          )}
         </TabsPanel>
         <TabsPanel value="deletion">
           <DeletionTabPanel

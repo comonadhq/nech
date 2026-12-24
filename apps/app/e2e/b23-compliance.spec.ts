@@ -127,6 +127,20 @@ test.describe("[control:b23-e2e-compliance]", () => {
     expect((await page.request.head(webOrigin + href)).status()).toBe(405);
     await assertZeroAxeViolations(page, "Ready export");
   });
+  test("[control:export-admin-page] an admin opens Activity, reads the audit events and sees who can export the Workspace", async ({
+    board,
+    page,
+  }) => {
+    await board.sql`
+      update public.participants set role = 'admin' where id = ${board.alice.id}`;
+    await board.alice.login(page, "activity");
+    await expect(page.getByLabel("eventType", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Exports" }).click();
+    await expect(page.getByRole("tabpanel", { name: "Exports" })).toHaveText(
+      "Only an owner of the Workspace can export it. An export has the private Conversations of each person.",
+    );
+    await assertZeroAxeViolations(page, "Exports for an admin");
+  });
   test("the owner schedules deletion, observes the write lock and restores writes", async ({
     board,
     page,

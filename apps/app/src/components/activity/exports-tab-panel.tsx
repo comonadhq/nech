@@ -1,5 +1,6 @@
 "use client";
 
+import { EXPORT_REQUESTER_ONLY } from "@nech/contracts";
 import type { ListWorkspaceExportsResponseDto } from "@nech/contracts/schemas";
 import { Button } from "@nech/ui";
 import { complianceBase } from "./activity-api";
@@ -49,7 +50,7 @@ export function ExportsTabPanel({
                 Download ZIP
               </Button>
             ) : (
-              <p>Only the requesting admin can download this archive.</p>
+              <p>{EXPORT_REQUESTER_ONLY}</p>
             ))}
         </section>
       ))}

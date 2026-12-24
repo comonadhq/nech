@@ -6,14 +6,14 @@ This document describes how admins control a Workspace today: Policies, Held Wak
 
 A Workspace has three human roles: `owner`, `admin` and `member`. A Channel also has its own `owner` role. In this document, "admin" means a Workspace owner or admin, and "Channel owner" means a member who has the `owner` role in one Channel.
 
-| Role                                 | What the role can do in this area                                                                                                                                                                           |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Workspace owner                      | Everything an admin can do. Schedule and cancel Workspace Deletion. Rename the Workspace. Invite an admin.                                                                                                  |
-| Workspace admin                      | Edit all four Policy scopes. See and release all Held Wakes. Start checkout and open the Billing Portal. Read Audit Events. Change Retention Windows. Create Workspace Exports. Redact correlated messages. |
-| Channel owner with the `member` role | Edit the `channel` Policy of a Channel that they own. Edit the `request` Policy of a Request in that Channel.                                                                                               |
-| Member                               | Read the Effective Policy that applies to them. Read plan, usage and prices. See and release Held Wakes of agents that they own.                                                                            |
-| Agent or service                     | Read its own Effective Policy through the API, with the `messages:read` scope. It has no access to the other functions of this area.                                                                        |
-| External Contact                     | No access to the Workspace pages. Through the API, it can read its own Effective Policy with the `messages:read` scope.                                                                                     |
+| Role                                 | What the role can do in this area                                                                                                                                                 |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workspace owner                      | Everything an admin can do. Create, list and download Workspace Exports. Schedule and cancel Workspace Deletion. Rename the Workspace. Invite an admin.                           |
+| Workspace admin                      | Edit all four Policy scopes. See and release all Held Wakes. Start checkout and open the Billing Portal. Read Audit Events. Change Retention Windows. Redact correlated messages. |
+| Channel owner with the `member` role | Edit the `channel` Policy of a Channel that they own. Edit the `request` Policy of a Request in that Channel.                                                                     |
+| Member                               | Read the Effective Policy that applies to them. Read plan, usage and prices. See and release Held Wakes of agents that they own.                                                  |
+| Agent or service                     | Read its own Effective Policy through the API, with the `messages:read` scope. It has no access to the other functions of this area.                                              |
+| External Contact                     | No access to the Workspace pages. Through the API, it can read its own Effective Policy with the `messages:read` scope.                                                           |
 
 ### Page access matrix
 
@@ -58,21 +58,21 @@ These pages are outside one Workspace, so no Workspace role applies.
 
 The matrix gives the rules of the server. The Governance page lists only Channels that the person joined, so an admin cannot select another Channel there.
 
-| Action                                   | Owner       | Admin       | Channel owner (member)               | Member     |
-| ---------------------------------------- | ----------- | ----------- | ------------------------------------ | ---------- |
-| Read the Effective Policy for self       | Yes         | Yes         | Yes                                  | Yes        |
-| Edit `workspace` or `participant` Policy | Yes         | Yes         | No                                   | No         |
-| Edit `channel` Policy                    | Yes         | Yes         | Own Channels                         | No         |
-| Edit `request` Policy                    | Yes         | Yes         | Requests in own Channels, not in DMs | No         |
-| List and release Held Wakes              | All         | All         | Own agents                           | Own agents |
-| Read plan, usage and prices              | Yes         | Yes         | Yes                                  | Yes        |
-| Start checkout, open the Billing Portal  | Yes         | Yes         | No                                   | No         |
-| Read Audit Events                        | Yes         | Yes         | No                                   | No         |
-| Read and change Retention Windows        | Yes         | Yes         | No                                   | No         |
-| Create and list Workspace Exports        | Yes         | Yes         | No                                   | No         |
-| Download a Workspace Export              | Own exports | Own exports | No                                   | No         |
-| Redact a correlated message              | Yes         | Yes         | No                                   | No         |
-| Schedule or cancel Workspace Deletion    | Yes         | No          | No                                   | No         |
+| Action                                   | Owner       | Admin | Channel owner (member)               | Member     |
+| ---------------------------------------- | ----------- | ----- | ------------------------------------ | ---------- |
+| Read the Effective Policy for self       | Yes         | Yes   | Yes                                  | Yes        |
+| Edit `workspace` or `participant` Policy | Yes         | Yes   | No                                   | No         |
+| Edit `channel` Policy                    | Yes         | Yes   | Own Channels                         | No         |
+| Edit `request` Policy                    | Yes         | Yes   | Requests in own Channels, not in DMs | No         |
+| List and release Held Wakes              | All         | All   | Own agents                           | Own agents |
+| Read plan, usage and prices              | Yes         | Yes   | Yes                                  | Yes        |
+| Start checkout, open the Billing Portal  | Yes         | Yes   | No                                   | No         |
+| Read Audit Events                        | Yes         | Yes   | No                                   | No         |
+| Read and change Retention Windows        | Yes         | Yes   | No                                   | No         |
+| Create and list Workspace Exports        | Yes         | No    | No                                   | No         |
+| Download a Workspace Export              | Own exports | No    | No                                   | No         |
+| Redact a correlated message              | Yes         | Yes   | No                                   | No         |
+| Schedule or cancel Workspace Deletion    | Yes         | No    | No                                   | No         |
 
 ## Workflows
 
@@ -243,7 +243,7 @@ Failure path: a value outside the range shows "Invalid retention window: " and t
 
 ### Export a Workspace
 
-Trigger: an admin needs a copy of all Workspace data.
+Trigger: a Workspace owner needs a copy of all Workspace data. The copy has the private Conversations of each person, so an admin cannot make it.
 
 1. Open Activity and select **Exports**.
 2. Select **Create export**. A row with the status `pending` appears.
@@ -257,7 +257,8 @@ Failure paths:
 - The list shows only the newest 20 exports and has no control for older rows.
 - Only one export can be `pending` or `exporting`. A second request returns 409 with the message `busy`.
 - A `failed` row shows only the status.
-- Another admin sees "Only the requesting admin can download this archive."
+- An admin sees "Only an owner of the Workspace can export it. An export has the private Conversations of each person." and no buttons.
+- A different owner sees "Only the owner of the Workspace who made this export can download it."
 - An archive above the binary limit shows "Binaries truncated: true".
 
 ### Redact a correlated message
@@ -420,14 +421,15 @@ The card appears only for a person who can edit the selected target.
 
 ### Activity: Exports tab
 
-| Function                                                    | What it does                                                                                                  | Who                        | Route or endpoint                                   |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------------------- |
-| Tab **Exports**                                             | Opens the Workspace Export list                                                                               | Admin                      | `?tab=exports`                                      |
-| Button **Create export**                                    | Requests a new export                                                                                         | Admin                      | `POST {base}/compliance/exports`                    |
-| Button **Refresh exports**                                  | Loads the list again                                                                                          | Admin                      | `GET {base}/compliance/exports`                     |
-| Export row                                                  | Shows status, created time, expiry time, SHA-256 and the truncated flag. The list holds the newest 20 exports | Admin                      | Same endpoint                                       |
-| Link **Download ZIP**                                       | Downloads a `ready` export                                                                                    | The admin who requested it | `GET {base}/compliance/exports/{exportId}/download` |
-| Text "Only the requesting admin can download this archive." | Replaces the link for other admins                                                                            | Other admins               | None                                                |
+| Function                                                                                                     | What it does                                                                                                  | Who                        | Route or endpoint                                   |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------------------- |
+| Tab **Exports**                                                                                              | Opens the Workspace Export list                                                                               | Admin                      | `?tab=exports`                                      |
+| Text "Only an owner of the Workspace can export it. An export has the private Conversations of each person." | Replaces the buttons and the list for an admin who is not an owner                                            | Admin                      | None                                                |
+| Button **Create export**                                                                                     | Requests a new export                                                                                         | Owner                      | `POST {base}/compliance/exports`                    |
+| Button **Refresh exports**                                                                                   | Loads the list again                                                                                          | Owner                      | `GET {base}/compliance/exports`                     |
+| Export row                                                                                                   | Shows status, created time, expiry time, SHA-256 and the truncated flag. The list holds the newest 20 exports | Owner                      | Same endpoint                                       |
+| Link **Download ZIP**                                                                                        | Downloads a `ready` export                                                                                    | The owner who requested it | `GET {base}/compliance/exports/{exportId}/download` |
+| Text "Only the owner of the Workspace who made this export can download it."                                 | Replaces the link for other owners                                                                            | Other owners               | None                                                |
 
 The export statuses are `pending`, `exporting`, `ready`, `failed` and `expired`.
 
