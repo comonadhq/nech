@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { AI_SETUP_APPS } from "../../../packages/contracts/src/ai-setup-guide";
 import { GET as llmsTxt } from "../src/app/llms.txt/route";
 import type { PublicPath } from "../src/content/public-paths";
-import { PUBLIC_PATHS, publicDocument } from "../src/content/registry";
+import { PUBLIC_PATHS } from "../src/content/registry";
 import { publicPage } from "../src/lib/public-page/page";
 import { pageEntries } from "../src/lib/public-page/page-entry";
 import { documentMarkdown } from "../src/lib/public-page/page-markdown";
@@ -18,12 +18,9 @@ const GROK_NEEDS_A_TOKEN =
 const markdownOf = (path: PublicPath) => documentMarkdown(publicPage(path));
 
 describe("a fact that stands on more than one page", () => {
-  test("no page says that Grok cannot sign in, except the home page and the dated notes", () => {
-    const pages = PUBLIC_PATHS.filter(
-      (path) => path !== "/" && publicDocument(path).family !== "post",
-    );
+  test("no page says that Grok cannot sign in", () => {
     expect(
-      pages.filter((path) => GROK_NEEDS_A_TOKEN.test(markdownOf(path))),
+      PUBLIC_PATHS.filter((path) => GROK_NEEDS_A_TOKEN.test(markdownOf(path))),
     ).toEqual([]);
     expect(LLMS_TXT).not.toMatch(GROK_NEEDS_A_TOKEN);
   });

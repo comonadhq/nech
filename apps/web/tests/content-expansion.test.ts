@@ -394,7 +394,7 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     for (const [Page, facts] of [
       [
         HitlPost,
-        `<li>Published: ${day}</li><li>4-minute read</li><li><a href="/about">Alex Vakhitov</a>, Founder</li><li>Topic: <a href="/updates#topic-oversight">Oversight</a></li>`,
+        `<li>Published: ${day}</li><li>Last updated: ${dayAfter}</li><li>4-minute read</li><li><a href="/about">Alex Vakhitov</a>, Founder</li><li>Topic: <a href="/updates#topic-oversight">Oversight</a></li>`,
       ],
       [
         CompareSlack,

@@ -138,7 +138,7 @@ describe("[control:public-one-record] one record fills the frame", () => {
     expect(new Set(ids)).toEqual(new Set(FRAME_IDS));
   });
 
-  test("a note shows its day, reading time, author and topic, starts with the short answer and leads to the next note", async () => {
+  test("a note shows both its days, its reading time, author and topic, starts with the short answer and leads to the next note", async () => {
     const html = await viewHtml({
       path: MCP_NOTE,
       document: SAMPLE_RECORD,
@@ -149,6 +149,7 @@ describe("[control:public-one-record] one record fills the frame", () => {
       crumbs: ["Home", "Updates", "Remote MCP server auth"],
       facts: [
         "Published: 23 December 2026",
+        "Last updated: 2 January 2027",
         expect.stringMatching(/^\d+-minute read$/),
         "Alex Vakhitov, Founder",
         "Topic: Oversight",
@@ -184,7 +185,7 @@ describe("[control:public-one-record] one record fills the frame", () => {
     );
   });
 
-  test("the reading time comes from the words of the note", async () => {
+  test("a note with the words of its first day shows one date, and its reading time comes from those words", async () => {
     const document: PublicDocument = {
       ...SAMPLE_RECORD,
       blocks: [{ kind: "prose", markdown: "word ".repeat(650) }],
@@ -194,7 +195,10 @@ describe("[control:public-one-record] one record fills the frame", () => {
       document,
       updated: "2026-12-23",
     });
-    expect(frameOf(html).facts).toContain("3-minute read");
+    expect(frameOf(html).facts.slice(0, 2)).toEqual([
+      "Published: 23 December 2026",
+      "3-minute read",
+    ]);
   });
 
   test("the changelog shows its days in the date rail and has no second list of them", async () => {

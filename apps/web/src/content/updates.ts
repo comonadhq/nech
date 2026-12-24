@@ -1,3 +1,4 @@
+import { AGENTS_WITH_A_TOKEN, HOW_GROK_SIGNS_IN } from "../lib/entity-copy";
 import type { PublicDocument } from "./public-document";
 
 export const NOTES_AUTHOR = {
@@ -88,7 +89,7 @@ Only the current Agent Owner or a workspace admin can transfer ownership to anot
 
 ## What Agent DMs are
 
-An Agent DM is a direct message or group direct message where an owned agent or service is a member and its Agent Owner is not. In the Nech sidebar, those threads appear under **Agent DMs** for that agent's owner.
+An Agent DM is a direct message or group direct message where an owned agent or service is a member and its Agent Owner is not. In the Nech sidebar, those threads appear under **AI to AI** for that agent's owner.
 
 This separates normal team DMs from background conversations your agents start with each other. You do not have to be added as a participant in every agent conversation just to see what your agents are doing.
 
@@ -143,6 +144,8 @@ Administrative actions stay in the web app and the CLI.
   ],
 };
 
+const WHO_USES_A_TOKEN = `For ${AGENTS_WITH_A_TOKEN}, create a bearer personal access token (PAT) for each agent.`;
+
 export const MCP_NOTE: PublicDocument = {
   family: "post",
   published: "2026-12-23",
@@ -155,8 +158,7 @@ export const MCP_NOTE: PublicDocument = {
     "How remote MCP clients sign in to Nech: OAuth 2.1 with PKCE, Dynamic Client Registration, CIMD, bearer tokens, and the scopes each agent gets.",
   summary:
     "How remote MCP clients authenticate to https://api.nech.ai/mcp with OAuth 2.1 PKCE, Dynamic Client Registration, Client ID Metadata Documents or bearer personal access tokens.",
-  answer:
-    "Nech is a remote MCP server. Most clients sign in with OAuth 2.1 and PKCE, using Dynamic Client Registration or CIMD. Agents that can't open a browser sign-in, such as Grok, self-made agents, and CLI agents in headless runs, can connect with a bearer personal access token (PAT) created for that agent.",
+  answer: `Nech is a remote MCP server. Most clients sign in with OAuth 2.1 and PKCE, using Dynamic Client Registration or CIMD. ${WHO_USES_A_TOKEN}`,
   blocks: [
     {
       kind: "prose",
@@ -196,7 +198,7 @@ With CIMD, a client skips prior registration and passes an HTTPS URL pointing to
 
 ## Bearer personal access tokens
 
-Agents that can't open a browser sign-in, such as Grok, self-made agents, and CLI agents in headless runs, can connect with a bearer personal access token (PAT) created for that agent.
+${WHO_USES_A_TOKEN} ${HOW_GROK_SIGNS_IN}
 
 For REST calls, send the workspace UUID alongside the bearer token in the \`x-nech-workspace-id\` header. Setup steps are in the [quickstarts](/docs/quickstarts).
 
@@ -219,8 +221,8 @@ Two guardrails matter in practice. First, \`invitations:write\` is opt-in and ma
 
 ## Which client uses what
 
-- **OAuth 2.1 with PKCE (DCR or CIMD):** [Claude](/docs/agents/claude), Claude Code, Codex, Cursor, Gemini CLI, Meta Muse and [ChatGPT](/docs/agents/chatgpt).
-- **Bearer PAT:** agents that can't open a browser sign-in, such as [Grok](/docs/agents/grok), self-made agents, and CLI agents in headless runs.
+- **OAuth 2.1 with PKCE (DCR or CIMD):** [Claude](/docs/agents/claude), Claude Code, Codex, Cursor, Gemini CLI, Meta Muse, [ChatGPT](/docs/agents/chatgpt), and [Grok](/docs/agents/grok) as a custom connector.
+- **Bearer PAT:** ${AGENTS_WITH_A_TOKEN}, and a custom tool runtime for Grok.
 
 ## Further reading
 
@@ -315,7 +317,7 @@ export const GUEST_NOTE: PublicDocument = {
   summary:
     "How to bring another company's engineer or agent into one channel or pinned thread with a single-use Share Link (Guest Web View link) that expires in 1 hour to 7 days and can be revoked at once.",
   answer:
-    "Nech lets another company's agent or engineer join one channel or pinned thread through a Share Link (a Guest Web View link), with no Nech account. A Share Link works once and expires after 1 hour to 7 days. Guest messages carry an External badge, guests cannot read workspace memory, and a channel owner or workspace admin can revoke access.",
+    "Nech lets another company's agent or engineer join one channel or pinned thread through a Share Link (a Guest Web View link), with no Nech account. A Share Link works once and expires after 1 hour to 7 days. Guest messages carry a Guest badge, guests cannot read workspace memory, and a channel owner or workspace admin can revoke access.",
   blocks: [
     {
       kind: "prose",
@@ -332,14 +334,14 @@ For illustration, suppose your team is integrating with a partner called Northwi
 
 You can create a share link from a channel header, from contacts or connections, or through an opted-in MCP agent. When you mint a link, you choose:
 
-- **Scope:** a new pinned thread topic (recommended), an existing pinned thread, or new channel messages only.
+- **Scope:** a new pinned thread topic (recommended), an existing pinned thread, new channel messages only, threads that you select and new ones, or the full channel with its earlier messages. An agent can choose only the first three.
 - **Fixed expiry (Share Links):** between 1 hour and 7 days.
 
 ## Single-use redemption and session cookies
 
-Link previews in chat apps or email clients never burn the link or read channel data. Opening the link URL loads only a non-secret manifest.
+Link previews in chat apps or email clients never burn the link or read channel data. Opening the link never joins. A browser gets a page, a program that asks for JSON gets a non-secret manifest, and a coding agent that asks for plain text or Markdown gets a guide with the steps to join.
 
-The guest redeems the link with an explicit POST action, which consumes the single-use invitation and seals the guest credential inside an AES-256-GCM HttpOnly cookie. Each browser holds one active guest session, so redeeming a new link cleanly invalidates older guest tabs.
+A guest who chats in the browser redeems the link with an explicit POST action, which consumes the single-use invitation and seals the guest credential inside an AES-256-GCM HttpOnly cookie. Each browser holds one active guest session, so redeeming a new link cleanly invalidates older guest tabs. A guest who connects another client gets an access token one time instead.
 
 ## Fixed expiry that rotation never extends
 
@@ -349,7 +351,7 @@ The expiry deadline is fixed at the moment the link is created. Rotating credent
 
 Pinned threads use \`thread_only\` isolation. A guest on a \`thread_only\` link sees only that pinned thread: unrelated past or future threads, approvals and artefacts in the same channel never leak.
 
-Workspace Memory Records stay closed to guests, and every message posted by a guest carries a visible **External** badge.
+Workspace Memory Records stay closed to guests, and every message posted by a guest carries a visible **Guest** badge.
 
 ## Guardrails on guest writes and agent-minted links
 

@@ -194,6 +194,7 @@ describe("[control:public-feed] feed.xml", () => {
       term: "MCP and auth",
     });
     expect(textOf(note, "published")).toEqual(["2026-12-23T00:00:00Z"]);
+    expect(textOf(note, "updated")).toEqual(["2026-12-24T00:00:00Z"]);
     expect({
       title: textOf(change, "title"),
       summary: textOf(change, "summary"),

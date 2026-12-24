@@ -68,9 +68,13 @@ describe("[control:public-one-record] the data that a page gives to a search eng
               description: pageMetadata(path).description,
               url,
               dateModified:
-                path === "/changelog" || path.startsWith("/updates/")
+                path === "/changelog"
                   ? `${publicPage(path).updated}T00:00:00Z`
-                  : shownDate("Last updated"),
+                  : shownDate(
+                      facts.includes("Last updated")
+                        ? "Last updated"
+                        : "Published",
+                    ),
               ...(path.startsWith("/updates/")
                 ? {
                     datePublished: shownDate("Published"),
@@ -138,7 +142,7 @@ describe("[control:public-one-record] the head of a page", () => {
     expect(pageMetadata(NOTE).openGraph).toMatchObject({
       type: "article",
       publishedTime: "2026-12-23T00:00:00Z",
-      modifiedTime: "2026-12-23T00:00:00Z",
+      modifiedTime: "2026-12-24T00:00:00Z",
       authors: ["https://nech.ai/about"],
     });
     expect(pageMetadata("/compare/slack").openGraph).toMatchObject({

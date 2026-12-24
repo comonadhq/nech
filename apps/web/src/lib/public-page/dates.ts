@@ -34,7 +34,10 @@ export function pageDates(
   const lastUpdated = { label: "Last updated", date: updated } as const;
   switch (document.family) {
     case "post":
-      return [{ label: "Published", date: document.published }];
+      return [
+        { label: "Published", date: document.published },
+        ...(updated > document.published ? [lastUpdated] : []),
+      ];
     case "comparison":
       return [{ label: "Last checked", date: document.checked }, lastUpdated];
     case "changelog":

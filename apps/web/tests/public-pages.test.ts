@@ -419,12 +419,12 @@ describe("[control:public-one-record] outputs of one record", () => {
     );
   });
 
-  test("a note shows its author, its topic and its own date", () => {
+  test("a note shows its author, its topic and its own dates", () => {
     const path = "/updates/remote-mcp-oauth-dcr-cimd";
     expect(
       pageMarkdown({ ...publicPage(path), updated: "2027-01-02" }),
     ).toContain(
-      "\n\nBy [Alex Vakhitov](https://nech.ai/about.md), Founder. Published: 23 December 2026. Topic: MCP and auth\n\n",
+      "\n\nBy [Alex Vakhitov](https://nech.ai/about.md), Founder. Published: 23 December 2026. Last updated: 2 January 2027. Topic: MCP and auth\n\n",
     );
     expect(pageJsonLd(publicPage(path))["@graph"][0]).toMatchObject({
       "@type": "BlogPosting",
