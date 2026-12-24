@@ -1,13 +1,17 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
+  field,
   signOut,
   test,
+  webOrigin,
   type Board,
 } from "./support/harness";
 
 type Person = Board["alice"];
+
+const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 
 const composerOf = (tab: Page) =>
   tab.getByRole("textbox", { name: "Message #general" });
@@ -253,4 +257,49 @@ test("[control:person-forbidden] a new person who gets the 403 page sees the not
     oldTab.getByText("Workspace admin access required"),
   ).toBeVisible();
   await expect(noticeOf(oldTab)).toBeVisible();
+});
+
+test("[control:person-allow-page] an Allow page that a different person opened connects no AI", async ({
+  page: oldTab,
+  board,
+}) => {
+  const redirectUri = "http://127.0.0.1:41098/callback";
+  const client = await fetch(`${API_ORIGIN}/oauth/register`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      client_name: "Claude Code",
+      redirect_uris: ["http://127.0.0.1/callback"],
+      token_endpoint_auth_method: "none",
+    }),
+  });
+  const query = new URLSearchParams({
+    client_id: field(await client.json(), "client_id"),
+    redirect_uri: redirectUri,
+    response_type: "code",
+    code_challenge: createHash("sha256")
+      .update(randomUUID())
+      .digest("base64url"),
+    code_challenge_method: "S256",
+    scope: "messages:read messages:send",
+    state: "old-tab",
+  });
+  await board.alice.login(oldTab);
+  await oldTab.goto(`${webOrigin}/oauth/authorize?${query}`);
+  const allow = oldTab.getByRole("button", { name: "Allow", exact: true });
+  await expect(allow).toBeVisible();
+  await changePerson(oldTab, board, board.bob);
+  const decision = oldTab.waitForResponse((response) =>
+    response.url().endsWith("/api/oauth/decision"),
+  );
+  await allow.click();
+
+  expect((await decision).status()).toBe(409);
+  await expect(noticeOf(oldTab)).toBeVisible();
+  await expect(allow).toBeVisible();
+  expect(
+    await board.sql`
+      select id from public.participants
+      where workspace_id = ${board.id} and owner_participant_id is not null`,
+  ).toEqual([]);
 });
