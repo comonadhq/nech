@@ -20,6 +20,7 @@ export default function ChangelogPage() {
   return (
     <PublicArticle
       source={CHANGELOG_MARKDOWN}
+      layout="manual"
       jsonLd={pageJsonLd({
         type: "WebPage",
         path: PATH,

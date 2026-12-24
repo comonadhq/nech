@@ -20,6 +20,7 @@ export default function SupportPage() {
   return (
     <PublicArticle
       source={SUPPORT_MARKDOWN}
+      layout="manual"
       jsonLd={pageJsonLd({
         type: "WebPage",
         path: PATH,

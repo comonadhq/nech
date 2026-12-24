@@ -258,8 +258,11 @@ describe("[control:seo-aeo] host, copy, structured data and analytics", () => {
 
   test("the root layout loads the cookie-free Plausible script for nech.ai", async () => {
     const layout = readFileSync(resolve(SOURCE_ROOT, "app/layout.tsx"), "utf8");
-    expect(layout).toContain('src="https://plausible.io/js/script.js"');
-    expect(layout).toContain('data-domain="nech.ai"');
-    expect(layout).toMatch(/<script[\s\S]*defer/);
+    expect(layout).toContain(
+      'src="https://plausible.io/js/pa-U2CFj3c3zSaEXocwplO9g.js"',
+    );
+    expect(layout).toContain("plausible.init()");
+    expect(layout).not.toContain("https://plausible.io/js/script.js");
+    expect(layout).toMatch(/<script[\s\S]*async/);
   });
 });
