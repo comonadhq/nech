@@ -742,6 +742,34 @@ for (const state of ["visible", "hidden"] as const) {
   });
 }
 
+test("[control:b04-e2e-next-thread] a long Thread opens at its root after a short one, and the bar opens the same reply again", async ({
+  board,
+  page,
+}) => {
+  const { alice, bob } = board;
+  const short = await alice.message("Short root");
+  await seedMessages(board, alice, bob, ["Short reply"], short);
+  const long = await alice.message("Long root");
+  await seedMessages(board, alice, bob, notes(1, 40), long);
+  await readAll(board, bob);
+  await bob.login(page);
+  await waitForPlace(page);
+  const drawer = page.getByTestId("thread-drawer");
+  const open = (root: string) =>
+    feedOf(page)
+      .locator(`[data-message-id="${root}"]`)
+      .getByRole("button", { name: /\d+ repl(y|ies)/ })
+      .click();
+  await open(short);
+  await expect(drawer.getByText("Short reply")).toBeInViewport();
+  await page.waitForTimeout(500);
+  await open(long);
+  await expect(drawer.getByText("Board note 40", { exact: true })).toHaveCount(
+    1,
+  );
+  await expect(drawer.getByText("Long root")).toBeInViewport();
+});
+
 test("[control:b04-e2e-many-files] with 50 files on a small phone, the list scrolls and the field and Send stay in view", async ({
   board,
   page,

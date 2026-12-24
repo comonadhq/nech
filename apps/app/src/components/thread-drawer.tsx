@@ -1065,7 +1065,7 @@ export function ThreadDrawer({
         </div>
       </div>
 
-      <ScrollArea className="flex-1 px-4 py-4">
+      <ScrollArea key={threadIdentityKey} className="flex-1 px-4 py-4">
         {loading && thread === null ? (
           <p className="text-sm text-ink-muted">Loading thread...</p>
         ) : thread === null && error !== null ? (

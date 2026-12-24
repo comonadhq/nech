@@ -102,12 +102,13 @@ export function useMessageScroll({
   readonly onViewChange?: ((view: MessageView) => void) | undefined;
 }): MessageScroll {
   const elementRef = React.useRef<HTMLElement | null>(null);
+  const heldRef = React.useRef<HeldPlace | null>(null);
   const [element, setElement] = React.useState<HTMLElement | null>(null);
   const contentRef = React.useCallback((next: HTMLElement | null): void => {
     elementRef.current = next;
+    if (next === null) heldRef.current = null;
     setElement(next);
   }, []);
-  const heldRef = React.useRef<HeldPlace | null>(null);
   const candidatesRef = React.useRef<ReadonlySet<string>>(new Set());
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const current = React.useRef({ isReady, isUnseen, onSeen, onViewChange });
