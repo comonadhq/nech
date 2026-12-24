@@ -177,7 +177,7 @@ test.describe("the control of a page", () => {
     await expect(failure(page)).toBeVisible();
   });
 
-  test("the menu of a docs page names two assistants, and the menu of a legal page does not", async ({
+  test("the menu of a docs page names two assistants and their new tabs, and the menu of a legal page does not", async ({
     page,
   }) => {
     await openPage(page);
@@ -185,8 +185,8 @@ test.describe("the control of a page", () => {
     await expect(items(page)).toHaveText([
       /^Copy as prompt/,
       "View as Markdown",
-      "Open in ChatGPT",
-      "Open in Claude",
+      "Open in ChatGPT (new tab)",
+      "Open in Claude (new tab)",
     ]);
     await page.goto("/terms", { waitUntil: "networkidle" });
     await menuButton(page).click();

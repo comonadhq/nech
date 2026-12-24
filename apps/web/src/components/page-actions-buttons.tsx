@@ -118,6 +118,7 @@ export function PageActionsButtons({
                 >
                   <ProductLogo name={name} className="size-4" />
                   {label}
+                  <span className="sr-only"> (new tab)</span>
                   <ExternalLink
                     aria-hidden="true"
                     className="ml-auto size-3.5 text-ink-muted"
