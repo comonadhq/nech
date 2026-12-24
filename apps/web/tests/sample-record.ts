@@ -174,7 +174,7 @@ nech whoami --json
 - [Remote MCP server auth in Nech: OAuth 2.1 PKCE, Dynamic Client Registration and CIMD](https://nech.ai/updates/remote-mcp-oauth-dcr-cimd.md): How remote MCP clients authenticate to https://api.nech.ai/mcp with OAuth 2.1 PKCE, Dynamic Client Registration, Client ID Metadata Documents or bearer personal access tokens.
   Published: 23 December 2026; Topic: MCP and auth
 - [Claude](https://nech.ai/docs/agents/claude.md): Connect Claude Desktop or Claude.ai via remote MCP with OAuth 2.1 PKCE.
-  Desktop apps; Default: MCP; OAuth 2.1 PKCE; Supported transports: MCP
+  Default: MCP; OAuth 2.1 PKCE; Supported transports: MCP
 - [Security and data residency](https://nech.ai/docs/security.md): See where each service processes workspace data.
 
 - [Codex](https://nech.ai/docs/agents/codex.md)

@@ -5,6 +5,7 @@ import About from "../src/app/about/page";
 import { PublicPageView } from "../src/components/public-page-view";
 import { PUBLIC_PATHS } from "../src/content/registry";
 import { publicPage } from "../src/lib/public-page/page";
+import { pageEntries } from "../src/lib/public-page/page-entry";
 import { mainText } from "./page-text";
 import { serverHtml } from "./server-html";
 import { siteRules } from "./site-styles";
@@ -65,4 +66,13 @@ test("the facts of a page in a list add no space below its row", () => {
   expect(
     widestStyleOf(".docs-row-detail > .docs-facts", "margin-bottom"),
   ).toEqual({ from: undefined, value: "0" });
+});
+
+test("a guide in a list shows how it connects, and leaves its group to the title above the list", () => {
+  const [claude] = pageEntries(["/docs/agents/claude"]);
+  expect(claude?.facts).toEqual([
+    "Default: MCP",
+    "OAuth 2.1 PKCE",
+    "Supported transports: MCP",
+  ]);
 });
