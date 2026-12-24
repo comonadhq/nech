@@ -23,7 +23,6 @@ import { POST as redriveDeliveriesRoute } from "../src/app/api/workspaces/[works
 import { GET as listDeliveriesRoute } from "../src/app/api/workspaces/[workspaceSlug]/deliveries/route";
 import { AgentProfileCard } from "../src/components/agents/agent-profile-card";
 import { AgentSetupGuideCard } from "../src/components/connections/agent-setup-guide-card";
-import { ConnectAgentDrawer } from "../src/components/connections/connect-agent-drawer";
 import { ConnectionDestinationCard } from "../src/components/connections/connection-destination-card";
 import { CreateConnectionCard } from "../src/components/connections/create-connection-card";
 import { ConnectionsAdminClient } from "../src/components/connections-admin-client";
@@ -577,7 +576,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     );
   });
 
-  test("[control:b03-onboarding-ui-ssr] renders all 10 presets in Connections, Agents drawer, and OAuth, renders SenderBadge on agent messages only, and enforces 400-line module caps", () => {
+  test("[control:b03-onboarding-ui-ssr] renders all 10 presets in Connections and OAuth, renders SenderBadge on agent messages only, and enforces 400-line module caps", () => {
     expect(
       inferOAuthProviderSlug(
         "Cursor",
@@ -745,42 +744,24 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     );
     expect(guideHtml).toContain("https://docs.nech.ai/docs/agents/codex");
 
-    const drawerHtml = wrap(
-      React.createElement(ConnectAgentDrawer, {
-        open: true,
-        onOpenChange: () => {},
-        workspaceSlug: "team",
-        viewerRole: "member",
-        channels,
-        apiOrigin: "https://api.nech.ai",
-        docsOrigin: "https://docs.nech.ai",
-      }),
-    );
-    expect(drawerHtml).toContain('data-testid="connect-agent-drawer"');
-    expect(drawerHtml).toContain("Connect an agent");
-    expect(drawerHtml).toContain('data-testid="agent-preset-muse-code"');
-
     const oauthHtml = renderToStaticMarkup(
       React.createElement(OAuthTargetSelector, {
-        activeWorkspace: null,
-        activeCanCreateService: false,
-        targetMode: "create",
-        setTargetMode: () => {},
-        selectedConnectionId: "",
-        setSelectedConnectionId: () => {},
+        existingAis: [],
+        canCreateService: false,
+        selectedConnectionId: null,
+        onSelectConnection: () => {},
         displayName: "Cursor Agent",
-        setDisplayName: () => {},
+        onDisplayNameChange: () => {},
         participantKind: "agent",
-        setParticipantKind: () => {},
+        onParticipantKindChange: () => {},
         provider: "cursor",
-        setProvider: () => {},
+        onProviderChange: () => {},
         submitting: false,
       }),
     );
-    expect(oauthHtml).toContain("Agent nickname");
-    expect(oauthHtml).toContain("@cursor-agent");
-    expect(oauthHtml).toContain("Provider label");
-    expect(oauthHtml).toContain("Cursor");
+    expect(oauthHtml).toContain("Name of the new AI");
+    expect(oauthHtml).toContain('value="Cursor Agent"');
+    expect(oauthHtml).toContain('data-harness-icon="cursor"');
 
     const sampleView: WorkspaceShellView = {
       workspace: { id: WS_ID, slug: "team", name: "Team" },
@@ -890,7 +871,6 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       join(appComponentsRoot, "connections", "agent-preset-picker.tsx"),
       join(appComponentsRoot, "connections", "agent-channel-picker.tsx"),
       join(appComponentsRoot, "connections", "agent-setup-guide-card.tsx"),
-      join(appComponentsRoot, "connections", "connect-agent-drawer.tsx"),
       join(appComponentsRoot, "connections", "connection-destination-card.tsx"),
       join(appComponentsRoot, "connections", "connections-workspace-view.tsx"),
       join(appComponentsRoot, "connections", "connections-admin-view.tsx"),
@@ -1614,18 +1594,16 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
 
     const oauthDecoupledHtml = renderToStaticMarkup(
       React.createElement(OAuthTargetSelector, {
-        activeWorkspace: null,
-        activeCanCreateService: false,
-        targetMode: "create",
-        setTargetMode: () => {},
-        selectedConnectionId: "",
-        setSelectedConnectionId: () => {},
+        existingAis: [],
+        canCreateService: false,
+        selectedConnectionId: null,
+        onSelectConnection: () => {},
         displayName: "CoCode Agent",
-        setDisplayName: () => {},
+        onDisplayNameChange: () => {},
         participantKind: "agent",
-        setParticipantKind: () => {},
+        onParticipantKindChange: () => {},
         provider: "cocode",
-        setProvider: () => {},
+        onProviderChange: () => {},
         submitting: false,
       }),
     );

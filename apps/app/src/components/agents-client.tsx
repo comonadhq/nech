@@ -14,34 +14,31 @@ import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
 import * as React from "react";
+import type { AiSetupLinks } from "../lib/env";
 import { UUID_PATTERN } from "../lib/return-url";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
+import { AiSetupDialog } from "./ai-setup/ai-setup-dialog";
 import { AgentProfileCard } from "./agents/agent-profile-card";
 import { AGENT_DIRECTORY_KINDS } from "./agents/agents-model";
 import { useAgentsData } from "./agents/use-agents-data";
-import { ConnectAgentDrawer } from "./connections/connect-agent-drawer";
 import { Check, MultiChoice, TextField } from "./workspace-chrome";
 
 export interface AgentsClientProps {
   readonly view: WorkspaceShellView;
-  readonly apiOrigin?: string | undefined;
-  readonly docsOrigin?: string | undefined;
+  readonly aiSetupLinks: AiSetupLinks;
 }
 
 export function AgentsClient({
   view,
-  apiOrigin,
-  docsOrigin,
+  aiSetupLinks,
 }: AgentsClientProps): React.JSX.Element {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [connectOpen, setConnectOpen] = React.useState(false);
-  const connectableRole =
+  const [addAiOpen, setAddAiOpen] = React.useState(false);
+  const canAddAi =
     view.viewer.role === "owner" ||
     view.viewer.role === "admin" ||
-    view.viewer.role === "member"
-      ? view.viewer.role
-      : null;
+    view.viewer.role === "member";
   const [urlParticipantId, setUrlParticipantId] = useQueryState(
     "participantId",
     parseAsString.withDefault("").withOptions({ history: "replace" }),
@@ -72,15 +69,15 @@ export function AgentsClient({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Agents</h1>
         <div className="flex flex-wrap items-center gap-2">
-          {connectableRole !== null ? (
+          {canAddAi ? (
             <Button
               type="button"
               variant="primary"
               data-testid="agents-connect-button"
-              onClick={() => setConnectOpen(true)}
+              onClick={() => setAddAiOpen(true)}
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Connect an agent</span>
+              <span>Add your AI</span>
             </Button>
           ) : null}
           <Button
@@ -198,20 +195,17 @@ export function AgentsClient({
           onReloadProfile={data.reloadProfile}
         />
       </div>
-      {connectableRole !== null ? (
-        <ConnectAgentDrawer
-          open={connectOpen}
-          onOpenChange={setConnectOpen}
+      {canAddAi ? (
+        <AiSetupDialog
+          open={addAiOpen}
+          onOpenChange={setAddAiOpen}
           workspaceSlug={view.workspace.slug}
-          viewerRole={connectableRole}
-          channels={view.channels}
-          apiOrigin={apiOrigin}
-          docsOrigin={docsOrigin}
-          onCreated={async (created) => {
-            await queryClient.invalidateQueries({
+          links={aiSetupLinks}
+          onClosed={(participantId) => {
+            void queryClient.invalidateQueries({
               queryKey: ["agents-directory", view.workspace.id],
             });
-            data.open(created.participantId);
+            if (participantId !== null) data.open(participantId);
           }}
         />
       ) : null}

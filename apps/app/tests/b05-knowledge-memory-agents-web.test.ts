@@ -907,7 +907,14 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
     });
 
     const agentsHtml = renderWithProviders(
-      React.createElement(AgentsClient, { view: CHROME_VIEW }),
+      React.createElement(AgentsClient, {
+        view: CHROME_VIEW,
+        aiSetupLinks: {
+          guideUrl: "https://nech.ai/start",
+          mcpUrl: "https://api.nech.ai/mcp",
+          docsUrl: "https://nech.ai/docs/api",
+        },
+      }),
       {
         searchParams: { participantId: AGENT_ID },
         queryClient: erroredClient,
