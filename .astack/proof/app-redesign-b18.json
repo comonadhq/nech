@@ -1,18 +1,18 @@
 {
   "version": 1,
   "change": "app-redesign-b18",
-  "base": "f4518ed44dcaa61efc27da629d7095e6b309b82b",
+  "base": "3ecdf3a73a580cb65bed66c0bf939fde2ca13c46",
   "scope": [
     {
       "path": ".astack/app-redesign-b18-links.json",
       "obligation": "SETUP-SPOOF-01"
     },
     {
-      "path": ".astack/archive/app-redesign-b13.json",
+      "path": ".astack/archive/app-redesign-b17-guest-privacy.json",
       "obligation": "SETUP-SPOOF-01"
     },
     {
-      "path": ".astack/proof/app-redesign-b13.json",
+      "path": ".astack/proof/app-redesign-b17-guest-privacy.json",
       "obligation": "SETUP-SPOOF-01"
     },
     {
