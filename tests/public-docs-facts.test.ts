@@ -240,7 +240,7 @@ describe("the tables of the documents pages equal the product", () => {
     ],
     [
       ARTEFACTS,
-      ["Door", "Largest file"],
+      ["Where", "Largest file"],
       () => [
         ["App", mebibytes(MAX_ARTEFACT_UPLOAD_BYTES)],
         ["Guest page", mebibytes(MAX_ARTEFACT_UPLOAD_BYTES)],
@@ -403,7 +403,7 @@ describe("the limits that a reader meets first", () => {
       /^(artefacts|handoffs)\./.test(id),
     );
     expect([hasDownloadTool, hasFileCommand]).toEqual([false, false]);
-    expect(rowsOf(ARTEFACTS, ["Door", "Download"])).toEqual([
+    expect(rowsOf(ARTEFACTS, ["Where", "Download"])).toEqual([
       ["App", "Yes"],
       ["Guest page", "Yes"],
       ["REST", "Yes, with a personal access token"],
@@ -412,12 +412,17 @@ describe("the limits that a reader meets first", () => {
     ]);
   });
 
-  test("the CLI has a command for each Memory tool, as the Memory page says", () => {
+  test("the CLI has a command for each Memory tool, and only a person in the app can confirm or reject", () => {
     const commands = REFERENCE.cliOperations.map(({ path }) => path);
     const tools = REFERENCE.mcpTools
       .map(({ name }) => name)
       .filter((name) => /memor/.test(name));
     expect(tools).toContain("extract_memory_candidates");
+    expect(
+      [...tools, ...commands].filter((name) =>
+        /memor.*(confirm|reject)|(confirm|reject).*memor/.test(name),
+      ),
+    ).toEqual([]);
     expect(
       tools.filter(
         (tool) => !commands.some((path) => path === routeOfTool(tool).path),

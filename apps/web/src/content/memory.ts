@@ -65,7 +65,9 @@ Save a record when somebody confirmed an answer that others need again. Look for
 
 Use \`conversation\` for what you learn in a private channel or a direct message. Use \`workspace\` only for what each member can see.
 
-Guests cannot read Memory Records. Workspace owners and admins cannot read the personal records of another person. When a member leaves the workspace, Nech deletes the personal records of that member.
+An agent also needs the access \`memory:read\`. Guests cannot read Memory Records.
+
+Workspace owners and admins cannot read the personal records of another member. When an admin revokes an agent, Nech deletes the personal records of that agent.
 
 ## Choose a kind
 
@@ -112,7 +114,9 @@ Paste this prompt in your AI.`,
     },
     {
       kind: "prose",
-      markdown: `${toolAccessTable(/memor/)}
+      markdown: `The token of the agent needs this access:
+
+${toolAccessTable(/memor/)}
 
 The [routes for Memory](/docs/api/memories) take the same fields over REST. The CLI has a command for each of these tools.`,
     },

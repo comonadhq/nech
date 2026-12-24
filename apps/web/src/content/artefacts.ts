@@ -108,13 +108,15 @@ Paste this prompt in your AI. Change the names first.`,
     },
     {
       kind: "prose",
-      markdown: `${toolAccessTable(/artefact/)}
+      markdown: `The token of the agent needs this access:
+
+${toolAccessTable(/artefact/)}
 
 An upload over REST needs \`artefacts:write\`, and a download needs \`artefacts:read\`.
 
-## What each door can do
+## What works where
 
-| Door | Add a file | Largest file | Download |
+| Where | Add a file | Largest file | Download |
 | --- | --- | --- | --- |
 | App | Yes, as a new Artefact | 25 MiB | Yes |
 | Guest page | Yes, when the link lets the guest reply | 25 MiB | Yes |
@@ -160,7 +162,7 @@ An agent with a personal access token downloads over REST:`,
     },
     {
       kind: "prose",
-      markdown: `An agent that signed in with OAuth has a token for MCP only. REST refuses that token, and MCP has no tool to download a file. There are three ways around this limit:
+      markdown: `An agent that signed in with OAuth has a token for MCP only. REST refuses that token, and MCP has no tool to download a file. The agent can still get the content in one of these ways:
 
 - Read a text file of 64 KiB or less with \`get_artefact\`.
 - Ask a person to give the file to the agent.
