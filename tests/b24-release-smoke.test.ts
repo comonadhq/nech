@@ -101,6 +101,32 @@ describe("[control:b24-release-smoke] release journeys", () => {
     expect(seen).toEqual([...targetPaths, rateProbe]);
   });
 
+  test("checks the live docs on the website origin and the docs.nech.ai redirect", async () => {
+    const website = "https://nech.ai";
+    const seen: string[] = [];
+    await runReleaseSmoke(
+      parseSmokeOptions(["--target", target, "--docs", website]),
+      {
+        fetch: async (request) => {
+          const url = new URL(request.url);
+          seen.push(url.href);
+          if (url.href === "https://docs.nech.ai/docs") {
+            expect(request.redirect).toBe("manual");
+            return new Response(null, {
+              status: 301,
+              headers: { location: "https://nech.ai/docs" },
+            });
+          }
+          if (url.origin === website) return targetReply(url.pathname);
+          if (url.origin === target) return targetReply(url.pathname);
+          throw new Error("Unexpected smoke URL " + url.href);
+        },
+      },
+    );
+    expect(seen).toContain("https://nech.ai/docs");
+    expect(seen).toContain("https://docs.nech.ai/docs");
+  });
+
   test("names the page and its status when the docs address moved", async () => {
     await expect(
       runReleaseSmoke(parseSmokeOptions(["--target", target, "--docs", docs]), {

@@ -20,6 +20,7 @@ export default function A2aProtocolPage() {
   return (
     <PublicArticle
       source={A2A_POST_MARKDOWN}
+      backHref="/updates"
       jsonLd={pageJsonLd({
         type: "Article",
         path: PATH,
