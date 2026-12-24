@@ -1,15 +1,19 @@
 ---- MODULE PeopleAndAi ----
 EXTENDS Naturals
 
-VARIABLES posted, elapsed, state, seenPosted, seenElapsed, reader, person
+VARIABLES posted, elapsed, state, seenPosted, seenElapsed, reader, person,
+  access, seenAccess, guestFact
 
-vars == << posted, elapsed, state, seenPosted, seenElapsed, reader, person >>
+vars == << posted, elapsed, state, seenPosted, seenElapsed, reader, person,
+  access, seenAccess, guestFact >>
 
 Window == 2
 MaxElapsed == 4
 Readers == {"none", "member", "guest"}
 People == {"none", "owner"}
 States == {"quiet", "answers_now"}
+Access == {"pending", "open", "blocked", "revoked", "ended"}
+GuestFacts == {"none", "active"}
 
 TypeOK ==
   /\ posted \in BOOLEAN
@@ -19,11 +23,16 @@ TypeOK ==
   /\ seenElapsed \in 0..MaxElapsed
   /\ reader \in Readers
   /\ person \in People
+  /\ access \in Access
+  /\ seenAccess \in Access
+  /\ guestFact \in GuestFacts
 
 AnswersNowHasRecentMessage ==
   state = "answers_now" => seenPosted /\ seenElapsed <= Window
 
 GuestNeverSeesPerson == reader = "guest" => person = "none"
+
+OnlyOpenGuestIsSent == guestFact = "active" => seenAccess = "open"
 
 Init ==
   /\ posted = FALSE
@@ -33,34 +42,44 @@ Init ==
   /\ seenElapsed = 0
   /\ reader = "none"
   /\ person = "none"
+  /\ access = "pending"
+  /\ seenAccess = "pending"
+  /\ guestFact = "none"
 
 PostMessage ==
   /\ posted' = TRUE
   /\ elapsed' = 0
-  /\ UNCHANGED << state, seenPosted, seenElapsed, reader, person >>
+  /\ UNCHANGED << state, seenPosted, seenElapsed, reader, person, access, seenAccess, guestFact >>
 
 PassTime ==
   /\ elapsed < MaxElapsed
   /\ elapsed' = elapsed + 1
-  /\ UNCHANGED << posted, state, seenPosted, seenElapsed, reader, person >>
+  /\ UNCHANGED << posted, state, seenPosted, seenElapsed, reader, person, access, seenAccess, guestFact >>
 
 LoadDirectory ==
   /\ seenPosted' = posted
   /\ seenElapsed' = elapsed
   /\ state' = IF posted /\ elapsed <= Window THEN "answers_now" ELSE "quiet"
-  /\ UNCHANGED << posted, elapsed, reader, person >>
+  /\ seenAccess' = access
+  /\ guestFact' = IF access = "open" THEN "active" ELSE "none"
+  /\ UNCHANGED << posted, elapsed, reader, person, access >>
 
 ReadMessage(r) ==
   /\ posted
   /\ reader' = r
   /\ person' = IF r = "guest" THEN "none" ELSE "owner"
-  /\ UNCHANGED << posted, elapsed, state, seenPosted, seenElapsed >>
+  /\ UNCHANGED << posted, elapsed, state, seenPosted, seenElapsed, access, seenAccess, guestFact >>
+
+ChangeAccess(a) ==
+  /\ access' = a
+  /\ UNCHANGED << posted, elapsed, state, seenPosted, seenElapsed, reader, person, seenAccess, guestFact >>
 
 Next ==
   \/ PostMessage
   \/ PassTime
   \/ LoadDirectory
   \/ \E r \in {"member", "guest"} : ReadMessage(r)
+  \/ \E a \in Access : ChangeAccess(a)
 
 Spec == Init /\ [][Next]_vars
 ====

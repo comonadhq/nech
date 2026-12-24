@@ -1,5 +1,8 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { parseCreatedInvitation } from "../src/lib/contacts-model";
@@ -7,6 +10,7 @@ import {
   assertZeroAxeViolations,
   field,
   isRecord,
+  randomClientAddress,
   test,
   webOrigin,
 } from "./support/harness";
@@ -20,15 +24,28 @@ interface ShareBoard {
   readonly base: string;
 }
 
-function shellBlocks(text: string): readonly string[] {
-  return [...text.matchAll(/^```sh\n([\s\S]*?)^```$/gm)].map(
-    (match) => match[1] ?? "",
-  );
+function shellCall(guide: string, index: number): string {
+  const call = [...guide.matchAll(/^```sh\n([\s\S]*?)^```$/gm)][index]?.[1];
+  if (call === undefined) {
+    throw new Error(`The answer has no call ${index + 1}:\n${guide}`);
+  }
+  return call;
 }
 
-async function runShell(command: string | undefined): Promise<string> {
-  if (command === undefined) throw new Error("The guide has no such call");
-  return (await run("sh", ["-c", command])).stdout;
+async function runShell(command: string): Promise<string> {
+  const curlHome = await mkdtemp(join(tmpdir(), "nech-e2e-curl-"));
+  try {
+    await writeFile(
+      join(curlHome, ".curlrc"),
+      `header = "x-forwarded-for: ${randomClientAddress()}"\n`,
+    );
+    const { stdout } = await run("sh", ["-c", command], {
+      env: { ...process.env, CURL_HOME: curlHome },
+    });
+    return stdout;
+  } finally {
+    await rm(curlHome, { recursive: true });
+  }
 }
 
 function parseRecord(text: string): Readonly<Record<string, unknown>> {
@@ -228,13 +245,11 @@ test("[control:b13-e2e-stop-guest] a manager stops a guest of each access mode",
     (await board.invite(page, true)).url,
   ];
   const credentials: string[] = [];
-  for (const [index, url] of links.entries()) {
+  for (const url of links) {
     const guide = await (await fetch(url, TEXT)).text();
-    const joined = await runShell(shellBlocks(guide)[0]);
-    credentials.push(shellBlocks(joined)[0] ?? "");
-    expect(await runShell(credentials[index])).toContain(
-      "CONTACT_PENDING_APPROVAL",
-    );
+    const check = shellCall(await runShell(shellCall(guide, 0)), 0);
+    expect(await runShell(check)).toContain("CONTACT_PENDING_APPROVAL");
+    credentials.push(check);
   }
   await page.getByTestId("share-trigger").click();
   const share = page.getByTestId("share-dialog");
@@ -288,8 +303,10 @@ test("[control:b13-e2e-harness] a harness joins, reads and writes with only the 
   const { url } = await createThreadLink(page, board, root);
   const first = await fetch(url, TEXT);
   expect(first.headers.get("content-type")).toBe("text/plain; charset=utf-8");
-  const joined = await runShell(shellBlocks(await first.text())[0]);
-  const [check, read, write] = shellBlocks(joined);
+  const joined = await runShell(shellCall(await first.text(), 0));
+  const check = shellCall(joined, 0);
+  const read = shellCall(joined, 1);
+  const write = shellCall(joined, 2);
   expect(await runShell(check)).toContain("CONTACT_PENDING_APPROVAL");
   const [contact] = await board.sql<{ id: string }[]>`
     select id from public.contacts where workspace_id = ${board.id}`;

@@ -1,5 +1,5 @@
 import type { ParticipantPrincipal, Result } from "@nech/auth";
-import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { toPgUuidArrayLiteral } from "./messaging";
 import { REQUEST_OPEN_STATUSES } from "./requests";
 import { isRecord, type RlsTx, type StorageFailure } from "./rls";
@@ -11,14 +11,11 @@ import {
   requests,
 } from "./schema/workspaces";
 
-export type DirectoryGuestStatus =
-  "pending_approval" | "active" | "blocked" | "revoked";
-
 export interface DirectoryGuestRecord {
-  readonly status: DirectoryGuestStatus;
+  readonly status: "active";
   readonly invitedByParticipantId: string | null;
   readonly invitedByDisplayName: string | null;
-  readonly accessEndsAt: Date | null;
+  readonly accessEndsAt: null;
 }
 
 export interface ParticipantDirectoryRecord {
@@ -30,15 +27,6 @@ export interface ParticipantDirectoryRecord {
   readonly lastMessageAt: Date | null;
   readonly openRequestCount: number | null;
   readonly guest: DirectoryGuestRecord | null;
-}
-
-function isDirectoryGuestStatus(value: string): value is DirectoryGuestStatus {
-  return (
-    value === "pending_approval" ||
-    value === "active" ||
-    value === "blocked" ||
-    value === "revoked"
-  );
 }
 
 async function loadLastVisibleMessagesInTx(
@@ -166,12 +154,20 @@ export async function loadParticipantDirectoryInTx(
   const guestRows = await tx
     .select({
       participantId: contacts.participantId,
-      status: contacts.status,
       invitedByParticipantId: contacts.createdByParticipantId,
-      accessEndsAt: contacts.hardExpiresAt,
     })
     .from(contacts)
-    .where(eq(contacts.workspaceId, workspaceId));
+    .where(
+      and(
+        eq(contacts.workspaceId, workspaceId),
+        eq(contacts.status, "active"),
+        isNull(contacts.revokedAt),
+        or(
+          isNull(contacts.hardExpiresAt),
+          gt(contacts.hardExpiresAt, sql`pg_catalog.clock_timestamp()`),
+        ),
+      ),
+    );
 
   const providersById = new Map<string, string[]>();
   for (const row of connectionRows) {
@@ -184,20 +180,11 @@ export async function loadParticipantDirectoryInTx(
   );
   const guestById = new Map<string, DirectoryGuestRecord>();
   for (const row of guestRows) {
-    if (!isDirectoryGuestStatus(row.status)) {
-      return {
-        ok: false,
-        error: {
-          _tag: "StorageUnavailable",
-          reason: "corrupt guest status row",
-        },
-      };
-    }
     guestById.set(row.participantId, {
-      status: row.status,
+      status: "active",
       invitedByParticipantId: row.invitedByParticipantId,
       invitedByDisplayName: nameOf(row.invitedByParticipantId),
-      accessEndsAt: row.accessEndsAt,
+      accessEndsAt: null,
     });
   }
 

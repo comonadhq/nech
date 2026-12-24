@@ -53,6 +53,7 @@ describe("People directory facts and the person of a sender", () => {
   const goneId = must(parseParticipantId(randomUUID()));
   const leftBehindId = must(parseParticipantId(randomUUID()));
   const contactId = randomUUID();
+  const closedGuestIds: string[] = [];
   const ownedToken = `nech_pat_${randomUUID().replaceAll("-", "")}b17a`;
   const profileToken = `nech_pat_${randomUUID().replaceAll("-", "")}b17p`;
   const guestToken = `nech_pat_${randomUUID().replaceAll("-", "")}b17g`;
@@ -110,6 +111,21 @@ describe("People directory facts and the person of a sender", () => {
     await admin`insert into public.contacts
       (id, workspace_id, participant_id, external_identifier, scopes, status, created_by_participant_id, hard_expires_at) values
       (${contactId}::uuid, ${wsId}::uuid, ${guestId}::uuid, 'private-identifier@partner.test', array['messages:read', 'knowledge:read']::text[], 'active', ${aliceId}::uuid, ${accessEndsAt})`;
+    const past = new Date("2020-01-01T00:00:00.000Z");
+    for (const [name, status, endsAt] of [
+      ["pending", "pending_approval", accessEndsAt],
+      ["blocked", "blocked", accessEndsAt],
+      ["revoked", "revoked", accessEndsAt],
+      ["expired", "active", past],
+    ] as const) {
+      const id = randomUUID();
+      closedGuestIds.push(id);
+      await admin`insert into public.participants (id, workspace_id, kind, role, display_name, handle)
+        values (${id}::uuid, ${wsId}::uuid, 'external_contact', 'contact', ${`Guest ${name}`}, ${`b17-${name}`})`;
+      await admin`insert into public.contacts
+        (id, workspace_id, participant_id, external_identifier, status, created_by_participant_id, hard_expires_at, blocked_at, revoked_at)
+        values (${randomUUID()}::uuid, ${wsId}::uuid, ${id}::uuid, ${name}, ${status}, ${aliceId}::uuid, ${endsAt}, ${status === "blocked" ? past : null}, ${status === "revoked" ? past : null})`;
+    }
     await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
       (${randomUUID()}::uuid, ${wsId}::uuid, ${ownedId}::uuid, ${ownedConnection}::uuid, null, 'machine', ${hashBearerToken(ownedToken)}, array['messages:read']::text[]),
       (${randomUUID()}::uuid, ${wsId}::uuid, ${ownedId}::uuid, ${ownedConnection}::uuid, null, 'machine', ${hashBearerToken(profileToken)}, array['messages:read', 'knowledge:read']::text[]),
@@ -173,7 +189,9 @@ describe("People directory facts and the person of a sender", () => {
     const facts = new Map(
       shell.participants.map((item) => [item.participantId, item.directory]),
     );
-    expect([...facts.keys()].sort()).toEqual(
+    expect(
+      [...facts.keys()].filter((id) => !closedGuestIds.includes(id)).sort(),
+    ).toEqual(
       [aliceId, bobId, guestId, leftBehindId, orphanId, ownedId].sort(),
     );
     expect(facts.get(ownedId)).toEqual({
@@ -193,12 +211,46 @@ describe("People directory facts and the person of a sender", () => {
       status: "active",
       invitedByParticipantId: aliceId,
       invitedByDisplayName: "Alice Owner",
-      accessEndsAt,
+      accessEndsAt: null,
     });
     expect(JSON.stringify(shell.participants)).not.toContain(
       "private-identifier",
     );
   });
+
+  for (const reader of ["plain member", "AI"] as const) {
+    test(`[control:b17-guest-status-private] the ${reader} learns only that a guest is an active contact, and not its status or its end date`, async () => {
+      const principal = reader === "AI" ? profileReader : bob;
+      const shell = must(
+        await loadWorkspaceShell(rlsDb, principal, {
+          messageLimit: 1,
+          includeDirectory: true,
+        }),
+      );
+      const guestFacts = new Map(
+        shell.participants
+          .filter((item) => item.kind === "external_contact")
+          .map((item) => [item.displayName, item.directory?.guest]),
+      );
+      expect(guestFacts).toEqual(
+        new Map([
+          ["Guest blocked", null],
+          ["Guest expired", null],
+          ["Guest pending", null],
+          ["Guest revoked", null],
+          [
+            "Partner Bot",
+            {
+              status: "active",
+              invitedByParticipantId: aliceId,
+              invitedByDisplayName: "Alice Owner",
+              accessEndsAt: null,
+            },
+          ],
+        ]),
+      );
+    });
+  }
 
   test("[control:b17-directory-requests] a caller without requests:read gets null and not zero for the open Requests", async () => {
     const shell = must(

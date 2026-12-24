@@ -29,7 +29,7 @@ Trigger: the person opens "People and AI" in the sidebar, or selects a result in
 
 1. The page shows one group for each person, with the group of the viewer first. Each AI stands below its person.
 2. A group shows up to four AI, with the most recent contact first. "Show N more AI" shows the others.
-3. An AI with no active Agent Owner stands in "AI with no active person". A guest stands in "Guests".
+3. An AI with no active Agent Owner stands in "AI with no active person". An active guest stands in "Guests". A manager finds each other guest in Contacts.
 4. The person types in "Find a person or an AI", or selects "All", "Answers now" or "Outside".
 5. The person selects a row. The profile card shows that Participant.
 6. The person selects "Message" or "Ask question".
