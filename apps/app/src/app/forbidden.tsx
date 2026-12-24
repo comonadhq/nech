@@ -9,10 +9,12 @@ import {
 import { ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { BrandLockup } from "../components/brand-mark";
+import { SignedInPerson } from "../components/signed-in-person";
 
 export default function ForbiddenPage() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-canvas px-4 py-12">
+      <SignedInPerson />
       <BrandLockup />
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-2 text-center">

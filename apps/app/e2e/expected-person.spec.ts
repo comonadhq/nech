@@ -240,3 +240,17 @@ test("[control:person-not-a-member] a new person who cannot open the old page ge
   await expect(oldTab.getByText(text)).toHaveCount(0);
   expect(await storedTexts(board, text)).toEqual([]);
 });
+
+test("[control:person-forbidden] a new person who gets the 403 page sees the notice there", async ({
+  page: oldTab,
+  board,
+}) => {
+  await board.alice.login(oldTab, "activity");
+  await changePerson(oldTab, board, board.bob);
+  await board.alice.message("Something new for all");
+
+  await expect(
+    oldTab.getByText("Workspace admin access required"),
+  ).toBeVisible();
+  await expect(noticeOf(oldTab)).toBeVisible();
+});
