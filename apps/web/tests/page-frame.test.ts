@@ -364,11 +364,14 @@ describe("reading aids", () => {
 
   test.each([
     [".page-body :is(h2, h3)", "break-after"],
-    [".site-footer-company", "break-inside"],
-  ])("on paper, %s stays with its text", (part, property) => {
+    [".docs-table tr", "break-inside"],
+    [".page-rows > div", "break-inside"],
+    [".site-footer", "break-inside"],
+  ])("on paper, %s stays together", (part, property) => {
     const rule = siteRules.find(
-      ({ context, selector }) =>
-        context.includes("@media print") && selector === part,
+      (known) =>
+        known.context.includes("@media print") &&
+        [known.selector, ...selectorList(known)].includes(part),
     );
     expect(rule?.declarations.get(property)).toBe("avoid");
   });

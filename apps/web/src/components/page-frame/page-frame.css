@@ -1064,7 +1064,9 @@
     break-after: avoid;
   }
 
-  .site-footer-company {
+  .docs-table tr,
+  .page-rows > div,
+  .site-footer {
     break-inside: avoid;
   }
 
