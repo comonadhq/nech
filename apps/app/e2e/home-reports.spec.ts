@@ -193,7 +193,7 @@ test("[control:b02-home-detail] a report shows its facts, next action, latest re
   await expect(latest.getByRole("term")).toHaveText(["Evidence", "Risk"]);
   await expect(page.getByTestId("report-trace").getByRole("link")).toHaveText([
     "Started",
-    "2 times Review",
+    "Review, 2 times",
   ]);
   const tops = await Promise.all(
     [

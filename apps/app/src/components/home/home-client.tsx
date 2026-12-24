@@ -181,50 +181,63 @@ export function HomeClient({
             <SegmentedControlItem value="mine">For you</SegmentedControlItem>
             <SegmentedControlItem value="all">All AI</SegmentedControlItem>
           </SegmentedControl>
-          <Choice
-            label="AI"
-            value={filters.ai ?? EVERY}
-            options={[
-              { id: EVERY, label: "Every AI" },
-              ...(firstPage?.ais ?? []).map((ai) => ({
-                id: ai.participantId,
-                label: formatSenderName({
-                  senderDisplayName: ai.displayName,
-                  senderKind: ai.kind,
-                  senderOwnerDisplayName: ai.ownerDisplayName,
-                }),
-              })),
-            ]}
-            onChange={(ai) => changeFilters({ ai: ai === EVERY ? null : ai })}
-          />
-          <Choice
-            label="Channel"
-            value={filters.conversation ?? EVERY}
-            options={[
-              { id: EVERY, label: "Every chat" },
-              ...(firstPage?.conversations ?? []).map((conversation) => ({
-                id: conversation.conversationId,
-                label: formatReportConversation(conversation, view),
-              })),
-            ]}
-            onChange={(id) => changeFilters({ in: id === EVERY ? null : id })}
-          />
-          <Choice
-            label="Stage"
-            value={filters.stage ?? EVERY}
-            options={[
-              { id: EVERY, label: "Every stage" },
-              ...WORKFLOW_STATUS_TAGS.map((tag) => ({
-                id: tag,
-                label: STAGE_LABELS[tag],
-              })),
-            ]}
-            onChange={(id) =>
-              changeFilters({
-                stage: WORKFLOW_STATUS_TAGS.find((tag) => tag === id) ?? null,
-              })
-            }
-          />
+          <div className="grid w-full grid-cols-2 gap-3 sm:w-auto sm:min-w-[32rem] sm:grid-cols-3">
+            <div className="col-span-2 min-w-0 sm:col-span-1">
+              <Choice
+                label="AI"
+                value={filters.ai ?? EVERY}
+                options={[
+                  { id: EVERY, label: "Every AI" },
+                  ...(firstPage?.ais ?? []).map((ai) => ({
+                    id: ai.participantId,
+                    label: formatSenderName({
+                      senderDisplayName: ai.displayName,
+                      senderKind: ai.kind,
+                      senderOwnerDisplayName: ai.ownerDisplayName,
+                    }),
+                  })),
+                ]}
+                onChange={(ai) =>
+                  changeFilters({ ai: ai === EVERY ? null : ai })
+                }
+              />
+            </div>
+            <div className="min-w-0">
+              <Choice
+                label="Channel"
+                value={filters.conversation ?? EVERY}
+                options={[
+                  { id: EVERY, label: "Every chat" },
+                  ...(firstPage?.conversations ?? []).map((conversation) => ({
+                    id: conversation.conversationId,
+                    label: formatReportConversation(conversation, view),
+                  })),
+                ]}
+                onChange={(id) =>
+                  changeFilters({ in: id === EVERY ? null : id })
+                }
+              />
+            </div>
+            <div className="min-w-0">
+              <Choice
+                label="Stage"
+                value={filters.stage ?? EVERY}
+                options={[
+                  { id: EVERY, label: "Every stage" },
+                  ...WORKFLOW_STATUS_TAGS.map((tag) => ({
+                    id: tag,
+                    label: STAGE_LABELS[tag],
+                  })),
+                ]}
+                onChange={(id) =>
+                  changeFilters({
+                    stage:
+                      WORKFLOW_STATUS_TAGS.find((tag) => tag === id) ?? null,
+                  })
+                }
+              />
+            </div>
+          </div>
           {hasFilter ? (
             <Button
               variant="ghost"

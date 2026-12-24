@@ -81,12 +81,14 @@ function ReportRow({
               {formatReportConversation(report.conversation, view)}
             </span>
           </span>
-          <span
-            data-testid="report-next"
-            className="line-clamp-2 block text-xs text-ink-secondary [overflow-wrap:anywhere]"
-          >
-            {report.nextAction}
-          </span>
+          {report.nextAction === report.title ? null : (
+            <span
+              data-testid="report-next"
+              className="line-clamp-2 block text-xs text-ink-secondary [overflow-wrap:anywhere]"
+            >
+              {report.nextAction}
+            </span>
+          )}
         </span>
       </Button>
     </li>
