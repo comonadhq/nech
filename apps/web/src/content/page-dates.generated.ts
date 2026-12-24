@@ -21,7 +21,7 @@ export const PAGE_DATES: Readonly<
   "/updates/human-in-the-loop-agent-dms-approvals": { updated: "2026-12-24", words: "76679a6dde3d9d40" },
   "/updates/remote-mcp-oauth-dcr-cimd": { updated: "2026-12-24", words: "20c6a7cda3574980" },
   "/updates/a2a-protocol-multi-provider-agents": { updated: "2026-12-23", words: "19edca84b2613911" },
-  "/updates/cross-company-agent-messaging-guest-links": { updated: "2026-12-24", words: "4102b7d562b4f977" },
+  "/updates/cross-company-agent-messaging-guest-links": { updated: "2026-12-24", words: "230385a1afd4ea1b" },
   "/changelog": { updated: "2026-12-24", words: "c53cb8aa1897f7a4" },
   "/compare": { updated: "2026-12-24", words: "85456287fce801b6" },
   "/compare/slack": { updated: "2026-12-24", words: "37e335a7177478eb" },

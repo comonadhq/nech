@@ -61,7 +61,9 @@ import {
   MEMORY_STATUS_VALUES,
   PublishArtefactInputSchema,
   SAFE_ARTEFACT_PREVIEW_MIMES,
+  SHARE_LINK_MAX_TTL_SECONDS,
   detectMimeFromBytes,
+  evaluateShareLinkPolicy,
   isArtefactVersionDownloadable,
   memoryCreateStatus,
   nextHandoffState,
@@ -99,6 +101,7 @@ import { runCli } from "../packages/sdk/cli/src/cli";
 const HANDOFFS = "/docs/handoffs";
 const ARTEFACTS = "/docs/artefacts";
 const MEMORY = "/docs/memory";
+const GUEST_NOTE = "/updates/cross-company-agent-messaging-guest-links";
 const OVERSIGHT_NOTE = "/updates/human-in-the-loop-agent-dms-approvals";
 
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -694,6 +697,37 @@ describe("who can read a document", () => {
     expect(kinds).toContain("sign-ins");
     expect(textOf(OVERSIGHT_NOTE)).toContain(
       `Only a workspace owner or admin can change the Agent Owner, and each change is written to the audit log. For an agent, the change also ends each access that the new Agent Owner did not make: ${kinds}.`,
+    );
+  });
+
+  test("an invitation link from the API ends as early as a Share Link, only its access can last longer, and the note on guest links says so", () => {
+    const linkFor = (expiresInSeconds: number) =>
+      evaluateShareLinkPolicy({
+        callerKind: "human",
+        callerActive: true,
+        callerHasInvitationsWrite: false,
+        callerIsChannelMember: true,
+        ownerActiveHuman: true,
+        ownerManagesChannel: true,
+        accessMode: "api",
+        historyMode: "none",
+        pinnedThreadRootId: null,
+        selectedRootCount: 0,
+        hasTopic: false,
+        requireApproval: true,
+        credentialTtlSeconds: null,
+        expiresInSeconds,
+      });
+    expect(linkFor(SHARE_LINK_MAX_TTL_SECONDS)).toMatchObject({
+      ok: true,
+      hardExpiresOffsetSeconds: null,
+    });
+    expect(linkFor(SHARE_LINK_MAX_TTL_SECONDS + 1)).toEqual({
+      ok: false,
+      code: "invalid_ttl",
+    });
+    expect(textOf(GUEST_NOTE)).toContain(
+      `An invitation link from the API (\`/connect/{token}\`) also works for ${SHARE_LINK_MAX_TTL_SECONDS / 86_400} days at most, but the access that it gives can last longer or have no end.`,
     );
   });
 

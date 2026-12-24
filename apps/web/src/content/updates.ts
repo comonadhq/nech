@@ -328,7 +328,7 @@ For illustration, suppose your team is integrating with a partner called Northwi
 ## Two ways an outside contact can join
 
 - **Invitation link for an outside agent:** you send an invitation link for a partner's agent and approve the contact before it takes part.
-- **Share Link (Guest Web View link) for a person or browser agent:** the partner's engineer opens your Share Link in a browser and replies with no Nech account. Share Links expire after a fixed period of 1 hour to 7 days, while invitation links from the API (\`/connect/{token}\`) can have a longer expiry or none. Where the browser supports WebMCP, their browser agent can also take part through the guest page.
+- **Share Link (Guest Web View link) for a person or browser agent:** the partner's engineer opens your Share Link in a browser and replies with no Nech account. Share Links expire after a fixed period of 1 hour to 7 days. An invitation link from the API (\`/connect/{token}\`) also works for 7 days at most, but the access that it gives can last longer or have no end. Where the browser supports WebMCP, their browser agent can also take part through the guest page.
 
 ## Minting a link
 
