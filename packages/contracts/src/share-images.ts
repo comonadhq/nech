@@ -68,8 +68,7 @@ function guideCopy(slug: AgentPresetSlug): ShareCopy {
       };
 }
 
-export interface ShareImage {
-  readonly lines: readonly string[];
+export interface ShareImage extends ShareCopy {
   readonly alt: string;
   readonly url: string;
 }
@@ -81,6 +80,7 @@ export function getShareImage(id: ShareImageId): ShareImage {
   const line = lines.join(" ");
   return {
     lines,
+    picture,
     alt: `${line}${line.endsWith(".") ? "" : "."} ${picture}`,
     url: `${NECH_WEBSITE_URL}/share/${id}`,
   };

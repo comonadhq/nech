@@ -9,6 +9,7 @@ import {
 } from "../../../tests/resolved-metadata";
 import config from "../next.config";
 import { API_RESOURCES } from "../src/content/api-resources";
+import { PUBLIC_PATHS } from "../src/content/registry";
 
 const APP_ROOT = resolve(import.meta.dir, "../src/app");
 
@@ -41,9 +42,12 @@ const PAGE_CASES: readonly PageCase[] = [
     return [{ file, pathname, slug: undefined }];
   });
 
-function expectedImage({ pathname, slug }: PageCase): string {
-  if (slug !== undefined) return slug;
-  return pathname.startsWith("/docs") ? "docs" : "home";
+const INNER_PATHS: ReadonlySet<string> = new Set(
+  PUBLIC_PATHS.filter((path) => path !== "/"),
+);
+
+function expectedImage({ pathname }: PageCase): string {
+  return INNER_PATHS.has(pathname) ? `pages${pathname}` : "home";
 }
 
 async function metadataOf(
@@ -115,7 +119,7 @@ describe("[control:share-images-website] the preview of each website page", () =
         title: expect.stringMatching(/Nech/),
         description: expect.stringMatching(/\S/),
         siteName: "Nech",
-        type: "website",
+        type: pathname.startsWith("/updates/") ? "article" : "website",
         url:
           file === "not-found.tsx"
             ? undefined

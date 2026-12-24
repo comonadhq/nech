@@ -1,4 +1,10 @@
-import { NECH_WEBSITE_URL, shareOpenGraph } from "@nech/contracts";
+import {
+  NECH_BRAND_NAME,
+  NECH_WEBSITE_URL,
+  SHARE_IMAGE_SIZE,
+  SHARE_IMAGE_TYPE,
+  shareOpenGraph,
+} from "@nech/contracts";
 import type { Metadata } from "next";
 import { PAGE_DATES } from "../../content/page-dates.generated";
 import type { IsoDate, PublicDocument } from "../../content/public-document";
@@ -8,6 +14,7 @@ import { NOTES_AUTHOR } from "../../content/updates";
 import { FEED } from "../links";
 import { pageEntries } from "./page-entry";
 import { markdownPath } from "./page-markdown";
+import { pageShareImage } from "./page-share";
 
 export interface PublicPage {
   readonly path: PublicPath;
@@ -52,30 +59,36 @@ export function noteAfter(path: PublicPath) {
   );
 }
 
-function shareImageOf(document: PublicDocument) {
-  switch (document.family) {
-    case "guide":
-      return shareOpenGraph(document.agent);
-    case "docs":
-    case "reference":
-      return shareOpenGraph("docs");
-    case "home":
-    case "about":
-    case "support":
-    case "legal":
-    case "changelog":
-    case "hub":
-    case "post":
-    case "comparison":
-      return shareOpenGraph("home");
-    default:
-      return document satisfies never;
-  }
+const atMidnight = (date: IsoDate) => `${date}T00:00:00Z`;
+
+const AUTHOR_ADDRESS = `${NECH_WEBSITE_URL}${NOTES_AUTHOR.path}`;
+
+function sharePreview({ path, document, updated }: PublicPage) {
+  if (document.family === "home") return shareOpenGraph("home");
+  const preview = {
+    siteName: NECH_BRAND_NAME,
+    images: [
+      {
+        ...pageShareImage({ path, document }),
+        ...SHARE_IMAGE_SIZE,
+        type: SHARE_IMAGE_TYPE,
+      },
+    ],
+  };
+  return document.family === "post"
+    ? {
+        ...preview,
+        type: "article" as const,
+        publishedTime: atMidnight(document.published),
+        modifiedTime: atMidnight(updated),
+        authors: [AUTHOR_ADDRESS],
+      }
+    : { ...preview, type: "website" as const };
 }
 
 export function pageMetadata(path: PublicPath): Metadata {
-  const document = publicDocument(path);
-  const { metaTitle, description } = document;
+  const page = publicPage(path);
+  const { metaTitle, description } = page.document;
   return {
     title: { absolute: metaTitle },
     description,
@@ -89,7 +102,7 @@ export function pageMetadata(path: PublicPath): Metadata {
       },
     },
     openGraph: {
-      ...shareImageOf(document),
+      ...sharePreview(page),
       title: metaTitle,
       description,
       url: path,
@@ -121,8 +134,6 @@ function schemaTypeOf(document: PublicDocument) {
   }
 }
 
-const atMidnight = (date: IsoDate) => `${date}T00:00:00Z`;
-
 export function pageJsonLd({ path, document, updated }: PublicPage) {
   const url = `${NECH_WEBSITE_URL}${path}`;
   return {
@@ -143,7 +154,7 @@ export function pageJsonLd({ path, document, updated }: PublicPage) {
                 "@type": "Person",
                 name: NOTES_AUTHOR.name,
                 jobTitle: NOTES_AUTHOR.role,
-                url: `${NECH_WEBSITE_URL}${NOTES_AUTHOR.path}`,
+                url: AUTHOR_ADDRESS,
               },
             }
           : {}),

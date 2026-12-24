@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { AGENT_CORDS } from "../components/docs/agent-tile";
 import { drawPlug } from "../components/marketing/cord-plug";
 import { CORD_COLORS, TILE_COLORS } from "./cord-colors";
+import type { PageSceneId } from "./public-page/page-share";
 import {
   createRope,
   drawWovenCord,
@@ -58,6 +59,15 @@ function turnOver(rope: Rope, height: number): Rope {
     start: flip(rope.start),
     end: flip(rope.end),
     nodes: rope.nodes.map((node) => ({ ...node, ...flip(node) })),
+  };
+}
+
+function turnRound(rope: Rope): Rope {
+  return {
+    ...rope,
+    start: rope.end,
+    end: rope.start,
+    nodes: rope.nodes.toReversed(),
   };
 }
 
@@ -126,22 +136,36 @@ function looseCord(color: AgentCord, width: number, rope: Rope): ReactNode {
   );
 }
 
-function pluggedCord(color: AgentCord, width: number, rope: Rope): ReactNode {
-  const { style } = cordOf(color, width, rope);
-  const cord = { rope: cutBehindPlug(rope, width), style };
-  const plug = drawn((pen) => drawPlug(pen, rope, style));
-  const plugShadow = plug.slice(1).map((shape) => ({ ...shape, fill: SHADOW }));
-  return (
-    <g key={color}>
-      {shadow(width, [silhouette(cord), ...plugShadow])}
-      {paths([...threads(cord), ...plug])}
-    </g>
+function cordWithPlugs(
+  { rope, style }: Cord,
+  pluggedEnds: readonly Rope[],
+): ReactNode {
+  const plugs = pluggedEnds.map((end) =>
+    drawn((pen) => drawPlug(pen, end, style)),
   );
+  const plugShadows = plugs.flatMap((plug) =>
+    plug.slice(1).map((shape) => ({ ...shape, fill: SHADOW })),
+  );
+  return [
+    shadow(style.width, [silhouette({ rope, style }), ...plugShadows]),
+    paths([...threads({ rope, style }), ...plugs.flat()]),
+  ];
+}
+
+function pluggedCord(color: AgentCord, width: number, rope: Rope): ReactNode {
+  const cord = cordOf(color, width, cutBehindPlug(rope, width));
+  return <g key={color}>{cordWithPlugs(cord, [rope])}</g>;
+}
+
+function joiningCord(color: AgentCord, width: number, rope: Rope): ReactNode {
+  const back = turnRound(cutBehindPlug(rope, width));
+  const cord = cordOf(color, width, cutBehindPlug(back, width));
+  return <g key={color}>{cordWithPlugs(cord, [rope, turnRound(rope)])}</g>;
 }
 
 function socket({ x, y }: Point, radius: number): ReactNode {
   return (
-    <g key={x}>
+    <g key={`${x} ${y}`}>
       {SOCKET_RINGS.map(([fill, share]) => (
         <circle key={fill} cx={x} cy={y} r={radius * share} fill={fill} />
       ))}
@@ -277,6 +301,45 @@ function pluggedTile(slug: AgentPresetSlug): ReactNode {
   ];
 }
 
+function pluggedFromSide(): ReactNode {
+  const jack = { x: 640, y: 96 };
+  return [
+    socket(jack, 60),
+    pluggedCord("marigold", 40, hang({ x: 1270, y: -20 }, jack, 720)),
+  ];
+}
+
+function joinedSockets(): ReactNode {
+  const left = { x: 640, y: 96 };
+  const right = { x: 1096, y: 96 };
+  return [
+    socket(left, 60),
+    socket(right, 60),
+    joiningCord("bone", 40, hang(left, right, 520)),
+  ];
+}
+
+function loopIntoSocket(): ReactNode {
+  const jack = { x: 1070, y: 120 };
+  return [
+    socket(jack, 60),
+    pluggedCord("mist", 40, hang({ x: 800, y: -60 }, jack, 560)),
+  ];
+}
+
+function railOfSockets(): ReactNode {
+  const x = 1030;
+  return [
+    looseCord("jade", 40, pullTight({ x, y: -60 }, { x, y: 690 })),
+    ...[120, 315, 510].map((y) => socket({ x, y }, 60)),
+  ];
+}
+
+function straightCord(): ReactNode {
+  const x = 1070;
+  return looseCord("bone", 40, pullTight({ x, y: -60 }, { x, y: 690 }));
+}
+
 const SCENES = {
   home: crossing,
   docs: hangingPlugs,
@@ -287,4 +350,16 @@ const SCENES = {
 
 export function drawShareScene(id: ShareImageId): ReactNode {
   return isAgentPresetSlug(id) ? pluggedTile(id) : SCENES[id]();
+}
+
+const PAGE_SCENES = {
+  plugged: pluggedFromSide,
+  joined: joinedSockets,
+  looped: loopIntoSocket,
+  rail: railOfSockets,
+  straight: straightCord,
+} as const satisfies Record<PageSceneId, () => ReactNode>;
+
+export function drawPageScene(id: PageSceneId | AgentPresetSlug): ReactNode {
+  return isAgentPresetSlug(id) ? pluggedTile(id) : PAGE_SCENES[id]();
 }
