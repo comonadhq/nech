@@ -4,6 +4,10 @@
 @import "./docs.css";
 @import "./docs/cords.css";
 @import "../components/page-frame/page-frame.css";
+@import "../components/page-frame/note-cord.css";
+@import "../components/page-frame/changelog.css";
+@import "../components/page-frame/page-band.css";
+@import "../components/site-footer.css";
 @source "../../src";
 
 @layer base {

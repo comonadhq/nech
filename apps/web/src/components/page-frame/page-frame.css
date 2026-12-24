@@ -371,110 +371,6 @@
     font-weight: 500;
   }
 
-  .note-cord {
-    --note-cord-size: 1rem;
-    --note-cord-socket: calc(var(--note-cord-size) * 46 / 24);
-    --note-cord-run: max(
-      var(--note-cord-size) * 48,
-      100cqi - var(--note-cord-socket)
-    );
-    position: relative;
-    container-type: inline-size;
-    height: calc(var(--note-cord-size) * 6.5);
-    margin: 2rem calc(var(--mk-gutter) * -1) 2.25rem 0;
-    overflow: hidden;
-  }
-
-  .note-cord-unplugged {
-    height: calc(var(--note-cord-size) * 10);
-    margin-block: 3rem 0;
-  }
-
-  .note-cord svg {
-    position: absolute;
-    top: 0;
-    left: 0;
-    height: 100%;
-  }
-
-  .note-cord-hang {
-    --docs-cord-width: 24px;
-    width: calc(var(--note-cord-size) * 24);
-    overflow: visible;
-  }
-
-  .note-cord .note-cord-rise {
-    --docs-cord-width: var(--note-cord-size);
-    left: calc(var(--note-cord-size) * 24);
-    width: max(
-      var(--note-cord-size) * 21.875,
-      100% - var(--note-cord-size) * 24
-    );
-  }
-
-  .note-cord :is(.note-cord-rise, .note-cord-line) path {
-    vector-effect: non-scaling-stroke;
-  }
-
-  .note-cord .note-cord-line {
-    --docs-cord-width: var(--note-cord-size);
-    left: var(--note-cord-socket);
-    width: var(--note-cord-run);
-  }
-
-  .note-cord-end {
-    width: calc(var(--note-cord-size) * 6.5);
-    overflow: visible;
-  }
-
-  .note-cord-plug {
-    transform-box: view-box;
-    transform-origin: 46px 52px;
-    rotate: calc(
-      atan2(var(--note-cord-size) * 14.89, var(--note-cord-run)) - 17.4deg
-    );
-  }
-
-  .note-cord .docs-strand-weave {
-    stroke-dashoffset: calc(var(--docs-cord-width) * 0.1);
-  }
-
-  .note-cord .docs-strand-shine {
-    stroke-dashoffset: calc(var(--docs-cord-width) * 0.17);
-    translate: none;
-  }
-
-  .page-cord {
-    margin-bottom: 2.25rem;
-  }
-
-  .page-cord > .note-cord {
-    margin-block: 0;
-  }
-
-  .page-cord-joined {
-    max-width: var(--page-wide);
-    container-type: inline-size;
-  }
-
-  .page-cord-joined > .note-cord {
-    --note-cord-size: max(0.75rem, 100cqi / 48);
-    --note-cord-run: calc(100cqi - var(--note-cord-socket) * 2);
-    margin-right: 0;
-  }
-
-  .page-cord-joined .note-cord-plug {
-    rotate: calc(
-      atan2(var(--note-cord-size) * 13.67, var(--note-cord-run)) - 17.4deg
-    );
-  }
-
-  .note-cord .note-cord-far-end {
-    right: 0;
-    left: auto;
-    scale: -1 1;
-  }
-
   .page-next {
     max-width: var(--page-measure);
     margin-top: 5rem;
@@ -503,251 +399,6 @@
   .page-next a:hover {
     text-decoration: underline;
     text-decoration-color: var(--nech-color-accent);
-    text-decoration-thickness: 2px;
-  }
-
-  :root:has(.release-date) {
-    scroll-padding-top: 4.25rem;
-  }
-
-  .release-cord {
-    display: none;
-  }
-
-  .release-day {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .release-day + .release-day {
-    margin-top: 4rem;
-  }
-
-  .release-date {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    display: flex;
-    margin: 0 calc(var(--mk-gutter) * -1) 1.25rem;
-    padding: 0.5rem var(--mk-gutter);
-    background: var(--nech-color-canvas);
-    font-size: 1.1875rem;
-    letter-spacing: -0.02em;
-    line-height: 1.5rem;
-  }
-
-  .release-date::after {
-    content: "";
-    position: absolute;
-    bottom: 0;
-    left: var(--mk-gutter);
-    width: min(var(--page-measure), 100% - var(--mk-gutter) * 2);
-    height: 1px;
-    background: var(--nech-color-edge);
-    opacity: 0;
-  }
-
-  @supports (animation-timeline: view()) {
-    .release-day {
-      view-timeline: --release-day block;
-    }
-
-    .release-date::after {
-      animation: release-date-stuck linear both;
-      animation-timeline: --release-day;
-      animation-range: exit-crossing 0% exit-crossing 1px;
-    }
-  }
-
-  .release-date time {
-    display: flex;
-    align-items: baseline;
-    gap: 0.75rem;
-  }
-
-  .release-date .docs-socket {
-    font-family: var(--nech-font-sans);
-    font-size: 0.875rem;
-    letter-spacing: 0;
-  }
-
-  .release-entries {
-    display: grid;
-    gap: 2.75rem;
-  }
-
-  .release-entry {
-    max-width: var(--page-measure);
-    scroll-margin-top: 1rem;
-  }
-
-  .release-entry h3 {
-    font-family: var(--mk-font-display);
-    font-size: 1.375rem;
-    letter-spacing: -0.02em;
-    line-height: 1.25;
-    text-wrap: balance;
-  }
-
-  .release-entry h3 a {
-    scroll-margin-top: 0.625rem;
-  }
-
-  .release-text {
-    margin-top: 0.5rem;
-  }
-
-  .release-text > * {
-    margin-block: 0;
-  }
-
-  .release-text > * + * {
-    margin-top: 0.625rem;
-  }
-
-  .page-body .release-text > ul {
-    margin-bottom: 0;
-    font-size: 1rem;
-    color: var(--nech-color-ink-secondary);
-  }
-
-  .release-source {
-    display: flex;
-    align-items: center;
-    gap: 0.875rem;
-    margin: 0;
-    font-size: 0.875rem;
-  }
-
-  .release-label {
-    min-width: 3.625rem;
-    padding: 0.125rem 0.5rem;
-    border-radius: 0.375rem;
-    background: var(--nech-color-surface-subtle);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    line-height: 1.25rem;
-    text-align: center;
-  }
-
-  .release-source a {
-    display: inline-flex;
-    align-items: center;
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-    color: var(--nech-color-ink-muted);
-  }
-
-  .release-source a:hover {
-    color: var(--nech-color-ink);
-  }
-
-  .page-band {
-    display: grid;
-    row-gap: 1.5rem;
-    margin-inline: calc(var(--mk-gutter) * -1);
-    padding-block: 3rem;
-  }
-
-  .page-band h2 {
-    margin: 0;
-    font-size: clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem);
-    letter-spacing: -0.035em;
-    line-height: 1.02;
-  }
-
-  .page-band-text p {
-    margin: 0.75rem 0 0;
-    font-size: 1.0625rem;
-    line-height: 1.5;
-  }
-
-  .page-band-text span {
-    display: inline-block;
-    margin-right: 0.25em;
-  }
-
-  .page-band-form {
-    width: 100%;
-    max-width: 34rem;
-  }
-
-  .page-band-form p {
-    margin-bottom: 0;
-  }
-
-  .page-band-form p:empty {
-    display: none;
-  }
-
-  .page-band-form a {
-    color: inherit;
-  }
-
-  .site-footer {
-    display: grid;
-    gap: 2.5rem;
-    padding-block: 3rem;
-    border-top: 1px solid var(--nech-color-edge);
-    font-size: 0.9375rem;
-    color: var(--nech-color-ink-muted);
-  }
-
-  .site-footer-home {
-    justify-self: start;
-    color: var(--nech-color-ink);
-  }
-
-  .site-footer-groups {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2rem 1.5rem;
-  }
-
-  .site-footer-groups h2 {
-    margin-bottom: 0.25rem;
-    font-size: 0.875rem;
-    line-height: 1.5rem;
-  }
-
-  .site-footer-groups a {
-    display: flex;
-    align-items: center;
-    min-height: 2.75rem;
-    color: var(--nech-color-ink);
-  }
-
-  .site-footer-groups a:hover {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
-
-  .site-footer-company {
-    font-size: 0.875rem;
-    line-height: 1.5;
-  }
-
-  .site-footer-company address {
-    display: grid;
-    justify-items: start;
-    gap: 0.25rem;
-    font-style: normal;
-  }
-
-  .site-footer-company a,
-  .site-footer-home {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.75rem;
-  }
-
-  .site-footer-company a {
-    color: var(--nech-color-ink);
-    text-decoration: underline;
-    text-underline-offset: 0.25em;
-  }
-
-  .site-footer-company a:hover {
     text-decoration-thickness: 2px;
   }
 
@@ -809,35 +460,6 @@
     }
   }
 
-  @media (min-width: 48rem) and (max-width: 63.99rem) {
-    .page-frame:has(.release-day),
-    .release-day {
-      grid-template-columns: 4.5rem minmax(0, 1fr);
-    }
-
-    .page-frame:has(.release-day) > * {
-      grid-column: 2;
-    }
-
-    .release-date {
-      grid-column: 1 / -1;
-      background: linear-gradient(
-        to right,
-        transparent calc(var(--mk-gutter) + 4rem),
-        var(--nech-color-canvas) 0
-      );
-    }
-
-    .release-date::after {
-      left: calc(var(--mk-gutter) + 4.5rem);
-      width: min(var(--page-measure), 100% - var(--mk-gutter) * 2 - 4.5rem);
-    }
-
-    .release-date time {
-      gap: 1.75rem;
-    }
-  }
-
   @media (min-width: 48rem) {
     .page-rows > div {
       grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
@@ -883,44 +505,6 @@
     .page-copy > .contents > a {
       min-height: 2.5rem;
     }
-
-    .release-cord {
-      --docs-cord-width: 0.75rem;
-      display: block;
-      position: absolute;
-      top: -1.5rem;
-      left: 0;
-      z-index: -1;
-      width: 2.75rem;
-      height: calc(100% - 2.875rem);
-      overflow: visible;
-    }
-
-    .page-frame > .page-body:has(.release-day) {
-      grid-column: 1 / -1;
-    }
-
-    .release-entries {
-      grid-column: 2;
-    }
-
-    .release-source {
-      margin-top: 0.5rem;
-    }
-
-    .release-source a {
-      min-height: 1.75rem;
-    }
-
-    .site-footer-groups {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-
-    .site-footer-groups a,
-    .site-footer-company a,
-    .site-footer-home {
-      min-height: 2rem;
-    }
   }
 
   @media (min-width: 64rem) {
@@ -928,9 +512,7 @@
       padding-block: 1.75rem 7rem;
     }
 
-    .page-frame,
-    .page-band,
-    .site-footer {
+    .page-frame {
       grid-template-columns: var(--page-rail) minmax(0, 1fr);
       column-gap: var(--page-rail-gap);
     }
@@ -1038,72 +620,6 @@
     .page-frame-docs > * {
       grid-column: 1;
     }
-
-    .docs-content:has(> .page-band) {
-      display: grid;
-      grid-area: 1 / 2 / span 2;
-      grid-template-rows: subgrid;
-    }
-
-    .docs-layout:has(.page-band) > .docs-rail {
-      padding-bottom: 7rem;
-    }
-
-    .docs-content > .page-band {
-      margin-left: calc(
-        (var(--mk-gutter) + var(--page-rail) + var(--page-rail-gap)) * -1
-      );
-    }
-
-    :root:has(.release-date) {
-      scroll-padding-top: 0;
-    }
-
-    .release-day {
-      grid-template-columns: var(--page-rail) minmax(0, 1fr);
-      column-gap: var(--page-rail-gap);
-      align-items: baseline;
-    }
-
-    .release-day + .release-day {
-      margin-top: 5rem;
-    }
-
-    .release-date {
-      top: 1.5rem;
-      margin: 0;
-      padding: 0;
-      background: none;
-    }
-
-    .release-date::after {
-      display: none;
-    }
-
-    .release-entry {
-      scroll-margin-top: 1.875rem;
-    }
-
-    .page-band-text,
-    .page-band-form {
-      grid-column: 2;
-    }
-
-    .site-footer {
-      grid-template-rows: auto 1fr;
-      row-gap: 1.5rem;
-    }
-
-    .site-footer-groups {
-      grid-column: 2;
-      grid-row: 1 / span 2;
-    }
-
-    .site-footer-company {
-      grid-column: 1;
-      grid-row: 2;
-      font-size: 0.8125rem;
-    }
   }
 
   @media (min-width: 64rem) and (max-width: 79.99rem) {
@@ -1127,25 +643,6 @@
       grid-column: 2;
       grid-row: 1 / span 3;
     }
-
-    .page-band {
-      grid-template-columns:
-        var(--page-rail) minmax(0, 1fr)
-        minmax(0, 28rem);
-      align-items: baseline;
-    }
-
-    .page-band-form {
-      grid-column: 3;
-    }
-  }
-
-  @media (min-width: 90rem) {
-    .page-band {
-      grid-template-columns:
-        var(--page-rail) minmax(0, 1fr)
-        minmax(0, 34rem);
-    }
   }
 
   @media (forced-colors: active) {
@@ -1155,15 +652,10 @@
       color: CanvasText;
     }
 
-    .release-date {
-      background: Canvas;
-    }
-
     .site-shell > header .bg-ink,
     .site-page .bg-accent,
     .docs-note,
     .docs-method,
-    .release-label,
     .page-frame-docs .page-facts > li + li {
       border: 1px solid CanvasText;
     }
@@ -1183,8 +675,6 @@
   .page-contents,
   .page-contents-closed,
   .page-next,
-  .page-band,
-  .site-footer-groups,
   .docs-code button {
     display: none;
   }
@@ -1201,7 +691,6 @@
 
   .docs-note,
   .docs-method,
-  .release-label,
   .page-frame-docs .page-facts > li + li {
     border: 1px solid CanvasText;
   }
@@ -1211,12 +700,10 @@
   }
 
   .docs-table tr,
-  .page-rows > div,
-  .site-footer {
+  .page-rows > div {
     break-inside: avoid;
   }
 
-  .release-date,
   .docs-code-window > .docs-code > :first-child {
     position: static;
   }
@@ -1240,15 +727,5 @@
 
   to {
     opacity: 0;
-  }
-}
-
-@keyframes release-date-stuck {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
   }
 }

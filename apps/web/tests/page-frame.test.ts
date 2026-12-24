@@ -355,8 +355,8 @@ describe("reading aids", () => {
         )
         .flatMap(selectorList),
     ).toEqual([
-      ".release-date",
       ".docs-code-window > .docs-code > :first-child",
+      ".release-date",
     ]);
   });
 });
