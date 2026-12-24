@@ -144,6 +144,7 @@ interface ThreadDrawerProps {
   readonly threadRootMessageId: string;
   readonly targetMessageId?: string | null;
   readonly newFromMessageId?: string | null;
+  readonly openedCount?: number;
   readonly reading: Pick<Reading, "isUnseen" | "reportSeen">;
   readonly refreshTick?: number;
   readonly isChannel: boolean;
@@ -164,6 +165,7 @@ export function ThreadDrawer({
   threadRootMessageId,
   targetMessageId = null,
   newFromMessageId = null,
+  openedCount = 0,
   reading,
   refreshTick = 0,
   isChannel,
@@ -814,7 +816,7 @@ export function ThreadDrawer({
     refreshTick,
   ]);
 
-  const wantedPlace = `${threadIdentityKey}:${targetMessageId ?? ""}`;
+  const wantedPlace = `${threadIdentityKey}:${targetMessageId ?? ""}:${openedCount}`;
   const [shownPlace, setShownPlace] = React.useState<string | null>(null);
   const isTargetLoaded =
     thread !== null &&

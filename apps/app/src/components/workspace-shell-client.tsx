@@ -261,6 +261,7 @@ export function WorkspaceShellClient({
     readonly targetMessageId: string | null;
     readonly newFromMessageId: string | null;
   } | null>(null);
+  const [threadOpenedCount, setThreadOpenedCount] = React.useState(0);
 
   const activeThreadRootId = localThread?.rootId ?? urlThreadRootId;
   const activeThreadTargetMessageId =
@@ -402,6 +403,7 @@ export function WorkspaceShellClient({
   }, [activeConvId]);
 
   function openThread(rootId: string): void {
+    setThreadOpenedCount((count) => count + 1);
     const firstUnread =
       reading.unreadThreads.get(rootId)?.firstMessageId ?? null;
     setLocalThread({
@@ -446,6 +448,7 @@ export function WorkspaceShellClient({
       hit.threadRootMessageId !== null ? hit.messageId : null;
     if (hit.conversationId === activeConvId) {
       void setUrlState({ view: "" });
+      setThreadOpenedCount((count) => count + 1);
       setLocalThread({
         rootId: targetThreadRootId,
         targetMessageId,
@@ -530,6 +533,7 @@ export function WorkspaceShellClient({
         conversationId={activeConvId}
         threadRootMessageId={activeThreadRootId}
         targetMessageId={activeThreadTargetMessageId}
+        openedCount={threadOpenedCount}
         newFromMessageId={localThread?.newFromMessageId ?? null}
         reading={reading}
         refreshTick={threadRefreshTick}

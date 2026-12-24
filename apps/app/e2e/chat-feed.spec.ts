@@ -770,6 +770,35 @@ test("[control:b04-e2e-next-thread] a long Thread opens at its root after a shor
   await expect(drawer.getByText("Long root")).toBeInViewport();
 });
 
+test("[control:b04-e2e-same-reply] Open Thread shows the unread reply again after the person scrolled away", async ({
+  board,
+  page,
+}) => {
+  const { alice, bob } = board;
+  const root = await alice.message("Release plan");
+  await seedMessages(board, alice, bob, notes(1, 20), root);
+  await readAll(board, bob);
+  const tall = notes(100, 160).join("\n");
+  await seedMessages(board, alice, bob, [tall], root);
+  await bob.login(page);
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await waitForPlace(page);
+  const openThread = page.getByRole("button", { name: "Open Thread" });
+  await openThread.click();
+  const drawer = page.getByTestId("thread-drawer");
+  const reply = drawer.getByText("Board note 100");
+  await expect(reply).toBeInViewport();
+  await page.waitForTimeout(500);
+  await drawer
+    .locator('[data-slot="scroll-area-viewport"]')
+    .evaluate((viewport) => {
+      viewport.scrollTop = 0;
+    });
+  await expect(reply).not.toBeInViewport();
+  await openThread.click();
+  await expect(reply).toBeInViewport();
+});
+
 test("[control:b04-e2e-bar-focus] the focus moves to the text when the bar goes away", async ({
   board,
   page,
