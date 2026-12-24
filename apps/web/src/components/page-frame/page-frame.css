@@ -193,6 +193,13 @@
     border-block: 1px solid var(--nech-color-edge);
   }
 
+  .page-contents-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 3.25rem;
+  }
+
   .page-contents-link {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);

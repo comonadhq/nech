@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import { expect, test, type Locator } from "@playwright/test";
 
 const leftOf = async (part: Locator) =>
@@ -62,4 +63,52 @@ test.describe("the frame while a reader scrolls", () => {
       await expect(current).toBeInViewport({ ratio: 1 });
     }
   });
+});
+
+const WAITS_FOR_SCRIPT = '<div hidden id="S:';
+
+test("the text of a page keeps its place when the end of the HTML arrives late", async ({
+  page,
+  baseURL,
+}) => {
+  let sendEnd = () => {};
+  const slowSite = createServer(async ({ url = "/" }, answer) => {
+    const whole = await fetch(new URL(url, baseURL));
+    const type = whole.headers.get("content-type") ?? "";
+    const body = Buffer.from(await whole.arrayBuffer());
+    answer.writeHead(whole.status, { "content-type": type });
+    if (!type.startsWith("text/html")) return answer.end(body);
+    const end = body.indexOf(WAITS_FOR_SCRIPT);
+    answer.write(body.subarray(0, end));
+    sendEnd = () => answer.end(body.subarray(end));
+  });
+  await new Promise<void>((ready) => slowSite.listen(0, "127.0.0.1", ready));
+  try {
+    const place = slowSite.address();
+    if (place === null || typeof place === "string")
+      throw new Error("The slow site has no port");
+    const topOfText = () =>
+      page.locator(".page-body").evaluate((text) => {
+        return document.fonts.ready.then(
+          () => text.getBoundingClientRect().top,
+        );
+      });
+    for (const width of [390, 820]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const path of ["/docs/mcp", "/terms"]) {
+        await page.goto(`http://127.0.0.1:${place.port}${path}`, {
+          waitUntil: "commit",
+        });
+        const row = page.locator(".page-contents-closed");
+        await expect(row).toHaveText("On this page");
+        const before = await topOfText();
+        sendEnd();
+        await expect(row.getByRole("button")).toBeVisible();
+        expect(await topOfText(), `${path} at ${width}`).toBe(before);
+      }
+    }
+  } finally {
+    slowSite.closeAllConnections();
+    slowSite.close();
+  }
 });

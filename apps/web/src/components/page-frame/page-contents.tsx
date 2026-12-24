@@ -37,7 +37,7 @@ function sectionInView(entries: readonly ContentsEntry[]): string | undefined {
 
 const ClosedContents = onFirstUse(
   async () => (await import("./closed-contents")).ClosedContents,
-  ContentsLinks,
+  () => <p className="page-contents-title">On this page</p>,
 );
 
 function showCurrentEntry(list: HTMLElement): void {
