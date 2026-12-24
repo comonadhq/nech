@@ -72,7 +72,15 @@ export function ReportDetail({
     ({ message }) => message.status !== "deleted",
   );
   const root = messages[0]?.message;
-  const nextSource = report.need === null ? latest : newest;
+  const isListCurrent =
+    newest === undefined ||
+    Date.parse(newest.message.postedAt) <= Date.parse(report.newestAt);
+  const need = isListCurrent ? report.need : null;
+  const nextSource = !thread.isComplete
+    ? undefined
+    : need === null
+      ? latest
+      : newest;
   const nextContent =
     nextSource === undefined ? null : readAgentReport(nextSource.documents);
   const content =
@@ -161,27 +169,27 @@ export function ReportDetail({
       </header>
 
       <section
-        aria-label={report.need === null ? "Next action" : "Needs you"}
+        aria-label={need === null ? "Next action" : "Needs you"}
         data-testid="report-next-action"
         className={
-          report.need === null
+          need === null
             ? "space-y-1 rounded-lg border border-edge bg-surface-subtle px-4 py-3 text-sm text-ink"
             : "space-y-1 rounded-lg border border-warning/25 bg-warning-subtle px-4 py-3 text-sm text-ink"
         }
       >
         <h3 className="font-semibold">
-          {report.need === null
+          {need === null
             ? report.nextActionIsLabelled
               ? "Next action"
               : "Last news"
-            : `Needs you. ${NEED_TEXT[report.need]}`}
+            : `Needs you. ${NEED_TEXT[need]}`}
         </h3>
         {nextContent !== null && nextContent.nextAction !== null ? (
           <RichTextView
             document={{ mode: "rich", blocks: nextContent.nextAction.blocks }}
             participantsById={participantsById}
           />
-        ) : report.need !== null && nextSource !== undefined ? (
+        ) : need !== null && nextSource !== undefined ? (
           wholeText(nextSource)
         ) : (
           <p className="[overflow-wrap:anywhere]">{report.nextAction}</p>
@@ -212,7 +220,9 @@ export function ReportDetail({
               newest replies. Open the Thread to read them.
             </p>
           )}
-          {latest === undefined || content === null ? null : (
+          {latest === undefined ||
+          content === null ||
+          !thread.isComplete ? null : (
             <section aria-label="Latest report" data-testid="report-latest">
               <h3 className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
                 Latest report
