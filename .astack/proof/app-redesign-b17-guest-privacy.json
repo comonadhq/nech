@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "app-redesign-b17-guest-privacy",
-  "base": "bb49374b159f49b2159faf028f0ae7cbb3968f08",
+  "base": "f4518ed44dcaa61efc27da629d7095e6b309b82b",
   "scope": [
     {
       "path": ".astack/**",

@@ -4,12 +4,12 @@ import type {
 } from "@nech/contracts";
 import { parseRedemption } from "../../lib/contacts-model";
 import { withGuestCookieLock } from "../../lib/guest-cookie-lock";
-import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
-
-export interface ConnectRedeemRequestOptions {
-  readonly guestSession?: boolean | undefined;
-  readonly includeApiToken?: boolean | undefined;
-}
+import {
+  describeConnectLimit,
+  isRecord,
+  readApiError,
+  readJsonSafe,
+} from "../../lib/shared";
 
 export type ConnectRedeemData =
   | (RedeemInvitationResponseDto & {
@@ -81,15 +81,10 @@ function parseConnectRedeemData(raw: unknown): ConnectRedeemData | undefined {
 export function redeemConnectInvitation(
   segment: string,
   input: RedeemInvitationInputDto,
-  options?: ConnectRedeemRequestOptions,
+  guestSession: boolean,
 ): Promise<ConnectRedeemOutcome> {
   return withGuestCookieLock(async () => {
     try {
-      const payload: Record<string, unknown> = {
-        ...input,
-        ...(options?.guestSession ? { guestSession: true } : {}),
-        ...(options?.includeApiToken ? { includeApiToken: true } : {}),
-      };
       const response = await fetch(
         "/api/connect/" + encodeURIComponent(segment) + "/redeem",
         {
@@ -98,18 +93,17 @@ export function redeemConnectInvitation(
             "content-type": "application/json",
             accept: "application/json",
           },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({ ...input, guestSession }),
         },
       );
       const raw = await readJsonSafe(response);
       if (!response.ok) {
-        const seconds =
-          response.status === 429 ? response.headers.get("Retry-After") : null;
         return {
           ok: false,
           error:
-            readApiError(raw, "Could not redeem the invitation.") +
-            (seconds ? " Try again in " + seconds + " seconds." : ""),
+            response.status === 429
+              ? describeConnectLimit(response.headers.get("Retry-After"))
+              : readApiError(raw, "Could not join with this link."),
         };
       }
       const result = parseConnectRedeemData(raw);

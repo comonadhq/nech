@@ -165,12 +165,12 @@ describe("[control:share-images-robot] a preview robot that accepts any type", (
   });
 
   test.each([
-    ["live", 200, LIVE_LINK, "Acme / #research"],
+    ["live", 200, LIVE_LINK, "From Acme, in #research."],
     [
       "live guest",
       200,
       { ...LIVE_LINK, accessMode: "web_view" },
-      "Open time-limited guest view",
+      "Join the chat",
     ],
     ["dead", 404, FAILED_READ, "NEXT_HTTP_ERROR_FALLBACK;404"],
     ["unavailable", 503, FAILED_READ, "Cannot open this invitation"],
