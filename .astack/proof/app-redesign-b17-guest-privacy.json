@@ -32,6 +32,10 @@
       "obligation": "PEOPLE-PROOF-01"
     },
     {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
       "path": "formal/PeopleAndAi.cfg",
       "obligation": "PEOPLE-PROOF-01"
     },
@@ -80,7 +84,7 @@
         "modelRef": "GuestNeverSeesPerson"
       },
       {
-        "name": "The directory has guest facts only for a guest that has access",
+        "name": "The directory has guest facts only for an active guest",
         "modelRef": "OnlyOpenGuestIsSent"
       }
     ],
@@ -125,7 +129,7 @@
       "includeDirectory gives the facts that the caller can see.",
       "groupPeopleDirectory gives the groups for a filter and a search.",
       "formatSenderName gives one text for each sender.",
-      "The value guest exists only for a guest that has access now."
+      "The value guest exists only for an active guest."
     ],
     "deletionTest": "Without groupPeopleDirectory, the page, the search and the filters each repeat the rules for a person, a guest and an AI with no person.",
     "alternatives": [
@@ -159,8 +163,8 @@
       },
       {
         "concrete": {
-          "path": "apps/app/src/lib/people-directory-model.ts",
-          "symbol": "groupPeopleDirectory"
+          "path": "packages/db/src/participant-directory.ts",
+          "symbol": "loadParticipantDirectoryInTx"
         },
         "modelAction": "LoadDirectory"
       },
@@ -173,8 +177,8 @@
       },
       {
         "concrete": {
-          "path": "packages/db/src/participant-directory.ts",
-          "symbol": "loadParticipantDirectoryInTx"
+          "path": "packages/db/src/agent-connect.ts",
+          "symbol": "blockContactInTx"
         },
         "modelAction": "ChangeAccess"
       }
@@ -225,8 +229,8 @@
     {
       "file": "formal/PeopleAndAi.tla",
       "action": "LoadDirectory",
-      "original": "IF access = \"open\" THEN \"has_access\" ELSE \"none\"",
-      "replacement": "\"has_access\"",
+      "original": "IF access = \"open\" THEN \"active\" ELSE \"none\"",
+      "replacement": "\"active\"",
       "defect": "N03: A directory that sends each guest violates OnlyOpenGuestIsSent",
       "expect": {
         "kind": "invariant",

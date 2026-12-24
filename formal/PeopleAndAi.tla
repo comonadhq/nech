@@ -13,7 +13,7 @@ Readers == {"none", "member", "guest"}
 People == {"none", "owner"}
 States == {"quiet", "answers_now"}
 Access == {"pending", "open", "blocked", "revoked", "ended"}
-GuestFacts == {"none", "has_access"}
+GuestFacts == {"none", "active"}
 
 TypeOK ==
   /\ posted \in BOOLEAN
@@ -32,7 +32,7 @@ AnswersNowHasRecentMessage ==
 
 GuestNeverSeesPerson == reader = "guest" => person = "none"
 
-OnlyOpenGuestIsSent == guestFact = "has_access" => seenAccess = "open"
+OnlyOpenGuestIsSent == guestFact = "active" => seenAccess = "open"
 
 Init ==
   /\ posted = FALSE
@@ -61,7 +61,7 @@ LoadDirectory ==
   /\ seenElapsed' = elapsed
   /\ state' = IF posted /\ elapsed <= Window THEN "answers_now" ELSE "quiet"
   /\ seenAccess' = access
-  /\ guestFact' = IF access = "open" THEN "has_access" ELSE "none"
+  /\ guestFact' = IF access = "open" THEN "active" ELSE "none"
   /\ UNCHANGED << posted, elapsed, reader, person, access >>
 
 ReadMessage(r) ==

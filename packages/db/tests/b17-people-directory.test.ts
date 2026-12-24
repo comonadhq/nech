@@ -219,7 +219,7 @@ describe("People directory facts and the person of a sender", () => {
   });
 
   for (const reader of ["plain member", "AI"] as const) {
-    test(`[control:b17-guest-status-private] a ${reader} learns only that a guest has access now, and not its status or its end date`, async () => {
+    test(`[control:b17-guest-status-private] the ${reader} learns only that a guest is an active contact, and not its status or its end date`, async () => {
       const principal = reader === "AI" ? profileReader : bob;
       const shell = must(
         await loadWorkspaceShell(rlsDb, principal, {

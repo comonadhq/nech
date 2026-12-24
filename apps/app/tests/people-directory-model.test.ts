@@ -86,7 +86,7 @@ const PARTICIPANTS = [
     ownerDisplayName: "Removed person",
   }),
   guest("Partner"),
-  participant("Guest without access", "external_contact"),
+  participant("Closed guest", "external_contact"),
 ];
 
 function group(input: Partial<DirectoryInput> = {}) {
@@ -108,7 +108,7 @@ function outline(input: Partial<DirectoryInput> = {}) {
 }
 
 describe("People and AI directory", () => {
-  test("[control:b17-directory-complete] each AI and each guest with access has one row in the correct group", () => {
+  test("[control:b17-directory-complete] each AI and each active guest has one row in the correct group", () => {
     expect(outline()).toEqual([
       ["Zoe", []],
       ["Bob", ["Coder", "Chat"]],

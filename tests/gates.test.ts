@@ -448,8 +448,8 @@ describe("PR CI workflow security and pin invariants", () => {
       },
       {
         modelAction: "LoadDirectory",
-        path: "apps/app/src/lib/people-directory-model.ts",
-        symbol: "groupPeopleDirectory",
+        path: "packages/db/src/participant-directory.ts",
+        symbol: "loadParticipantDirectoryInTx",
       },
       {
         modelAction: "ReadMessage",
@@ -458,8 +458,8 @@ describe("PR CI workflow security and pin invariants", () => {
       },
       {
         modelAction: "ChangeAccess",
-        path: "packages/db/src/participant-directory.ts",
-        symbol: "loadParticipantDirectoryInTx",
+        path: "packages/db/src/agent-connect.ts",
+        symbol: "blockContactInTx",
       },
     ]);
 
