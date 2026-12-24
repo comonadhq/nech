@@ -12,6 +12,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 
+const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
 const SERVICE_ROLE_KEY = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
 const ADMIN_DB_URL =
@@ -1431,6 +1432,21 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/${collabSlug}`,
       );
 
+      const markReadSequences: string[] = [];
+      const readGate = Promise.withResolvers<void>();
+      await bobPage.route(
+        `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
+        async (route) => {
+          const body: unknown = route.request().postDataJSON();
+          await readGate.promise;
+          if (isRecord(body) && typeof body.lastReadSequence === "string") {
+            markReadSequences.push(body.lastReadSequence);
+          }
+          await route.continue().catch(() => undefined);
+        },
+      );
+      const savedPositions = () => [...new Set(markReadSequences)];
+
       await alicePage.goto(`/w/${fixture.wsASlug}/channels/${collabSlug}`);
       await expect(
         alicePage.getByRole("heading", { name: `#${collabSlug}`, exact: true }),
@@ -1478,28 +1494,13 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByRole("button", { name: "Close thread" })
         .click();
 
-      const markReadSequences: string[] = [];
-      await bobPage.route(
-        `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
-        async (route) => {
-          if (route.request().method() === "POST") {
-            const bodyJson: unknown = route.request().postDataJSON();
-            if (
-              typeof bodyJson === "object" &&
-              bodyJson !== null &&
-              "lastReadSequence" in bodyJson &&
-              typeof bodyJson.lastReadSequence === "string"
-            ) {
-              markReadSequences.push(bodyJson.lastReadSequence);
-            }
-          }
-          await route.continue();
-        },
-      );
-
       await bobPage.reload();
       await expect(bobPage.getByText(rootToken)).toBeVisible();
-      await expect.poll(() => markReadSequences).toEqual(["1"]);
+      await expect(bobPage.getByTestId("unread-badge").first()).toContainText(
+        "2 (@1)",
+      );
+      readGate.resolve();
+      await expect.poll(savedPositions).toEqual(["1"]);
       await expect(bobPage.getByTestId("unread-badge").first()).toContainText(
         "1",
       );
@@ -1519,7 +1520,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         bobPage.getByTestId("thread-drawer").getByText(initialThreadReplyToken),
       ).toBeVisible();
-      await expect.poll(() => markReadSequences).toEqual(["1", "2"]);
+      await expect.poll(savedPositions).toEqual(["1", "2"]);
       await expect(notice).toHaveCount(0);
       await expect(bobPage.getByTestId("unread-badge")).toHaveCount(0);
       await bobPage.unroute(
@@ -2641,6 +2642,20 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           return row?.position;
         })
         .toBe("1");
+      await expect(
+        bobPage
+          .getByRole("link", { name: new RegExp(staleReadSlug) })
+          .getByTestId("unread-badge"),
+      ).toHaveText("1");
+
+      const shellGate = Promise.withResolvers<void>();
+      await bobPage.route(
+        `**/api/workspaces/${fixture.wsASlug}/shell?*`,
+        async (route) => {
+          await shellGate.promise;
+          await route.continue();
+        },
+      );
 
       const staleRoot2Res = await fetch(
         `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
@@ -2684,14 +2699,6 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       );
       expect(staleReply2Res.status).toBe(201);
 
-      const shellGate = Promise.withResolvers<void>();
-      await bobPage.route(
-        `**/api/workspaces/${fixture.wsASlug}/shell?*`,
-        async (route) => {
-          await shellGate.promise;
-          await route.continue();
-        },
-      );
       const staleMarkReadSeqs: string[] = [];
       await bobPage.route(
         `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
@@ -2891,9 +2898,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
 
       expect(eveSseResponses.some((r) => r.status === 200)).toBe(true);
       for (const sseUrl of eveSseRequests) {
-        expect(
-          sseUrl.startsWith("http://127.0.0.1:3701/v1/realtime/events"),
-        ).toBe(true);
+        expect(sseUrl.startsWith(`${API_ORIGIN}/v1/realtime/events`)).toBe(
+          true,
+        );
         expect(sseUrl).not.toContain("ticket=");
       }
 
