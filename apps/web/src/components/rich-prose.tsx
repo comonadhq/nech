@@ -66,8 +66,10 @@ export function InlineText({ nodes }: { readonly nodes: Line }) {
 }
 
 function ListItem({ blocks }: { readonly blocks: readonly ProseBlock[] }) {
+  const hasOneText =
+    blocks.filter(({ kind }) => kind === "paragraph").length === 1;
   return blocks.map((block, index) =>
-    block.kind === "paragraph" ? (
+    hasOneText && block.kind === "paragraph" ? (
       <InlineText key={index} nodes={block.children} />
     ) : (
       <RichProse key={index} blocks={[block]} />

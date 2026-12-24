@@ -220,6 +220,26 @@ describe("[control:public-one-record] one record fills the frame", () => {
     );
   });
 
+  test.each([
+    [
+      "two paragraphs keeps them apart",
+      "- One is here.\n\n  Two is here.",
+      "<li><p>One is here.</p><p>Two is here.</p></li>",
+    ],
+    [
+      "one text and a list keeps the text bare",
+      "- One is here.\n  - Two is here.",
+      '<li>One is here.<ul class="docs-list list-disc"><li>Two is here.</li></ul></li>',
+    ],
+  ])("a list item with %s", async (_name, markdown, item) => {
+    const html = await serverHtml(
+      createElement(PublicPageBody, {
+        document: { ...SAMPLE_RECORD, blocks: [{ kind: "prose", markdown }] },
+      }),
+    );
+    expect(html).toContain(`<ul class="docs-list list-disc">${item}</ul>`);
+  });
+
   test.each<[string, readonly PublicPath[], number, boolean]>([
     ["only guides", ["/docs/agents/claude", "/docs/agents/codex"], 2, false],
     ["guides and notes", ["/docs/agents/claude", MCP_NOTE], 0, true],
