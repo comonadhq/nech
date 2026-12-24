@@ -2,7 +2,10 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { InviteAcceptView } from "../../../components/invite-accept-view";
 import { previewWorkspaceInvite } from "../../../lib/api-client";
-import { PENDING_INVITE_COOKIE_NAME } from "../../../lib/invite-cookie";
+import {
+  computePendingInviteFingerprint,
+  PENDING_INVITE_COOKIE_NAME,
+} from "../../../lib/invite-cookie";
 import { getAccessToken } from "../../../lib/supabase-server";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +36,7 @@ export default async function InviteContinuePage() {
       state={{
         kind: "ready",
         preview: previewed.data,
+        pendingFingerprint: computePendingInviteFingerprint(pendingToken),
       }}
     />
   );

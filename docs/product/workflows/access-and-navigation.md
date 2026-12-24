@@ -36,6 +36,8 @@ Failure paths:
 - An auth service failure shows "Authentication service is temporarily unavailable."
 - A network failure shows "Network error while contacting authentication service."
 - An unsafe or unknown `next` path becomes `/`.
+- When the person selects Sign in before the scripts of the page are ready, the same page opens again with empty fields. This is true for each form.
+- `/login` keeps only `next`, `error` and `mode` in its address when a field of the form is there.
 - The page has no password recovery link.
 
 ### Sign in or sign up with Google
@@ -151,8 +153,11 @@ Failure paths:
 - A missing or expired pending cookie shows the same card on `/invite/continue`.
 - When the auth service is not available, `/invite/<token>` shows the signed-out card. `/invite/continue` redirects to `/login`.
 - An active member sees "Could not join workspace" and an Open workspace link.
+- After an answer that cannot change, the page keeps the text and the Join button is off. After a short failure of the service, the person can select Join again.
+- A different tab can store a second invite after `/invite/continue` opened. Join then joins nothing and says to load the page again.
+- A different tab can finish the invite after `/invite/continue` opened. The cookie is then gone. Join joins nothing and says to open the invite link again.
 - A person with a revoked membership sees the API refusal.
-- An expired session at the Join step opens `/login?next=/invite/continue`. A person who opened `/invite/<token>` with a session has no pending cookie. The continue page then shows "Invite unavailable", and the person must open the link again.
+- An expired session at the Join step opens `/login?next=/invite/continue`. The page `/invite/<token>` stores no pending cookie for a person with a session. The continue page then shows "Invite unavailable" or the invite that a different tab stored, and the person must open the link again.
 
 ### Switch Workspace
 
@@ -270,7 +275,7 @@ Trigger: the person selects Sign out in the account menu of the sidebar, the rai
 3. The route clears the session, pending Workspace Invite and pending OAuth cookies.
 4. The client clears its cached data and opens `/login`.
 
-Result: the person is signed out. There is no confirmation step. The active Workspace cookie and the sidebar mode stay in the browser.
+Result: the person is signed out in this browser. A session on a different device stays. There is no confirmation step. The active Workspace cookie and the sidebar mode stay in the browser.
 
 Failure path: when the auth service cannot revoke the session, the route returns `503` and still clears the cookies. The client opens `/login` and shows no message.
 

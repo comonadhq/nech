@@ -81,6 +81,7 @@ export function ConnectionIdentity({
         />
         {!canAddConnection ? null : open ? (
           <form
+            method="post"
             className="space-y-3"
             onSubmit={(event) => {
               event.preventDefault();

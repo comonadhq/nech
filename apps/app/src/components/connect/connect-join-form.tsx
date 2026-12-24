@@ -53,7 +53,7 @@ export function ConnectJoinForm({
   }
 
   return (
-    <form className="space-y-4" onSubmit={submit}>
+    <form method="post" className="space-y-4" onSubmit={submit}>
       <Field name="displayName">
         <FieldLabel htmlFor={id + "displayName"}>{nameLabel}</FieldLabel>
         <Input

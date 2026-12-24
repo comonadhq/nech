@@ -36,6 +36,7 @@ export function ConnectLimitsTabPanel({
       </CardHeader>
       <CardContent>
         <form
+          method="post"
           key={limits.maxContacts + "-" + limits.maxPendingInvitations}
           onSubmit={(event) => void onSave(event)}
           className="space-y-4"

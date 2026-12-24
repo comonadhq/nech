@@ -193,7 +193,11 @@ export function LoginForm({
               </TabsList>
 
               <TabsPanel value="signin">
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form
+                  method="post"
+                  onSubmit={handleSubmit}
+                  className="space-y-4"
+                >
                   <Field name="signin-email">
                     <FieldLabel htmlFor="signin-email">Email</FieldLabel>
                     <Input
@@ -237,7 +241,11 @@ export function LoginForm({
               </TabsPanel>
 
               <TabsPanel value="signup">
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form
+                  method="post"
+                  onSubmit={handleSubmit}
+                  className="space-y-4"
+                >
                   <Field name="signup-email">
                     <FieldLabel htmlFor="signup-email">Email</FieldLabel>
                     <Input

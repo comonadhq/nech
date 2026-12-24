@@ -399,7 +399,11 @@ export function WorkspaceMenu({
               </div>
             ) : null}
 
-            <form onSubmit={handleRenameSubmit} className="mt-4 space-y-4">
+            <form
+              method="post"
+              onSubmit={handleRenameSubmit}
+              className="mt-4 space-y-4"
+            >
               <Field name="rename-workspace-name">
                 <FieldLabel htmlFor="rename-workspace-name">
                   Workspace name

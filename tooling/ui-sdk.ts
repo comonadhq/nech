@@ -2065,6 +2065,9 @@ export interface UiSourceScanResult {
   readonly uiSdkImportCount: number;
 }
 
+const FORM_METHOD_RULE =
+  'a form needs a static method="post"; without it the browser puts the fields in the address';
+
 export function scanUiSdkSourceFile(
   filePath: string,
   content: string,
@@ -2448,6 +2451,11 @@ export function scanUiSdkSourceFile(
         `${filePath}: forbidden @ui-sdk/core/web.css import (${context})`,
       );
     }
+    if (specifier === "next/form") {
+      violations.push(
+        `${filePath}: import "next/form" forbidden; ${FORM_METHOD_RULE}`,
+      );
+    }
     if (isForbiddenLegacySpecifier(specifier)) {
       violations.push(
         `${filePath}: forbidden legacy UI import "${specifier}" (${context})`,
@@ -2659,6 +2667,12 @@ export function scanUiSdkSourceFile(
     hasHref: boolean,
   ): void => {
     const suffix = isFactory ? " in element factory call" : "";
+    if (propName === "formMethod" || propName === "formAction") {
+      violations.push(
+        `${filePath}: ${propName} forbidden; ${FORM_METHOD_RULE}`,
+      );
+      return;
+    }
     if (propName === "asChild") {
       violations.push(
         isFactory
@@ -2712,10 +2726,14 @@ export function scanUiSdkSourceFile(
     }
   };
 
-  const isProvenHiddenInputProps = (objNode: unknown): boolean => {
+  const isProvenProp = (
+    objNode: unknown,
+    name: string,
+    expected: string,
+  ): boolean => {
     const lookup = resolveStrictObjectProperty(
       objNode,
-      "type",
+      name,
       scopeIndex,
       new Set(),
       isUnescapedBinding,
@@ -2724,7 +2742,7 @@ export function scanUiSdkSourceFile(
       lookup.complete &&
       lookup.definite &&
       lookup.values.length > 0 &&
-      lookup.values.every((val) => readStaticString(val) === "hidden")
+      lookup.values.every((val) => readStaticString(val) === expected)
     );
   };
 
@@ -3040,6 +3058,18 @@ export function scanUiSdkSourceFile(
         }
       }
 
+      if (uniqueTags.includes("form")) {
+        let isPost = false;
+        for (const attr of attrs) {
+          if (!isRecord(attr)) continue;
+          if (attr.type === "JSXSpreadAttribute") isPost = false;
+          else if (readJsxAttrName(attr) === "method")
+            isPost =
+              readStaticString(normalizeJsxAttrValue(attr.value)) === "post";
+        }
+        if (!isPost) violations.push(`${filePath}: ${FORM_METHOD_RULE}`);
+      }
+
       const uiInputName = !options.allowDirectUiSdkImports
         ? isUiInputNode(node.name)
         : undefined;
@@ -3108,10 +3138,16 @@ export function scanUiSdkSourceFile(
         ? isUiInputNode(args[0])
         : undefined;
       const propsArg = args[1];
-      const hasHiddenType = isProvenHiddenInputProps(propsArg);
+      const hasHiddenType = isProvenProp(propsArg, "type", "hidden");
       const hasHref = resolveHrefSpreadEffect(propsArg) === "defined";
 
       inspectObjectProps(propsArg, tagArgs, uiInputFactoryName, true, hasHref);
+      if (
+        tagArgs.includes("form") &&
+        !isProvenProp(propsArg, "method", "post")
+      ) {
+        violations.push(`${filePath}: ${FORM_METHOD_RULE}`);
+      }
 
       for (const tagArg of tagArgs) {
         if (FORBIDDEN_BARE_TAGS.has(tagArg)) {

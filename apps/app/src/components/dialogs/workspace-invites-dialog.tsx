@@ -418,7 +418,7 @@ export function WorkspaceInvitesDialog({
           </div>
         ) : null}
 
-        <form onSubmit={handleIssue} className="mt-4 space-y-4">
+        <form method="post" onSubmit={handleIssue} className="mt-4 space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Select

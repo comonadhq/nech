@@ -31,6 +31,42 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
     expect(report.designTokensCssFresh).toBe(true);
   });
 
+  test("[control:form-method-gate] finds each form that does not name the method post", () => {
+    const countForms = (form: string) =>
+      scanUiSdkSourceFile(
+        "apps/app/src/form.tsx",
+        `import { createElement as h } from "react";
+         export const Page = (props: { method: string }) => ${form};`,
+        { allowDirectUiSdkImports: false },
+      ).violations.filter((violation) => violation.includes("a form needs"))
+        .length;
+    for (const refused of [
+      "<form onSubmit={() => {}} />",
+      '<form method="get" />',
+      "<form method={props.method} />",
+      '<form method="post" {...props} />',
+      'h("form", {})',
+      'h("form", { method: "get" })',
+      '<Button type="submit" formMethod="get" />',
+      '<Button type="submit" formAction="/login" />',
+    ])
+      expect(countForms(refused), refused).toBe(1);
+    expect(
+      scanUiSdkSourceFile(
+        "apps/app/src/form.tsx",
+        'import Form from "next/form"; export const Page = () => <Form action="/login" />;',
+        { allowDirectUiSdkImports: false },
+      ).violations.filter((violation) => violation.includes("a form needs")),
+    ).toHaveLength(1);
+    for (const accepted of [
+      '<form method="post" />',
+      '<form {...props} method="post" />',
+      'h("form", { method: "post" })',
+      '<div title="form" />',
+    ])
+      expect(countForms(accepted), accepted).toBe(0);
+  });
+
   test("[control:b01-upgrade-pin] pins @ui-sdk/core and @ui-sdk/react to exact 0.1.0-beta.26 in catalog and NOTICE.md", () => {
     const rootPkg: unknown = JSON.parse(
       readFileSync(join(REPO_ROOT, "package.json"), "utf8"),
