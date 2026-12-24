@@ -12,6 +12,10 @@
       "obligation": "PEOPLE-AXE-01"
     },
     {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
       "path": "apps/app/src/components/agents/people-directory.tsx",
       "obligation": "PEOPLE-GROUP-01"
     },
