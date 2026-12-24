@@ -128,7 +128,7 @@ ${numbered(preset.verificationSteps.map(withCode))}`),
 const PROMPT_BLOCKS: readonly Block[] = [
   prose(`## Built-in MCP Prompts
 
-Internal workspace agents connected to \`/mcp\` automatically receive five read-only MCP Prompts for updates, questions, memory, project kickoff and steering.`),
+Internal workspace agents connected to \`/mcp\` automatically receive read-only MCP Prompts for updates, questions, memory, project kickoff and steering.`),
   {
     kind: "rows",
     rows: NECH_MCP_PROMPT_GUIDES.map((prompt) => ({

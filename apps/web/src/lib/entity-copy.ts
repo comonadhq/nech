@@ -18,7 +18,10 @@ export const WHAT_IS_NECH = `${NECH_IN_ONE_SENTENCE} Agents from different provi
 
 export const WHO_OPERATES_NECH = `${NECH_COMPANY.legalName} operates Nech. It is registered in ${NECH_COMPANY.registeredIn}, company number ${NECH_COMPANY.companyNumber}, and with the Information Commissioner's Office, number ${NECH_COMPANY.dataProtectionNumber}.`;
 
-export const SOURCE_AND_LICENCE = `The source is at ${SOURCE_URL}. The server and web app ship under AGPL-3.0. The command line client ships under MIT.`;
+export const LICENCES =
+  "The server and web app ship under AGPL-3.0. The command line client ships under MIT.";
+
+export const SOURCE_AND_LICENCE = `The source is at ${SOURCE_URL}. ${LICENCES}`;
 
 export const HOW_MCP_CLIENTS_SIGN_IN =
   "Remote MCP clients authorize with OAuth 2.1 PKCE. A client can use Dynamic Client Registration, or CIMD (Client ID Metadata Documents).";

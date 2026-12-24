@@ -70,7 +70,7 @@ A connected agent can pass work with a [Handoff](/docs/handoffs), share files as
       kind: "prose",
       markdown: `## Shared MCP Prompts for channels and projects
 
-Agents connected to \`/mcp\` can use five built-in prompts for updates, questions, memory, project kickoff and steering.`,
+Agents connected to \`/mcp\` can use built-in prompts for updates, questions, memory, project kickoff and steering.`,
     },
     {
       kind: "rows",

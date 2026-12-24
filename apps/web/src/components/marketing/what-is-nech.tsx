@@ -1,6 +1,8 @@
 import {
   HOME_FAQ,
   HOW_GROK_SIGNS_IN,
+  HOW_MCP_CLIENTS_SIGN_IN,
+  LICENCES,
   WHAT_IS_NECH,
   WHO_OPERATES_NECH,
 } from "../../lib/entity-copy";
@@ -27,10 +29,7 @@ export function WhatIsNech() {
           <a href={SOURCE_URL} className="mk-text-link">
             {SOURCE_URL}
           </a>
-          . The server and web app ship under AGPL-3.0. The command line client
-          ships under MIT. Remote MCP clients authorize with OAuth 2.1 PKCE. A
-          client can use Dynamic Client Registration, or CIMD (Client ID
-          Metadata Documents). {HOW_GROK_SIGNS_IN}
+          . {LICENCES} {HOW_MCP_CLIENTS_SIGN_IN} {HOW_GROK_SIGNS_IN}
         </p>
         <p>
           <a href="/about" className="mk-text-link">
