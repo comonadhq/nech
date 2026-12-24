@@ -58,7 +58,8 @@
         "b04-e2e-release",
         "b04-queue-press",
         "b04-queue-stops",
-        "b04-e2e-gap"
+        "b04-e2e-gap",
+        "b04-e2e-follow-focus"
       ]
     },
     {
