@@ -8,6 +8,7 @@ import {
   type WorkflowStatusTag,
 } from "./rich-text-links";
 import {
+  collectBlockParts,
   flattenInlines,
   toPlainMessagePreview,
   truncateCodePoints,
@@ -372,19 +373,9 @@ export function readAgentReport(
 }
 
 function flattenFact(fact: AgentReportFact): string {
-  return toParts(fact.blocks)
-    .map((part) =>
-      part.kind === "line"
-        ? flattenInlines(part.inlines)
-        : part.block.kind === "list"
-          ? part.block.items
-              .map((item) => flattenFact({ label: "", blocks: item }))
-              .join(" ")
-          : "",
-    )
-    .join(" ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const parts: string[] = [];
+  collectBlockParts(fact.blocks, parts);
+  return parts.join(" ").replace(/\s+/g, " ").trim();
 }
 
 export function summarizeAgentReport(input: {

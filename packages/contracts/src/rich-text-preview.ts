@@ -316,7 +316,10 @@ export function flattenInlines(inlines: readonly RichInline[]): string {
   return finalizePreviewPieces(pieces);
 }
 
-function collectBlockParts(blocks: readonly RichBlock[], out: string[]): void {
+export function collectBlockParts(
+  blocks: readonly RichBlock[],
+  out: string[],
+): void {
   for (const block of blocks) {
     switch (block.kind) {
       case "paragraph":

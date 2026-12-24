@@ -206,4 +206,15 @@ describe("agent report reader", () => {
       ).pullRequest?.label,
     ).toBe("github.com/a/b#89");
   });
+
+  test("[control:b02-report-next-forms] a next action in a code block, a quote or a table stays a next action", () => {
+    for (const [form, expected] of [
+      ["```\ngh pr merge 12\n```", "gh pr merge 12"],
+      ["> approve it", "approve it"],
+      ["\n| Who | What |\n|---|---|\n| Bob | merge |", "Who What Bob merge"],
+    ])
+      expect(
+        summarize(`[BLOCKED] Need key\nNext action:\n${form}`).nextAction,
+      ).toBe(expected ?? "");
+  });
 });
