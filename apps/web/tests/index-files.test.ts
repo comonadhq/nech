@@ -4,8 +4,9 @@ import * as llmsFull from "../src/app/llms-full.txt/route";
 import * as llms from "../src/app/llms.txt/route";
 import robots from "../src/app/robots";
 import sitemap from "../src/app/sitemap";
+import type { PublicPath } from "../src/content/public-paths";
 import { PUBLIC_PATHS, publicDocument } from "../src/content/registry";
-import { publicPage } from "../src/lib/public-page/page";
+import { pageMetadata, publicPage } from "../src/lib/public-page/page";
 import {
   markdownAddress,
   pageMarkdown,
@@ -225,5 +226,16 @@ describe("[control:public-feed] feed.xml", () => {
       entry.category,
     );
     expect(textOf(read("Another title"), "id")).toEqual(textOf(hostile, "id"));
+  });
+});
+
+describe("[control:public-head-links] links in the head", () => {
+  test("[control:public-head-links] only the updates hub and the changelog link the feed", () => {
+    const feedLinkOf = (path: PublicPath) =>
+      pageMetadata(path).alternates?.types?.["application/atom+xml"];
+    expect(PUBLIC_PATHS.filter(feedLinkOf)).toEqual(["/updates", "/changelog"]);
+    expect(feedLinkOf("/changelog")).toEqual([
+      { url: "/feed.xml", title: "Nech updates and changelog" },
+    ]);
   });
 });

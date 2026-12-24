@@ -5,6 +5,7 @@ import type { IsoDate, PublicDocument } from "../../content/public-document";
 import type { PublicPath } from "../../content/public-paths";
 import { PUBLIC_PATHS, publicDocument } from "../../content/registry";
 import { NOTES_AUTHOR } from "../../content/updates";
+import { FEED } from "../links";
 import { pageEntries } from "./page-entry";
 import { markdownPath } from "./page-markdown";
 
@@ -80,7 +81,12 @@ export function pageMetadata(path: PublicPath): Metadata {
     description,
     alternates: {
       canonical: path,
-      types: { "text/markdown": markdownPath(path) },
+      types: {
+        "text/markdown": markdownPath(path),
+        ...(path === "/updates" || path === "/changelog"
+          ? { [FEED.type]: [{ url: FEED.path, title: FEED.title }] }
+          : {}),
+      },
     },
     openGraph: {
       ...shareImageOf(document),
