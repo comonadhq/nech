@@ -81,6 +81,7 @@ None. `docs/plans/public-pages-for-agents.md` holds the executable domain block 
 
 - A new page needs an address, a record and a route file. The type check names what is missing.
 - A person who changes the words of a page runs `bun run docs:generate`, or a test fails.
+- The same command writes the list of merged pull requests from `main`. A test then asks for a changelog entry for each one, or for its number on the list of changes that people do not notice.
 - A change of `connectFormatOf` changes the invitation links and the public pages at the same time.
 - Vercel refuses an address with a malformed percent escape before our code runs. It answers 400 with plain text in both formats.
 - The local server does not decode an escape for a browser. There `/%74erms` gives a browser 404 and gives a client that asks for Markdown the copy.

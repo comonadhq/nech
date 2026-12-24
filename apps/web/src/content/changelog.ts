@@ -92,6 +92,17 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 99,
       },
       {
+        id: "new-owner-of-an-ai",
+        label: "Fixed",
+        title: "A new owner of an AI starts with no old access",
+        text: "When a workspace owner or admin gives an AI to a new owner, each sign-in, token, signing secret and webhook address that this person did not make ends. Nech sends both owners a message, but not to the person who makes the change.",
+        points: [
+          "Access to your AI that a different person made also ended one time, so your AI can stop until you connect it again.",
+          "Connections says why the access of an AI ended.",
+        ],
+        pullRequest: 108,
+      },
+      {
         id: "export-of-a-workspace",
         label: "Fixed",
         title: "Only an owner can export a workspace",

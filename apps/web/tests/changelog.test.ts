@@ -8,7 +8,7 @@ import type {
 } from "../src/content/public-document";
 import { publicDocument } from "../src/content/registry";
 import { pageDates } from "../src/lib/public-page/dates";
-import { MERGED_PULL_REQUESTS } from "./merged-pull-requests";
+import { MERGED_PULL_REQUESTS } from "./merged-pull-requests.generated";
 import { pageText } from "./page-text";
 import { serverHtml } from "./server-html";
 import { siteRules } from "./site-styles";
@@ -46,12 +46,13 @@ describe("[control:public-changelog] the changelog for people who use Nech", () 
     ).toEqual([]);
   });
 
-  test("each pull request of the typed list has an entry or stands on the list of changes that a user does not notice", () => {
+  test("each pull request on main has an entry or stands on the list of changes that a user does not notice", () => {
     const named = new Set(CHANGES.map(({ pullRequest }) => pullRequest));
     expect(
       MERGED_PULL_REQUESTS.map(({ number }) => number).filter(
         (number) => !named.has(number),
       ),
+      "Write an entry in changelog.ts, or add the number to NOT_NOTICED_BY_A_USER",
     ).toEqual(NOT_NOTICED_BY_A_USER);
   });
 

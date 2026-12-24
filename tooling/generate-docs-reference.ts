@@ -39,5 +39,7 @@ if (import.meta.main) {
     renderDocsReference(),
   );
   const { writePageDates } = await import("./page-dates");
+  const { writeMergedPullRequests } = await import("./merged-pull-requests");
   writePageDates();
+  writeMergedPullRequests();
 }

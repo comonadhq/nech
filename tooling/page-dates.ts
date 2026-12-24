@@ -23,7 +23,7 @@ import { gitEnvironment } from "./git-environment";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 export const DATES_FILE = "apps/web/src/content/page-dates.generated.ts";
-const MAIN = "origin/main";
+export const MAIN = "origin/main";
 
 const WORD = /[\p{L}\p{N}]+/gu;
 const ROW =
