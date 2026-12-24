@@ -169,7 +169,7 @@ export function currentWords(): ReadonlyMap<string, string> {
   );
 }
 
-function runGit(root: string, ...args: readonly string[]) {
+export function runGit(root: string, ...args: readonly string[]) {
   const { success, stdout, stderr } = Bun.spawnSync(["git", ...args], {
     cwd: root,
     env: gitEnvironment(),
