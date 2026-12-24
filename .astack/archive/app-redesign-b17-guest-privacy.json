@@ -1,0 +1,277 @@
+{
+  "version": 1,
+  "change": "app-redesign-b17-guest-privacy",
+  "base": "f4518ed44dcaa61efc27da629d7095e6b309b82b",
+  "scope": [
+    {
+      "path": ".astack/**",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "apps/api/src/index.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "apps/api/src/parity.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "apps/api/tests/doors.test.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "apps/app/e2e/b03-oversight.spec.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "apps/app/e2e/people-and-ai.spec.ts",
+      "obligation": "PEOPLE-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/share-flow.spec.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/people-directory.tsx",
+      "obligation": "PEOPLE-GROUP-01"
+    },
+    {
+      "path": "apps/app/src/lib/people-directory-model.ts",
+      "obligation": "PEOPLE-GROUP-01"
+    },
+    {
+      "path": "apps/app/tests/people-directory-model.test.ts",
+      "obligation": "PEOPLE-GROUP-01"
+    },
+    {
+      "path": "docs/adr/0038-ai-shows-its-person-from-recorded-facts.md",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B17.md",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "formal/PeopleAndAi.cfg",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "formal/PeopleAndAi.tla",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "packages/db/src/participant-directory.ts",
+      "obligation": "PEOPLE-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/b17-people-directory.test.ts",
+      "obligation": "PEOPLE-GUEST-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "tooling/run-web-e2e.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B17.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/people-directory-model.ts",
+      "symbol": "DirectoryGroup"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Message",
+      "Request",
+      "External Contact",
+      "Agent Owner"
+    ],
+    "invariants": [
+      {
+        "name": "An AI has the state Answers now only with a Message in the last 15 minutes",
+        "modelRef": "AnswersNowHasRecentMessage"
+      },
+      {
+        "name": "A guest never reads the name of the person of an AI",
+        "modelRef": "GuestNeverSeesPerson"
+      },
+      {
+        "name": "The directory has guest facts only for an active guest",
+        "modelRef": "OnlyOpenGuestIsSent"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/app-redesign-b17-links.json",
+      "criteria": [
+        "PEOPLE-GROUP-01",
+        "PEOPLE-FACTS-01",
+        "PEOPLE-FIND-01",
+        "PEOPLE-MESSAGE-01",
+        "PEOPLE-GUEST-01",
+        "PEOPLE-AXE-01",
+        "PEOPLE-PROOF-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0038-ai-shows-its-person-from-recorded-facts.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0038-ai-shows-its-person-from-recorded-facts.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0038-ai-shows-its-person-from-recorded-facts.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0038-ai-shows-its-person-from-recorded-facts.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0038-ai-shows-its-person-from-recorded-facts.md",
+        "decision": "D5"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The access rules, the cost of the last contact, the kind of an AI and the order of groups and rows behind one shell option and one pure function.",
+    "callersKnow": [
+      "includeDirectory gives the facts that the caller can see.",
+      "groupPeopleDirectory gives the groups for a filter and a search.",
+      "formatSenderName gives one text for each sender.",
+      "The value guest exists only for an active guest."
+    ],
+    "deletionTest": "Without groupPeopleDirectory, the page, the search and the filters each repeat the rules for a person, a guest and an AI with no person.",
+    "alternatives": [
+      {
+        "name": "A lookup of the owner in the shell participants",
+        "rejectedBecause": "The list has no removed AI, so an old Message loses its person."
+      },
+      {
+        "name": "A new door for the directory",
+        "rejectedBecause": "The shell read already has the Participants and their access rules."
+      },
+      {
+        "name": "One boolean in place of the status and the end date",
+        "rejectedBecause": "The older app needs both fields, and the API goes live before the app."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendMessageInTx"
+        },
+        "modelAction": "PostMessage"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/people-directory-model.ts",
+          "symbol": "formatLastContact"
+        },
+        "modelAction": "PassTime"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/participant-directory.ts",
+          "symbol": "loadParticipantDirectoryInTx"
+        },
+        "modelAction": "LoadDirectory"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "listConversationMessagesInTx"
+        },
+        "modelAction": "ReadMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/agent-connect.ts",
+          "symbol": "blockContactInTx"
+        },
+        "modelAction": "ChangeAccess"
+      }
+    ],
+    "omitted": [
+      "Layout, search text, row order and contrast. Unit and browser controls check them."
+    ]
+  },
+  "model": {
+    "module": "formal/PeopleAndAi.tla",
+    "config": "formal/PeopleAndAi.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One AI, one guest with five access states, two readers, five time steps and a window of two steps."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "AnswersNowHasRecentMessage",
+      "GuestNeverSeesPerson",
+      "OnlyOpenGuestIsSent"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/PeopleAndAi.tla",
+      "action": "LoadDirectory",
+      "original": "IF posted /\\ elapsed <= Window THEN",
+      "replacement": "IF posted THEN",
+      "defect": "N01: A state that ignores the age of the last Message violates AnswersNowHasRecentMessage",
+      "expect": {
+        "kind": "invariant",
+        "name": "AnswersNowHasRecentMessage"
+      }
+    },
+    {
+      "file": "formal/PeopleAndAi.tla",
+      "action": "ReadMessage",
+      "original": "IF r = \"guest\" THEN \"none\" ELSE \"owner\"",
+      "replacement": "\"owner\"",
+      "defect": "N02: A Message read with no guest mask violates GuestNeverSeesPerson",
+      "expect": {
+        "kind": "invariant",
+        "name": "GuestNeverSeesPerson"
+      }
+    },
+    {
+      "file": "formal/PeopleAndAi.tla",
+      "action": "LoadDirectory",
+      "original": "IF access = \"open\" THEN \"active\" ELSE \"none\"",
+      "replacement": "\"active\"",
+      "defect": "N03: A directory that sends each guest violates OnlyOpenGuestIsSent",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyOpenGuestIsSent"
+      }
+    }
+  ],
+  "limits": [
+    "The model has one AI and no search, layout or row security detail. The linked database, unit and browser controls check those.",
+    "The state is true at the last load. The page loads again each minute."
+  ]
+}

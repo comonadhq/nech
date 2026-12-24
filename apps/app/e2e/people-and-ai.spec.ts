@@ -164,10 +164,14 @@ for (const theme of ["light", "dark"] as const) {
       await page.setViewportSize({ width, height: 900 });
       await seedPeople(board);
       await board.alice.login(page, "agents");
-      const invitation = await board.invite(page, true);
-      await redeemInvitation(invitation.url, "Partner Bot");
+      const open = await board.invite(page, false);
+      await redeemInvitation(open.url, "Partner Bot");
+      const pending = await board.invite(page, true);
+      await redeemInvitation(pending.url, "Pending Bot");
       await page.reload();
-      await expect(page.getByText("Waits for approval")).toBeVisible();
+      await expect(
+        page.getByRole("region", { name: "Guests" }).getByTestId("ai-row"),
+      ).toContainText("Partner Bot");
       await assertZeroAxeViolations(page, `People and AI, ${theme}, ${width}`);
       expect(
         await page.evaluate(

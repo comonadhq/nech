@@ -312,7 +312,8 @@ test.describe("[control:b03-oversight-e2e]", () => {
         values (${restrictedVersionId}::uuid, ${board.id}::uuid, ${dmId}::uuid, ${restrictedArtefactId}::uuid, 1, ${board.alice.id}::uuid, 'alice-restricted.txt', 'text/plain', 'text/plain', ${Buffer.byteLength(restrictedPayload, "utf8")}, ${restrictedSha}, 'artefacts', ${`${board.id}/${restrictedArtefactId}/${restrictedVersionId}`}, 'clean', now(), ${`b03-restricted-${randomUUID()}`}, ${restrictedSha})`;
 
       await board.sql`update public.artefact_versions
-        set scan_status = 'clean', scanned_at = now()
+        set scan_status = 'clean', scanned_at = now(),
+          scan_lease_token = null, scan_lease_expires_at = null
         where artefact_id = ${openArtefactId}::uuid`;
 
       const sseStreams = new Set<Request>();

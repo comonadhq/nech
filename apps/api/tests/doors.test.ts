@@ -24,8 +24,7 @@ import {
   createJoseJwtVerifier,
   DEFAULT_API_PORT,
   parseApiPort,
-  runDoorParitySuite,
-  type DoorParityFixture,
+  runDoorParitySections,
 } from "../src";
 
 const ADMIN_URL =
@@ -92,6 +91,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
   let emptyHumanJwt: string;
   let revokedHumanJwt: string;
   let app: ReturnType<typeof createApiApp>;
+  let paritySections: ReturnType<typeof runDoorParitySections>;
 
   beforeAll(async () => {
     runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 6 });
@@ -220,7 +220,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:parity-doors] [control:workspace-shell-doors] [control:secret-redaction-doors] [control:b08-door-security] [control:b15-doors-parity] tRPC, REST /v1, OpenAPI, and stateless /mcp agree on valid, replay, invalid, forbidden, unauthorized, and sentinel fixtures", async () => {
+  beforeAll(async () => {
     const partBAssigneeId = randomUUID();
     const otherWorkspaceRequestId = randomUUID();
     const otherWorkspaceArtefactId = randomUUID();
@@ -271,13 +271,14 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
         ? expSeedBody.request.id
         : undefined;
     expect(expiredRequestId).toBeDefined();
-    if (expiredRequestId === undefined) return;
+    if (expiredRequestId === undefined)
+      throw new Error("Expected the seeded request");
     await admin`
       update public.requests
          set expires_at = created_at + interval '1 microsecond'
        where id = ${expiredRequestId}::uuid`;
 
-    const fixture: DoorParityFixture = {
+    paritySections = runDoorParitySections(app, {
       revokeTarget: partARevokedAgentId,
       setLocked: async (locked) => {
         if (locked)
@@ -322,9 +323,58 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
         memberHumanJwt,
         revokedHumanJwt,
       ],
-    };
+    });
+  });
 
-    const report = await runDoorParitySuite(app, fixture);
+  for (const [title, section, caseCount] of [
+    [
+      "[control:workspace-shell-doors] messages and the workspace shell agree on valid, replay, invalid, forbidden and unauthorized calls",
+      "messages and workspace shell",
+      14,
+    ],
+    ["channels and threads agree on each door", "channels and threads", 11],
+    [
+      "[control:b08-door-security] connections and deliveries stay closed to MCP, machines and other members",
+      "connections and deliveries",
+      9,
+    ],
+    ["requests and artefacts agree on each door", "requests and artefacts", 12],
+    ["handoffs agree on each door", "handoffs", 8],
+    [
+      "participants and knowledge agree on each door",
+      "participants and knowledge",
+      13,
+    ],
+    ["[control:b15-doors-parity] memory agrees on each door", "memory", 18],
+    [
+      "policy, identity and message pages agree on each door",
+      "policy, identity and message pages",
+      13,
+    ],
+    ["adapters agree on each door", "adapters", 10],
+    ["approvals agree on each door", "approvals", 10],
+    ["contacts agree on each door", "contacts", 26],
+    [
+      "compliance, billing and workspace names agree on each door",
+      "compliance, billing and workspace names",
+      8,
+    ],
+  ] as const) {
+    test(title, async () => {
+      let step = await paritySections.next();
+      while (step.done !== true && step.value.name !== section)
+        step = await paritySections.next();
+      if (step.done === true)
+        throw new Error("Section already ran: " + section);
+      expect(step.value.cases.filter((item) => !item.matched)).toEqual([]);
+      expect(step.value.cases.length).toBe(caseCount);
+    });
+  }
+
+  test("[control:parity-doors] [control:secret-redaction-doors] the whole report covers each door and leaks no sentinel", async () => {
+    let step = await paritySections.next();
+    while (step.done !== true) step = await paritySections.next();
+    const report = step.value;
     expect(report.ok).toBe(true);
     expect(report.leakedSentinels).toEqual([]);
     expect(report.openApiHasSendPath).toBe(true);
@@ -349,13 +399,17 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.openApiHasB17Paths).toBe(true);
     expect(report.openApiHasB02OversightPaths).toBe(true);
     expect(report.cases.length).toBe(152);
+  });
 
+  test("parseApiPort accepts only a valid port", () => {
     expect(parseApiPort(undefined)).toBe(DEFAULT_API_PORT);
     expect(DEFAULT_API_PORT).toBe(3701);
     expect(() => parseApiPort("0")).toThrow();
     expect(() => parseApiPort("70000")).toThrow();
     expect(() => parseApiPort("abc")).toThrow();
+  });
 
+  test("REST, tRPC and MCP answer a storage outage with the same error", async () => {
     const failingRuntime: NechProcessRuntime = {
       ...processRuntime,
       runPostMessage: async () => ({
