@@ -27,7 +27,9 @@
         "b04-e2e-next-thread",
         "b04-e2e-same-reply",
         "b04-e2e-failed-refresh",
-        "b04-e2e-return-before-read"
+        "b04-e2e-return-before-read",
+        "b04-e2e-line-stays",
+        "b04-e2e-second-return"
       ]
     },
     {

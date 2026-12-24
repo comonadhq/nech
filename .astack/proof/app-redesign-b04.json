@@ -1,22 +1,22 @@
 {
   "version": 1,
   "change": "app-redesign-b04",
-  "base": "83d433c412baf21299f6b22b88add1430240740b",
+  "base": "e8c07600aa0d26c9788a7ac31ce053c7c41061d2",
   "scope": [
     {
       "path": ".astack/app-redesign-b04-links.json",
       "obligation": "FEED-OPEN-01"
     },
     {
-      "path": ".astack/archive/app-redesign-b03.json",
-      "obligation": "FEED-OPEN-01"
-    },
-    {
-      "path": ".astack/proof/app-redesign-b03.json",
+      "path": ".astack/archive/migration-resume-batches.json",
       "obligation": "FEED-OPEN-01"
     },
     {
       "path": ".astack/proof/app-redesign-b04.json",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": ".astack/proof/migration-resume-batches.json",
       "obligation": "FEED-OPEN-01"
     },
     {

@@ -2,6 +2,7 @@
   "version": 1,
   "specs": ["docs/plans/cicd-auto-deploy.md"],
   "tests": [
+    "packages/db/tests/b20-migration-resume.test.ts",
     "tests/b24-release-smoke.test.ts",
     "tests/deploy.test.ts",
     "tests/gates.test.ts"
@@ -48,6 +49,21 @@
       "control": "web-e2e-lifecycle",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "migration-resume-rollback",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b20-migration-resume.test.ts."
+    },
+    {
+      "control": "migration-resume-converges",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b20-migration-resume.test.ts."
+    },
+    {
+      "control": "migration-reapply-noop",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b20-migration-resume.test.ts."
     }
   ]
 }

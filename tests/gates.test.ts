@@ -239,6 +239,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/default-handoff-scopes.json",
       ".astack/archive/home-back-history.json",
       ".astack/archive/app-redesign-b03.json",
+      ".astack/archive/migration-resume-batches.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -338,7 +339,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
     expect(proof.change).toBe("app-redesign-b04");
-    expect(proof.base).toBe("83d433c412baf21299f6b22b88add1430240740b");
+    expect(proof.base).toBe("e8c07600aa0d26c9788a7ac31ce053c7c41061d2");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Communication");
     expect(domain.glossary).toBe("CONTEXT.md");
