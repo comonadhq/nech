@@ -11,7 +11,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import * as React from "react";
-import { mergePaginatedItems, pinFirstSelection } from "../../lib/list-sync";
+import { mergePaginatedItems } from "../../lib/list-sync";
+import { useListSelection } from "../../lib/use-list-selection";
 import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import {
@@ -85,13 +86,11 @@ export function useKnowledgeData({
     return merged;
   }, [listQuery.data]);
 
-  const pinnedId = pinFirstSelection(selectedId, rows[0]?.id);
-  React.useEffect(() => {
-    if (selectedId === null && pinnedId !== null) {
-      onSelect(pinnedId);
-    }
-  }, [selectedId, pinnedId, onSelect]);
-
+  const { activeId: pinnedId, select } = useListSelection({
+    selectedId,
+    firstRowId: rows[0]?.id,
+    onSelect,
+  });
   const activeId = pinnedId ?? undefined;
   React.useEffect(() => {
     setCancelError("");
@@ -173,15 +172,15 @@ export function useKnowledgeData({
     cancelError,
     setRole: (next: string) => {
       setRole(next);
-      onSelect(null);
+      select(null);
     },
     setStatus: (next: string) => {
       setStatus(next);
-      onSelect(null);
+      select(null);
     },
     setConversation: (next: string) => {
       setConversation(next);
-      onSelect(null);
+      select(null);
     },
     loadMore: () => {
       if (listQuery.hasNextPage && !listQuery.isFetchingNextPage) {

@@ -12,7 +12,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import * as React from "react";
-import { mergePaginatedItems, pinFirstSelection } from "../../lib/list-sync";
+import { mergePaginatedItems } from "../../lib/list-sync";
+import { useListSelection } from "../../lib/use-list-selection";
 import { createDirectMessage } from "../knowledge/knowledge-api";
 import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceChrome, useWorkspaceEvent } from "../workspace-chrome";
@@ -118,18 +119,12 @@ export function useAgentsData({
     return merged;
   }, [queryEnabled, directoryQuery.data]);
 
-  const pinnedParticipantId = pinFirstSelection(
+  const { activeId, select: selectRow } = useListSelection({
     selectedId,
-    rows[0]?.participantId,
-  );
-  React.useEffect(() => {
-    if (selectedId === null && pinnedParticipantId !== null) {
-      pendingInternalIdRef.current = pinnedParticipantId.toLowerCase();
-      onSelect(pinnedParticipantId);
-    }
-  }, [selectedId, pinnedParticipantId, onSelect]);
-
-  const participantId = pinnedParticipantId ?? undefined;
+    firstRowId: rows[0]?.participantId,
+    onSelect,
+  });
+  const participantId = activeId ?? undefined;
   const detailQuery = useQuery<GetParticipantResponseDto, Error>({
     queryKey: ["agent-detail", workspaceScope, participantId ?? ""] as const,
     enabled: participantId !== undefined,
@@ -184,12 +179,12 @@ export function useAgentsData({
         });
       }
       setSelf(own);
-      onSelect(normalized);
+      selectRow(normalized);
       setEditing(null);
       setAsking(false);
       setWriteError("");
     },
-    [onSelect, queryClient, workspaceScope],
+    [selectRow, queryClient, workspaceScope],
   );
 
   const startEdit = React.useCallback((item: ParticipantProfileDto) => {
