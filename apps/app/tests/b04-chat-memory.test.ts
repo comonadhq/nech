@@ -12,16 +12,24 @@ import {
   type MessageFeedRow,
 } from "../src/lib/message-feed-model";
 import type { Outbox } from "../src/lib/outbox";
+import { planRefresh } from "../src/lib/realtime-refresh";
 import { createPendingSubmission } from "../src/lib/pending-send";
 import {
   parseWorkspaceShellResponse,
   type WebConversationMessage,
 } from "../src/lib/workspace-shell-model";
 
-const scope = (workspaceId: string, conversationId: string): ChatScope => ({
+const scope = (
+  workspaceId: string,
+  conversationId: string,
+  participantId = "alice",
+): ChatScope => ({
   workspaceId,
   workspaceSlug: `slug-${workspaceId}`,
+  participantId,
   conversationId,
+  label: `#${conversationId}`,
+  href: `/w/slug-${workspaceId}/channels/${conversationId}`,
 });
 const general = scope("w1", "general");
 const other = scope("w1", "other");
@@ -40,19 +48,29 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function createHarness(outcomes: readonly SendOutcome[]) {
   const sent: string[] = [];
+  const told: string[] = [];
   const queue = [...outcomes];
   let left = 0;
   const memory = createChatMemory({
     send: async (target, item) => {
       sent.push(`${target.workspaceSlug}/${item.idempotencyKey}`);
-      return queue.shift() ?? { kind: "failed", reason: "No outcome" };
+      return (
+        queue.shift() ?? {
+          kind: "failed",
+          reason: "No outcome",
+          mayHaveArrived: false,
+        }
+      );
     },
-    showSent: async () => undefined,
+    refreshFeed: () => undefined,
+    tellFailedElsewhere: ({ href }) => {
+      told.push(href);
+    },
     leave: () => {
       left += 1;
     },
   });
-  return { memory, sent, countLeft: () => left };
+  return { memory, sent, told, countLeft: () => left };
 }
 
 const sentOutcome = (id: string, sequence: string): SendOutcome => ({
@@ -60,7 +78,11 @@ const sentOutcome = (id: string, sequence: string): SendOutcome => ({
   messageId: id,
   sequence,
 });
-const offline: SendOutcome = { kind: "failed", reason: "Offline" };
+const offline: SendOutcome = {
+  kind: "failed",
+  reason: "Offline",
+  mayHaveArrived: true,
+};
 
 describe("Chat memory", () => {
   test("[control:b04-draft-scope] a draft belongs to one Conversation of one Workspace, and it is back on return", () => {
@@ -93,7 +115,47 @@ describe("Chat memory", () => {
     memory.retry({ ...general, workspaceSlug: "renamed" }, "b");
     await settle();
     expect(sent).toEqual(["slug-w1/a", "renamed/a", "renamed/b"]);
+    memory.showSentUpTo(general, "8");
+    expect(
+      memory
+        .getOutbox(general)
+        .map((entry) => [entry.submission.idempotencyKey, entry.status.kind]),
+    ).toEqual([["b", "sent"]]);
+    memory.showSentUpTo(general, "9");
     expect(memory.getOutbox(general)).toEqual([]);
+  });
+
+  test("[control:b04-one-person] another person on the same browser gets no draft and no unsent text, and nothing of the first person leaves later", async () => {
+    const { memory, sent } = createHarness([offline]);
+    const asBob = scope("w1", "general", "bob");
+    const enter = (participantId: string, workspaceId = "w1") =>
+      memory.enterWorkspace({ workspaceId, participantId });
+    expect(enter("alice")).toBe("same-person");
+    expect(enter("alice-in-w2", "w2")).toBe("same-person");
+    memory.setDraft(general, { text: "Of Alice", artefactVersionIds: [] });
+    memory.write(general, submission("a"), "7");
+    memory.write(general, submission("b"), "7");
+    expect(memory.getDraft(asBob)).toBe(EMPTY_DRAFT);
+    expect(memory.getOutbox(asBob)).toEqual([]);
+    expect(enter("bob")).toBe("new-person");
+    await settle();
+    expect(memory.getDraft(general)).toBe(EMPTY_DRAFT);
+    expect(memory.getOutbox(general)).toEqual([]);
+    expect(sent).toEqual(["slug-w1/a"]);
+    expect(enter("bob")).toBe("same-person");
+  });
+
+  test("[control:b04-failed-elsewhere] a failure is told only when its Conversation is not open", async () => {
+    const { memory, told } = createHarness([offline, offline]);
+    const close = memory.openChat(general);
+    memory.write(general, submission("a"), "7");
+    await settle();
+    expect(told).toEqual([]);
+    close();
+    memory.openChat(other);
+    memory.retry(general, "a");
+    await settle();
+    expect(told).toEqual([general.href]);
   });
 
   test("[control:b04-send-signed-out] an ended session clears each draft and unsent text, and a late answer brings nothing back", async () => {
@@ -202,6 +264,36 @@ describe("Feed rows", () => {
       "m8",
       "m9",
     ]);
+  });
+
+  test("[control:b04-history-events] older pages load again only for an event that changes them in this Conversation", () => {
+    const here = "general";
+    const isReloaded = (event: Parameters<typeof planRefresh>[0]) =>
+      planRefresh(event, { history: true, conversationId: here }).includes(
+        "history",
+      );
+    const facts = {
+      eventId: "event",
+      workspaceId: "w1",
+      conversationId: here,
+      messageId: "m1",
+      sequence: "9",
+      occurredAt: "2026-12-24T10:00:00.000Z",
+    };
+    expect(isReloaded({ ...facts, type: "message.created" })).toBe(false);
+    expect(
+      isReloaded({
+        ...facts,
+        type: "message.created",
+        threadRootMessageId: "m0",
+      }),
+    ).toBe(true);
+    for (const type of ["message.updated", "message.deleted"] as const) {
+      expect(isReloaded({ ...facts, type, revision: 1 })).toBe(true);
+      expect(
+        isReloaded({ ...facts, type, revision: 1, conversationId: "other" }),
+      ).toBe(false);
+    }
   });
 
   test("[control:b04-history-floor] a refresh after new Messages keeps the oldest loaded one, and does not load more pages each time", async () => {

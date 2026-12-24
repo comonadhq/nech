@@ -1,6 +1,8 @@
 "use client";
 
+import { toast } from "@nech/ui";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import * as React from "react";
 import {
   createChatMemory,
@@ -19,13 +21,28 @@ export function ChatMemoryProvider({
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const routerRef = React.useRef(router);
+  routerRef.current = router;
   const [memory] = React.useState(() =>
     createChatMemory({
       send: sendChatMessage,
-      showSent: ({ workspaceId }) =>
-        queryClient.invalidateQueries({
+      refreshFeed: ({ workspaceId }) => {
+        void queryClient.invalidateQueries({
           queryKey: ["workspace-shell", workspaceId],
-        }),
+        });
+      },
+      tellFailedElsewhere: ({ label, href }) => {
+        toast.error(`A Message to ${label} was not sent`, {
+          id: `unsent:${href}`,
+          description: "The text waits there with Retry and Delete.",
+          duration: Infinity,
+          action: {
+            label: "Open",
+            onAction: () => routerRef.current.push(href),
+          },
+        });
+      },
       leave: () => {
         queryClient.clear();
         window.location.assign("/login");

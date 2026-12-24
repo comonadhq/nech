@@ -13,7 +13,11 @@ import {
 } from "../../lib/workspace-shell-model";
 import { useChatMemory, useDraft } from "../chat-memory-provider";
 import { useIsTouchScreen } from "../feed/use-touch-screen";
-import { MessageComposer, type ActiveMemberOption } from "../message-composer";
+import {
+  COMPOSER_INPUT_ID,
+  MessageComposer,
+  type ActiveMemberOption,
+} from "../message-composer";
 import { ArtefactAttachmentPicker } from "../message-feed";
 
 interface ConversationComposerFooterProps {
@@ -23,7 +27,7 @@ interface ConversationComposerFooterProps {
   readonly activeIsArchived: boolean;
   readonly conversationReady: boolean;
   readonly activeMemberOptions: readonly ActiveMemberOption[];
-  readonly attachableArtefacts: readonly AttachableArtefactOption[];
+  readonly attachableArtefacts: readonly AttachableArtefactOption[] | null;
 }
 
 const subscribeNever = (): (() => void) => () => undefined;
@@ -96,10 +100,10 @@ export function ConversationComposerFooter({
         </div>
       ) : null}
       <form ref={formRef} onSubmit={handleSubmit} className="space-y-1">
-        <Label htmlFor="channel-message-input" className="sr-only">
+        <Label htmlFor={COMPOSER_INPUT_ID} className="sr-only">
           Message {activeLabel}
         </Label>
-        {isPickerShown ? (
+        {isPickerShown && attachableArtefacts !== null ? (
           <ArtefactAttachmentPicker
             artefacts={attachableArtefacts}
             selectedVersionIds={draft.artefactVersionIds}
@@ -113,7 +117,7 @@ export function ConversationComposerFooter({
           <div className="min-w-0 flex-1 space-y-1.5">
             <MessageComposer
               members={activeMemberOptions}
-              id="channel-message-input"
+              id={COMPOSER_INPUT_ID}
               placeholder={
                 activeIsArchived
                   ? "This channel is archived and read-only."
@@ -127,7 +131,7 @@ export function ConversationComposerFooter({
               disabled={isDisabled}
             />
           </div>
-          {attachableArtefacts.length > 0 ? (
+          {attachableArtefacts !== null && attachableArtefacts.length > 0 ? (
             <Button
               type="button"
               variant="ghost"

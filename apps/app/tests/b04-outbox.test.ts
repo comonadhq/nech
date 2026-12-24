@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   countRetried,
   EMPTY_OUTBOX,
+  nextFailedKey,
   nextToSend,
   reduceOutbox,
   STOPPED_BEHIND_REASON,
@@ -90,6 +91,7 @@ function stepsOf(run: Run): readonly Run[] {
             kind: "fail",
             key,
             reason: "Offline",
+            mayHaveArrived: false,
           }),
         },
       );
@@ -103,7 +105,7 @@ function stepsOf(run: Run): readonly Run[] {
     if (entry.status.kind === "sent")
       steps.push({
         ...run,
-        outbox: reduceOutbox(run.outbox, { kind: "show", key }),
+        outbox: reduceOutbox(run.outbox, { kind: "show", upTo: "9" }),
       });
   }
   return steps.map(startNext);
@@ -156,6 +158,7 @@ describe("Outbox", () => {
       kind: "fail",
       key: "a",
       reason: "Offline",
+      mayHaveArrived: false,
     });
     expect(outbox.map((entry) => entry.status)).toEqual([
       { kind: "failed", reason: "Offline" },
@@ -172,6 +175,36 @@ describe("Outbox", () => {
     expect(nextToSend(outbox)?.submission).toEqual(submission("a"));
   });
 
+  test("[control:b04-outbox-retry-ahead] a failure leaves a text alone that the person wrote earlier and sends again", () => {
+    const step = (outbox: Outbox, kind: "send" | "retry", key: string) =>
+      reduceOutbox(outbox, { kind, key });
+    const fail = (outbox: Outbox, key: string, mayHaveArrived: boolean) =>
+      reduceOutbox(outbox, {
+        kind: "fail",
+        key,
+        reason: "Offline",
+        mayHaveArrived,
+      });
+    let outbox = fail(step(write(EMPTY_OUTBOX, "a"), "send", "a"), "a", true);
+    outbox = step(write(write(outbox, "b"), "c"), "send", "b");
+    outbox = fail(step(outbox, "retry", "a"), "b", false);
+    expect(statuses(outbox)).toEqual([
+      ["a", "waiting"],
+      ["b", "failed"],
+      ["c", "failed"],
+    ]);
+    expect(nextToSend(outbox)?.submission).toEqual(submission("a"));
+    outbox = fail(step(outbox, "send", "a"), "a", false);
+    expect(outbox.map((entry) => entry.mayHaveArrived)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(nextFailedKey(outbox, "b")).toBe("c");
+    expect(nextFailedKey(outbox, "c")).toBe("b");
+    expect(nextFailedKey(write(EMPTY_OUTBOX, "a"), "a")).toBeNull();
+  });
+
   test("[control:b04-outbox-delete] only a failed text can be deleted, and the others stay", () => {
     let outbox = write(write(EMPTY_OUTBOX, "a"), "b");
     outbox = reduceOutbox(outbox, { kind: "send", key: "a" });
@@ -182,6 +215,7 @@ describe("Outbox", () => {
       kind: "fail",
       key: "a",
       reason: "Offline",
+      mayHaveArrived: false,
     });
     expect(
       statuses(reduceOutbox(outbox, { kind: "delete", key: "a" })),

@@ -25,6 +25,8 @@ import { useIsTouchScreen } from "./feed/use-touch-screen";
 import { isSendPress } from "../lib/send-key";
 import { useWorkspaceOrigins } from "./rich-message/use-workspace-origins";
 
+export const COMPOSER_INPUT_ID = "channel-message-input";
+const MAX_PREVIEWED_MEMBERS = 8;
 const EMPTY_CHANNEL_SLUGS: ReadonlySet<string> = new Set();
 const EMPTY_MENTION_ATOMS: readonly RichMentionAtom[] = [];
 
@@ -172,7 +174,13 @@ export function MessageComposer({
   return (
     <>
       <TriggerMenu
-        triggers={[{ char: "@", insert: (item) => "@" + item.value + " " }]}
+        triggers={[
+          {
+            char: "@",
+            filter: false,
+            insert: (item) => "@" + item.value + " ",
+          },
+        ]}
         onQueryChange={setQuery}
         onOpenChange={setIsMenuOpen}
         autoHighlight
@@ -207,7 +215,7 @@ export function MessageComposer({
             );
             if (isSend && !isChoosing) {
               event.preventDefault();
-              event.currentTarget.form?.requestSubmit();
+              if (!event.repeat) event.currentTarget.form?.requestSubmit();
             }
           }}
         />
@@ -236,7 +244,7 @@ export function MessageComposer({
       </TriggerMenu>
       {preview.size > 0 ? (
         <div aria-label="Mention preview" className="flex flex-wrap gap-1">
-          {[...preview].map((member) => (
+          {[...preview].slice(0, MAX_PREVIEWED_MEMBERS).map((member) => (
             <Badge key={member.participantId} tone="accent">
               {member.kind === "agent" || member.kind === "service" ? (
                 <HarnessIcon
@@ -248,6 +256,11 @@ export function MessageComposer({
               @{member.handle}
             </Badge>
           ))}
+          {preview.size > MAX_PREVIEWED_MEMBERS ? (
+            <Badge tone="neutral">
+              {preview.size - MAX_PREVIEWED_MEMBERS} more
+            </Badge>
+          ) : null}
         </div>
       ) : null}
       {linkPreviews.length > 0 ? (

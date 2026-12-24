@@ -4,12 +4,17 @@ export type OutboxStatus =
   | { readonly kind: "waiting" }
   | { readonly kind: "sending" }
   | { readonly kind: "failed"; readonly reason: string }
-  | { readonly kind: "sent"; readonly messageId: string };
+  | {
+      readonly kind: "sent";
+      readonly messageId: string;
+      readonly sequence: string;
+    };
 
 export interface OutboxEntry {
   readonly submission: PendingSubmission;
   readonly afterSequence: string;
   readonly status: OutboxStatus;
+  readonly mayHaveArrived: boolean;
 }
 
 export type Outbox = readonly OutboxEntry[];
@@ -27,10 +32,15 @@ export type OutboxEvent =
       readonly messageId: string;
       readonly sequence: string;
     }
-  | { readonly kind: "fail"; readonly key: string; readonly reason: string }
+  | {
+      readonly kind: "fail";
+      readonly key: string;
+      readonly reason: string;
+      readonly mayHaveArrived: boolean;
+    }
   | { readonly kind: "retry"; readonly key: string }
   | { readonly kind: "delete"; readonly key: string }
-  | { readonly kind: "show"; readonly key: string };
+  | { readonly kind: "show"; readonly upTo: string };
 
 export const EMPTY_OUTBOX: Outbox = [];
 
@@ -65,6 +75,7 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
           submission: event.submission,
           afterSequence: event.afterSequence,
           status: { kind: "waiting" },
+          mayHaveArrived: false,
         },
       ];
     case "send":
@@ -74,6 +85,7 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
       return withStatus(outbox, event.key, {
         kind: "sent",
         messageId: event.messageId,
+        sequence: event.sequence,
       }).map((entry, index) =>
         index > confirmed &&
         BigInt(entry.afterSequence) < BigInt(event.sequence)
@@ -82,18 +94,21 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
       );
     }
     case "fail": {
-      const failed = withStatus(outbox, event.key, {
-        kind: "failed",
-        reason: event.reason,
-      });
-      return failed.map((entry) =>
-        entry.status.kind === "waiting"
+      const failed = outbox.findIndex((entry) => keyOf(entry) === event.key);
+      return outbox.map((entry, index) => {
+        if (index === failed)
+          return {
+            ...entry,
+            status: { kind: "failed", reason: event.reason },
+            mayHaveArrived: entry.mayHaveArrived || event.mayHaveArrived,
+          };
+        return index > failed && entry.status.kind === "waiting"
           ? {
               ...entry,
               status: { kind: "failed", reason: STOPPED_BEHIND_REASON },
             }
-          : entry,
-      );
+          : entry;
+      });
     }
     case "retry": {
       const selected = outbox.findIndex((entry) => keyOf(entry) === event.key);
@@ -108,7 +123,11 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
         (entry) => keyOf(entry) !== event.key || entry.status.kind !== "failed",
       );
     case "show":
-      return outbox.filter((entry) => keyOf(entry) !== event.key);
+      return outbox.filter(
+        (entry) =>
+          entry.status.kind !== "sent" ||
+          BigInt(entry.status.sequence) > BigInt(event.upTo),
+      );
     default: {
       const unhandled: never = event;
       return unhandled;
@@ -121,4 +140,14 @@ export function countRetried(outbox: Outbox, key: string): number {
   return outbox.filter(
     (entry, index) => index <= selected && entry.status.kind === "failed",
   ).length;
+}
+
+export function nextFailedKey(outbox: Outbox, key: string): string | null {
+  const place = outbox.findIndex((entry) => keyOf(entry) === key);
+  const isOtherFailed = (entry: OutboxEntry): boolean =>
+    entry.status.kind === "failed" && keyOf(entry) !== key;
+  const next =
+    outbox.slice(place + 1).find(isOtherFailed) ??
+    outbox.slice(0, Math.max(place, 0)).findLast(isOtherFailed);
+  return next === undefined ? null : keyOf(next);
 }

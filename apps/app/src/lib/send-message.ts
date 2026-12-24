@@ -5,8 +5,12 @@ import { readApiError, readJsonSafe } from "./shared";
 import { parseSendMessageResponse } from "./workspace-shell-model";
 
 const SEND_TIMEOUT_MS = 30_000;
-const UNCONFIRMED_REASON =
-  "No answer from the server. Retry is safe, because one text arrives only once.";
+const UNCONFIRMED = {
+  kind: "failed",
+  reason:
+    "No answer from the server. Retry is safe, because one text arrives only once.",
+  mayHaveArrived: true,
+} as const satisfies SendOutcome;
 
 export async function sendChatMessage(
   scope: ChatScope,
@@ -31,14 +35,15 @@ export async function sendChatMessage(
     if (!response.ok) {
       return {
         kind: "failed",
-        reason: readApiError(payload, UNCONFIRMED_REASON),
+        reason: readApiError(payload, UNCONFIRMED.reason),
+        mayHaveArrived: response.status >= 500,
       };
     }
     const sent = parseSendMessageResponse(payload);
     return sent === undefined
-      ? { kind: "failed", reason: UNCONFIRMED_REASON }
+      ? UNCONFIRMED
       : { kind: "sent", messageId: sent.id, sequence: sent.sequence };
   } catch {
-    return { kind: "failed", reason: UNCONFIRMED_REASON };
+    return UNCONFIRMED;
   }
 }

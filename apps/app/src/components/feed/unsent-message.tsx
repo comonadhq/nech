@@ -18,10 +18,12 @@ export function UnsentMessage({
 }): React.JSX.Element {
   const { status, submission } = entry;
   const isFailed = status.kind === "failed";
+  const fileCount = submission.artefactVersionIds?.length ?? 0;
   return (
     <li
       data-testid="unsent-message"
       data-status={status.kind}
+      data-unsent-key={submission.idempotencyKey}
       className={
         isFailed
           ? "rounded-lg border-l-2 border-l-danger bg-danger-subtle px-3 py-2"
@@ -32,12 +34,20 @@ export function UnsentMessage({
         <p className="whitespace-pre-wrap break-words text-sm text-ink">
           {submission.text}
         </p>
+        {fileCount > 0 ? (
+          <p className="mt-1 text-xs text-ink-muted">
+            {fileCount === 1
+              ? "1 file attached"
+              : `${fileCount} files attached`}
+          </p>
+        ) : null}
         {isFailed ? (
           <Alert
             tone="danger"
             className="mt-1 border-0 bg-transparent p-0 text-xs font-medium"
           >
-            Not sent. {status.reason}
+            {entry.mayHaveArrived ? "Not confirmed." : "Not sent."}{" "}
+            {status.reason}
           </Alert>
         ) : (
           <p aria-live="polite" className="mt-1 text-xs text-ink-muted">

@@ -5574,7 +5574,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             expect(offlineKey.length).toBeGreaterThan(10);
             expect(offlineKey).not.toBe(sentKey);
             expect(audit.snapshots).toEqual([]);
-            expect(mounted.container.textContent).toContain("Not sent.");
+            expect(mounted.container.textContent).toContain("Not confirmed.");
             expect(textarea?.disabled).not.toBe(true);
             expect(client.getMutationCache().getAll()).toHaveLength(0);
           } finally {

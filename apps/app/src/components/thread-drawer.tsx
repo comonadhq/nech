@@ -974,6 +974,10 @@ export function ThreadDrawer({
         if (settled.shouldResetMutation) {
           sendReplyMutation.reset();
         }
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body)
+            document.getElementById("thread-reply-input")?.focus();
+        });
       }
     })();
   }

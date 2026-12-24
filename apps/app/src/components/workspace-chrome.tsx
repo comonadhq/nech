@@ -34,6 +34,7 @@ import {
 } from "../lib/workspace-shell-model";
 import { WorkspaceChromeShell } from "./chrome/mobile-shell-bar";
 import { fetchOversightSidebarData } from "./chrome/workspace-data-hooks";
+import { useChatMemory } from "./chat-memory-provider";
 import { useClearUnsent, WorkspaceIdentityProvider } from "./providers";
 
 export {
@@ -202,6 +203,14 @@ function LiveWorkspace({
   });
 
   const viewerParticipantId = view.viewer.participantId;
+  const memory = useChatMemory();
+  React.useEffect(() => {
+    const entered = memory.enterWorkspace({
+      workspaceId,
+      participantId: viewerParticipantId,
+    });
+    if (entered === "new-person") clearPending.current();
+  }, [memory, workspaceId, viewerParticipantId]);
   const oversightSidebarQuery = useQuery<InitialOversightSidebarData>({
     queryKey: ["oversight", workspaceId, "sidebar"],
     ...(initial.initialOversight !== undefined

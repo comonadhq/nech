@@ -10,7 +10,10 @@ import type { PendingSubmission } from "./pending-send";
 export interface ChatScope {
   readonly workspaceId: string;
   readonly workspaceSlug: string;
+  readonly participantId: string;
   readonly conversationId: string;
+  readonly label: string;
+  readonly href: string;
 }
 
 export interface Draft {
@@ -24,7 +27,11 @@ export type SendOutcome =
       readonly messageId: string;
       readonly sequence: string;
     }
-  | { readonly kind: "failed"; readonly reason: string }
+  | {
+      readonly kind: "failed";
+      readonly reason: string;
+      readonly mayHaveArrived: boolean;
+    }
   | { readonly kind: "signed-out" };
 
 export interface ChatMemoryEffects {
@@ -32,7 +39,8 @@ export interface ChatMemoryEffects {
     scope: ChatScope,
     submission: PendingSubmission,
   ) => Promise<SendOutcome>;
-  readonly showSent: (scope: ChatScope) => Promise<void>;
+  readonly refreshFeed: (scope: ChatScope) => void;
+  readonly tellFailedElsewhere: (scope: ChatScope) => void;
   readonly leave: () => void;
 }
 
@@ -48,19 +56,27 @@ export interface ChatMemory {
   ) => void;
   readonly retry: (scope: ChatScope, key: string) => void;
   readonly remove: (scope: ChatScope, key: string) => void;
+  readonly showSentUpTo: (scope: ChatScope, sequence: string) => void;
+  readonly openChat: (scope: ChatScope) => () => void;
+  readonly enterWorkspace: (viewer: {
+    readonly workspaceId: string;
+    readonly participantId: string;
+  }) => "same-person" | "new-person";
   readonly clear: () => void;
 }
 
 export const EMPTY_DRAFT: Draft = { text: "", artefactVersionIds: [] };
 
 function keyOf(scope: ChatScope): string {
-  return `${scope.workspaceId}:${scope.conversationId}`;
+  return `${scope.workspaceId}:${scope.participantId}:${scope.conversationId}`;
 }
 
 export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   const listeners = new Set<() => void>();
   let drafts: ReadonlyMap<string, Draft> = new Map();
   let outboxes: ReadonlyMap<string, Outbox> = new Map();
+  const openChats = new Set<string>();
+  const viewers = new Map<string, string>();
   let person = 0;
 
   function announce(): void {
@@ -81,6 +97,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
 
   function clear(): void {
     person += 1;
+    viewers.clear();
     drafts = new Map();
     outboxes = new Map();
     announce();
@@ -106,12 +123,16 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             messageId: outcome.messageId,
             sequence: outcome.sequence,
           });
-          void effects.showSent(scope).finally(() => {
-            if (person === sender) apply(scope, { kind: "show", key });
-          });
+          effects.refreshFeed(scope);
           break;
         case "failed":
-          apply(scope, { kind: "fail", key, reason: outcome.reason });
+          apply(scope, {
+            kind: "fail",
+            key,
+            reason: outcome.reason,
+            mayHaveArrived: outcome.mayHaveArrived,
+          });
+          if (!openChats.has(keyOf(scope))) effects.tellFailedElsewhere(scope);
           break;
         case "signed-out":
           clear();
@@ -145,6 +166,23 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       void sendWaiting(scope);
     },
     remove: (scope, key) => apply(scope, { kind: "delete", key }),
+    showSentUpTo: (scope, sequence) => {
+      const outbox = getOutbox(scope);
+      const left = reduceOutbox(outbox, { kind: "show", upTo: sequence });
+      if (left.length !== outbox.length)
+        apply(scope, { kind: "show", upTo: sequence });
+    },
+    openChat: (scope) => {
+      openChats.add(keyOf(scope));
+      return () => openChats.delete(keyOf(scope));
+    },
+    enterWorkspace: ({ workspaceId, participantId }) => {
+      const known = viewers.get(workspaceId);
+      const isNewPerson = known !== undefined && known !== participantId;
+      if (isNewPerson) clear();
+      viewers.set(workspaceId, participantId);
+      return isNewPerson ? "new-person" : "same-person";
+    },
     clear,
   };
 }
