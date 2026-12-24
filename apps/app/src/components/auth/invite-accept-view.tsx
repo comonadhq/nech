@@ -32,6 +32,7 @@ export type InviteAcceptViewState =
       readonly kind: "ready";
       readonly preview: PreviewWorkspaceInviteResponseDto;
       readonly rawToken?: string | undefined;
+      readonly pendingFingerprint?: string | undefined;
     };
 
 export function InviteAcceptView({
@@ -52,6 +53,7 @@ export function InviteAcceptView({
   } | null>(null);
   const pendingRedeemRef = React.useRef<{
     readonly rawToken?: string;
+    readonly pendingFingerprint?: string;
     readonly displayName: string;
     readonly fallbackSlug: string;
   } | null>(null);
@@ -124,6 +126,9 @@ export function InviteAcceptView({
 
     pendingRedeemRef.current = {
       ...(state.rawToken !== undefined ? { rawToken: state.rawToken } : {}),
+      ...(state.pendingFingerprint !== undefined
+        ? { pendingFingerprint: state.pendingFingerprint }
+        : {}),
       displayName,
       fallbackSlug: state.preview.workspaceSlug,
     };

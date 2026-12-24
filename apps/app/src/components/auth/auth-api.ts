@@ -1,6 +1,10 @@
 import { sanitizeReturnUrl } from "../../lib/return-url";
-import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
-import { isSessionReplaced } from "../../lib/tab-person";
+import {
+  isRecord,
+  readApiError,
+  readApiErrorDto,
+  readJsonSafe,
+} from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 
 export type AuthRedirectOutcome =
@@ -189,6 +193,7 @@ export type RedeemInviteOutcome =
 
 export async function redeemWorkspaceInvite(input: {
   readonly rawToken?: string;
+  readonly pendingFingerprint?: string;
   readonly displayName: string;
   readonly fallbackSlug: string;
 }): Promise<RedeemInviteOutcome> {
@@ -202,6 +207,9 @@ export async function redeemWorkspaceInvite(input: {
       },
       body: JSON.stringify({
         ...(input.rawToken !== undefined ? { token: input.rawToken } : {}),
+        ...(input.pendingFingerprint !== undefined
+          ? { pendingFingerprint: input.pendingFingerprint }
+          : {}),
         ...(trimmedName !== "" ? { displayName: trimmedName } : {}),
       }),
     });
@@ -214,7 +222,9 @@ export async function redeemWorkspaceInvite(input: {
         payload,
         "Unable to redeem this workspace invite.",
       );
-      if (response.status === 409 && !isSessionReplaced(payload)) {
+      const isApiConflict =
+        response.status === 409 && readApiErrorDto(payload) !== null;
+      if (isApiConflict) {
         return { kind: "already-member", message };
       }
       return { kind: "error", message };

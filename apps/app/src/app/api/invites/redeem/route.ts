@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { redeemWorkspaceInvite } from "../../../../lib/api-client";
 import {
   buildClearPendingInviteCookieOptions,
+  computePendingInviteFingerprint,
   INVITE_RESPONSE_HEADERS,
   PENDING_INVITE_COOKIE_NAME,
 } from "../../../../lib/invite-cookie";
@@ -56,6 +57,25 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       "INVITE_UNAVAILABLE",
       "workspace invite is unavailable",
       INVITE_RESPONSE_HEADERS,
+    );
+  }
+
+  if (
+    bodyToken === undefined &&
+    body.pendingFingerprint !== computePendingInviteFingerprint(rawToken)
+  ) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "INVITE_REPLACED",
+          message:
+            "A different tab opened a second invite, so Nech joined nothing. Load the page again to see that invite.",
+        },
+      },
+      {
+        status: body.pendingFingerprint === undefined ? 428 : 409,
+        headers: INVITE_RESPONSE_HEADERS,
+      },
     );
   }
 

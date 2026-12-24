@@ -151,6 +151,7 @@ Failure paths:
 - A missing or expired pending cookie shows the same card on `/invite/continue`.
 - When the auth service is not available, `/invite/<token>` shows the signed-out card. `/invite/continue` redirects to `/login`.
 - An active member sees "Could not join workspace" and an Open workspace link.
+- A different tab can store a second invite after `/invite/continue` opened. Join then joins nothing and says to load the page again.
 - A person with a revoked membership sees the API refusal.
 - An expired session at the Join step opens `/login?next=/invite/continue`. A person who opened `/invite/<token>` with a session has no pending cookie. The continue page then shows "Invite unavailable", and the person must open the link again.
 
